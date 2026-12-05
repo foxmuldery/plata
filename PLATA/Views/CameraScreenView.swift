@@ -206,6 +206,7 @@ struct CameraScreenView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("版本、音效开关与近 10 次启动诊断记录")
             }
+            .buttonStyle(MechanicalPressStyle())
         }
         .padding(.horizontal, 20)
         .padding(.top, 2)
