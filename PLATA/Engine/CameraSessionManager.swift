@@ -2,6 +2,10 @@ import AVFoundation
 import Foundation
 import UIKit
 
+private struct SendablePixelBuffer: @unchecked Sendable {
+    let buffer: CVPixelBuffer
+}
+
 /// Fast-boot AVFoundation monochrome camera pipeline.
 /// Streams live BGRA frames directly into Metal for WYSIWYG optical filter preview,
 /// and captures full-resolution color negatives while rendering monochrome prints.
@@ -14,11 +18,12 @@ final class CameraSessionManager: NSObject, ObservableObject {
     @Published var shutterLabel: String = "1/500s"
     @Published var evBias: Float = 0.0
 
-    private let session = AVCaptureSession()
+    private nonisolated(unsafe) let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "com.plata.camera.session")
-    private let videoOutput = AVCaptureVideoDataOutput()
-    private let photoOutput = AVCapturePhotoOutput()
-    private var videoDevice: AVCaptureDevice?
+    private let framesQueue = DispatchQueue(label: "com.plata.camera.frames")
+    private nonisolated(unsafe) let videoOutput = AVCaptureVideoDataOutput()
+    private nonisolated(unsafe) let photoOutput = AVCapturePhotoOutput()
+    private nonisolated(unsafe) var videoDevice: AVCaptureDevice?
     private var captureContinuation: CheckedContinuation<UIImage?, Never>?
 
     func start() {
@@ -45,8 +50,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
     }
 
     func stop() {
-        sessionQueue.async { [session] in
-            if session.isRunning { session.stopRunning() }
+        let captureSession = session
+        sessionQueue.async {
+            if captureSession.isRunning { captureSession.stopRunning() }
         }
     }
 
@@ -69,47 +75,56 @@ final class CameraSessionManager: NSObject, ObservableObject {
             self.captureContinuation = continuation
             let settings = AVCapturePhotoSettings()
             settings.photoQualityPrioritization = .quality
-            sessionQueue.async { [photoOutput] in
-                photoOutput.capturePhoto(with: settings, delegate: self)
+            let output = self.photoOutput
+            sessionQueue.async { [weak self] in
+                guard let self else { return }
+                output.capturePhoto(with: settings, delegate: self)
             }
         }
         #endif
     }
 
     private func configureAndRun() {
+        let captureSession = session
+        let vOut = videoOutput
+        let pOut = photoOutput
+        let fQueue = framesQueue
+
         sessionQueue.async { [weak self] in
             guard let self else { return }
-            self.session.beginConfiguration()
-            self.session.sessionPreset = .photo
+            captureSession.beginConfiguration()
+            captureSession.sessionPreset = .photo
 
             guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
                   let input = try? AVCaptureDeviceInput(device: device),
-                  self.session.canAddInput(input) else {
-                self.session.commitConfiguration()
-                Task { @MainActor in self.isUsingSimulatorFallback = true }
+                  captureSession.canAddInput(input) else {
+                captureSession.commitConfiguration()
+                Task { @MainActor [weak self] in
+                    self?.isUsingSimulatorFallback = true
+                }
                 return
             }
 
             self.videoDevice = device
-            self.session.addInput(input)
+            captureSession.addInput(input)
 
-            self.videoOutput.videoSettings = [
+            vOut.videoSettings = [
                 kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
             ]
-            self.videoOutput.alwaysDiscardsLateVideoFrames = true
-            self.videoOutput.setSampleBufferDelegate(self, queue: DispatchQueue(label: "com.plata.camera.frames"))
-            if self.session.canAddOutput(self.videoOutput) {
-                self.session.addOutput(self.videoOutput)
-                self.videoOutput.connection(with: .video)?.videoRotationAngle = 90
+            vOut.alwaysDiscardsLateVideoFrames = true
+            vOut.setSampleBufferDelegate(self, queue: fQueue)
+            if captureSession.canAddOutput(vOut) {
+                captureSession.addOutput(vOut)
+                vOut.connection(with: .video)?.videoRotationAngle = 90
             }
 
-            if self.session.canAddOutput(self.photoOutput) {
-                self.session.addOutput(self.photoOutput)
-                self.photoOutput.maxPhotoQualityPrioritization = .quality
+            if captureSession.canAddOutput(pOut) {
+                captureSession.addOutput(pOut)
+                pOut.maxPhotoQualityPrioritization = .quality
             }
 
-            self.session.commitConfiguration()
-            self.session.startRunning()
+            captureSession.commitConfiguration()
+            captureSession.startRunning()
         }
     }
 }
@@ -121,18 +136,29 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
         from connection: AVCaptureConnection
     ) {
         guard let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let boxed = SendablePixelBuffer(buffer: pb)
+        let isoVal: Int?
+        let shutterText: String?
+        if let dev = self.videoDevice {
+            isoVal = Int(dev.iso.rounded())
+            let sec = CMTimeGetSeconds(dev.exposureDuration)
+            if sec > 0 && sec < 1 {
+                shutterText = "1/\(Int((1.0 / sec).rounded()))s"
+            } else if sec >= 1 {
+                shutterText = String(format: "%.1fs", sec)
+            } else {
+                shutterText = nil
+            }
+        } else {
+            isoVal = nil
+            shutterText = nil
+        }
+
         Task { @MainActor [weak self] in
             guard let self else { return }
-            self.livePixelBuffer = pb
-            if let dev = self.videoDevice {
-                self.currentISO = Int(dev.iso.rounded())
-                let sec = CMTimeGetSeconds(dev.exposureDuration)
-                if sec > 0 && sec < 1 {
-                    self.shutterLabel = "1/\(Int((1.0 / sec).rounded()))s"
-                } else if sec >= 1 {
-                    self.shutterLabel = String(format: "%.1fs", sec)
-                }
-            }
+            self.livePixelBuffer = boxed.buffer
+            if let isoVal { self.currentISO = isoVal }
+            if let shutterText { self.shutterLabel = shutterText }
         }
     }
 }
@@ -143,8 +169,9 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
         didFinishProcessingPhoto photo: AVCapturePhoto,
         error: Error?
     ) {
-        let image: UIImage? = photo.fileDataRepresentation().flatMap { UIImage(data: $0) }
+        let data = photo.fileDataRepresentation()
         Task { @MainActor [weak self] in
+            let image = data.flatMap { UIImage(data: $0) }
             self?.captureContinuation?.resume(returning: image)
             self?.captureContinuation = nil
         }

@@ -25,7 +25,7 @@ struct MonochromeUniformsSwift {
     var grainSeed: Float
 }
 
-struct MonochromeRenderConfig: Equatable {
+struct MonochromeRenderConfig: Equatable, Sendable {
     var params: DarkroomRecipeParams
     var filter: OpticalColorFilter
     var bypassRaw: Bool = false
@@ -36,7 +36,7 @@ struct MonochromeRenderConfig: Equatable {
 
 /// Core Metal monochrome silver-halide engine shared by BOTH the live Camera viewfinder
 /// and the standalone Mechanical Darkroom + full-resolution offscreen print exporter.
-final class MonochromeEngine {
+final class MonochromeEngine: @unchecked Sendable {
     static let shared = MonochromeEngine()
 
     let device: MTLDevice?
