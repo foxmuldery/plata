@@ -1,0 +1,35 @@
+{
+  "identifier": "PLATA_STOREKIT_CONFIG",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "9.99",
+      "familyShareable": true,
+      "internalID": "plata_darkroom_pro_001",
+      "localizations": [
+        {
+          "description": "One-time unlock for the standalone analog darkroom, unlimited prints, paper toning, and custom camera film recipes. No subscription.",
+          "displayName": "PLATA Darkroom Unlock",
+          "locale": "en_US"
+        },
+        {
+          "description": "一次性永久解锁独立机械银盐暗房、无限次高精度冲印、相纸调色与保存个人默认胶卷配方。绝无订阅。",
+          "displayName": "PLATA · 独立暗房永久解锁",
+          "locale": "zh_CN"
+        }
+      ],
+      "productID": "com.plata.darkroom.pro",
+      "referenceName": "PLATA Darkroom One-Time Unlock",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA"
+  },
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}
