@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// Screen A — Precision Skeuomorphic Monochrome Fast-Shoot Camera (100% Free Forever).
-/// Matches the Leica M11 Monochrom × Dieter Rams Braun aesthetic:
-/// unobstructed live monochrome viewfinder, knurled film-stock wheel, 5 optical glass color filters,
-/// machined aluminum crimson-dot shutter, and independent darkroom entry button.
+/// Matches the Leica M11 Monochrom × Dieter Rams Braun hardware aesthetic:
+/// unobstructed live monochrome viewfinder, recessed glass film-stock window + cylindrical knurled wheel,
+/// machined silver optical glass filter turret, concentric lathe-turned crimson-dot shutter, and darkroom entry.
 struct CameraScreenView: View {
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var negativeVault: NegativeVault
@@ -21,14 +21,11 @@ struct CameraScreenView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Top technical readout bar (ISO · SHUTTER · EV)
             topTelemetryBar
 
-            // Unobstructed monochrome live viewfinder (WYSIWYG crop)
             viewfinderSection
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Pristine machined anodized aluminum camera control deck
             cameraControlDeck
         }
         .background(PlataColors.pitchBlack.ignoresSafeArea())
@@ -49,32 +46,64 @@ struct CameraScreenView: View {
 
     private var topTelemetryBar: some View {
         HStack {
-            Text("ISO \(recipeStore.selectedStock.iso)")
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [Color(red: 1.0, green: 0.42, blue: 0.40), PlataColors.crimsonAccent, PlataColors.crimsonDeep],
+                            center: .topLeading,
+                            startRadius: 0.5,
+                            endRadius: 5
+                        )
+                    )
+                    .frame(width: 6.5, height: 6.5)
+                Text("PLATA")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .tracking(2.8)
+                    .foregroundStyle(PlataColors.engravedLabel)
+            }
+
             Spacer()
-            Text(camera.shutterLabel)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
+
+            Text("ISO \(recipeStore.selectedStock.iso) · \(camera.shutterLabel)")
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(PlataColors.dimEngraving)
+
             Spacer()
+
             Button {
                 HapticEngine.shared.dialTick()
                 let nextEV: Float = camera.evBias >= 1.0 ? -1.0 : (camera.evBias + 0.5)
                 camera.setExposureBias(nextEV)
             } label: {
                 Text(String(format: "EV %+.1f", camera.evBias))
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(abs(camera.evBias) > 0.05 ? PlataColors.activeKeyGlow : PlataColors.engravedLabel.opacity(0.85))
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(abs(camera.evBias) > 0.05 ? PlataColors.activeKeyGlow : PlataColors.engravedLabel.opacity(0.88))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .recessedMetalWell(cornerRadius: 4)
             }
+            .buttonStyle(MechanicalPressStyle())
         }
-        .padding(.horizontal, 22)
+        .padding(.horizontal, 18)
         .padding(.top, 8)
-        .padding(.bottom, 6)
+        .padding(.bottom, 7)
+        .background(
+            LinearGradient(
+                colors: [PlataColors.chassisTop, PlataColors.anodizedChassis],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.black.opacity(0.85)).frame(height: 1)
+            }
+        )
     }
 
     private var viewfinderSection: some View {
         GeometryReader { geo in
             ZStack {
+                // Machined recessed optical viewfinder housing
                 MonochromeMetalView(
                     sourceImage: camera.isUsingSimulatorFallback ? starterPreview : nil,
                     livePixelBuffer: camera.livePixelBuffer,
@@ -87,14 +116,22 @@ struct CameraScreenView: View {
                     )
                 )
                 .aspectRatio(activeFormat.ratio, contentMode: .fit)
-                .frame(maxWidth: geo.size.width - 16, maxHeight: geo.size.height - 12)
-                .overlay {
-                    // Minimal Leica rangefinder corner frame lines
-                    ViewfinderCornerGuides()
-                }
-                .overlay {
-                    Color.black.opacity(shutterFlashOpacity)
-                }
+                .frame(maxWidth: geo.size.width - 18, maxHeight: geo.size.height - 14)
+                .overlay { ViewfinderCornerGuides() }
+                .overlay { Color.black.opacity(shutterFlashOpacity) }
+                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.9), Color.white.opacity(0.16)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1.2
+                        )
+                )
+                .shadow(color: .black.opacity(0.8), radius: 10, y: 4)
                 .onTapGesture(count: 2) {
                     HapticEngine.shared.keyClick()
                     activeFormat = activeFormat.next()
@@ -105,11 +142,11 @@ struct CameraScreenView: View {
                     Text(statusBanner)
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 13)
                         .padding(.vertical, 6)
-                        .background(.black.opacity(0.76), in: Capsule())
-                        .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.8))
-                        .transition(.opacity)
+                        .background(PlataColors.recessedWell.opacity(0.92), in: Capsule())
+                        .overlay(Capsule().stroke(PlataColors.satinSilverDark, lineWidth: 0.9))
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
                         .frame(maxHeight: .infinity, alignment: .top)
                         .padding(.top, 14)
                 }
@@ -120,18 +157,17 @@ struct CameraScreenView: View {
 
     private var cameraControlDeck: some View {
         VStack(spacing: 18) {
-            // Upper row: Film-stock window + knurled rotary wheel (left) | 5 Optical Color Filters (right)
+            // Upper row: Recessed Film-Stock Window + Cylindrical Knurled Wheel | 5 Machined Optical Glass Filters
             HStack(alignment: .center, spacing: 14) {
                 filmStockSelector
                 Spacer(minLength: 4)
                 opticalColorFilterBank
             }
             .padding(.horizontal, 18)
-            .padding(.top, 16)
+            .padding(.top, 18)
 
-            // Lower row: Red Darkroom Safelight button (left) | Brushed Aluminum Shutter (center) | Gallery Thumb (right)
+            // Lower row: Recessed Red Darkroom Button | Concentric Lathe-Turned Shutter | Recessed Film Vault Thumb
             HStack(alignment: .center) {
-                // Independent Darkroom entrance
                 Button {
                     HapticEngine.shared.keyClick()
                     let img = latestThumb ?? starterPreview
@@ -139,79 +175,138 @@ struct CameraScreenView: View {
                 } label: {
                     ZStack {
                         Circle()
-                            .fill(PlataColors.recessedWell)
-                            .frame(width: 50, height: 50)
-                            .overlay(Circle().stroke(PlataColors.satinSilverDark.opacity(0.8), lineWidth: 1.2))
+                            .fill(
+                                LinearGradient(
+                                    colors: [PlataColors.recessedWellDeep, PlataColors.anodizedChassis],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 52, height: 52)
+                            .overlay(
+                                Circle()
+                                    .stroke(
+                                        LinearGradient(
+                                            colors: [Color.black.opacity(0.85), Color.white.opacity(0.16)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ),
+                                        lineWidth: 1.2
+                                    )
+                            )
+
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(red: 0.20, green: 0.12, blue: 0.12), Color(red: 0.11, green: 0.07, blue: 0.07)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 42, height: 42)
+                            .overlay(
+                                Circle()
+                                    .stroke(PlataColors.crimsonAccent.opacity(0.55), lineWidth: 1.0)
+                            )
+
                         Image(systemName: "light.beacon.max.fill")
-                            .font(.system(size: 19, weight: .medium))
+                            .font(.system(size: 17, weight: .medium))
                             .foregroundStyle(PlataColors.crimsonAccent)
-                            .shadow(color: PlataColors.crimsonAccent.opacity(0.55), radius: 6)
+                            .shadow(color: PlataColors.crimsonAccent.opacity(0.55), radius: 5)
                     }
                 }
+                .buttonStyle(MechanicalPressStyle())
                 .accessibilityLabel("进入独立暗房")
 
                 Spacer()
 
-                // Precision machined brushed-aluminum shutter with crimson dot
+                // Precision Machined Brushed-Aluminum Shutter with Knurled Collar & Domed Enamel Red Dot
                 Button {
                     triggerShutter()
                 } label: {
                     ZStack {
+                        // Deep milled shutter well
                         Circle()
-                            .fill(PlataColors.recessedWell)
-                            .frame(width: 82, height: 82)
+                            .fill(PlataColors.recessedWellDeep)
+                            .frame(width: 86, height: 86)
+                            .overlay(
+                                Circle()
+                                    .stroke(
+                                        LinearGradient(
+                                            colors: [Color.black.opacity(0.9), Color.white.opacity(0.18)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ),
+                                        lineWidth: 1.4
+                                    )
+                            )
+
+                        // Outer machined knurled bezel ring
                         Circle()
-                            .fill(
+                            .strokeBorder(
                                 AngularGradient(
                                     colors: [
-                                        PlataColors.satinSilverMid,
-                                        PlataColors.satinSilverLight,
                                         PlataColors.satinSilverDark,
-                                        PlataColors.satinSilverLight,
-                                        PlataColors.satinSilverMid
+                                        PlataColors.satinSilverBright,
+                                        PlataColors.satinSilverMid,
+                                        PlataColors.satinSilverDark,
+                                        PlataColors.satinSilverBright,
+                                        PlataColors.satinSilverDark
                                     ],
                                     center: .center
-                                )
+                                ),
+                                lineWidth: 5
                             )
-                            .frame(width: 72, height: 72)
-                            .overlay(Circle().stroke(Color.black.opacity(0.45), lineWidth: 1.5))
-                        Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [PlataColors.satinSilverLight, PlataColors.satinSilverMid],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                            .frame(width: 76, height: 76)
+                            .shadow(color: .black.opacity(0.7), radius: 4, y: 2)
+
+                        // Concentric lathe-turned shutter cap
+                        LatheTurnedMetalCap(diameter: 62)
+                            .shadow(color: .black.opacity(0.55), radius: 2, y: 1.5)
+
+                        // Domed crimson Leica/Braun enamel dot
+                        ZStack {
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [
+                                            Color(red: 1.0, green: 0.45, blue: 0.42),
+                                            PlataColors.crimsonAccent,
+                                            PlataColors.crimsonDeep
+                                        ],
+                                        center: UnitPoint(x: 0.34, y: 0.30),
+                                        startRadius: 1,
+                                        endRadius: 7.5
+                                    )
                                 )
-                            )
-                            .frame(width: 54, height: 54)
-                            .overlay(Circle().stroke(Color.black.opacity(0.28), lineWidth: 1))
-                        Circle()
-                            .fill(PlataColors.crimsonAccent)
-                            .frame(width: 11, height: 11)
-                            .shadow(color: Color.black.opacity(0.45), radius: 1, y: 1)
+                                .frame(width: 12.5, height: 12.5)
+                            Circle()
+                                .stroke(Color.black.opacity(0.45), lineWidth: 0.7)
+                                .frame(width: 12.5, height: 12.5)
+                        }
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MechanicalPressStyle(pressedScale: 0.94))
                 .accessibilityLabel("拍摄黑白照片")
 
                 Spacer()
 
-                // Latest shot thumbnail -> opens directly in Darkroom
+                // Recessed negative thumbnail frame -> opens directly in Darkroom
                 Button {
                     HapticEngine.shared.keyClick()
                     let img = latestThumb ?? starterPreview
                     onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, activeFormat)
                 } label: {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(PlataColors.recessedWell)
-                            .frame(width: 50, height: 50)
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(PlataColors.recessedWellDeep)
+                            .frame(width: 52, height: 52)
                         if let thumb = latestThumb {
                             Image(uiImage: thumb)
                                 .resizable()
                                 .scaledToFill()
                                 .frame(width: 44, height: 44)
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                                 .saturation(0)
                         } else {
                             Image(systemName: "photo.on.rectangle")
@@ -219,46 +314,68 @@ struct CameraScreenView: View {
                                 .foregroundStyle(PlataColors.dimEngraving)
                         }
                     }
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(PlataColors.satinSilverDark.opacity(0.8), lineWidth: 1.2)
-                    )
+                    .recessedMetalWell(cornerRadius: 7)
                 }
+                .buttonStyle(MechanicalPressStyle())
                 .accessibilityLabel("查看底片并进入暗房")
             }
             .padding(.horizontal, 26)
             .padding(.bottom, 18)
         }
-        .background(AnodizedDeckBackground())
+        .background(AnodizedDeckBackground(showCornerScrews: true))
     }
 
     private var filmStockSelector: some View {
         HStack(spacing: 0) {
-            // Recessed film stock code window
-            VStack(alignment: .leading, spacing: 2) {
-                Text(recipeStore.selectedStock.code)
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(PlataColors.engravedLabel)
-                    .lineLimit(1)
-                Text(recipeStore.selectedStock.isCustom ? "自定义" : recipeStore.selectedStock.displayName)
-                    .font(.system(size: 9))
-                    .foregroundStyle(recipeStore.selectedStock.isCustom ? PlataColors.activeKeyGlow : PlataColors.dimEngraving)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 10)
-            .frame(width: 92, height: 42, alignment: .leading)
-            .background(PlataColors.recessedWell)
+            // Beveled inset optical glass readout window
+            ZStack(alignment: .leading) {
+                LinearGradient(
+                    colors: [Color(white: 0.04), Color(white: 0.075)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                // Subtle diagonal glass reflection sheen
+                LinearGradient(
+                    colors: [Color.white.opacity(0.10), .clear, .clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
 
-            // Vertical knurled rotary wheel (drag vertically or tap to cycle stocks)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(recipeStore.selectedStock.code)
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundStyle(PlataColors.engravedLabel)
+                        .lineLimit(1)
+                    Text(recipeStore.selectedStock.isCustom ? "自定义配方" : recipeStore.selectedStock.displayName)
+                        .font(.system(size: 9))
+                        .foregroundStyle(recipeStore.selectedStock.isCustom ? PlataColors.activeKeyGlow : PlataColors.dimEngraving)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+            }
+            .frame(width: 96, height: 44)
+
+            // Cylindrical 3D knurled stainless roller
             KnurledMetalSurface(horizontal: false)
-                .frame(width: 22, height: 42)
-                .overlay(Rectangle().stroke(Color.black.opacity(0.6), lineWidth: 1))
+                .frame(width: 24, height: 44)
+                .overlay(
+                    Rectangle()
+                        .stroke(Color.black.opacity(0.7), lineWidth: 1)
+                )
         }
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .stroke(PlataColors.satinSilverDark, lineWidth: 1.2)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.black.opacity(0.85), PlataColors.satinSilverDark, Color.white.opacity(0.22)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1.2
+                )
         )
+        .shadow(color: .black.opacity(0.55), radius: 3, y: 2)
         .onTapGesture { cycleFilmStock(step: 1) }
         .gesture(
             DragGesture(minimumDistance: 8)
@@ -278,7 +395,7 @@ struct CameraScreenView: View {
             HStack(spacing: 0) {
                 ForEach(OpticalColorFilter.allCases) { f in
                     Text(f.rawValue)
-                        .font(.system(size: 9.5, weight: activeFilter == f ? .bold : .regular, design: .monospaced))
+                        .font(.system(size: 9, weight: activeFilter == f ? .bold : .medium, design: .monospaced))
                         .foregroundStyle(activeFilter == f ? PlataColors.engravedLabel : PlataColors.dimEngraving)
                         .frame(width: 34)
                 }
@@ -288,39 +405,51 @@ struct CameraScreenView: View {
                     let isSelected = activeFilter == f
                     Button {
                         HapticEngine.shared.keyClick()
-                        activeFilter = f
+                        withAnimation(.spring(response: 0.22, dampingFraction: 0.8)) {
+                            activeFilter = f
+                        }
                         showStatus(f.localizedTitle)
                     } label: {
                         ZStack {
+                            // Machined silver filter retaining bezel
                             Circle()
-                                .fill(f.glassColor)
+                                .fill(
+                                    LinearGradient(
+                                        colors: isSelected
+                                            ? [PlataColors.satinSilverBright, PlataColors.satinSilverDark]
+                                            : [PlataColors.satinSilverDark, Color(white: 0.14)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .frame(width: 28, height: 28)
+
+                            // Physical colored optical glass element with meniscus sheen
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [f.glassColor.opacity(0.95), f.glassColor.opacity(0.65), Color.black.opacity(0.55)],
+                                        center: UnitPoint(x: 0.42, y: 0.38),
+                                        startRadius: 1,
+                                        endRadius: 13
+                                    )
+                                )
                                 .frame(width: 22, height: 22)
                                 .overlay(
                                     Circle()
-                                        .fill(
-                                            RadialGradient(
-                                                colors: [Color.white.opacity(0.35), .clear],
-                                                center: .topLeading,
-                                                startRadius: 1,
-                                                endRadius: 12
-                                            )
-                                        )
+                                        .trim(from: 0.56, to: 0.86)
+                                        .stroke(Color.white.opacity(0.45), lineWidth: 1.4)
+                                        .frame(width: 17, height: 17)
                                 )
-                            if isSelected {
-                                Circle()
-                                    .stroke(PlataColors.satinSilverLight, lineWidth: 2.0)
-                                    .frame(width: 27, height: 27)
-                            }
                         }
-                        .frame(width: 28, height: 28)
+                        .shadow(color: isSelected ? Color.black.opacity(0.75) : .clear, radius: 2, y: 1)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MechanicalPressStyle())
                 }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(PlataColors.recessedWell, in: Capsule())
-            .overlay(Capsule().stroke(PlataColors.satinSilverDark.opacity(0.8), lineWidth: 1))
+            .recessedMetalWell(cornerRadius: 19)
         }
     }
 
@@ -377,16 +506,12 @@ private struct ViewfinderCornerGuides: View {
             let len: CGFloat = 18
             let pad: CGFloat = 12
             Path { p in
-                // Top-left
                 p.move(to: CGPoint(x: pad, y: pad + len)); p.addLine(to: CGPoint(x: pad, y: pad)); p.addLine(to: CGPoint(x: pad + len, y: pad))
-                // Top-right
                 p.move(to: CGPoint(x: w - pad - len, y: pad)); p.addLine(to: CGPoint(x: w - pad, y: pad)); p.addLine(to: CGPoint(x: w - pad, y: pad + len))
-                // Bottom-left
                 p.move(to: CGPoint(x: pad, y: h - pad - len)); p.addLine(to: CGPoint(x: pad, y: h - pad)); p.addLine(to: CGPoint(x: pad + len, y: h - pad))
-                // Bottom-right
                 p.move(to: CGPoint(x: w - pad - len, y: h - pad)); p.addLine(to: CGPoint(x: w - pad, y: h - pad)); p.addLine(to: CGPoint(x: w - pad, y: h - pad - len))
             }
-            .stroke(Color.white.opacity(0.45), lineWidth: 1.0)
+            .stroke(Color.white.opacity(0.42), lineWidth: 0.9)
         }
         .allowsHitTesting(false)
     }

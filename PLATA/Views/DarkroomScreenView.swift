@@ -20,12 +20,12 @@ enum DarkroomDialKey: String, CaseIterable, Identifiable {
 }
 
 /// Screen B — Standalone Classical German Mechanical Silver-Halide Darkroom.
-/// Matches Screen A's pristine matte anodized charcoal & satin machined silver aesthetic:
-/// - Top: Leitz Focomat-style anodized enlarger head & pleated bellows
-/// - Center: Flat 2D orthographic 4-blade steel darkroom easel with engraved millimeter ticks
-/// - Bottom: Analog clock-face mechanical timer (ZERO digital LEDs), 4 recessed selector keys
-///   (HIGHLIGHTS / SHADOWS / GRADE / GRAIN), ONE full-width machined knurled vernier slider (-5..+5),
-///   3-position mechanical toning toggle (SILVER / SELENIUM / WARM), SAVE RECIPE, and crimson EXPOSE.
+/// High-contrast clean skeuomorphic instrument deck matching Screen A:
+/// - Top: Leitz Focomat-style machined enlarger head, ribbed heatsink & pleated bellows
+/// - Center: Flat 2D orthographic 4-blade brushed stainless-steel easel with etched ruler & inner cast shadow
+/// - Bottom: Glass-domed Braun analog mechanical timer (60 ticks, counterweight crimson hand, ZERO digital LEDs),
+///   4 recessed mechanical piano keys with physical pressed travel, ONE full-width machined knurled vernier carriage,
+///   3-position mechanical toning slider, SAVE RECIPE, and concentric lathe-turned crimson-ringed EXPOSE button.
 struct DarkroomScreenView: View {
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var storeManager: StoreManager
@@ -69,14 +69,11 @@ struct DarkroomScreenView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Top section: Enlarger head + navigation & photo import triggers
             enlargerTopSection
 
-            // Middle section: Flat 2D orthographic 4-blade precision steel easel
             fourBladeEaselSection
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Bottom section: Classical German mechanical darkroom instrument deck
             mechanicalControlDeck
         }
         .background(PlataColors.pitchBlack.ignoresSafeArea())
@@ -116,57 +113,70 @@ struct DarkroomScreenView: View {
 
     private var enlargerTopSection: some View {
         ZStack(alignment: .top) {
-            // Clean Focomat-style matte anodized enlarger head + pleated bellows + light cone
+            // Focomat-style anodized aluminum enlarger head + ribbed lamp housing + pleated bellows + light cone
             VStack(spacing: 0) {
-                // Machined chrome & matte-black head collar
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [PlataColors.anodizedChassis, PlataColors.satinSilverDark, PlataColors.anodizedChassis],
+                            colors: [PlataColors.anodizedDeckBot, PlataColors.satinSilverDark, PlataColors.satinSilverMid.opacity(0.65), PlataColors.anodizedDeckBot],
                             startPoint: .leading,
                             endPoint: .trailing
                         )
                     )
-                    .frame(width: 96, height: 14)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(PlataColors.satinSilverMid.opacity(0.4), lineWidth: 0.8))
+                    .frame(width: 102, height: 15)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .stroke(Color.white.opacity(0.22), lineWidth: 0.7)
+                    )
 
-                // Pleated matte-black bellows
+                // Pleated matte-black leatherette bellows with crisp fold highlights
                 VStack(spacing: 1.5) {
                     ForEach(0..<4, id: \.self) { idx in
-                        let w = CGFloat(86 - idx * 4)
+                        let w = CGFloat(90 - idx * 4)
                         RoundedRectangle(cornerRadius: 1.5)
-                            .fill(Color(white: 0.11))
-                            .frame(width: w, height: 5.5)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 1.5)
-                                    .stroke(Color.white.opacity(0.10), lineWidth: 0.6)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(white: 0.16), Color(white: 0.08)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
                             )
+                            .frame(width: w, height: 5.5)
+                            .overlay(alignment: .top) {
+                                Rectangle().fill(Color.white.opacity(0.14)).frame(height: 0.7)
+                            }
                     }
                 }
 
-                // Glowing lens aperture ring
+                // Precision enlarger lens ring with subtle warm tungsten slit
                 Capsule()
-                    .fill(Color(white: 0.14))
-                    .frame(width: 68, height: 9)
-                    .overlay(
-                        Capsule()
-                            .stroke(PlataColors.activeKeyGlow.opacity(0.85), lineWidth: 1.4)
-                    )
-
-                // Soft cone of enlarger light
-                TrapezoidCone()
                     .fill(
                         LinearGradient(
-                            colors: [PlataColors.activeKeyGlow.opacity(0.20), .clear],
+                            colors: [PlataColors.satinSilverDark, Color(white: 0.12)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
-                    .frame(width: 170, height: 22)
-            }
-            .padding(.top, 4)
+                    .frame(width: 70, height: 9)
+                    .overlay(
+                        Capsule()
+                            .stroke(PlataColors.activeKeyGlow.opacity(0.75), lineWidth: 1.2)
+                    )
 
-            // Corner navigation: Back to Camera (left) | Import Photo from Library (right)
+                // Soft enlarger projection cone
+                TrapezoidCone()
+                    .fill(
+                        LinearGradient(
+                            colors: [PlataColors.activeKeyGlow.opacity(0.18), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 180, height: 20)
+            }
+            .padding(.top, 5)
+
+            // Corner hardware keys: Back to Camera (left) | Import Photo (right)
             HStack {
                 Button {
                     HapticEngine.shared.keyClick()
@@ -174,16 +184,26 @@ struct DarkroomScreenView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 10.5, weight: .semibold))
                         Text("相机")
                             .font(.system(size: 11, weight: .medium))
                     }
                     .foregroundStyle(PlataColors.engravedLabel)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 11)
                     .padding(.vertical, 6)
-                    .background(PlataColors.anodizedChassis, in: Capsule())
-                    .overlay(Capsule().stroke(PlataColors.satinSilverDark, lineWidth: 0.8))
+                    .background(
+                        LinearGradient(colors: [PlataColors.keyFaceTop, PlataColors.keyFaceBot], startPoint: .top, endPoint: .bottom),
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(
+                                LinearGradient(colors: [Color.white.opacity(0.22), Color.black.opacity(0.7)], startPoint: .top, endPoint: .bottom),
+                                lineWidth: 1.0
+                            )
+                    )
                 }
+                .buttonStyle(MechanicalPressStyle())
 
                 Spacer()
 
@@ -195,10 +215,19 @@ struct DarkroomScreenView: View {
                             .font(.system(size: 11, weight: .medium))
                     }
                     .foregroundStyle(PlataColors.engravedLabel)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 11)
                     .padding(.vertical, 6)
-                    .background(PlataColors.anodizedChassis, in: Capsule())
-                    .overlay(Capsule().stroke(PlataColors.satinSilverDark, lineWidth: 0.8))
+                    .background(
+                        LinearGradient(colors: [PlataColors.keyFaceTop, PlataColors.keyFaceBot], startPoint: .top, endPoint: .bottom),
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(
+                                LinearGradient(colors: [Color.white.opacity(0.22), Color.black.opacity(0.7)], startPoint: .top, endPoint: .bottom),
+                                lineWidth: 1.0
+                            )
+                    )
                 }
             }
             .padding(.horizontal, 14)
@@ -209,13 +238,18 @@ struct DarkroomScreenView: View {
     private var fourBladeEaselSection: some View {
         GeometryReader { geo in
             ZStack {
-                let bladeThickness: CGFloat = 14
+                let bladeThickness: CGFloat = 15
                 ZStack {
-                    // Satin-steel 4-blade easel housing (flat 2D orthographic)
+                    // Brushed stainless-steel 4-blade easel housing (flat 2D orthographic)
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [PlataColors.satinSilverMid, PlataColors.satinSilverDark, PlataColors.satinSilverMid],
+                                colors: [
+                                    PlataColors.satinSilverLight,
+                                    PlataColors.satinSilverMid,
+                                    PlataColors.satinSilverDark,
+                                    PlataColors.satinSilverMid
+                                ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
@@ -223,10 +257,18 @@ struct DarkroomScreenView: View {
                         .overlay { EaselMillimeterTicks() }
                         .overlay(
                             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .stroke(Color.white.opacity(0.22), lineWidth: 0.8)
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [Color.white.opacity(0.55), Color.black.opacity(0.65)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 1.0
+                                )
                         )
+                        .shadow(color: .black.opacity(0.85), radius: 14, y: 6)
 
-                    // Flat 2D Metal monochrome photograph inside the 4 blades
+                    // Flat 2D Metal monochrome print sitting inside the 4 steel blades
                     MonochromeMetalView(
                         sourceImage: sourceImage,
                         livePixelBuffer: nil,
@@ -242,9 +284,17 @@ struct DarkroomScreenView: View {
                     .overlay {
                         if params.addDarkroomBorder {
                             Rectangle()
-                                .stroke(Color(white: 0.94), lineWidth: 6)
+                                .stroke(Color(red: 0.95, green: 0.94, blue: 0.91), lineWidth: 6.5)
                                 .padding(bladeThickness)
                         }
+                    }
+                    // Inner blade shadow cast onto the fiber paper
+                    .overlay {
+                        Rectangle()
+                            .stroke(Color.black.opacity(0.75), lineWidth: 2.5)
+                            .blur(radius: 1.5)
+                            .padding(bladeThickness)
+                            .allowsHitTesting(false)
                     }
                     .gesture(
                         MagnificationGesture()
@@ -256,7 +306,7 @@ struct DarkroomScreenView: View {
                         bypassRaw = pressing
                     }, perform: {})
 
-                    // Compact aspect & border toggle pill on bottom-right blade
+                    // Compact aspect & border toggle controls on bottom-right blade
                     HStack(spacing: 6) {
                         Button {
                             HapticEngine.shared.keyClick()
@@ -266,8 +316,9 @@ struct DarkroomScreenView: View {
                                 .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(PlataColors.engravedLabel)
                                 .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(Color.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 3))
+                                .padding(.vertical, 3.5)
+                                .background(PlataColors.recessedWell.opacity(0.88), in: RoundedRectangle(cornerRadius: 3))
+                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.white.opacity(0.18), lineWidth: 0.6))
                         }
 
                         Button {
@@ -277,9 +328,10 @@ struct DarkroomScreenView: View {
                             Text(params.addDarkroomBorder ? "留白边" : "满幅")
                                 .font(.system(size: 9.5, weight: .medium))
                                 .foregroundStyle(params.addDarkroomBorder ? PlataColors.activeKeyGlow : PlataColors.dimEngraving)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .background(Color.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 3))
+                                .padding(.horizontal, 6.5)
+                                .padding(.vertical, 3.5)
+                                .background(PlataColors.recessedWell.opacity(0.88), in: RoundedRectangle(cornerRadius: 3))
+                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.white.opacity(0.18), lineWidth: 0.6))
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -292,10 +344,10 @@ struct DarkroomScreenView: View {
                     Text(statusBanner)
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 13)
                         .padding(.vertical, 6)
-                        .background(.black.opacity(0.82), in: Capsule())
-                        .overlay(Capsule().stroke(PlataColors.crimsonAccent.opacity(0.7), lineWidth: 0.9))
+                        .background(PlataColors.recessedWell.opacity(0.92), in: Capsule())
+                        .overlay(Capsule().stroke(PlataColors.crimsonAccent.opacity(0.75), lineWidth: 0.9))
                         .frame(maxHeight: .infinity, alignment: .top)
                         .padding(.top, 8)
                 }
@@ -306,17 +358,19 @@ struct DarkroomScreenView: View {
 
     private var mechanicalControlDeck: some View {
         VStack(spacing: 14) {
-            // Row 1: Analog Clock-Face Mechanical Timer (left) + 4 Recessed Selector Keys (right)
+            // Row 1: Glass-Domed Braun Analog Clock Timer + 4 Recessed Mechanical Piano Keys
             HStack(alignment: .center, spacing: 14) {
                 AnalogMechanicalTimerDial(secondAngle: timerSecondAngle)
-                    .frame(width: 68, height: 68)
+                    .frame(width: 72, height: 72)
 
                 HStack(spacing: 7) {
                     ForEach(DarkroomDialKey.allCases) { key in
                         let selected = activeKey == key
                         Button {
                             HapticEngine.shared.keyClick()
-                            activeKey = key
+                            withAnimation(.easeOut(duration: 0.14)) {
+                                activeKey = key
+                            }
                         } label: {
                             VStack(spacing: 4) {
                                 Text(key.rawValue)
@@ -325,30 +379,46 @@ struct DarkroomScreenView: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
 
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: selected
-                                                ? [PlataColors.recessedWell, PlataColors.keyFaceBot]
-                                                : [PlataColors.keyFaceTop, PlataColors.keyFaceBot],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
-                                    .frame(height: 36)
-                                    .overlay {
-                                        Text(key.chineseLabel)
-                                            .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                                            .foregroundStyle(selected ? PlataColors.activeKeyGlow : PlataColors.dimEngraving)
-                                    }
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                            .stroke(
-                                                selected ? PlataColors.activeKeyGlow.opacity(0.85) : PlataColors.satinSilverDark.opacity(0.65),
-                                                lineWidth: selected ? 1.5 : 1.0
+                                ZStack(alignment: .top) {
+                                    // Tactile Raised vs. Physically Depressed Mechanical Keycap
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: selected
+                                                    ? [PlataColors.recessedWellDeep, PlataColors.keyFaceBot]
+                                                    : [PlataColors.keyFaceTop, PlataColors.keyFaceMid, PlataColors.keyFaceBot],
+                                                startPoint: .top,
+                                                endPoint: .bottom
                                             )
-                                    )
-                                    .shadow(color: selected ? PlataColors.activeKeyGlow.opacity(0.25) : .clear, radius: 5)
+                                        )
+                                        .frame(height: 38)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                .stroke(
+                                                    LinearGradient(
+                                                        colors: selected
+                                                            ? [Color.black.opacity(0.95), Color.white.opacity(0.14)]
+                                                            : [Color.white.opacity(0.24), Color.black.opacity(0.80)],
+                                                        startPoint: .top,
+                                                        endPoint: .bottom
+                                                    ),
+                                                    lineWidth: 1.0
+                                                )
+                                        )
+                                        .shadow(color: selected ? .clear : Color.black.opacity(0.65), radius: 3, y: 2)
+
+                                    // Warm tungsten indicator slit on active key
+                                    Capsule()
+                                        .fill(selected ? PlataColors.activeKeyGlow : Color.white.opacity(0.08))
+                                        .frame(width: 14, height: 2)
+                                        .padding(.top, 5)
+
+                                    Text(key.chineseLabel)
+                                        .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                                        .foregroundStyle(selected ? PlataColors.engravedLabel : PlataColors.dimEngraving)
+                                        .padding(.top, 14)
+                                }
+                                .offset(y: selected ? 1.2 : 0.0)
                             }
                         }
                         .buttonStyle(.plain)
@@ -357,19 +427,18 @@ struct DarkroomScreenView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 14)
+            .padding(.top, 16)
 
-            // Row 2: ONE Full-Width Precision Machined Knurled Horizontal Vernier Slider (-5 .. +5)
+            // Row 2: ONE Full-Width Precision Machined Knurled Vernier Slider (-5 .. +5)
             PrecisionVernierSlider(value: activeBinding)
                 .padding(.horizontal, 16)
 
-            // Row 3: 3-Position Paper Toning Switch | SAVE RECIPE | Brushed-Aluminum Crimson EXPOSE
+            // Row 3: 3-Position Paper Toning Mechanical Switch | SAVE RECIPE | Concentric Lathe-Turned EXPOSE
             HStack(alignment: .center, spacing: 12) {
                 paperToningMechanicalSwitch
 
                 Spacer(minLength: 4)
 
-                // Save Custom Recipe back to Camera
                 Button {
                     HapticEngine.shared.keyClick()
                     if storeManager.isDarkroomUnlocked {
@@ -380,91 +449,120 @@ struct DarkroomScreenView: View {
                 } label: {
                     VStack(spacing: 1) {
                         Text("SAVE RECIPE")
-                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(PlataColors.engravedLabel)
                         Text("存为默认配方")
                             .font(.system(size: 8.5))
                             .foregroundStyle(PlataColors.dimEngraving)
                     }
                     .padding(.horizontal, 12)
-                    .frame(height: 40)
+                    .frame(height: 42)
                     .background(
                         LinearGradient(
-                            colors: [PlataColors.keyFaceTop, PlataColors.recessedWell],
+                            colors: [PlataColors.keyFaceTop, PlataColors.keyFaceBot],
                             startPoint: .top,
                             endPoint: .bottom
                         ),
-                        in: Capsule()
+                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
                     )
-                    .overlay(Capsule().stroke(PlataColors.satinSilverDark, lineWidth: 1.1))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.24), Color.black.opacity(0.8)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1.0
+                            )
+                    )
+                    .shadow(color: .black.opacity(0.55), radius: 3, y: 2)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MechanicalPressStyle())
 
-                // Single Brushed Aluminum Crimson-Ringed EXPOSE Print Button
+                // Concentric Lathe-Turned Brushed Aluminum Crimson-Ringed EXPOSE Print Button
                 Button {
                     triggerDarkroomPrint()
                 } label: {
                     ZStack {
                         Circle()
-                            .fill(PlataColors.recessedWell)
-                            .frame(width: 58, height: 58)
-                        Circle()
-                            .stroke(PlataColors.crimsonAccent, lineWidth: isExposing ? 3.5 : 2.5)
-                            .frame(width: 52, height: 52)
-                            .shadow(color: PlataColors.crimsonAccent.opacity(0.65), radius: 6)
-                        Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [PlataColors.satinSilverLight, PlataColors.satinSilverMid],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
+                            .fill(PlataColors.recessedWellDeep)
+                            .frame(width: 62, height: 62)
+                            .overlay(
+                                Circle()
+                                    .stroke(
+                                        LinearGradient(
+                                            colors: [Color.black.opacity(0.9), Color.white.opacity(0.16)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ),
+                                        lineWidth: 1.2
+                                    )
                             )
-                            .frame(width: 44, height: 44)
+
+                        Circle()
+                            .stroke(PlataColors.crimsonAccent, lineWidth: isExposing ? 3.5 : 2.4)
+                            .frame(width: 54, height: 54)
+                            .shadow(color: PlataColors.crimsonAccent.opacity(0.55), radius: 5)
+
+                        LatheTurnedMetalCap(diameter: 46)
+
                         Text(isExposing ? "..." : "EXPOSE")
                             .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color(white: 0.12))
+                            .foregroundStyle(Color(white: 0.10))
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MechanicalPressStyle(pressedScale: 0.94))
                 .disabled(isExposing)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
         }
-        .background(AnodizedDeckBackground())
+        .background(AnodizedDeckBackground(showCornerScrews: true))
     }
 
     private var paperToningMechanicalSwitch: some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 4) {
             Text(params.toning.rawValue)
                 .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
-                .foregroundStyle(PlataColors.engravedLabel)
-            HStack(spacing: 4) {
+                .foregroundStyle(PlataColors.dimEngraving)
+            HStack(spacing: 3) {
                 ForEach(PaperToning.allCases) { tone in
                     let isOn = params.toning == tone
                     Button {
                         HapticEngine.shared.switchSnap()
-                        params.toning = tone
+                        withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
+                            params.toning = tone
+                        }
                     } label: {
                         Text(tone.localizedTitle)
-                            .font(.system(size: 9.5, weight: isOn ? .bold : .regular))
-                            .foregroundStyle(isOn ? Color.black : PlataColors.dimEngraving)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 5)
-                            .background(
-                                isOn
-                                    ? AnyShapeStyle(LinearGradient(colors: [PlataColors.satinSilverLight, PlataColors.satinSilverMid], startPoint: .top, endPoint: .bottom))
-                                    : AnyShapeStyle(Color.clear),
-                                in: Capsule()
-                            )
+                            .font(.system(size: 9.5, weight: isOn ? .bold : .medium))
+                            .foregroundStyle(isOn ? Color(white: 0.08) : PlataColors.dimEngraving)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background {
+                                if isOn {
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [PlataColors.satinSilverBright, PlataColors.satinSilverMid],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                                .stroke(Color.white.opacity(0.55), lineWidth: 0.7)
+                                        )
+                                        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(3)
-            .background(PlataColors.recessedWell, in: Capsule())
-            .overlay(Capsule().stroke(PlataColors.satinSilverDark, lineWidth: 1))
+            .recessedMetalWell(cornerRadius: 7)
         }
     }
 
@@ -497,7 +595,6 @@ struct DarkroomScreenView: View {
         HapticEngine.shared.shutterRelease()
         isExposing = true
 
-        // Sweep mechanical clock hand smoothly for authentic darkroom exposure ceremony
         withAnimation(.easeInOut(duration: 0.65)) {
             timerSecondAngle += 360
         }
@@ -547,100 +644,154 @@ struct DarkroomScreenView: View {
     }
 }
 
-/// Braun / Leica-style white-on-black analog clock-face mechanical darkroom timer (ZERO digital LEDs).
+/// Braun-style white-on-black glass-domed analog clock-face mechanical timer (60 ticks + crimson counterweight hand).
 private struct AnalogMechanicalTimerDial: View {
     var secondAngle: Double
 
     var body: some View {
         ZStack {
+            // Chamfered satin-silver machined bezel
             Circle()
                 .fill(
                     LinearGradient(
-                        colors: [PlataColors.satinSilverLight, PlataColors.satinSilverDark],
+                        colors: [PlataColors.satinSilverBright, PlataColors.satinSilverMid, PlataColors.satinSilverDark],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
-            Circle()
-                .fill(Color(white: 0.08))
-                .padding(3)
+                .shadow(color: .black.opacity(0.7), radius: 4, y: 2)
 
-            // 12 crisp white dial ticks
-            ForEach(0..<12, id: \.self) { i in
-                Rectangle()
-                    .fill(i % 3 == 0 ? Color.white : Color.white.opacity(0.45))
-                    .frame(width: i % 3 == 0 ? 1.4 : 0.8, height: i % 3 == 0 ? 6 : 3.5)
-                    .offset(y: -25)
-                    .rotationEffect(.degrees(Double(i) * 30))
+            // Matte obsidian dial face
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [Color(white: 0.11), Color(white: 0.05)],
+                        center: .center,
+                        startRadius: 2,
+                        endRadius: 34
+                    )
+                )
+                .padding(3.2)
+
+            // 60 precision ticks (every 5th heavier, 12/3/6/9 longest)
+            Canvas { ctx, size in
+                let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                let outerR = size.width / 2 - 5.5
+                for i in 0..<60 {
+                    let ang = (Double(i) / 60.0) * 2.0 * .pi - .pi / 2.0
+                    let isQuarter = (i % 15 == 0)
+                    let isFive = (i % 5 == 0)
+                    let len: CGFloat = isQuarter ? 6.5 : (isFive ? 4.5 : 2.2)
+                    let lw: CGFloat = isQuarter ? 1.5 : (isFive ? 1.0 : 0.55)
+                    let alpha: Double = isQuarter ? 0.95 : (isFive ? 0.70 : 0.30)
+
+                    var p = Path()
+                    p.move(to: CGPoint(x: c.x + cos(ang) * outerR, y: c.y + sin(ang) * outerR))
+                    p.addLine(to: CGPoint(x: c.x + cos(ang) * (outerR - len), y: c.y + sin(ang) * (outerR - len)))
+                    ctx.stroke(p, with: .color(Color.white.opacity(alpha)), lineWidth: lw)
+                }
             }
 
-            // Hour / minute static reference hands
+            // Static reference minute hand
             Rectangle()
                 .fill(Color.white.opacity(0.85))
-                .frame(width: 1.6, height: 18)
+                .frame(width: 1.6, height: 17)
                 .offset(y: -7)
                 .rotationEffect(.degrees(-45))
 
-            // Thin crimson mechanical exposure second hand
-            Rectangle()
-                .fill(PlataColors.crimsonAccent)
-                .frame(width: 1.2, height: 24)
-                .offset(y: -8)
-                .rotationEffect(.degrees(secondAngle))
+            // Counterweighted crimson exposure second hand
+            ZStack {
+                Rectangle()
+                    .fill(PlataColors.crimsonAccent)
+                    .frame(width: 1.4, height: 30)
+                    .offset(y: -9)
+                Circle()
+                    .fill(PlataColors.crimsonAccent)
+                    .frame(width: 5.5, height: 5.5)
+                Circle()
+                    .fill(PlataColors.satinSilverBright)
+                    .frame(width: 2.2, height: 2.2)
+            }
+            .rotationEffect(.degrees(secondAngle))
 
+            // Subtle curved watch-crystal glass specular reflection
             Circle()
-                .fill(PlataColors.satinSilverLight)
-                .frame(width: 5, height: 5)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.16), .clear, .clear],
+                        startPoint: .topLeading,
+                        endPoint: .center
+                    )
+                )
+                .padding(3.5)
+                .allowsHitTesting(false)
         }
     }
 }
 
-/// Full-width machined satin-silver knurled horizontal vernier slider (-5 .. +5) for effortless mobile thumb control.
+/// Full-width machined satin-silver knurled horizontal vernier carriage (-5 .. +5) with crimson hairline pointer.
 private struct PrecisionVernierSlider: View {
     @Binding var value: Float
     @State private var lastTickIndex: Int = 0
 
     var body: some View {
         VStack(spacing: 5) {
-            // Exact -5 to +5 engraved scale numbers
             HStack {
                 ForEach(-5...5, id: \.self) { num in
                     Text(num > 0 ? "+\(num)" : "\(num)")
-                        .font(.system(size: 8.5, weight: Int(value.rounded()) == num ? .bold : .regular, design: .monospaced))
-                        .foregroundStyle(Int(value.rounded()) == num ? PlataColors.activeKeyGlow : PlataColors.dimEngraving)
+                        .font(.system(size: 8.5, weight: Int(value.rounded()) == num ? .bold : .medium, design: .monospaced))
+                        .foregroundStyle(
+                            num == 0
+                                ? PlataColors.crimsonAccent
+                                : (Int(value.rounded()) == num ? PlataColors.activeKeyGlow : PlataColors.dimEngraving)
+                        )
                         .frame(maxWidth: .infinity)
                 }
             }
 
             GeometryReader { geo in
-                let thumbW: CGFloat = 44
+                let thumbW: CGFloat = 46
                 let trackW = max(geo.size.width - thumbW, 1)
                 let normalized = CGFloat((value + 5.0) / 10.0)
                 let thumbX = normalized * trackW
 
                 ZStack(alignment: .leading) {
-                    // Recessed machined metal track well
-                    Capsule()
-                        .fill(PlataColors.recessedWell)
-                        .frame(height: 12)
-                        .overlay(Capsule().stroke(PlataColors.satinSilverDark.opacity(0.85), lineWidth: 1))
+                    // Deep recessed machined steel track well
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(PlataColors.recessedWellDeep)
+                        .frame(height: 14)
+                        .recessedMetalWell(cornerRadius: 6)
 
-                    // Fine center zero index tick
+                    // Center crimson zero-detent groove
                     Rectangle()
-                        .fill(PlataColors.crimsonAccent.opacity(0.8))
+                        .fill(PlataColors.crimsonAccent.opacity(0.85))
                         .frame(width: 1.5, height: 14)
                         .offset(x: geo.size.width / 2 - 0.75)
 
-                    // Chunky satin-silver knurled sliding thumb cap
-                    KnurledMetalSurface(horizontal: true)
-                        .frame(width: thumbW, height: 24)
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .stroke(PlataColors.satinSilverLight.opacity(0.65), lineWidth: 1)
-                        )
-                        .shadow(color: .black.opacity(0.65), radius: 3, y: 2)
-                        .offset(x: thumbX)
+                    // Chunky 3D satin-silver knurled sliding vernier carriage
+                    ZStack {
+                        KnurledMetalSurface(horizontal: true)
+                            .frame(width: thumbW, height: 26)
+                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .stroke(
+                                        LinearGradient(
+                                            colors: [Color.white.opacity(0.75), PlataColors.satinSilverDark, Color.black.opacity(0.65)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ),
+                                        lineWidth: 1.1
+                                    )
+                            )
+                        // Center crimson hairline alignment index on carriage
+                        Rectangle()
+                            .fill(PlataColors.crimsonAccent)
+                            .frame(width: 1.6, height: 10)
+                            .offset(y: -8)
+                    }
+                    .shadow(color: .black.opacity(0.75), radius: 3.5, y: 2)
+                    .offset(x: thumbX)
                 }
                 .frame(height: 28)
                 .contentShape(Rectangle())
@@ -666,24 +817,24 @@ private struct PrecisionVernierSlider: View {
 private struct EaselMillimeterTicks: View {
     var body: some View {
         Canvas { ctx, size in
-            let step: CGFloat = 8
-            var x: CGFloat = 14
+            let step: CGFloat = 7.5
+            var x: CGFloat = 15
             var idx = 0
-            while x < size.width - 14 {
-                let len: CGFloat = (idx % 5 == 0) ? 7 : 4
+            while x < size.width - 15 {
+                let len: CGFloat = (idx % 5 == 0) ? 7.5 : 4.0
                 var p = Path()
                 p.move(to: CGPoint(x: x, y: 2)); p.addLine(to: CGPoint(x: x, y: 2 + len))
                 p.move(to: CGPoint(x: x, y: size.height - 2)); p.addLine(to: CGPoint(x: x, y: size.height - 2 - len))
-                ctx.stroke(p, with: .color(Color.black.opacity(0.45)), lineWidth: 0.9)
+                ctx.stroke(p, with: .color(Color.black.opacity(0.55)), lineWidth: 0.9)
                 x += step; idx += 1
             }
-            var y: CGFloat = 14; idx = 0
-            while y < size.height - 14 {
-                let len: CGFloat = (idx % 5 == 0) ? 7 : 4
+            var y: CGFloat = 15; idx = 0
+            while y < size.height - 15 {
+                let len: CGFloat = (idx % 5 == 0) ? 7.5 : 4.0
                 var p = Path()
                 p.move(to: CGPoint(x: 2, y: y)); p.addLine(to: CGPoint(x: 2 + len, y: y))
                 p.move(to: CGPoint(x: size.width - 2, y: y)); p.addLine(to: CGPoint(x: size.width - 2 - len, y: y))
-                ctx.stroke(p, with: .color(Color.black.opacity(0.45)), lineWidth: 0.9)
+                ctx.stroke(p, with: .color(Color.black.opacity(0.55)), lineWidth: 0.9)
                 y += step; idx += 1
             }
         }
