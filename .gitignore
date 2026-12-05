@@ -2,3 +2,20 @@
 *.xcodeproj/xcuserdata/
 build/
 DerivedData/
+
+# Android local build outputs & generated binaries (APKs live in GitHub Releases)
+android/.gradle/
+android/.kotlin/
+android/app/build/
+android/local.properties
+android/*.apk
+android/plata-android-latest.json
+
+# Python bytecode & local signing / release credentials
+__pycache__/
+*.pyc
+*.p8
+*.jks
+*.keystore
+scripts/upload_testflight.sh
+scripts/testflight_distribute_internal.py

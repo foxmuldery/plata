@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import PLATA
 
@@ -11,15 +12,111 @@ final class PlataEngineTests: XCTestCase {
         }
     }
 
-    func testBuiltInStocksCoverFineToGrittyRange() {
+    func testBuiltInStocksCoverFineToGrittyRangeAndSpectralSumToOne() {
         let stocks = FilmStock.builtInStocks
         XCTAssertEqual(stocks.count, 6)
-        guard let pan50 = stocks.first(where: { $0.id == "pan_50" }),
-              let grit3200 = stocks.first(where: { $0.id == "grit_3200" }) else {
-            return XCTFail("Missing PAN 50 or GRIT 3200 stock")
+        for stock in stocks {
+            let w = stock.params.filmWeights
+            XCTAssertEqual(w.x + w.y + w.z, 1.0, accuracy: 0.001, "Stock \(stock.code) spectral weights must sum to 1.0")
         }
-        XCTAssertLessThan(pan50.params.grain, grit3200.params.grain)
+        guard let pan50 = stocks.first(where: { $0.id == "pan_50" }),
+              let ortho100 = stocks.first(where: { $0.id == "ortho_100" }),
+              let noir1600 = stocks.first(where: { $0.id == "noir_1600" }),
+              let grit3200 = stocks.first(where: { $0.id == "grit_3200" }) else {
+            return XCTFail("Missing required built-in film stocks")
+        }
+        // Grain progression from fine PAN 50 to popcorn GRIT 3200
+        XCTAssertLessThan(pan50.params.grainStrength, grit3200.params.grainStrength)
         XCTAssertLessThan(pan50.params.grainSize, grit3200.params.grainSize)
+        // Orthochromatic red blindness vs high-speed extended red
+        XCTAssertLessThan(ortho100.params.filmWeightR, 0.02)
+        XCTAssertGreaterThan(grit3200.params.filmWeightR, 0.24)
+        // NOIR 1600 crushed jet black vs GRIT 3200 smoky lifted base fog
+        XCTAssertLessThan(noir1600.params.blackFloor, 0.005)
+        XCTAssertGreaterThan(grit3200.params.blackFloor, 0.045)
+    }
+
+    func testLogRichardsHDCurveMatchesZoneCalibrationTable() {
+        // Verify Zone I (-4EV), Zone III (-2EV), Zone V (0EV), Zone VIII (+3EV) against exact sensitometric table
+        let z1 = Float(0.18 * pow(2.0, -4.0))
+        let z3 = Float(0.18 * pow(2.0, -2.0))
+        let z5 = Float(0.18)
+        let z8 = Float(0.18 * pow(2.0, 3.0))
+
+        let expected: [String: (Float, Float, Float, Float)] = [
+            "pan_50":     (0.021, 0.104, 0.467, 0.965),
+            "ortho_100":  (0.035, 0.131, 0.471, 0.945),
+            "street_400": (0.045, 0.145, 0.456, 0.910),
+            "cine_250":   (0.034, 0.116, 0.424, 0.895),
+            "noir_1600":  (0.004, 0.037, 0.367, 0.935),
+            "grit_3200":  (0.100, 0.218, 0.470, 0.819)
+        ]
+
+        for stock in FilmStock.builtInStocks {
+            guard let exp = expected[stock.id] else { continue }
+            XCTAssertEqual(SensitometryMath.evalHDCurve(linearExposure: z1, params: stock.params), exp.0, accuracy: 0.002, "\(stock.code) Z1")
+            XCTAssertEqual(SensitometryMath.evalHDCurve(linearExposure: z3, params: stock.params), exp.1, accuracy: 0.002, "\(stock.code) Z3")
+            XCTAssertEqual(SensitometryMath.evalHDCurve(linearExposure: z5, params: stock.params), exp.2, accuracy: 0.002, "\(stock.code) Z5")
+            XCTAssertEqual(SensitometryMath.evalHDCurve(linearExposure: z8, params: stock.params), exp.3, accuracy: 0.002, "\(stock.code) Z8")
+        }
+    }
+
+    func testOrthoRedFilterCollisionSoftGainCeilingAndDisplayP3Safety() {
+        guard let ortho = FilmStock.builtInStocks.first(where: { $0.id == "ortho_100" }),
+              let street = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) else {
+            return XCTFail("Missing ortho_100 or street_400")
+        }
+
+        // ORTHO 100 x R25 triggers optical block (>12x gain required); normal combos do NOT
+        XCTAssertTrue(ortho.params.triggersOpticalBlock(with: .r25))
+        XCTAssertFalse(ortho.params.triggersOpticalBlock(with: .y2))
+        XCTAssertFalse(ortho.params.triggersOpticalBlock(with: .o2))
+        XCTAssertFalse(street.params.triggersOpticalBlock(with: .r25))
+
+        // Neutral gray (0.18) through ORTHO x R25 with 12x soft ceiling yields ~0.18 * (12 * 0.015) = 0.0324 (-2.47 EV)
+        let orthoRedOut = SensitometryMath.mixSpectralWithFilter(
+            linearRGB: SIMD3<Float>(0.18, 0.18, 0.18),
+            filmWeights: ortho.params.filmWeights,
+            filterTrans: OpticalColorFilter.r25.linearTransmission,
+            maxAutoGain: 12.0
+        )
+        XCTAssertEqual(orthoRedOut, 0.0324, accuracy: 0.001)
+
+        // Saturated Display P3 pure green (0,1,0) and pure red (1,0,0) must NEVER produce negative energy
+        let p3GreenSafe = SensitometryMath.displayP3ToLinearSRGBSafe(SIMD3<Float>(0, 1, 0))
+        let p3RedSafe   = SensitometryMath.displayP3ToLinearSRGBSafe(SIMD3<Float>(1, 0, 0))
+        XCTAssertGreaterThanOrEqual(p3GreenSafe.x, 0.0)
+        XCTAssertGreaterThanOrEqual(p3RedSafe.y, 0.0)
+
+        let greenThroughR25 = SensitometryMath.mixSpectralWithFilter(
+            linearRGB: p3GreenSafe,
+            filmWeights: street.params.filmWeights,
+            filterTrans: OpticalColorFilter.r25.linearTransmission
+        )
+        let redThroughOrtho = SensitometryMath.mixSpectralWithFilter(
+            linearRGB: p3RedSafe,
+            filmWeights: ortho.params.filmWeights,
+            filterTrans: OpticalColorFilter.off.linearTransmission
+        )
+        XCTAssertGreaterThan(greenThroughR25, 0.0)
+        XCTAssertGreaterThan(redThroughOrtho, 0.0)
+    }
+
+    func testPaperToningSeleniumDmaxBoostAndWarmBarytaRestraint() {
+        let shadowSilver   = SensitometryMath.applyPaperToning(ySRGB: 0.18, toning: .silver)
+        let shadowSelenium = SensitometryMath.applyPaperToning(ySRGB: 0.18, toning: .selenium)
+        let shadowWarm     = SensitometryMath.applyPaperToning(ySRGB: 0.18, toning: .warm)
+
+        // Selenium deepens deep shadow density relative to neutral silver while tilting subtly cool-plum
+        let silverLum   = 0.2126 * shadowSilver.x + 0.7152 * shadowSilver.y + 0.0722 * shadowSilver.z
+        let seleniumLum = 0.2126 * shadowSelenium.x + 0.7152 * shadowSelenium.y + 0.0722 * shadowSelenium.z
+        XCTAssertLessThan(seleniumLum, silverLum)
+        XCTAssertGreaterThan(shadowSelenium.z, shadowSelenium.y)
+
+        // Warmtone baryta tilts gently warm (R > G > B) without collapsing blue channel like cheap sepia
+        XCTAssertGreaterThan(shadowWarm.x, shadowWarm.y)
+        XCTAssertGreaterThan(shadowWarm.y, shadowWarm.z)
+        XCTAssertGreaterThan(shadowWarm.z, 0.10)
     }
 
     @MainActor
@@ -34,5 +131,316 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertTrue(store.stocks.contains(where: { $0.id == created.id }))
         XCTAssertEqual(store.selectedStockId, created.id)
         store.deleteCustomRecipe(id: created.id)
+    }
+
+    func testMetalUniformsMemoryLayoutMatchesShader() {
+        // 14 x float4 = 224 bytes exact, 16-byte aligned
+        XCTAssertEqual(MemoryLayout<MonochromeUniformsSwift>.stride, 224)
+        XCTAssertEqual(MemoryLayout<MonochromeUniformsSwift>.alignment, 16)
+    }
+
+    func testSpectral81WLAtlasLoadedAndCrystalMorphologyProgression() {
+        if MonochromeEngine.shared.device != nil {
+            XCTAssertTrue(MonochromeEngine.shared.isSpectralAtlasLoaded, "384x320 FP16 81-wavelength spectral atlas must load from bundle")
+        }
+        guard let pan50 = FilmStock.builtInStocks.first(where: { $0.id == "pan_50" }),
+              let street400 = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }),
+              let grit3200 = FilmStock.builtInStocks.first(where: { $0.id == "grit_3200" }) else {
+            return XCTFail("Missing stocks")
+        }
+        // Tabular fine emulsion vs Cubic high-speed emulsion morphology & MTF roll-off
+        XCTAssertLessThan(pan50.params.grainMorphology, 0.25)
+        XCTAssertGreaterThan(street400.params.grainMorphology, 0.70)
+        XCTAssertLessThan(pan50.params.filmSoftness, street400.params.filmSoftness)
+        XCTAssertLessThan(street400.params.filmSoftness, grit3200.params.filmSoftness)
+        XCTAssertGreaterThan(street400.params.callierQ, pan50.params.callierQ)
+    }
+
+    @MainActor
+    func testProCalibrationLabJSONRoundTripAndColorManagedJPEGExport() throws {
+        let store = RecipeStore()
+        defer { store.resetAllCalibrations() }
+
+        var tuned = FilmStock.builtInStocks[2].params
+        tuned.baseContrast = 1.24
+        tuned.callierQ = 0.31
+        tuned.grainMorphology = 0.92
+        store.updateBuiltInCalibration(stockId: "street_400", params: tuned)
+
+        let json = try store.exportCalibrationJSON(notes: "Test Pro Session")
+        XCTAssertTrue(json.contains("\"street_400\""))
+
+        store.resetAllCalibrations()
+        XCTAssertFalse(store.hasCalibrationOverrides)
+
+        let importedCount = try store.importCalibrationJSON(json)
+        XCTAssertEqual(importedCount, 6)
+        let restored = try XCTUnwrap(store.stocks.first(where: { $0.id == "street_400" }))
+        XCTAssertEqual(restored.params.baseContrast, 1.24, accuracy: 0.001)
+        XCTAssertEqual(restored.params.callierQ, 0.31, accuracy: 0.001)
+        XCTAssertEqual(restored.params.grainMorphology, 0.92, accuracy: 0.001)
+
+        // Verify explicit sRGB ICC JPEG encoding produces valid JPEG bytes
+        let sample = PlataStarterPhoto.create(width: 240, height: 180)
+        let jpeg = try XCTUnwrap(MonochromeEngine.shared.encodeColorManagedSRGBJPEG(sample, quality: 0.92))
+        XCTAssertGreaterThan(jpeg.count, 1024)
+        XCTAssertEqual(jpeg[0], 0xFF)
+        XCTAssertEqual(jpeg[1], 0xD8)
+    }
+
+    func testCameraFlashModeCyclingAndMappings() {
+        XCTAssertEqual(CameraFlashMode.auto.next(), .on)
+        XCTAssertEqual(CameraFlashMode.on.next(), .off)
+        XCTAssertEqual(CameraFlashMode.off.next(), .auto)
+
+        XCTAssertEqual(CameraFlashMode.auto.shortLabel, "AUTO")
+        XCTAssertEqual(CameraFlashMode.on.shortLabel, "ON")
+        XCTAssertEqual(CameraFlashMode.off.shortLabel, "OFF")
+
+        XCTAssertEqual(CameraFlashMode.auto.localizedTitle, "自动")
+        XCTAssertEqual(CameraFlashMode.on.localizedTitle, "开启")
+        XCTAssertEqual(CameraFlashMode.off.localizedTitle, "关闭")
+
+        XCTAssertEqual(CameraFlashMode.auto.sfSymbolName, "bolt.badge.automatic.fill")
+        XCTAssertEqual(CameraFlashMode.on.sfSymbolName, "bolt.fill")
+        XCTAssertEqual(CameraFlashMode.off.sfSymbolName, "bolt.slash.fill")
+
+        XCTAssertEqual(CameraFlashMode.auto.avFlashMode, .auto)
+        XCTAssertEqual(CameraFlashMode.on.avFlashMode, .on)
+        XCTAssertEqual(CameraFlashMode.off.avFlashMode, .off)
+    }
+
+    func testLaunchDiagnosticsLoggerRetentionAndExport() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("plata_launch_diag_test_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        var latestLogger: LaunchDiagnosticsLogger?
+
+        for launchIndex in 1...12 {
+            let logger = LaunchDiagnosticsLogger(storageDirectory: tempDir, maxSessions: 10)
+            logger.startNewLaunchSession(metalDeviceName: "Apple Test GPU")
+            let firstId = logger.activeSessionId()
+            logger.startNewLaunchSession(metalDeviceName: "Apple Test GPU")
+            XCTAssertEqual(logger.activeSessionId(), firstId)
+
+            logger.log(category: "Camera", level: .info, "Launch #\(launchIndex) camera configured")
+            if launchIndex == 12 {
+                logger.log(category: "Camera", level: .warning, "Simulated flash fallback warning")
+                logger.log(category: "Camera", level: .error, "Simulated photo pipeline error")
+            }
+            _ = logger.recentSessions()
+            Thread.sleep(forTimeInterval: 0.005)
+            latestLogger = logger
+        }
+
+        let logger = try XCTUnwrap(latestLogger)
+        let sessions = logger.recentSessions()
+
+        XCTAssertEqual(sessions.count, 10)
+
+        let diskFiles = try FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension.lowercased() == "json" }
+        XCTAssertEqual(diskFiles.count, 10)
+
+        let newest = try XCTUnwrap(sessions.first)
+        XCTAssertEqual(newest.metalDeviceName, "Apple Test GPU")
+        XCTAssertEqual(newest.warningCount, 1)
+        XCTAssertEqual(newest.errorCount, 1)
+        XCTAssertTrue(newest.events.contains(where: { $0.message == "Launch #12 camera configured" }))
+
+        let allMessages = sessions.flatMap { $0.events.map(\.message) }
+        XCTAssertFalse(allMessages.contains("Launch #1 camera configured"))
+        XCTAssertFalse(allMessages.contains("Launch #2 camera configured"))
+        XCTAssertTrue(allMessages.contains("Launch #3 camera configured"))
+
+        let exportURL = try logger.exportLastTenLaunchesFile()
+        defer { try? FileManager.default.removeItem(at: exportURL) }
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: exportURL.path))
+        XCTAssertTrue(exportURL.lastPathComponent.hasPrefix("PLATA_Diagnostics_Last10Launches_"))
+        XCTAssertEqual(exportURL.pathExtension, "txt")
+
+        let reportText = try String(contentsOf: exportURL, encoding: .utf8)
+        XCTAssertFalse(reportText.isEmpty)
+        XCTAssertTrue(reportText.contains("PLATA — DIAGNOSTIC LAUNCH REPORT (LAST 10 LAUNCHES)"))
+        XCTAssertTrue(reportText.contains("Sessions Included : 10 / 10"))
+        XCTAssertTrue(reportText.contains("Apple Test GPU"))
+        XCTAssertTrue(reportText.contains("ERROR & WARNING SUMMARY"))
+        XCTAssertTrue(reportText.contains("Simulated photo pipeline error"))
+        XCTAssertTrue(reportText.contains("Launch #12 camera configured"))
+        XCTAssertFalse(reportText.contains("Launch #1 camera configured"))
+    }
+
+    func testMetal3PassPipelineRendersDistinctPhotochemicalStocksAndFilters() throws {
+        guard MonochromeEngine.shared.device != nil else { return }
+        let sample = PlataStarterPhoto.create(width: 1200, height: 900)
+
+        let cases: [(String, FilmStock, OpticalColorFilter)] = [
+            ("PAN 50 · OFF",      FilmStock.builtInStocks[0], .off),
+            ("ORTHO 100 · OFF",   FilmStock.builtInStocks[1], .off),
+            ("STREET 400 · OFF",  FilmStock.builtInStocks[2], .off),
+            ("CINE 250 · OFF",    FilmStock.builtInStocks[3], .off),
+            ("NOIR 1600 · OFF",   FilmStock.builtInStocks[4], .off),
+            ("GRIT 3200 · OFF",   FilmStock.builtInStocks[5], .off),
+            ("STREET 400 · Y2",   FilmStock.builtInStocks[2], .y2),
+            ("STREET 400 · R25",  FilmStock.builtInStocks[2], .r25),
+            ("ORTHO 100 · R25",   FilmStock.builtInStocks[1], .r25)
+        ]
+
+        var rendered: [(String, UIImage, Double)] = []
+        for (label, stock, filter) in cases {
+            let cfg = MonochromeRenderConfig(params: stock.params, filter: filter, maxAutoGain: 12.0)
+            let img = try XCTUnwrap(
+                MonochromeEngine.shared.renderFinalPrint(source: sample, format: .fourThree, config: cfg, longEdge: 720),
+                "Failed to render \(label)"
+            )
+            let avg = try averageLuma(of: img)
+            rendered.append((label, img, avg))
+        }
+
+        // Verify ORTHO 100 x R25 is physically darkened (-2.47 EV soft ceiling) vs STREET 400 x OFF
+        let streetAvg = rendered[2].2
+        let orthoRedAvg = rendered[8].2
+        XCTAssertLessThan(orthoRedAvg, streetAvg * 0.65, "ORTHO x R25 must be markedly darkened under 12x soft ceiling")
+
+        // Verify NOIR 1600 has darker overall shadow floor than GRIT 3200 smoky fog
+        let noirAvg = rendered[4].2
+        let gritAvg = rendered[5].2
+        XCTAssertLessThan(noirAvg, gritAvg, "NOIR 1600 pushed shadows should yield lower mean than GRIT 3200 smoky fog")
+
+        // Optional contact sheet export for visual QA inspection
+        if let outPath = ProcessInfo.processInfo.environment["PLATA_CONTACT_SHEET_OUT"], !outPath.isEmpty {
+            let tileW: CGFloat = 480
+            let tileH: CGFloat = 360
+            let pad: CGFloat = 18
+            let headerH: CGFloat = 36
+            let cols = 3
+            let rows = 3
+            let canvasSize = CGSize(
+                width: pad + CGFloat(cols) * (tileW + pad),
+                height: pad + CGFloat(rows) * (tileH + headerH + pad)
+            )
+            let renderer = UIGraphicsImageRenderer(size: canvasSize)
+            let sheet = renderer.image { ctx in
+                UIColor(red: 0.08, green: 0.085, blue: 0.095, alpha: 1).setFill()
+                ctx.fill(CGRect(origin: .zero, size: canvasSize))
+
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.monospacedSystemFont(ofSize: 18, weight: .bold),
+                    .foregroundColor: UIColor(white: 0.92, alpha: 1)
+                ]
+                for (idx, item) in rendered.enumerated() {
+                    let c = idx % cols
+                    let r = idx / cols
+                    let x = pad + CGFloat(c) * (tileW + pad)
+                    let y = pad + CGFloat(r) * (tileH + headerH + pad)
+                    item.1.draw(in: CGRect(x: x, y: y, width: tileW, height: tileH))
+                    let caption = String(format: "%@  (avg %.2f)", item.0, item.2)
+                    (caption as NSString).draw(at: CGPoint(x: x + 6, y: y + tileH + 7), withAttributes: attrs)
+                }
+            }
+            if let data = sheet.pngData() {
+                try data.write(to: URL(fileURLWithPath: outPath))
+            }
+        }
+    }
+
+    func testOrganicGrainChangesAcrossSeedsAndExportsZoomedMicrostructureSheet() throws {
+        guard MonochromeEngine.shared.device != nil else { return }
+        let sample = PlataStarterPhoto.create(width: 1200, height: 900)
+        let grit = FilmStock.builtInStocks[5]
+
+        let cfgA = MonochromeRenderConfig(params: grit.params, filter: .off, zoom: 2.6, grainSeed: 17.3)
+        let cfgB = MonochromeRenderConfig(params: grit.params, filter: .off, zoom: 2.6, grainSeed: 421.9)
+
+        let imgA = try XCTUnwrap(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .fourThree, config: cfgA, longEdge: 800))
+        let imgB = try XCTUnwrap(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .fourThree, config: cfgB, longEdge: 800))
+
+        // Different frame/photo seeds must produce measurably distinct organic crystal distributions
+        let diff = try meanAbsDiff(imgA, imgB)
+        XCTAssertGreaterThan(diff, 0.015, "Different grain seeds must produce distinct organic crystal patterns")
+
+        if let outPath = ProcessInfo.processInfo.environment["PLATA_GRAIN_CROP_OUT"], !outPath.isEmpty {
+            let stocks = [
+                ("PAN 50 (2.6× 放大)",      FilmStock.builtInStocks[0]),
+                ("STREET 400 (2.6× 放大)",  FilmStock.builtInStocks[2]),
+                ("NOIR 1600 (2.6× 放大)",   FilmStock.builtInStocks[4]),
+                ("GRIT 3200 (2.6× 放大)",   FilmStock.builtInStocks[5])
+            ]
+            let tileW: CGFloat = 640
+            let tileH: CGFloat = 480
+            let pad: CGFloat = 20
+            let headerH: CGFloat = 38
+            let canvasSize = CGSize(width: pad + 2 * (tileW + pad), height: pad + 2 * (tileH + headerH + pad))
+            let renderer = UIGraphicsImageRenderer(size: canvasSize)
+            let sheet = renderer.image { ctx in
+                UIColor(red: 0.08, green: 0.085, blue: 0.095, alpha: 1).setFill()
+                ctx.fill(CGRect(origin: .zero, size: canvasSize))
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.monospacedSystemFont(ofSize: 20, weight: .bold),
+                    .foregroundColor: UIColor(white: 0.92, alpha: 1)
+                ]
+                for (idx, item) in stocks.enumerated() {
+                    let c = idx % 2
+                    let r = idx / 2
+                    let x = pad + CGFloat(c) * (tileW + pad)
+                    let y = pad + CGFloat(r) * (tileH + headerH + pad)
+                    let cfg = MonochromeRenderConfig(params: item.1.params, filter: .off, zoom: 2.6, pan: SIMD2<Float>(0.02, -0.04), grainSeed: Float(19 + idx * 73))
+                    if let tile = MonochromeEngine.shared.renderFinalPrint(source: sample, format: .fourThree, config: cfg, longEdge: 800) {
+                        tile.draw(in: CGRect(x: x, y: y, width: tileW, height: tileH))
+                    }
+                    (item.0 as NSString).draw(at: CGPoint(x: x + 6, y: y + tileH + 8), withAttributes: attrs)
+                }
+            }
+            if let data = sheet.pngData() {
+                try data.write(to: URL(fileURLWithPath: outPath))
+            }
+        }
+    }
+
+    private func meanAbsDiff(_ a: UIImage, _ b: UIImage) throws -> Double {
+        let cgA = try XCTUnwrap(a.cgImage)
+        let cgB = try XCTUnwrap(b.cgImage)
+        // Sample native 1:1 center 200x200 crop without downsampling away fine silver-halide crystals
+        let w = min(200, min(cgA.width, cgB.width))
+        let h = min(200, min(cgA.height, cgB.height))
+        let cropRect = CGRect(x: (cgA.width - w) / 2, y: (cgA.height - h) / 2, width: w, height: h)
+        let subA = try XCTUnwrap(cgA.cropping(to: cropRect))
+        let subB = try XCTUnwrap(cgB.cropping(to: cropRect))
+        var bA = [UInt8](repeating: 0, count: w * h * 4)
+        var bB = [UInt8](repeating: 0, count: w * h * 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let cA = CGContext(data: &bA, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let cB = CGContext(data: &bB, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            throw NSError(domain: "PLATA.Test", code: 2)
+        }
+        cA.draw(subA, in: CGRect(x: 0, y: 0, width: w, height: h))
+        cB.draw(subB, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var sum = 0.0
+        for i in stride(from: 0, to: bA.count, by: 4) {
+            sum += abs(Double(bA[i]) - Double(bB[i])) / 255.0
+        }
+        return sum / Double(w * h)
+    }
+
+    private func averageLuma(of image: UIImage) throws -> Double {
+        let cg = try XCTUnwrap(image.cgImage)
+        let w = 64
+        let h = 48
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            throw NSError(domain: "PLATA.Test", code: 1)
+        }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var sum = 0.0
+        for i in stride(from: 0, to: bytes.count, by: 4) {
+            sum += (0.2126 * Double(bytes[i]) + 0.7152 * Double(bytes[i + 1]) + 0.0722 * Double(bytes[i + 2])) / 255.0
+        }
+        return sum / Double(w * h)
     }
 }

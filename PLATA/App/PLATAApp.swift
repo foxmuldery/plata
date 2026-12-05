@@ -10,11 +10,19 @@ struct DarkroomSessionPayload: Identifiable {
 
 @main
 struct PLATAApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var recipeStore = RecipeStore()
     @StateObject private var negativeVault = NegativeVault()
     @StateObject private var storeManager = StoreManager()
 
     @State private var activeDarkroomSession: DarkroomSessionPayload?
+
+    init() {
+        LaunchDiagnosticsLogger.shared.startNewLaunchSession(
+            metalDeviceName: MonochromeEngine.shared.device?.name
+        )
+        LaunchDiagnosticsLogger.shared.log(category: "App", "PLATAApp initialized")
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -41,6 +49,21 @@ struct PLATAApp: App {
                 .environmentObject(storeManager)
             }
             .preferredColorScheme(.dark)
+            .onChange(of: scenePhase) { _, newPhase in
+                switch newPhase {
+                case .active:
+                    LaunchDiagnosticsLogger.shared.log(category: "Lifecycle", "Scene became active")
+                case .inactive:
+                    LaunchDiagnosticsLogger.shared.log(category: "Lifecycle", "Scene became inactive")
+                case .background:
+                    LaunchDiagnosticsLogger.shared.log(category: "Lifecycle", "Scene entered background")
+                @unknown default:
+                    break
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                LaunchDiagnosticsLogger.shared.log(category: "System", level: .warning, "Received iOS memory warning")
+            }
         }
     }
 }

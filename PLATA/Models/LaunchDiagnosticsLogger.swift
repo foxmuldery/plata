@@ -1,0 +1,506 @@
+import Foundation
+import Metal
+import os
+
+enum DiagnosticLevel: String, Codable, CaseIterable, Sendable {
+    case debug   = "DEBUG"
+    case info    = "INFO"
+    case warning = "WARN"
+    case error   = "ERROR"
+
+    var paddedTag: String {
+        switch self {
+        case .debug:   return "DEBUG"
+        case .info:    return "INFO "
+        case .warning: return "WARN "
+        case .error:   return "ERROR"
+        }
+    }
+}
+
+struct DiagnosticEvent: Codable, Identifiable, Equatable, Sendable {
+    let id: UUID
+    let timestamp: Date
+    let elapsedMs: Int
+    let category: String
+    let level: DiagnosticLevel
+    let message: String
+
+    init(
+        id: UUID = UUID(),
+        timestamp: Date,
+        elapsedMs: Int,
+        category: String,
+        level: DiagnosticLevel,
+        message: String
+    ) {
+        self.id = id
+        self.timestamp = timestamp
+        self.elapsedMs = elapsedMs
+        self.category = category
+        self.level = level
+        self.message = message
+    }
+}
+
+struct LaunchSessionRecord: Codable, Identifiable, Equatable, Sendable {
+    let id: String
+    let startedAt: Date
+    let appVersion: String
+    let buildNumber: String
+    let iosVersion: String
+    let deviceModel: String
+    var metalDeviceName: String
+    var events: [DiagnosticEvent]
+
+    var errorCount: Int {
+        events.reduce(into: 0) { count, event in
+            if event.level == .error { count += 1 }
+        }
+    }
+
+    var warningCount: Int {
+        events.reduce(into: 0) { count, event in
+            if event.level == .warning { count += 1 }
+        }
+    }
+}
+
+/// Thread-safe persistent launch diagnostics recorder.
+/// Stores structured JSON session logs under Application Support/PLATA/launch-sessions/
+/// and enforces strict 10-launch retention with one-tap UTF-8 report export.
+final class LaunchDiagnosticsLogger: @unchecked Sendable {
+    static let shared = LaunchDiagnosticsLogger()
+
+    let maxSessions: Int
+
+    private let maxEventsPerSession = 2000
+    private let storageDirectory: URL
+    private let lock = NSLock()
+    private let ioQueue = DispatchQueue(label: "com.plata.diagnostics.io", qos: .utility)
+    private let osLogger = Logger(subsystem: "com.plata.darkroom", category: "Diagnostics")
+
+    private var currentSession: LaunchSessionRecord?
+    private var currentFileName: String?
+    private var launchMonotonicStart: CFAbsoluteTime = 0
+
+    convenience init() {
+        let baseDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let sessionsDir = baseDir
+            .appendingPathComponent("PLATA", isDirectory: true)
+            .appendingPathComponent("launch-sessions", isDirectory: true)
+        self.init(storageDirectory: sessionsDir, maxSessions: 10)
+    }
+
+    init(storageDirectory: URL, maxSessions: Int = 10) {
+        self.storageDirectory = storageDirectory
+        self.maxSessions = max(1, maxSessions)
+    }
+
+    // MARK: - Static Environment Metadata (Nonisolated / Swift 6 Safe)
+
+    static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
+    }
+
+    static var buildNumber: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+    }
+
+    static var iosVersion: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        if v.patchVersion > 0 {
+            return "iOS \(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
+        }
+        return "iOS \(v.majorVersion).\(v.minorVersion)"
+    }
+
+    static var deviceModel: String {
+        var systemInfo = utsname()
+        uname(&systemInfo)
+        let mirror = Mirror(reflecting: systemInfo.machine)
+        let identifier = mirror.children.reduce(into: "") { acc, element in
+            guard let value = element.value as? Int8, value != 0 else { return }
+            acc.append(Character(UnicodeScalar(UInt8(value))))
+        }
+        return identifier.isEmpty ? "Unknown" : identifier
+    }
+
+    static var defaultMetalDeviceName: String {
+        MTLCreateSystemDefaultDevice()?.name ?? "Unavailable"
+    }
+
+    // MARK: - Public API
+
+    /// Starts the launch session for the current process. Idempotent per instance.
+    func startNewLaunchSession(metalDeviceName: String? = nil) {
+        var snapshotToPersist: (LaunchSessionRecord, String)?
+
+        lock.lock()
+        if var existing = currentSession, let fileName = currentFileName {
+            if let supplied = metalDeviceName?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !supplied.isEmpty,
+               existing.metalDeviceName != supplied {
+                existing.metalDeviceName = supplied
+                currentSession = existing
+                snapshotToPersist = (existing, fileName)
+            }
+            lock.unlock()
+            if let (record, name) = snapshotToPersist {
+                enqueuePersist(record: record, fileName: name)
+            }
+            return
+        }
+
+        let created = createSessionLocked(metalDeviceName: metalDeviceName, startedAt: Date())
+        lock.unlock()
+
+        osLogger.info("Launch session started [\(created.0.id, privacy: .public)] GPU=\(created.0.metalDeviceName, privacy: .public)")
+        enqueuePersist(record: created.0, fileName: created.1)
+    }
+
+    /// Appends a timestamped event to the active launch session and schedules background persistence.
+    func log(category: String, level: DiagnosticLevel = .info, _ message: String) {
+        let now = Date()
+        let monotonicNow = CFAbsoluteTimeGetCurrent()
+
+        lock.lock()
+        if currentSession == nil {
+            _ = createSessionLocked(metalDeviceName: nil, startedAt: now)
+        }
+        let elapsedMs = max(0, Int(((monotonicNow - launchMonotonicStart) * 1000.0).rounded()))
+        let event = DiagnosticEvent(
+            timestamp: now,
+            elapsedMs: elapsedMs,
+            category: category,
+            level: level,
+            message: message
+        )
+        currentSession?.events.append(event)
+        if let count = currentSession?.events.count, count > maxEventsPerSession, var session = currentSession {
+            let head = Array(session.events.prefix(100))
+            let tail = Array(session.events.suffix(maxEventsPerSession - 100))
+            session.events = head + tail
+            currentSession = session
+        }
+        let snapshot = currentSession
+        let fileName = currentFileName
+        lock.unlock()
+
+        switch level {
+        case .debug:
+            osLogger.debug("[\(category, privacy: .public)] \(message, privacy: .public)")
+        case .info:
+            osLogger.info("[\(category, privacy: .public)] \(message, privacy: .public)")
+        case .warning:
+            osLogger.warning("[\(category, privacy: .public)] \(message, privacy: .public)")
+        case .error:
+            osLogger.error("[\(category, privacy: .public)] \(message, privacy: .public)")
+        }
+
+        if let snapshot, let fileName {
+            enqueuePersist(record: snapshot, fileName: fileName)
+        }
+    }
+
+    /// Returns the active launch session's identifier, if started.
+    func activeSessionId() -> String? {
+        lock.lock()
+        let id = currentSession?.id
+        lock.unlock()
+        return id
+    }
+
+    /// Returns up to `maxSessions` (10) launch sessions ordered newest first.
+    func recentSessions() -> [LaunchSessionRecord] {
+        let inMemory: LaunchSessionRecord? = {
+            lock.lock()
+            let session = currentSession
+            lock.unlock()
+            return session
+        }()
+
+        let diskRecords: [LaunchSessionRecord] = ioQueue.sync {
+            loadDiskRecordsOnIOQueue()
+        }
+
+        var byId: [String: LaunchSessionRecord] = [:]
+        for record in diskRecords {
+            byId[record.id] = record
+        }
+        if let inMemory {
+            byId[inMemory.id] = inMemory
+        }
+
+        let sorted = byId.values.sorted { lhs, rhs in
+            if lhs.startedAt != rhs.startedAt {
+                return lhs.startedAt > rhs.startedAt
+            }
+            return lhs.id > rhs.id
+        }
+        return Array(sorted.prefix(maxSessions))
+    }
+
+    /// Exports a human-readable UTF-8 diagnostic report covering up to the latest 10 launches.
+    func exportLastTenLaunchesFile() throws -> URL {
+        let sessions = recentSessions()
+        let report = buildTextReport(sessions: sessions, generatedAt: Date())
+
+        let fileStamp = Self.filenameTimestamp(Date())
+        let fileName = "PLATA_Diagnostics_Last10Launches_\(fileStamp).txt"
+        let exportURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+
+        guard let data = report.data(using: .utf8) else {
+            throw CocoaError(.fileWriteInapplicableStringEncoding)
+        }
+        try data.write(to: exportURL, options: .atomic)
+        return exportURL
+    }
+
+    // MARK: - Internal Helpers
+
+    private func createSessionLocked(
+        metalDeviceName: String?,
+        startedAt: Date
+    ) -> (LaunchSessionRecord, String) {
+        let resolvedMetal: String
+        if let supplied = metalDeviceName?.trimmingCharacters(in: .whitespacesAndNewlines), !supplied.isEmpty {
+            resolvedMetal = supplied
+        } else {
+            resolvedMetal = Self.defaultMetalDeviceName
+        }
+
+        let sessionId = UUID().uuidString
+        let appVer = Self.appVersion
+        let buildNum = Self.buildNumber
+        let osVer = Self.iosVersion
+        let model = Self.deviceModel
+
+        let bootEvent = DiagnosticEvent(
+            timestamp: startedAt,
+            elapsedMs: 0,
+            category: "Lifecycle",
+            level: .info,
+            message: "Launch session started (v\(appVer) build \(buildNum), \(model), \(osVer), GPU: \(resolvedMetal))"
+        )
+
+        let record = LaunchSessionRecord(
+            id: sessionId,
+            startedAt: startedAt,
+            appVersion: appVer,
+            buildNumber: buildNum,
+            iosVersion: osVer,
+            deviceModel: model,
+            metalDeviceName: resolvedMetal,
+            events: [bootEvent]
+        )
+
+        let micros = UInt64(max(0, startedAt.timeIntervalSince1970) * 1_000_000.0)
+        let shortId = String(sessionId.prefix(8))
+        let fileName = String(format: "launch_%020llu_%@.json", micros, shortId)
+
+        self.currentSession = record
+        self.currentFileName = fileName
+        self.launchMonotonicStart = CFAbsoluteTimeGetCurrent()
+
+        return (record, fileName)
+    }
+
+    private func enqueuePersist(record: LaunchSessionRecord, fileName: String) {
+        ioQueue.async { [weak self] in
+            self?.persistAndPruneOnIOQueue(record: record, fileName: fileName)
+        }
+    }
+
+    private func persistAndPruneOnIOQueue(record: LaunchSessionRecord, fileName: String) {
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: storageDirectory, withIntermediateDirectories: true)
+            let encoder = Self.makeJSONEncoder()
+            let data = try encoder.encode(record)
+            let targetURL = storageDirectory.appendingPathComponent(fileName)
+            try data.write(to: targetURL, options: .atomic)
+            pruneOverflowFilesOnIOQueue()
+        } catch {
+            osLogger.error("Failed to persist launch session: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func pruneOverflowFilesOnIOQueue() {
+        let fm = FileManager.default
+        guard let urls = try? fm.contentsOfDirectory(
+            at: storageDirectory,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        let jsonFiles = urls.filter { $0.pathExtension.lowercased() == "json" }
+        guard jsonFiles.count > maxSessions else { return }
+
+        let decoder = Self.makeJSONDecoder()
+        let ranked: [(url: URL, startedAt: Date, name: String)] = jsonFiles.map { url in
+            if let data = try? Data(contentsOf: url),
+               let record = try? decoder.decode(LaunchSessionRecord.self, from: data) {
+                return (url, record.startedAt, url.lastPathComponent)
+            }
+            let modDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return (url, modDate, url.lastPathComponent)
+        }.sorted { lhs, rhs in
+            if lhs.startedAt != rhs.startedAt {
+                return lhs.startedAt > rhs.startedAt
+            }
+            return lhs.name > rhs.name
+        }
+
+        for obsolete in ranked.dropFirst(maxSessions) {
+            try? fm.removeItem(at: obsolete.url)
+        }
+    }
+
+    private func loadDiskRecordsOnIOQueue() -> [LaunchSessionRecord] {
+        let fm = FileManager.default
+        guard let urls = try? fm.contentsOfDirectory(
+            at: storageDirectory,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+
+        let decoder = Self.makeJSONDecoder()
+        var records: [LaunchSessionRecord] = []
+        for url in urls where url.pathExtension.lowercased() == "json" {
+            if let data = try? Data(contentsOf: url),
+               let record = try? decoder.decode(LaunchSessionRecord.self, from: data) {
+                records.append(record)
+            }
+        }
+        return records
+    }
+
+    // MARK: - Formatting & Serialization
+
+    private func buildTextReport(sessions: [LaunchSessionRecord], generatedAt: Date) -> String {
+        var lines: [String] = []
+        lines.reserveCapacity(128)
+
+        let totalEvents = sessions.reduce(0) { $0 + $1.events.count }
+        let totalWarnings = sessions.reduce(0) { $0 + $1.warningCount }
+        let totalErrors = sessions.reduce(0) { $0 + $1.errorCount }
+        let activeId = activeSessionId()
+
+        lines.append("========================================================================")
+        lines.append("PLATA — DIAGNOSTIC LAUNCH REPORT (LAST \(maxSessions) LAUNCHES)")
+        lines.append("========================================================================")
+        lines.append("Generated (UTC)   : \(Self.iso8601String(generatedAt))")
+        lines.append("Generated (Local) : \(Self.localTimestampString(generatedAt))")
+        lines.append("App Version       : v\(Self.appVersion) (Build \(Self.buildNumber))")
+        lines.append("OS Version        : \(Self.iosVersion) (\(ProcessInfo.processInfo.operatingSystemVersionString))")
+        lines.append("Device Identifier : \(Self.deviceModel)")
+        lines.append("Metal GPU         : \(sessions.first?.metalDeviceName ?? Self.defaultMetalDeviceName)")
+        lines.append("Sessions Included : \(sessions.count) / \(maxSessions)")
+        lines.append("Total Events      : \(totalEvents)  |  Warnings: \(totalWarnings)  |  Errors: \(totalErrors)")
+        lines.append("")
+
+        // Consolidated Error & Warning Summary
+        lines.append("------------------------------------------------------------------------")
+        lines.append("ERROR & WARNING SUMMARY")
+        lines.append("------------------------------------------------------------------------")
+        var issueLines: [String] = []
+        for (idx, session) in sessions.enumerated() {
+            let label = String(format: "#%02d", idx + 1)
+            for event in session.events where event.level == .error || event.level == .warning {
+                let offset = String(format: "+%06d ms", event.elapsedMs)
+                issueLines.append("[\(label)] [\(offset)] [\(event.level.paddedTag)] [\(event.category)] \(event.message)")
+            }
+        }
+        if issueLines.isEmpty {
+            lines.append("No warnings or errors recorded across the recent \(sessions.count) launch session(s).")
+        } else {
+            lines.append(contentsOf: issueLines)
+        }
+        lines.append("")
+
+        // Detailed Sessions (Reverse Chronological)
+        if sessions.isEmpty {
+            lines.append("No launch sessions recorded yet.")
+        } else {
+            for (idx, session) in sessions.enumerated() {
+                let rank = String(format: "#%02d", idx + 1)
+                let liveTag = (session.id == activeId) ? " [CURRENT SESSION]" : ""
+                lines.append("========================================================================")
+                lines.append("SESSION \(rank)\(liveTag)")
+                lines.append("------------------------------------------------------------------------")
+                lines.append("Session ID   : \(session.id)")
+                lines.append("Started At   : \(Self.localTimestampString(session.startedAt)) (\(Self.iso8601String(session.startedAt)))")
+                lines.append("Version      : v\(session.appVersion) (Build \(session.buildNumber))")
+                lines.append("Environment  : \(session.deviceModel) | \(session.iosVersion) | GPU: \(session.metalDeviceName)")
+                lines.append("Counts       : \(session.events.count) event(s), \(session.warningCount) warning(s), \(session.errorCount) error(s)")
+                lines.append("------------------------------------------------------------------------")
+
+                if session.events.isEmpty {
+                    lines.append("  (No events recorded)")
+                } else {
+                    for event in session.events {
+                        let offset = String(format: "+%06d ms", event.elapsedMs)
+                        let ts = Self.iso8601String(event.timestamp)
+                        lines.append("  [\(offset)] [\(ts)] [\(event.level.paddedTag)] [\(event.category)] \(event.message)")
+                    }
+                }
+                lines.append("")
+            }
+        }
+
+        lines.append("========================================================================")
+        lines.append("END OF PLATA DIAGNOSTIC REPORT")
+        lines.append("========================================================================")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private static func makeJSONEncoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(iso8601String(date))
+        }
+        return encoder
+    }
+
+    private static func makeJSONDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let raw = try container.decode(String.self)
+            let fractionalStyle = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+            if let parsed = try? fractionalStyle.parse(raw) {
+                return parsed
+            }
+            let standardStyle = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
+            if let parsed = try? standardStyle.parse(raw) {
+                return parsed
+            }
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid ISO8601 date: \(raw)")
+        }
+        return decoder
+    }
+
+    private static func iso8601String(_ date: Date) -> String {
+        date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    }
+
+    private static func localTimestampString(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS ZZZZ"
+        return formatter.string(from: date)
+    }
+
+    private static func filenameTimestamp(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyyMMdd_HHmmss"
+        return formatter.string(from: date)
+    }
+}

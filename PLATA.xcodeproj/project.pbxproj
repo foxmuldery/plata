@@ -8,6 +8,14 @@
 
 /* Begin PBXBuildFile section */
 		0A5BADDD8818114ED2DFEDF3 /* NegativeVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39AF7E6DA40C2C2C4596C061 /* NegativeVault.swift */; };
+		A10000010000000000000001 /* LaunchDiagnosticsLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000010000000000000001 /* LaunchDiagnosticsLogger.swift */; };
+		A10000020000000000000002 /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000020000000000000002 /* SoundEngine.swift */; };
+		A10000030000000000000003 /* DiagnosticsAboutSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000030000000000000003 /* DiagnosticsAboutSheet.swift */; };
+		A10000040000000000000004 /* FilmBoxArtView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000004 /* FilmBoxArtView.swift */; };
+		A10000050000000000000005 /* FilmCatalogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000050000000000000005 /* FilmCatalogSheet.swift */; };
+		A10000060000000000000006 /* Sounds in Resources */ = {isa = PBXBuildFile; fileRef = B10000060000000000000006 /* Sounds */; };
+		A10000070000000000000007 /* ProCalibrationLabSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000070000000000000007 /* ProCalibrationLabSheet.swift */; };
+		A10000080000000000000008 /* SpectralLUTs in Resources */ = {isa = PBXBuildFile; fileRef = B10000080000000000000008 /* SpectralLUTs */; };
 		0B6A6B4525A9962E5863D433 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92CA069EFD1FCDA577C6E8E1 /* MetalKit.framework */; };
 		16EB58BD926AEF9B914C04FB /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B32A549AD3B3B9EA0E9AEC8E /* AVFoundation.framework */; };
 		1BE495B9F9A69175D5A6B8B4 /* CoreHaptics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1DBBE0B2161D297609BA68D6 /* CoreHaptics.framework */; };
@@ -72,6 +80,14 @@
 		F2A60EE4A7379A25029A7E1B /* StoreManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreManager.swift; sourceTree = "<group>"; };
 		F69D9864262B53D3D7EDDB4B /* CameraScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraScreenView.swift; sourceTree = "<group>"; };
 		F9E7BDB91171DE58260DDB41 /* PhotosUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = PhotosUI.framework; path = System/Library/Frameworks/PhotosUI.framework; sourceTree = SDKROOT; };
+		B10000010000000000000001 /* LaunchDiagnosticsLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchDiagnosticsLogger.swift; sourceTree = "<group>"; };
+		B10000020000000000000002 /* SoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEngine.swift; sourceTree = "<group>"; };
+		B10000030000000000000003 /* DiagnosticsAboutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsAboutSheet.swift; sourceTree = "<group>"; };
+		B10000040000000000000004 /* FilmBoxArtView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmBoxArtView.swift; sourceTree = "<group>"; };
+		B10000050000000000000005 /* FilmCatalogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmCatalogSheet.swift; sourceTree = "<group>"; };
+		B10000060000000000000006 /* Sounds */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Sounds; sourceTree = "<group>"; };
+		B10000070000000000000007 /* ProCalibrationLabSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProCalibrationLabSheet.swift; sourceTree = "<group>"; };
+		B10000080000000000000008 /* SpectralLUTs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = SpectralLUTs; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -100,6 +116,8 @@
 				DC2C8F9DB9CAE82A07FDDEA3 /* Info.plist */,
 				16CB9453627819CFB6958423 /* Plata.storekit */,
 				622A707A71822C23872205AB /* InfoPlist.strings */,
+				B10000060000000000000006 /* Sounds */,
+				B10000080000000000000008 /* SpectralLUTs */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -167,6 +185,8 @@
 				F02BD110AE3D7D6AE55F9EA3 /* HapticEngine.swift */,
 				39AF7E6DA40C2C2C4596C061 /* NegativeVault.swift */,
 				F2A60EE4A7379A25029A7E1B /* StoreManager.swift */,
+				B10000010000000000000001 /* LaunchDiagnosticsLogger.swift */,
+				B10000020000000000000002 /* SoundEngine.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -186,6 +206,10 @@
 				700C0072F451BFC6389E0613 /* DarkroomPaywallSheet.swift */,
 				CB628ED3DA7EA70A8BFCC362 /* DarkroomScreenView.swift */,
 				D39A5AE89D4DD78C7A984607 /* PlataDesignTokens.swift */,
+				B10000030000000000000003 /* DiagnosticsAboutSheet.swift */,
+				B10000040000000000000004 /* FilmBoxArtView.swift */,
+				B10000050000000000000005 /* FilmCatalogSheet.swift */,
+				B10000070000000000000007 /* ProCalibrationLabSheet.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -248,10 +272,12 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					2927FD7D569F5A028C24CC8C = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = 4V3S2T3VFY;
+						ProvisioningStyle = Automatic;
 					};
 					5AA505F5A2BCEB652B1F3A53 = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = 4V3S2T3VFY;
+						ProvisioningStyle = Automatic;
 					};
 				};
 			};
@@ -284,6 +310,8 @@
 				A293486B68F230CB24E76CCB /* Assets.xcassets in Resources */,
 				8276149859BC2D3DCA999C2E /* InfoPlist.strings in Resources */,
 				E19AC700A97E967B7DAE4348 /* Plata.storekit in Resources */,
+				A10000060000000000000006 /* Sounds in Resources */,
+				A10000080000000000000008 /* SpectralLUTs in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -314,6 +342,12 @@
 				9F39A07C4F8F4F1431C3D26B /* PLATAApp.swift in Sources */,
 				BEEBDCBFDCC0CC2AD221E89A /* PlataDesignTokens.swift in Sources */,
 				B8ADDDEDA9D6EAB1D81E3878 /* StoreManager.swift in Sources */,
+				A10000010000000000000001 /* LaunchDiagnosticsLogger.swift in Sources */,
+				A10000020000000000000002 /* SoundEngine.swift in Sources */,
+				A10000030000000000000003 /* DiagnosticsAboutSheet.swift in Sources */,
+				A10000040000000000000004 /* FilmBoxArtView.swift in Sources */,
+				A10000050000000000000005 /* FilmCatalogSheet.swift in Sources */,
+				A10000070000000000000007 /* ProCalibrationLabSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -359,7 +393,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4V3S2T3VFY;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PLATA/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = PLATA;
@@ -373,7 +409,7 @@
 					"@executable_path/Frameworks",
 				);
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -411,9 +447,10 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4V3S2T3VFY;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -433,7 +470,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				INFOPLIST_FILE = PLATA/Resources/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -481,9 +518,10 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4V3S2T3VFY;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -497,7 +535,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				INFOPLIST_FILE = PLATA/Resources/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.plata.darkroom;
@@ -514,7 +552,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4V3S2T3VFY;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PLATA/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = PLATA;
@@ -528,7 +568,7 @@
 					"@executable_path/Frameworks",
 				);
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};

@@ -7,10 +7,13 @@ import StoreKit
 /// triggers the single one-time unlock (no subscription, no dark patterns).
 @MainActor
 final class StoreManager: ObservableObject {
+    /// Temporarily false during active feature & sensitometry tuning so all Darkroom tools are open.
+    /// Flip back to `true` before App Store release to enable 3-print trial + one-time StoreKit 2 unlock.
+    static let paywallEnabled = false
     static let darkroomProProductId = "com.plata.darkroom.pro"
     static let freeDarkroomTrialLimit = 3
 
-    @Published private(set) var isDarkroomUnlocked: Bool = false
+    @Published private(set) var isDarkroomUnlocked: Bool = !StoreManager.paywallEnabled
     @Published private(set) var product: Product?
     @Published private(set) var freePrintsUsed: Int = 0
     @Published var isPurchasing: Bool = false
@@ -24,11 +27,15 @@ final class StoreManager: ObservableObject {
     }
 
     var canExportFromDarkroom: Bool {
-        isDarkroomUnlocked || remainingFreePrints > 0
+        !Self.paywallEnabled || isDarkroomUnlocked || remainingFreePrints > 0
     }
 
     init() {
         freePrintsUsed = UserDefaults.standard.integer(forKey: printsUsedKey)
+        if !Self.paywallEnabled {
+            isDarkroomUnlocked = true
+            return
+        }
         updatesTask = listenForTransactions()
         Task {
             await loadProducts()
@@ -41,7 +48,7 @@ final class StoreManager: ObservableObject {
     }
 
     func recordDarkroomPrintUsed() {
-        guard !isDarkroomUnlocked else { return }
+        guard Self.paywallEnabled, !isDarkroomUnlocked else { return }
         freePrintsUsed += 1
         UserDefaults.standard.set(freePrintsUsed, forKey: printsUsedKey)
     }

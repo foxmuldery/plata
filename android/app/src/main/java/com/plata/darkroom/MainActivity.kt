@@ -1,0 +1,799 @@
+package com.plata.darkroom
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.plata.darkroom.audio.PlataAudioHaptics
+import com.plata.darkroom.camera.Camera2Controller
+import com.plata.darkroom.data.LaunchDiagnosticsLogger
+import com.plata.darkroom.data.NegativeStorage
+import com.plata.darkroom.data.RecipeRepository
+import com.plata.darkroom.data.SampleNegativeGenerator
+import com.plata.darkroom.gl.PlataGLRenderer
+import com.plata.darkroom.gl.PlataOffscreenExporter
+import com.plata.darkroom.gl.PrintExportResult
+import com.plata.darkroom.model.AppSurfaceMode
+import com.plata.darkroom.model.DarkroomParameter
+import com.plata.darkroom.model.DarkroomParams
+import com.plata.darkroom.model.OpticalColorFilter
+import com.plata.darkroom.ui.camera.CameraScreen
+import com.plata.darkroom.ui.catalog.FilmCatalogSheet
+import com.plata.darkroom.ui.darkroom.DarkroomScreen
+import com.plata.darkroom.ui.diagnostics.DiagnosticsSheet
+import com.plata.darkroom.ui.diagnostics.ProCalibrationLabSheet
+import com.plata.darkroom.ui.theme.PlataTheme
+import androidx.core.content.FileProvider
+import java.io.File
+import com.plata.darkroom.updater.PlataAppUpdater
+import com.plata.darkroom.updater.UpdateCheckResult
+import com.plata.darkroom.updater.UpdateReleaseInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.random.Random
+
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK)
+        )
+
+        setContent {
+            PlataTheme {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .systemBarsPadding(),
+                    color = Color.Black
+                ) {
+                    PlataAppRoot()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlataAppRoot() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val recipeRepo = remember { RecipeRepository(context) }
+    val negativeStorage = remember { NegativeStorage(context) }
+    val audio = remember { PlataAudioHaptics(context) }
+    val diagnostics = remember {
+        LaunchDiagnosticsLogger.default(context).also {
+            it.startNewLaunchSession(context = context)
+            it.installUncaughtCrashHandler()
+        }
+    }
+    val currentVersionName = "1.1.0"
+    val currentVersionCode = 9
+
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
+    var updateStatusText by remember { mutableStateOf<String?>(null) }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
+
+    var surfaceMode by remember { mutableStateOf(AppSurfaceMode.CAMERA) }
+    var recipes by remember { mutableStateOf(recipeRepo.loadAllRecipes()) }
+    var selectedRecipe by remember {
+        val savedId = recipeRepo.loadSelectedRecipeId()
+        mutableStateOf(recipes.firstOrNull { it.id == savedId } ?: recipes[2])
+    }
+    var orthoSoftProtection by remember { mutableStateOf(recipeRepo.isOrthoSoftProtectionEnabled()) }
+    var spectralEngineEnabled by remember { mutableStateOf(recipeRepo.isSpectralEngineEnabled()) }
+    var calibrationOverrides by remember { mutableStateOf(recipeRepo.loadCalibrationOverrides()) }
+    val maxAutoGain = if (orthoSoftProtection) 12.0f else 1.0f
+
+    var params by remember {
+        mutableStateOf(
+            DarkroomParams.fromRecipe(
+                recipe = selectedRecipe,
+                activeFilter = OpticalColorFilter.OFF,
+                grainSeed = Random.nextFloat() * 900f + 10f,
+                maxAutoGain = maxAutoGain,
+                useSpectralLUT = spectralEngineEnabled
+            )
+        )
+    }
+    var selectedDarkroomParam by remember { mutableStateOf(DarkroomParameter.SHADOWS) }
+    var memorySlots by remember { mutableStateOf(recipeRepo.loadMemorySlots()) }
+    var activeMemorySlot by remember { mutableStateOf<Int?>(null) }
+
+    var flashMode by remember { mutableStateOf(recipeRepo.loadFlashMode()) }
+    var evBias by remember { mutableFloatStateOf(0.0f) }
+    var liveIso by remember { mutableIntStateOf(400) }
+    var liveShutterLabel by remember { mutableStateOf("1/500s") }
+    var gpuRenderer by remember { mutableStateOf("OpenGL ES 3.0") }
+
+    var soundEnabled by remember { mutableStateOf(audio.isSoundEnabled) }
+    var hapticsEnabled by remember { mutableStateOf(audio.isHapticsEnabled) }
+
+    var samplePhoto by remember { mutableStateOf<Bitmap?>(null) }
+    var currentNegative by remember { mutableStateOf<Bitmap?>(null) }
+    var negativeCount by remember { mutableIntStateOf(negativeStorage.loadNegativeCount()) }
+
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var isLiveCameraActive by remember { mutableStateOf(hasCameraPermission) }
+    var cameraSurfaceTexture by remember { mutableStateOf<SurfaceTexture?>(null) }
+    var glRendererRef by remember { mutableStateOf<PlataGLRenderer?>(null) }
+
+    var showFilmCatalog by remember { mutableStateOf(false) }
+    var showDiagnostics by remember { mutableStateOf(false) }
+    var showCalibrationLab by remember { mutableStateOf(false) }
+
+    var shutterFlashCounter by remember { mutableIntStateOf(0) }
+    var statusBanner by remember { mutableStateOf<String?>(null) }
+    var isExposing by remember { mutableStateOf(false) }
+    var exportResult by remember { mutableStateOf<PrintExportResult?>(null) }
+
+    fun postBanner(msg: String) {
+        statusBanner = msg
+        scope.launch {
+            delay(2000)
+            if (statusBanner == msg) statusBanner = null
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val (ref, latest) = withContext(Dispatchers.IO) {
+            val r = SampleNegativeGenerator.loadReferencePhoto(context)
+            val l = negativeStorage.loadLatestNegative() ?: r
+            r to l
+        }
+        samplePhoto = ref
+        currentNegative = latest
+        diagnostics.log("Storage", "Reference & latest negative loaded (${latest.width}x${latest.height})")
+
+        // Silent non-blocking startup OTA check against GitHub Releases feed
+        runCatching {
+            when (val res = PlataAppUpdater.checkForUpdate(currentVersionCode)) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    availableUpdate = res.release
+                    updateStatusText = "发现新版本 v${res.release.versionName} (Build ${res.release.versionCode})"
+                    diagnostics.log("Updater", "Update available: v${res.release.versionName} (b${res.release.versionCode})")
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    updateStatusText = "当前已是最新版本 v$currentVersionName (Build $currentVersionCode)"
+                }
+                is UpdateCheckResult.Error -> {
+                    // Stay silent on offline launch
+                }
+            }
+        }
+    }
+
+    val cameraController = remember {
+        Camera2Controller(
+            context = context,
+            onPreviewSizeSelected = { w, h ->
+                glRendererRef?.setCameraBufferSize(w, h)
+                diagnostics.log("Camera2", "Preview stream configured ${w}x${h}")
+            },
+            onTelemetryUpdate = { iso, shutter ->
+                liveIso = iso
+                liveShutterLabel = shutter
+            },
+            onJpegCaptured = { bytes ->
+                scope.launch {
+                    val capturedSeed = Random.nextFloat() * 900f + 10f
+                    val savedBmp = withContext(Dispatchers.IO) {
+                        negativeStorage.saveRawJpegNegative(bytes)
+                    }
+                    if (savedBmp != null) {
+                        currentNegative = savedBmp
+                        negativeCount = negativeStorage.loadNegativeCount()
+                        val exportParams = params.copy(grainSeed = capturedSeed, showOriginal = false)
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                PlataOffscreenExporter.renderAndExportPrint(
+                                    context = context,
+                                    sourceBitmap = savedBmp,
+                                    params = exportParams
+                                )
+                            }
+                        }
+                        diagnostics.log("Capture", "Saved monochrome print ${params.baseRecipeName} (${params.colorFilter.code})")
+                        postBanner("已保存 · ${params.baseRecipeName}")
+                    }
+                }
+            },
+            onCameraError = { err ->
+                scope.launch {
+                    isLiveCameraActive = false
+                    diagnostics.log("Camera2", err, level = "ERROR")
+                    postBanner(err)
+                }
+            }
+        ).also {
+            it.updateFlashMode(flashMode)
+        }
+    }
+
+    LaunchedEffect(surfaceMode, isLiveCameraActive, hasCameraPermission, cameraSurfaceTexture, showFilmCatalog, showDiagnostics) {
+        val st = cameraSurfaceTexture
+        val shouldRun = surfaceMode == AppSurfaceMode.CAMERA &&
+            !showFilmCatalog &&
+            !showDiagnostics &&
+            isLiveCameraActive &&
+            hasCameraPermission &&
+            st != null
+        if (shouldRun) {
+            cameraController.start(st!!)
+        } else {
+            cameraController.stop()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            cameraController.stop()
+            audio.release()
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCameraPermission = granted
+        isLiveCameraActive = granted
+        diagnostics.log("Camera2", "Camera permission result: $granted")
+        if (granted) postBanner("已开启实时黑白取景") else postBanner("未授予相机权限，保持样片模式")
+    }
+
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    negativeStorage.importFromGalleryUri(uri)
+                }
+                if (imported != null) {
+                    currentNegative = imported
+                    negativeCount = negativeStorage.loadNegativeCount()
+                    params = params.copy(
+                        zoom = 1.0f,
+                        panX = 0f,
+                        panY = 0f,
+                        grainSeed = Random.nextFloat() * 900f + 10f
+                    )
+                    audio.playFilmLoad()
+                    diagnostics.log("Darkroom", "Imported gallery negative ${imported.width}x${imported.height}")
+                    postBanner("已载入相册底片")
+                } else {
+                    postBanner("底片读取失败")
+                }
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        when {
+            showCalibrationLab -> {
+                ProCalibrationLabSheet(
+                    recipes = recipes,
+                    modifiedIds = calibrationOverrides.keys,
+                    sampleBitmap = currentNegative ?: samplePhoto,
+                    spectralEngineEnabled = spectralEngineEnabled,
+                    maxAutoGain = maxAutoGain,
+                    audio = audio,
+                    onUpdateRecipe = { updated ->
+                        recipeRepo.saveBuiltInCalibration(updated)
+                        calibrationOverrides = recipeRepo.loadCalibrationOverrides()
+                        recipes = recipeRepo.loadAllRecipes()
+                        if (selectedRecipe.id == updated.id) {
+                            selectedRecipe = updated
+                            params = DarkroomParams.fromRecipe(
+                                recipe = updated,
+                                activeFilter = params.colorFilter,
+                                aspectRatio = params.aspectRatio,
+                                paperBorder = params.paperBorder,
+                                grainSeed = params.grainSeed,
+                                maxAutoGain = maxAutoGain,
+                                useSpectralLUT = spectralEngineEnabled
+                            )
+                        }
+                    },
+                    onResetRecipe = { stockId ->
+                        recipeRepo.resetBuiltInCalibration(stockId)
+                        calibrationOverrides = recipeRepo.loadCalibrationOverrides()
+                        recipes = recipeRepo.loadAllRecipes()
+                        recipes.firstOrNull { it.id == selectedRecipe.id }?.let { refreshed ->
+                            selectedRecipe = refreshed
+                            params = DarkroomParams.fromRecipe(
+                                recipe = refreshed,
+                                activeFilter = params.colorFilter,
+                                aspectRatio = params.aspectRatio,
+                                paperBorder = params.paperBorder,
+                                grainSeed = params.grainSeed,
+                                maxAutoGain = maxAutoGain,
+                                useSpectralLUT = spectralEngineEnabled
+                            )
+                        }
+                    },
+                    onToggleSpectralEngine = { enabled ->
+                        spectralEngineEnabled = enabled
+                        recipeRepo.setSpectralEngineEnabled(enabled)
+                        params = params.copy(useSpectralLUT = enabled)
+                        diagnostics.log("Calibration", "81-wavelength spectral atlas: $enabled")
+                    },
+                    onExportJson = {
+                        runCatching {
+                            val json = recipeRepo.exportCalibrationJson(appVersion = currentVersionName)
+                            val dir = File(context.cacheDir, "diagnostics").apply { if (!exists()) mkdirs() }
+                            val file = File(dir, "PLATA_Calibration_v$currentVersionName.json")
+                            file.writeText(json, Charsets.UTF_8)
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "导出 PLATA 专业校准 JSON"))
+                        }.onFailure {
+                            postBanner("导出校准 JSON 失败")
+                        }
+                    },
+                    onImportJson = { rawJson ->
+                        runCatching {
+                            val count = recipeRepo.importCalibrationJson(rawJson)
+                            calibrationOverrides = recipeRepo.loadCalibrationOverrides()
+                            recipes = recipeRepo.loadAllRecipes()
+                            recipes.firstOrNull { it.id == selectedRecipe.id }?.let { refreshed ->
+                                selectedRecipe = refreshed
+                                params = DarkroomParams.fromRecipe(
+                                    recipe = refreshed,
+                                    activeFilter = params.colorFilter,
+                                    aspectRatio = params.aspectRatio,
+                                    paperBorder = params.paperBorder,
+                                    grainSeed = params.grainSeed,
+                                    maxAutoGain = maxAutoGain,
+                                    useSpectralLUT = spectralEngineEnabled
+                                )
+                            }
+                            diagnostics.log("Calibration", "Imported Pro JSON calibration for $count stocks")
+                            count
+                        }
+                    },
+                    onDismiss = { showCalibrationLab = false }
+                )
+            }
+
+            showFilmCatalog -> {
+                FilmCatalogSheet(
+                    recipes = recipes,
+                    currentLoadedRecipe = selectedRecipe,
+                    activeFilter = params.colorFilter,
+                    samplePhoto = samplePhoto,
+                    userLatestPhoto = currentNegative,
+                    maxAutoGain = maxAutoGain,
+                    audio = audio,
+                    onSelectRecipe = { chosen ->
+                        selectedRecipe = chosen
+                        recipeRepo.saveSelectedRecipeId(chosen.id)
+                        params = DarkroomParams.fromRecipe(
+                            recipe = chosen,
+                            activeFilter = params.colorFilter,
+                            aspectRatio = params.aspectRatio,
+                            paperBorder = params.paperBorder,
+                            grainSeed = params.grainSeed,
+                            maxAutoGain = maxAutoGain
+                        )
+                        activeMemorySlot = null
+                        diagnostics.log("Emulsion", "Loaded film stock ${chosen.name}")
+                        postBanner("已装入 · ${chosen.name}")
+                    },
+                    onDeleteCustomRecipe = { id ->
+                        recipeRepo.deleteCustomRecipe(id)
+                        recipes = recipeRepo.loadAllRecipes()
+                        if (selectedRecipe.id == id) {
+                            selectedRecipe = recipes[2]
+                        }
+                    },
+                    onDismiss = { showFilmCatalog = false }
+                )
+            }
+
+            showDiagnostics -> {
+                DiagnosticsSheet(
+                    appVersion = currentVersionName,
+                    buildNumber = "$currentVersionCode",
+                    gpuRenderer = gpuRenderer,
+                    firstLaunchSnapshot = diagnostics.loadFirstLaunchSnapshot(),
+                    soundEnabled = soundEnabled,
+                    hapticsEnabled = hapticsEnabled,
+                    orthoSoftProtection = orthoSoftProtection,
+                    spectralEngineEnabled = spectralEngineEnabled,
+                    hasCalibrationOverrides = calibrationOverrides.isNotEmpty(),
+                    sessions = diagnostics.recentSessions(),
+                    isCheckingUpdate = isCheckingUpdate,
+                    availableUpdate = availableUpdate,
+                    updateStatusText = updateStatusText,
+                    downloadProgress = downloadProgress,
+                    audio = audio,
+                    onOpenCalibrationLab = {
+                        showDiagnostics = false
+                        showCalibrationLab = true
+                    },
+                    onCheckForUpdate = {
+                        isCheckingUpdate = true
+                        updateStatusText = "正在连接 GitHub Releases 更新源..."
+                        scope.launch {
+                            when (val res = PlataAppUpdater.checkForUpdate(currentVersionCode)) {
+                                is UpdateCheckResult.UpdateAvailable -> {
+                                    availableUpdate = res.release
+                                    updateStatusText = "发现新版本 v${res.release.versionName} (Build ${res.release.versionCode})"
+                                    diagnostics.log("Updater", "Manual check found v${res.release.versionName} (b${res.release.versionCode})")
+                                }
+                                is UpdateCheckResult.UpToDate -> {
+                                    availableUpdate = null
+                                    updateStatusText = "已是最新版本（线上最新 v${res.latestVersionName} Build ${res.latestVersionCode}）"
+                                    diagnostics.log("Updater", "Up to date at v$currentVersionName (b$currentVersionCode)")
+                                }
+                                is UpdateCheckResult.Error -> {
+                                    updateStatusText = res.message
+                                    diagnostics.log("Updater", "Update check failed: ${res.message}", level = "WARN")
+                                }
+                            }
+                            isCheckingUpdate = false
+                        }
+                    },
+                    onInstallUpdate = { release ->
+                        if (!PlataAppUpdater.canRequestPackageInstalls(context)) {
+                            updateStatusText = "请在系统设置中允许 PLATA 安装更新包后返回重试"
+                            diagnostics.log("Updater", "Requesting unknown-sources install permission")
+                            runCatching { context.startActivity(PlataAppUpdater.buildInstallPermissionIntent(context)) }
+                            return@DiagnosticsSheet
+                        }
+                        downloadProgress = 0.02f
+                        scope.launch {
+                            val result = PlataAppUpdater.downloadAndVerifyApk(
+                                context = context,
+                                release = release,
+                                onProgress = { p -> downloadProgress = p }
+                            )
+                            downloadProgress = null
+                            result.onSuccess { apkFile ->
+                                diagnostics.log("Updater", "Verified & launching installer for ${apkFile.name}")
+                                PlataAppUpdater.launchApkInstaller(context, apkFile).onFailure { err ->
+                                    updateStatusText = "唤起系统安装器失败：${err.message}"
+                                    diagnostics.log("Updater", "Installer launch failed: ${err.message}", level = "ERROR")
+                                }
+                            }.onFailure { err ->
+                                updateStatusText = "下载失败：${err.message}"
+                                diagnostics.log("Updater", "APK download failed: ${err.message}", level = "ERROR")
+                            }
+                        }
+                    },
+                    onToggleSound = { enabled ->
+                        soundEnabled = enabled
+                        audio.isSoundEnabled = enabled
+                        if (enabled) audio.playSwitchSnap()
+                        diagnostics.log("Settings", "Sound effects: $enabled")
+                    },
+                    onToggleHaptics = { enabled ->
+                        hapticsEnabled = enabled
+                        audio.isHapticsEnabled = enabled
+                        if (enabled) audio.playSwitchSnap()
+                        diagnostics.log("Settings", "Haptics: $enabled")
+                    },
+                    onToggleOrthoSoftProtection = { enabled ->
+                        orthoSoftProtection = enabled
+                        recipeRepo.setOrthoSoftProtectionEnabled(enabled)
+                        params = params.copy(maxAutoGain = if (enabled) 12.0f else 1.0f)
+                        audio.playSwitchSnap()
+                        diagnostics.log("Settings", "Ortho R25 soft gain ceiling: ${if (enabled) "12x" else "1x raw"}")
+                    },
+                    onExportFullReport = {
+                        runCatching {
+                            val uri = diagnostics.exportReportUri(context, errorsOnly = false)
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "导出 PLATA 首次+近10次完整诊断日志"))
+                        }.onFailure {
+                            postBanner("诊断日志导出失败")
+                        }
+                    },
+                    onExportErrorReport = {
+                        runCatching {
+                            val uri = diagnostics.exportReportUri(context, errorsOnly = true)
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "导出 PLATA 错误与崩溃报告"))
+                        }.onFailure {
+                            postBanner("错误报告导出失败")
+                        }
+                    },
+                    onDismiss = { showDiagnostics = false }
+                )
+            }
+
+            surfaceMode == AppSurfaceMode.CAMERA -> {
+                CameraScreen(
+                    recipes = recipes,
+                    selectedRecipe = selectedRecipe,
+                    params = params,
+                    currentNegative = currentNegative,
+                    negativeCount = negativeCount,
+                    isLiveCameraActive = isLiveCameraActive,
+                    hasCameraPermission = hasCameraPermission,
+                    flashMode = flashMode,
+                    evBias = evBias,
+                    liveIso = liveIso,
+                    liveShutterLabel = liveShutterLabel,
+                    shutterFlashCounter = shutterFlashCounter,
+                    hasUpdateAvailable = availableUpdate != null,
+                    statusBanner = statusBanner,
+                    audio = audio,
+                    onSelectRecipe = { recipe ->
+                        selectedRecipe = recipe
+                        recipeRepo.saveSelectedRecipeId(recipe.id)
+                        params = DarkroomParams.fromRecipe(
+                            recipe = recipe,
+                            activeFilter = params.colorFilter,
+                            aspectRatio = params.aspectRatio,
+                            paperBorder = params.paperBorder,
+                            grainSeed = params.grainSeed,
+                            maxAutoGain = maxAutoGain
+                        )
+                        postBanner("${recipe.name} · ${recipe.displayNameZh}")
+                    },
+                    onSelectFilter = { filter ->
+                        params = params.copy(colorFilter = filter)
+                        postBanner("滤色镜 · ${filter.labelZh}")
+                    },
+                    onCycleFormat = {
+                        val next = params.aspectRatio.next()
+                        params = params.copy(aspectRatio = next)
+                        postBanner("画幅 · ${next.label}")
+                    },
+                    onCycleFlash = {
+                        val next = flashMode.next()
+                        flashMode = next
+                        recipeRepo.saveFlashMode(next)
+                        cameraController.updateFlashMode(next)
+                        postBanner("闪光灯 · ${next.labelZh}")
+                    },
+                    onEvChange = { ev ->
+                        evBias = ev
+                        cameraController.updateExposureBias(ev)
+                    },
+                    onOpenFilmCatalog = { showFilmCatalog = true },
+                    onOpenDiagnostics = { showDiagnostics = true },
+                    onRequestCameraPermission = {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    },
+                    onShutterPressed = {
+                        audio.playShutterRelease()
+                        shutterFlashCounter += 1
+                        if (isLiveCameraActive && hasCameraPermission) {
+                            if (!cameraController.captureStillNegative()) {
+                                postBanner("快门就绪中，请稍候")
+                            }
+                        } else {
+                            val bmp = currentNegative
+                            if (bmp != null) {
+                                scope.launch {
+                                    val freshSeed = Random.nextFloat() * 900f + 10f
+                                    withContext(Dispatchers.IO) {
+                                        negativeStorage.saveSilentNegative(bmp)
+                                        runCatching {
+                                            PlataOffscreenExporter.renderAndExportPrint(
+                                                context = context,
+                                                sourceBitmap = bmp,
+                                                params = params.copy(grainSeed = freshSeed, showOriginal = false)
+                                            )
+                                        }
+                                    }
+                                    negativeCount = negativeStorage.loadNegativeCount()
+                                    postBanner("已保存 · ${params.baseRecipeName}")
+                                }
+                            }
+                        }
+                    },
+                    onOriginalHoldChange = { hold ->
+                        params = params.copy(showOriginal = hold)
+                    },
+                    onOpenDarkroom = {
+                        surfaceMode = AppSurfaceMode.DARKROOM
+                    },
+                    onSurfaceTextureReady = { st ->
+                        cameraSurfaceTexture = st
+                    },
+                    onSurfaceTextureDestroyed = {
+                        cameraController.stop()
+                        cameraSurfaceTexture = null
+                    },
+                    onRendererCreated = { renderer ->
+                        glRendererRef = renderer
+                    },
+                    onGpuRendererDetected = { name ->
+                        gpuRenderer = name
+                        diagnostics.updateGpuRenderer(name)
+                    }
+                )
+            }
+
+            surfaceMode == AppSurfaceMode.DARKROOM -> {
+                DarkroomScreen(
+                    currentNegative = currentNegative,
+                    params = params,
+                    selectedParameter = selectedDarkroomParam,
+                    memorySlots = memorySlots,
+                    activeMemorySlot = activeMemorySlot,
+                    isExposing = isExposing,
+                    exportResult = exportResult,
+                    statusBanner = statusBanner,
+                    audio = audio,
+                    onBackToCamera = {
+                        surfaceMode = AppSurfaceMode.CAMERA
+                    },
+                    onSelectParameter = { param ->
+                        selectedDarkroomParam = param
+                    },
+                    onParameterValueChange = { newVal ->
+                        activeMemorySlot = null
+                        params = params.withParameter(selectedDarkroomParam, newVal)
+                    },
+                    onSelectPaperTone = { tone ->
+                        activeMemorySlot = null
+                        params = params.copy(paperTone = tone)
+                    },
+                    onSelectAspectRatio = { ratio ->
+                        params = params.copy(aspectRatio = ratio)
+                    },
+                    onTogglePaperBorder = {
+                        params = params.copy(paperBorder = !params.paperBorder)
+                    },
+                    onOpenFilmCatalog = {
+                        showFilmCatalog = true
+                    },
+                    onCycleColorFilter = {
+                        val next = params.colorFilter.next()
+                        activeMemorySlot = null
+                        params = params.copy(colorFilter = next)
+                        postBanner("滤色镜 · ${next.labelZh}")
+                    },
+                    onQuickFixOpticalBlock = {
+                        activeMemorySlot = null
+                        params = params.copy(colorFilter = OpticalColorFilter.Y2)
+                        postBanner("已切至 Y2 黄镜 · 适配正色乳剂")
+                    },
+                    onMemorySlotTap = { slotIdx ->
+                        val saved = memorySlots[slotIdx]
+                        if (saved != null) {
+                            audio.playSwitchSnap()
+                            recipes.firstOrNull { it.id == saved.recipeId }?.let { selectedRecipe = it }
+                            params = saved.params.copy(
+                                grainSeed = params.grainSeed,
+                                zoom = params.zoom,
+                                panX = params.panX,
+                                panY = params.panY,
+                                maxAutoGain = maxAutoGain
+                            )
+                            activeMemorySlot = slotIdx
+                            diagnostics.log("Darkroom", "Recalled M$slotIdx (${saved.recipeName})")
+                            postBanner("已套用 M$slotIdx · ${saved.recipeName}")
+                        } else {
+                            audio.playFilmLoad()
+                            memorySlots = recipeRepo.saveMemorySlot(slotIdx, params)
+                            activeMemorySlot = slotIdx
+                            diagnostics.log("Darkroom", "Saved M$slotIdx (${params.baseRecipeName})")
+                            postBanner("已存入 M$slotIdx · ${params.baseRecipeName}")
+                        }
+                    },
+                    onMemorySlotOverwrite = { slotIdx ->
+                        audio.playFilmLoad()
+                        memorySlots = recipeRepo.saveMemorySlot(slotIdx, params)
+                        activeMemorySlot = slotIdx
+                        diagnostics.log("Darkroom", "Overwrote M$slotIdx (${params.baseRecipeName})")
+                        postBanner("已覆盖更新 M$slotIdx · ${params.baseRecipeName}")
+                    },
+                    onZoomPanChange = { z, px, py ->
+                        params = params.copy(zoom = z, panX = px, panY = py)
+                    },
+                    onResetZoomPan = {
+                        params = params.copy(zoom = 1.0f, panX = 0f, panY = 0f)
+                        postBanner("已复位构图")
+                    },
+                    onPickFromGallery = {
+                        galleryPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onOriginalHoldChange = { hold ->
+                        params = params.copy(showOriginal = hold)
+                    },
+                    onSaveCustomRecipe = { customName ->
+                        val saved = recipeRepo.saveCustomRecipe(customName, selectedRecipe.iso, params)
+                        recipes = recipeRepo.loadAllRecipes()
+                        selectedRecipe = saved
+                        params = params.copy(baseRecipeId = saved.id, baseRecipeName = saved.name)
+                        diagnostics.log("Darkroom", "Saved custom recipe ${saved.name}")
+                        postBanner("已存为默认配方「${saved.name}」")
+                    },
+                    onExposePrint = {
+                        val source = currentNegative ?: return@DarkroomScreen
+                        audio.playDarkroomExpose()
+                        isExposing = true
+                        scope.launch {
+                            delay(420)
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    PlataOffscreenExporter.renderAndExportPrint(
+                                        context = context,
+                                        sourceBitmap = source,
+                                        params = params
+                                    )
+                                }.getOrNull()
+                            }
+                            isExposing = false
+                            if (result != null) {
+                                audio.playDarkroomDone()
+                                diagnostics.log("Darkroom", "Exposed print ${result.fileName} (${result.width}x${result.height})")
+                                exportResult = result
+                            } else {
+                                diagnostics.log("Darkroom", "Offscreen print export failed", level = "ERROR")
+                                postBanner("离屏银盐冲印失败，请重试")
+                            }
+                        }
+                    },
+                    onDismissExportResult = { exportResult = null },
+                    onShareExportResult = { result ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/jpeg"
+                            putExtra(Intent.EXTRA_STREAM, result.shareUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "分享 PLATA 银盐冲印"))
+                    }
+                )
+            }
+        }
+    }
+}

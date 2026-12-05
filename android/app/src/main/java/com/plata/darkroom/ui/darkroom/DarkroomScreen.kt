@@ -1,0 +1,555 @@
+package com.plata.darkroom.ui.darkroom
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.plata.darkroom.audio.PlataAudioHaptics
+import com.plata.darkroom.gl.PrintExportResult
+import com.plata.darkroom.model.DarkroomMemorySlot
+import com.plata.darkroom.model.DarkroomParameter
+import com.plata.darkroom.model.DarkroomParams
+import com.plata.darkroom.model.EaselAspectRatio
+import com.plata.darkroom.model.OpticalColorFilter
+import com.plata.darkroom.model.PaperTone
+import com.plata.darkroom.ui.components.EnlargerHeadAssembly
+import com.plata.darkroom.ui.components.ExposeShutterButton
+import com.plata.darkroom.ui.components.KnurledVernierSlider
+import com.plata.darkroom.ui.components.OpticalGlassLensBead
+import com.plata.darkroom.ui.components.PaperToningSwitch
+import com.plata.darkroom.ui.components.SteelEaselFrame
+import com.plata.darkroom.ui.theme.PlataColors
+import java.util.Locale
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun DarkroomScreen(
+    currentNegative: Bitmap?,
+    params: DarkroomParams,
+    selectedParameter: DarkroomParameter,
+    memorySlots: Map<Int, DarkroomMemorySlot>,
+    activeMemorySlot: Int?,
+    isExposing: Boolean,
+    exportResult: PrintExportResult?,
+    statusBanner: String?,
+    audio: PlataAudioHaptics,
+    onBackToCamera: () -> Unit,
+    onSelectParameter: (DarkroomParameter) -> Unit,
+    onParameterValueChange: (Float) -> Unit,
+    onSelectPaperTone: (PaperTone) -> Unit,
+    onSelectAspectRatio: (EaselAspectRatio) -> Unit,
+    onTogglePaperBorder: () -> Unit,
+    onOpenFilmCatalog: () -> Unit,
+    onCycleColorFilter: () -> Unit,
+    onQuickFixOpticalBlock: () -> Unit,
+    onMemorySlotTap: (Int) -> Unit,
+    onMemorySlotOverwrite: (Int) -> Unit,
+    onZoomPanChange: (Float, Float, Float) -> Unit,
+    onResetZoomPan: () -> Unit,
+    onPickFromGallery: () -> Unit,
+    onOriginalHoldChange: (Boolean) -> Unit,
+    onSaveCustomRecipe: (String) -> Unit,
+    onExposePrint: () -> Unit,
+    onDismissExportResult: () -> Unit,
+    onShareExportResult: (PrintExportResult) -> Unit
+) {
+    BackHandler { onBackToCamera() }
+
+    var showSaveRecipeDialog by remember { mutableStateOf(false) }
+    var recipeNameInput by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        // 1. Top Sculpted Column Enlarger Head (with right-side dual focus knobs + glowing halo lens)
+        EnlargerHeadAssembly(
+            isExposing = isExposing,
+            zoom = params.zoom,
+            onBackToCamera = {
+                audio.playFilterClick()
+                onBackToCamera()
+            },
+            onPickFromGallery = {
+                audio.playFilterClick()
+                onPickFromGallery()
+            }
+        )
+
+        // 2. Central Cross-Lapped 4-Blade Brushed-Steel Easel (pinch-zoom, pan, double-tap reset, long-press RAW)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            SteelEaselFrame(
+                bitmap = currentNegative,
+                params = params,
+                onOriginalHoldChange = onOriginalHoldChange,
+                onZoomPanChange = onZoomPanChange,
+                onResetZoomPan = {
+                    audio.playFilterClick()
+                    onResetZoomPan()
+                },
+                onQuickFixOpticalBlock = {
+                    audio.playFilterClick()
+                    onQuickFixOpticalBlock()
+                }
+            )
+
+            if (!statusBanner.isNullOrEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xDD141518))
+                        .border(0.9.dp, PlataColors.MechanicalRed.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = statusBanner,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+
+            // 3. Quiet Easel Format, 1:1 Optical Grain Loupe & Border Strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EaselAspectRatio.entries.forEach { ratio ->
+                    val isOn = params.aspectRatio == ratio
+                    Box(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onSelectAspectRatio(ratio)
+                            }
+                            .padding(horizontal = 5.5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = ratio.label,
+                            color = if (isOn) Color.White else PlataColors.TextMuted,
+                            fontSize = 10.5.sp,
+                            fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                val loupeActive = params.zoom > 1.05f
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clickable {
+                            audio.playFilterClick()
+                            if (loupeActive) {
+                                onResetZoomPan()
+                            } else {
+                                onZoomPanChange(2.2f, 0f, 0f)
+                            }
+                        }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (loupeActive) "⌖ 1:1" else "⌖ 1:1",
+                        color = if (loupeActive) PlataColors.MechanicalRedGlow else PlataColors.TextMuted,
+                        fontSize = 10.5.sp,
+                        fontWeight = if (loupeActive) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clickable {
+                            audio.playSwitchSnap()
+                            onTogglePaperBorder()
+                        }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (params.paperBorder) "白边" else "满幅",
+                        color = if (params.paperBorder) PlataColors.MechanicalRedGlow else PlataColors.TextMuted,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
+            }
+
+        // 4. Bottom Sculpted Clock-Free Anodized Aluminum Darkroom Bench
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color(0xFF1F2025), PlataColors.ChassisBlack)))
+                .border(0.8.dp, Color.White.copy(alpha = 0.08f))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Row 0: Film Stock Cartridge Slot + Optical Filter Bead Cycler + 3 Custom Memory Presets (M1/M2/M3)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Film Re-Develop Cartridge Slot
+                Row(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PlataColors.ChassisElevated)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                        .clickable {
+                            audio.playFilterClick()
+                            onOpenFilmCatalog()
+                        }
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = params.baseRecipeName,
+                        color = Color.White,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(text = "⇅", color = PlataColors.TextMuted, fontSize = 10.sp)
+                }
+
+                // Optical Contrast Filter Glass Bead Cycler
+                Row(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PlataColors.ChassisElevated)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                        .clickable {
+                            audio.playFilterClick()
+                            onCycleColorFilter()
+                        }
+                        .padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    OpticalGlassLensBead(filter = params.colorFilter, diameter = 13.dp)
+                    Text(
+                        text = params.colorFilter.code,
+                        color = if (params.colorFilter == OpticalColorFilter.OFF) PlataColors.BrushedSilver else Color.White,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                // 3 Hardware Persisted Custom Memory Presets (M1 / M2 / M3)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(PlataColors.ChassisRecessed)
+                        .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(9.dp))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    (1..3).forEach { slotIdx ->
+                        val saved = memorySlots[slotIdx]
+                        val selected = activeMemorySlot == slotIdx && saved != null
+                        Row(
+                            modifier = Modifier
+                                .width(39.dp)
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (selected) Color(0xFF14151A) else PlataColors.ChassisElevated)
+                                .border(
+                                    width = if (selected) 1.2.dp else 0.7.dp,
+                                    color = if (selected) PlataColors.WarmGoldHighlight else Color.White.copy(alpha = if (saved != null) 0.18f else 0.08f),
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                                .combinedClickable(
+                                    onClick = { onMemorySlotTap(slotIdx) },
+                                    onLongClick = { onMemorySlotOverwrite(slotIdx) }
+                                ),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            selected -> PlataColors.MechanicalRedGlow
+                                            saved != null -> PlataColors.MechanicalRed.copy(alpha = 0.72f)
+                                            else -> Color.White.copy(alpha = 0.16f)
+                                        }
+                                    )
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = "M$slotIdx",
+                                color = when {
+                                    selected -> PlataColors.WarmGoldHighlight
+                                    saved != null -> Color.White
+                                    else -> PlataColors.TextMuted
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = if (saved != null) FontWeight.Bold else FontWeight.Medium,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Row 1: Full-Width 1x4 Milled Mechanical Selector Keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    DarkroomParameter.entries.forEach { key ->
+                        val isSel = selectedParameter == key
+                        Text(
+                            text = key.code,
+                            color = if (isSel) Color.White else PlataColors.TextMuted,
+                            fontSize = 8.5.sp,
+                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(PlataColors.ChassisRecessed)
+                        .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(11.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    DarkroomParameter.entries.forEach { key ->
+                        val isSel = selectedParameter == key
+                        val valNum = params.valueOf(key)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isSel) Color(0xFF141519) else PlataColors.ChassisElevated)
+                                .border(
+                                    width = if (isSel) 1.4.dp else 0.7.dp,
+                                    color = if (isSel) PlataColors.WarmGoldHighlight.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .clickable {
+                                    audio.playFilterClick()
+                                    onSelectParameter(key)
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = key.labelZh,
+                                color = if (isSel) Color.White else PlataColors.TextSecondary,
+                                fontSize = 10.5.sp,
+                                fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                            Text(
+                                text = String.format(Locale.US, "%+.1f", valNum),
+                                color = if (isSel) PlataColors.WarmGoldHighlight else PlataColors.BrushedSilverMid,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Row 2: Full-Width Engraved Diamond-Knurled Vernier (-5 .. +5)
+            KnurledVernierSlider(
+                value = params.valueOf(selectedParameter),
+                audio = audio,
+                onValueChange = onParameterValueChange
+            )
+
+            // Row 3: 3-Way Sliding Silver Toning Switch | SAVE RECIPE Pill | Crimson-Ringed Silver EXPOSE
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PaperToningSwitch(
+                    selectedTone = params.paperTone,
+                    audio = audio,
+                    onSelect = onSelectPaperTone
+                )
+
+                Box(
+                    modifier = Modifier
+                        .width(86.dp)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(23.dp))
+                        .background(PlataColors.ChassisRecessed)
+                        .border(0.9.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(23.dp))
+                        .clickable {
+                            audio.playFilterClick()
+                            recipeNameInput = "${params.baseRecipeName} LAB"
+                            showSaveRecipeDialog = true
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "SAVE",
+                            color = PlataColors.BrushedSilver,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = "RECIPE",
+                            color = PlataColors.BrushedSilver,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
+                ExposeShutterButton(
+                    isExposing = isExposing,
+                    onClick = onExposePrint
+                )
+            }
+        }
+    }
+
+    if (showSaveRecipeDialog) {
+        AlertDialog(
+            onDismissRequest = { showSaveRecipeDialog = false },
+            containerColor = PlataColors.ChassisPanel,
+            title = { Text("保存为默认胶卷配方", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "保存后将直接出现在主相机胶卷抽屉与胶卷清单中，出门即可一键快拍。",
+                        color = PlataColors.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = recipeNameInput,
+                        onValueChange = { if (it.length <= 16) recipeNameInput = it },
+                        singleLine = true,
+                        label = { Text("配方名称", fontSize = 11.sp) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PlataColors.BrushedSilver,
+                            unfocusedBorderColor = PlataColors.EtchedLine,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSaveRecipeDialog = false
+                        audio.playFilmLoad()
+                        onSaveCustomRecipe(recipeNameInput)
+                    }
+                ) {
+                    Text("保存并同步至相机", color = PlataColors.MechanicalRedGlow, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveRecipeDialog = false }) {
+                    Text("取消", color = PlataColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (exportResult != null) {
+        AlertDialog(
+            onDismissRequest = onDismissExportResult,
+            containerColor = PlataColors.ChassisPanel,
+            title = { Text("银盐冲印完成", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("高清成片已写入系统相册（Pictures/PLATA）。", color = PlataColors.TextPrimary, fontSize = 13.sp)
+                    Text(
+                        text = "${exportResult.fileName} · ${exportResult.width}×${exportResult.height}",
+                        color = PlataColors.TextSecondary,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onShareExportResult(exportResult) }) {
+                    Text("分享成片", color = PlataColors.MechanicalRedGlow, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissExportResult) {
+                    Text("返回暗房", color = PlataColors.BrushedSilver)
+                }
+            }
+        )
+    }
+}

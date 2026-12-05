@@ -18,12 +18,12 @@ struct DarkroomPaywallSheet: View {
                     .foregroundStyle(PlataColors.engravedLabel)
                 Text("相机快拍永久免费 · 暗房一次买断，绝无订阅")
                     .font(.system(size: 13))
-                    .foregroundStyle(PlataColors.activeKeyGlow)
+                    .foregroundStyle(PlataColors.satinSilverLight)
             }
 
             VStack(alignment: .leading, spacing: 12) {
                 featureRow(icon: "dial.medium", title: "精确暗房冲印", detail: "高光 / 低光 / 多反差相纸 / 有机银盐颗粒无限精调与导出")
-                featureRow(icon: "tray.and.arrow.down", title: "保存个人默认配方", detail: "把暗房里调好的专属PLATA存回主相机滚轮，出门一键快拍")
+                featureRow(icon: "tray.and.arrow.down", title: "保存个人默认配方", detail: "把暗房里调好的专属黑白配方存回主相机滚轮，出门一键快拍")
                 featureRow(icon: "photo.artframe", title: "相纸调色与装裱", detail: "纯银 / 硒调 / 暖调银盐相纸，支持导入相册旧照重冲")
             }
             .padding(16)
@@ -81,7 +81,7 @@ struct DarkroomPaywallSheet: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 16))
-                .foregroundStyle(PlataColors.activeKeyGlow)
+                .foregroundStyle(PlataColors.satinSilverLight)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)

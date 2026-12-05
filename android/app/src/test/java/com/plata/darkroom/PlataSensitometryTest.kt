@@ -1,0 +1,140 @@
+package com.plata.darkroom
+
+import com.plata.darkroom.data.LaunchDiagnosticsLogger
+import com.plata.darkroom.model.BuiltInFilms
+import com.plata.darkroom.model.CameraFlashMode
+import com.plata.darkroom.model.DarkroomParams
+import com.plata.darkroom.model.OpticalColorFilter
+import com.plata.darkroom.model.PaperTone
+import com.plata.darkroom.model.SensitometryMath
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import kotlin.math.pow
+
+class PlataSensitometryTest {
+
+    @Test
+    fun builtInStocksSpectralWeightsSumToOneAndSpanRange() {
+        assertEquals(6, BuiltInFilms.ALL.size)
+        BuiltInFilms.ALL.forEach { stock ->
+            val sum = stock.filmWeightR + stock.filmWeightG + stock.filmWeightB
+            assertEquals("Spectral weights for ${stock.name} must sum to 1.0", 1.0f, sum, 0.001f)
+        }
+        assertTrue(BuiltInFilms.PAN_50.grainStrength < BuiltInFilms.GRIT_3200.grainStrength)
+        assertTrue(BuiltInFilms.ORTHO_100.filmWeightR < 0.02f)
+        assertTrue(BuiltInFilms.NOIR_1600.blackFloor < 0.005f)
+        assertTrue(BuiltInFilms.GRIT_3200.blackFloor > 0.045f)
+        // v1.1.0 Tabular vs Cubic crystal morphology, MTF softness & Callier Q progression
+        assertTrue(BuiltInFilms.PAN_50.grainMorphology < 0.25f)
+        assertTrue(BuiltInFilms.STREET_400.grainMorphology > 0.70f)
+        assertTrue(BuiltInFilms.PAN_50.filmSoftness < BuiltInFilms.STREET_400.filmSoftness)
+        assertTrue(BuiltInFilms.STREET_400.filmSoftness < BuiltInFilms.GRIT_3200.filmSoftness)
+        assertTrue(BuiltInFilms.STREET_400.callierQ > BuiltInFilms.PAN_50.callierQ)
+        assertTrue(com.plata.darkroom.model.SpectralAtlasLookup.tau(1, OpticalColorFilter.R25) < 0.005f)
+    }
+
+    @Test
+    fun logRichardsHDCurveMatchesTable3Calibration() {
+        val z1 = (0.18 * 2.0.pow(-4.0)).toFloat()
+        val z3 = (0.18 * 2.0.pow(-2.0)).toFloat()
+        val z5 = 0.18f
+        val z8 = (0.18 * 2.0.pow(3.0)).toFloat()
+
+        val expected = mapOf(
+            "pan_50"     to floatArrayOf(0.021f, 0.104f, 0.467f, 0.965f),
+            "ortho_100"  to floatArrayOf(0.035f, 0.131f, 0.471f, 0.945f),
+            "street_400" to floatArrayOf(0.045f, 0.145f, 0.456f, 0.910f),
+            "cine_250"   to floatArrayOf(0.034f, 0.116f, 0.424f, 0.895f),
+            "noir_1600"  to floatArrayOf(0.004f, 0.037f, 0.367f, 0.935f),
+            "grit_3200"  to floatArrayOf(0.100f, 0.218f, 0.470f, 0.819f)
+        )
+
+        BuiltInFilms.ALL.forEach { stock ->
+            val exp = expected.getValue(stock.id)
+            val p = DarkroomParams.fromRecipe(stock)
+            assertEquals("${stock.name} Z1", exp[0], SensitometryMath.evalHDCurve(z1, p), 0.002f)
+            assertEquals("${stock.name} Z3", exp[1], SensitometryMath.evalHDCurve(z3, p), 0.002f)
+            assertEquals("${stock.name} Z5", exp[2], SensitometryMath.evalHDCurve(z5, p), 0.002f)
+            assertEquals("${stock.name} Z8", exp[3], SensitometryMath.evalHDCurve(z8, p), 0.002f)
+        }
+    }
+
+    @Test
+    fun orthoRedFilterSoftGainCeilingPreventsNoiseExplosion() {
+        val ortho = DarkroomParams.fromRecipe(BuiltInFilms.ORTHO_100)
+        val street = DarkroomParams.fromRecipe(BuiltInFilms.STREET_400)
+
+        assertTrue(ortho.triggersOpticalBlock(OpticalColorFilter.R25))
+        assertFalse(ortho.triggersOpticalBlock(OpticalColorFilter.Y2))
+        assertFalse(street.triggersOpticalBlock(OpticalColorFilter.R25))
+
+        val out = SensitometryMath.mixSpectralWithFilter(
+            0.18f, 0.18f, 0.18f,
+            params = ortho,
+            filter = OpticalColorFilter.R25,
+            maxAutoGain = 12.0f
+        )
+        assertEquals(0.0324f, out, 0.001f)
+    }
+
+    @Test
+    fun paperToningSeleniumDmaxAndWarmBarytaRestraint() {
+        val shSilver = SensitometryMath.applyPaperToning(0.18f, PaperTone.SILVER)
+        val shSelenium = SensitometryMath.applyPaperToning(0.18f, PaperTone.SELENIUM)
+        val shWarm = SensitometryMath.applyPaperToning(0.18f, PaperTone.WARM)
+
+        val lumSilver = 0.2126f * shSilver.first + 0.7152f * shSilver.second + 0.0722f * shSilver.third
+        val lumSelenium = 0.2126f * shSelenium.first + 0.7152f * shSelenium.second + 0.0722f * shSelenium.third
+        assertTrue(lumSelenium < lumSilver)
+        assertTrue(shSelenium.third > shSelenium.second)
+
+        assertTrue(shWarm.first > shWarm.second)
+        assertTrue(shWarm.second > shWarm.third)
+        assertTrue(shWarm.third > 0.10f)
+    }
+
+    @Test
+    fun flashModeCyclingWorks() {
+        assertEquals(CameraFlashMode.ON, CameraFlashMode.AUTO.next())
+        assertEquals(CameraFlashMode.OFF, CameraFlashMode.ON.next())
+        assertEquals(CameraFlashMode.AUTO, CameraFlashMode.OFF.next())
+    }
+
+    @Test
+    fun launchDiagnosticsRetainsLatestTenLaunchesAndExportsReport() {
+        val tmpDir = File(System.getProperty("java.io.tmpdir"), "plata_android_diag_${System.nanoTime()}")
+        try {
+            var latest: LaunchDiagnosticsLogger? = null
+            for (i in 1..12) {
+                val logger = LaunchDiagnosticsLogger(tmpDir, maxSessions = 10, appVersion = "1.0.5", buildNumber = "6")
+                logger.startNewLaunchSession("Adreno Test GPU")
+                logger.log("Camera2", "Launch #$i configured")
+                if (i == 12) logger.log("Camera2", "Simulated warning", level = "WARN")
+                Thread.sleep(3)
+                latest = logger
+            }
+            val logger = latest!!
+            val sessions = logger.recentSessions()
+            assertEquals(10, sessions.size)
+            assertEquals(1, sessions.first().warningCount)
+            val snap = logger.loadFirstLaunchSnapshot()
+            assertTrue(snap != null && snap.totalLaunchCount == 12)
+            val txt = logger.exportLastTenLaunchesText()
+            assertTrue(txt.contains("PLATA — DIAGNOSTIC LAUNCH REPORT"))
+            assertTrue(txt.contains("[FIRST LAUNCH & HARDWARE SNAPSHOT]"))
+            assertTrue(txt.contains("Total Launches     : 12"))
+            assertTrue(txt.contains("Launch #12 configured"))
+            assertFalse(txt.contains("Launch #1 configured"))
+
+            val errTxt = logger.exportErrorReportText()
+            assertTrue(errTxt.contains("PLATA — ERROR & CRASH REPORT"))
+            assertTrue(errTxt.contains("Simulated warning"))
+            assertFalse(errTxt.contains("Launch #12 configured"))
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+}

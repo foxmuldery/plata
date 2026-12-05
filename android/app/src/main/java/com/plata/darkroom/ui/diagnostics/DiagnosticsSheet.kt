@@ -1,0 +1,521 @@
+package com.plata.darkroom.ui.diagnostics
+
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.plata.darkroom.audio.PlataAudioHaptics
+import com.plata.darkroom.data.FirstLaunchSnapshot
+import com.plata.darkroom.data.LaunchSessionRecord
+import com.plata.darkroom.ui.theme.PlataColors
+import com.plata.darkroom.updater.UpdateReleaseInfo
+
+@Composable
+fun DiagnosticsSheet(
+    appVersion: String,
+    buildNumber: String,
+    gpuRenderer: String,
+    firstLaunchSnapshot: FirstLaunchSnapshot?,
+    soundEnabled: Boolean,
+    hapticsEnabled: Boolean,
+    orthoSoftProtection: Boolean,
+    spectralEngineEnabled: Boolean,
+    hasCalibrationOverrides: Boolean,
+    sessions: List<LaunchSessionRecord>,
+    isCheckingUpdate: Boolean,
+    availableUpdate: UpdateReleaseInfo?,
+    updateStatusText: String?,
+    downloadProgress: Float?,
+    audio: PlataAudioHaptics,
+    onOpenCalibrationLab: () -> Unit,
+    onCheckForUpdate: () -> Unit,
+    onInstallUpdate: (UpdateReleaseInfo) -> Unit,
+    onToggleSound: (Boolean) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit,
+    onToggleOrthoSoftProtection: (Boolean) -> Unit,
+    onExportFullReport: () -> Unit,
+    onExportErrorReport: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    BackHandler { onDismiss() }
+    var expandedSessionId by remember { mutableStateOf(sessions.firstOrNull()?.sessionId) }
+    var versionTapCount by remember { mutableIntStateOf(0) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PlataColors.ChassisBlack)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "INSTRUMENT · OTA & DIAGNOSTICS",
+                color = PlataColors.TextMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.4.sp
+            )
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clickable {
+                        audio.playFilterClick()
+                        onDismiss()
+                    }
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = "关闭", color = PlataColors.BrushedSilver, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // 1. Nameplate & OTA Online Update Card
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PlataColors.ChassisPanel)
+                        .border(0.9.dp, PlataColors.EtchedLine, RoundedCornerShape(12.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
+                            Text(
+                                text = "PLATA",
+                                color = Color.White,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 4.sp
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(PlataColors.ChassisRecessed)
+                                .border(0.8.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(6.dp))
+                                .clickable {
+                                    versionTapCount += 1
+                                    audio.playFilterClick()
+                                    if (versionTapCount >= 5) {
+                                        versionTapCount = 0
+                                        audio.playFilmLoad()
+                                        onOpenCalibrationLab()
+                                    }
+                                }
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (hasCalibrationOverrides) {
+                                Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
+                            }
+                            Text(
+                                text = "v$appVersion (Build $buildNumber)",
+                                color = PlataColors.BrushedSilver,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+
+                    SpecLine("UPDATE FEED", "GitHub Releases · foxmuldery/plata")
+                    SpecLine("HARDWARE", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+                    SpecLine("SYSTEM", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                    SpecLine("OPENGL GPU", gpuRenderer)
+                    SpecLine(
+                        "SPECTRAL",
+                        if (spectralEngineEnabled) "81-λ (380–780 nm) · sRGB ICC" else "3-CH Custom Override · sRGB ICC"
+                    )
+
+                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+
+                    // OTA Update Status + Action Row
+                    if (availableUpdate != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(PlataColors.MechanicalRedGlow))
+                                Text(
+                                    text = "发现新版本 v${availableUpdate.versionName} (Build ${availableUpdate.versionCode})",
+                                    color = PlataColors.WarmGoldHighlight,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                            if (availableUpdate.notes.isNotBlank()) {
+                                Text(
+                                    text = availableUpdate.notes,
+                                    color = PlataColors.TextSecondary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                            if (downloadProgress != null) {
+                                LinearProgressIndicator(
+                                    progress = { downloadProgress.coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                                    color = PlataColors.MechanicalRedGlow,
+                                    trackColor = PlataColors.ChassisRecessed
+                                )
+                                Text(
+                                    text = "正在下载并校验 SHA-256 · ${(downloadProgress * 100).toInt()}%",
+                                    color = PlataColors.BrushedSilver,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF28181A))
+                                        .border(1.1.dp, PlataColors.MechanicalRed, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            audio.playFilmLoad()
+                                            onInstallUpdate(availableUpdate)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "下载并联网安装 v${availableUpdate.versionName}",
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = updateStatusText ?: "支持联网检测与一键安装最新 APK",
+                                color = PlataColors.TextSecondary,
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f).padding(end = 10.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(PlataColors.ChassisElevated)
+                                    .border(0.9.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(8.dp))
+                                    .clickable(enabled = !isCheckingUpdate) {
+                                        audio.playFilterClick()
+                                        onCheckForUpdate()
+                                    }
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isCheckingUpdate) "检测中..." else "检查更新",
+                                    color = Color.White,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Permanent First-Launch Hardware & Install Snapshot
+            if (firstLaunchSnapshot != null) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(PlataColors.ChassisPanel)
+                            .border(0.9.dp, PlataColors.EtchedLine, RoundedCornerShape(12.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "FIRST LAUNCH SNAPSHOT · 首次启动档案",
+                            color = PlataColors.TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.sp
+                        )
+                        SpecLine("FIRST INSTALL", firstLaunchSnapshot.firstInstalledAtIso.take(19).replace("T", " "))
+                        SpecLine("FIRST VERSION", "v${firstLaunchSnapshot.firstAppVersion} (Build ${firstLaunchSnapshot.firstBuildNumber}) · 累计启动 ${firstLaunchSnapshot.totalLaunchCount} 次")
+                        SpecLine("RAM / SCREEN", "${firstLaunchSnapshot.totalRamMb} MB · ${firstLaunchSnapshot.screenMetrics}")
+                        SpecLine("CAMERA2", firstLaunchSnapshot.cameraHardwareSummary)
+                    }
+                }
+            }
+
+            // 3. Instrument Feedback & Optical Toggles
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PlataColors.ChassisPanel)
+                        .border(0.9.dp, PlataColors.EtchedLine, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    ToggleRow(
+                        title = "机械音效",
+                        subtitle = "真实实录快门、拨盘、游标与暗房提示音",
+                        checked = soundEnabled,
+                        onCheckedChange = onToggleSound
+                    )
+                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+                    ToggleRow(
+                        title = "精密触感",
+                        subtitle = "棘轮刻度与快门机械阻尼震动反馈",
+                        checked = hapticsEnabled,
+                        onCheckedChange = onToggleHaptics
+                    )
+                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+                    ToggleRow(
+                        title = "正色红镜物理保护",
+                        subtitle = if (orthoSoftProtection) {
+                            "ORTHO×R25 增益封顶 12× (-2.47 EV 剪影防噪)"
+                        } else {
+                            "纯物理截止模式 (>6 EV 暗场，仅强光源可见)"
+                        },
+                        checked = orthoSoftProtection,
+                        onCheckedChange = onToggleOrthoSoftProtection
+                    )
+                }
+            }
+
+            // 4. Last 10 Launch Sessions
+            item {
+                Text(
+                    text = "LAUNCH DIAGNOSTICS · 近 ${sessions.size} 次启动记录",
+                    color = PlataColors.TextMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.sp
+                )
+            }
+
+            items(sessions, key = { it.sessionId }) { session ->
+                val expanded = expandedSessionId == session.sessionId
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(PlataColors.ChassisPanel)
+                        .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(10.dp))
+                        .clickable {
+                            audio.playDetentTick()
+                            expandedSessionId = if (expanded) null else session.sessionId
+                        }
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = session.startedAtIso.take(19).replace("T", " "),
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = "v${session.appVersion} (${session.buildNumber}) · E:${session.errorCount} W:${session.warningCount}",
+                            color = if (session.errorCount > 0) PlataColors.MechanicalRedGlow else PlataColors.TextSecondary,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    if (expanded) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        session.events.takeLast(16).forEach { ev ->
+                            Text(
+                                text = "[${ev.level}] [${ev.category}] ${ev.message}",
+                                color = when (ev.level) {
+                                    "FATAL", "ERROR" -> PlataColors.MechanicalRedGlow
+                                    "WARN" -> PlataColors.AmberWarn
+                                    else -> PlataColors.TextSecondary
+                                },
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                lineHeight = 14.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(10.dp)) }
+        }
+
+        // Bottom Dual Export Dock: Error/Crash Report + Full 10-Launch Report
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(PlataColors.ChassisPanel)
+                .border(0.8.dp, PlataColors.EtchedLine)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(PlataColors.ChassisElevated)
+                    .border(0.9.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(10.dp))
+                    .clickable {
+                        audio.playFilterClick()
+                        onExportErrorReport()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "导出错误报告",
+                    color = PlataColors.BrushedSilver,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1.35f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF28181A))
+                    .border(1.2.dp, PlataColors.MechanicalRed, RoundedCornerShape(10.dp))
+                    .clickable {
+                        audio.playFilmLoad()
+                        onExportFullReport()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "导出首次+10次完整日志",
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecLine(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            color = PlataColors.TextMuted,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+        Spacer(modifier = Modifier.size(8.dp))
+        Text(
+            text = value,
+            color = PlataColors.TextPrimary,
+            fontSize = 10.5.sp,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(text = title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = subtitle, color = PlataColors.TextSecondary, fontSize = 10.5.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = PlataColors.MechanicalRed,
+                uncheckedThumbColor = PlataColors.BrushedSilverMid,
+                uncheckedTrackColor = PlataColors.ChassisRecessed
+            )
+        )
+    }
+}

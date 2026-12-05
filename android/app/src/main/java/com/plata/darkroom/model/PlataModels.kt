@@ -1,0 +1,599 @@
+package com.plata.darkroom.model
+
+import androidx.compose.ui.graphics.Color
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+enum class AppSurfaceMode {
+    CAMERA,
+    DARKROOM
+}
+
+enum class CameraFlashMode(
+    val code: String,
+    val labelZh: String
+) {
+    AUTO("AUTO", "自动"),
+    ON("ON", "开启"),
+    OFF("OFF", "关闭");
+
+    fun next(): CameraFlashMode = when (this) {
+        AUTO -> ON
+        ON -> OFF
+        OFF -> AUTO
+    }
+}
+
+/**
+ * Physical optical glass contrast filters mounted in front of a monochrome lens.
+ * Multiplied with each emulsion's spectral sensitivity in linear RGB space BEFORE
+ * grayscale luminance conversion, preserving true subtractive color-to-tone separation.
+ */
+enum class OpticalColorFilter(
+    val code: String,
+    val labelZh: String,
+    val transR: Float,
+    val transG: Float,
+    val transB: Float,
+    val glassTint: Color
+) {
+    OFF(
+        code = "OFF",
+        labelZh = "无滤镜",
+        transR = 1.00f,
+        transG = 1.00f,
+        transB = 1.00f,
+        glassTint = Color(0xFF24262B)
+    ),
+    Y2(
+        code = "Y2",
+        labelZh = "Y2 黄镜",
+        transR = 0.88f,
+        transG = 0.84f,
+        transB = 0.08f,
+        glassTint = Color(0xFFE0B824)
+    ),
+    O2(
+        code = "O2",
+        labelZh = "O2 橙镜",
+        transR = 0.88f,
+        transG = 0.36f,
+        transB = 0.005f,
+        glassTint = Color(0xFFDB731F)
+    ),
+    R25(
+        code = "R25",
+        labelZh = "R25 红镜",
+        transR = 0.62f,
+        transG = 0.02f,
+        transB = 0.000f,
+        glassTint = Color(0xFFC72626)
+    ),
+    G11(
+        code = "G11",
+        labelZh = "G11 绿镜",
+        transR = 0.16f,
+        transG = 0.58f,
+        transB = 0.10f,
+        glassTint = Color(0xFF298F47)
+    );
+
+    val spectralRowIndex: Int
+        get() = when (this) {
+            OFF -> 0
+            Y2 -> 1
+            O2 -> 2
+            R25 -> 3
+            G11 -> 4
+        }
+
+    fun next(): OpticalColorFilter {
+        val all = entries
+        return all[(all.indexOf(this) + 1) % all.size]
+    }
+}
+
+/**
+ * Classic darkroom silver-gelatin paper toning options modeled via CIE D65
+ * luminance-preserving 3-zone linear sRGB multipliers (shadows / midtones / paper base).
+ */
+enum class PaperTone(
+    val code: String,
+    val labelZh: String,
+    val shaderIndex: Int,
+    val shadowR: Float, val shadowG: Float, val shadowB: Float,
+    val midR: Float, val midG: Float, val midB: Float,
+    val highR: Float, val highG: Float, val highB: Float,
+    val seleniumDmaxBoost: Float
+) {
+    SILVER(
+        code = "SILVER",
+        labelZh = "纯银",
+        shaderIndex = 0,
+        shadowR = 0.995f, shadowG = 1.000f, shadowB = 1.011f,
+        midR = 0.998f, midG = 1.000f, midB = 1.012f,
+        highR = 0.999f, highG = 0.998f, highB = 1.022f,
+        seleniumDmaxBoost = 0.0f
+    ),
+    SELENIUM(
+        code = "SELENIUM",
+        labelZh = "硒调",
+        shaderIndex = 1,
+        shadowR = 1.102f, shadowG = 0.956f, shadowB = 1.133f,
+        midR = 1.004f, midG = 0.995f, midB = 1.035f,
+        highR = 1.001f, highG = 0.998f, highB = 1.024f,
+        seleniumDmaxBoost = 0.10f
+    ),
+    WARM(
+        code = "WARM",
+        labelZh = "暖调",
+        shaderIndex = 2,
+        shadowR = 1.234f, shadowG = 0.957f, shadowB = 0.736f,
+        midR = 1.096f, midG = 0.984f, midB = 0.872f,
+        highR = 1.040f, highG = 0.994f, highB = 0.944f,
+        seleniumDmaxBoost = 0.0f
+    )
+}
+
+enum class EaselAspectRatio(
+    val label: String,
+    val ratio: Float
+) {
+    RATIO_3_4("3:4", 3f / 4f),
+    RATIO_4_3("4:3", 4f / 3f),
+    RATIO_3_2("3:2", 3f / 2f),
+    RATIO_1_1("1:1", 1f),
+    RATIO_16_9("16:9", 16f / 9f);
+
+    fun next(): EaselAspectRatio {
+        val all = entries
+        return all[(all.indexOf(this) + 1) % all.size]
+    }
+}
+
+enum class DarkroomParameter(
+    val code: String,
+    val labelZh: String
+) {
+    HIGHLIGHTS("HIGHLIGHTS", "高光"),
+    SHADOWS("SHADOWS", "低光"),
+    GRADE("GRADE", "反差"),
+    GRAIN("GRAIN", "颗粒")
+}
+
+data class FilmRecipe(
+    val id: String,
+    val name: String,
+    val displayNameZh: String,
+    val iso: Int,
+    val isoLabel: String,
+    val subtitle: String,
+    val isCustom: Boolean = false,
+    // Stage 2: Intrinsic emulsion linear sRGB spectral weights (sum = 1.0)
+    val filmWeightR: Float = 0.21f,
+    val filmWeightG: Float = 0.38f,
+    val filmWeightB: Float = 0.41f,
+    // Stage 3: Generalized Asymmetric Log-Richards H&D Curve
+    val blackFloor: Float = 0.014f,
+    val whiteCeil: Float = 0.978f,
+    val pivotEV: Float = 0.00f,
+    val baseContrast: Float = 1.02f,
+    val nu: Float = 1.22f,
+    val eps: Float = 0.0025f,
+    // Stage 3a: Pre-grain linear-domain Film Resolution MTF roll-off & Callier Q-factor bite
+    val filmSoftness: Float = 0.16f,
+    val callierQ: Float = 0.22f,
+    // Stage 3b: Pre-grain MTF adjacency micro-contrast (DoG)
+    val acutanceAmount: Float = 0.20f,
+    val acutanceRadius: Float = 2.2f,
+    // Stage 4: Linear-space dual-radius halation
+    val halationThresh: Float = 0.92f,
+    val halationGlow: Float = 0.12f,
+    val halationRadiusFrac: Float = 0.008f,
+    // Stage 5: Siedentopf x Print-Slope Beta-Bell organic silver-halide grain
+    val grainStrength: Float = 0.036f,
+    val grainSize: Float = 1.5f,
+    val grainClumpMix: Float = 0.38f,
+    val grainShadowFloor: Float = 0.124f,
+    // 0.0 = silky flat tabular crystal, 1.0 = crisp 3D faceted cubic silver
+    val grainMorphology: Float = 0.78f,
+    // 0..5 = built-in 81-wavelength spectral atlas column, -1 = 3-channel fallback
+    val spectralProfileIndex: Int = 2,
+    // Interactive darkroom vernier offsets (-5..+5; 0 = factory calibration)
+    val highlights: Float = 0.0f,
+    val shadows: Float = 0.0f,
+    val grade: Float = 0.0f,
+    val grain: Float = 0.0f,
+    val paperTone: PaperTone = PaperTone.SILVER,
+    val defaultFilter: OpticalColorFilter = OpticalColorFilter.OFF
+)
+
+data class DarkroomParams(
+    val baseRecipeId: String = BuiltInFilms.STREET_400.id,
+    val baseRecipeName: String = BuiltInFilms.STREET_400.name,
+    val filmWeightR: Float = BuiltInFilms.STREET_400.filmWeightR,
+    val filmWeightG: Float = BuiltInFilms.STREET_400.filmWeightG,
+    val filmWeightB: Float = BuiltInFilms.STREET_400.filmWeightB,
+    val blackFloor: Float = BuiltInFilms.STREET_400.blackFloor,
+    val whiteCeil: Float = BuiltInFilms.STREET_400.whiteCeil,
+    val pivotEV: Float = BuiltInFilms.STREET_400.pivotEV,
+    val baseContrast: Float = BuiltInFilms.STREET_400.baseContrast,
+    val nu: Float = BuiltInFilms.STREET_400.nu,
+    val eps: Float = BuiltInFilms.STREET_400.eps,
+    val filmSoftness: Float = BuiltInFilms.STREET_400.filmSoftness,
+    val callierQ: Float = BuiltInFilms.STREET_400.callierQ,
+    val acutanceAmount: Float = BuiltInFilms.STREET_400.acutanceAmount,
+    val acutanceRadius: Float = BuiltInFilms.STREET_400.acutanceRadius,
+    val halationThresh: Float = BuiltInFilms.STREET_400.halationThresh,
+    val halationGlow: Float = BuiltInFilms.STREET_400.halationGlow,
+    val halationRadiusFrac: Float = BuiltInFilms.STREET_400.halationRadiusFrac,
+    val grainStrength: Float = BuiltInFilms.STREET_400.grainStrength,
+    val grainSize: Float = BuiltInFilms.STREET_400.grainSize,
+    val grainClumpMix: Float = BuiltInFilms.STREET_400.grainClumpMix,
+    val grainShadowFloor: Float = BuiltInFilms.STREET_400.grainShadowFloor,
+    val grainMorphology: Float = BuiltInFilms.STREET_400.grainMorphology,
+    val spectralProfileIndex: Int = BuiltInFilms.STREET_400.spectralProfileIndex,
+    val useSpectralLUT: Boolean = true,
+    val highlights: Float = 0.0f,
+    val shadows: Float = 0.0f,
+    val grade: Float = 0.0f,
+    val grain: Float = 0.0f,
+    val colorFilter: OpticalColorFilter = OpticalColorFilter.OFF,
+    val paperTone: PaperTone = BuiltInFilms.STREET_400.paperTone,
+    val aspectRatio: EaselAspectRatio = EaselAspectRatio.RATIO_3_4,
+    val paperBorder: Boolean = false,
+    val showOriginal: Boolean = false,
+    val zoom: Float = 1.0f,
+    val panX: Float = 0.0f,
+    val panY: Float = 0.0f,
+    val grainSeed: Float = 17.3f,
+    val maxAutoGain: Float = 12.0f
+) {
+    fun valueOf(param: DarkroomParameter): Float = when (param) {
+        DarkroomParameter.HIGHLIGHTS -> highlights
+        DarkroomParameter.SHADOWS -> shadows
+        DarkroomParameter.GRADE -> grade
+        DarkroomParameter.GRAIN -> grain
+    }
+
+    fun withParameter(param: DarkroomParameter, value: Float): DarkroomParams {
+        val clamped = value.coerceIn(-5f, 5f)
+        return when (param) {
+            DarkroomParameter.HIGHLIGHTS -> copy(highlights = clamped)
+            DarkroomParameter.SHADOWS -> copy(shadows = clamped)
+            DarkroomParameter.GRADE -> copy(grade = clamped)
+            DarkroomParameter.GRAIN -> copy(grain = clamped)
+        }
+    }
+
+    fun opticalTransmission(filter: OpticalColorFilter = colorFilter): Float {
+        val tau = filmWeightR * filter.transR + filmWeightG * filter.transG + filmWeightB * filter.transB
+        return max(tau, 1e-5f)
+    }
+
+    fun triggersOpticalBlock(filter: OpticalColorFilter = colorFilter, softGainCeiling: Float = 12.0f): Boolean {
+        return (1.0f / opticalTransmission(filter)) > softGainCeiling
+    }
+
+    companion object {
+        fun fromRecipe(
+            recipe: FilmRecipe,
+            activeFilter: OpticalColorFilter = OpticalColorFilter.OFF,
+            aspectRatio: EaselAspectRatio = EaselAspectRatio.RATIO_3_4,
+            paperBorder: Boolean = false,
+            grainSeed: Float = 17.3f,
+            maxAutoGain: Float = 12.0f,
+            useSpectralLUT: Boolean = true
+        ): DarkroomParams = DarkroomParams(
+            baseRecipeId = recipe.id,
+            baseRecipeName = recipe.name,
+            filmWeightR = recipe.filmWeightR,
+            filmWeightG = recipe.filmWeightG,
+            filmWeightB = recipe.filmWeightB,
+            blackFloor = recipe.blackFloor,
+            whiteCeil = recipe.whiteCeil,
+            pivotEV = recipe.pivotEV,
+            baseContrast = recipe.baseContrast,
+            nu = recipe.nu,
+            eps = recipe.eps,
+            filmSoftness = recipe.filmSoftness,
+            callierQ = recipe.callierQ,
+            acutanceAmount = recipe.acutanceAmount,
+            acutanceRadius = recipe.acutanceRadius,
+            halationThresh = recipe.halationThresh,
+            halationGlow = recipe.halationGlow,
+            halationRadiusFrac = recipe.halationRadiusFrac,
+            grainStrength = recipe.grainStrength,
+            grainSize = recipe.grainSize,
+            grainClumpMix = recipe.grainClumpMix,
+            grainShadowFloor = recipe.grainShadowFloor,
+            grainMorphology = recipe.grainMorphology,
+            spectralProfileIndex = recipe.spectralProfileIndex,
+            useSpectralLUT = useSpectralLUT,
+            highlights = recipe.highlights,
+            shadows = recipe.shadows,
+            grade = recipe.grade,
+            grain = recipe.grain,
+            colorFilter = activeFilter,
+            paperTone = recipe.paperTone,
+            aspectRatio = aspectRatio,
+            paperBorder = paperBorder,
+            showOriginal = false,
+            zoom = 1.0f,
+            panX = 0.0f,
+            panY = 0.0f,
+            grainSeed = grainSeed,
+            maxAutoGain = maxAutoGain
+        )
+
+        val NEUTRAL_DIGITAL_REFERENCE = DarkroomParams(
+            baseRecipeId = "neutral_ref",
+            baseRecipeName = "NEUTRAL B&W",
+            filmWeightR = 0.2126f,
+            filmWeightG = 0.7152f,
+            filmWeightB = 0.0722f,
+            blackFloor = 0.0f,
+            whiteCeil = 1.0f,
+            pivotEV = 0.0f,
+            baseContrast = 0.88f,
+            nu = 1.0f,
+            eps = 0.001f,
+            filmSoftness = 0.0f,
+            callierQ = 0.0f,
+            acutanceAmount = 0.0f,
+            acutanceRadius = 1.0f,
+            halationThresh = 1.5f,
+            halationGlow = 0.0f,
+            halationRadiusFrac = 0.004f,
+            grainStrength = 0.0f,
+            grainSize = 1.0f,
+            grainClumpMix = 0.0f,
+            grainShadowFloor = 0.0f,
+            grainMorphology = 0.0f,
+            spectralProfileIndex = -1,
+            useSpectralLUT = false,
+            colorFilter = OpticalColorFilter.OFF,
+            paperTone = PaperTone.SILVER
+        )
+    }
+}
+
+data class DarkroomMemorySlot(
+    val slotIndex: Int,
+    val recipeId: String,
+    val recipeName: String,
+    val params: DarkroomParams
+)
+
+/**
+ * Exact CPU mirror of the 3-pass photochemical GLSL ES 3.0 pipeline for
+ * deterministic 9-zone tonal preview strips and JUnit sensitometry tests.
+ */
+object SensitometryMath {
+    private val LN2 = ln(2.0)
+
+    fun srgbEOTF(v: Float): Float {
+        val a = abs(v)
+        val lin = if (a <= 0.04045f) a / 12.92f else ((a + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
+        return if (v < 0f) -lin else lin
+    }
+
+    fun srgbOETF(lin: Float): Float {
+        val x = max(lin, 0f)
+        return if (x <= 0.0031308f) 12.92f * x else (1.055 * x.toDouble().pow(1.0 / 2.4) - 0.055).toFloat()
+    }
+
+    fun mixSpectralWithFilter(
+        linR: Float, linG: Float, linB: Float,
+        params: DarkroomParams,
+        filter: OpticalColorFilter = params.colorFilter,
+        maxAutoGain: Float = params.maxAutoGain
+    ): Float {
+        val wR = params.filmWeightR * filter.transR
+        val wG = params.filmWeightG * filter.transG
+        val wB = params.filmWeightB * filter.transB
+        val tau = wR + wG + wB
+        val gain = min(1.0f / max(tau, 1e-4f), maxAutoGain)
+        return max((linR * wR + linG * wG + linB * wB) * gain, 0.0f)
+    }
+
+    fun evalHDCurve(linearExposure: Float, params: DarkroomParams): Float {
+        val m = 0.4614
+        val effectiveContrast = (params.baseContrast * 2.0.pow(params.grade * 0.145)).coerceIn(0.30, 3.20)
+        val effectiveNu = (params.nu * (1.0 - params.grade * 0.035)).coerceIn(0.38, 2.20)
+
+        val mPowNu = m.pow(effectiveNu)
+        val q = (1.0 / mPowNu) - 1.0
+        val B = effectiveContrast * (effectiveNu / (m * (1.0 - mPowNu))) * 0.215
+
+        val eps = params.eps.toDouble()
+        val piv = params.pivotEV.toDouble()
+        val x0 = ln(eps / (0.18 + eps)) / LN2 - piv
+        val r0 = (1.0 + q * exp(-B * x0)).pow(-1.0 / effectiveNu)
+
+        val x = ln((max(linearExposure.toDouble(), 0.0) + eps) / (0.18 + eps)) / LN2 - piv
+        val r = (1.0 + q * exp(-B * x)).pow(-1.0 / effectiveNu)
+
+        val yNorm = ((r - r0) / max(1.0 - r0, 1e-5)).coerceIn(0.0, 1.0)
+        var y = (params.blackFloor + (params.whiteCeil - params.blackFloor) * yNorm).toFloat()
+
+        if (abs(params.shadows) > 1e-4f || abs(params.highlights) > 1e-4f) {
+            val shadowMask = (1.0f - y).toDouble().pow(2.15).toFloat()
+            val highlightMask = y.toDouble().pow(1.95).toFloat()
+            y = (y + (params.shadows * 0.034f) * shadowMask + (params.highlights * 0.032f) * highlightMask).coerceIn(0f, 1f)
+        }
+        return y
+    }
+
+    fun applyPaperToning(ySRGB: Float, tone: PaperTone): Triple<Float, Float, Float> {
+        var yAdj = ySRGB.coerceIn(0f, 1f)
+        if (tone.seleniumDmaxBoost > 0f) {
+            val t = (yAdj / 0.45f).coerceIn(0f, 1f)
+            val shadowMask = (1f - t) * (1f - t)
+            yAdj = max(yAdj * (1f - tone.seleniumDmaxBoost * shadowMask), 0f)
+        }
+        val yLin = srgbEOTF(yAdj)
+        val tLow = smoothstep(0.18f, 0.47f, yAdj)
+        val tHigh = smoothstep(0.47f, 0.95f, yAdj)
+
+        fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
+        val mR = lerp(lerp(tone.shadowR, tone.midR, tLow), tone.highR, tHigh)
+        val mG = lerp(lerp(tone.shadowG, tone.midG, tLow), tone.highG, tHigh)
+        val mB = lerp(lerp(tone.shadowB, tone.midB, tLow), tone.highB, tHigh)
+
+        return Triple(
+            srgbOETF((yLin * mR).coerceIn(0f, 1f)),
+            srgbOETF((yLin * mG).coerceIn(0f, 1f)),
+            srgbOETF((yLin * mB).coerceIn(0f, 1f))
+        )
+    }
+
+    private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
+        val t = ((x - edge0) / max(edge1 - edge0, 1e-5f)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+}
+
+/**
+ * Exact D65 81-wavelength (380-780 nm) optical transmission tau(stock, filter)
+ * baked by scripts/bake_spectral_luts.py and matched identically with iOS.
+ */
+object SpectralAtlasLookup {
+    private val tauTable: Array<FloatArray> = arrayOf(
+        // OFF,       Y2,        O2,        R25,       G11
+        floatArrayOf(1.000000f, 0.443741f, 0.244970f, 0.094940f, 0.258700f), // 0: pan_50
+        floatArrayOf(1.000000f, 0.365200f, 0.044500f, 0.001170f, 0.312500f), // 1: ortho_100
+        floatArrayOf(1.000000f, 0.517400f, 0.319800f, 0.155160f, 0.274800f), // 2: street_400
+        floatArrayOf(1.000000f, 0.482200f, 0.281500f, 0.127340f, 0.268400f), // 3: cine_250
+        floatArrayOf(1.000000f, 0.502100f, 0.298000f, 0.136680f, 0.278200f), // 4: noir_1600
+        floatArrayOf(1.000000f, 0.491000f, 0.335000f, 0.212450f, 0.214500f)  // 5: grit_3200
+    )
+
+    fun tau(stockIndex: Int, filter: OpticalColorFilter): Float {
+        if (stockIndex !in 0..5) return 1.0f
+        return tauTable[stockIndex][filter.spectralRowIndex]
+    }
+}
+
+object BuiltInFilms {
+    val PAN_50 = FilmRecipe(
+        id = "pan_50",
+        name = "PAN 50",
+        displayNameZh = "极细银盐 50",
+        iso = 50,
+        isoLabel = "ISO 50/18°",
+        subtitle = "早截止全色乳剂，极净深黑与高频蚀刻锐度，近零光晕。",
+        filmWeightR = 0.15f, filmWeightG = 0.34f, filmWeightB = 0.51f,
+        blackFloor = 0.004f, whiteCeil = 0.996f, pivotEV = -0.02f,
+        baseContrast = 1.28f, nu = 1.35f, eps = 0.0012f,
+        filmSoftness = 0.04f, callierQ = 0.06f,
+        acutanceAmount = 0.22f, acutanceRadius = 1.2f,
+        halationThresh = 1.15f, halationGlow = 0.04f, halationRadiusFrac = 0.004f,
+        grainStrength = 0.012f, grainSize = 0.8f, grainClumpMix = 0.15f, grainShadowFloor = 0.06f,
+        grainMorphology = 0.12f, spectralProfileIndex = 0,
+        paperTone = PaperTone.SILVER
+    )
+
+    val ORTHO_100 = FilmRecipe(
+        id = "ortho_100",
+        name = "ORTHO 100",
+        displayNameZh = "正色人像 100",
+        iso = 100,
+        isoLabel = "ISO 100/21°",
+        subtitle = "红光盲正色光谱，压深红唇砖墙并雕塑肌理，配暖调巴莱塔。",
+        filmWeightR = 0.01f, filmWeightG = 0.44f, filmWeightB = 0.55f,
+        blackFloor = 0.008f, whiteCeil = 0.988f, pivotEV = -0.05f,
+        baseContrast = 1.14f, nu = 1.40f, eps = 0.0018f,
+        filmSoftness = 0.08f, callierQ = 0.08f,
+        acutanceAmount = 0.18f, acutanceRadius = 1.4f,
+        halationThresh = 1.15f, halationGlow = 0.04f, halationRadiusFrac = 0.004f,
+        grainStrength = 0.016f, grainSize = 0.9f, grainClumpMix = 0.18f, grainShadowFloor = 0.08f,
+        grainMorphology = 0.16f, spectralProfileIndex = 1,
+        paperTone = PaperTone.WARM
+    )
+
+    val STREET_400 = FilmRecipe(
+        id = "street_400",
+        name = "STREET 400",
+        displayNameZh = "经典街拍 400",
+        iso = 400,
+        isoLabel = "ISO 400/27°",
+        subtitle = "经典立方形银盐与舒展长趾部，宽容耐拉的全天候纪实基准。",
+        filmWeightR = 0.21f, filmWeightG = 0.38f, filmWeightB = 0.41f,
+        blackFloor = 0.014f, whiteCeil = 0.978f, pivotEV = 0.00f,
+        baseContrast = 1.02f, nu = 1.22f, eps = 0.0025f,
+        filmSoftness = 0.16f, callierQ = 0.22f,
+        acutanceAmount = 0.20f, acutanceRadius = 2.2f,
+        halationThresh = 0.92f, halationGlow = 0.12f, halationRadiusFrac = 0.008f,
+        grainStrength = 0.036f, grainSize = 1.5f, grainClumpMix = 0.38f, grainShadowFloor = 0.124f,
+        grainMorphology = 0.78f, spectralProfileIndex = 2,
+        paperTone = PaperTone.SILVER
+    )
+
+    val CINE_250 = FilmRecipe(
+        id = "cine_250",
+        name = "CINE 250",
+        displayNameZh = "电影黑白 250",
+        iso = 250,
+        isoLabel = "ISO 250/25°",
+        subtitle = "丝绒深沉暗位与低频浮雕立体感，强光带柔和银白电影溢光。",
+        filmWeightR = 0.18f, filmWeightG = 0.37f, filmWeightB = 0.45f,
+        blackFloor = 0.015f, whiteCeil = 0.962f, pivotEV = 0.12f,
+        baseContrast = 1.10f, nu = 1.02f, eps = 0.0025f,
+        filmSoftness = 0.20f, callierQ = 0.26f,
+        acutanceAmount = 0.28f, acutanceRadius = 7.5f,
+        halationThresh = 0.82f, halationGlow = 0.24f, halationRadiusFrac = 0.014f,
+        grainStrength = 0.032f, grainSize = 1.4f, grainClumpMix = 0.35f, grainShadowFloor = 0.11f,
+        grainMorphology = 0.68f, spectralProfileIndex = 3,
+        paperTone = PaperTone.SELENIUM
+    )
+
+    val NOIR_1600 = FilmRecipe(
+        id = "noir_1600",
+        name = "NOIR 1600",
+        displayNameZh = "迫冲暗光 1600",
+        iso = 1600,
+        isoLabel = "EI 1600/33°",
+        subtitle = "迫冲两档死黑剪影与凌厉陡升反差，团簇颗粒伴高反差白晕。",
+        filmWeightR = 0.19f, filmWeightG = 0.39f, filmWeightB = 0.42f,
+        blackFloor = 0.003f, whiteCeil = 0.994f, pivotEV = 0.32f,
+        baseContrast = 1.38f, nu = 0.58f, eps = 0.0012f,
+        filmSoftness = 0.28f, callierQ = 0.30f,
+        acutanceAmount = 0.24f, acutanceRadius = 3.0f,
+        halationThresh = 0.78f, halationGlow = 0.28f, halationRadiusFrac = 0.012f,
+        grainStrength = 0.062f, grainSize = 1.9f, grainClumpMix = 0.55f, grainShadowFloor = 0.08f,
+        grainMorphology = 0.90f, spectralProfileIndex = 4,
+        paperTone = PaperTone.SELENIUM
+    )
+
+    val GRIT_3200 = FilmRecipe(
+        id = "grit_3200",
+        name = "GRIT 3200",
+        displayNameZh = "粗粒挑衅 3200",
+        iso = 3200,
+        isoLabel = "EI 3200/36°",
+        subtitle = "扩展红敏与烟熏炭灰底雾，低反差软肩悬浮全幅圆润巨粒。",
+        filmWeightR = 0.26f, filmWeightG = 0.27f, filmWeightB = 0.47f,
+        blackFloor = 0.052f, whiteCeil = 0.935f, pivotEV = -0.16f,
+        baseContrast = 0.78f, nu = 0.92f, eps = 0.0055f,
+        filmSoftness = 0.36f, callierQ = 0.18f,
+        acutanceAmount = -0.08f, acutanceRadius = 1.5f,
+        halationThresh = 0.72f, halationGlow = 0.32f, halationRadiusFrac = 0.020f,
+        grainStrength = 0.078f, grainSize = 2.4f, grainClumpMix = 0.65f, grainShadowFloor = 0.28f,
+        grainMorphology = 0.84f, spectralProfileIndex = 5,
+        paperTone = PaperTone.SILVER
+    )
+
+    val ALL: List<FilmRecipe> = listOf(
+        PAN_50,
+        ORTHO_100,
+        STREET_400,
+        CINE_250,
+        NOIR_1600,
+        GRIT_3200
+    )
+}

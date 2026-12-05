@@ -1,0 +1,236 @@
+package com.plata.darkroom.gl
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
+import android.opengl.GLES11Ext
+import android.opengl.GLES30
+import android.opengl.GLSurfaceView
+import android.opengl.GLUtils
+import android.opengl.Matrix
+import com.plata.darkroom.model.DarkroomParams
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+
+class PlataGLRenderer(
+    private val appContext: Context? = null,
+    private val onSurfaceTextureReady: ((SurfaceTexture) -> Unit)? = null,
+    private val onGpuRendererDetected: ((String) -> Unit)? = null
+) : GLSurfaceView.Renderer {
+
+    private val paramsRef = AtomicReference(DarkroomParams())
+    private val pendingBitmap = AtomicReference<Bitmap?>(null)
+    private val liveFrameCounter = AtomicInteger(0)
+
+    @Volatile
+    var useExternalCamera: Boolean = false
+
+    @Volatile
+    private var hasNewCameraFrame: Boolean = false
+
+    private var surfaceWidth = 1
+    private var surfaceHeight = 1
+    private var bitmapWidth = 1
+    private var bitmapHeight = 1
+    private var cameraWidth = 4
+    private var cameraHeight = 3
+
+    private val pipeline = PlataGLPipeline(supportOes = true)
+    private var texture2DId = 0
+    private var textureOesId = 0
+    private var cameraSurfaceTexture: SurfaceTexture? = null
+
+    private val texMatrix = FloatArray(16)
+    private val cropMatrix = FloatArray(16)
+
+    private val bitmapQuadVertices: FloatBuffer = ByteBuffer
+        .allocateDirect(BITMAP_QUAD_DATA.size * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply {
+            put(BITMAP_QUAD_DATA)
+            position(0)
+        }
+
+    private val cameraQuadVertices: FloatBuffer = ByteBuffer
+        .allocateDirect(CAMERA_QUAD_DATA.size * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply {
+            put(CAMERA_QUAD_DATA)
+            position(0)
+        }
+
+    fun updateParams(params: DarkroomParams) {
+        paramsRef.set(params)
+    }
+
+    fun setBitmap(bitmap: Bitmap?) {
+        if (bitmap != null && !bitmap.isRecycled) {
+            pendingBitmap.set(bitmap)
+        }
+    }
+
+    fun setCameraBufferSize(width: Int, height: Int) {
+        if (width > 0 && height > 0) {
+            cameraWidth = width
+            cameraHeight = height
+        }
+    }
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GLES30.glClearColor(0.035f, 0.035f, 0.043f, 1.0f)
+        val gpuName = pipeline.initPrograms(appContext)
+        onGpuRendererDetected?.invoke(gpuName)
+
+        val texIds = IntArray(2)
+        GLES30.glGenTextures(2, texIds, 0)
+        texture2DId = texIds[0]
+        textureOesId = texIds[1]
+
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture2DId)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+
+        GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureOesId)
+        GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+
+        if (onSurfaceTextureReady != null) {
+            val st = SurfaceTexture(textureOesId)
+            st.setOnFrameAvailableListener {
+                hasNewCameraFrame = true
+                liveFrameCounter.incrementAndGet()
+            }
+            cameraSurfaceTexture = st
+            onSurfaceTextureReady.invoke(st)
+        }
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        surfaceWidth = width.coerceAtLeast(1)
+        surfaceHeight = height.coerceAtLeast(1)
+        GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
+    }
+
+    override fun onDrawFrame(gl: GL10?) {
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+
+        val bmp = pendingBitmap.getAndSet(null)
+        if (bmp != null && !bmp.isRecycled) {
+            bitmapWidth = bmp.width.coerceAtLeast(1)
+            bitmapHeight = bmp.height.coerceAtLeast(1)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture2DId)
+            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bmp, 0)
+        }
+
+        val params = paramsRef.get()
+        val drawOes = useExternalCamera && cameraSurfaceTexture != null && cameraSurfaceTexture?.isReleased == false
+
+        if (drawOes) {
+            val st = cameraSurfaceTexture ?: return
+            if (hasNewCameraFrame) {
+                hasNewCameraFrame = false
+                runCatching { st.updateTexImage() }
+            }
+            st.getTransformMatrix(texMatrix)
+            computeCoverTransformMatrix(
+                sourceAspect = cameraHeight.toFloat() / cameraWidth.coerceAtLeast(1).toFloat(),
+                targetAspect = surfaceWidth.toFloat() / surfaceHeight.coerceAtLeast(1).toFloat(),
+                zoom = 1.0f,
+                panX = 0f,
+                panY = 0f,
+                outMatrix = cropMatrix
+            )
+            val combined = FloatArray(16)
+            Matrix.multiplyMM(combined, 0, texMatrix, 0, cropMatrix, 0)
+            System.arraycopy(combined, 0, texMatrix, 0, 16)
+        } else {
+            computeCoverTransformMatrix(
+                sourceAspect = bitmapWidth.toFloat() / bitmapHeight.coerceAtLeast(1).toFloat(),
+                targetAspect = surfaceWidth.toFloat() / surfaceHeight.coerceAtLeast(1).toFloat(),
+                zoom = params.zoom,
+                panX = params.panX,
+                panY = params.panY,
+                outMatrix = texMatrix
+            )
+        }
+
+        // Dynamic live camera photon-shot seed vs negative-locked static seed in Darkroom & Catalog
+        val effectiveSeed = if (drawOes) {
+            val idx = (liveFrameCounter.get() and 0x7FFFFFFF) % 997 + 1
+            idx * 1.6180339f
+        } else {
+            params.grainSeed
+        }
+
+        pipeline.render(
+            sourceTextureId = if (drawOes) textureOesId else texture2DId,
+            isExternalOes = drawOes,
+            texMatrix = texMatrix,
+            quadBuffer = if (drawOes) cameraQuadVertices else bitmapQuadVertices,
+            srcWidth = if (drawOes) cameraHeight else bitmapWidth,
+            srcHeight = if (drawOes) cameraWidth else bitmapHeight,
+            targetWidth = surfaceWidth,
+            targetHeight = surfaceHeight,
+            params = params,
+            effectiveGrainSeed = effectiveSeed,
+            targetFbo = 0
+        )
+    }
+
+    fun release() {
+        cameraSurfaceTexture?.release()
+        cameraSurfaceTexture = null
+        pipeline.release()
+    }
+
+    private fun computeCoverTransformMatrix(
+        sourceAspect: Float,
+        targetAspect: Float,
+        zoom: Float,
+        panX: Float,
+        panY: Float,
+        outMatrix: FloatArray
+    ) {
+        Matrix.setIdentityM(outMatrix, 0)
+        var scaleX = 1f
+        var scaleY = 1f
+        if (sourceAspect > targetAspect) {
+            scaleX = targetAspect / sourceAspect
+        } else {
+            scaleY = sourceAspect / targetAspect
+        }
+        val safeZoom = zoom.coerceAtLeast(1f)
+        Matrix.translateM(outMatrix, 0, 0.5f - panX, 0.5f - panY, 0f)
+        Matrix.scaleM(outMatrix, 0, scaleX / safeZoom, scaleY / safeZoom, 1f)
+        Matrix.translateM(outMatrix, 0, -0.5f, -0.5f, 0f)
+    }
+
+    companion object {
+        // Android Bitmap has top-left origin -> flip V for upright GL display
+        private val BITMAP_QUAD_DATA = floatArrayOf(
+            -1f, -1f, 0f, 1f,
+             1f, -1f, 1f, 1f,
+            -1f,  1f, 0f, 0f,
+             1f,  1f, 1f, 0f
+        )
+
+        // Camera2 SurfaceTexture.getTransformMatrix already accounts for vertical orientation -> standard GL bottom-left UVs
+        private val CAMERA_QUAD_DATA = floatArrayOf(
+            -1f, -1f, 0f, 0f,
+             1f, -1f, 1f, 0f,
+            -1f,  1f, 0f, 1f,
+             1f,  1f, 1f, 1f
+        )
+    }
+}

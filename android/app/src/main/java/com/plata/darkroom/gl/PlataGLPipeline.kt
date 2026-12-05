@@ -1,0 +1,471 @@
+package com.plata.darkroom.gl
+
+import android.content.Context
+import android.opengl.GLES11Ext
+import android.opengl.GLES30
+import com.plata.darkroom.model.BuiltInFilms
+import com.plata.darkroom.model.DarkroomParams
+import com.plata.darkroom.model.SpectralAtlasLookup
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/** Process-wide cached raw bytes for the 384x320 Float16 81-wavelength spectral chromaticity atlas. */
+object SpectralAtlasAssetCache {
+    @Volatile
+    private var cachedBytes: ByteArray? = null
+
+    fun loadBytes(context: Context?): ByteArray? {
+        cachedBytes?.let { return it }
+        val ctx = context ?: return null
+        return runCatching {
+            ctx.assets.open("spectral_luts/plata_spectral_81wl_384x320_f16.bin").use { it.readBytes() }
+        }.getOrNull()?.takeIf { it.size == 384 * 320 * 2 }?.also { cachedBytes = it }
+    }
+}
+
+/**
+ * Shared 3-Pass OpenGL ES 3.0 Photochemical FBO Pipeline used identically by both real-time
+ * GLSurfaceView rendering and high-resolution offscreen EGL14 print export.
+ *
+ * Uses GL_RGBA16F intermediate buffers when GL_EXT_color_buffer_float / half_float is supported,
+ * with automatic fallback to GL_RGBA8 for guaranteed compatibility across all Android GPUs.
+ */
+class PlataGLPipeline(private val supportOes: Boolean) {
+
+    private var bypassProgram2D = 0
+    private var bypassProgramOes = 0
+    private var baseProgram2D = 0
+    private var baseProgramOes = 0
+    private var blurProgram = 0
+    private var compositeProgram = 0
+
+    private var useFloatFbo = false
+    private var fboW = 0
+    private var fboH = 0
+    private var spectralAtlasTexId = 0
+    var isSpectralAtlasLoaded: Boolean = false
+        private set
+
+    // 5 reusable FBOs + Textures: base (full), halQ1 (1/4), halNarrow (1/4), halE1 (1/8), halWide (1/8)
+    private val fbos = IntArray(5)
+    private val texs = IntArray(5)
+
+    private val screenQuad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply {
+            put(
+                floatArrayOf(
+                    -1f, -1f, 0f, 0f,
+                     1f, -1f, 1f, 0f,
+                    -1f,  1f, 0f, 1f,
+                     1f,  1f, 1f, 1f
+                )
+            )
+            position(0)
+        }
+
+    fun initPrograms(context: Context? = null): String {
+        val rendererName = GLES30.glGetString(GLES30.GL_RENDERER) ?: "OpenGL ES 3.0"
+        val extensions = GLES30.glGetString(GLES30.GL_EXTENSIONS) ?: ""
+        useFloatFbo = extensions.contains("GL_EXT_color_buffer_float") ||
+            extensions.contains("GL_EXT_color_buffer_half_float")
+
+        bypassProgram2D = createProgram(PlataShaders.VERTEX_SHADER, PlataShaders.buildBypassFragmentShader(false))
+        baseProgram2D = createProgram(PlataShaders.VERTEX_SHADER, PlataShaders.buildBasePassFragmentShader(false))
+        if (supportOes) {
+            bypassProgramOes = createProgram(PlataShaders.VERTEX_SHADER, PlataShaders.buildBypassFragmentShader(true))
+            baseProgramOes = createProgram(PlataShaders.VERTEX_SHADER, PlataShaders.buildBasePassFragmentShader(true))
+        }
+        blurProgram = createProgram(PlataShaders.FULLSCREEN_VERTEX_SHADER, PlataShaders.BLUR_PASS_FRAGMENT_SHADER)
+        compositeProgram = createProgram(PlataShaders.FULLSCREEN_VERTEX_SHADER, PlataShaders.COMPOSITE_PASS_FRAGMENT_SHADER)
+        initSpectralAtlasTexture(context)
+        return rendererName
+    }
+
+    private fun initSpectralAtlasTexture(context: Context?) {
+        if (spectralAtlasTexId != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(spectralAtlasTexId), 0)
+            spectralAtlasTexId = 0
+        }
+        val ids = IntArray(1)
+        GLES30.glGenTextures(1, ids, 0)
+        spectralAtlasTexId = ids[0]
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, spectralAtlasTexId)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+
+        val rawBytes = SpectralAtlasAssetCache.loadBytes(context)
+        if (rawBytes != null) {
+            val buf = ByteBuffer.allocateDirect(rawBytes.size).order(ByteOrder.nativeOrder())
+            buf.put(rawBytes)
+            buf.position(0)
+            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 2)
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D,
+                0,
+                GLES30.GL_R16F,
+                384,
+                320,
+                0,
+                GLES30.GL_RED,
+                GLES30.GL_HALF_FLOAT,
+                buf
+            )
+            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+            isSpectralAtlasLoaded = true
+        } else {
+            // Safe 1x1 fallback (~0.3333 in FP16)
+            val fb = ByteBuffer.allocateDirect(2).order(ByteOrder.LITTLE_ENDIAN)
+            fb.putShort(0x3555.toShort())
+            fb.position(0)
+            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 2)
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D,
+                0,
+                GLES30.GL_R16F,
+                1,
+                1,
+                0,
+                GLES30.GL_RED,
+                GLES30.GL_HALF_FLOAT,
+                fb
+            )
+            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+            isSpectralAtlasLoaded = false
+        }
+    }
+
+    private fun ensureFbos(width: Int, height: Int): Boolean {
+        val safeW = max(width, 4)
+        val safeH = max(height, 4)
+        if (fboW == safeW && fboH == safeH && fbos[0] != 0) return true
+
+        deleteFbos()
+
+        val qW = max(safeW / 4, 2)
+        val qH = max(safeH / 4, 2)
+        val eW = max(safeW / 8, 2)
+        val eH = max(safeH / 8, 2)
+
+        val dims = arrayOf(
+            safeW to safeH,
+            qW to qH,
+            qW to qH,
+            eW to eH,
+            eW to eH
+        )
+
+        fun tryAllocate(floatFormat: Boolean): Boolean {
+            GLES30.glGenFramebuffers(5, fbos, 0)
+            GLES30.glGenTextures(5, texs, 0)
+            val internalFmt = if (floatFormat) GLES30.GL_RGBA16F else GLES30.GL_RGBA8
+            val dataType = if (floatFormat) GLES30.GL_HALF_FLOAT else GLES30.GL_UNSIGNED_BYTE
+
+            for (i in 0 until 5) {
+                val (w, h) = dims[i]
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texs[i])
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, internalFmt, w, h, 0, GLES30.GL_RGBA, dataType, null)
+
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbos[i])
+                GLES30.glFramebufferTexture2D(
+                    GLES30.GL_FRAMEBUFFER,
+                    GLES30.GL_COLOR_ATTACHMENT0,
+                    GLES30.GL_TEXTURE_2D,
+                    texs[i],
+                    0
+                )
+                val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+                if (status != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+                    GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+                    deleteFbos()
+                    return false
+                }
+            }
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            return true
+        }
+
+        val ok = if (useFloatFbo) {
+            tryAllocate(true) || tryAllocate(false)
+        } else {
+            tryAllocate(false)
+        }
+        if (ok) {
+            fboW = safeW
+            fboH = safeH
+        }
+        return ok
+    }
+
+    fun render(
+        sourceTextureId: Int,
+        isExternalOes: Boolean,
+        texMatrix: FloatArray,
+        quadBuffer: FloatBuffer,
+        srcWidth: Int,
+        srcHeight: Int,
+        targetWidth: Int,
+        targetHeight: Int,
+        params: DarkroomParams,
+        effectiveGrainSeed: Float,
+        targetFbo: Int = 0
+    ) {
+        val safeW = max(targetWidth, 4)
+        val safeH = max(targetHeight, 4)
+
+        // Fast bypass for long-press RAW color comparison
+        if (params.showOriginal) {
+            val prog = if (isExternalOes) bypassProgramOes else bypassProgram2D
+            if (prog == 0) return
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetFbo)
+            GLES30.glViewport(0, 0, safeW, safeH)
+            GLES30.glUseProgram(prog)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(
+                if (isExternalOes) GLES11Ext.GL_TEXTURE_EXTERNAL_OES else GLES30.GL_TEXTURE_2D,
+                sourceTextureId
+            )
+            GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uTexture"), 0)
+            GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(prog, "uTexMatrix"), 1, false, texMatrix, 0)
+            drawQuad(quadBuffer)
+            return
+        }
+
+        val baseProg = if (isExternalOes) baseProgramOes else baseProgram2D
+        if (baseProg == 0 || blurProgram == 0 || compositeProgram == 0) return
+        if (!ensureFbos(safeW, safeH)) return
+
+        // PASS 1: Full-res Base (Linearize -> Spectral x Filter -> Log-Richards H&D + dY/dEV + Halation Energy)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbos[0])
+        GLES30.glViewport(0, 0, safeW, safeH)
+        GLES30.glUseProgram(baseProg)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(
+            if (isExternalOes) GLES11Ext.GL_TEXTURE_EXTERNAL_OES else GLES30.GL_TEXTURE_2D,
+            sourceTextureId
+        )
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(baseProg, "uTexture"), 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, spectralAtlasTexId)
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(baseProg, "uSpectralAtlas"), 1)
+        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(baseProg, "uTexMatrix"), 1, false, texMatrix, 0)
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(baseProg, "uFilmWeightsAndGain"),
+            params.filmWeightR, params.filmWeightG, params.filmWeightB, params.maxAutoGain
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(baseProg, "uFilterTrans"),
+            params.colorFilter.transR, params.colorFilter.transG, params.colorFilter.transB, 0f
+        )
+        val stockIdx = params.spectralProfileIndex
+        var use81WL = isSpectralAtlasLoaded && params.useSpectralLUT && stockIdx in 0..5
+        if (use81WL && stockIdx < BuiltInFilms.ALL.size) {
+            val base = BuiltInFilms.ALL[stockIdx]
+            val delta = abs(params.filmWeightR - base.filmWeightR) +
+                abs(params.filmWeightG - base.filmWeightG) +
+                abs(params.filmWeightB - base.filmWeightB)
+            if (delta > 0.005f) use81WL = false
+        }
+        val tau81 = if (use81WL) SpectralAtlasLookup.tau(stockIdx, params.colorFilter) else 1.0f
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(baseProg, "uSpectralTileAndTau"),
+            stockIdx.toFloat(),
+            params.colorFilter.spectralRowIndex.toFloat(),
+            tau81,
+            if (use81WL) 1f else 0f
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(baseProg, "uHdCore"),
+            params.blackFloor, params.whiteCeil, params.pivotEV, params.baseContrast
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(baseProg, "uHdCurveAndOffsets"),
+            params.nu, params.eps, params.grade, params.highlights
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(baseProg, "uShadowsAndHalThresh"),
+            params.shadows, params.halationThresh, 0f, 0f
+        )
+        drawQuad(quadBuffer)
+
+        // PASS 2: Dual-Radius Separable 9-Tap Gaussian Halation Pyramid (1/4 narrow + 1/8 wide)
+        val halActive = params.halationGlow > 0.001f
+        if (halActive) {
+            val qW = max(safeW / 4, 2)
+            val qH = max(safeH / 4, 2)
+            val eW = max(safeW / 8, 2)
+            val eH = max(safeH / 8, 2)
+
+            val shortEdge = min(safeW, safeH).toFloat()
+            val sigma1Px = max(params.halationRadiusFrac * shortEdge, 1.5f)
+            val narrowStepX = (sigma1Px / 2.2f) / safeW.toFloat()
+            val narrowStepY = (sigma1Px / 2.2f) / safeH.toFloat()
+            val wideStepX = (sigma1Px * 2.5f / 2.2f) / safeW.toFloat()
+            val wideStepY = (sigma1Px * 2.5f / 2.2f) / safeH.toFloat()
+
+            fun runBlur(srcTex: Int, dstFbo: Int, w: Int, h: Int, stepX: Float, stepY: Float, useGreen: Boolean) {
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, dstFbo)
+                GLES30.glViewport(0, 0, w, h)
+                GLES30.glUseProgram(blurProgram)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, srcTex)
+                GLES30.glUniform1i(GLES30.glGetUniformLocation(blurProgram, "uSrcTex"), 0)
+                GLES30.glUniform2f(GLES30.glGetUniformLocation(blurProgram, "uTexelStep"), stepX, stepY)
+                GLES30.glUniform1f(GLES30.glGetUniformLocation(blurProgram, "uUseGreenChannel"), if (useGreen) 1f else 0f)
+                drawQuad(screenQuad)
+            }
+
+            runBlur(texs[0], fbos[1], qW, qH, narrowStepX, 0f, true)
+            runBlur(texs[1], fbos[2], qW, qH, 0f, narrowStepY, false)
+            runBlur(texs[2], fbos[3], eW, eH, wideStepX, 0f, false)
+            runBlur(texs[3], fbos[4], eW, eH, 0f, wideStepY, false)
+        }
+
+        // PASS 3: Full-res Composite (MTF DoG Acutance -> Linear Halation -> Exposure-Coupled Organic Grain -> 3-Zone Toning)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetFbo)
+        GLES30.glViewport(0, 0, safeW, safeH)
+        GLES30.glUseProgram(compositeProgram)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texs[0])
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(compositeProgram, "uBaseTex"), 0)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texs[2])
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(compositeProgram, "uHalNarrowTex"), 1)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texs[4])
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(compositeProgram, "uHalWideTex"), 2)
+
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(compositeProgram, "uAcutanceAndHal"),
+            params.acutanceAmount, params.acutanceRadius, params.halationGlow, if (halActive) 1f else 0f
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(compositeProgram, "uGrainParams"),
+            params.grainStrength, params.grainSize, params.grainClumpMix, params.grainShadowFloor
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(compositeProgram, "uGrainSeedAndZoom"),
+            params.grain, effectiveGrainSeed, params.zoom, 0.16f
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(compositeProgram, "uPanAndSizes"),
+            params.panX, params.panY, max(srcWidth, 1).toFloat(), max(srcHeight, 1).toFloat()
+        )
+        GLES30.glUniform2f(
+            GLES30.glGetUniformLocation(compositeProgram, "uViewSize"),
+            safeW.toFloat(), safeH.toFloat()
+        )
+        val t = params.paperTone
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(compositeProgram, "uToneShadowAndDmax"),
+            t.shadowR, t.shadowG, t.shadowB, t.seleniumDmaxBoost
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(compositeProgram, "uToneMid"),
+            t.midR, t.midG, t.midB, 0f
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(compositeProgram, "uToneHigh"),
+            t.highR, t.highG, t.highB, 0f
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(compositeProgram, "uEmulsionCraft"),
+            params.filmSoftness, params.callierQ, params.grainMorphology, 0f
+        )
+        drawQuad(screenQuad)
+    }
+
+    private fun drawQuad(buf: FloatBuffer) {
+        buf.position(0)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 16, buf)
+
+        buf.position(2)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glVertexAttribPointer(1, 2, GLES30.GL_FLOAT, false, 16, buf)
+
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+        GLES30.glDisableVertexAttribArray(0)
+        GLES30.glDisableVertexAttribArray(1)
+    }
+
+    private fun deleteFbos() {
+        if (fbos[0] != 0) {
+            GLES30.glDeleteFramebuffers(5, fbos, 0)
+            fbos.fill(0)
+        }
+        if (texs[0] != 0) {
+            GLES30.glDeleteTextures(5, texs, 0)
+            texs.fill(0)
+        }
+        fboW = 0
+        fboH = 0
+    }
+
+    fun release() {
+        deleteFbos()
+        if (spectralAtlasTexId != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(spectralAtlasTexId), 0)
+            spectralAtlasTexId = 0
+        }
+        isSpectralAtlasLoaded = false
+        for (p in intArrayOf(bypassProgram2D, bypassProgramOes, baseProgram2D, baseProgramOes, blurProgram, compositeProgram)) {
+            if (p != 0) GLES30.glDeleteProgram(p)
+        }
+        bypassProgram2D = 0
+        bypassProgramOes = 0
+        baseProgram2D = 0
+        baseProgramOes = 0
+        blurProgram = 0
+        compositeProgram = 0
+    }
+
+    companion object {
+        fun compileShader(type: Int, source: String): Int {
+            val shader = GLES30.glCreateShader(type)
+            GLES30.glShaderSource(shader, source)
+            GLES30.glCompileShader(shader)
+            val status = IntArray(1)
+            GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
+            if (status[0] == 0) {
+                GLES30.glDeleteShader(shader)
+                return 0
+            }
+            return shader
+        }
+
+        fun createProgram(vertexSource: String, fragmentSource: String): Int {
+            val vs = compileShader(GLES30.GL_VERTEX_SHADER, vertexSource)
+            val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSource)
+            if (vs == 0 || fs == 0) return 0
+            val program = GLES30.glCreateProgram()
+            GLES30.glAttachShader(program, vs)
+            GLES30.glAttachShader(program, fs)
+            GLES30.glLinkProgram(program)
+            GLES30.glDeleteShader(vs)
+            GLES30.glDeleteShader(fs)
+            val status = IntArray(1)
+            GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, status, 0)
+            if (status[0] == 0) {
+                GLES30.glDeleteProgram(program)
+                return 0
+            }
+            return program
+        }
+    }
+}

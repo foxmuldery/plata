@@ -6,151 +6,552 @@ struct VertexOut {
     float2 uv;
 };
 
+/// 224-byte strictly 16-byte aligned uniform block shared identically between Swift and MSL.
 struct MonochromeUniforms {
-    float3 channelWeights;   // Linear RGB optical filter weights (OFF / Y2 / O2 / R25 / G11)
-    float  highlights;       // -5.0 .. +5.0
-    float  shadows;          // -5.0 .. +5.0
-    float  grade;            // -5.0 .. +5.0 (multigrade paper contrast)
-    float  grainAmount;      // -5.0 .. +5.0
-    float  grainSize;        // 0.72 .. 1.92
-    float  halationGlow;     // 0.0 .. 0.5
-    float  bypassRaw;        // 1.0 = show original ungraded color image
-    float  zoom;             // >= 1.0
-    float2 pan;              // normalized [-0.45, 0.45]
-    float2 imageSize;
-    float2 viewSize;
-    float3 shadowTint;       // Paper toning shadows
-    float3 highlightTint;    // Paper toning highlights
-    float  grainSeed;
+    float4 filmWeightsAndGain;   // xyz: emulsion linear sRGB weights, w: maxAutoGain (12.0 soft / 1.0 raw)
+    float4 filterTransAndP3;     // xyz: optical filter linear transmission, w: isDisplayP3 (0 or 1)
+    float4 hdCore;               // x: blackFloor, y: whiteCeil, z: pivotEV, w: baseContrast
+    float4 hdCurveAndOffsets;    // x: nu, y: eps, z: gradeOffset (-5..+5), w: highlightsOffset (-5..+5)
+    float4 acutanceAndBypass;    // x: shadowsOffset (-5..+5), y: acutanceAmount, z: acutanceRadius@3K, w: bypassRaw
+    float4 halationAndZoom;      // x: halationThresh, y: halationAmount, z: halationRadiusFrac, w: zoom
+    float4 grainParams;          // x: grainStrength, y: grainFineScale@3K, z: grainClumpMix, w: grainShadowFloor
+    float4 grainSeedAndPan;      // x: grainOffset (-5..+5), y: grainSeed, zw: pan
+    float4 sizes;                // xy: imageSize, zw: viewSize
+    float4 toneShadowAndDmax;    // xyz: shadow linear mult (L* ~ 20), w: seleniumDmaxBoost
+    float4 toneMidAndVignette;   // xyz: midtone linear mult (L* ~ 50), w: vignetteStrength
+    float4 toneHighAndReserved;  // xyz: highlight linear mult (L* ~ 96), w: halationActive (0 or 1)
+    float4 spectralTileAndTau;   // x: stockTileIdx (0..5 or -1), y: filterTileIdx (0..4), z: tau81, w: useSpectralLUT (0/1)
+    float4 emulsionCraft;        // x: filmSoftness (0..0.45), y: callierQ (0..0.35), z: grainMorphology (0=tab..1=cubic), w: reserved
+};
+
+struct BlurUniforms {
+    float2 texelStep;
+    float  useGreenChannel;      // 1.0 when reading halation energy from Pass 1 baseTex.g; 0.0 when reading .r
+    float  _pad;
 };
 
 vertex VertexOut plataQuadVertex(uint vid [[vertex_id]]) {
     constexpr float2 positions[4] = {
-        float2(-1.0, -1.0),
-        float2( 1.0, -1.0),
-        float2(-1.0,  1.0),
-        float2( 1.0,  1.0)
+        float2(-1.0f, -1.0f),
+        float2( 1.0f, -1.0f),
+        float2(-1.0f,  1.0f),
+        float2( 1.0f,  1.0f)
     };
     constexpr float2 uvs[4] = {
-        float2(0.0, 1.0),
-        float2(1.0, 1.0),
-        float2(0.0, 0.0),
-        float2(1.0, 0.0)
+        float2(0.0f, 1.0f),
+        float2(1.0f, 1.0f),
+        float2(0.0f, 0.0f),
+        float2(1.0f, 0.0f)
     };
     VertexOut out;
-    out.position = float4(positions[vid], 0.0, 1.0);
+    out.position = float4(positions[vid], 0.0f, 1.0f);
     out.uv = uvs[vid];
     return out;
 }
 
-static inline float3 srgbToLinear(float3 c) {
-    float3 low = c / 12.92;
-    float3 high = pow((c + 0.055) / 1.055, float3(2.4));
-    return select(low, high, c > float3(0.04045));
+// MARK: - Stage 1: Exact sRGB / Display P3 -> Non-Negative Linear sRGB
+
+static inline float3 srgbEOTF3(float3 v) {
+    float3 a = abs(v);
+    float3 lin = select(pow((a + 0.055f) / 1.055f, float3(2.4f)), a / 12.92f, a <= float3(0.04045f));
+    return copysign(lin, v);
 }
 
-static inline float linearToSrgbScalar(float v) {
-    v = clamp(v, 0.0, 1.0);
-    return (v <= 0.0031308) ? (12.92 * v) : (1.055 * pow(v, 1.0 / 2.4) - 0.055);
+static inline float srgbEOTF1(float v) {
+    float a = abs(v);
+    float lin = (a <= 0.04045f) ? (a / 12.92f) : pow((a + 0.055f) / 1.055f, 2.4f);
+    return copysign(lin, v);
 }
 
-static inline float hash12(float2 p) {
-    float3 p3 = fract(float3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
+static inline float3 srgbOETF3(float3 lin) {
+    float3 x = max(lin, float3(0.0f));
+    return select(1.055f * pow(x, float3(1.0f / 2.4f)) - 0.055f, 12.92f * x, x <= float3(0.0031308f));
 }
+
+static inline float srgbOETF1(float lin) {
+    float x = max(lin, 0.0f);
+    return (x <= 0.0031308f) ? (12.92f * x) : (1.055f * pow(x, 1.0f / 2.4f) - 0.055f);
+}
+
+static inline float3 displayP3ToLinearSRGBSafe(float3 encoded, bool isDisplayP3) {
+    float3 lin = srgbEOTF3(encoded);
+    if (isDisplayP3) {
+        // Exact D65 Display P3 -> Linear sRGB matrix (column-major in MSL)
+        const float3x3 M_P3_to_sRGB = float3x3(
+            float3( 1.2249402f, -0.0420570f, -0.0196376f),
+            float3(-0.2249402f,  1.0420570f, -0.0786360f),
+            float3( 0.0000000f,  0.0000000f,  1.0982736f)
+        );
+        lin = M_P3_to_sRGB * lin;
+    }
+    // Critical physical non-negative clamp: prevents out-of-gamut P3 primaries from creating black blocks
+    return max(lin, float3(0.0f));
+}
+
+// MARK: - Stage 2: Emulsion Spectral Sensitivity x Optical Contrast Filter
+
+static inline float mixSpectralWithFilter(
+    float3 rgbLin,
+    float3 filmWeights,
+    float3 filterTrans,
+    float  maxAutoGain
+) {
+    float3 wRaw = filmWeights * filterTrans;
+    float  tau  = wRaw.r + wRaw.g + wRaw.b;
+    // Normal combinations: gain = 1/tau (0 EV drift).
+    // Orthochromatic red-blind x R25: clamped at maxAutoGain (12x -> darkened optical silhouette).
+    float  gain = min(1.0f / max(tau, 1e-4f), maxAutoGain);
+    return max(dot(rgbLin, wRaw) * gain, 0.0f);
+}
+
+/// Zero-GPL 81-Wavelength (380-780 nm) Continuous Spectral Chromaticity Lookup.
+/// Uses exact degree-1 homogeneity L(R,G,B) = (R+G+B) * q_81wl(r, g) with 64x64 Float16 tiles.
+static inline float mixSpectral81WL(
+    float3 rgbLin,
+    texture2d<float> spectralAtlas,
+    float4 spectralTileAndTau,
+    float3 filmWeights,
+    float3 filterTrans,
+    float  maxAutoGain
+) {
+    if (spectralTileAndTau.w < 0.5f || spectralTileAndTau.x < -0.5f) {
+        return mixSpectralWithFilter(rgbLin, filmWeights, filterTrans, maxAutoGain);
+    }
+    float S = rgbLin.r + rgbLin.g + rgbLin.b;
+    if (S <= 1e-6f) {
+        return 0.0f;
+    }
+    float2 rg = clamp(rgbLin.rg / S, 0.0f, 1.0f);
+    // Clamp strictly inside texel centers [0.5/64, 63.5/64] so adjacent atlas tiles never bleed
+    float2 tileUV = (0.5f + rg * 63.0f) / 64.0f;
+    float2 atlasUV = float2(
+        (spectralTileAndTau.x + tileUV.x) / 6.0f,
+        (spectralTileAndTau.y + tileUV.y) / 5.0f
+    );
+    constexpr sampler lutSampler(address::clamp_to_edge, filter::linear);
+    float q = spectralAtlas.sample(lutSampler, atlasUV).r;
+    float tau = max(spectralTileAndTau.z, 1e-5f);
+    // Normal combinations (1/tau <= maxAutoGain): factor = 1.0 (0.00008 error on D65 neutral gray!)
+    // Optical-block combos (ORTHO 100 x R25): factor = maxAutoGain * tau < 1.0 (true dark optical cutoff)
+    float autoGainFactor = min(1.0f, maxAutoGain * tau);
+    return max(S * q * autoGainFactor, 0.0f);
+}
+
+// MARK: - Stage 3: Generalized Asymmetric Log-Richards H&D Characteristic Curve
+
+static inline float evalHDCurveRaw(
+    float L_lin,
+    float blackFloor,
+    float whiteCeil,
+    float pivotEV,
+    float contrast,
+    float nu,
+    float eps
+) {
+    constexpr float m = 0.4614f; // sRGB anchor for 18% Zone V neutral gray
+    float mPowNu = pow(m, nu);
+    float q = (1.0f / mPowNu) - 1.0f;
+    float B = contrast * (nu / (m * (1.0f - mPowNu))) * 0.215f;
+
+    float x0 = log2(eps / (0.18f + eps)) - pivotEV;
+    float r0 = pow(1.0f + q * exp(-B * x0), -1.0f / nu);
+
+    float x  = log2((max(L_lin, 0.0f) + eps) / (0.18f + eps)) - pivotEV;
+    float r  = pow(1.0f + q * exp(-B * x), -1.0f / nu);
+
+    float yNorm = clamp((r - r0) / max(1.0f - r0, 1e-5f), 0.0f, 1.0f);
+    return blackFloor + (whiteCeil - blackFloor) * yNorm;
+}
+
+static inline float2 evalHDCurveAndSlope(float L_lin, constant MonochromeUniforms& u) {
+    float blackFloor = u.hdCore.x;
+    float whiteCeil  = u.hdCore.y;
+    float pivotEV    = u.hdCore.z;
+    float grade      = u.hdCurveAndOffsets.z;
+    float contrast   = clamp(u.hdCore.w * pow(2.0f, grade * 0.145f), 0.30f, 3.20f);
+    float nu         = clamp(u.hdCurveAndOffsets.x * (1.0f - grade * 0.035f), 0.38f, 2.20f);
+    float eps        = u.hdCurveAndOffsets.y;
+
+    float y = evalHDCurveRaw(L_lin, blackFloor, whiteCeil, pivotEV, contrast, nu, eps);
+
+    // Exact local sensitometric transfer derivative dY/d(log2 E) at this pixel's exposure (+/- 0.25 EV).
+    // Drives photochemical grain amplification directly from the stock's actual H&D + paper Grade slope.
+    float yHi = evalHDCurveRaw(L_lin * 1.1892071f, blackFloor, whiteCeil, pivotEV, contrast, nu, eps);
+    float yLo = evalHDCurveRaw(L_lin * 0.8408964f, blackFloor, whiteCeil, pivotEV, contrast, nu, eps);
+    float dYdEV = max((yHi - yLo) * 2.0f, 0.0f);
+
+    // Darkroom zone-separated Shadows & Highlights vernier offsets (-5..+5; exact no-op at 0)
+    float shadows    = u.acutanceAndBypass.x;
+    float highlights = u.hdCurveAndOffsets.w;
+    if (abs(shadows) > 1e-4f || abs(highlights) > 1e-4f) {
+        float shadowMask    = pow(1.0f - y, 2.15f);
+        float highlightMask = pow(y, 1.95f);
+        y = clamp(y + (shadows * 0.034f) * shadowMask + (highlights * 0.032f) * highlightMask, 0.0f, 1.0f);
+    }
+    return float2(y, dYdEV);
+}
+
+// MARK: - Geometry Cover UV Helper
 
 static inline float2 computeCoverUv(float2 uv, float2 imageSize, float2 viewSize, float zoom, float2 pan) {
-    float imgAspect = max(imageSize.x / max(imageSize.y, 1.0), 0.001);
-    float viewAspect = max(viewSize.x / max(viewSize.y, 1.0), 0.001);
-    float2 c = uv - 0.5;
+    float imgAspect  = max(imageSize.x / max(imageSize.y, 1.0f), 0.001f);
+    float viewAspect = max(viewSize.x / max(viewSize.y, 1.0f), 0.001f);
+    float2 c = uv - 0.5f;
     if (viewAspect > imgAspect) {
         c.y *= imgAspect / viewAspect;
     } else {
         c.x *= viewAspect / imgAspect;
     }
-    c /= max(zoom, 1.0);
+    c /= max(zoom, 1.0f);
     c -= pan;
-    return c + 0.5;
+    return c + 0.5f;
 }
 
-fragment float4 plataMonochromeFragment(
+// MARK: - Isotropic Zero-Grid 2D Simplex Silver-Halide Crystal Morphology
+
+static inline float3 mod289_3(float3 x) { return x - floor(x * (1.0f / 289.0f)) * 289.0f; }
+static inline float2 mod289_2(float2 x) { return x - floor(x * (1.0f / 289.0f)) * 289.0f; }
+static inline float3 permute3(float3 x) { return mod289_3(((x * 34.0f) + 1.0f) * x); }
+
+/// Equilateral-triangle 2D Simplex noise normalized to zero mean and unit standard deviation (std ~ 1.0).
+/// Completely eliminates Cartesian 90-degree square grid/template artifacts at every magnification.
+static inline float simplexUnit2D(float2 v) {
+    constexpr float4 C = float4(
+         0.211324865405187f,  // (3.0 - sqrt(3.0)) / 6.0
+         0.366025403784439f,  // 0.5 * (sqrt(3.0) - 1.0)
+        -0.577350269189626f,  // -1.0 + 2.0 * C.x
+         0.024390243902439f   // 1.0 / 41.0
+    );
+
+    float2 i  = floor(v + dot(v, C.yy));
+    float2 x0 = v - i + dot(i, C.xx);
+
+    float2 i1 = (x0.x > x0.y) ? float2(1.0f, 0.0f) : float2(0.0f, 1.0f);
+    float4 x12 = x0.xyxy + C.xxzz;
+    x12.xy -= i1;
+
+    i = mod289_2(i);
+    float3 p = permute3(permute3(i.y + float3(0.0f, i1.y, 1.0f)) + i.x + float3(0.0f, i1.x, 1.0f));
+
+    float3 m = max(0.5f - float3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0f);
+    m = m * m;
+    m = m * m;
+
+    float3 x = 2.0f * fract(p * C.www) - 1.0f;
+    float3 h = abs(x) - 0.5f;
+    float3 ox = floor(x + 0.5f);
+    float3 a0 = x - ox;
+
+    m *= 1.79284291400159f - 0.85373472095314f * (a0 * a0 + h * h);
+
+    float3 g;
+    g.x  = a0.x * x0.x   + h.x * x0.y;
+    g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+
+    // Raw 130*dot(m,g) has stdev ~ 0.470; scale by 2.13 for calibrated unit-variance N(0,1)
+    return 130.0f * dot(m, g) * 2.13f;
+}
+
+/// Computes organic, non-repeating, domain-warped multi-scale silver-halide crystal density noise
+/// anchored to negative physical coordinates with hardware derivative band-limiting and
+/// Tabular (silky flat platelet) vs Cubic (crisp 3D faceted silver) crystal morphology shaping.
+static inline float evalOrganicSilverGrain(
+    float2 filmCoord,
+    float  fineScale,
+    float  clumpMix,
+    float  seed,
+    float  localTone,
+    float  morphology
+) {
+    // Seed-derived non-repeating phase shifts wrapped safely inside [0, 289) for full FP32 precision
+    float2 offFine   = fract(float2(seed * 0.75487766f, seed * 0.56984029f)) * 211.0f;
+    float2 offClump  = fract(float2(seed * 0.41321973f + 0.37f, seed * 0.83928675f + 0.19f)) * 211.0f;
+    float2 offWarp   = fract(float2(seed * 0.61803399f + 0.53f, seed * 0.27182818f + 0.71f)) * 211.0f;
+    float2 offMottle = fract(float2(seed * 0.31415926f + 0.11f, seed * 0.91827364f + 0.63f)) * 211.0f;
+
+    // Hardware 2x2 quad derivative band-limiting: zero moire when zoomed out, full crystal detail at 3x zoom
+    float2 fw = fwidth(filmCoord);
+    float filmUnitsPerDisplayPx = max(length(fw) * 0.7071f, 0.20f);
+
+    // 1. Fine discrete silver-halide micro-crystals (equilateral simplex, zero square axes)
+    float fineUnit = max(fineScale, 0.65f);
+    float2 pFine = filmCoord / fineUnit;
+    // Slight non-collinear rotation (19.3 deg) to break horizontal/vertical scan alignment
+    const float2x2 rotFine = float2x2(float2(0.9438f, 0.3305f), float2(-0.3305f, 0.9438f));
+    float nFineRaw = simplexUnit2D(rotFine * pFine + offFine);
+    // Band-limit fine octave gently when sub-pixel so live viewfinder never shimmers harshly
+    float fineAA = smoothstep(2.4f, 0.55f, filmUnitsPerDisplayPx / fineUnit);
+    float nFine = nFineRaw * mix(0.62f, 1.0f, fineAA);
+
+    // 2. Domain-warped organic developed silver clumps (rotated 37.4 deg + irregular crystal fusion warp)
+    const float2x2 rotClump = float2x2(float2(0.7944f, 0.6074f), float2(-0.6074f, 0.7944f));
+    float2 pClump = (rotClump * filmCoord) / (fineUnit * 2.38f);
+    float warpAmp = mix(0.16f, 0.28f, clamp(morphology, 0.0f, 1.0f));
+    float2 warp = float2(
+        simplexUnit2D(pClump * 0.58f + offWarp),
+        simplexUnit2D(pClump * 0.58f + offWarp + float2(37.1f, 73.9f))
+    ) * warpAmp;
+    float nClump = simplexUnit2D(pClump + warp + offClump);
+
+    // 3. Subtle low-frequency gelatin/agitation micro-mottle (rotated 112.7 deg)
+    // Eliminates flat "uniform digital noise blanket" feel across skies and stone walls
+    const float2x2 rotMottle = float2x2(float2(-0.3859f, 0.9225f), float2(-0.9225f, -0.3859f));
+    float2 pMottle = (rotMottle * filmCoord) / (fineUnit * 5.4f);
+    float nMottle = simplexUnit2D(pMottle + offMottle);
+
+    // Exposure-coupled crystal morphology:
+    // Darker exposures trigger larger fast silver crystals first (+clump dominance);
+    // Brighter exposures fill with dense overlapping smaller crystals (-clump dominance).
+    float exposureClumpShift = mix(0.12f, -0.10f, localTone);
+    float effClump = clamp(clumpMix + exposureClumpShift, 0.06f, 0.84f);
+
+    // Variance-conserving blend of fine micro-crystals + organic clumps
+    float varNorm12 = rsqrt((1.0f - effClump) * (1.0f - effClump) + effClump * effClump);
+    float combined = mix(nFine, nClump, effClump) * varNorm12;
+
+    // Crystal Geometry Shaping (Tabular Flat Crystal vs Cubic 3D Silver):
+    // - Tabular (morphology ~ 0.1): soft tanh compression -> silky smooth continuous gradations
+    // - Cubic   (morphology ~ 0.8): crisper faceted crystal peaks -> unmistakable documentary bite
+    float m = clamp(morphology, 0.0f, 1.0f);
+    float tabularShape = tanh(combined * 0.82f) * 1.24f;
+    float absC = abs(combined);
+    float cubicShape = copysign(pow(max(absC, 1e-4f), 0.84f) * 1.06f, combined);
+    float shaped = mix(tabularShape, cubicShape, m);
+
+    float mottleWeight = mix(0.09f, 0.16f, m);
+    return shaped * 0.94f + nMottle * mottleWeight;
+}
+
+// MARK: - Fast Bypass Pass (Long-Press Raw Color Comparison)
+
+fragment float4 plataBypassFragment(
     VertexOut in [[stage_in]],
     texture2d<float> photoTex [[texture(0)]],
     constant MonochromeUniforms& u [[buffer(0)]]
 ) {
     constexpr sampler linSampler(address::clamp_to_edge, filter::linear);
-    float2 uv = computeCoverUv(in.uv, u.imageSize, u.viewSize, u.zoom, u.pan);
+    float2 uv = computeCoverUv(in.uv, u.sizes.xy, u.sizes.zw, u.halationAndZoom.w, u.grainSeedAndPan.zw);
+    if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f) {
+        return float4(0.035f, 0.035f, 0.043f, 1.0f);
+    }
+    return float4(photoTex.sample(linSampler, uv).rgb, 1.0f);
+}
 
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-        return float4(0.035, 0.035, 0.043, 1.0);
+// MARK: - Pass 1: Linearize -> Spectral x Filter -> H&D Curve + Local Slope dY/dEV + Halation Energy (RGBA16Float)
+
+fragment float4 plataBasePassFragment(
+    VertexOut in [[stage_in]],
+    texture2d<float> photoTex      [[texture(0)]],
+    texture2d<float> spectralAtlas [[texture(1)]],
+    constant MonochromeUniforms& u [[buffer(0)]]
+) {
+    constexpr sampler linSampler(address::clamp_to_edge, filter::linear);
+    float2 uv = computeCoverUv(in.uv, u.sizes.xy, u.sizes.zw, u.halationAndZoom.w, u.grainSeedAndPan.zw);
+    if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f) {
+        return float4(-1.0f, 0.0f, 0.0f, 1.0f); // Negative sentinel flags out-of-frame border
     }
 
     float3 raw = photoTex.sample(linSampler, uv).rgb;
-    if (u.bypassRaw > 0.5) {
-        return float4(raw, 1.0);
+    float3 rgbLin = displayP3ToLinearSRGBSafe(raw, u.filterTransAndP3.w > 0.5f);
+
+    float L_lin = mixSpectral81WL(
+        rgbLin,
+        spectralAtlas,
+        u.spectralTileAndTau,
+        u.filmWeightsAndGain.xyz,
+        u.filterTransAndP3.xyz,
+        u.filmWeightsAndGain.w
+    );
+
+    float2 hdAndSlope = evalHDCurveAndSlope(L_lin, u);
+
+    // Extract highlight energy from Stage 2 linear exposure L_lin BEFORE H&D shoulder compression
+    float halThresh = u.halationAndZoom.x;
+    float halEnergy = smoothstep(halThresh, halThresh + 0.35f, L_lin);
+
+    // .r = y_hd, .g = halation energy, .b = local H&D transfer slope dY/dEV, .a = 1.0
+    return float4(hdAndSlope.x, halEnergy, hdAndSlope.y, 1.0f);
+}
+
+// MARK: - Pass 2: Separable 9-Tap Gaussian Blur (Dual-Radius Exponential Halation Pyramid)
+
+fragment float4 plataBlurPassFragment(
+    VertexOut in [[stage_in]],
+    texture2d<float> srcTex [[texture(0)]],
+    constant BlurUniforms& b [[buffer(0)]]
+) {
+    constexpr sampler linSampler(address::clamp_to_edge, filter::linear);
+    constexpr float weights[5] = { 0.22702703f, 0.19459459f, 0.12162162f, 0.05405405f, 0.01621622f };
+
+    float4 c0 = srcTex.sample(linSampler, in.uv);
+    float acc = ((b.useGreenChannel > 0.5f) ? c0.g : c0.r) * weights[0];
+
+    for (int i = 1; i < 5; i++) {
+        float2 off = b.texelStep * float(i);
+        float4 sp = srcTex.sample(linSampler, clamp(in.uv + off, 0.0f, 1.0f));
+        float4 sm = srcTex.sample(linSampler, clamp(in.uv - off, 0.0f, 1.0f));
+        float vp = (b.useGreenChannel > 0.5f) ? sp.g : sp.r;
+        float vm = (b.useGreenChannel > 0.5f) ? sm.g : sm.r;
+        acc += (vp + vm) * weights[i];
     }
 
-    // 1. Linearize and pass through physical optical glass color filter (OFF / Y2 / O2 / R25 / G11)
-    float3 lin = srgbToLinear(raw);
-    float monoLin = max(dot(lin, u.channelWeights), 0.0);
+    return float4(acc, 0.0f, 0.0f, 1.0f);
+}
 
-    // Subtle filmic shoulder roll-off before display encoding
-    monoLin = monoLin / (1.0 + monoLin * 0.12);
-    float tone = linearToSrgbScalar(monoLin);
+// MARK: - Pass 3: Stage 3b MTF DoG Acutance -> Stage 4 Linear Halation -> Stage 5 Exposure-Coupled Organic Grain -> Stage 6 3-Zone Toning
 
-    // 2. Zone-separated Shadows & Highlights (-5 .. +5)
-    float shadowMask = pow(1.0 - tone, 2.2);
-    float highlightMask = pow(tone, 2.0);
-    tone += (u.shadows * 0.036) * shadowMask;
-    tone += (u.highlights * 0.032) * highlightMask;
-    tone = clamp(tone, 0.0, 1.0);
+fragment float4 plataCompositePassFragment(
+    VertexOut in [[stage_in]],
+    texture2d<float> baseTex      [[texture(0)]],
+    texture2d<float> halNarrowTex [[texture(1)]],
+    texture2d<float> halWideTex   [[texture(2)]],
+    constant MonochromeUniforms& u [[buffer(0)]]
+) {
+    constexpr sampler linSampler(address::clamp_to_edge, filter::linear);
 
-    // 3. Multigrade paper contrast curve (-5 soft Grade 00 .. +5 hard Grade 5)
-    float contrastSlope = 1.0 + (u.grade * 0.135);
-    float pivot = 0.46;
-    tone = clamp((tone - pivot) * contrastSlope + pivot, 0.0, 1.0);
-    // Smooth silver-gelatin S-curve toe & shoulder
-    float sCurve = tone * tone * (3.0 - 2.0 * tone);
-    float sWeight = clamp(0.18 + max(u.grade, 0.0) * 0.055, 0.05, 0.48);
-    tone = mix(tone, sCurve, sWeight);
+    float4 baseSample = baseTex.sample(linSampler, in.uv);
+    float y = baseSample.r;
+    if (y < -0.5f) {
+        return float4(0.035f, 0.035f, 0.043f, 1.0f);
+    }
+    float localSlope = baseSample.b; // Exact dY/dEV from Pass 1 H&D + paper grade
 
-    // 4. Subtle silver-halide highlight halation/glow (8-tap radial bleed)
-    if (u.halationGlow > 0.001) {
-        float2 texel = (14.0 / max(u.imageSize.x, u.imageSize.y)) * float2(1.0, u.imageSize.x / max(u.imageSize.y, 1.0));
-        constexpr float2 dirs[8] = {
-            float2( 1.0,  0.0), float2(-1.0,  0.0), float2( 0.0,  1.0), float2( 0.0, -1.0),
-            float2( 0.707,  0.707), float2(-0.707,  0.707), float2( 0.707, -0.707), float2(-0.707, -0.707)
+    float2 imageSize = max(u.sizes.xy, float2(1.0f));
+    float2 viewSize  = max(u.sizes.zw, float2(1.0f));
+    float  shortEdge = min(viewSize.x, viewSize.y);
+
+    // Stage 3a & 3b: Pre-Grain Film Resolution Linear MTF Defocus (anti-smartphone sharpening)
+    // + Adjacency DoG + Callier Q-Factor Metallic Silver Mid-Density Bite (12-tap isotropic 2-ring).
+    // Must strictly precede grain synthesis so synthetic grain is never digitally sharpened.
+    float dog = 0.0f;
+    float acutance = u.acutanceAndBypass.y;
+    float filmSoftness = clamp(u.emulsionCraft.x, 0.0f, 0.45f);
+    float callierQ = clamp(u.emulsionCraft.y, 0.0f, 0.38f);
+    if (abs(acutance) > 0.005f || filmSoftness > 0.005f || callierQ > 0.005f) {
+        float radiusPx = max(u.acutanceAndBypass.z * (shortEdge / 3000.0f), 0.75f);
+        float2 texel = radiusPx / viewSize;
+        // Dedicated tight MTF kernel scaled to physical silver grain diameter (dissolves digital edge ringing)
+        float mtfRadiusPx = max(u.grainParams.y * (shortEdge / 2600.0f), 0.65f);
+        float2 mtfTexel = mtfRadiusPx / viewSize;
+
+        constexpr float2 innerDirs[4] = {
+            float2( 0.52f,  0.00f), float2(-0.52f,  0.00f),
+            float2( 0.00f,  0.52f), float2( 0.00f, -0.52f)
         };
-        float hiAccum = 0.0;
-        for (int i = 0; i < 8; i++) {
-            float3 s = photoTex.sample(linSampler, clamp(uv + dirs[i] * texel, 0.0, 1.0)).rgb;
-            float l = dot(srgbToLinear(s), u.channelWeights);
-            hiAccum += smoothstep(0.68, 1.0, linearToSrgbScalar(l));
+        constexpr float2 outerDirs[8] = {
+            float2( 1.000f,  0.000f), float2(-1.000f,  0.000f),
+            float2( 0.000f,  1.000f), float2( 0.000f, -1.000f),
+            float2( 0.707f,  0.707f), float2(-0.707f,  0.707f),
+            float2( 0.707f, -0.707f), float2(-0.707f, -0.707f)
+        };
+
+        float blurSum = y * 0.22f;
+        float wTotal  = 0.22f;
+        float mtfLinSum = srgbEOTF1(y) * 0.36f;
+        float mtfWTotal = 0.36f;
+        for (int i = 0; i < 4; i++) {
+            float s = baseTex.sample(linSampler, clamp(in.uv + innerDirs[i] * texel, 0.0f, 1.0f)).r;
+            if (s >= 0.0f) { blurSum += s * 0.11f; wTotal += 0.11f; }
+            float sm = baseTex.sample(linSampler, clamp(in.uv + innerDirs[i] * mtfTexel, 0.0f, 1.0f)).r;
+            if (sm >= 0.0f) { mtfLinSum += srgbEOTF1(sm) * 0.16f; mtfWTotal += 0.16f; }
         }
-        tone = clamp(tone + (hiAccum * 0.125) * u.halationGlow * 0.28, 0.0, 1.0);
+        for (int i = 0; i < 8; i++) {
+            float s = baseTex.sample(linSampler, clamp(in.uv + outerDirs[i] * texel, 0.0f, 1.0f)).r;
+            if (s >= 0.0f) { blurSum += s * 0.0425f; wTotal += 0.0425f; }
+        }
+        // Stage 3a: Linear-reflectance Film Resolution MTF roll-off (melts over-sharpened smartphone edges)
+        if (filmSoftness > 0.005f) {
+            float yLin = srgbEOTF1(y);
+            float mtfLin = mtfLinSum / max(mtfWTotal, 1e-4f);
+            y = srgbOETF1(mix(yLin, mtfLin, filmSoftness));
+        }
+
+        // Stage 3b: Adjacency DoG + Callier Q-Factor mid-density scattering micro-contrast
+        float yBlur = blurSum / max(wTotal, 1e-4f);
+        dog = y - yBlur;
+        float midMask = 0.45f + 0.55f * (4.0f * y * (1.0f - y));
+        // Callier Q bell peaks at medium silver density (D ~ 1.2-1.5 -> print y ~ 0.42), tapering to 0 at Dmin/Dmax
+        float callierBell = exp(-pow((y - 0.42f) / 0.26f, 2.0f));
+        float totalMicroContrast = acutance * midMask + callierQ * 0.55f * callierBell;
+        y = clamp(y + dog * totalMicroContrast, 0.0f, 1.0f);
     }
 
-    // 5. Luminance-weighted organic Silver-Halide Film Grain
-    float normalizedGrain = clamp((u.grainAmount + 5.0) / 10.0, 0.0, 1.0); // 0..1
-    float grainMask = 4.0 * tone * (1.0 - tone); // peaks in midtones, gentle in pure black/white
-    float2 grainCell = floor((in.uv * u.viewSize) / max(u.grainSize, 0.55));
-    float g1 = hash12(grainCell + u.grainSeed) - 0.5;
-    float g2 = hash12(grainCell * 0.5 + u.grainSeed + 17.31) - 0.5;
-    float organicNoise = g1 * 0.72 + g2 * 0.28;
-    tone = clamp(tone + organicNoise * (normalizedGrain * 0.22 * grainMask), 0.0, 1.0);
+    // Stage 4: Linear-Space Dual-Gaussian Halation & Irradiation Soft-Add Blend
+    float halAmount = u.halationAndZoom.y;
+    if (halAmount > 0.001f && u.toneHighAndReserved.w > 0.5f) {
+        float hNarrow = halNarrowTex.sample(linSampler, in.uv).r;
+        float hWide   = halWideTex.sample(linSampler, in.uv).r;
+        float blurredHal = 0.65f * hNarrow + 0.35f * hWide;
 
-    // 6. Paper Toning (SILVER / SELENIUM / WARM)
-    float3 rgb = float3(tone);
-    float shT = 1.0 - tone;
-    float hiT = tone;
-    rgb += u.shadowTint * shT * (1.0 - shT * 0.35);
-    rgb += u.highlightTint * hiT * (1.0 - (1.0 - hiT) * 0.35);
+        float yLin = srgbEOTF1(y);
+        float glow = blurredHal * halAmount;
+        float outLin = yLin + glow * (1.0f - 0.65f * yLin);
+        y = srgbOETF1(min(outLin, 1.0f));
+    }
 
-    // Subtle lens optical vignette
-    float2 vUv = in.uv - 0.5;
-    float vig = 1.0 - dot(vUv, vUv) * 0.24;
-    rgb *= clamp(vig, 0.72, 1.0);
+    // Stage 5: True Negative-Locked, Slope- & Exposure-Coupled Organic Silver-Halide Grain
+    float baseStrength = u.grainParams.x;
+    float grainOffset  = u.grainSeedAndPan.x;
+    float grainScale   = (grainOffset >= 0.0f)
+        ? (1.0f + grainOffset * 0.25f)
+        : max(0.15f, 1.0f + grainOffset * 0.17f);
+    float effGrainStrength = baseStrength * grainScale;
 
-    return float4(clamp(rgb, 0.0, 1.0), 1.0);
+    if (effGrainStrength > 0.0005f) {
+        float yc = clamp(y, 1e-4f, 1.0f - 1e-4f);
+
+        // Couple Siedentopf Beta-Bell density curve with the ACTUAL local H&D + paper Grade slope dY/dEV!
+        float bell = 5.238f * pow(yc, 1.356f) * pow(1.0f - yc, 1.060f);
+        float slopeFactor = clamp(localSlope / 0.21f, 0.0f, 1.55f);
+        float shTerm = u.grainParams.w * pow(1.0f - yc, 2.5f);
+        float photoTransfer = 0.55f * bell + 0.45f * slopeFactor;
+        float weight = clamp(shTerm + (1.0f - shTerm) * photoTransfer, 0.0f, 1.38f);
+
+        // Anchor silver crystals to the NEGATIVE'S physical 35mm coordinates (tracks zoom & pan 1:1!)
+        float2 photoUv = computeCoverUv(in.uv, imageSize, viewSize, u.halationAndZoom.w, u.grainSeedAndPan.zw);
+        float imgAspect = max(imageSize.x / max(imageSize.y, 1.0f), 0.001f);
+        float2 filmSpan = (imgAspect >= 1.0f)
+            ? float2(1800.0f * imgAspect, 1800.0f)
+            : float2(1800.0f, 1800.0f / imgAspect);
+        float2 filmCoord = photoUv * filmSpan;
+
+        float clumpMix = clamp(u.grainParams.z + max(grainOffset, 0.0f) * 0.03f, 0.0f, 0.82f);
+        float grainNoise = evalOrganicSilverGrain(
+            filmCoord,
+            u.grainParams.y,
+            clumpMix,
+            u.grainSeedAndPan.y,
+            yc,
+            u.emulsionCraft.z
+        );
+
+        // Callier scattering enhances apparent grain crispness subtly in mid-density silver layers
+        float callierGrainBite = 1.0f + clamp(u.emulsionCraft.y, 0.0f, 0.38f) * 0.35f * exp(-pow((yc - 0.42f) / 0.28f, 2.0f));
+        // Subtle Eberhard adjacency silver accumulation along micro-contrast edges
+        float edgeCoupling = 1.0f + 0.16f * clamp(abs(dog) * 4.5f, 0.0f, 1.0f);
+        y = clamp(y + grainNoise * effGrainStrength * weight * edgeCoupling * callierGrainBite, 0.0f, 1.0f);
+    }
+
+    // Stage 6: 3-Zone Darkroom Paper Toning (Linear Reflectance Space) + Selenium Dmax Boost
+    float yAdj = y;
+    float seleniumDmax = u.toneShadowAndDmax.w;
+    if (seleniumDmax > 0.0f) {
+        float shadowMask = pow(1.0f - clamp(y / 0.45f, 0.0f, 1.0f), 2.0f);
+        yAdj = max(y * (1.0f - seleniumDmax * shadowMask), 0.0f);
+    }
+
+    float yLin = srgbEOTF1(yAdj);
+    float tLow  = smoothstep(0.18f, 0.47f, yAdj);
+    float tHigh = smoothstep(0.47f, 0.95f, yAdj);
+    float3 mult = mix(u.toneShadowAndDmax.xyz, u.toneMidAndVignette.xyz, tLow);
+    mult = mix(mult, u.toneHighAndReserved.xyz, tHigh);
+
+    float3 outLin = clamp(float3(yLin) * mult, 0.0f, 1.0f);
+
+    // Subtle optical lens vignette in linear light space
+    float2 vUv = in.uv - 0.5f;
+    float vig = clamp(1.0f - dot(vUv, vUv) * u.toneMidAndVignette.w, 0.78f, 1.0f);
+    outLin *= vig;
+
+    return float4(srgbOETF3(outLin), 1.0f);
 }

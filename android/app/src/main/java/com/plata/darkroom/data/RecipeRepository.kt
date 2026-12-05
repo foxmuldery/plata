@@ -1,0 +1,477 @@
+package com.plata.darkroom.data
+
+import android.content.Context
+import com.plata.darkroom.model.BuiltInFilms
+import com.plata.darkroom.model.CameraFlashMode
+import com.plata.darkroom.model.DarkroomMemorySlot
+import com.plata.darkroom.model.DarkroomParams
+import com.plata.darkroom.model.EaselAspectRatio
+import com.plata.darkroom.model.FilmRecipe
+import com.plata.darkroom.model.OpticalColorFilter
+import com.plata.darkroom.model.PaperTone
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+class RecipeRepository(context: Context) {
+
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun loadAllRecipes(): List<FilmRecipe> {
+        val overrides = loadCalibrationOverrides()
+        val resolvedBuiltIns = BuiltInFilms.ALL.map { overrides[it.id] ?: it }
+        return resolvedBuiltIns + loadCustomRecipes()
+    }
+
+    fun isSpectralEngineEnabled(): Boolean =
+        prefs.getBoolean(KEY_SPECTRAL_81WL, true)
+
+    fun setSpectralEngineEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SPECTRAL_81WL, enabled).apply()
+    }
+
+    fun hasCalibrationOverrides(): Boolean = loadCalibrationOverrides().isNotEmpty()
+
+    fun loadCalibrationOverrides(): Map<String, FilmRecipe> {
+        val raw = prefs.getString(KEY_PRO_CALIBRATIONS, null) ?: return emptyMap()
+        return try {
+            val root = JSONObject(raw)
+            val map = mutableMapOf<String, FilmRecipe>()
+            for (base in BuiltInFilms.ALL) {
+                val obj = root.optJSONObject(base.id) ?: continue
+                map[base.id] = parseCalibratedRecipe(base, obj)
+            }
+            map
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun saveBuiltInCalibration(recipe: FilmRecipe) {
+        if (BuiltInFilms.ALL.none { it.id == recipe.id }) return
+        val map = loadCalibrationOverrides().toMutableMap()
+        map[recipe.id] = recipe
+        persistCalibrationOverrides(map)
+    }
+
+    fun resetBuiltInCalibration(stockId: String) {
+        val map = loadCalibrationOverrides().toMutableMap()
+        map.remove(stockId)
+        persistCalibrationOverrides(map)
+    }
+
+    fun resetAllCalibrations() {
+        prefs.edit().remove(KEY_PRO_CALIBRATIONS).apply()
+    }
+
+    /** Exports cross-platform JSON identical to iOS StockCalibrationPack schema. */
+    fun exportCalibrationJson(appVersion: String, notes: String = ""): String {
+        val overrides = loadCalibrationOverrides()
+        val stocksObj = JSONObject()
+        for (base in BuiltInFilms.ALL) {
+            val r = overrides[base.id] ?: base
+            stocksObj.put(base.id, recipeToCalibrationJson(r))
+        }
+        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        return JSONObject().apply {
+            put("schemaVersion", 1)
+            put("appVersion", appVersion)
+            put("exportedAtISO8601", sdf.format(java.util.Date()))
+            put("notes", notes.ifBlank { "PLATA Pro Photographer Sensitometric Calibration Profile" })
+            put("stocks", stocksObj)
+        }.toString(2)
+    }
+
+    fun importCalibrationJson(jsonText: String): Int {
+        val root = JSONObject(jsonText)
+        val stocksObj = root.getJSONObject("stocks")
+        val map = loadCalibrationOverrides().toMutableMap()
+        var count = 0
+        for (base in BuiltInFilms.ALL) {
+            val obj = stocksObj.optJSONObject(base.id) ?: continue
+            map[base.id] = parseCalibratedRecipe(base, obj)
+            count++
+        }
+        require(count > 0) { "未在 JSON 中找到有效的 PLATA 胶卷校准条目" }
+        persistCalibrationOverrides(map)
+        return count
+    }
+
+    private fun parseCalibratedRecipe(base: FilmRecipe, obj: JSONObject): FilmRecipe {
+        val toneStr = obj.optString("toning", obj.optString("paperTone", base.paperTone.name)).uppercase()
+        val tone = runCatching { PaperTone.valueOf(toneStr) }.getOrDefault(base.paperTone)
+        return base.copy(
+            filmWeightR = obj.optDouble("filmWeightR", base.filmWeightR.toDouble()).toFloat(),
+            filmWeightG = obj.optDouble("filmWeightG", base.filmWeightG.toDouble()).toFloat(),
+            filmWeightB = obj.optDouble("filmWeightB", base.filmWeightB.toDouble()).toFloat(),
+            blackFloor = obj.optDouble("blackFloor", base.blackFloor.toDouble()).toFloat(),
+            whiteCeil = obj.optDouble("whiteCeil", base.whiteCeil.toDouble()).toFloat(),
+            pivotEV = obj.optDouble("pivotEV", base.pivotEV.toDouble()).toFloat(),
+            baseContrast = obj.optDouble("baseContrast", base.baseContrast.toDouble()).toFloat(),
+            nu = obj.optDouble("nu", base.nu.toDouble()).toFloat(),
+            eps = obj.optDouble("eps", base.eps.toDouble()).toFloat(),
+            filmSoftness = obj.optDouble("filmSoftness", base.filmSoftness.toDouble()).toFloat(),
+            callierQ = obj.optDouble("callierQ", base.callierQ.toDouble()).toFloat(),
+            acutanceAmount = obj.optDouble("acutanceAmount", base.acutanceAmount.toDouble()).toFloat(),
+            acutanceRadius = obj.optDouble("acutanceRadius", base.acutanceRadius.toDouble()).toFloat(),
+            halationThresh = obj.optDouble("halationThresh", base.halationThresh.toDouble()).toFloat(),
+            halationGlow = obj.optDouble("halationGlow", base.halationGlow.toDouble()).toFloat(),
+            halationRadiusFrac = obj.optDouble("halationRadiusFrac", base.halationRadiusFrac.toDouble()).toFloat(),
+            grainStrength = obj.optDouble("grainStrength", base.grainStrength.toDouble()).toFloat(),
+            grainSize = obj.optDouble("grainSize", base.grainSize.toDouble()).toFloat(),
+            grainClumpMix = obj.optDouble("grainClumpMix", base.grainClumpMix.toDouble()).toFloat(),
+            grainShadowFloor = obj.optDouble("grainShadowFloor", base.grainShadowFloor.toDouble()).toFloat(),
+            grainMorphology = obj.optDouble("grainMorphology", base.grainMorphology.toDouble()).toFloat(),
+            spectralProfileIndex = obj.optInt("spectralProfileIndex", base.spectralProfileIndex).let { if (it < 0) base.spectralProfileIndex else it },
+            paperTone = tone
+        )
+    }
+
+    private fun recipeToCalibrationJson(r: FilmRecipe): JSONObject = JSONObject().apply {
+        put("filmWeightR", r.filmWeightR.toDouble())
+        put("filmWeightG", r.filmWeightG.toDouble())
+        put("filmWeightB", r.filmWeightB.toDouble())
+        put("blackFloor", r.blackFloor.toDouble())
+        put("whiteCeil", r.whiteCeil.toDouble())
+        put("pivotEV", r.pivotEV.toDouble())
+        put("baseContrast", r.baseContrast.toDouble())
+        put("nu", r.nu.toDouble())
+        put("eps", r.eps.toDouble())
+        put("filmSoftness", r.filmSoftness.toDouble())
+        put("callierQ", r.callierQ.toDouble())
+        put("acutanceAmount", r.acutanceAmount.toDouble())
+        put("acutanceRadius", r.acutanceRadius.toDouble())
+        put("halationThresh", r.halationThresh.toDouble())
+        put("halationGlow", r.halationGlow.toDouble())
+        put("halationRadiusFrac", r.halationRadiusFrac.toDouble())
+        put("grainStrength", r.grainStrength.toDouble())
+        put("grainSize", r.grainSize.toDouble())
+        put("grainClumpMix", r.grainClumpMix.toDouble())
+        put("grainShadowFloor", r.grainShadowFloor.toDouble())
+        put("grainMorphology", r.grainMorphology.toDouble())
+        put("spectralProfileIndex", r.spectralProfileIndex)
+        put("toning", r.paperTone.code)
+        put("highlights", 0.0)
+        put("shadows", 0.0)
+        put("grade", 0.0)
+        put("grain", 0.0)
+        put("defaultFilter", "OFF")
+        put("addDarkroomBorder", false)
+    }
+
+    private fun persistCalibrationOverrides(map: Map<String, FilmRecipe>) {
+        val root = JSONObject()
+        map.forEach { (id, recipe) -> root.put(id, recipeToCalibrationJson(recipe)) }
+        prefs.edit().putString(KEY_PRO_CALIBRATIONS, root.toString()).apply()
+    }
+
+    fun loadSelectedRecipeId(): String =
+        prefs.getString(KEY_SELECTED_RECIPE, BuiltInFilms.STREET_400.id) ?: BuiltInFilms.STREET_400.id
+
+    fun saveSelectedRecipeId(id: String) {
+        prefs.edit().putString(KEY_SELECTED_RECIPE, id).apply()
+    }
+
+    fun loadFlashMode(): CameraFlashMode {
+        val name = prefs.getString(KEY_FLASH_MODE, CameraFlashMode.AUTO.name) ?: CameraFlashMode.AUTO.name
+        return runCatching { CameraFlashMode.valueOf(name) }.getOrDefault(CameraFlashMode.AUTO)
+    }
+
+    fun saveFlashMode(mode: CameraFlashMode) {
+        prefs.edit().putString(KEY_FLASH_MODE, mode.name).apply()
+    }
+
+    fun isOrthoSoftProtectionEnabled(): Boolean =
+        prefs.getBoolean(KEY_ORTHO_SOFT_PROTECTION, true)
+
+    fun setOrthoSoftProtectionEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ORTHO_SOFT_PROTECTION, enabled).apply()
+    }
+
+    fun loadCustomRecipes(): List<FilmRecipe> {
+        val raw = prefs.getString(KEY_CUSTOM_RECIPES, null) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            val result = mutableListOf<FilmRecipe>()
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                val toneName = obj.optString("paperTone", PaperTone.SILVER.name)
+                result.add(
+                    FilmRecipe(
+                        id = obj.getString("id"),
+                        name = obj.getString("name"),
+                        displayNameZh = obj.optString("displayNameZh", obj.getString("name")),
+                        iso = obj.optInt("iso", 400),
+                        isoLabel = obj.optString("isoLabel", "CUSTOM"),
+                        subtitle = obj.optString("subtitle", "保存自独立银盐暗房的个人默认配方。"),
+                        isCustom = true,
+                        filmWeightR = obj.optDouble("filmWeightR", 0.21).toFloat(),
+                        filmWeightG = obj.optDouble("filmWeightG", 0.38).toFloat(),
+                        filmWeightB = obj.optDouble("filmWeightB", 0.41).toFloat(),
+                        blackFloor = obj.optDouble("blackFloor", 0.014).toFloat(),
+                        whiteCeil = obj.optDouble("whiteCeil", 0.978).toFloat(),
+                        pivotEV = obj.optDouble("pivotEV", 0.0).toFloat(),
+                        baseContrast = obj.optDouble("baseContrast", 1.02).toFloat(),
+                        nu = obj.optDouble("nu", 1.22).toFloat(),
+                        eps = obj.optDouble("eps", 0.0025).toFloat(),
+                        filmSoftness = obj.optDouble("filmSoftness", 0.16).toFloat(),
+                        callierQ = obj.optDouble("callierQ", 0.22).toFloat(),
+                        acutanceAmount = obj.optDouble("acutanceAmount", 0.20).toFloat(),
+                        acutanceRadius = obj.optDouble("acutanceRadius", 2.2).toFloat(),
+                        halationThresh = obj.optDouble("halationThresh", 0.92).toFloat(),
+                        halationGlow = obj.optDouble("halationGlow", 0.12).toFloat(),
+                        halationRadiusFrac = obj.optDouble("halationRadiusFrac", 0.008).toFloat(),
+                        grainStrength = obj.optDouble("grainStrength", 0.036).toFloat(),
+                        grainSize = obj.optDouble("grainSize", 1.5).toFloat(),
+                        grainClumpMix = obj.optDouble("grainClumpMix", 0.38).toFloat(),
+                        grainShadowFloor = obj.optDouble("grainShadowFloor", 0.124).toFloat(),
+                        grainMorphology = obj.optDouble("grainMorphology", 0.78).toFloat(),
+                        spectralProfileIndex = obj.optInt("spectralProfileIndex", -1),
+                        highlights = obj.optDouble("highlights", 0.0).toFloat(),
+                        shadows = obj.optDouble("shadows", 0.0).toFloat(),
+                        grade = obj.optDouble("grade", 0.0).toFloat(),
+                        grain = obj.optDouble("grain", 0.0).toFloat(),
+                        paperTone = runCatching { PaperTone.valueOf(toneName) }.getOrDefault(PaperTone.SILVER),
+                        defaultFilter = OpticalColorFilter.OFF
+                    )
+                )
+            }
+            result
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveCustomRecipe(name: String, baseIso: Int, params: DarkroomParams): FilmRecipe {
+        val trimmed = name.trim()
+        val code = if (trimmed.isEmpty()) "MY ${loadCustomRecipes().size + 1}" else trimmed.take(12).uppercase()
+        val recipe = FilmRecipe(
+            id = "custom_${UUID.randomUUID().toString().take(8)}",
+            name = code,
+            displayNameZh = trimmed.ifEmpty { "自定义配方 ${loadCustomRecipes().size + 1}" },
+            iso = baseIso,
+            isoLabel = "CUSTOM · ISO $baseIso",
+            subtitle = "保存自独立银盐暗房的个人默认配方。",
+            isCustom = true,
+            filmWeightR = params.filmWeightR,
+            filmWeightG = params.filmWeightG,
+            filmWeightB = params.filmWeightB,
+            blackFloor = params.blackFloor,
+            whiteCeil = params.whiteCeil,
+            pivotEV = params.pivotEV,
+            baseContrast = params.baseContrast,
+            nu = params.nu,
+            eps = params.eps,
+            filmSoftness = params.filmSoftness,
+            callierQ = params.callierQ,
+            acutanceAmount = params.acutanceAmount,
+            acutanceRadius = params.acutanceRadius,
+            halationThresh = params.halationThresh,
+            halationGlow = params.halationGlow,
+            halationRadiusFrac = params.halationRadiusFrac,
+            grainStrength = params.grainStrength,
+            grainSize = params.grainSize,
+            grainClumpMix = params.grainClumpMix,
+            grainShadowFloor = params.grainShadowFloor,
+            grainMorphology = params.grainMorphology,
+            spectralProfileIndex = params.spectralProfileIndex,
+            highlights = params.highlights,
+            shadows = params.shadows,
+            grade = params.grade,
+            grain = params.grain,
+            paperTone = params.paperTone,
+            defaultFilter = OpticalColorFilter.OFF
+        )
+        val existing = loadCustomRecipes().toMutableList()
+        existing.add(0, recipe)
+        persistCustomRecipes(existing)
+        saveSelectedRecipeId(recipe.id)
+        return recipe
+    }
+
+    fun deleteCustomRecipe(recipeId: String) {
+        val filtered = loadCustomRecipes().filterNot { it.id == recipeId }
+        persistCustomRecipes(filtered)
+        if (loadSelectedRecipeId() == recipeId) {
+            saveSelectedRecipeId(BuiltInFilms.STREET_400.id)
+        }
+    }
+
+    private fun persistCustomRecipes(recipes: List<FilmRecipe>) {
+        val array = JSONArray()
+        for (r in recipes) {
+            array.put(JSONObject().apply {
+                put("id", r.id)
+                put("name", r.name)
+                put("displayNameZh", r.displayNameZh)
+                put("iso", r.iso)
+                put("isoLabel", r.isoLabel)
+                put("subtitle", r.subtitle)
+                put("filmWeightR", r.filmWeightR.toDouble())
+                put("filmWeightG", r.filmWeightG.toDouble())
+                put("filmWeightB", r.filmWeightB.toDouble())
+                put("blackFloor", r.blackFloor.toDouble())
+                put("whiteCeil", r.whiteCeil.toDouble())
+                put("pivotEV", r.pivotEV.toDouble())
+                put("baseContrast", r.baseContrast.toDouble())
+                put("nu", r.nu.toDouble())
+                put("eps", r.eps.toDouble())
+                put("filmSoftness", r.filmSoftness.toDouble())
+                put("callierQ", r.callierQ.toDouble())
+                put("acutanceAmount", r.acutanceAmount.toDouble())
+                put("acutanceRadius", r.acutanceRadius.toDouble())
+                put("halationThresh", r.halationThresh.toDouble())
+                put("halationGlow", r.halationGlow.toDouble())
+                put("halationRadiusFrac", r.halationRadiusFrac.toDouble())
+                put("grainStrength", r.grainStrength.toDouble())
+                put("grainSize", r.grainSize.toDouble())
+                put("grainClumpMix", r.grainClumpMix.toDouble())
+                put("grainShadowFloor", r.grainShadowFloor.toDouble())
+                put("grainMorphology", r.grainMorphology.toDouble())
+                put("spectralProfileIndex", r.spectralProfileIndex)
+                put("highlights", r.highlights.toDouble())
+                put("shadows", r.shadows.toDouble())
+                put("grade", r.grade.toDouble())
+                put("grain", r.grain.toDouble())
+                put("paperTone", r.paperTone.name)
+            })
+        }
+        prefs.edit().putString(KEY_CUSTOM_RECIPES, array.toString()).apply()
+    }
+
+    // MARK: - 3 Persisted Darkroom Memory Preset Slots (M1 / M2 / M3)
+
+    fun loadMemorySlots(): Map<Int, DarkroomMemorySlot> {
+        val raw = prefs.getString(KEY_MEMORY_SLOTS, null) ?: return emptyMap()
+        return try {
+            val arr = JSONArray(raw)
+            val map = mutableMapOf<Int, DarkroomMemorySlot>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val idx = obj.getInt("slotIndex")
+                val pObj = obj.getJSONObject("params")
+                val filter = runCatching { OpticalColorFilter.valueOf(pObj.optString("colorFilter", "OFF")) }
+                    .getOrDefault(OpticalColorFilter.OFF)
+                val tone = runCatching { PaperTone.valueOf(pObj.optString("paperTone", "SILVER")) }
+                    .getOrDefault(PaperTone.SILVER)
+                val aspect = runCatching { EaselAspectRatio.valueOf(pObj.optString("aspectRatio", "RATIO_3_4")) }
+                    .getOrDefault(EaselAspectRatio.RATIO_3_4)
+                val params = DarkroomParams(
+                    baseRecipeId = obj.optString("recipeId", BuiltInFilms.STREET_400.id),
+                    baseRecipeName = obj.optString("recipeName", BuiltInFilms.STREET_400.name),
+                    filmWeightR = pObj.optDouble("filmWeightR", 0.21).toFloat(),
+                    filmWeightG = pObj.optDouble("filmWeightG", 0.38).toFloat(),
+                    filmWeightB = pObj.optDouble("filmWeightB", 0.41).toFloat(),
+                    blackFloor = pObj.optDouble("blackFloor", 0.014).toFloat(),
+                    whiteCeil = pObj.optDouble("whiteCeil", 0.978).toFloat(),
+                    pivotEV = pObj.optDouble("pivotEV", 0.0).toFloat(),
+                    baseContrast = pObj.optDouble("baseContrast", 1.02).toFloat(),
+                    nu = pObj.optDouble("nu", 1.22).toFloat(),
+                    eps = pObj.optDouble("eps", 0.0025).toFloat(),
+                    acutanceAmount = pObj.optDouble("acutanceAmount", 0.20).toFloat(),
+                    acutanceRadius = pObj.optDouble("acutanceRadius", 2.2).toFloat(),
+                    halationThresh = pObj.optDouble("halationThresh", 0.92).toFloat(),
+                    halationGlow = pObj.optDouble("halationGlow", 0.12).toFloat(),
+                    halationRadiusFrac = pObj.optDouble("halationRadiusFrac", 0.008).toFloat(),
+                    grainStrength = pObj.optDouble("grainStrength", 0.036).toFloat(),
+                    grainSize = pObj.optDouble("grainSize", 1.5).toFloat(),
+                    grainClumpMix = pObj.optDouble("grainClumpMix", 0.38).toFloat(),
+                    grainShadowFloor = pObj.optDouble("grainShadowFloor", 0.124).toFloat(),
+                    highlights = pObj.optDouble("highlights", 0.0).toFloat(),
+                    shadows = pObj.optDouble("shadows", 0.0).toFloat(),
+                    grade = pObj.optDouble("grade", 0.0).toFloat(),
+                    grain = pObj.optDouble("grain", 0.0).toFloat(),
+                    colorFilter = filter,
+                    paperTone = tone,
+                    aspectRatio = aspect,
+                    paperBorder = pObj.optBoolean("paperBorder", false)
+                )
+                map[idx] = DarkroomMemorySlot(idx, params.baseRecipeId, params.baseRecipeName, params)
+            }
+            map
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun saveMemorySlot(slotIndex: Int, params: DarkroomParams): Map<Int, DarkroomMemorySlot> {
+        val map = loadMemorySlots().toMutableMap()
+        map[slotIndex] = DarkroomMemorySlot(slotIndex, params.baseRecipeId, params.baseRecipeName, params)
+        val arr = JSONArray()
+        map.values.sortedBy { it.slotIndex }.forEach { s ->
+            val p = s.params
+            arr.put(JSONObject().apply {
+                put("slotIndex", s.slotIndex)
+                put("recipeId", s.recipeId)
+                put("recipeName", s.recipeName)
+                put("params", JSONObject().apply {
+                    put("filmWeightR", p.filmWeightR.toDouble())
+                    put("filmWeightG", p.filmWeightG.toDouble())
+                    put("filmWeightB", p.filmWeightB.toDouble())
+                    put("blackFloor", p.blackFloor.toDouble())
+                    put("whiteCeil", p.whiteCeil.toDouble())
+                    put("pivotEV", p.pivotEV.toDouble())
+                    put("baseContrast", p.baseContrast.toDouble())
+                    put("nu", p.nu.toDouble())
+                    put("eps", p.eps.toDouble())
+                    put("acutanceAmount", p.acutanceAmount.toDouble())
+                    put("acutanceRadius", p.acutanceRadius.toDouble())
+                    put("halationThresh", p.halationThresh.toDouble())
+                    put("halationGlow", p.halationGlow.toDouble())
+                    put("halationRadiusFrac", p.halationRadiusFrac.toDouble())
+                    put("grainStrength", p.grainStrength.toDouble())
+                    put("grainSize", p.grainSize.toDouble())
+                    put("grainClumpMix", p.grainClumpMix.toDouble())
+                    put("grainShadowFloor", p.grainShadowFloor.toDouble())
+                    put("highlights", p.highlights.toDouble())
+                    put("shadows", p.shadows.toDouble())
+                    put("grade", p.grade.toDouble())
+                    put("grain", p.grain.toDouble())
+                    put("colorFilter", p.colorFilter.name)
+                    put("paperTone", p.paperTone.name)
+                    put("aspectRatio", p.aspectRatio.name)
+                    put("paperBorder", p.paperBorder)
+                })
+            })
+        }
+        prefs.edit().putString(KEY_MEMORY_SLOTS, arr.toString()).apply()
+        return map
+    }
+
+    // Paywall temporarily disabled during active feature tuning (flip PAYWALL_ENABLED = true for release)
+    fun isDarkroomProUnlocked(): Boolean = !PAYWALL_ENABLED || prefs.getBoolean(KEY_PRO_UNLOCKED, false)
+
+    fun setDarkroomProUnlocked(unlocked: Boolean) {
+        prefs.edit().putBoolean(KEY_PRO_UNLOCKED, unlocked).apply()
+    }
+
+    fun getRemainingFreePrints(): Int {
+        if (isDarkroomProUnlocked()) return Int.MAX_VALUE
+        val used = prefs.getInt(KEY_FREE_PRINTS_USED, 0)
+        return (MAX_FREE_PRINTS - used).coerceAtLeast(0)
+    }
+
+    fun consumeFreePrintIfNeeded() {
+        if (!PAYWALL_ENABLED || isDarkroomProUnlocked()) return
+        val used = prefs.getInt(KEY_FREE_PRINTS_USED, 0)
+        prefs.edit().putInt(KEY_FREE_PRINTS_USED, used + 1).apply()
+    }
+
+    companion object {
+        const val PAYWALL_ENABLED = false
+        private const val PREFS_NAME = "plata_darkroom_prefs"
+        private const val KEY_CUSTOM_RECIPES = "custom_recipes_v2_json"
+        private const val KEY_SELECTED_RECIPE = "selected_recipe_id_v1"
+        private const val KEY_FLASH_MODE = "flash_mode_v1"
+        private const val KEY_ORTHO_SOFT_PROTECTION = "ortho_soft_protection_v1"
+        private const val KEY_SPECTRAL_81WL = "spectral_81wl_enabled_v1"
+        private const val KEY_PRO_CALIBRATIONS = "pro_calibration_overrides_v1"
+        private const val KEY_MEMORY_SLOTS = "darkroom_memory_slots_v1"
+        private const val KEY_PRO_UNLOCKED = "pro_unlocked_com_plata_darkroom_pro"
+        private const val KEY_FREE_PRINTS_USED = "free_prints_used"
+        const val MAX_FREE_PRINTS = 3
+        const val PRO_PRODUCT_ID = "com.plata.darkroom.pro"
+    }
+}

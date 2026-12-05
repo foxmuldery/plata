@@ -1,8 +1,9 @@
 import Foundation
 import SwiftUI
 
-/// Physical optical glass contrast filters placed in front of a monochrome lens.
-/// Mixed in linear RGB BEFORE grayscale luminance conversion so R25 truly darkens blue skies.
+/// Physical optical glass contrast filters mounted in front of a monochrome lens.
+/// Multiplied with each emulsion's spectral sensitivity in linear RGB space BEFORE
+/// grayscale luminance conversion, preserving true subtractive color-to-tone separation.
 enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
     case off = "OFF"
     case y2  = "Y2"
@@ -22,14 +23,35 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    /// Normalized linear RGB channel weights (sum = 1.0)
-    var channelWeights: SIMD3<Float> {
+    /// Physical linear RGB optical glass transmission vector (fR, fG, fB).
+    /// Multiplied channel-wise with the emulsion's spectral sensitivity vector
+    /// and normalized with a soft physical gain ceiling.
+    var linearTransmission: SIMD3<Float> {
         switch self {
-        case .off: return SIMD3<Float>(0.2126, 0.7152, 0.0722) // Rec.709 neutral luminance
-        case .y2:  return SIMD3<Float>(0.42,   0.52,   0.06)   // Subtle sky darken, crisp street contrast
-        case .o2:  return SIMD3<Float>(0.64,   0.33,   0.03)   // Sculpted clouds & bright luminous skin
-        case .r25: return SIMD3<Float>(0.84,   0.15,   0.01)   // Dramatic jet-black sky, stark architectural punch
-        case .g11: return SIMD3<Float>(0.18,   0.74,   0.08)   // Natural foliage separation & rich portrait skin tone
+        case .off: return SIMD3<Float>(1.00, 1.00, 1.00)  // Full visible transmission (UV cut <400nm)
+        case .y2:  return SIMD3<Float>(0.88, 0.84, 0.08)  // Sharp long-pass 492nm 50% knee (~1 EV factor)
+        case .o2:  return SIMD3<Float>(0.88, 0.36, 0.005) // Long-pass 555nm 50% knee (~2 EV factor)
+        case .r25: return SIMD3<Float>(0.62, 0.02, 0.000) // Deep red long-pass 600nm 50% knee (~3 EV factor)
+        case .g11: return SIMD3<Float>(0.16, 0.58, 0.10)  // 532nm bandpass portrait & foliage filter (~2 EV factor)
+        }
+    }
+
+    /// Nominal normalized effective channel weights against standard panchromatic emulsion (STREET 400).
+    var channelWeights: SIMD3<Float> {
+        let base = SIMD3<Float>(0.21, 0.38, 0.41)
+        let raw = base * linearTransmission
+        let sum = max(raw.x + raw.y + raw.z, 1e-5)
+        return raw / sum
+    }
+
+    /// Row index in the 384x320 81-wavelength spectral chromaticity atlas (0..4).
+    var spectralRowIndex: Int {
+        switch self {
+        case .off: return 0
+        case .y2:  return 1
+        case .o2:  return 2
+        case .r25: return 3
+        case .g11: return 4
         }
     }
 
@@ -44,7 +66,8 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-/// Classic darkroom silver-gelatin paper toning options.
+/// Classic darkroom silver-gelatin paper toning options modeled via CIE D65
+/// luminance-preserving 3-zone linear sRGB multipliers (shadows / midtones / paper base).
 enum PaperToning: String, CaseIterable, Identifiable, Codable, Sendable {
     case silver   = "SILVER"
     case selenium = "SELENIUM"
@@ -60,26 +83,46 @@ enum PaperToning: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    /// Subtle shadow tint & highlight tint RGB offsets in display space
-    var shadowTint: SIMD3<Float> {
+    /// Shadow-zone (L* ~ 16–20) luminance-preserving linear sRGB multiplier (mR, mG, mB).
+    var toneShadow: SIMD3<Float> {
         switch self {
-        case .silver:   return SIMD3<Float>(0.0, 0.0, 0.0)
-        case .selenium: return SIMD3<Float>(0.018, -0.008, 0.026) // Deep eggplant-cool silver blacks
-        case .warm:     return SIMD3<Float>(0.022, 0.008, -0.014) // Warm chlorobromide charcoal
+        case .silver:   return SIMD3<Float>(0.995, 1.000, 1.011)
+        case .selenium: return SIMD3<Float>(1.102, 0.956, 1.133) // Restrained cool plum-eggplant deep silver blacks
+        case .warm:     return SIMD3<Float>(1.234, 0.957, 0.736) // Rich chlorobromide charcoal brown
         }
     }
 
-    var highlightTint: SIMD3<Float> {
+    /// Midtone-zone (L* ~ 50) luminance-preserving linear sRGB multiplier (mR, mG, mB).
+    var toneMid: SIMD3<Float> {
         switch self {
-        case .silver:   return SIMD3<Float>(0.0, 0.0, 0.0)
-        case .selenium: return SIMD3<Float>(0.006, 0.002, 0.004)
-        case .warm:     return SIMD3<Float>(0.028, 0.018, -0.016) // Creamy museum baryta paper base
+        case .silver:   return SIMD3<Float>(0.998, 1.000, 1.012)
+        case .selenium: return SIMD3<Float>(1.004, 0.995, 1.035) // Clean cool-neutral mid silver
+        case .warm:     return SIMD3<Float>(1.096, 0.984, 0.872) // Subtle warm silver-brown
+        }
+    }
+
+    /// Highlight paper-base (L* ~ 96) luminance-preserving linear sRGB multiplier (mR, mG, mB).
+    var toneHigh: SIMD3<Float> {
+        switch self {
+        case .silver:   return SIMD3<Float>(0.999, 0.998, 1.022) // Crisp bright baryta fiber base
+        case .selenium: return SIMD3<Float>(1.001, 0.998, 1.024) // Untouched pure highlight paper base
+        case .warm:     return SIMD3<Float>(1.040, 0.994, 0.944) // OBA-free creamy museum baryta base (Δb* 3–6)
+        }
+    }
+
+    /// Selenium chemical Dmax shadow density boost (reacts with thickest silver layers y < 0.45 first).
+    var seleniumDmaxBoost: Float {
+        switch self {
+        case .silver:   return 0.0
+        case .selenium: return 0.10
+        case .warm:     return 0.0
         }
     }
 }
 
 /// Darkroom 4-blade steel easel aspect ratios & print borders.
 enum EaselFormat: String, CaseIterable, Identifiable, Codable, Sendable {
+    case threeFour  = "3:4"
     case fourThree  = "4:3"
     case threeTwo   = "3:2"
     case square     = "1:1"
@@ -89,6 +132,7 @@ enum EaselFormat: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var ratio: CGFloat {
         switch self {
+        case .threeFour:  return 3.0 / 4.0
         case .fourThree:  return 4.0 / 3.0
         case .threeTwo:   return 3.0 / 2.0
         case .square:     return 1.0
@@ -103,19 +147,390 @@ enum EaselFormat: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-/// Precision parameters editable in the standalone mechanical darkroom
-/// and savable back into the camera's film wheel as a custom default recipe.
+/// Complete photochemical emulsion + darkroom print recipe.
+/// Combines intrinsic emulsion sensitometry (spectral weights, Log-Richards H&D curve,
+/// pre-grain MTF adjacency acutance, linear halation, Siedentopf Beta-Bell dual-scale grain)
+/// with interactive darkroom vernier adjustments (-5.0 ... +5.0).
 struct DarkroomRecipeParams: Codable, Equatable, Sendable {
-    /// Vernier scale: -5.0 ... +5.0
+    // MARK: Interactive Darkroom Vernier Controls (-5.0 ... +5.0; 0.0 = factory stock baseline)
     var highlights: Float = 0.0
     var shadows: Float = 0.0
-    var grade: Float = 0.0      // Contrast / multigrade paper grade (-5 soft .. +5 hard)
-    var grain: Float = 0.0      // Grain intensity offset (-5 fine .. +5 heavy)
-    var grainSize: Float = 1.15 // Base organic emulsion particle size
-    var halationGlow: Float = 0.14
+    var grade: Float = 0.0
+    var grain: Float = 0.0
+
+    // MARK: Intrinsic Emulsion Spectral Sensitivity (Linear sRGB wR, wG, wB; sum = 1.0)
+    var filmWeightR: Float = 0.21
+    var filmWeightG: Float = 0.38
+    var filmWeightB: Float = 0.41
+
+    // MARK: Generalized Asymmetric Log-Richards H&D Characteristic Curve
+    var blackFloor: Float = 0.014    // Dmin base fog / paper Dmax floor (sRGB)
+    var whiteCeil: Float = 0.978     // Paper highlight shoulder ceiling (sRGB)
+    var pivotEV: Float = 0.00        // Midtone shift (+ for push underexposure)
+    var baseContrast: Float = 1.02   // Intrinsic film Gbar × standard Grade 2.5 paper slope
+    var nu: Float = 1.22             // Toe/shoulder asymmetry (>1 open toe, <1 crushed toe)
+    var eps: Float = 0.0025          // Optical flare / fog log floor
+
+    // MARK: Stage 3a Pre-Grain Film Resolution MTF Roll-Off & Callier Scattering
+    /// Linear-domain high-frequency MTF roll-off (0.0 = digital razor sharp, 0.36 = thick high-speed emulsion).
+    /// Counters smartphone multi-frame over-sharpening so the photograph is physically formed by silver grain.
+    var filmSoftness: Float = 0.16
+    /// Metallic silver Callier Q-factor mid-density micro-contrast bite peaking around D ~ 1.2-1.5 (y ~ 0.42).
+    var callierQ: Float = 0.22
+
+    // MARK: Stage 3b Pre-Grain MTF Adjacency Micro-Contrast (DoG Clarity)
+    var acutanceAmount: Float = 0.20 // Positive = cubic adjacency edge bite; negative = thick-emulsion soften
+    var acutanceRadius: Float = 2.2  // Reference pixel radius @ 3000px short edge
+
+    // MARK: Stage 4 Linear-Space Dual-Radius Halation & Irradiation
+    var halationThresh: Float = 0.92     // Linear exposure trigger threshold on Stage 2 L_lin
+    var halationGlow: Float = 0.12       // Optical bloom intensity
+    var halationRadiusFrac: Float = 0.008 // Narrow σ1 radius as fraction of short edge (wide σ2 = 2.5 * σ1)
+
+    // MARK: Stage 5 Siedentopf × Print-Slope Beta-Bell Dual-Scale Silver Grain
+    var grainStrength: Float = 0.036     // Calibrated sRGB noise standard deviation at midtone peak
+    var grainSize: Float = 1.5           // Fine crystal diameter @ 3000px reference
+    var grainClumpMix: Float = 0.38      // Coarse clump vs fine crystal ratio (0.15 .. 0.65)
+    var grainShadowFloor: Float = 0.124  // Paper shadow base grain floor (0.06 .. 0.28)
+    /// Silver-halide crystal geometry: 0.0 = silky flat tabular crystal, 1.0 = crisp 3D faceted cubic silver.
+    var grainMorphology: Float = 0.78
+
+    // MARK: 81-Wavelength Spectral Chromaticity Atlas Profile (-1 = 3-channel fallback, 0..5 = built-in emulsion)
+    var spectralProfileIndex: Int = 2
+
+    // MARK: Stage 6 Paper Toning & Framing
     var toning: PaperToning = .silver
     var defaultFilter: OpticalColorFilter = .off
     var addDarkroomBorder: Bool = false
+
+    var filmWeights: SIMD3<Float> {
+        SIMD3<Float>(filmWeightR, filmWeightG, filmWeightB)
+    }
+
+    /// Physical optical transmission factor tau = dot(filmWeights, filter.linearTransmission).
+    func opticalTransmission(with filter: OpticalColorFilter) -> Float {
+        let w = filmWeights * filter.linearTransmission
+        return max(w.x + w.y + w.z, 1e-5)
+    }
+
+    /// True when the emulsion × filter pair exceeds the 12x (+3.58 EV) automatic metering ceiling
+    /// (physically occurs for orthochromatic red-blind emulsions paired with deep red R25).
+    func triggersOpticalBlock(with filter: OpticalColorFilter, softGainCeiling: Float = 12.0) -> Bool {
+        (1.0 / opticalTransmission(with: filter)) > softGainCeiling
+    }
+
+    init(
+        highlights: Float = 0.0,
+        shadows: Float = 0.0,
+        grade: Float = 0.0,
+        grain: Float = 0.0,
+        filmWeightR: Float = 0.21,
+        filmWeightG: Float = 0.38,
+        filmWeightB: Float = 0.41,
+        blackFloor: Float = 0.014,
+        whiteCeil: Float = 0.978,
+        pivotEV: Float = 0.00,
+        baseContrast: Float = 1.02,
+        nu: Float = 1.22,
+        eps: Float = 0.0025,
+        filmSoftness: Float = 0.16,
+        callierQ: Float = 0.22,
+        acutanceAmount: Float = 0.20,
+        acutanceRadius: Float = 2.2,
+        halationThresh: Float = 0.92,
+        halationGlow: Float = 0.12,
+        halationRadiusFrac: Float = 0.008,
+        grainStrength: Float = 0.036,
+        grainSize: Float = 1.5,
+        grainClumpMix: Float = 0.38,
+        grainShadowFloor: Float = 0.124,
+        grainMorphology: Float = 0.78,
+        spectralProfileIndex: Int = 2,
+        toning: PaperToning = .silver,
+        defaultFilter: OpticalColorFilter = .off,
+        addDarkroomBorder: Bool = false
+    ) {
+        self.highlights = highlights
+        self.shadows = shadows
+        self.grade = grade
+        self.grain = grain
+        self.filmWeightR = filmWeightR
+        self.filmWeightG = filmWeightG
+        self.filmWeightB = filmWeightB
+        self.blackFloor = blackFloor
+        self.whiteCeil = whiteCeil
+        self.pivotEV = pivotEV
+        self.baseContrast = baseContrast
+        self.nu = nu
+        self.eps = eps
+        self.filmSoftness = filmSoftness
+        self.callierQ = callierQ
+        self.acutanceAmount = acutanceAmount
+        self.acutanceRadius = acutanceRadius
+        self.halationThresh = halationThresh
+        self.halationGlow = halationGlow
+        self.halationRadiusFrac = halationRadiusFrac
+        self.grainStrength = grainStrength
+        self.grainSize = grainSize
+        self.grainClumpMix = grainClumpMix
+        self.grainShadowFloor = grainShadowFloor
+        self.grainMorphology = grainMorphology
+        self.spectralProfileIndex = spectralProfileIndex
+        self.toning = toning
+        self.defaultFilter = defaultFilter
+        self.addDarkroomBorder = addDarkroomBorder
+    }
+
+    /// Backward-compatible Codable decoding so saved custom recipes from earlier versions load cleanly.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        highlights         = try c.decodeIfPresent(Float.self, forKey: .highlights) ?? 0.0
+        shadows            = try c.decodeIfPresent(Float.self, forKey: .shadows) ?? 0.0
+        grade              = try c.decodeIfPresent(Float.self, forKey: .grade) ?? 0.0
+        grain              = try c.decodeIfPresent(Float.self, forKey: .grain) ?? 0.0
+        filmWeightR        = try c.decodeIfPresent(Float.self, forKey: .filmWeightR) ?? 0.21
+        filmWeightG        = try c.decodeIfPresent(Float.self, forKey: .filmWeightG) ?? 0.38
+        filmWeightB        = try c.decodeIfPresent(Float.self, forKey: .filmWeightB) ?? 0.41
+        blackFloor         = try c.decodeIfPresent(Float.self, forKey: .blackFloor) ?? 0.014
+        whiteCeil          = try c.decodeIfPresent(Float.self, forKey: .whiteCeil) ?? 0.978
+        pivotEV            = try c.decodeIfPresent(Float.self, forKey: .pivotEV) ?? 0.00
+        baseContrast       = try c.decodeIfPresent(Float.self, forKey: .baseContrast) ?? 1.02
+        nu                 = try c.decodeIfPresent(Float.self, forKey: .nu) ?? 1.22
+        eps                = try c.decodeIfPresent(Float.self, forKey: .eps) ?? 0.0025
+        filmSoftness       = try c.decodeIfPresent(Float.self, forKey: .filmSoftness) ?? 0.16
+        callierQ           = try c.decodeIfPresent(Float.self, forKey: .callierQ) ?? 0.22
+        acutanceAmount     = try c.decodeIfPresent(Float.self, forKey: .acutanceAmount) ?? 0.20
+        acutanceRadius     = try c.decodeIfPresent(Float.self, forKey: .acutanceRadius) ?? 2.2
+        halationThresh     = try c.decodeIfPresent(Float.self, forKey: .halationThresh) ?? 0.92
+        halationGlow       = try c.decodeIfPresent(Float.self, forKey: .halationGlow) ?? 0.12
+        halationRadiusFrac = try c.decodeIfPresent(Float.self, forKey: .halationRadiusFrac) ?? 0.008
+        grainStrength      = try c.decodeIfPresent(Float.self, forKey: .grainStrength) ?? 0.036
+        grainSize          = try c.decodeIfPresent(Float.self, forKey: .grainSize) ?? 1.5
+        grainClumpMix      = try c.decodeIfPresent(Float.self, forKey: .grainClumpMix) ?? 0.38
+        grainShadowFloor   = try c.decodeIfPresent(Float.self, forKey: .grainShadowFloor) ?? 0.124
+        grainMorphology    = try c.decodeIfPresent(Float.self, forKey: .grainMorphology) ?? 0.78
+        spectralProfileIndex = try c.decodeIfPresent(Int.self, forKey: .spectralProfileIndex) ?? -1
+        toning             = try c.decodeIfPresent(PaperToning.self, forKey: .toning) ?? .silver
+        defaultFilter      = try c.decodeIfPresent(OpticalColorFilter.self, forKey: .defaultFilter) ?? .off
+        addDarkroomBorder  = try c.decodeIfPresent(Bool.self, forKey: .addDarkroomBorder) ?? false
+    }
+
+    /// Clean neutral digital Rec.709 grayscale reference used for A/B film comparison.
+    static let neutralDigitalReference = DarkroomRecipeParams(
+        highlights: 0,
+        shadows: 0,
+        grade: 0,
+        grain: 0,
+        filmWeightR: 0.2126,
+        filmWeightG: 0.7152,
+        filmWeightB: 0.0722,
+        blackFloor: 0.0,
+        whiteCeil: 1.0,
+        pivotEV: 0.0,
+        baseContrast: 0.88,
+        nu: 1.0,
+        eps: 0.001,
+        filmSoftness: 0.0,
+        callierQ: 0.0,
+        acutanceAmount: 0.0,
+        acutanceRadius: 1.0,
+        halationThresh: 1.5,
+        halationGlow: 0.0,
+        halationRadiusFrac: 0.004,
+        grainStrength: 0.0,
+        grainSize: 1.0,
+        grainClumpMix: 0.0,
+        grainShadowFloor: 0.0,
+        grainMorphology: 0.0,
+        spectralProfileIndex: -1,
+        toning: .silver,
+        defaultFilter: .off,
+        addDarkroomBorder: false
+    )
+}
+
+/// CPU mirror of the Metal Fragment Shader sensitometric math for exact TonalZoneStrip preview
+/// and unit-test verification against Zone I–IX calibration tables.
+enum SensitometryMath {
+    static func srgbEOTF(_ v: Float) -> Float {
+        let a = abs(v)
+        let lin = (a <= 0.04045) ? (a / 12.92) : pow((a + 0.055) / 1.055, 2.4)
+        return v < 0 ? -lin : lin
+    }
+
+    static func srgbOETF(_ lin: Float) -> Float {
+        let x = max(lin, 0.0)
+        return (x <= 0.0031308) ? (12.92 * x) : (1.055 * pow(x, 1.0 / 2.4) - 0.055)
+    }
+
+    /// Exact D65 Display P3 -> Linear sRGB conversion with negative out-of-gamut clamping.
+    static func displayP3ToLinearSRGBSafe(_ p3Encoded: SIMD3<Float>) -> SIMD3<Float> {
+        let lin = SIMD3<Float>(srgbEOTF(p3Encoded.x), srgbEOTF(p3Encoded.y), srgbEOTF(p3Encoded.z))
+        let r =  1.2249402 * lin.x - 0.2249402 * lin.y
+        let g = -0.0420570 * lin.x + 1.0420570 * lin.y
+        let b = -0.0196376 * lin.x - 0.0786360 * lin.y + 1.0982736 * lin.z
+        return SIMD3<Float>(max(r, 0), max(g, 0), max(b, 0))
+    }
+
+    /// Stage 2: Emulsion spectral sensitivity × optical contrast filter with soft gain ceiling.
+    static func mixSpectralWithFilter(
+        linearRGB: SIMD3<Float>,
+        filmWeights: SIMD3<Float>,
+        filterTrans: SIMD3<Float>,
+        maxAutoGain: Float = 12.0
+    ) -> Float {
+        let wRaw = filmWeights * filterTrans
+        let tau = wRaw.x + wRaw.y + wRaw.z
+        let gain = min(1.0 / max(tau, 1e-4), maxAutoGain)
+        return max((linearRGB.x * wRaw.x + linearRGB.y * wRaw.y + linearRGB.z * wRaw.z) * gain, 0.0)
+    }
+
+    /// Stage 3: Generalized Asymmetric Log-Richards H&D characteristic curve + darkroom vernier offsets.
+    static func evalHDCurve(linearExposure: Float, params: DarkroomRecipeParams) -> Float {
+        let m: Float = 0.4614
+        let effectiveContrast = min(max(params.baseContrast * pow(2.0, params.grade * 0.145), 0.30), 3.20)
+        let effectiveNu = min(max(params.nu * (1.0 - params.grade * 0.035), 0.38), 2.20)
+
+        let mPowNu = pow(m, effectiveNu)
+        let q = (1.0 / mPowNu) - 1.0
+        let B = effectiveContrast * (effectiveNu / (m * (1.0 - mPowNu))) * 0.215
+
+        let x0 = log2(params.eps / (0.18 + params.eps)) - params.pivotEV
+        let r0 = pow(1.0 + q * exp(-B * x0), -1.0 / effectiveNu)
+
+        let x = log2((max(linearExposure, 0.0) + params.eps) / (0.18 + params.eps)) - params.pivotEV
+        let r = pow(1.0 + q * exp(-B * x), -1.0 / effectiveNu)
+
+        let yNorm = min(max((r - r0) / max(1.0 - r0, 1e-5), 0.0), 1.0)
+        var y = params.blackFloor + (params.whiteCeil - params.blackFloor) * yNorm
+
+        if abs(params.shadows) > 1e-4 || abs(params.highlights) > 1e-4 {
+            let shadowMask = pow(1.0 - y, 2.15)
+            let highlightMask = pow(y, 1.95)
+            y = min(max(y + (params.shadows * 0.034) * shadowMask + (params.highlights * 0.032) * highlightMask, 0.0), 1.0)
+        }
+        return y
+    }
+
+    /// Stage 6: 3-Zone linear-reflectance paper toning + Selenium Dmax boost.
+    static func applyPaperToning(ySRGB: Float, toning: PaperToning) -> SIMD3<Float> {
+        var yAdj = min(max(ySRGB, 0.0), 1.0)
+        if toning.seleniumDmaxBoost > 0.0 {
+            let t = min(max(yAdj / 0.45, 0.0), 1.0)
+            let shadowMask = pow(1.0 - t, 2.0)
+            yAdj = max(yAdj * (1.0 - toning.seleniumDmaxBoost * shadowMask), 0.0)
+        }
+        let yLin = srgbEOTF(yAdj)
+        let tLow = smoothstep(0.18, 0.47, yAdj)
+        let tHigh = smoothstep(0.47, 0.95, yAdj)
+        let lowMid = toning.toneShadow + (toning.toneMid - toning.toneShadow) * tLow
+        let mult = lowMid + (toning.toneHigh - lowMid) * tHigh
+        let outLin = SIMD3<Float>(
+            min(max(yLin * mult.x, 0.0), 1.0),
+            min(max(yLin * mult.y, 0.0), 1.0),
+            min(max(yLin * mult.z, 0.0), 1.0)
+        )
+        return SIMD3<Float>(srgbOETF(outLin.x), srgbOETF(outLin.y), srgbOETF(outLin.z))
+    }
+
+    private static func smoothstep(_ edge0: Float, _ edge1: Float, _ x: Float) -> Float {
+        let t = min(max((x - edge0) / max(edge1 - edge0, 1e-5), 0.0), 1.0)
+        return t * t * (3.0 - 2.0 * t)
+    }
+}
+
+/// Global photochemical preferences controlling orthochromatic × deep red filter behavior
+/// and the 81-wavelength (380-780 nm) continuous spectral chromaticity engine.
+@MainActor
+final class OpticalPreferences: ObservableObject {
+    static let shared = OpticalPreferences()
+
+    private let softProtectionKey = "plata_ortho_soft_protection_v1"
+    private let spectralEngineKey = "plata_spectral_81wl_enabled_v1"
+
+    /// Default ON: caps auto-metering gain at 12.0× (+3.58 EV) so ORTHO 100 × R25 yields
+    /// an authentic darkened silhouette instead of digital noise explosion.
+    /// Turning OFF enables raw physical optical cutoff (1.0× gain ceiling, >6 EV dark frame).
+    @Published var orthoSoftProtectionEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(orthoSoftProtectionEnabled, forKey: softProtectionKey)
+        }
+    }
+
+    /// Default ON: uses pre-baked 81-wavelength (380-780 nm) continuous spectral chromaticity
+    /// lookup tables for built-in emulsions. Can be toggled in Pro Calibration Lab for A/B testing.
+    @Published var spectralEngineEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(spectralEngineEnabled, forKey: spectralEngineKey)
+        }
+    }
+
+    var activeMaxAutoGain: Float {
+        orthoSoftProtectionEnabled ? 12.0 : 1.0
+    }
+
+    private init() {
+        if UserDefaults.standard.object(forKey: softProtectionKey) == nil {
+            self.orthoSoftProtectionEnabled = true
+        } else {
+            self.orthoSoftProtectionEnabled = UserDefaults.standard.bool(forKey: softProtectionKey)
+        }
+        if UserDefaults.standard.object(forKey: spectralEngineKey) == nil {
+            self.spectralEngineEnabled = true
+        } else {
+            self.spectralEngineEnabled = UserDefaults.standard.bool(forKey: spectralEngineKey)
+        }
+    }
+}
+
+/// Exact D65 81-wavelength optical transmission tau(stock, filter) baked by bake_spectral_luts.py.
+enum SpectralAtlasLookup {
+    static let stockIds = ["pan_50", "ortho_100", "street_400", "cine_250", "noir_1600", "grit_3200"]
+
+    private static let tauTable: [[Float]] = [
+        // OFF,      Y2,       O2,       R25,      G11
+        [1.000000, 0.443741, 0.244970, 0.094940, 0.258700], // 0: pan_50
+        [1.000000, 0.365200, 0.044500, 0.001170, 0.312500], // 1: ortho_100
+        [1.000000, 0.517400, 0.319800, 0.155160, 0.274800], // 2: street_400
+        [1.000000, 0.482200, 0.281500, 0.127340, 0.268400], // 3: cine_250
+        [1.000000, 0.502100, 0.298000, 0.136680, 0.278200], // 4: noir_1600
+        [1.000000, 0.491000, 0.335000, 0.212450, 0.214500]  // 5: grit_3200
+    ]
+
+    /// Loaded dynamically from bundled plata_spectral_meta.json when available, falling back to baked constants.
+    private static let loadedMetaTau: [String: [String: Float]] = {
+        let url = Bundle.main.url(forResource: "plata_spectral_meta", withExtension: "json", subdirectory: "SpectralLUTs")
+            ?? Bundle.main.url(forResource: "plata_spectral_meta", withExtension: "json")
+        guard let url,
+              let data = try? Data(contentsOf: url),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tauObj = root["tau"] as? [String: [String: Double]] else {
+            return [:]
+        }
+        var out: [String: [String: Float]] = [:]
+        for (k, v) in tauObj {
+            out[k] = v.mapValues { Float($0) }
+        }
+        return out
+    }()
+
+    static func tau(stockIndex: Int, filter: OpticalColorFilter) -> Float {
+        guard stockIndex >= 0, stockIndex < stockIds.count else { return 1.0 }
+        let sid = stockIds[stockIndex]
+        if let exact = loadedMetaTau[sid]?[filter.rawValue] {
+            return exact
+        }
+        return tauTable[stockIndex][filter.spectralRowIndex]
+    }
+}
+
+/// Portable JSON calibration schema shared identically between iOS and Android Pro Calibration Labs.
+struct StockCalibrationPack: Codable, Sendable {
+    var schemaVersion: Int = 1
+    var appVersion: String
+    var exportedAtISO8601: String
+    var notes: String
+    var stocks: [String: DarkroomRecipeParams]
 }
 
 /// Represents either one of the 6 built-in classic monochrome film stocks
@@ -135,11 +550,19 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             code: "PAN 50",
             displayName: "极细银盐 50",
             iso: 50,
-            summary: "超细微粒与丝滑灰阶，适合建筑几何与静物。",
+            summary: "早截止全色乳剂，极净深黑与高频蚀刻锐度，近零光晕。",
             isCustom: false,
             params: DarkroomRecipeParams(
-                highlights: -0.6, shadows: 0.4, grade: 0.8, grain: -3.5,
-                grainSize: 0.72, halationGlow: 0.06, toning: .silver, defaultFilter: .off
+                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
+                filmWeightR: 0.15, filmWeightG: 0.34, filmWeightB: 0.51,
+                blackFloor: 0.004, whiteCeil: 0.996, pivotEV: -0.02,
+                baseContrast: 1.28, nu: 1.35, eps: 0.0012,
+                filmSoftness: 0.04, callierQ: 0.06,
+                acutanceAmount: 0.22, acutanceRadius: 1.2,
+                halationThresh: 1.15, halationGlow: 0.04, halationRadiusFrac: 0.004,
+                grainStrength: 0.012, grainSize: 0.8, grainClumpMix: 0.15, grainShadowFloor: 0.06,
+                grainMorphology: 0.12, spectralProfileIndex: 0,
+                toning: .silver, defaultFilter: .off
             )
         ),
         FilmStock(
@@ -147,11 +570,19 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             code: "ORTHO 100",
             displayName: "正色人像 100",
             iso: 100,
-            summary: "细腻微粒与柔和中间调，保留通透肤质层次。",
+            summary: "红光盲正色光谱，压深红唇砖墙并雕塑肌理，配暖调巴莱塔。",
             isCustom: false,
             params: DarkroomRecipeParams(
-                highlights: -0.8, shadows: 1.0, grade: -0.4, grain: -2.0,
-                grainSize: 0.88, halationGlow: 0.12, toning: .warm, defaultFilter: .g11
+                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
+                filmWeightR: 0.01, filmWeightG: 0.44, filmWeightB: 0.55,
+                blackFloor: 0.008, whiteCeil: 0.988, pivotEV: -0.05,
+                baseContrast: 1.14, nu: 1.40, eps: 0.0018,
+                filmSoftness: 0.08, callierQ: 0.08,
+                acutanceAmount: 0.18, acutanceRadius: 1.4,
+                halationThresh: 1.15, halationGlow: 0.04, halationRadiusFrac: 0.004,
+                grainStrength: 0.016, grainSize: 0.9, grainClumpMix: 0.18, grainShadowFloor: 0.08,
+                grainMorphology: 0.16, spectralProfileIndex: 1,
+                toning: .warm, defaultFilter: .off
             )
         ),
         FilmStock(
@@ -159,11 +590,19 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             code: "STREET 400",
             displayName: "经典街拍 400",
             iso: 400,
-            summary: "扎实黑位与经典银盐颗粒，全天候扫街主力。",
+            summary: "经典立方形银盐与舒展长趾部，宽容耐拉的全天候纪实基准。",
             isCustom: false,
             params: DarkroomRecipeParams(
-                highlights: 0.2, shadows: -0.5, grade: 1.2, grain: 0.5,
-                grainSize: 1.15, halationGlow: 0.14, toning: .silver, defaultFilter: .y2
+                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
+                filmWeightR: 0.21, filmWeightG: 0.38, filmWeightB: 0.41,
+                blackFloor: 0.014, whiteCeil: 0.978, pivotEV: 0.00,
+                baseContrast: 1.02, nu: 1.22, eps: 0.0025,
+                filmSoftness: 0.16, callierQ: 0.22,
+                acutanceAmount: 0.20, acutanceRadius: 2.2,
+                halationThresh: 0.92, halationGlow: 0.12, halationRadiusFrac: 0.008,
+                grainStrength: 0.036, grainSize: 1.5, grainClumpMix: 0.38, grainShadowFloor: 0.124,
+                grainMorphology: 0.78, spectralProfileIndex: 2,
+                toning: .silver, defaultFilter: .off
             )
         ),
         FilmStock(
@@ -171,11 +610,19 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             code: "CINE 250",
             displayName: "电影黑白 250",
             iso: 250,
-            summary: "醇厚中灰与柔和高光滚落，自带银幕故事感。",
+            summary: "丝绒深沉暗位与低频浮雕立体感，强光带柔和银白电影溢光。",
             isCustom: false,
             params: DarkroomRecipeParams(
-                highlights: -1.2, shadows: 0.8, grade: 0.6, grain: 0.0,
-                grainSize: 1.08, halationGlow: 0.24, toning: .selenium, defaultFilter: .off
+                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
+                filmWeightR: 0.18, filmWeightG: 0.37, filmWeightB: 0.45,
+                blackFloor: 0.015, whiteCeil: 0.962, pivotEV: 0.12,
+                baseContrast: 1.10, nu: 1.02, eps: 0.0025,
+                filmSoftness: 0.20, callierQ: 0.26,
+                acutanceAmount: 0.28, acutanceRadius: 7.5,
+                halationThresh: 0.82, halationGlow: 0.24, halationRadiusFrac: 0.014,
+                grainStrength: 0.032, grainSize: 1.4, grainClumpMix: 0.35, grainShadowFloor: 0.11,
+                grainMorphology: 0.68, spectralProfileIndex: 3,
+                toning: .selenium, defaultFilter: .off
             )
         ),
         FilmStock(
@@ -183,11 +630,19 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             code: "NOIR 1600",
             displayName: "迫冲暗光 1600",
             iso: 1600,
-            summary: "硬朗高反差与显著颗粒，专为夜景与强光比打造。",
+            summary: "迫冲两档死黑剪影与凌厉陡升反差，团簇颗粒伴高反差白晕。",
             isCustom: false,
             params: DarkroomRecipeParams(
-                highlights: 0.9, shadows: -1.8, grade: 2.6, grain: 2.6,
-                grainSize: 1.48, halationGlow: 0.28, toning: .selenium, defaultFilter: .o2
+                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
+                filmWeightR: 0.19, filmWeightG: 0.39, filmWeightB: 0.42,
+                blackFloor: 0.003, whiteCeil: 0.994, pivotEV: 0.32,
+                baseContrast: 1.38, nu: 0.58, eps: 0.0012,
+                filmSoftness: 0.28, callierQ: 0.30,
+                acutanceAmount: 0.24, acutanceRadius: 3.0,
+                halationThresh: 0.78, halationGlow: 0.28, halationRadiusFrac: 0.012,
+                grainStrength: 0.062, grainSize: 1.9, grainClumpMix: 0.55, grainShadowFloor: 0.08,
+                grainMorphology: 0.90, spectralProfileIndex: 4,
+                toning: .selenium, defaultFilter: .off
             )
         ),
         FilmStock(
@@ -195,27 +650,42 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             code: "GRIT 3200",
             displayName: "粗粒挑衅 3200",
             iso: 3200,
-            summary: "极粗银粒与强烈黑白张力，街头情绪直出。",
+            summary: "扩展红敏与烟熏炭灰底雾，低反差软肩悬浮全幅圆润巨粒。",
             isCustom: false,
             params: DarkroomRecipeParams(
-                highlights: 1.4, shadows: -2.6, grade: 3.8, grain: 4.2,
-                grainSize: 1.92, halationGlow: 0.34, toning: .silver, defaultFilter: .r25
+                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
+                filmWeightR: 0.26, filmWeightG: 0.27, filmWeightB: 0.47,
+                blackFloor: 0.052, whiteCeil: 0.935, pivotEV: -0.16,
+                baseContrast: 0.78, nu: 0.92, eps: 0.0055,
+                filmSoftness: 0.36, callierQ: 0.18,
+                acutanceAmount: -0.08, acutanceRadius: 1.5,
+                halationThresh: 0.72, halationGlow: 0.32, halationRadiusFrac: 0.020,
+                grainStrength: 0.078, grainSize: 2.4, grainClumpMix: 0.65, grainShadowFloor: 0.28,
+                grainMorphology: 0.84, spectralProfileIndex: 5,
+                toning: .silver, defaultFilter: .off
             )
         )
     ]
 }
 
-/// Manages built-in film stocks plus user-saved custom darkroom recipes.
+/// Manages built-in film stocks, non-destructive Pro Calibration Lab overrides,
+/// and user-saved custom darkroom recipes.
 @MainActor
 final class RecipeStore: ObservableObject {
     @Published private(set) var stocks: [FilmStock] = []
     @Published var selectedStockId: String = "street_400"
+    @Published private(set) var calibrationOverrides: [String: DarkroomRecipeParams] = [:]
 
     private let customKey = "plata_custom_recipes_v1"
     private let selectedKey = "plata_selected_stock_id_v1"
+    private let calibrationKey = "plata_pro_calibration_overrides_v1"
 
     init() {
         load()
+    }
+
+    var hasCalibrationOverrides: Bool {
+        !calibrationOverrides.isEmpty
     }
 
     var selectedStock: FilmStock {
@@ -225,6 +695,70 @@ final class RecipeStore: ObservableObject {
     func selectStock(_ id: String) {
         selectedStockId = id
         UserDefaults.standard.set(id, forKey: selectedKey)
+    }
+
+    /// Saves a non-destructive Pro Photographer calibration override for a built-in stock.
+    func updateBuiltInCalibration(stockId: String, params: DarkroomRecipeParams) {
+        guard FilmStock.builtInStocks.contains(where: { $0.id == stockId }) else { return }
+        calibrationOverrides[stockId] = params
+        persistCalibrationOverrides()
+        load()
+    }
+
+    func resetBuiltInCalibration(stockId: String) {
+        calibrationOverrides.removeValue(forKey: stockId)
+        persistCalibrationOverrides()
+        load()
+    }
+
+    func resetAllCalibrations() {
+        calibrationOverrides.removeAll()
+        persistCalibrationOverrides()
+        load()
+    }
+
+    func exportCalibrationJSON(notes: String = "") throws -> String {
+        var map: [String: DarkroomRecipeParams] = [:]
+        for base in FilmStock.builtInStocks {
+            map[base.id] = calibrationOverrides[base.id] ?? base.params
+        }
+        let pack = StockCalibrationPack(
+            schemaVersion: 1,
+            appVersion: LaunchDiagnosticsLogger.appVersion,
+            exportedAtISO8601: ISO8601DateFormatter().string(from: Date()),
+            notes: notes.isEmpty ? "PLATA Pro Photographer Sensitometric Calibration Profile" : notes,
+            stocks: map
+        )
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try enc.encode(pack)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    @discardableResult
+    func importCalibrationJSON(_ jsonString: String) throws -> Int {
+        guard let data = jsonString.data(using: .utf8) else {
+            throw NSError(domain: "PLATA.Calibration", code: 1, userInfo: [NSLocalizedDescriptionKey: "JSON 文本编码无效"])
+        }
+        let pack = try JSONDecoder().decode(StockCalibrationPack.self, from: data)
+        var applied = 0
+        for base in FilmStock.builtInStocks {
+            if let incoming = pack.stocks[base.id] {
+                var clean = incoming
+                // Preserve built-in spectral profile index if omitted
+                if clean.spectralProfileIndex < 0 {
+                    clean.spectralProfileIndex = base.params.spectralProfileIndex
+                }
+                calibrationOverrides[base.id] = clean
+                applied += 1
+            }
+        }
+        guard applied > 0 else {
+            throw NSError(domain: "PLATA.Calibration", code: 2, userInfo: [NSLocalizedDescriptionKey: "未在 JSON 中找到有效的 PLATA 胶卷校准条目"])
+        }
+        persistCalibrationOverrides()
+        load()
+        return applied
     }
 
     func saveCustomRecipe(name: String, basedOn stock: FilmStock, params: DarkroomRecipeParams) -> FilmStock {
@@ -270,8 +804,36 @@ final class RecipeStore: ObservableObject {
         }
     }
 
+    private func loadCalibrationOverrides() -> [String: DarkroomRecipeParams] {
+        guard let data = UserDefaults.standard.data(forKey: calibrationKey),
+              let decoded = try? JSONDecoder().decode([String: DarkroomRecipeParams].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    private func persistCalibrationOverrides() {
+        if let data = try? JSONEncoder().encode(calibrationOverrides) {
+            UserDefaults.standard.set(data, forKey: calibrationKey)
+        }
+    }
+
     private func load() {
-        stocks = FilmStock.builtInStocks + customRecipes()
+        if calibrationOverrides.isEmpty {
+            let stored = loadCalibrationOverrides()
+            if !stored.isEmpty {
+                calibrationOverrides = stored
+            }
+        }
+        let resolvedBuiltIns = FilmStock.builtInStocks.map { base -> FilmStock in
+            if let overrideParams = calibrationOverrides[base.id] {
+                var copy = base
+                copy.params = overrideParams
+                return copy
+            }
+            return base
+        }
+        stocks = resolvedBuiltIns + customRecipes()
         if let saved = UserDefaults.standard.string(forKey: selectedKey),
            stocks.contains(where: { $0.id == saved }) {
             selectedStockId = saved

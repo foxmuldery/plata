@@ -20,6 +20,8 @@
     <string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key>
     <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>NSCameraUsageDescription</key>
     <string>PLATA uses the camera for live monochrome viewfinder shooting with optical color filters.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
@@ -30,6 +32,8 @@
     <false/>
     <key>UIStatusBarStyle</key>
     <string>UIStatusBarStyleLightContent</string>
+    <key>UIWhitePointAdaptivityStyle</key>
+    <string>UIWhitePointAdaptivityStylePhoto</string>
     <key>UILaunchScreen</key>
     <dict>
         <key>UIColorName</key>
