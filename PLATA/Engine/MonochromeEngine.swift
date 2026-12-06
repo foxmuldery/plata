@@ -19,6 +19,7 @@ final class LiveFrameBridge: @unchecked Sendable {
     private let lock = NSLock()
     private var latestBuffer: CVPixelBuffer?
     private var frameCounter: UInt32 = 0
+    private var isDisplayScheduled: Bool = false
     private weak var targetView: MTKView?
 
     func attach(_ view: MTKView?) {
@@ -27,10 +28,18 @@ final class LiveFrameBridge: @unchecked Sendable {
         let hasFrame = latestBuffer != nil
         lock.unlock()
         if hasFrame, let view {
-            DispatchQueue.main.async {
-                view.setNeedsDisplay()
-            }
+            scheduleDisplay(on: view)
         }
+    }
+
+    /// Identity-checked detach so an outgoing MTKView's dismantleUIView during orientation rotation
+    /// NEVER wipes out a newly attached MTKView in the new orientation!
+    func detach(_ view: MTKView) {
+        lock.lock()
+        if targetView === view {
+            targetView = nil
+        }
+        lock.unlock()
     }
 
     func publish(_ buffer: CVPixelBuffer) {
@@ -38,9 +47,37 @@ final class LiveFrameBridge: @unchecked Sendable {
         latestBuffer = buffer
         frameCounter &+= 1
         let view = targetView
+        let shouldSchedule = (view != nil && !isDisplayScheduled)
+        if shouldSchedule {
+            isDisplayScheduled = true
+        }
         lock.unlock()
-        if let view {
-            DispatchQueue.main.async {
+        if shouldSchedule, let view {
+            DispatchQueue.main.async { [weak self, weak view] in
+                self?.lock.lock()
+                self?.isDisplayScheduled = false
+                let currentTarget = self?.targetView
+                self?.lock.unlock()
+                if let view, view === currentTarget, view.window != nil, !view.isHidden {
+                    view.setNeedsDisplay()
+                }
+            }
+        }
+    }
+
+    private func scheduleDisplay(on view: MTKView) {
+        lock.lock()
+        if isDisplayScheduled {
+            lock.unlock()
+            return
+        }
+        isDisplayScheduled = true
+        lock.unlock()
+        DispatchQueue.main.async { [weak self, weak view] in
+            self?.lock.lock()
+            self?.isDisplayScheduled = false
+            self?.lock.unlock()
+            if let view, view.window != nil, !view.isHidden {
                 view.setNeedsDisplay()
             }
         }
@@ -779,36 +816,40 @@ final class MonochromeEngine: @unchecked Sendable {
             throw NSError(domain: "PLATA.Photos", code: 1, userInfo: [NSLocalizedDescriptionKey: "请在系统设置中允许「PLATA」保存照片到相册。"])
         }
         let jpegData: Data? = await Task.detached(priority: .utility) { [self] in
-            self.encodeColorManagedSRGBJPEG(image, quality: metadata.preset.jpegQuality, metadata: metadata)
+            autoreleasepool {
+                self.encodeColorManagedSRGBJPEG(image, quality: metadata.preset.jpegQuality, metadata: metadata)
+            }
         }.value
         if let jpegData {
-            if let dngData = pairedRawDNG, !dngData.isEmpty {
-                // Attempt native paired RAW+JPEG single asset so social apps see PLATA monochrome
-                // while desktop RAW editors access the untouched DNG negative.
-                do {
-                    try await PHPhotoLibrary.shared().performChanges {
-                        let req = PHAssetCreationRequest.forAsset()
-                        let photoOpts = PHAssetResourceCreationOptions()
-                        photoOpts.uniformTypeIdentifier = UTType.jpeg.identifier
-                        req.addResource(with: .photo, data: jpegData, options: photoOpts)
-
-                        let rawOpts = PHAssetResourceCreationOptions()
-                        rawOpts.uniformTypeIdentifier = "com.adobe.raw-image"
-                        rawOpts.originalFilename = "PLATA_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).dng"
-                        req.addResource(with: .alternatePhoto, data: dngData, options: rawOpts)
-                    }
-                    return
-                } catch {
-                    LaunchDiagnosticsLogger.shared.log(
-                        category: "Photos",
-                        level: .warning,
-                        "Paired DNG+JPEG save rejected (\(error.localizedDescription)); falling back to standalone sRGB print"
-                    )
-                }
-            }
+            // Save the silver-gelatin sRGB print immediately (avoids PhotoKit PHPhotosErrorDomain 3300
+            // rejected paired .alternatePhoto mutations that waste ~650ms on aspect-cropped prints).
             try await PHPhotoLibrary.shared().performChanges {
                 let req = PHAssetCreationRequest.forAsset()
-                req.addResource(with: .photo, data: jpegData, options: nil)
+                let photoOpts = PHAssetResourceCreationOptions()
+                photoOpts.uniformTypeIdentifier = UTType.jpeg.identifier
+                req.addResource(with: .photo, data: jpegData, options: photoOpts)
+            }
+            // If user opted in to archive the untouched DNG negative, persist it cleanly in background
+            // as an independent RAW asset so Photos never rejects mismatched dimensions with error 3300.
+            if let dngData = pairedRawDNG, !dngData.isEmpty {
+                let rawFilename = "PLATA_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).dng"
+                Task.detached(priority: .background) {
+                    do {
+                        try await PHPhotoLibrary.shared().performChanges {
+                            let rawReq = PHAssetCreationRequest.forAsset()
+                            let rawOpts = PHAssetResourceCreationOptions()
+                            rawOpts.uniformTypeIdentifier = "com.adobe.raw-image"
+                            rawOpts.originalFilename = rawFilename
+                            rawReq.addResource(with: .photo, data: dngData, options: rawOpts)
+                        }
+                    } catch {
+                        LaunchDiagnosticsLogger.shared.log(
+                            category: "Photos",
+                            level: .warning,
+                            "Standalone DNG archive skipped: \(error.localizedDescription)"
+                        )
+                    }
+                }
             }
         } else {
             try await PHPhotoLibrary.shared().performChanges {
@@ -1019,11 +1060,12 @@ struct MonochromeMetalView: UIViewRepresentable {
     func updateUIView(_ uiView: MTKView, context: Context) {
         context.coordinator.config = config
         if context.coordinator.frameBridge !== frameBridge {
-            context.coordinator.frameBridge?.attach(nil)
+            context.coordinator.frameBridge?.detach(uiView)
             context.coordinator.frameBridge = frameBridge
-            frameBridge?.attach(uiView)
         }
-        if frameBridge != nil {
+        // Always ensure active view is attached (protects against orientation-swap race conditions)
+        if let frameBridge {
+            frameBridge.attach(uiView)
             context.coordinator.staticTexture = nil
         } else if let img = sourceImage, (context.coordinator.lastImage !== img || context.coordinator.staticTexture == nil) {
             context.coordinator.lastImage = img
@@ -1032,11 +1074,14 @@ struct MonochromeMetalView: UIViewRepresentable {
                 context.coordinator.staticIsDisplayP3 = pair.1
             }
         }
-        uiView.setNeedsDisplay()
+        if uiView.window != nil && uiView.drawableSize.width >= 2 && uiView.drawableSize.height >= 2 {
+            uiView.setNeedsDisplay()
+        }
     }
 
     static func dismantleUIView(_ uiView: MTKView, coordinator: Coordinator) {
-        coordinator.frameBridge?.attach(nil)
+        // Identity-checked detach: never clear a newly rotated orientation's MTKView!
+        coordinator.frameBridge?.detach(uiView)
         uiView.delegate = nil
     }
 
@@ -1055,6 +1100,11 @@ struct MonochromeMetalView: UIViewRepresentable {
         }
 
         func draw(in view: MTKView) {
+            // Skip invalid/zero-sized or detached views during rotation animations to prevent CAMetalLayer drawable hang
+            guard view.window != nil,
+                  !view.isHidden,
+                  view.drawableSize.width >= 2,
+                  view.drawableSize.height >= 2 else { return }
             guard let drawable = view.currentDrawable,
                   let pass = view.currentRenderPassDescriptor,
                   let queue = MonochromeEngine.shared.commandQueue,

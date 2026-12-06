@@ -89,18 +89,24 @@ fun PlataGLViewport(
     useExternalCamera: Boolean,
     modifier: Modifier = Modifier,
     onSurfaceTextureReady: ((SurfaceTexture) -> Unit)? = null,
-    onSurfaceTextureDestroyed: (() -> Unit)? = null,
+    onSurfaceTextureDestroyed: ((SurfaceTexture?) -> Unit)? = null,
     onRendererCreated: ((PlataGLRenderer) -> Unit)? = null,
     onGpuRendererDetected: ((String) -> Unit)? = null
 ) {
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    var ownedSurfaceTexture by remember { mutableStateOf<SurfaceTexture?>(null) }
     val renderer = remember {
         PlataGLRenderer(
             appContext = appContext,
             onSurfaceTextureReady = onSurfaceTextureReady?.let { cb ->
-                { st -> mainHandler.post { cb(st) } }
+                { st ->
+                    mainHandler.post {
+                        ownedSurfaceTexture = st
+                        cb(st)
+                    }
+                }
             },
             onGpuRendererDetected = onGpuRendererDetected?.let { cb ->
                 { name -> mainHandler.post { cb(name) } }
@@ -120,7 +126,7 @@ fun PlataGLViewport(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            onSurfaceTextureDestroyed?.invoke()
+            onSurfaceTextureDestroyed?.invoke(ownedSurfaceTexture)
             glViewRef?.onPause()
             renderer.release()
         }

@@ -18,21 +18,17 @@ final class OrientationController {
                     vc = current.presentedViewController
                 }
             }
-            // When explicitly locking to portrait or landscape, pass a concrete orientation so iOS rotates immediately.
-            let targetMask: UIInterfaceOrientationMask = {
-                switch mode {
-                case .portrait:  return .portrait
-                case .landscape: return .landscapeRight
-                case .auto:      return [.portrait, .landscapeLeft, .landscapeRight]
+            // Only force-rotate geometry when locking to Portrait or Landscape (avoid fighting iOS rotation in AUTO mode).
+            if mode != .auto {
+                let targetMask: UIInterfaceOrientationMask = (mode == .portrait) ? .portrait : .landscapeRight
+                let targetPrefs = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: targetMask)
+                windowScene.requestGeometryUpdate(targetPrefs) { error in
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "UI",
+                        level: .warning,
+                        "Orientation geometry update note: \(error.localizedDescription)"
+                    )
                 }
-            }()
-            let targetPrefs = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: targetMask)
-            windowScene.requestGeometryUpdate(targetPrefs) { error in
-                LaunchDiagnosticsLogger.shared.log(
-                    category: "UI",
-                    level: .warning,
-                    "Orientation geometry update note: \(error.localizedDescription)"
-                )
             }
         }
     }

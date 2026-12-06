@@ -101,7 +101,7 @@ fun SuperSnapScreen(
     onOpenLatestContactSheet: (SuperSnapRoll) -> Unit,
     onExit: () -> Unit,
     onSurfaceTextureReady: (SurfaceTexture) -> Unit,
-    onSurfaceTextureDestroyed: () -> Unit,
+    onSurfaceTextureDestroyed: (SurfaceTexture?) -> Unit,
     onRendererCreated: (PlataGLRenderer) -> Unit
 ) {
     BackHandler { onExit() }

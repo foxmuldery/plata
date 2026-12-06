@@ -160,8 +160,8 @@ private fun PlataAppRoot(
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.9.0"
-    val currentVersionCode = 20
+    val currentVersionName = "1.9.1"
+    val currentVersionCode = 21
     var screenOrientationMode by remember { mutableStateOf(recipeRepo.loadScreenOrientationMode()) }
     var appLanguage by remember { mutableStateOf(recipeRepo.loadAppLanguage()) }
     var volumeShutterEnabled by remember { mutableStateOf(recipeRepo.isVolumeShutterEnabled()) }
@@ -971,9 +971,11 @@ private fun PlataAppRoot(
                     onSurfaceTextureReady = { st ->
                         cameraSurfaceTexture = st
                     },
-                    onSurfaceTextureDestroyed = {
-                        cameraController.stop()
-                        cameraSurfaceTexture = null
+                    onSurfaceTextureDestroyed = { destroyedSt ->
+                        if (destroyedSt == null || cameraSurfaceTexture === destroyedSt) {
+                            cameraController.stop()
+                            cameraSurfaceTexture = null
+                        }
                     },
                     onRendererCreated = { renderer ->
                         glRendererRef = renderer
@@ -1310,9 +1312,11 @@ private fun PlataAppRoot(
                     onSurfaceTextureReady = { st ->
                         cameraSurfaceTexture = st
                     },
-                    onSurfaceTextureDestroyed = {
-                        cameraController.stop()
-                        cameraSurfaceTexture = null
+                    onSurfaceTextureDestroyed = { destroyedSt ->
+                        if (destroyedSt == null || cameraSurfaceTexture === destroyedSt) {
+                            cameraController.stop()
+                            cameraSurfaceTexture = null
+                        }
                     },
                     onRendererCreated = { renderer ->
                         glRendererRef = renderer

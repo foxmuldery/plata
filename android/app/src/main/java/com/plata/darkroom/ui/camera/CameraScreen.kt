@@ -143,7 +143,7 @@ fun CameraScreen(
     onOriginalHoldChange: (Boolean) -> Unit,
     onOpenDarkroom: () -> Unit,
     onSurfaceTextureReady: (SurfaceTexture) -> Unit,
-    onSurfaceTextureDestroyed: () -> Unit,
+    onSurfaceTextureDestroyed: (SurfaceTexture?) -> Unit,
     onRendererCreated: (PlataGLRenderer) -> Unit,
     onGpuRendererDetected: (String) -> Unit
 ) {

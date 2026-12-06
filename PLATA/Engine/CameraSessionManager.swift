@@ -112,10 +112,14 @@ final class CameraSessionManager: NSObject, ObservableObject {
     private nonisolated(unsafe) var lastTelemetryTimestamp: CFTimeInterval = 0
     private let pendingLock = NSLock()
     private nonisolated(unsafe) var pendingCaptures: [Int64: PendingPhotoCapture] = [:]
-    private let rawDecodeContext = CIContext(options: [
-        .workingFormat: CIFormat.RGBAh,
-        .useSoftwareRenderer: false
-    ])
+    private let rawDecodeContext: CIContext = {
+        let isHighRAM = ProcessInfo.processInfo.physicalMemory > 5_000_000_000
+        return CIContext(options: [
+            .workingFormat: isHighRAM ? CIFormat.RGBAh : CIFormat.RGBA8,
+            .useSoftwareRenderer: false,
+            .cacheIntermediates: false
+        ])
+    }()
 
     override init() {
         if let savedRaw = UserDefaults.standard.string(forKey: Self.flashModeDefaultsKey),
@@ -167,17 +171,21 @@ final class CameraSessionManager: NSObject, ObservableObject {
         case .landscapeRight:     targetAngle = 0
         case .landscapeLeft:      targetAngle = 180
         case .portraitUpsideDown: targetAngle = 270
-        default:                  targetAngle = 90
+        case .portrait:           targetAngle = 90
+        default:                  return
         }
         sessionQueue.async { [weak self] in
             guard let self else { return }
+            guard self.activeRotationAngle != targetAngle else { return }
             self.activeRotationAngle = targetAngle
             if let vConn = self.videoOutput.connection(with: .video),
-               vConn.isVideoRotationAngleSupported(targetAngle) {
+               vConn.isVideoRotationAngleSupported(targetAngle),
+               vConn.videoRotationAngle != targetAngle {
                 vConn.videoRotationAngle = targetAngle
             }
             if let pConn = self.photoOutput.connection(with: .video),
-               pConn.isVideoRotationAngleSupported(targetAngle) {
+               pConn.isVideoRotationAngleSupported(targetAngle),
+               pConn.videoRotationAngle != targetAngle {
                 pConn.videoRotationAngle = targetAngle
             }
         }
@@ -589,11 +597,12 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     pOut.isAppleProRAWEnabled = true
                 }
 
-                // Enable Zero-Shutter-Lag only on >4.5 GB RAM devices to prevent iOS memory warnings on 4 GB A12/A13 iPhones
+                // Explicitly disable Zero-Shutter-Lag on <=4.5 GB RAM devices (e.g. iPhone XS/XS Max/11 A12/A13)
+                // because iOS 18 defaults ZSL ON and its ring buffer consumes ~200 MB, causing memory warnings!
                 let hasHighRAM = ProcessInfo.processInfo.physicalMemory > 4_500_000_000
                 pOut.maxPhotoQualityPrioritization = .balanced
-                if hasHighRAM && pOut.isZeroShutterLagSupported {
-                    pOut.isZeroShutterLagEnabled = true
+                if pOut.isZeroShutterLagSupported {
+                    pOut.isZeroShutterLagEnabled = hasHighRAM
                 }
                 if pOut.isResponsiveCaptureSupported {
                     pOut.isResponsiveCaptureEnabled = true
@@ -652,29 +661,33 @@ final class CameraSessionManager: NSObject, ObservableObject {
     /// Zero-sharpen linear DNG decoder via CoreImage CIRAWFilter:
     /// strips Apple local tone-mapping, detail enhancement, and sharpening while clamping anomalous
     /// ProRAW BaselineExposure spikes so Metal receives an authentic optical negative.
+    /// Wrapped in autoreleasepool + cache flush to prevent 4 GB RAM (A12/A13) memory warnings & swap thrash.
     private nonisolated func decodeZeroSharpenRAW(dngData: Data, isProRAW: Bool, iso: Int) -> UIImage? {
-        guard let rawFilter = CIRAWFilter(imageData: dngData, identifierHint: "com.adobe.raw-image") else {
-            return UIImage(data: dngData)
+        defer { rawDecodeContext.clearCaches() }
+        return autoreleasepool {
+            guard let rawFilter = CIRAWFilter(imageData: dngData, identifierHint: "com.adobe.raw-image") else {
+                return UIImage(data: dngData)
+            }
+            rawFilter.localToneMapAmount = 0.0
+            rawFilter.sharpnessAmount = 0.0
+            rawFilter.detailAmount = 0.0
+            rawFilter.boostAmount = 0.0
+            rawFilter.boostShadowAmount = 0.0
+            rawFilter.luminanceNoiseReductionAmount = (isProRAW || iso < 1200) ? 0.0 : 0.14
+            rawFilter.colorNoiseReductionAmount = 0.15
+            rawFilter.isGamutMappingEnabled = false
+            rawFilter.isDraftModeEnabled = false
+            // Guard against Apple ProRAW DNG BaselineExposure (+2.32 EV) highlight blowout anomaly
+            if isProRAW && rawFilter.baselineExposure > 1.25 {
+                rawFilter.baselineExposure = 1.25
+            }
+            guard let outputCI = rawFilter.outputImage,
+                  let srgb = CGColorSpace(name: CGColorSpace.sRGB),
+                  let cgImage = rawDecodeContext.createCGImage(outputCI, from: outputCI.extent, format: .RGBA8, colorSpace: srgb) else {
+                return UIImage(data: dngData)
+            }
+            return UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
         }
-        rawFilter.localToneMapAmount = 0.0
-        rawFilter.sharpnessAmount = 0.0
-        rawFilter.detailAmount = 0.0
-        rawFilter.boostAmount = 0.0
-        rawFilter.boostShadowAmount = 0.0
-        rawFilter.luminanceNoiseReductionAmount = (isProRAW || iso < 1200) ? 0.0 : 0.14
-        rawFilter.colorNoiseReductionAmount = 0.15
-        rawFilter.isGamutMappingEnabled = false
-        rawFilter.isDraftModeEnabled = false
-        // Guard against Apple ProRAW DNG BaselineExposure (+2.32 EV) highlight blowout anomaly
-        if isProRAW && rawFilter.baselineExposure > 1.25 {
-            rawFilter.baselineExposure = 1.25
-        }
-        guard let outputCI = rawFilter.outputImage,
-              let srgb = CGColorSpace(name: CGColorSpace.sRGB),
-              let cgImage = rawDecodeContext.createCGImage(outputCI, from: outputCI.extent, format: .RGBA8, colorSpace: srgb) else {
-            return UIImage(data: dngData)
-        }
-        return UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
     }
 
     // MARK: - iOS 18+ Hardware Camera Control (Side Capacitive Dial for Film Stock & EV Bias)
