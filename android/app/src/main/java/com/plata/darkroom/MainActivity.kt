@@ -112,8 +112,8 @@ private fun PlataAppRoot() {
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.5.0"
-    val currentVersionCode = 15
+    val currentVersionName = "1.5.1"
+    val currentVersionCode = 16
     var screenOrientationMode by remember { mutableStateOf(recipeRepo.loadScreenOrientationMode()) }
     val configuration = LocalConfiguration.current
 

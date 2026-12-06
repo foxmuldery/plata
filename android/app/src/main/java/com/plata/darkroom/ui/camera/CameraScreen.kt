@@ -441,11 +441,11 @@ fun CameraScreen(
                 // Right Sculpted Anodized Aluminum Thumb-Grip Control Deck (216dp)
                 Column(
                     modifier = Modifier
-                        .width(216.dp)
+                        .width(218.dp)
                         .fillMaxHeight()
                         .background(Brush.verticalGradient(listOf(Color(0xFF1F2025), PlataColors.ChassisBlack)))
                         .border(0.8.dp, Color.White.copy(alpha = 0.12f))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Top: 28 / 35 / 50mm CNC Focal Block
@@ -598,73 +598,80 @@ fun CameraScreen(
 
                     Spacer(modifier = Modifier.weight(1f))
 
-                    // Row 4: Right-Thumb Golden Triangle (Negative Pocket | Hero 74dp Silver Shutter | Crimson Darkroom)
+                    // Row 4: Left Vertical Column (Gallery + Darkroom) | Right Massive 100dp Silver Shutter pushed to thumb edge
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(PlataColors.ChassisRecessed)
-                                .border(0.9.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
-                                .clickable {
-                                    audio.playFilterClick()
-                                    onOpenDarkroom()
-                                }
-                                .padding(3.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (currentNegative != null) {
-                                Image(
-                                    bitmap = currentNegative.asImageBitmap(),
-                                    contentDescription = "最新底片",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp))
-                                )
-                            } else {
-                                Text("$negativeCount", color = PlataColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier.size(76.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            LatheTurnedShutterButton(
-                                onClick = onShutterPressed,
-                                modifier = Modifier.graphicsLayer(scaleX = 0.84f, scaleY = 0.84f)
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF0A0A0D))
-                                .border(1.2.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                .clickable {
-                                    audio.playFilterClick()
-                                    onOpenDarkroom()
-                                },
-                            contentAlignment = Alignment.Center
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(50.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(PlataColors.ChassisRecessed)
+                                    .border(0.9.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(9.dp))
+                                    .clickable {
+                                        audio.playFilterClick()
+                                        onOpenDarkroom()
+                                    }
+                                    .padding(3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (currentNegative != null) {
+                                    Image(
+                                        bitmap = currentNegative.asImageBitmap(),
+                                        contentDescription = "最新底片",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp))
+                                    )
+                                } else {
+                                    Text("$negativeCount", color = PlataColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF1A1B20)),
+                                    .background(Color(0xFF0A0A0D))
+                                    .border(1.2.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                                    .clickable {
+                                        audio.playFilterClick()
+                                        onOpenDarkroom()
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(14.dp)
+                                        .size(44.dp)
                                         .clip(CircleShape)
-                                        .background(PlataColors.MechanicalRedGlow)
-                                )
+                                        .background(Color(0xFF1A1B20)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .clip(CircleShape)
+                                            .background(PlataColors.MechanicalRedGlow)
+                                    )
+                                }
                             }
+                        }
+
+                        Box(
+                            modifier = Modifier.size(102.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LatheTurnedShutterButton(
+                                onClick = onShutterPressed,
+                                modifier = Modifier.graphicsLayer(scaleX = 1.14f, scaleY = 1.14f)
+                            )
                         }
                     }
                 }

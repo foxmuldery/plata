@@ -334,78 +334,90 @@ struct CameraScreenView: View {
             // Row 3: Sculpted Film Emulsion & Optical Glass Filter Plaque
             filmFilterCollapsibleCapsule
 
-            Spacer(minLength: 2)
+            Spacer(minLength: 6)
 
-            // Row 4: Right-Hand Ergonomic Golden Triangle (Negative Pocket | Hero 76pt Silver Shutter | Crimson Safelight Darkroom)
-            HStack(alignment: .center, spacing: 8) {
-                // Negative Pocket
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    let img = latestThumb ?? resolvedFallbackImage()
-                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                } label: {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(PlataColors.recessedWell)
-                            .frame(width: 44, height: 44)
-                        if let thumb = latestThumb ?? starterPreview {
-                            Image(uiImage: thumb)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 38, height: 38)
-                                .clipShape(RoundedRectangle(cornerRadius: 5.5, style: .continuous))
-                                .saturation(0)
-                                .opacity(latestThumb == nil ? 0.55 : 1.0)
+            // Row 4: Right-Hand Ergonomic Thumb Zone — LEFT vertical column (Gallery + Darkroom) | RIGHT massive 102pt Silver Shutter pushed toward thumb edge
+            HStack(alignment: .center, spacing: 0) {
+                // Vertical Column: Negative Pocket (Top) + Crimson Safelight Darkroom (Bottom)
+                VStack(spacing: 12) {
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        let img = latestThumb ?? resolvedFallbackImage()
+                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                    } label: {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(PlataColors.recessedWell)
+                                .frame(width: 50, height: 50)
+                            if let thumb = latestThumb ?? starterPreview {
+                                Image(uiImage: thumb)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 44, height: 44)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .saturation(0)
+                                    .opacity(latestThumb == nil ? 0.55 : 1.0)
+                            } else {
+                                Image(systemName: "photo")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(PlataColors.dimEngraving)
+                            }
+                        }
+                        .cncRecessedWell(cornerRadius: 10)
+                    }
+                    .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
+                    .accessibilityLabel("查看最新底片与相册")
+
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        let img = latestThumb ?? resolvedFallbackImage()
+                        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from landscape camera")
+                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .fill(Color(white: 0.04))
+                                .frame(width: 52, height: 52)
+                                .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1.2))
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [Color(white: 0.21), Color(white: 0.11), Color(white: 0.06)],
+                                        center: UnitPoint(x: 0.38, y: 0.30),
+                                        startRadius: 2,
+                                        endRadius: 24
+                                    )
+                                )
+                                .frame(width: 45, height: 45)
+                            Image(systemName: "light.beacon.max.fill")
+                                .font(.system(size: 17.5, weight: .medium))
+                                .foregroundStyle(Color(red: 236.0 / 255.0, green: 56.0 / 255.0, blue: 52.0 / 255.0))
+                                .shadow(color: PlataColors.crimsonAccent.opacity(0.85), radius: 6)
                         }
                     }
-                    .cncRecessedWell(cornerRadius: 9)
+                    .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 1.5))
+                    .accessibilityLabel("进入独立银盐放大机暗房")
                 }
-                .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
 
-                // Hero Concentric Lathe-Turned Brushed Silver Shutter
+                Spacer(minLength: 10)
+
+                // Hero 102pt Concentric Lathe-Turned Brushed Silver Shutter pushed toward right thumb edge
                 Button {
                     triggerShutter()
                 } label: {
-                    LatheTurnedShutterAssembly(outerDiameter: 76)
+                    LatheTurnedShutterAssembly(outerDiameter: 102)
                 }
                 .buttonStyle(MachinedShutterButtonStyle())
-
-                // Crimson Safelight Darkroom Entry
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    let img = latestThumb ?? resolvedFallbackImage()
-                    LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from landscape camera")
-                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                } label: {
-                    ZStack {
-                        Circle()
-                            .fill(Color(white: 0.04))
-                            .frame(width: 48, height: 48)
-                            .overlay(Circle().stroke(Color.white.opacity(0.20), lineWidth: 1.1))
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    colors: [Color(white: 0.21), Color(white: 0.11), Color(white: 0.06)],
-                                    center: UnitPoint(x: 0.38, y: 0.30),
-                                    startRadius: 2,
-                                    endRadius: 22
-                                )
-                            )
-                            .frame(width: 42, height: 42)
-                        Image(systemName: "light.beacon.max.fill")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(Color(red: 236.0 / 255.0, green: 56.0 / 255.0, blue: 52.0 / 255.0))
-                            .shadow(color: PlataColors.crimsonAccent.opacity(0.85), radius: 6)
-                    }
-                }
-                .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 1.5))
+                .accessibilityLabel("拍摄黑白照片")
             }
+            .padding(.leading, 4)
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
         .padding(.vertical, 10)
-        .frame(width: 216)
+        .frame(width: 218)
         .frame(maxHeight: .infinity)
         .background(
             AnodizedDeckBackground(topHairline: false)
