@@ -1881,13 +1881,13 @@
   },
   "标准": {
     "zh-Hant": "標準",
-    "en": "Std",
+    "en": "Standard",
     "ja": "標準",
     "ko": "표준",
-    "de": "Std",
-    "fr": "Std",
-    "es": "Est.",
-    "it": "Std"
+    "de": "Standard",
+    "fr": "Standard",
+    "es": "Estándar",
+    "it": "Standard"
   },
   "双浴": {
     "zh-Hant": "雙浴",
@@ -3109,15 +3109,15 @@
     "es": "Ficha HD guardada",
     "it": "Scheda HD salvata"
   },
-  "未识别到有效的 PLATA 胶片配方": {
-    "zh-Hant": "未識別到有效的 PLATA 底片配方",
-    "en": "No valid PLATA recipe detected",
-    "ja": "有効な PLATA レシピが見つかりません",
-    "ko": "유효한 PLATA 레시피가 없습니다",
-    "de": "Kein gültiges PLATA-Rezept erkannt",
-    "fr": "Aucune recette PLATA valide",
-    "es": "No se detectó receta PLATA válida",
-    "it": "Nessuna ricetta PLATA valida"
+  "未识别到有效的 AG47 胶片配方": {
+    "zh-Hant": "未識別到有效的 AG47 底片配方",
+    "en": "No valid AG47 recipe detected",
+    "ja": "有効な AG47 レシピが見つかりません",
+    "ko": "유효한 AG47 레시피가 없습니다",
+    "de": "Kein gültiges AG47-Rezept erkannt",
+    "fr": "Aucune recette AG47 valide",
+    "es": "No se detectó receta AG47 válida",
+    "it": "Nessuna ricetta AG47 valida"
   },
   "AG47 · 独立银盐暗房": {
     "zh-Hant": "AG47 · 獨立銀鹽暗房",
@@ -3398,5 +3398,55 @@
     "fr": "Ouvrir l'atelier de tirage",
     "es": "Abrir taller de impresión",
     "it": "Apri sala stampa"
+  },
+  "高阶智能": {
+    "zh-Hant": "高階智能",
+    "en": "Smart Pro",
+    "ja": "スマートPro",
+    "ko": "스마트 Pro",
+    "de": "Smart Pro",
+    "fr": "Smart Pro",
+    "es": "Smart Pro",
+    "it": "Smart Pro"
+  },
+  "标准模式 · 快速省空间，前端反锐化": {
+    "zh-Hant": "標準模式 · 快速省空間，前端反銳化",
+    "en": "Standard · Fast, compact, front-end anti-sharpening",
+    "ja": "標準モード · 高速・軽量・過度なシャープ抑制",
+    "ko": "표준 모드 · 빠르고 가볍게, 디지털 샤프닝 완화",
+    "de": "Standard · Schnell, kompakt, weiche Kanten",
+    "fr": "Standard · Rapide, compact, anti-accentuation",
+    "es": "Estándar · Rápido, compacto, antienfoque digital",
+    "it": "Standard · Rapido, compatto, anti-nitidezza"
+  },
+  "高阶智能模式 · 日光直采线性 RAW，暗光自动护噪": {
+    "zh-Hant": "高階智能模式 · 日光直採線性 RAW，暗光自動護噪",
+    "en": "Smart Pro · Linear RAW in daylight, auto low-light protection",
+    "ja": "スマートPro · 日中は線形RAW、暗所は自動でノイズ保護",
+    "ko": "스마트 Pro · 주간 선형 RAW, 저조도 자동 노이즈 보호",
+    "de": "Smart Pro · Lineares RAW bei Tag, Rauschschutz nachts",
+    "fr": "Smart Pro · RAW linéaire de jour, protection basse lumière",
+    "es": "Smart Pro · RAW lineal de día, protección nocturna automática",
+    "it": "Smart Pro · RAW lineare di giorno, protezione notturna auto"
+  },
+  "标准模式 · STANDARD": {
+    "zh-Hant": "標準模式 · STANDARD",
+    "en": "STANDARD MODE",
+    "ja": "標準モード · STANDARD",
+    "ko": "표준 모드 · STANDARD",
+    "de": "STANDARD-MODUS",
+    "fr": "MODE STANDARD",
+    "es": "MODO ESTÁNDAR",
+    "it": "MODALITÀ STANDARD"
+  },
+  "高阶智能模式 · SMART RAW": {
+    "zh-Hant": "高階智能模式 · SMART RAW",
+    "en": "SMART PRO · LINEAR RAW",
+    "ja": "スマートPro · SMART RAW",
+    "ko": "스마트 Pro · SMART RAW",
+    "de": "SMART PRO · LINEAR RAW",
+    "fr": "SMART PRO · RAW LINÉAIRE",
+    "es": "SMART PRO · RAW LINEAL",
+    "it": "SMART PRO · RAW LINEARE"
   }
 }

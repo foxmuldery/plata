@@ -15,14 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
@@ -90,7 +89,7 @@ fun DiagnosticsSheet(
     onCycleAppLanguage: () -> Unit,
     onToggleSaveRawDng: (Boolean) -> Unit,
     onToggleAutoUploadDiagnostics: (Boolean) -> Unit,
-    onCycleScreenOrientationMode: () -> Unit,
+    onSelectScreenOrientationMode: (ScreenOrientationMode) -> Unit,
     onUploadDiagnostics: () -> Unit,
     onExportFullReport: () -> Unit,
     onExportErrorReport: () -> Unit = {},
@@ -374,29 +373,13 @@ fun DiagnosticsSheet(
                         onCheckedChange = onToggleHaptics
                     )
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
-                    ToggleRow(
-                        title = tr("正色红镜物理保护"),
-                        subtitle = if (orthoSoftProtection) {
-                            tr("ORTHO×R25 增益封顶 12× (-2.47 EV 剪影防噪)")
-                        } else {
-                            tr("纯物理截止模式 (>6 EV 暗场，仅强光源可见)")
-                        },
-                        checked = orthoSoftProtection,
-                        onCheckedChange = onToggleOrthoSoftProtection
-                    )
-                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                audio.playSwitchSnap()
-                                onCycleScreenOrientationMode()
-                            }
                             .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = tr("横屏操作界面模式"),
                                 color = Color.White,
@@ -409,20 +392,68 @@ fun DiagnosticsSheet(
                                 fontSize = 10.5.sp
                             )
                         }
-                        Box(
+                        // 3-position CNC mechanical selector so users pick exact mode directly (zero blind cycling)
+                        Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.Black.copy(alpha = 0.45f))
-                                .border(0.8.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.50f))
+                                .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = tr(screenOrientationMode.shortBadge),
-                                color = if (screenOrientationMode == ScreenOrientationMode.PORTRAIT) PlataColors.BrushedSilver else Color(0xFFFFD60A),
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            )
+                            ScreenOrientationMode.entries.forEach { mode ->
+                                val isSelected = screenOrientationMode == mode
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(
+                                            if (isSelected) {
+                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    listOf(Color(0xFF3D4047), Color(0xFF24262E))
+                                                )
+                                            } else {
+                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.25f))
+                                                )
+                                            }
+                                        )
+                                        .border(
+                                            width = if (isSelected) 0.9.dp else 0.6.dp,
+                                            color = if (isSelected) PlataColors.BrushedSilver.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f),
+                                            shape = RoundedCornerShape(6.dp)
+                                        )
+                                        .clickable {
+                                            if (!isSelected) {
+                                                audio.playSwitchSnap()
+                                                onSelectScreenOrientationMode(mode)
+                                            }
+                                        }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.5.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(
+                                                if (isSelected) PlataColors.MechanicalRed
+                                                else PlataColors.BrushedSilverDark.copy(alpha = 0.35f)
+                                            )
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = tr(mode.shortBadge),
+                                        color = if (isSelected) Color.White else PlataColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
@@ -445,7 +476,11 @@ fun DiagnosticsSheet(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = tr(captureSourceMode.labelZh),
+                                text = if (captureSourceMode == CaptureSourceMode.PROCESSED) {
+                                    tr("标准模式 · 快速省空间，前端反锐化")
+                                } else {
+                                    tr("高阶智能模式 · 日光直采线性 RAW，暗光自动护噪")
+                                },
                                 color = PlataColors.TextSecondary,
                                 fontSize = 10.5.sp
                             )
@@ -458,7 +493,7 @@ fun DiagnosticsSheet(
                                 .padding(horizontal = 9.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                text = "${captureSourceMode.shortBadge} · ${com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.RAW_PIPELINE_GUIDE_LINK, appLanguage)} ›",
+                                text = "${if (captureSourceMode == CaptureSourceMode.PROCESSED) tr("标准") else tr("高阶智能")} ›",
                                 color = Color(0xFFFFD60A),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,

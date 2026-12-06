@@ -167,8 +167,8 @@ private fun PlataAppRoot(
     val negativeStorage = remember { NegativeStorage(context) }
     val superSnapRollStore = remember { SuperSnapRollStore(context) }
     val audio = remember { PlataAudioHaptics(context) }
-    val currentVersionName = "2.4.0"
-    val currentVersionCode = 32
+    val currentVersionName = "2.4.1"
+    val currentVersionCode = 33
     val diagnostics = remember {
         LaunchDiagnosticsLogger.default(context, currentVersionName, "$currentVersionCode").also {
             it.startNewLaunchSession(context = context)
@@ -200,7 +200,7 @@ private fun PlataAppRoot(
     LaunchedEffect(screenOrientationMode) {
         val activity = context as? Activity ?: return@LaunchedEffect
         activity.requestedOrientation = when (screenOrientationMode) {
-            ScreenOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            ScreenOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_USER
             ScreenOrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             ScreenOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
@@ -1281,12 +1281,13 @@ private fun PlataAppRoot(
                         audio.playSwitchSnap()
                         diagnostics.log("Settings", "Auto-upload anonymous error diagnostics: $enabled")
                     },
-                    onCycleScreenOrientationMode = {
-                        val next = screenOrientationMode.next()
-                        screenOrientationMode = next
-                        recipeRepo.saveScreenOrientationMode(next)
-                        diagnostics.log("Settings", "Screen orientation mode: ${next.code}")
-                        postBanner(PlataL10n.trf("界面方向 · %@", appLanguage, PlataL10n.tr(next.shortBadge, appLanguage)))
+                    onSelectScreenOrientationMode = { selected ->
+                        if (screenOrientationMode != selected) {
+                            screenOrientationMode = selected
+                            recipeRepo.saveScreenOrientationMode(selected)
+                            diagnostics.log("Settings", "Screen orientation mode selected: ${selected.code}")
+                            postBanner(PlataL10n.trf("界面方向 · %@", appLanguage, PlataL10n.tr(selected.shortBadge, appLanguage)))
+                        }
                     },
                     onUploadDiagnostics = {
                         if (isUploadingDiagnostics) return@DiagnosticsSheet

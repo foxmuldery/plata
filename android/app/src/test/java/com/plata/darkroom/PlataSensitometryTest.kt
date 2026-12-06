@@ -277,6 +277,26 @@ class PlataSensitometryTest {
         assertEquals(90, ((sensor - 0) % 360 + 360) % 360)     // Portrait -> 90°
         assertEquals(0, ((sensor - 90) % 360 + 360) % 360)     // Landscape Left (natural) -> 0°
         assertEquals(180, ((sensor - 270) % 360 + 360) % 360)  // Landscape Right (reverse) -> 180°
+
+        // Verify OpenGL SurfaceTexture inverse UV rotation keeps top-of-screen (0.5, 1.0) upright across all 4 rotations
+        val top0 = com.plata.darkroom.gl.PlataGLRenderer.mapScreenUvToPortraitCameraUv(0.5f, 1.0f, 0)
+        assertEquals(0.5f, top0.first, 0.001f)
+        assertEquals(1.0f, top0.second, 0.001f)
+
+        // ROTATION_90 (phone rotated 90° CCW, earpiece on LEFT): top of landscape screen must sample portrait RIGHT edge (1.0, 0.5)
+        val top90 = com.plata.darkroom.gl.PlataGLRenderer.mapScreenUvToPortraitCameraUv(0.5f, 1.0f, 90)
+        assertEquals(1.0f, top90.first, 0.001f)
+        assertEquals(0.5f, top90.second, 0.001f)
+
+        // ROTATION_270 (phone rotated 90° CW, earpiece on RIGHT): top of landscape screen must sample portrait LEFT edge (0.0, 0.5)
+        val top270 = com.plata.darkroom.gl.PlataGLRenderer.mapScreenUvToPortraitCameraUv(0.5f, 1.0f, 270)
+        assertEquals(0.0f, top270.first, 0.001f)
+        assertEquals(0.5f, top270.second, 0.001f)
+
+        // ROTATION_180 (upside down): top of screen must sample portrait BOTTOM edge (0.5, 0.0)
+        val top180 = com.plata.darkroom.gl.PlataGLRenderer.mapScreenUvToPortraitCameraUv(0.5f, 1.0f, 180)
+        assertEquals(0.5f, top180.first, 0.001f)
+        assertEquals(0.0f, top180.second, 0.001f)
     }
 
     @Test

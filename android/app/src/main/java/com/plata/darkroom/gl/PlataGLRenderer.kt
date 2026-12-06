@@ -169,7 +169,9 @@ class PlataGLRenderer(
                 val rotMat = FloatArray(16)
                 Matrix.setIdentityM(rotMat, 0)
                 Matrix.translateM(rotMat, 0, 0.5f, 0.5f, 0f)
-                Matrix.rotateM(rotMat, 0, rotDeg.toFloat(), 0f, 0f, 1f)
+                // SurfaceTexture.getTransformMatrix already produces Portrait (ROTATION_0) UV space.
+                // Rotating the screen CCW by +rotDeg requires inverse UV rotation by -rotDeg so top-of-screen stays upright!
+                Matrix.rotateM(rotMat, 0, -rotDeg.toFloat(), 0f, 0f, 1f)
                 Matrix.translateM(rotMat, 0, -0.5f, -0.5f, 0f)
                 val rotCrop = FloatArray(16)
                 Matrix.multiplyMM(rotCrop, 0, rotMat, 0, cropMatrix, 0)
@@ -200,13 +202,14 @@ class PlataGLRenderer(
             params.grainSeed
         }
 
+        val isLandscapeOes = drawOes && ((displayRotationDegrees % 180) == 90)
         pipeline.render(
             sourceTextureId = if (drawOes) textureOesId else texture2DId,
             isExternalOes = drawOes,
             texMatrix = texMatrix,
             quadBuffer = if (drawOes) cameraQuadVertices else bitmapQuadVertices,
-            srcWidth = if (drawOes) cameraHeight else bitmapWidth,
-            srcHeight = if (drawOes) cameraWidth else bitmapHeight,
+            srcWidth = if (drawOes) (if (isLandscapeOes) cameraWidth else cameraHeight) else bitmapWidth,
+            srcHeight = if (drawOes) (if (isLandscapeOes) cameraHeight else cameraWidth) else bitmapHeight,
             targetWidth = surfaceWidth,
             targetHeight = surfaceHeight,
             params = params,
@@ -244,6 +247,21 @@ class PlataGLRenderer(
     }
 
     companion object {
+        /**
+         * Pure UV rotation verification helper matching `Matrix.rotateM(..., -displayRotationDegrees, 0, 0, 1)`
+         * around (0.5, 0.5) so portrait SurfaceTexture UVs stay 100% upright in ROTATION_0 / 90 / 180 / 270.
+         */
+        fun mapScreenUvToPortraitCameraUv(u: Float, v: Float, displayRotationDegrees: Int): Pair<Float, Float> {
+            val angleRad = Math.toRadians((-((displayRotationDegrees % 360) + 360) % 360).toDouble())
+            val cosA = kotlin.math.cos(angleRad).toFloat()
+            val sinA = kotlin.math.sin(angleRad).toFloat()
+            val dx = u - 0.5f
+            val dy = v - 0.5f
+            val rx = dx * cosA - dy * sinA + 0.5f
+            val ry = dx * sinA + dy * cosA + 0.5f
+            return rx to ry
+        }
+
         // Android Bitmap has top-left origin -> flip V for upright GL display
         private val BITMAP_QUAD_DATA = floatArrayOf(
             -1f, -1f, 0f, 1f,

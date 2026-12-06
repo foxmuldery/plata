@@ -167,7 +167,11 @@ struct CameraScreenView: View {
                 syncHorizonMonitorState()
             }
             .onChange(of: showDiagnosticsSheet) { _, isOpen in
-                if !isOpen { camera.ensureRunning() }
+                if !isOpen {
+                    camera.ensureRunning()
+                    OrientationController.shared.apply(opticalPrefs.screenOrientationMode, snapAutoToDevice: false)
+                    syncCameraOrientation()
+                }
             }
             .onChange(of: showFilmCatalog) { _, isOpen in
                 if !isOpen { camera.ensureRunning() }

@@ -332,79 +332,7 @@ struct DiagnosticsAboutSheet: View {
 
                 hairlineDivider
 
-                toggleRow(
-                    icon: opticalPrefs.orthoSoftProtectionEnabled ? "eye.trianglebadge.exclamationmark" : "moon.fill",
-                    title: l10n.tr("正色红镜物理保护"),
-                    subtitle: opticalPrefs.orthoSoftProtectionEnabled
-                        ? l10n.tr("ORTHO×R25 增益封顶 12× (-2.47 EV 剪影防噪)")
-                        : l10n.tr("纯物理截止模式 (>6 EV 暗场，仅强光源可见)"),
-                    isOn: Binding(
-                        get: { opticalPrefs.orthoSoftProtectionEnabled },
-                        set: { newValue in
-                            opticalPrefs.orthoSoftProtectionEnabled = newValue
-                            HapticEngine.shared.switchSnap()
-                            SoundEngine.shared.playSwitchSnap()
-                            LaunchDiagnosticsLogger.shared.log(
-                                category: "Settings",
-                                level: .info,
-                                "Ortho R25 soft gain ceiling toggled: \(newValue ? "12x" : "1x raw cutoff")"
-                            )
-                            reloadSessions()
-                        }
-                    )
-                )
-
-                hairlineDivider
-
-                Button {
-                    opticalPrefs.screenOrientationMode = opticalPrefs.screenOrientationMode.next()
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    LaunchDiagnosticsLogger.shared.log(
-                        category: "Settings",
-                        level: .info,
-                        "Screen orientation mode cycled: \(opticalPrefs.screenOrientationMode.rawValue)"
-                    )
-                    reloadSessions()
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "rectangle.portrait.rotate")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(PlataColors.satinSilverLight)
-                            .frame(width: 24)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(l10n.tr("横屏操作界面模式"))
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(PlataColors.engravedLabel)
-                            Text(opticalPrefs.screenOrientationMode.localizedTitle)
-                                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
-                                .foregroundStyle(PlataColors.dimEngraving)
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        Text(opticalPrefs.screenOrientationMode.shortBadge)
-                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(
-                                opticalPrefs.screenOrientationMode == .portrait
-                                    ? PlataColors.satinSilverLight
-                                    : Color(red: 1.0, green: 0.84, blue: 0.04)
-                            )
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .stroke(PlataColors.satinSilverDark, lineWidth: 0.8)
-                            )
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                orientationModeRow
 
                 hairlineDivider
 
@@ -419,24 +347,29 @@ struct DiagnosticsAboutSheet: View {
                             .foregroundStyle(PlataColors.satinSilverLight)
                             .frame(width: 24)
 
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(l10n.t(.rawPipelineTitle))
                                 .font(.system(size: 13.5, weight: .semibold))
                                 .foregroundStyle(PlataColors.engravedLabel)
-                            Text(opticalPrefs.captureSourceMode.localizedTitle)
+                            Text(
+                                opticalPrefs.captureSourceMode == .processed
+                                    ? l10n.tr("标准模式 · 快速省空间，前端反锐化")
+                                    : l10n.tr("高阶智能模式 · 日光直采线性 RAW，暗光自动护噪")
+                            )
                                 .font(.system(size: 10.5, weight: .regular, design: .monospaced))
                                 .foregroundStyle(PlataColors.dimEngraving)
-                                .lineLimit(1)
+                                .lineSpacing(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
 
                         Spacer(minLength: 8)
 
                         HStack(spacing: 4) {
-                            Text(opticalPrefs.captureSourceMode.shortBadge)
+                            Text(opticalPrefs.captureSourceMode == .processed ? l10n.tr("标准") : l10n.tr("高阶智能"))
                                 .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                                 .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.04))
-                            Text("· \(l10n.t(.rawPipelineGuideLink)) ›")
-                                .font(.system(size: 10, weight: .semibold))
+                            Text("›")
+                                .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(PlataColors.satinSilverMid)
                         }
                         .padding(.horizontal, 9)
@@ -476,7 +409,8 @@ struct DiagnosticsAboutSheet: View {
                             Text(l10n.language.nativeLabel)
                                 .font(.system(size: 10.5, weight: .regular, design: .monospaced))
                                 .foregroundStyle(PlataColors.dimEngraving)
-                                .lineLimit(1)
+                                .lineSpacing(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
 
                         Spacer(minLength: 8)
@@ -552,6 +486,84 @@ struct DiagnosticsAboutSheet: View {
         }
     }
 
+    private var orientationModeRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: "rectangle.portrait.rotate")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(PlataColors.satinSilverLight)
+                    .frame(width: 24)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(l10n.tr("横屏操作界面模式"))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(PlataColors.engravedLabel)
+                    Text(opticalPrefs.screenOrientationMode.localizedTitle)
+                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            HStack(spacing: 6) {
+                ForEach(ScreenOrientationMode.allCases) { mode in
+                    orientationSegmentButton(for: mode)
+                }
+            }
+            .padding(4)
+            .background(Color.black.opacity(0.50), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Color.white.opacity(0.10), lineWidth: 0.7)
+            )
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+    }
+
+    private func orientationSegmentButton(for mode: ScreenOrientationMode) -> some View {
+        let isSelected = opticalPrefs.screenOrientationMode == mode
+        let topCol = isSelected ? Color(red: 0.24, green: 0.25, blue: 0.28) : Color.black.opacity(0.35)
+        let botCol = isSelected ? Color(red: 0.14, green: 0.15, blue: 0.18) : Color.black.opacity(0.25)
+        let borderCol = isSelected ? PlataColors.satinSilverLight.opacity(0.55) : Color.white.opacity(0.08)
+        return Button {
+            guard opticalPrefs.screenOrientationMode != mode else { return }
+            opticalPrefs.screenOrientationMode = mode
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playSwitchSnap()
+            LaunchDiagnosticsLogger.shared.log(
+                category: "Settings",
+                level: .info,
+                "Screen orientation mode selected: \(mode.rawValue)"
+            )
+            reloadSessions()
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(isSelected ? PlataColors.crimsonAccent : PlataColors.satinSilverDark.opacity(0.35))
+                    .frame(width: 5.5, height: 5.5)
+                    .shadow(color: isSelected ? PlataColors.crimsonAccent.opacity(0.65) : .clear, radius: 2.5)
+                Text(mode.shortBadge)
+                    .font(.system(size: 11, weight: isSelected ? .bold : .medium, design: .monospaced))
+                    .foregroundStyle(isSelected ? Color.white : PlataColors.dimEngraving)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(LinearGradient(colors: [topCol, botCol], startPoint: .top, endPoint: .bottom))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(borderCol, lineWidth: isSelected ? 0.9 : 0.6)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     private func toggleRow(
         icon: String,
         title: String,
@@ -564,14 +576,16 @@ struct DiagnosticsAboutSheet: View {
                 .foregroundStyle(isOn.wrappedValue ? PlataColors.satinSilverLight : PlataColors.dimEngraving)
                 .frame(width: 24)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(PlataColors.engravedLabel)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
                     .font(.system(size: 10.5, weight: .regular, design: .monospaced))
                     .foregroundStyle(PlataColors.dimEngraving)
-                    .lineLimit(1)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 8)

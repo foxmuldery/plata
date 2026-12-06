@@ -335,7 +335,7 @@ RAW = {
     "已复制离线配方口令（可贴入小红书正文）": ("已複製離線配方口令", "Offline recipe code copied", "オフライン処方コードをコピーしました", "오프라인 레시피 코드 복사됨", "Rezept-Code kopiert", "Code recette copié", "Código de receta copiado", "Codice ricetta copiato"),
     "暗房配方卡已保存至相册（可配成片发双图流）": ("暗房配方卡已保存至相簿", "Recipe card saved to Photos", "処方箋カードを写真に保存しました", "레시피 카드가 사진에 저장되었습니다", "Rezeptkarte in Fotos gesichert", "Fiche enregistrée dans Photos", "Ficha guardada en Fotos", "Scheda salvata in Foto"),
     "暗房配方卡（1440×1920）已保存至相册": ("暗房配方卡（1440×1920）已保存至相簿", "HD Recipe card saved to Gallery", "HD処方箋カードを保存しました", "HD 레시피 카드 저장 완료", "HD-Rezeptkarte gesichert", "Fiche HD enregistrée", "Ficha HD guardada", "Scheda HD salvata"),
-    "未识别到有效的 PLATA 胶片配方": ("未識別到有效的 PLATA 底片配方", "No valid PLATA recipe detected", "有効な PLATA レシピが見つかりません", "유효한 PLATA 레시피가 없습니다", "Kein gültiges PLATA-Rezept erkannt", "Aucune recette PLATA valide", "No se detectó receta PLATA válida", "Nessuna ricetta PLATA valida"),
+    "未识别到有效的 AG47 胶片配方": ("未識別到有效的 AG47 底片配方", "No valid AG47 recipe detected", "有効な AG47 レシピが見つかりません", "유효한 AG47 레시피가 없습니다", "Kein gültiges AG47-Rezept erkannt", "Aucune recette AG47 valide", "No se detectó receta AG47 válida", "Nessuna ricetta AG47 valida"),
     "AG47 · 独立银盐暗房": ("AG47 · 獨立銀鹽暗房", "AG47 · Silver Darkroom", "AG47 · 銀塩暗室", "AG47 · 은염 암실", "AG47 · Silber-Dunkelkammer", "AG47 · Chambre noire", "AG47 · Cuarto oscuro", "AG47 · Camera oscura"),
     "恢复购买": ("恢復購買", "Restore Purchases", "購入を復元", "구매 복원", "Käufe wiederherstellen", "Restaurer achats", "Restaurar compras", "Ripristina acquisti"),
     "无限量银盐相纸冲印": ("無限量銀鹽相紙沖印", "Unlimited Silver-Gelatin Prints", "無制限の銀塩プリント", "무제한 은염 인화", "Unbegrenzte Silberabzüge", "Tirages argentiques illimités", "Copias a la plata ilimitadas", "Stampe illimitate"),
@@ -368,6 +368,12 @@ RAW = {
     "已切至纯净底片 · 再点一次恢复原滤镜胶卷": ("已切至純淨底片 · 再點一次恢復原濾鏡底片", "Pure neutral negative · tap again to restore film & filter", "ニュートラル原板 · もう一度タップで元に戻す", "순수 네거티브 · 다시 탭하여 이전 필름/필터 복원", "Neutrales Negativ · erneut tippen zum Wiederherstellen", "Négatif neutre · toucher encore pour restaurer", "Negativo neutro · toca de nuevo para restaurar", "Negativo neutro · tocca di nuovo per ripristinare"),
     "已恢复 · %@ (%@)": ("已恢復 · %@ (%@)", "Restored · %@ (%@)", "復元 · %@ (%@)", "복원됨 · %@ (%@)", "Wiederhergestellt · %@ (%@)", "Restauré · %@ (%@)", "Restaurado · %@ (%@)", "Ripristinato · %@ (%@)"),
     "一键进入出片台装裱与分享": ("一鍵進入出片台裝裱與分享", "Open Print Room to mount & share", "プリント室で装丁・共有", "프린트 룸으로 이동", "Druckraum zum Rahmen & Teilen öffnen", "Ouvrir l'atelier de tirage", "Abrir taller de impresión", "Apri sala stampa"),
+    "标准": ("標準", "Standard", "標準", "표준", "Standard", "Standard", "Estándar", "Standard"),
+    "高阶智能": ("高階智能", "Smart Pro", "スマートPro", "스마트 Pro", "Smart Pro", "Smart Pro", "Smart Pro", "Smart Pro"),
+    "标准模式 · 快速省空间，前端反锐化": ("標準模式 · 快速省空間，前端反銳化", "Standard · Fast, compact, front-end anti-sharpening", "標準モード · 高速・軽量・過度なシャープ抑制", "표준 모드 · 빠르고 가볍게, 디지털 샤프닝 완화", "Standard · Schnell, kompakt, weiche Kanten", "Standard · Rapide, compact, anti-accentuation", "Estándar · Rápido, compacto, antienfoque digital", "Standard · Rapido, compatto, anti-nitidezza"),
+    "高阶智能模式 · 日光直采线性 RAW，暗光自动护噪": ("高階智能模式 · 日光直採線性 RAW，暗光自動護噪", "Smart Pro · Linear RAW in daylight, auto low-light protection", "スマートPro · 日中は線形RAW、暗所は自動でノイズ保護", "스마트 Pro · 주간 선형 RAW, 저조도 자동 노이즈 보호", "Smart Pro · Lineares RAW bei Tag, Rauschschutz nachts", "Smart Pro · RAW linéaire de jour, protection basse lumière", "Smart Pro · RAW lineal de día, protección nocturna automática", "Smart Pro · RAW lineare di giorno, protezione notturna auto"),
+    "标准模式 · STANDARD": ("標準模式 · STANDARD", "STANDARD MODE", "標準モード · STANDARD", "표준 모드 · STANDARD", "STANDARD-MODUS", "MODE STANDARD", "MODO ESTÁNDAR", "MODALITÀ STANDARD"),
+    "高阶智能模式 · SMART RAW": ("高階智能模式 · SMART RAW", "SMART PRO · LINEAR RAW", "スマートPro · SMART RAW", "스마트 Pro · SMART RAW", "SMART PRO · LINEAR RAW", "SMART PRO · RAW LINÉAIRE", "SMART PRO · RAW LINEAL", "SMART PRO · RAW LINEARE"),
 }
 
 LANGS = ["zh-Hant", "en", "ja", "ko", "de", "fr", "es", "it"]

@@ -7,7 +7,7 @@ final class OrientationController {
 
     private(set) var supportedMask: UIInterfaceOrientationMask = OpticalPreferences.shared.screenOrientationMode.interfaceOrientationMask
 
-    func apply(_ mode: ScreenOrientationMode) {
+    func apply(_ mode: ScreenOrientationMode, snapAutoToDevice: Bool = false) {
         supportedMask = mode.interfaceOrientationMask
         for scene in UIApplication.shared.connectedScenes {
             guard let windowScene = scene as? UIWindowScene else { continue }
@@ -18,10 +18,31 @@ final class OrientationController {
                     vc = current.presentedViewController
                 }
             }
-            // Only force-rotate geometry when locking to Portrait or Landscape (avoid fighting iOS rotation in AUTO mode).
-            if mode != .auto {
-                let targetMask: UIInterfaceOrientationMask = (mode == .portrait) ? .portrait : .landscapeRight
-                let targetPrefs = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: targetMask)
+            let targetMask: UIInterfaceOrientationMask?
+            switch mode {
+            case .portrait:
+                targetMask = .portrait
+            case .landscape:
+                targetMask = .landscapeRight
+            case .auto:
+                if snapAutoToDevice {
+                    // When switching back to AUTO (e.g., from LANDSCAPE lock), immediately snap to how the phone is held
+                    switch UIDevice.current.orientation {
+                    case .landscapeLeft:
+                        targetMask = .landscapeRight
+                    case .landscapeRight:
+                        targetMask = .landscapeLeft
+                    case .portrait:
+                        targetMask = .portrait
+                    default:
+                        targetMask = windowScene.interfaceOrientation.isLandscape ? .portrait : nil
+                    }
+                } else {
+                    targetMask = nil
+                }
+            }
+            if let mask = targetMask {
+                let targetPrefs = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: mask)
                 windowScene.requestGeometryUpdate(targetPrefs) { error in
                     LaunchDiagnosticsLogger.shared.log(
                         category: "UI",
@@ -66,6 +87,7 @@ struct PLATAApp: App {
     @State private var incomingRecipePayload: PlataRecipePayload?
 
     init() {
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
         LaunchDiagnosticsLogger.shared.startNewLaunchSession(
             metalDeviceName: MonochromeEngine.shared.device?.name
         )
@@ -145,7 +167,7 @@ struct PLATAApp: App {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: OpticalPreferences.orientationModeDidChangeNotification)) { _ in
-                OrientationController.shared.apply(OpticalPreferences.shared.screenOrientationMode)
+                OrientationController.shared.apply(OpticalPreferences.shared.screenOrientationMode, snapAutoToDevice: true)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 MonochromeEngine.shared.flushMemoryCaches()

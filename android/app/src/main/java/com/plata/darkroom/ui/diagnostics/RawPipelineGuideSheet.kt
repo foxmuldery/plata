@@ -65,34 +65,24 @@ fun RawPipelineGuideSheet(
 
     val specs = listOf(
         AndroidRawModeSpec(
+            mode = CaptureSourceMode.PROCESSED,
+            tag = "标准 · STANDARD",
+            title = "标准模式 · STANDARD",
+            bestFor = "日常街拍 / 高频抓拍 / 省空间最稳妥",
+            sharpness = "前端反锐化柔化",
+            lowLight = "夜景干净稳健",
+            speed = "最快 / 体积最小",
+            detail = "采用标准光学影像流，写入速度最快、占用空间最小。AG47 会在 OpenGL ES 3.0 着色器前端施加物理双向高斯柔化，消除系统自带生硬锐化白边后再叠加银盐颗粒。"
+        ),
+        AndroidRawModeSpec(
             mode = CaptureSourceMode.AUTO_RAW,
-            tag = "推荐 · DEFAULT",
-            title = "AUTO RAW · 智能光学路由",
-            bestFor = "全天候街拍 / 日常默认首选",
+            tag = "高阶 · SMART PRO",
+            title = "高阶智能模式 · SMART RAW",
+            bestFor = "极致胶片质感 / 暗房精修 / 白天黑夜通吃",
             sharpness = "零算法白边",
             lowLight = "暗光自动护噪",
-            speed = "极快",
-            detail = "白天充足光线（ISO < 1200）自动走 Camera2 RAW_SENSOR 零锐化原始信号；暗光高感自动回退低噪保护流，兼顾纯净胶片质感与夜间信噪比。"
-        ),
-        AndroidRawModeSpec(
-            mode = CaptureSourceMode.FORCE_RAW,
-            tag = "极致底片 · PURE",
-            title = "BAYER RAW · 纯 Camera2 拜耳底片",
-            bestFor = "晴天街拍 / 暗房深度重冲 / 纯粹银盐党",
-            sharpness = "100% 零锐化",
-            lowLight = "保留原始微噪",
-            speed = "单帧直采",
-            detail = "彻底绕开手机厂商的多帧强锐化、局部提亮与算法涂抹，直接采集 CMOS 线性光域 RAW 数据并可同步写出带方向原生 DNG（非 RAW_SENSOR 机型将自动回退）。"
-        ),
-        AndroidRawModeSpec(
-            mode = CaptureSourceMode.PROCESSED,
-            tag = "轻快 · LITE",
-            title = "STANDARD · 标准光学流 + 双向反锐化",
-            bestFor = "高频连拍 / 节省手机存储空间 / 全机型通用",
-            sharpness = "前端反锐化柔化",
-            lowLight = "系统多帧降噪",
-            speed = "最快 / 体积最小",
-            detail = "写入速度最快、占用空间最小。PLATA 会在 OpenGL ES 3.0 着色器前端施加物理双向高斯柔化，消除系统自带生硬锐化白边后再叠加银盐颗粒。"
+            speed = "智能切换",
+            detail = "白天充足光线（ISO < 1200）自动走 Camera2 RAW_SENSOR 零锐化原始信号；暗光高感自动回退低噪保护流，无需手动折腾参数，一劳永逸兼顾胶片质感与夜间信噪比。"
         )
     )
 
@@ -154,7 +144,7 @@ fun RawPipelineGuideSheet(
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = tr("现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。PLATA 原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。"),
+                    text = tr("现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。AG47 原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。"),
                     color = PlataColors.TextPrimary.copy(alpha = 0.90f),
                     fontSize = 12.sp,
                     lineHeight = 18.sp
@@ -178,8 +168,9 @@ fun RawPipelineGuideSheet(
                 fontFamily = FontFamily.Monospace
             )
 
+            val normalizedCurrent = if (currentMode == CaptureSourceMode.PROCESSED) CaptureSourceMode.PROCESSED else CaptureSourceMode.AUTO_RAW
             specs.forEach { spec ->
-                val isSelected = currentMode == spec.mode
+                val isSelected = normalizedCurrent == spec.mode
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -29,44 +29,24 @@ struct RawPipelineGuideSheet: View {
     private var specs: [ModeSpec] {
         [
             ModeSpec(
+                mode: .processed,
+                tag: "STANDARD",
+                title: l10n.tr("标准模式 · STANDARD"),
+                bestFor: l10n.tr("日常街拍 / 高频抓拍 / 省空间最稳妥"),
+                sharpnessLabel: l10n.tr("前端反锐化柔化"),
+                lowLightLabel: l10n.tr("夜景干净稳健"),
+                speedLabel: l10n.tr("最快 / 体积最小"),
+                detail: l10n.tr("采用标准光学影像流，写入速度最快、占用空间最小。AG47 会在 Metal 着色器前端施加物理双向平滑，柔化手机系统自带的生硬数码锐化边缘后再叠加银盐颗粒。")
+            ),
+            ModeSpec(
                 mode: .autoRAW,
-                tag: "DEFAULT",
-                title: l10n.tr("AUTO RAW · 智能光学路由"),
-                bestFor: l10n.tr("全天候街拍 / 日常默认首选"),
+                tag: "SMART PRO",
+                title: l10n.tr("高阶智能模式 · SMART RAW"),
+                bestFor: l10n.tr("极致胶片质感 / 暗房精修 / 白天黑夜通吃"),
                 sharpnessLabel: l10n.tr("零算法白边"),
                 lowLightLabel: l10n.tr("暗光自动护噪"),
-                speedLabel: l10n.tr("极快"),
-                detail: l10n.tr("光线充足（ISO < 1200）自动直采 12MP 纯 Bayer RAW 绕开手机算法过锐；进入暗光高感场景自动切换 ProRAW 或防噪保护流，无需手动来回切换。")
-            ),
-            ModeSpec(
-                mode: .bayerRAW,
-                tag: "PURE",
-                title: l10n.tr("纯 12MP Bayer RAW（零算法底片）"),
-                bestFor: l10n.tr("晴天街拍 / 暗房深度二次冲印 / 纯粹胶片质感"),
-                sharpnessLabel: l10n.tr("100% 零锐化"),
-                lowLightLabel: l10n.tr("保留原始微噪"),
-                speedLabel: "~50ms",
-                detail: l10n.tr("彻底跳过手机多帧融合、局部色调映射与强力锐化，直取 CMOS 光电二极管线性原始数据，再由 PLATA 81-λ 光谱引擎与银盐颗粒接管成像。注：极暗夜景噪点会更原始，非支持机型自动优雅回退。")
-            ),
-            ModeSpec(
-                mode: .proRAW,
-                tag: "PRO",
-                title: l10n.tr("线性 ProRAW（零局部映射）"),
-                bestFor: l10n.tr("大光比逆光 / 夜景建筑 / iPhone Pro 机型"),
-                sharpnessLabel: l10n.tr("绕开重度过锐"),
-                lowLightLabel: l10n.tr("多帧降噪极强"),
-                speedLabel: l10n.tr("中等"),
-                detail: l10n.tr("保留多帧合成的超高动态范围与暗部干净信噪比，同时关闭局部硬拉反差与塑料白边；单张 DNG 体积较大（约 25–45 MB），仅在支持 ProRAW 的 Pro 机型启用。")
-            ),
-            ModeSpec(
-                mode: .processed,
-                tag: "LITE",
-                title: l10n.tr("STANDARD · 标准光学流 + 双向反锐化"),
-                bestFor: l10n.tr("高频抓拍 / 节省手机存储空间 / 老机型"),
-                sharpnessLabel: l10n.tr("前端反锐化柔化"),
-                lowLightLabel: l10n.tr("系统多帧降噪"),
-                speedLabel: l10n.tr("最快 / 体积最小"),
-                detail: l10n.tr("采用标准影像流，写入速度最快、占用空间最小。PLATA 会在 Metal 着色器前端主动施加物理双向平滑，柔化手机系统自带的生硬数码锐化边缘后再叠加银盐颗粒。")
+                speedLabel: l10n.tr("智能切换"),
+                detail: l10n.tr("光线充足（ISO < 1200）自动直采 12MP 原生线性 RAW 绕开手机算法过锐；进入暗光高感场景自动切换 ProRAW 或防噪保护流，无需手动折腾参数，一劳永逸拿满银盐画质。")
             )
         ]
     }
@@ -162,7 +142,7 @@ struct RawPipelineGuideSheet: View {
                 .tracking(0.8)
                 .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
 
-            Text("现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。PLATA 的原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。")
+            Text("现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。AG47 的原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。")
                 .font(.system(size: 12))
                 .foregroundStyle(PlataColors.engravedLabel.opacity(0.90))
                 .fixedSize(horizontal: false, vertical: true)
@@ -174,7 +154,7 @@ struct RawPipelineGuideSheet: View {
                     steps: ["CMOS", "多帧强锐化", "局部提亮", "数码白边"]
                 )
                 pipelineDiagramRow(
-                    badge: "PLATA RAW",
+                    badge: "AG47 RAW",
                     badgeColor: PlataColors.crimsonReadout,
                     steps: ["CMOS 线性光", "81-λ 光谱", "H&D 银盐曲线", "有机颗粒"]
                 )
@@ -213,7 +193,8 @@ struct RawPipelineGuideSheet: View {
     }
 
     private func modeCard(_ spec: ModeSpec) -> some View {
-        let isSelected = opticalPrefs.captureSourceMode == spec.mode
+        let normalizedCurrent: CaptureSourceMode = (opticalPrefs.captureSourceMode == .processed) ? .processed : .autoRAW
+        let isSelected = normalizedCurrent == spec.mode
         return Button {
             opticalPrefs.captureSourceMode = spec.mode
             HapticEngine.shared.switchSnap()
@@ -302,7 +283,7 @@ struct RawPipelineGuideSheet: View {
             Text("QUICK GUIDE · 一句话选型建议")
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .foregroundStyle(PlataColors.dimEngraving)
-            Text("• 不想折腾、白天黑夜通吃 → 选 AUTO RAW（默认）\n• 追求最纯粹无修饰的胶片颗粒 → 选 BAYER RAW\n• Pro 机型拍大光比逆光/夜景 → 选 ProRAW\n• 追求最省空间与极速连拍 → 选 STANDARD")
+            Text("• 日常轻快随拍、省空间 → 选 标准模式\n• 追求无数码白边与暗房底片质感 → 选 高阶智能模式（自动兼顾白天与夜景）")
                 .font(.system(size: 11.5))
                 .foregroundStyle(PlataColors.satinSilverMid)
                 .lineSpacing(4)

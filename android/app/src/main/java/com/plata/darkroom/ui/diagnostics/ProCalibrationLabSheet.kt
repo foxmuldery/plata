@@ -550,7 +550,7 @@ fun ProCalibrationLabSheet(
             title = { Text(tr("导入专业校准 JSON"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tr("粘贴 iOS / Android 导出的 PLATA Calibration JSON，即可一键同步 6 款胶卷参数。"), color = PlataColors.TextSecondary, fontSize = 11.5.sp)
+                    Text(tr("粘贴 iOS / Android 导出的 AG47 Calibration JSON，即可一键同步 6 款胶卷参数。"), color = PlataColors.TextSecondary, fontSize = 11.5.sp)
                     OutlinedTextField(
                         value = importInput,
                         onValueChange = { importInput = it },
