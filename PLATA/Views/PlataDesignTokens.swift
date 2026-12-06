@@ -523,55 +523,74 @@ struct LatheTurnedShutterAssembly: View {
                         )
                 }
 
-            // 2. Sculpted outer brushed silver aluminum bezel collar
-            Circle()
-                .fill(
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color(white: 0.92), location: 0.0),
-                            .init(color: Color(white: 0.68), location: 0.35),
-                            .init(color: Color(white: 0.44), location: 0.70),
-                            .init(color: Color(white: 0.62), location: 1.0)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+            // 2. Sculpted outer brushed silver aluminum bezel collar (Variation 2 radial gear-knurled rim)
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color(white: 0.92), location: 0.0),
+                                .init(color: Color(white: 0.68), location: 0.35),
+                                .init(color: Color(white: 0.44), location: 0.70),
+                                .init(color: Color(white: 0.62), location: 1.0)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
                     )
-                )
-                .frame(width: collarD, height: collarD)
-                .overlay {
-                    // Anisotropic brushed metal radial sheen on outer collar
-                    Circle()
-                        .fill(
-                            AngularGradient(
-                                colors: [
-                                    Color.white.opacity(0.24),
-                                    Color.black.opacity(0.22),
-                                    Color.white.opacity(0.30),
-                                    Color.black.opacity(0.28),
-                                    Color.white.opacity(0.24)
-                                ],
-                                center: .center
-                            )
+
+                // Anisotropic brushed metal radial sheen on outer collar
+                Circle()
+                    .fill(
+                        AngularGradient(
+                            colors: [
+                                Color.white.opacity(0.24),
+                                Color.black.opacity(0.22),
+                                Color.white.opacity(0.30),
+                                Color.black.opacity(0.28),
+                                Color.white.opacity(0.24)
+                            ],
+                            center: .center
                         )
+                    )
+
+                // Precision radial gear-knurling around outer collar rim (matching twin half-moon dials)
+                Canvas { ctx, size in
+                    let c = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                    let outerR = size.width * 0.5
+                    let innerR = outerR - 5.2
+                    let teeth = 64
+                    for i in 0..<teeth {
+                        let a = (Double(i) / Double(teeth)) * .pi * 2.0
+                        let p0 = CGPoint(x: c.x + CGFloat(cos(a)) * innerR, y: c.y + CGFloat(sin(a)) * innerR)
+                        let p1 = CGPoint(x: c.x + CGFloat(cos(a)) * outerR, y: c.y + CGFloat(sin(a)) * outerR)
+                        var tooth = Path()
+                        tooth.move(to: p0)
+                        tooth.addLine(to: p1)
+                        ctx.stroke(tooth, with: .color(Color.black.opacity(0.46)), lineWidth: 1.0)
+                    }
                 }
-                .overlay {
-                    // Stepped concentric chamfer groove on the outer ring
-                    Circle()
-                        .stroke(Color.black.opacity(0.45), lineWidth: 1.2)
-                        .padding(4.5)
-                }
-                .overlay {
-                    Circle()
-                        .stroke(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.85), Color.white.opacity(0.15), Color.black.opacity(0.65)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1.2
-                        )
-                }
-                .shadow(color: .black.opacity(0.85), radius: 7, x: 0, y: 4)
+                .clipShape(Circle())
+            }
+            .frame(width: collarD, height: collarD)
+            .overlay {
+                // Stepped concentric chamfer groove inside knurled rim
+                Circle()
+                    .stroke(Color.black.opacity(0.55), lineWidth: 1.2)
+                    .padding(5.2)
+            }
+            .overlay {
+                Circle()
+                    .stroke(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.85), Color.white.opacity(0.15), Color.black.opacity(0.65)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.2
+                    )
+            }
+            .shadow(color: .black.opacity(0.85), radius: 7, x: 0, y: 4)
 
             // 3. Dark machined clearance groove separating outer collar from inner shutter plunger
             Circle()
@@ -816,7 +835,61 @@ struct MachinedMicroKeyLabel: View {
     }
 }
 
-// MARK: - v2.5.0 Classical Mechanical Film Camera Components (Vulcanite, Memo Window, Lens Barrel, Twin Half-Moon Dials)
+// MARK: - v2.5.1 Variation 2 Two-Tone Silver-Chrome Top Plate & Mechanical Camera Components
+
+/// Brushed satin titanium-silver anodized metal camera top plate (Refined Variation 2 heritage two-tone contrast).
+struct SilverChromeTopPlateBackground: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                stops: [
+                    .init(color: Color(red: 222.0 / 255.0, green: 224.0 / 255.0, blue: 228.0 / 255.0), location: 0.00),
+                    .init(color: Color(red: 204.0 / 255.0, green: 207.0 / 255.0, blue: 212.0 / 255.0), location: 0.35),
+                    .init(color: Color(red: 184.0 / 255.0, green: 188.0 / 255.0, blue: 194.0 / 255.0), location: 0.72),
+                    .init(color: Color(red: 164.0 / 255.0, green: 168.0 / 255.0, blue: 175.0 / 255.0), location: 1.00)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            // Subtle horizontal machined titanium sheen (slight brightness swell across center)
+            LinearGradient(
+                stops: [
+                    .init(color: Color.black.opacity(0.14), location: 0.00),
+                    .init(color: Color.white.opacity(0.16), location: 0.24),
+                    .init(color: Color.white.opacity(0.06), location: 0.52),
+                    .init(color: Color.white.opacity(0.14), location: 0.78),
+                    .init(color: Color.black.opacity(0.16), location: 1.00)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+
+            // Ultra-fine horizontal brushed satin grain lines
+            Canvas { ctx, size in
+                var y: CGFloat = 1.5
+                var idx = 0
+                while y < size.height {
+                    let alpha = (idx % 3 == 0) ? 0.055 : 0.025
+                    let col = (idx % 2 == 0) ? Color.white.opacity(alpha) : Color.black.opacity(alpha * 0.85)
+                    ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.6)), with: .color(col))
+                    y += 1.8
+                    idx += 1
+                }
+            }
+            .allowsHitTesting(false)
+        }
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color.white.opacity(0.55)).frame(height: 0.7)
+        }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                Rectangle().fill(Color.black.opacity(0.35)).frame(height: 0.7)
+                Rectangle().fill(Color.black.opacity(0.95)).frame(height: 1.2)
+            }
+        }
+    }
+}
 
 /// Subtle procedural matte-black vulcanite camera leatherette surface with organic micro-pebble grain.
 struct VulcaniteLeatheretteBackground: View {
@@ -869,7 +942,7 @@ struct VulcaniteLeatheretteBackground: View {
     }
 }
 
-/// Proposal D's authentic vintage recessed glass Film Memo Holder window (top camera plate).
+/// Proposal D / Variation 2 authentic vintage recessed glass Film Memo Holder window (inset into silver top plate).
 struct VintageFilmMemoWindow: View {
     let stockCode: String
     let iso: Int
@@ -888,51 +961,68 @@ struct VintageFilmMemoWindow: View {
 
     var body: some View {
         ZStack {
-            // Outer machined dark-chrome bezel frame
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            // Outer CNC milled dark-gunmetal bezel inset cleanly into the titanium-silver top plate
+            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color(white: 0.22), Color(white: 0.10), Color(white: 0.15)],
+                        colors: [Color(white: 0.14), Color(white: 0.06), Color(white: 0.12)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                         .stroke(
                             isDrawerOpen
-                                ? PlataColors.satinSilverLight.opacity(0.65)
-                                : Color.white.opacity(0.24),
-                            lineWidth: isDrawerOpen ? 1.0 : 0.75
+                                ? PlataColors.crimsonAccent.opacity(0.85)
+                                : Color.black.opacity(0.75),
+                            lineWidth: isDrawerOpen ? 1.2 : 0.9
                         )
                 )
 
-            // Recessed glass pocket holding the archival ivory film-box tab
+            // Recessed glass pocket holding the archival ivory film-box tab with folded corner crease
             ZStack {
                 RoundedRectangle(cornerRadius: 3.5, style: .continuous)
                     .fill(
                         LinearGradient(
                             colors: [
-                                Color(red: 230.0 / 255.0, green: 227.0 / 255.0, blue: 220.0 / 255.0),
-                                Color(red: 204.0 / 255.0, green: 200.0 / 255.0, blue: 192.0 / 255.0)
+                                Color(red: 238.0 / 255.0, green: 234.0 / 255.0, blue: 223.0 / 255.0),
+                                Color(red: 218.0 / 255.0, green: 213.0 / 255.0, blue: 201.0 / 255.0)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
 
-                // Top-right miniature optical filter swatch square (signature Proposal D ruby square!)
+                // Top-left subtle paper tab corner crease (signature Variation 2 tactile detail)
+                Canvas { ctx, size in
+                    var crease = Path()
+                    crease.move(to: CGPoint(x: 0, y: 8.5))
+                    crease.addLine(to: CGPoint(x: 8.5, y: 0))
+                    crease.addLine(to: CGPoint(x: 0, y: 0))
+                    crease.closeSubpath()
+                    ctx.fill(crease, with: .color(Color.black.opacity(0.18)))
+
+                    var fold = Path()
+                    fold.move(to: CGPoint(x: 0, y: 8.5))
+                    fold.addLine(to: CGPoint(x: 8.5, y: 0))
+                    ctx.stroke(fold, with: .color(Color.white.opacity(0.65)), lineWidth: 0.7)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                .allowsHitTesting(false)
+
+                // Top-right miniature optical filter swatch square (signature ruby square!)
                 VStack {
                     HStack {
                         Spacer()
-                        RoundedRectangle(cornerRadius: 1.2, style: .continuous)
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                             .fill(filter == .off ? Color.clear : filterChipColor)
-                            .frame(width: 6.5, height: 6.5)
+                            .frame(width: 7.5, height: 7.5)
                             .overlay(
-                                RoundedRectangle(cornerRadius: 1.2, style: .continuous)
+                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                                     .stroke(
-                                        filter == .off ? Color.black.opacity(0.32) : Color.black.opacity(0.18),
-                                        lineWidth: 0.6
+                                        filter == .off ? Color.black.opacity(0.32) : Color.black.opacity(0.22),
+                                        lineWidth: 0.65
                                     )
                             )
                     }
@@ -941,43 +1031,45 @@ struct VintageFilmMemoWindow: View {
                 .padding(.top, 2.5)
                 .padding(.trailing, 3.5)
 
-                // Printed archival film stock + ISO typography
+                // Printed archival film stock + ISO typography (omit redundant ISO if stock code already includes it, e.g. STREET 400)
                 HStack(spacing: 3) {
                     Text(stockCode)
-                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                        .font(.system(size: 10.2, weight: .heavy, design: .monospaced))
                         .foregroundStyle(Color(white: 0.08))
                         .lineLimit(1)
-                    Text("· \(iso)")
-                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(Color(white: 0.24))
-                        .lineLimit(1)
+                    if !stockCode.contains("\(iso)") {
+                        Text("· \(iso)")
+                            .font(.system(size: 9.0, weight: .bold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(Color(white: 0.22))
+                            .lineLimit(1)
+                    }
                 }
-                .padding(.top, 3)
-                .padding(.horizontal, 6)
+                .padding(.top, 4.5)
+                .padding(.horizontal, 7)
 
-                // Subtle protective glass reflection sheen + inner bevel shadow
+                // Subtle protective diagonal glass reflection sheen
                 LinearGradient(
-                    colors: [Color.white.opacity(0.28), Color.clear, Color.black.opacity(0.12)],
+                    colors: [Color.white.opacity(0.34), Color.clear, Color.black.opacity(0.12)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                 .allowsHitTesting(false)
             }
-            .padding(3)
+            .padding(3.5)
             .overlay(
                 RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                    .stroke(Color.black.opacity(0.75), lineWidth: 0.8)
-                    .padding(3)
+                    .stroke(Color.black.opacity(0.80), lineWidth: 0.85)
+                    .padding(3.5)
             )
         }
-        .frame(width: 122, height: 29)
-        .shadow(color: .black.opacity(0.65), radius: 3, y: 1.5)
+        .frame(width: 134, height: 35)
+        .shadow(color: Color.white.opacity(0.45), radius: 0.5, y: 1.0)
     }
 }
 
-/// Proposal A's wider, slimmer rotatable cylindrical fluted-silver Metal Lens Barrel Focal Ring (28 · 35 · 50mm).
+/// Variation 2 Two-Tone Dark-Chrome & Brushed-Silver Fluted Lens Barrel Focal Ring (28 · 35mm · 50).
 struct LensBarrelFocalWheel: View {
     let selectedFocal: FramelineFocal
     let onSelectFocal: (FramelineFocal) -> Void
@@ -993,216 +1085,203 @@ struct LensBarrelFocalWheel: View {
     }
 
     var body: some View {
-        VStack(spacing: 3) {
-            // Fixed crimson triangle index pointer at dead center
-            Canvas { ctx, size in
-                var tri = Path()
-                tri.move(to: CGPoint(x: size.width * 0.5, y: size.height))
-                tri.addLine(to: CGPoint(x: size.width * 0.5 - 4.2, y: 0))
-                tri.addLine(to: CGPoint(x: size.width * 0.5 + 4.2, y: 0))
-                tri.closeSubpath()
-                ctx.fill(tri, with: .color(PlataColors.crimsonAccent))
-            }
-            .frame(width: 14, height: 5.5)
+        // Recessed CNC housing containing the wide, sleek two-tone rotatable metal lens barrel
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let knurlH = h * 0.41
+            let scaleH = h - knurlH
 
-            // Recessed CNC housing containing the cylindrical rotatable metal lens barrel
-            GeometryReader { geo in
-                let w = geo.size.width
-                let h = geo.size.height
-                let knurlH = h * 0.46
-                let scaleH = h - knurlH
+            ZStack {
+                // Two-tone cylindrical metal drum: Upper brushed-silver fluted knurling + Lower satin black-chrome engraved scale
+                Canvas { ctx, size in
+                    let cx = size.width * 0.5
+                    let radius = size.width * 0.52
 
-                ZStack {
-                    // Cylindrical fluted metal knurling + brushed silver scale drum
-                    Canvas { ctx, size in
-                        let cx = size.width * 0.5
-                        let radius = size.width * 0.52
+                    // 1) Upper brushed-silver fine CNC fluted ribs (cosine cylindrical foreshortening)
+                    let knurlRect = CGRect(x: 0, y: 0, width: size.width, height: knurlH)
+                    ctx.fill(Path(knurlRect), with: .color(Color(white: 0.44)))
 
-                        // 1) Upper brushed-silver vertical fluted ribs (cosine cylindrical foreshortening)
-                        let knurlRect = CGRect(x: 0, y: 0, width: size.width, height: knurlH)
-                        ctx.fill(Path(knurlRect), with: .color(Color(white: 0.42)))
+                    let ribCount = 58
+                    let phaseOffset = continuousPos * 10.0
+                    for i in -2...(ribCount + 2) {
+                        let u = (CGFloat(i) - phaseOffset.truncatingRemainder(dividingBy: 1.0)) / CGFloat(ribCount)
+                        let theta = (u - 0.5) * .pi
+                        guard abs(theta) < .pi * 0.49 else { continue }
+                        let x = cx + sin(theta) * radius
+                        let nextTheta = ((u + 1.0 / CGFloat(ribCount)) - 0.5) * .pi
+                        let ribW = max(1.0, abs(sin(nextTheta) - sin(theta)) * radius)
+                        let cosShade = cos(theta)
+                        let light = 0.26 + 0.66 * pow(cosShade, 0.72)
 
-                        let ribCount = 42
-                        let phaseOffset = continuousPos * 9.0
-                        for i in -2...(ribCount + 2) {
-                            let u = (CGFloat(i) - phaseOffset.truncatingRemainder(dividingBy: 1.0)) / CGFloat(ribCount)
-                            let theta = (u - 0.5) * .pi
-                            guard abs(theta) < .pi * 0.49 else { continue }
-                            let x = cx + sin(theta) * radius
-                            let nextTheta = ((u + 1.0 / CGFloat(ribCount)) - 0.5) * .pi
-                            let ribW = max(1.0, abs(sin(nextTheta) - sin(theta)) * radius)
-                            let cosShade = cos(theta)
-                            let light = 0.22 + 0.68 * pow(cosShade, 0.72)
-
-                            // Soft CNC-turned satin brushed silver flute crown + gentle recessed groove
-                            let brightRect = CGRect(x: x - ribW * 0.48, y: 0, width: ribW * 0.56, height: knurlH)
-                            let darkRect = CGRect(x: x + ribW * 0.08, y: 0, width: ribW * 0.44, height: knurlH)
-                            ctx.fill(Path(brightRect), with: .color(Color(white: min(0.92, light + 0.06))))
-                            ctx.fill(Path(darkRect), with: .color(Color(white: max(0.18, light * 0.58))))
-                        }
-                        // Subtle vertical metallic sheen over the fluted ribs
-                        ctx.fill(
-                            Path(knurlRect),
-                            with: .linearGradient(
-                                Gradient(colors: [Color.black.opacity(0.24), Color.white.opacity(0.10), Color.black.opacity(0.28)]),
-                                startPoint: CGPoint(x: 0, y: 0),
-                                endPoint: CGPoint(x: 0, y: knurlH)
-                            )
-                        )
-
-                        // 2) Lower brushed satin-silver engraved focal scale band
-                        let scaleRect = CGRect(x: 0, y: knurlH, width: size.width, height: scaleH)
-                        ctx.fill(
-                            Path(scaleRect),
-                            with: .linearGradient(
-                                Gradient(colors: [
-                                    Color(white: 0.16),
-                                    Color(white: 0.66),
-                                    Color(white: 0.88),
-                                    Color(white: 0.74),
-                                    Color(white: 0.16)
-                                ]),
-                                startPoint: CGPoint(x: 0, y: knurlH),
-                                endPoint: CGPoint(x: size.width, y: knurlH)
-                            )
-                        )
-
-                        // Machined seam groove between knurling & scale
-                        ctx.fill(Path(CGRect(x: 0, y: knurlH - 0.7, width: size.width, height: 1.3)), with: .color(Color.black.opacity(0.75)))
-                        ctx.fill(Path(CGRect(x: 0, y: knurlH + 0.6, width: size.width, height: 0.6)), with: .color(Color.white.opacity(0.45)))
-
-                        // Fine millimeter ticks + focal stop labels (including decorative 24 & 75 outer stops)
-                        let allStops: [(pos: CGFloat, label: String, isReal: Bool)] = [
-                            (-1.0, "24", false),
-                            (0.0,  "28", true),
-                            (1.0,  "35", true),
-                            (2.0,  "50", true),
-                            (3.0,  "75", false)
-                        ]
-                        let radiansPerStop: CGFloat = 0.52
-
-                        // Fine sub-ticks every 0.2 stop
-                        for tIdx in -12...22 {
-                            let tPos = CGFloat(tIdx) * 0.2
-                            let dTheta = (tPos - continuousPos) * radiansPerStop
-                            guard abs(dTheta) < .pi * 0.46 else { continue }
-                            let x = cx + sin(dTheta) * radius
-                            let isMajor = (tIdx % 5 == 0)
-                            let tickH: CGFloat = isMajor ? 5.5 : 3.2
-                            let alpha = Double(pow(cos(dTheta), 1.1)) * (isMajor ? 0.82 : 0.42)
-                            var p = Path()
-                            p.move(to: CGPoint(x: x, y: knurlH + 1.2))
-                            p.addLine(to: CGPoint(x: x, y: knurlH + 1.2 + tickH))
-                            ctx.stroke(p, with: .color(Color.black.opacity(alpha)), lineWidth: isMajor ? 1.3 : 0.75)
-                        }
-
-                        // Laser-engraved black numerals along the rotating silver drum
-                        for stop in allStops {
-                            let dTheta = (stop.pos - continuousPos) * radiansPerStop
-                            guard abs(dTheta) < .pi * 0.44 else { continue }
-                            let x = cx + sin(dTheta) * radius
-                            let cosA = cos(dTheta)
-                            let distFromCenter = abs(stop.pos - continuousPos)
-                            let isActive = stop.isReal && distFromCenter < 0.35
-                            let textStr = isActive ? "\(stop.label)mm" : stop.label
-                            let fontSize: CGFloat = isActive ? 13.0 : 11.2
-                            let textAlpha = Double(pow(cosA, 1.25)) * (stop.isReal ? (isActive ? 0.96 : 0.72) : 0.36)
-                            let resolved = ctx.resolve(
-                                Text(textStr)
-                                    .font(.system(size: fontSize, weight: isActive ? .bold : .semibold, design: .monospaced))
-                                    .foregroundStyle(Color.black.opacity(textAlpha))
-                            )
-                            ctx.draw(resolved, at: CGPoint(x: x, y: knurlH + scaleH * 0.62), anchor: .center)
-                        }
-
-                        // Cylindrical ambient shadow vignette at left & right milled pocket walls
-                        ctx.fill(
-                            Path(CGRect(origin: .zero, size: size)),
-                            with: .linearGradient(
-                                Gradient(stops: [
-                                    .init(color: Color.black.opacity(0.82), location: 0.0),
-                                    .init(color: Color.black.opacity(0.18), location: 0.14),
-                                    .init(color: Color.clear, location: 0.34),
-                                    .init(color: Color.clear, location: 0.66),
-                                    .init(color: Color.black.opacity(0.18), location: 0.86),
-                                    .init(color: Color.black.opacity(0.82), location: 1.0)
-                                ]),
-                                startPoint: .zero,
-                                endPoint: CGPoint(x: size.width, y: 0)
-                            )
-                        )
+                        let brightRect = CGRect(x: x - ribW * 0.48, y: 0, width: ribW * 0.54, height: knurlH)
+                        let darkRect = CGRect(x: x + ribW * 0.06, y: 0, width: ribW * 0.46, height: knurlH)
+                        ctx.fill(Path(brightRect), with: .color(Color(white: min(0.93, light + 0.04))))
+                        ctx.fill(Path(darkRect), with: .color(Color(white: max(0.18, light * 0.66))))
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(Color.black.opacity(0.85), lineWidth: 1.0)
+                    // Subtle vertical metallic sheen over the silver fluted ribs
+                    ctx.fill(
+                        Path(knurlRect),
+                        with: .linearGradient(
+                            Gradient(colors: [Color.black.opacity(0.28), Color.white.opacity(0.14), Color.black.opacity(0.32)]),
+                            startPoint: CGPoint(x: 0, y: 0),
+                            endPoint: CGPoint(x: 0, y: knurlH)
+                        )
+                    )
+
+                    // 2) Lower satin BLACK-CHROME engraved focal scale band (Variation 2 two-tone contrast!)
+                    let scaleRect = CGRect(x: 0, y: knurlH, width: size.width, height: scaleH)
+                    ctx.fill(
+                        Path(scaleRect),
+                        with: .linearGradient(
+                            Gradient(stops: [
+                                .init(color: Color(white: 0.03), location: 0.00),
+                                .init(color: Color(white: 0.13), location: 0.18),
+                                .init(color: Color(white: 0.24), location: 0.50),
+                                .init(color: Color(white: 0.13), location: 0.82),
+                                .init(color: Color(white: 0.03), location: 1.00)
+                            ]),
+                            startPoint: CGPoint(x: 0, y: knurlH),
+                            endPoint: CGPoint(x: size.width, y: knurlH)
+                        )
+                    )
+                    // Subtle vertical cylindrical highlight across black-chrome scale
+                    ctx.fill(
+                        Path(scaleRect),
+                        with: .linearGradient(
+                            Gradient(colors: [Color.black.opacity(0.55), Color.white.opacity(0.08), Color.black.opacity(0.45)]),
+                            startPoint: CGPoint(x: 0, y: knurlH),
+                            endPoint: CGPoint(x: 0, y: size.height)
+                        )
+                    )
+
+                    // Deep machined parting seam groove between silver knurling & black-chrome scale
+                    ctx.fill(Path(CGRect(x: 0, y: knurlH - 0.8, width: size.width, height: 1.8)), with: .color(Color.black.opacity(0.95)))
+                    ctx.fill(Path(CGRect(x: 0, y: knurlH + 1.0, width: size.width, height: 0.55)), with: .color(Color.white.opacity(0.20)))
+
+                    // Fixed crimson downward triangle index pointer neatly nestled at top-center of black-chrome scale
+                    var tri = Path()
+                    let triTop = knurlH + 1.5
+                    tri.move(to: CGPoint(x: cx, y: triTop + 4.4))
+                    tri.addLine(to: CGPoint(x: cx - 3.6, y: triTop))
+                    tri.addLine(to: CGPoint(x: cx + 3.6, y: triTop))
+                    tri.closeSubpath()
+                    ctx.fill(tri, with: .color(PlataColors.crimsonAccent))
+
+                    // Laser-engraved white/silver numerals along the rotating black-chrome drum
+                    let allStops: [(pos: CGFloat, label: String, isReal: Bool)] = [
+                        (-1.0, "24", false),
+                        (0.0,  "28", true),
+                        (1.0,  "35", true),
+                        (2.0,  "50", true),
+                        (3.0,  "75", false)
+                    ]
+                    let radiansPerStop: CGFloat = 0.50
+
+                    for stop in allStops {
+                        let dTheta = (stop.pos - continuousPos) * radiansPerStop
+                        guard abs(dTheta) < .pi * 0.44 else { continue }
+                        let x = cx + sin(dTheta) * radius
+                        let cosA = cos(dTheta)
+                        let distFromCenter = abs(stop.pos - continuousPos)
+                        let isActive = stop.isReal && distFromCenter < 0.35
+                        let textStr = isActive ? "\(stop.label)mm" : stop.label
+                        let fontSize: CGFloat = isActive ? 13.0 : 11.2
+                        let textAlpha = Double(pow(cosA, 1.25)) * (stop.isReal ? (isActive ? 0.98 : 0.68) : 0.34)
+                        let resolved = ctx.resolve(
+                            Text(textStr)
+                                .font(.system(size: fontSize, weight: isActive ? .bold : .medium, design: .monospaced))
+                                .foregroundStyle(Color.white.opacity(textAlpha))
+                        )
+                        ctx.draw(resolved, at: CGPoint(x: x, y: knurlH + scaleH * 0.55), anchor: .center)
+                    }
+
+                    // Cylindrical ambient shadow vignette at left & right milled pocket walls
+                    ctx.fill(
+                        Path(CGRect(origin: .zero, size: size)),
+                        with: .linearGradient(
+                            Gradient(stops: [
+                                .init(color: Color.black.opacity(0.88), location: 0.0),
+                                .init(color: Color.black.opacity(0.24), location: 0.14),
+                                .init(color: Color.clear, location: 0.34),
+                                .init(color: Color.clear, location: 0.66),
+                                .init(color: Color.black.opacity(0.24), location: 0.86),
+                                .init(color: Color.black.opacity(0.88), location: 1.0)
+                            ]),
+                            startPoint: .zero,
+                            endPoint: CGPoint(x: size.width, y: 0)
+                        )
                     )
                 }
-                .padding(3)
-                .background(Color(white: 0.04), in: RoundedRectangle(cornerRadius: 10.5, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10.5, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [Color.black.opacity(0.95), Color.white.opacity(0.22)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 0.9
-                        )
-                )
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { val in
-                            if dragStartPos == nil {
-                                dragStartPos = continuousPos
-                                lastDetentIdx = Int(continuousPos.rounded())
-                            }
-                            let start = dragStartPos ?? continuousPos
-                            // Natural barrel feel: dragging right slides 28 into center (decreases index), dragging left slides 50 into center
-                            let deltaStops = -val.translation.width / max(w * 0.26, 60)
-                            let raw = min(max(start + deltaStops, -0.15), 2.15)
-                            continuousPos = raw
-                            let nearest = min(max(Int(raw.rounded()), 0), focals.count - 1)
-                            if nearest != lastDetentIdx {
-                                lastDetentIdx = nearest
-                                HapticEngine.shared.switchSnap()
-                                SoundEngine.shared.playFilterClick()
-                                onSelectFocal(focals[nearest])
-                            }
-                        }
-                        .onEnded { val in
-                            let wasTap = abs(val.translation.width) < 7 && abs(val.translation.height) < 7
-                            let targetIdx: Int
-                            if wasTap {
-                                if val.location.x < w * 0.34 {
-                                    targetIdx = 0
-                                } else if val.location.x > w * 0.66 {
-                                    targetIdx = 2
-                                } else {
-                                    targetIdx = 1
-                                }
-                                if targetIdx != indexFor(selectedFocal) {
-                                    HapticEngine.shared.switchSnap()
-                                    SoundEngine.shared.playFilterClick()
-                                    onSelectFocal(focals[targetIdx])
-                                }
-                            } else {
-                                targetIdx = min(max(Int(continuousPos.rounded()), 0), focals.count - 1)
-                                if targetIdx != indexFor(selectedFocal) {
-                                    onSelectFocal(focals[targetIdx])
-                                }
-                            }
-                            dragStartPos = nil
-                            withAnimation(.spring(response: 0.24, dampingFraction: 0.78)) {
-                                continuousPos = CGFloat(targetIdx)
-                            }
-                        }
+                    RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                        .stroke(Color.black.opacity(0.90), lineWidth: 1.0)
                 )
             }
-            .frame(height: 46)
+            .padding(3.5)
+            .background(Color(white: 0.03), in: RoundedRectangle(cornerRadius: 10.5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10.5, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.22), Color.white.opacity(0.08), Color.white.opacity(0.28)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.95
+                    )
+            )
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { val in
+                        if dragStartPos == nil {
+                            dragStartPos = continuousPos
+                            lastDetentIdx = Int(continuousPos.rounded())
+                        }
+                        let start = dragStartPos ?? continuousPos
+                        let deltaStops = -val.translation.width / max(w * 0.26, 60)
+                        let raw = min(max(start + deltaStops, -0.15), 2.15)
+                        continuousPos = raw
+                        let nearest = min(max(Int(raw.rounded()), 0), focals.count - 1)
+                        if nearest != lastDetentIdx {
+                            lastDetentIdx = nearest
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playFilterClick()
+                            onSelectFocal(focals[nearest])
+                        }
+                    }
+                    .onEnded { val in
+                        let wasTap = abs(val.translation.width) < 7 && abs(val.translation.height) < 7
+                        let targetIdx: Int
+                        if wasTap {
+                            if val.location.x < w * 0.34 {
+                                targetIdx = 0
+                            } else if val.location.x > w * 0.66 {
+                                targetIdx = 2
+                            } else {
+                                targetIdx = 1
+                            }
+                            if targetIdx != indexFor(selectedFocal) {
+                                HapticEngine.shared.switchSnap()
+                                SoundEngine.shared.playFilterClick()
+                                onSelectFocal(focals[targetIdx])
+                            }
+                        } else {
+                            targetIdx = min(max(Int(continuousPos.rounded()), 0), focals.count - 1)
+                            if targetIdx != indexFor(selectedFocal) {
+                                onSelectFocal(focals[targetIdx])
+                            }
+                        }
+                        dragStartPos = nil
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.78)) {
+                            continuousPos = CGFloat(targetIdx)
+                        }
+                    }
+            )
         }
+        .frame(height: 50)
         .onAppear {
             let idx = indexFor(selectedFocal)
             continuousPos = CGFloat(idx)
@@ -1278,22 +1357,37 @@ struct HalfMoonFormatDial: View {
                     ctx.stroke(tooth, with: .color(Color.black.opacity(0.58)), lineWidth: 1.15)
                 }
 
-                // 3) Matte-black anodized inner dial face
+                // 3) Matte-black anodized inner dial face + Variation 2 brushed-silver machined axle hub cap
                 let faceRect = CGRect(x: pivot.x - faceR, y: pivot.y - faceR, width: faceR * 2, height: faceR * 2)
                 ctx.fill(
                     Path(ellipseIn: faceRect),
                     with: .radialGradient(
-                        Gradient(colors: [Color(white: 0.16), Color(white: 0.08)]),
+                        Gradient(colors: [Color(white: 0.17), Color(white: 0.08)]),
                         center: CGPoint(x: pivot.x + faceR * 0.35, y: pivot.y - faceR * 0.2),
                         startRadius: 4,
                         endRadius: faceR
                     )
                 )
-                ctx.stroke(Path(ellipseIn: faceRect), with: .color(Color.white.opacity(0.16)), lineWidth: 0.7)
+                ctx.stroke(Path(ellipseIn: faceRect), with: .color(Color.white.opacity(0.18)), lineWidth: 0.75)
 
-                // 4) Engraved aspect ratio markings along the curve
-                let radPerItem: Double = 0.46 // ~26.3 deg per stop
-                let labelR = faceR * 0.66
+                // Brushed-silver center axle hub cap (peeking from left edge, signature Variation 2 detail)
+                let hubR = faceR * 0.36
+                let hubRect = CGRect(x: pivot.x - hubR, y: pivot.y - hubR, width: hubR * 2, height: hubR * 2)
+                ctx.fill(
+                    Path(ellipseIn: hubRect),
+                    with: .linearGradient(
+                        Gradient(colors: [Color(white: 0.90), Color(white: 0.62), Color(white: 0.42), Color(white: 0.78)]),
+                        startPoint: CGPoint(x: pivot.x - hubR, y: pivot.y - hubR),
+                        endPoint: CGPoint(x: pivot.x + hubR, y: pivot.y + hubR)
+                    )
+                )
+                ctx.stroke(Path(ellipseIn: hubRect), with: .color(Color.black.opacity(0.75)), lineWidth: 1.0)
+                let hubInner = hubRect.insetBy(dx: 1.2, dy: 1.2)
+                ctx.stroke(Path(ellipseIn: hubInner), with: .color(Color.white.opacity(0.45)), lineWidth: 0.6)
+
+                // 4) Engraved aspect ratio markings along the matte-black annular track
+                let radPerItem: Double = 0.47 // ~26.9 deg per stop
+                let labelR = faceR * 0.69
                 for (i, fmt) in formats.enumerated() {
                     let delta = Double(i) - Double(continuousIdx)
                     let angle = delta * radPerItem
@@ -1301,10 +1395,10 @@ struct HalfMoonFormatDial: View {
                     let lx = pivot.x + CGFloat(cos(angle)) * labelR
                     let ly = pivot.y + CGFloat(sin(angle)) * labelR
                     let isActive = abs(delta) < 0.42
-                    let alpha = max(0.22, cos(angle * 1.05))
+                    let alpha = max(0.24, cos(angle * 1.05))
                     let resolved = ctx.resolve(
                         Text(fmt.rawValue)
-                            .font(.system(size: isActive ? 11.5 : 9.5, weight: isActive ? .bold : .medium, design: .monospaced))
+                            .font(.system(size: isActive ? 12.0 : 10.0, weight: isActive ? .bold : .medium, design: .monospaced))
                             .foregroundStyle(isActive ? Color.white : Color(white: 0.78).opacity(alpha))
                     )
                     ctx.draw(resolved, at: CGPoint(x: lx, y: ly), anchor: .center)
@@ -1312,12 +1406,12 @@ struct HalfMoonFormatDial: View {
 
                 // 5) Fixed 3 o'clock index tick right on the outer rim
                 var idxTick = Path()
-                idxTick.move(to: CGPoint(x: pivot.x + outerR + 1.5, y: pivot.y))
-                idxTick.addLine(to: CGPoint(x: pivot.x + outerR + 6.5, y: pivot.y))
-                ctx.stroke(idxTick, with: .color(Color.white.opacity(0.92)), lineWidth: 1.6)
+                idxTick.move(to: CGPoint(x: pivot.x + outerR + 2.0, y: pivot.y))
+                idxTick.addLine(to: CGPoint(x: pivot.x + outerR + 8.5, y: pivot.y))
+                ctx.stroke(idxTick, with: .color(Color.white.opacity(0.95)), lineWidth: 1.8)
             }
         }
-        .frame(width: 68, height: 118)
+        .frame(width: 78, height: 138)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -1344,7 +1438,7 @@ struct HalfMoonFormatDial: View {
                     let target: Int
                     if wasTap {
                         let cur = idxFor(activeFormat)
-                        target = (val.location.y < 59) ? max(0, cur - 1) : min(formats.count - 1, cur + 1)
+                        target = (val.location.y < 69) ? max(0, cur - 1) : min(formats.count - 1, cur + 1)
                         if target != cur {
                             HapticEngine.shared.switchSnap()
                             SoundEngine.shared.playSwitchSnap()
@@ -1434,22 +1528,36 @@ struct HalfMoonEVDial: View {
                     ctx.stroke(tooth, with: .color(Color.black.opacity(0.58)), lineWidth: 1.15)
                 }
 
-                // 3) Matte-black anodized inner dial face
+                // 3) Matte-black anodized inner dial face + Variation 2 brushed-silver machined axle hub cap
                 let faceRect = CGRect(x: pivot.x - faceR, y: pivot.y - faceR, width: faceR * 2, height: faceR * 2)
                 ctx.fill(
                     Path(ellipseIn: faceRect),
                     with: .radialGradient(
-                        Gradient(colors: [Color(white: 0.16), Color(white: 0.08)]),
+                        Gradient(colors: [Color(white: 0.17), Color(white: 0.08)]),
                         center: CGPoint(x: pivot.x - faceR * 0.35, y: pivot.y - faceR * 0.2),
                         startRadius: 4,
                         endRadius: faceR
                     )
                 )
-                ctx.stroke(Path(ellipseIn: faceRect), with: .color(Color.white.opacity(0.16)), lineWidth: 0.7)
+                ctx.stroke(Path(ellipseIn: faceRect), with: .color(Color.white.opacity(0.18)), lineWidth: 0.75)
+
+                // Brushed-silver center axle hub cap (exact mirror of Left Format Dial hub cap)
+                let hubR = faceR * 0.36
+                let hubRect = CGRect(x: pivot.x - hubR, y: pivot.y - hubR, width: hubR * 2, height: hubR * 2)
+                ctx.fill(
+                    Path(ellipseIn: hubRect),
+                    with: .linearGradient(
+                        Gradient(colors: [Color(white: 0.90), Color(white: 0.62), Color(white: 0.42), Color(white: 0.78)]),
+                        startPoint: CGPoint(x: pivot.x - hubR, y: pivot.y - hubR),
+                        endPoint: CGPoint(x: pivot.x + hubR, y: pivot.y + hubR)
+                    )
+                )
+                ctx.stroke(Path(ellipseIn: hubRect), with: .color(Color.black.opacity(0.75)), lineWidth: 1.0)
+                let hubInner = hubRect.insetBy(dx: 1.2, dy: 1.2)
+                ctx.stroke(Path(ellipseIn: hubInner), with: .color(Color.white.opacity(0.45)), lineWidth: 0.6)
 
                 // 4) Fine 1/3-EV radial ticks + engraved +2, +1, 0, -1, -2 stops (crimson negatives!)
-                let radPerEV: Double = 0.44 // ~25.2 deg per full EV stop
-                // Angle PI is 9 o'clock (horizontal left); +2 sits ABOVE (angle PI + positive -> wait: in SwiftUI Y+ is DOWN, so PI + a goes UP!)
+                let radPerEV: Double = 0.45
                 for t in -6...6 {
                     let stopEV = Double(t) / 3.0
                     let deltaEV = stopEV - Double(continuousEV)
@@ -1462,12 +1570,12 @@ struct HalfMoonEVDial: View {
                     tick.move(to: CGPoint(x: pivot.x + CGFloat(cos(angle)) * rIn, y: pivot.y + CGFloat(sin(angle)) * rIn))
                     tick.addLine(to: CGPoint(x: pivot.x + CGFloat(cos(angle)) * rOut, y: pivot.y + CGFloat(sin(angle)) * rOut))
                     let tickColor = stopEV < -0.05
-                        ? PlataColors.crimsonReadout.opacity(isMajor ? 0.90 : 0.45)
-                        : Color.white.opacity(isMajor ? 0.82 : 0.36)
-                    ctx.stroke(tick, with: .color(tickColor), lineWidth: isMajor ? 1.2 : 0.7)
+                        ? PlataColors.crimsonReadout.opacity(isMajor ? 0.92 : 0.45)
+                        : Color.white.opacity(isMajor ? 0.85 : 0.36)
+                    ctx.stroke(tick, with: .color(tickColor), lineWidth: isMajor ? 1.25 : 0.7)
                 }
 
-                let labelR = faceR * 0.64
+                let labelR = faceR * 0.67
                 for stop in [-2, -1, 0, 1, 2] {
                     let deltaEV = Double(stop) - Double(continuousEV)
                     let angle = Double.pi + deltaEV * radPerEV
@@ -1482,7 +1590,7 @@ struct HalfMoonEVDial: View {
                         : (isActive ? Color.white : Color(white: 0.82).opacity(alpha))
                     let resolved = ctx.resolve(
                         Text(labelStr)
-                            .font(.system(size: isActive ? 12.0 : 10.0, weight: isActive ? .bold : .semibold, design: .monospaced))
+                            .font(.system(size: isActive ? 12.5 : 10.5, weight: isActive ? .bold : .semibold, design: .monospaced))
                             .foregroundStyle(fg)
                     )
                     ctx.draw(resolved, at: CGPoint(x: lx, y: ly), anchor: .center)
@@ -1490,12 +1598,12 @@ struct HalfMoonEVDial: View {
 
                 // 5) Fixed 9 o'clock index tick on left outer rim (glows crimson when EV != 0)
                 var idxTick = Path()
-                idxTick.move(to: CGPoint(x: pivot.x - outerR - 6.5, y: pivot.y))
-                idxTick.addLine(to: CGPoint(x: pivot.x - outerR - 1.5, y: pivot.y))
-                ctx.stroke(idxTick, with: .color(isOffset ? PlataColors.crimsonReadout : Color.white.opacity(0.92)), lineWidth: 1.6)
+                idxTick.move(to: CGPoint(x: pivot.x - outerR - 8.5, y: pivot.y))
+                idxTick.addLine(to: CGPoint(x: pivot.x - outerR - 2.0, y: pivot.y))
+                ctx.stroke(idxTick, with: .color(isOffset ? PlataColors.crimsonReadout : Color.white.opacity(0.95)), lineWidth: 1.8)
             }
 
-            // Whisper-quiet numeric micro-readout just left of 9 o'clock index ONLY when offset
+            // Whisper-quiet numeric micro-readout tucked neatly ABOVE 9 o'clock tick ONLY when offset (zero shutter collision!)
             if isOffset {
                 Text(String(format: "%+.1f", evBias))
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
@@ -1503,12 +1611,12 @@ struct HalfMoonEVDial: View {
                     .foregroundStyle(PlataColors.crimsonReadout)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background(Color.black.opacity(0.70), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .offset(x: -36)
+                    .background(Color.black.opacity(0.76), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .offset(x: -18, y: -22)
                     .allowsHitTesting(false)
             }
         }
-        .frame(width: 68, height: 118)
+        .frame(width: 78, height: 138)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
             continuousEV = 0
@@ -1542,7 +1650,7 @@ struct HalfMoonEVDial: View {
                 .onEnded { val in
                     let wasTap = abs(val.translation.width) < 7 && abs(val.translation.height) < 7
                     if wasTap {
-                        let step: Float = (val.location.y < 59) ? 0.3 : -0.3
+                        let step: Float = (val.location.y < 69) ? 0.3 : -0.3
                         let nextRaw = min(max(evBias + step, -2.0), 2.0)
                         let rounded = (nextRaw * 10.0).rounded() / 10.0
                         let snapped: Float = abs(rounded) < 0.06 ? 0.0 : rounded

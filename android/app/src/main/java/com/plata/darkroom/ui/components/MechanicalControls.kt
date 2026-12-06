@@ -368,7 +368,7 @@ fun LatheTurnedShutterButton(
             // Drop shadow under outer collar
             drawCircle(color = Color.Black.copy(alpha = 0.72f), radius = collarR, center = Offset(cx, cy + 3.dp.toPx()))
 
-            // 2. Sculpted outer brushed silver aluminum bezel collar + anisotropic sweep sheen
+            // 2. Sculpted outer brushed silver aluminum bezel collar (Variation 2 radial gear-knurled rim)
             drawCircle(
                 brush = Brush.linearGradient(
                     0.00f to Color(0xFFEBECEE),
@@ -395,8 +395,17 @@ fun LatheTurnedShutterButton(
                 radius = collarR,
                 center = c
             )
-            // Stepped concentric chamfer groove on outer ring
-            drawCircle(color = Color.Black.copy(alpha = 0.45f), radius = collarR - 4.5.dp.toPx(), center = c, style = Stroke(width = 1.2.dp.toPx()))
+            // Precision radial gear-knurling around outer collar rim (matching twin half-moon dials)
+            val knurlInnerR = collarR - 5.2.dp.toPx()
+            val teeth = 64
+            for (i in 0 until teeth) {
+                val a = (i.toFloat() / teeth) * (2f * PI.toFloat())
+                val p0 = Offset(cx + cos(a) * knurlInnerR, cy + sin(a) * knurlInnerR)
+                val p1 = Offset(cx + cos(a) * collarR, cy + sin(a) * collarR)
+                drawLine(Color.Black.copy(alpha = 0.46f), p0, p1, strokeWidth = 1.0.dp.toPx())
+            }
+            // Stepped concentric chamfer groove inside knurled rim
+            drawCircle(color = Color.Black.copy(alpha = 0.55f), radius = knurlInnerR, center = c, style = Stroke(width = 1.2.dp.toPx()))
             drawCircle(
                 brush = Brush.linearGradient(
                     0.00f to Color.White.copy(alpha = 0.85f),
@@ -1666,7 +1675,57 @@ fun VulcaniteLeatheretteBackground(
     }
 }
 
-/** Proposal D's authentic vintage recessed glass Film Memo Holder window (top camera plate). */
+/** Brushed satin titanium-silver anodized metal camera top plate (Refined Variation 2 heritage two-tone contrast). */
+@Composable
+fun SilverChromeTopPlateBackground(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.background(
+            Brush.verticalGradient(
+                0.00f to Color(0xFFDEE0E4),
+                0.35f to Color(0xFFCCCFD4),
+                0.72f to Color(0xFFB8BCC2),
+                1.00f to Color(0xFFA4A8AF)
+            )
+        )
+    ) {
+        // Horizontal titanium sheen
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0.00f to Color.Black.copy(alpha = 0.14f),
+                        0.24f to Color.White.copy(alpha = 0.16f),
+                        0.52f to Color.White.copy(alpha = 0.06f),
+                        0.78f to Color.White.copy(alpha = 0.14f),
+                        1.00f to Color.Black.copy(alpha = 0.16f)
+                    )
+                )
+        )
+        // Ultra-fine horizontal brushed satin grain lines
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            var y = 1.5.dp.toPx()
+            var idx = 0
+            val step = 1.8.dp.toPx()
+            val h = 0.6.dp.toPx()
+            while (y < size.height) {
+                val alpha = if (idx % 3 == 0) 0.055f else 0.025f
+                val col = if (idx % 2 == 0) Color.White.copy(alpha = alpha) else Color.Black.copy(alpha = alpha * 0.85f)
+                drawRect(col, topLeft = Offset(0f, y), size = Size(size.width, h))
+                y += step
+                idx++
+            }
+        }
+        // Top specular edge & bottom dark parting seam
+        Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).align(Alignment.TopCenter).background(Color.White.copy(alpha = 0.55f)))
+        Column(modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
+            Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(Color.Black.copy(alpha = 0.35f)))
+            Box(modifier = Modifier.fillMaxWidth().height(1.2.dp).background(Color.Black.copy(alpha = 0.95f)))
+        }
+    }
+}
+
+/** Proposal D / Variation 2 authentic vintage recessed glass Film Memo Holder window (inset into silver top plate). */
 @Composable
 fun VintageFilmMemoWindow(
     stockCode: String,
@@ -1684,73 +1743,86 @@ fun VintageFilmMemoWindow(
     }
     Box(
         modifier = modifier
-            .size(width = 122.dp, height = 29.dp)
-            .shadow(3.dp, RoundedCornerShape(6.dp))
-            .clip(RoundedCornerShape(6.dp))
+            .size(width = 134.dp, height = 35.dp)
+            .clip(RoundedCornerShape(6.5.dp))
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF383A40), Color(0xFF1A1B1F), Color(0xFF26282E)))
+                Brush.verticalGradient(listOf(Color(0xFF24262A), Color(0xFF0F1012), Color(0xFF1E2024)))
             )
             .border(
-                width = if (isDrawerOpen) 1.dp else 0.75.dp,
-                color = if (isDrawerOpen) PlataMaterialColors.SatinSilverLight.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.24f),
-                shape = RoundedCornerShape(6.dp)
+                width = if (isDrawerOpen) 1.2.dp else 0.9.dp,
+                color = if (isDrawerOpen) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.78f),
+                shape = RoundedCornerShape(6.5.dp)
             )
-            .padding(3.dp)
+            .padding(3.5.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(RoundedCornerShape(3.5.dp))
                 .background(
-                    Brush.verticalGradient(listOf(Color(0xFFE6E3DC), Color(0xFFCCC8C0)))
+                    Brush.verticalGradient(listOf(Color(0xFFEEEAE0), Color(0xFFDAD5C9)))
                 )
-                .border(0.8.dp, Color.Black.copy(alpha = 0.75f), RoundedCornerShape(3.5.dp))
+                .border(0.85.dp, Color.Black.copy(alpha = 0.80f), RoundedCornerShape(3.5.dp))
         ) {
+            // Top-left subtle folded paper tab corner crease (signature Variation 2 tactile detail)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val c = 8.5.dp.toPx()
+                val crease = Path().apply {
+                    moveTo(0f, c)
+                    lineTo(c, 0f)
+                    lineTo(0f, 0f)
+                    close()
+                }
+                drawPath(crease, Color.Black.copy(alpha = 0.18f))
+                drawLine(Color.White.copy(alpha = 0.65f), Offset(0f, c), Offset(c, 0f), strokeWidth = 0.7.dp.toPx())
+            }
             // Top-right miniature optical filter swatch square
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 2.5.dp, end = 3.5.dp)
-                    .size(6.5.dp)
-                    .clip(RoundedCornerShape(1.2.dp))
+                    .size(7.5.dp)
+                    .clip(RoundedCornerShape(1.5.dp))
                     .background(filterChipColor)
                     .border(
-                        width = 0.6.dp,
-                        color = if (filter == OpticalColorFilter.OFF) Color.Black.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(1.2.dp)
+                        width = 0.65.dp,
+                        color = if (filter == OpticalColorFilter.OFF) Color.Black.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(1.5.dp)
                     )
             )
             Row(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(top = 2.dp, start = 5.dp, end = 5.dp),
+                    .padding(top = 4.5.dp, start = 6.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = stockCode,
                     color = Color(0xFF141518),
-                    fontSize = 9.5.sp,
+                    fontSize = 10.2.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1
                 )
-                Text(
-                    text = "· $iso",
-                    color = Color(0xFF3D3F44),
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1
-                )
+                if (!stockCode.contains("$iso")) {
+                    Text(
+                        text = "· $iso",
+                        color = Color(0xFF383A3E),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
             }
-            // Subtle glass cover sheen
+            // Subtle diagonal glass cover sheen
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.linearGradient(
-                            listOf(Color.White.copy(alpha = 0.28f), Color.Transparent, Color.Black.copy(alpha = 0.12f))
+                            listOf(Color.White.copy(alpha = 0.34f), Color.Transparent, Color.Black.copy(alpha = 0.12f))
                         )
                     )
             )
@@ -1758,7 +1830,7 @@ fun VintageFilmMemoWindow(
     }
 }
 
-/** Proposal A's wider, slimmer rotatable cylindrical fluted-silver Metal Lens Barrel Focal Ring (28 · 35 · 50mm). */
+/** Variation 2 Two-Tone Dark-Chrome & Brushed-Silver Fluted Lens Barrel Focal Ring (28 · 35mm · 50). */
 @Composable
 fun LensBarrelFocalWheel(
     selectedFocal: FramelineFocal,
@@ -1790,206 +1862,195 @@ fun LensBarrelFocalWheel(
         }
     }
 
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+    // Recessed CNC housing containing the wide, sleek two-tone rotatable metal lens barrel
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(10.5.dp))
+            .background(Color(0xFF08090B))
+            .border(
+                width = 0.95.dp,
+                brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.28f))),
+                shape = RoundedCornerShape(10.5.dp)
+            )
+            .padding(3.5.dp)
+            .onSizeChanged { barrelWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(Unit) {
+                detectTapGestures { tap ->
+                    val w = barrelWidthPx.coerceAtLeast(1f)
+                    val idx = when {
+                        tap.x < w * 0.34f -> 0
+                        tap.x > w * 0.66f -> 2
+                        else -> 1
+                    }
+                    if (idx != lastDetentIdx) {
+                        lastDetentIdx = idx
+                        audio.playFilterClick()
+                        latestOnSelect(focals[idx])
+                    }
+                    scope.launch {
+                        animPos.animateTo(idx.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { isDragging = true },
+                    onDragEnd = {
+                        isDragging = false
+                        val nearest = animPos.value.roundToInt().coerceIn(0, focals.lastIndex)
+                        if (nearest != lastDetentIdx) {
+                            lastDetentIdx = nearest
+                            latestOnSelect(focals[nearest])
+                        }
+                        scope.launch {
+                            animPos.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
+                        }
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        val nearest = animPos.value.roundToInt().coerceIn(0, focals.lastIndex)
+                        scope.launch {
+                            animPos.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
+                        }
+                    }
+                ) { change, dragAmount ->
+                    change.consume()
+                    val deltaStops = -dragAmount / (barrelWidthPx * 0.26f).coerceAtLeast(60f * density)
+                    val nextRaw = (animPos.value + deltaStops).coerceIn(-0.15f, 2.15f)
+                    scope.launch { animPos.snapTo(nextRaw) }
+                    val nearest = nextRaw.roundToInt().coerceIn(0, focals.lastIndex)
+                    if (nearest != lastDetentIdx) {
+                        lastDetentIdx = nearest
+                        audio.playFilterClick()
+                        latestOnSelect(focals[nearest])
+                    }
+                }
+            }
     ) {
-        // Fixed crimson triangle index pointer at dead center
-        Canvas(modifier = Modifier.size(width = 14.dp, height = 5.5.dp)) {
+        val continuousPos = animPos.value
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(7.5.dp))
+                .border(1.dp, Color.Black.copy(alpha = 0.90f), RoundedCornerShape(7.5.dp))
+        ) {
+            val cx = size.width * 0.5f
+            val radius = size.width * 0.52f
+            val knurlH = size.height * 0.41f
+            val scaleH = size.height - knurlH
+
+            // 1) Upper brushed-silver fine CNC fluted ribs (cosine cylindrical foreshortening)
+            drawRect(Color(0xFF707379), topLeft = Offset.Zero, size = Size(size.width, knurlH))
+            val ribCount = 58
+            val phaseOffset = (continuousPos * 10f) % 1f
+            for (i in -2..(ribCount + 2)) {
+                val u = (i - phaseOffset) / ribCount.toFloat()
+                val theta = ((u - 0.5f) * PI).toFloat()
+                if (abs(theta) >= (PI * 0.49).toFloat()) continue
+                val x = cx + sin(theta) * radius
+                val nextTheta = (((u + 1f / ribCount) - 0.5f) * PI).toFloat()
+                val ribW = (abs(sin(nextTheta) - sin(theta)) * radius).coerceAtLeast(1f)
+                val cosShade = cos(theta).coerceAtLeast(0f)
+                val light = 0.26f + 0.66f * cosShade.pow(0.72f)
+                val hiGray = (light + 0.04f).coerceIn(0f, 0.93f)
+                val loGray = (light * 0.66f).coerceIn(0.18f, 0.93f)
+                drawRect(
+                    color = Color(hiGray, hiGray, hiGray, 1f),
+                    topLeft = Offset(x - ribW * 0.48f, 0f),
+                    size = Size(ribW * 0.54f, knurlH)
+                )
+                drawRect(
+                    color = Color(loGray, loGray, loGray, 1f),
+                    topLeft = Offset(x + ribW * 0.06f, 0f),
+                    size = Size(ribW * 0.46f, knurlH)
+                )
+            }
+            // Subtle vertical metallic sheen over silver fluted ribs
+            drawRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.28f), Color.White.copy(alpha = 0.14f), Color.Black.copy(alpha = 0.32f)),
+                    startY = 0f,
+                    endY = knurlH
+                ),
+                topLeft = Offset.Zero,
+                size = Size(size.width, knurlH)
+            )
+
+            // 2) Lower satin BLACK-CHROME engraved focal scale band (Variation 2 two-tone contrast!)
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0.00f to Color(0xFF08090B),
+                    0.18f to Color(0xFF212429),
+                    0.50f to Color(0xFF3D414A),
+                    0.82f to Color(0xFF212429),
+                    1.00f to Color(0xFF08090B)
+                ),
+                topLeft = Offset(0f, knurlH),
+                size = Size(size.width, scaleH)
+            )
+            drawRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.45f)),
+                    startY = knurlH,
+                    endY = size.height
+                ),
+                topLeft = Offset(0f, knurlH),
+                size = Size(size.width, scaleH)
+            )
+
+            // Machined horizontal parting seam between silver knurling & black-chrome scale
+            drawRect(Color.Black.copy(alpha = 0.95f), topLeft = Offset(0f, knurlH - 0.8.dp.toPx()), size = Size(size.width, 1.8.dp.toPx()))
+            drawRect(Color.White.copy(alpha = 0.20f), topLeft = Offset(0f, knurlH + 1.0.dp.toPx()), size = Size(size.width, 0.55.dp.toPx()))
+
+            // Fixed crimson downward triangle index pointer inside top-center of black-chrome scale
+            val triTop = knurlH + 1.5.dp.toPx()
             val tri = Path().apply {
-                moveTo(size.width * 0.5f, size.height)
-                lineTo(size.width * 0.5f - 4.2.dp.toPx(), 0f)
-                lineTo(size.width * 0.5f + 4.2.dp.toPx(), 0f)
+                moveTo(cx, triTop + 4.4.dp.toPx())
+                lineTo(cx - 3.6.dp.toPx(), triTop)
+                lineTo(cx + 3.6.dp.toPx(), triTop)
                 close()
             }
             drawPath(tri, PlataMaterialColors.CrimsonAccent)
-        }
 
-        // Recessed CNC housing containing the cylindrical rotatable metal lens barrel
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .clip(RoundedCornerShape(10.5.dp))
-                .background(Color(0xFF0A0B0D))
-                .border(
-                    width = 0.9.dp,
-                    brush = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.95f), Color.White.copy(alpha = 0.22f))),
-                    shape = RoundedCornerShape(10.5.dp)
-                )
-                .padding(3.dp)
-                .onSizeChanged { barrelWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-                .pointerInput(Unit) {
-                    detectTapGestures { tap ->
-                        val w = barrelWidthPx.coerceAtLeast(1f)
-                        val idx = when {
-                            tap.x < w * 0.34f -> 0
-                            tap.x > w * 0.66f -> 2
-                            else -> 1
-                        }
-                        if (idx != lastDetentIdx) {
-                            lastDetentIdx = idx
-                            audio.playFilterClick()
-                            latestOnSelect(focals[idx])
-                        }
-                        scope.launch {
-                            animPos.animateTo(idx.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
-                        }
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { isDragging = true },
-                        onDragEnd = {
-                            isDragging = false
-                            val nearest = animPos.value.roundToInt().coerceIn(0, focals.lastIndex)
-                            if (nearest != lastDetentIdx) {
-                                lastDetentIdx = nearest
-                                latestOnSelect(focals[nearest])
-                            }
-                            scope.launch {
-                                animPos.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
-                            }
-                        },
-                        onDragCancel = {
-                            isDragging = false
-                            val nearest = animPos.value.roundToInt().coerceIn(0, focals.lastIndex)
-                            scope.launch {
-                                animPos.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
-                            }
-                        }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        val deltaStops = -dragAmount / (barrelWidthPx * 0.26f).coerceAtLeast(60f * density)
-                        val nextRaw = (animPos.value + deltaStops).coerceIn(-0.15f, 2.15f)
-                        scope.launch { animPos.snapTo(nextRaw) }
-                        val nearest = nextRaw.roundToInt().coerceIn(0, focals.lastIndex)
-                        if (nearest != lastDetentIdx) {
-                            lastDetentIdx = nearest
-                            audio.playFilterClick()
-                            latestOnSelect(focals[nearest])
-                        }
-                    }
-                }
-        ) {
-            val continuousPos = animPos.value
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, Color.Black.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
-            ) {
-                val cx = size.width * 0.5f
-                val radius = size.width * 0.52f
-                val knurlH = size.height * 0.46f
-                val scaleH = size.height - knurlH
-
-                // 1) Upper brushed-silver vertical fluted ribs (cosine cylindrical foreshortening)
-                drawRect(Color(0xFF6B6E74), topLeft = Offset.Zero, size = Size(size.width, knurlH))
-                val ribCount = 42
-                val phaseOffset = (continuousPos * 9f) % 1f
-                for (i in -2..(ribCount + 2)) {
-                    val u = (i - phaseOffset) / ribCount.toFloat()
-                    val theta = ((u - 0.5f) * PI).toFloat()
-                    if (abs(theta) >= (PI * 0.49).toFloat()) continue
-                    val x = cx + sin(theta) * radius
-                    val nextTheta = (((u + 1f / ribCount) - 0.5f) * PI).toFloat()
-                    val ribW = (abs(sin(nextTheta) - sin(theta)) * radius).coerceAtLeast(1f)
-                    val cosShade = cos(theta).coerceAtLeast(0f)
-                    val light = 0.22f + 0.68f * cosShade.pow(0.72f)
-                    val hiGray = (light + 0.06f).coerceIn(0f, 0.92f)
-                    val loGray = (light * 0.58f).coerceIn(0.18f, 0.92f)
-                    drawRect(
-                        color = Color(hiGray, hiGray, hiGray, 1f),
-                        topLeft = Offset(x - ribW * 0.48f, 0f),
-                        size = Size(ribW * 0.56f, knurlH)
-                    )
-                    drawRect(
-                        color = Color(loGray, loGray, loGray, 1f),
-                        topLeft = Offset(x + ribW * 0.08f, 0f),
-                        size = Size(ribW * 0.44f, knurlH)
-                    )
-                }
-                // Subtle vertical metallic sheen over fluted ribs
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.28f)),
-                        startY = 0f,
-                        endY = knurlH
-                    ),
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, knurlH)
-                )
-
-                // 2) Lower brushed satin-silver engraved focal scale band
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        listOf(Color(0xFF292B30), Color(0xFFA8ACB2), Color(0xFFE0E2E6), Color(0xFFBCBEC4), Color(0xFF292B30))
-                    ),
-                    topLeft = Offset(0f, knurlH),
-                    size = Size(size.width, scaleH)
-                )
-
-                // Machined horizontal groove divider
-                drawRect(Color.Black.copy(alpha = 0.75f), topLeft = Offset(0f, knurlH - 0.7.dp.toPx()), size = Size(size.width, 1.3.dp.toPx()))
-                drawRect(Color.White.copy(alpha = 0.45f), topLeft = Offset(0f, knurlH + 0.6.dp.toPx()), size = Size(size.width, 0.6.dp.toPx()))
-
-                // Fine millimeter sub-ticks
-                val radPerStop = 0.52f
-                for (tIdx in -12..22) {
-                    val tPos = tIdx * 0.2f
-                    val dTheta = (tPos - continuousPos) * radPerStop
-                    if (abs(dTheta) >= (PI * 0.46).toFloat()) continue
+            // Laser-engraved crisp white/silver numerals along rotating black-chrome drum
+            val radPerStop = 0.50f
+            val stops = listOf(
+                Triple(-1f, "24", false),
+                Triple(0f, "28", true),
+                Triple(1f, "35", true),
+                Triple(2f, "50", true),
+                Triple(3f, "75", false)
+            )
+            drawIntoCanvas { canvas ->
+                for ((pos, lbl, isReal) in stops) {
+                    val dTheta = (pos - continuousPos) * radPerStop
+                    if (abs(dTheta) >= (PI * 0.44).toFloat()) continue
                     val x = cx + sin(dTheta) * radius
-                    val isMajor = (tIdx % 5 == 0)
-                    val tickH = (if (isMajor) 5.5.dp else 3.2.dp).toPx()
-                    val alpha = cos(dTheta).coerceAtLeast(0f).pow(1.1f) * (if (isMajor) 0.82f else 0.42f)
-                    drawLine(
-                        color = Color.Black.copy(alpha = alpha),
-                        start = Offset(x, knurlH + 1.2.dp.toPx()),
-                        end = Offset(x, knurlH + 1.2.dp.toPx() + tickH),
-                        strokeWidth = (if (isMajor) 1.3.dp else 0.75.dp).toPx()
-                    )
+                    val cosA = cos(dTheta).coerceAtLeast(0f)
+                    val isActive = isReal && abs(pos - continuousPos) < 0.35f
+                    val str = if (isActive) "${lbl}mm" else lbl
+                    val alpha = (cosA.pow(1.25f) * (if (isReal) (if (isActive) 0.98f else 0.68f) else 0.34f)).coerceIn(0f, 1f)
+                    textPaint.textSize = (if (isActive) 13.0.sp else 11.2.sp).toPx()
+                    textPaint.isFakeBoldText = isActive
+                    textPaint.color = Color.White.copy(alpha = alpha).toArgb()
+                    val baseline = knurlH + scaleH * 0.58f - (textPaint.ascent() + textPaint.descent()) * 0.5f
+                    canvas.nativeCanvas.drawText(str, x, baseline, textPaint)
                 }
-
-                // Laser-engraved black numerals along rotating silver drum
-                val stops = listOf(
-                    Triple(-1f, "24", false),
-                    Triple(0f, "28", true),
-                    Triple(1f, "35", true),
-                    Triple(2f, "50", true),
-                    Triple(3f, "75", false)
-                )
-                drawIntoCanvas { canvas ->
-                    for ((pos, lbl, isReal) in stops) {
-                        val dTheta = (pos - continuousPos) * radPerStop
-                        if (abs(dTheta) >= (PI * 0.44).toFloat()) continue
-                        val x = cx + sin(dTheta) * radius
-                        val cosA = cos(dTheta).coerceAtLeast(0f)
-                        val isActive = isReal && abs(pos - continuousPos) < 0.35f
-                        val str = if (isActive) "${lbl}mm" else lbl
-                        val alpha = (cosA.pow(1.25f) * (if (isReal) (if (isActive) 0.96f else 0.72f) else 0.36f)).coerceIn(0f, 1f)
-                        textPaint.textSize = (if (isActive) 12.5.sp else 10.8.sp).toPx()
-                        textPaint.isFakeBoldText = isActive
-                        textPaint.color = Color.Black.copy(alpha = alpha).toArgb()
-                        val baseline = knurlH + scaleH * 0.64f - (textPaint.ascent() + textPaint.descent()) * 0.5f
-                        canvas.nativeCanvas.drawText(str, x, baseline, textPaint)
-                    }
-                }
-
-                // Cylindrical ambient shadow vignette at left & right pocket walls
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.82f),
-                        0.14f to Color.Black.copy(alpha = 0.18f),
-                        0.34f to Color.Transparent,
-                        0.66f to Color.Transparent,
-                        0.86f to Color.Black.copy(alpha = 0.18f),
-                        1.0f to Color.Black.copy(alpha = 0.82f)
-                    )
-                )
             }
+
+            // Cylindrical ambient shadow vignette at left & right pocket walls
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0.0f to Color.Black.copy(alpha = 0.88f),
+                    0.14f to Color.Black.copy(alpha = 0.24f),
+                    0.34f to Color.Transparent,
+                    0.66f to Color.Transparent,
+                    0.86f to Color.Black.copy(alpha = 0.24f),
+                    1.0f to Color.Black.copy(alpha = 0.88f)
+                )
+            )
         }
     }
 }
@@ -2035,7 +2096,7 @@ fun HalfMoonFormatDial(
 
     Box(
         modifier = modifier
-            .size(width = 68.dp, height = 118.dp)
+            .size(width = 78.dp, height = 138.dp)
             .pointerInput(Unit) {
                 detectTapGestures { tap ->
                     val next = if (tap.y < size.height * 0.5f) (lastDetent - 1).coerceAtLeast(0) else (lastDetent + 1).coerceAtMost(formats.lastIndex)
@@ -2124,21 +2185,35 @@ fun HalfMoonFormatDial(
                 drawLine(Color.Black.copy(alpha = 0.58f), p0, p1, strokeWidth = 1.15.dp.toPx())
             }
 
-            // 3) Matte-black anodized inner dial face
+            // 3) Matte-black anodized inner dial face + Variation 2 brushed-silver machined axle hub cap
             drawCircle(
                 brush = Brush.radialGradient(
-                    listOf(Color(0xFF282A30), Color(0xFF141518)),
+                    listOf(Color(0xFF2B2D33), Color(0xFF141518)),
                     center = Offset(pivot.x + faceR * 0.35f, pivot.y - faceR * 0.2f),
                     radius = faceR
                 ),
                 radius = faceR,
                 center = pivot
             )
-            drawCircle(Color.White.copy(alpha = 0.16f), radius = faceR, center = pivot, style = Stroke(width = 0.7.dp.toPx()))
+            drawCircle(Color.White.copy(alpha = 0.18f), radius = faceR, center = pivot, style = Stroke(width = 0.75.dp.toPx()))
 
-            // 4) Engraved aspect ratio markings along curve
-            val radPerItem = 0.46f
-            val labelR = faceR * 0.66f
+            // Brushed-silver center axle hub cap (peeking from left edge, signature Variation 2 detail)
+            val hubR = faceR * 0.36f
+            drawCircle(
+                brush = Brush.linearGradient(
+                    listOf(Color(0xFFE6E8EC), Color(0xFF9EA2AA), Color(0xFF6B6F76), Color(0xFFC8CCD2)),
+                    start = Offset(pivot.x - hubR, pivot.y - hubR),
+                    end = Offset(pivot.x + hubR, pivot.y + hubR)
+                ),
+                radius = hubR,
+                center = pivot
+            )
+            drawCircle(Color.Black.copy(alpha = 0.75f), radius = hubR, center = pivot, style = Stroke(width = 1.0.dp.toPx()))
+            drawCircle(Color.White.copy(alpha = 0.45f), radius = hubR - 1.2.dp.toPx(), center = pivot, style = Stroke(width = 0.6.dp.toPx()))
+
+            // 4) Engraved aspect ratio markings along matte-black annular track
+            val radPerItem = 0.47f
+            val labelR = faceR * 0.69f
             drawIntoCanvas { canvas ->
                 formats.forEachIndexed { i, fmt ->
                     val delta = i - continuousIdx
@@ -2147,8 +2222,8 @@ fun HalfMoonFormatDial(
                     val lx = pivot.x + cos(angle) * labelR
                     val ly = pivot.y + sin(angle) * labelR
                     val isActive = abs(delta) < 0.42f
-                    val alpha = cos(angle * 1.05f).coerceIn(0.22f, 1f)
-                    textPaint.textSize = (if (isActive) 11.sp else 9.2.sp).toPx()
+                    val alpha = cos(angle * 1.05f).coerceIn(0.24f, 1f)
+                    textPaint.textSize = (if (isActive) 11.8.sp else 9.8.sp).toPx()
                     textPaint.isFakeBoldText = isActive
                     textPaint.color = (if (isActive) Color.White else Color(0xFFC8CCD2).copy(alpha = alpha)).toArgb()
                     val baseline = ly - (textPaint.ascent() + textPaint.descent()) * 0.5f
@@ -2158,10 +2233,10 @@ fun HalfMoonFormatDial(
 
             // 5) Fixed 3 o'clock index tick on outer right rim
             drawLine(
-                color = Color.White.copy(alpha = 0.92f),
-                start = Offset(pivot.x + outerR + 1.5.dp.toPx(), pivot.y),
-                end = Offset(pivot.x + outerR + 6.5.dp.toPx(), pivot.y),
-                strokeWidth = 1.6.dp.toPx()
+                color = Color.White.copy(alpha = 0.95f),
+                start = Offset(pivot.x + outerR + 2.0.dp.toPx(), pivot.y),
+                end = Offset(pivot.x + outerR + 8.5.dp.toPx(), pivot.y),
+                strokeWidth = 1.8.dp.toPx()
             )
         }
     }
@@ -2199,7 +2274,7 @@ fun HalfMoonEVDial(
     }
 
     Box(
-        modifier = modifier.size(width = 68.dp, height = 118.dp),
+        modifier = modifier.size(width = 78.dp, height = 138.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -2298,20 +2373,34 @@ fun HalfMoonEVDial(
                     drawLine(Color.Black.copy(alpha = 0.58f), p0, p1, strokeWidth = 1.15.dp.toPx())
                 }
 
-                // 3) Matte-black anodized inner dial face
+                // 3) Matte-black anodized inner dial face + Variation 2 brushed-silver machined axle hub cap
                 drawCircle(
                     brush = Brush.radialGradient(
-                        listOf(Color(0xFF282A30), Color(0xFF141518)),
+                        listOf(Color(0xFF2B2D33), Color(0xFF141518)),
                         center = Offset(pivot.x - faceR * 0.35f, pivot.y - faceR * 0.2f),
                         radius = faceR
                     ),
                     radius = faceR,
                     center = pivot
                 )
-                drawCircle(Color.White.copy(alpha = 0.16f), radius = faceR, center = pivot, style = Stroke(width = 0.7.dp.toPx()))
+                drawCircle(Color.White.copy(alpha = 0.18f), radius = faceR, center = pivot, style = Stroke(width = 0.75.dp.toPx()))
+
+                // Brushed-silver center axle hub cap (exact mirror of Left Format Dial hub cap)
+                val hubR = faceR * 0.36f
+                drawCircle(
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFFE6E8EC), Color(0xFF9EA2AA), Color(0xFF6B6F76), Color(0xFFC8CCD2)),
+                        start = Offset(pivot.x - hubR, pivot.y - hubR),
+                        end = Offset(pivot.x + hubR, pivot.y + hubR)
+                    ),
+                    radius = hubR,
+                    center = pivot
+                )
+                drawCircle(Color.Black.copy(alpha = 0.75f), radius = hubR, center = pivot, style = Stroke(width = 1.0.dp.toPx()))
+                drawCircle(Color.White.copy(alpha = 0.45f), radius = hubR - 1.2.dp.toPx(), center = pivot, style = Stroke(width = 0.6.dp.toPx()))
 
                 // 4) Fine 1/3-EV radial ticks + engraved +2, +1, 0, -1, -2 stops (crimson negatives!)
-                val radPerEV = 0.44f
+                val radPerEV = 0.45f
                 for (t in -6..6) {
                     val stopEV = t / 3f
                     val deltaEV = stopEV - continuousEV
@@ -2321,19 +2410,19 @@ fun HalfMoonEVDial(
                     val rIn = faceR * (if (isMajor) 0.85f else 0.90f)
                     val rOut = faceR * 0.98f
                     val col = if (stopEV < -0.05f) {
-                        PlataMaterialColors.CrimsonReadout.copy(alpha = if (isMajor) 0.90f else 0.45f)
+                        PlataMaterialColors.CrimsonReadout.copy(alpha = if (isMajor) 0.92f else 0.45f)
                     } else {
-                        Color.White.copy(alpha = if (isMajor) 0.82f else 0.36f)
+                        Color.White.copy(alpha = if (isMajor) 0.85f else 0.36f)
                     }
                     drawLine(
                         color = col,
                         start = Offset(pivot.x + cos(angle) * rIn, pivot.y + sin(angle) * rIn),
                         end = Offset(pivot.x + cos(angle) * rOut, pivot.y + sin(angle) * rOut),
-                        strokeWidth = (if (isMajor) 1.2.dp else 0.7.dp).toPx()
+                        strokeWidth = (if (isMajor) 1.25.dp else 0.7.dp).toPx()
                     )
                 }
 
-                val labelR = faceR * 0.64f
+                val labelR = faceR * 0.67f
                 drawIntoCanvas { canvas ->
                     for (stop in listOf(-2, -1, 0, 1, 2)) {
                         val deltaEV = stop - continuousEV
@@ -2349,7 +2438,7 @@ fun HalfMoonEVDial(
                         } else {
                             if (isActive) Color.White else Color(0xFFD2D5DC).copy(alpha = alpha)
                         }
-                        textPaint.textSize = (if (isActive) 11.5.sp else 9.8.sp).toPx()
+                        textPaint.textSize = (if (isActive) 12.2.sp else 10.2.sp).toPx()
                         textPaint.isFakeBoldText = isActive
                         textPaint.color = fg.toArgb()
                         val baseline = ly - (textPaint.ascent() + textPaint.descent()) * 0.5f
@@ -2359,21 +2448,21 @@ fun HalfMoonEVDial(
 
                 // 5) Fixed 9 o'clock index tick on left outer rim (glows crimson when EV != 0)
                 drawLine(
-                    color = if (isOffset) PlataMaterialColors.CrimsonReadout else Color.White.copy(alpha = 0.92f),
-                    start = Offset(pivot.x - outerR - 6.5.dp.toPx(), pivot.y),
-                    end = Offset(pivot.x - outerR - 1.5.dp.toPx(), pivot.y),
-                    strokeWidth = 1.6.dp.toPx()
+                    color = if (isOffset) PlataMaterialColors.CrimsonReadout else Color.White.copy(alpha = 0.95f),
+                    start = Offset(pivot.x - outerR - 8.5.dp.toPx(), pivot.y),
+                    end = Offset(pivot.x - outerR - 2.0.dp.toPx(), pivot.y),
+                    strokeWidth = 1.8.dp.toPx()
                 )
             }
         }
 
-        // Whisper-quiet numeric micro-readout just left of 9 o'clock index ONLY when offset
+        // Whisper-quiet numeric micro-readout tucked neatly ABOVE 9 o'clock tick ONLY when offset (zero shutter collision!)
         if (isOffset) {
             Box(
                 modifier = Modifier
-                    .offset(x = (-34).dp)
+                    .offset(x = (-18).dp, y = (-22).dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.72f))
+                    .background(Color.Black.copy(alpha = 0.76f))
                     .padding(horizontal = 5.dp, vertical = 2.dp)
             ) {
                 Text(
