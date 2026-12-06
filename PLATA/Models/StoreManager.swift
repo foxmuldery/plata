@@ -1,17 +1,22 @@
 import Foundation
 import StoreKit
 
-/// Manages the clean, subscription-free one-time Darkroom unlock via StoreKit 2.
-/// Camera shooting + all 6 built-in B&W stocks + optical filters are 100% FREE forever.
-/// Standalone Darkroom includes a complimentary 24-sheet trial paper box (24 full-resolution
-/// zero-watermark prints); unlocking permanently refills the paper box with zero subscription.
+/// Manages the clean, subscription-free one-time AG47 PRO unlock via StoreKit 2.
+/// Commercial release tier (when `paywallEnabled = true`):
+/// - Free forever: 3 classic B&W emulsions (PAN 50, STREET 400, NOIR 1600), OFF/Y2 filter,
+///   unlimited watermark-free camera shooting, A/B live preview of all 10 stocks, and 5 darkroom test prints.
+/// - AG47 PRO (one-time buyout, zero subscription): unlocks the remaining 7 collectible stocks
+///   (ORTHO 100, CINE 250, GRIT 3200, SKY R25, SELENIUM, BARYTA, AIR 100), O2/R25/G11 filters,
+///   unlimited darkroom & Print Room gallery mounting, and custom recipe save/import.
 @MainActor
 final class StoreManager: ObservableObject {
-    /// Temporarily false during active feature & sensitometry tuning so all Darkroom tools are open.
-    /// Flip back to `true` before App Store release to enable 24-sheet trial paper box + one-time StoreKit 2 unlock.
+    /// Kept `false` during active TestFlight beta so testers enjoy 100% of features unlocked.
+    /// Flip to `true` before App Store launch to activate the 3-Free / 7-PRO / 5-Test-Prints buyout funnel.
     static let paywallEnabled = false
     static let darkroomProProductId = "com.plata.darkroom.pro"
-    static let freeDarkroomTrialLimit = 24
+    static let freeDarkroomTrialLimit = 5
+    static let freeBuiltInStockIds: Set<String> = ["pan_50", "street_400", "noir_1600"]
+    static let freeOpticalFilters: Set<OpticalColorFilter> = [.off, .y2]
 
     @Published private(set) var isDarkroomUnlocked: Bool = !StoreManager.paywallEnabled
     @Published private(set) var product: Product?
@@ -31,6 +36,14 @@ final class StoreManager: ObservableObject {
 
     var canExportFromDarkroom: Bool {
         !Self.paywallEnabled || isDarkroomUnlocked || remainingFreePrints > 0
+    }
+
+    func isStockUnlocked(_ stockId: String) -> Bool {
+        !Self.paywallEnabled || isDarkroomUnlocked || Self.freeBuiltInStockIds.contains(stockId)
+    }
+
+    func isFilterUnlocked(_ filter: OpticalColorFilter) -> Bool {
+        !Self.paywallEnabled || isDarkroomUnlocked || Self.freeOpticalFilters.contains(filter)
     }
 
     init() {

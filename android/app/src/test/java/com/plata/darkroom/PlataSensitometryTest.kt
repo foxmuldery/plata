@@ -310,7 +310,9 @@ class PlataSensitometryTest {
         assertEquals(payload, com.plata.darkroom.data.RecipeShareCodec.decode(deepLink))
 
         // Verify Paper Box 24 & Self-Timer cycle
-        assertEquals(24, com.plata.darkroom.data.RecipeRepository.MAX_FREE_PRINTS)
+        assertEquals(5, com.plata.darkroom.data.RecipeRepository.MAX_FREE_PRINTS)
+        assertEquals(setOf("pan_50", "street_400", "noir_1600"), com.plata.darkroom.data.RecipeRepository.FREE_BUILTIN_STOCK_IDS)
+        assertFalse(com.plata.darkroom.data.RecipeRepository.PAYWALL_ENABLED)
         assertEquals(SelfTimerMode.SEC_3, SelfTimerMode.OFF.next())
         assertEquals(SelfTimerMode.SEC_10, SelfTimerMode.SEC_3.next())
         assertEquals(SelfTimerMode.SEC_30, SelfTimerMode.SEC_10.next())

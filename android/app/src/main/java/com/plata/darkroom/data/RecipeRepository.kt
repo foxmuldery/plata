@@ -596,8 +596,15 @@ class RecipeRepository(context: Context) {
         return map
     }
 
-    // Paywall temporarily disabled during active feature tuning (flip PAYWALL_ENABLED = true for release)
+    // Paywall kept OFF during beta so all testers enjoy 100% of features unlocked.
+    // Flip PAYWALL_ENABLED = true before public store launch to activate 3-Free / 7-PRO / 5-Test-Prints buyout.
     fun isDarkroomProUnlocked(): Boolean = !PAYWALL_ENABLED || prefs.getBoolean(KEY_PRO_UNLOCKED, false)
+
+    fun isStockUnlocked(stockId: String): Boolean =
+        !PAYWALL_ENABLED || isDarkroomProUnlocked() || FREE_BUILTIN_STOCK_IDS.contains(stockId)
+
+    fun isFilterUnlocked(filterCode: String): Boolean =
+        !PAYWALL_ENABLED || isDarkroomProUnlocked() || FREE_FILTER_CODES.contains(filterCode.uppercase())
 
     fun setDarkroomProUnlocked(unlocked: Boolean) {
         prefs.edit().putBoolean(KEY_PRO_UNLOCKED, unlocked).apply()
@@ -638,7 +645,9 @@ class RecipeRepository(context: Context) {
         private const val KEY_MEMORY_SLOTS = "darkroom_memory_slots_v1"
         private const val KEY_PRO_UNLOCKED = "pro_unlocked_com_plata_darkroom_pro"
         private const val KEY_FREE_PRINTS_USED = "free_prints_used"
-        const val MAX_FREE_PRINTS = 24
+        const val MAX_FREE_PRINTS = 5
+        val FREE_BUILTIN_STOCK_IDS = setOf("pan_50", "street_400", "noir_1600")
+        val FREE_FILTER_CODES = setOf("OFF", "Y2")
         const val PRO_PRODUCT_ID = "com.plata.darkroom.pro"
     }
 }

@@ -771,7 +771,9 @@ final class PlataEngineTests: XCTestCase {
 
     @MainActor
     func testPaperBox24AndSelfTimerCycle() {
-        XCTAssertEqual(StoreManager.freeDarkroomTrialLimit, 24, "Trial paper box must be locked to 24 sheets (24 EXP)")
+        XCTAssertEqual(StoreManager.freeDarkroomTrialLimit, 5, "Commercial launch trial test strip is 5 free darkroom prints")
+        XCTAssertEqual(StoreManager.freeBuiltInStockIds, Set(["pan_50", "street_400", "noir_1600"]), "3 classic emulsions free forever; 7 collectible stocks in AG47 PRO")
+        XCTAssertFalse(StoreManager.paywallEnabled, "Beta builds stay 100% unlocked until public store launch")
         XCTAssertEqual(SelfTimerMode.off.next(), .sec3)
         XCTAssertEqual(SelfTimerMode.sec3.next(), .sec10)
         XCTAssertEqual(SelfTimerMode.sec10.next(), .sec30)
