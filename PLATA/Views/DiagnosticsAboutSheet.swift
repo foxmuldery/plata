@@ -19,6 +19,10 @@ struct DiagnosticsAboutSheet: View {
     @State private var expandedSessionId: String?
     @State private var shareItem: DiagnosticShareItem?
     @State private var exportErrorMessage: String?
+    @State private var autoUploadErrors: Bool = LaunchDiagnosticsLogger.shared.autoUploadErrorsEnabled
+    @State private var isUploadingReport: Bool = false
+    @State private var uploadSuccessId: String?
+    @State private var uploadErrorText: String?
     @State private var versionTapCount: Int = 0
     @State private var showCalibrationLab: Bool = false
     @State private var showRawPipelineGuide: Bool = false
@@ -510,6 +514,29 @@ struct DiagnosticsAboutSheet: View {
                         }
                     )
                 )
+
+                hairlineDivider
+
+                toggleRow(
+                    icon: "icloud.and.arrow.up",
+                    title: l10n.tr("自动匿名上报错误日志"),
+                    subtitle: l10n.tr("遇到报错或内存警告时自动匿名上传近 10 次记录（0照片/0定位/0身份）"),
+                    isOn: Binding(
+                        get: { autoUploadErrors },
+                        set: { newValue in
+                            autoUploadErrors = newValue
+                            LaunchDiagnosticsLogger.shared.autoUploadErrorsEnabled = newValue
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playSwitchSnap()
+                            LaunchDiagnosticsLogger.shared.log(
+                                category: "Settings",
+                                level: .info,
+                                "Auto-upload anonymous error diagnostics: \(newValue ? "ON" : "OFF")"
+                            )
+                            reloadSessions()
+                        }
+                    )
+                )
             }
             .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
@@ -732,47 +759,102 @@ struct DiagnosticsAboutSheet: View {
 
     private var exportFooterDock: some View {
         VStack(spacing: 8) {
-            if let exportErrorMessage {
-                Text(exportErrorMessage)
+            if let uploadSuccessId {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                    Text(l10n.trf("已匿名上报 · 编号 #%@", uploadSuccessId))
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity)
+                .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(PlataColors.satinSilverDark, lineWidth: 0.8)
+                )
+            } else if let statusError = uploadErrorText ?? exportErrorMessage {
+                Text(statusError)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(PlataColors.crimsonAccent)
+                    .foregroundStyle(PlataColors.crimsonReadout)
                     .multilineTextAlignment(.center)
             }
 
-            Button {
-                HapticEngine.shared.shutterRelease()
-                exportDiagnostics()
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(l10n.tr("导出近 10 次启动详细记录"))
-                        .font(.system(size: 14.5, weight: .semibold))
+            HStack(spacing: 10) {
+                Button {
+                    HapticEngine.shared.keyClick()
+                    exportDiagnostics()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(l10n.tr("本地导出 TXT"))
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                    }
+                    .foregroundStyle(PlataColors.engravedLabel)
+                    .frame(height: 48)
+                    .padding(.horizontal, 14)
+                    .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .stroke(PlataColors.satinSilverDark, lineWidth: 0.9)
+                    )
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background(
-                    LinearGradient(
-                        colors: [
-                            PlataColors.crimsonAccent,
-                            PlataColors.crimsonAccent.opacity(0.86)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .stroke(Color.white.opacity(0.18), lineWidth: 0.8)
-                )
-            }
-            .buttonStyle(.plain)
+                .buttonStyle(.plain)
 
-            Text(l10n.tr("TXT 诊断报告 · 支持 AirDrop / 文件 / 微信 / Telegram 发送"))
-                .font(.system(size: 10, weight: .regular, design: .monospaced))
+                Button {
+                    guard !isUploadingReport else { return }
+                    HapticEngine.shared.shutterRelease()
+                    uploadDiagnosticsToCloud()
+                } label: {
+                    HStack(spacing: 8) {
+                        if isUploadingReport {
+                            ProgressView()
+                                .progressViewStyle(.circular)
+                                .tint(.white)
+                                .scaleEffect(0.8)
+                        } else {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        Text(isUploadingReport ? l10n.tr("正在上传匿名诊断...") : l10n.tr("一键上报给开发者"))
+                            .font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                PlataColors.crimsonAccent,
+                                PlataColors.crimsonAccent.opacity(0.86)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .stroke(Color.white.opacity(0.18), lineWidth: 0.8)
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(isUploadingReport)
+            }
+
+            Text(l10n.tr("仅上传匿名技术日志（设备型号、耗时与报错），绝不含照片、定位或个人身份"))
+                .font(.system(size: 9.5, weight: .regular, design: .monospaced))
                 .foregroundStyle(PlataColors.dimEngraving)
+                .multilineTextAlignment(.center)
         }
         .padding(.horizontal, 18)
         .padding(.top, 12)
@@ -827,6 +909,39 @@ struct DiagnosticsAboutSheet: View {
                 "Failed to export launch diagnostic report: \(error.localizedDescription)"
             )
             reloadSessions()
+        }
+    }
+
+    private func uploadDiagnosticsToCloud() {
+        isUploadingReport = true
+        uploadSuccessId = nil
+        uploadErrorText = nil
+        exportErrorMessage = nil
+
+        Task {
+            do {
+                let reportId = try await LaunchDiagnosticsLogger.shared.uploadLastTenLaunchesReport(
+                    triggerKind: "manual"
+                )
+                await MainActor.run {
+                    isUploadingReport = false
+                    uploadSuccessId = reportId
+                    HapticEngine.shared.filmLoadConfirm()
+                    SoundEngine.shared.playFilmLoad()
+                    reloadSessions()
+                }
+            } catch {
+                await MainActor.run {
+                    isUploadingReport = false
+                    uploadErrorText = l10n.tr("上报失败，请检查网络或改用本地导出")
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "Diagnostics",
+                        level: .warning,
+                        "Manual cloud diagnostics upload failed: \(error.localizedDescription)"
+                    )
+                    reloadSessions()
+                }
+            }
         }
     }
 

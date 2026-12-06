@@ -71,6 +71,50 @@ struct LaunchSessionRecord: Codable, Identifiable, Equatable, Sendable {
 /// and enforces strict 10-launch retention with one-tap UTF-8 report export.
 final class LaunchDiagnosticsLogger: @unchecked Sendable {
     static let shared = LaunchDiagnosticsLogger()
+    static let cloudIngestURL = URL(string: "https://plata-diag.foxlaoy.com/v1/report")!
+
+    private static let autoUploadDefaultsKey = "plata_auto_upload_diag_v1"
+    private static let lastAutoUploadedSessionDefaultsKey = "plata_last_auto_uploaded_session_v1"
+
+    enum DiagnosticUploadError: LocalizedError, Sendable {
+        case emptyReport
+        case httpStatus(Int)
+        case invalidResponse
+
+        var errorDescription: String? {
+            switch self {
+            case .emptyReport: return "Diagnostic report is empty"
+            case .httpStatus(let code): return "HTTP \(code)"
+            case .invalidResponse: return "Invalid server response"
+            }
+        }
+    }
+
+    struct CloudDiagnosticPayload: Encodable, Equatable, Sendable {
+        let platform: String
+        let appVersion: String
+        let buildNumber: String
+        let deviceModel: String
+        let osVersion: String
+        let gpuName: String
+        let triggerKind: String
+        let warningsCount: Int
+        let errorsCount: Int
+        let userNote: String
+        let reportText: String
+    }
+
+    private struct CloudUploadResponse: Decodable {
+        let ok: Bool
+        let reportId: String?
+    }
+
+    /// Opt-in automatic upload of previous session logs when warnings/errors occurred.
+    /// Defaults to `false` for App Store privacy compliance (0 photos, 0 GPS, 0 identity).
+    var autoUploadErrorsEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.autoUploadDefaultsKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.autoUploadDefaultsKey) }
+    }
 
     let maxSessions: Int
 
@@ -256,6 +300,106 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         }
         try data.write(to: exportURL, options: .atomic)
         return exportURL
+    }
+
+    /// Builds the strictly anonymous cloud upload payload for the latest up to 10 launch sessions.
+    func buildCloudPayload(triggerKind: String = "manual", userNote: String = "") -> CloudDiagnosticPayload {
+        let sessions = recentSessions()
+        let fullText = buildTextReport(sessions: sessions, generatedAt: Date())
+        let boundedText = fullText.count > 105_000
+            ? String(fullText.prefix(105_000)) + "\n...[truncated at 105KB]\n"
+            : fullText
+        let totalWarnings = sessions.reduce(0) { $0 + $1.warningCount }
+        let totalErrors = sessions.reduce(0) { $0 + $1.errorCount }
+        let normalizedTrigger = (triggerKind == "auto_error") ? "auto_error" : "manual"
+
+        return CloudDiagnosticPayload(
+            platform: "ios",
+            appVersion: Self.appVersion,
+            buildNumber: Self.buildNumber,
+            deviceModel: Self.deviceModel,
+            osVersion: Self.iosVersion,
+            gpuName: sessions.first?.metalDeviceName ?? Self.defaultMetalDeviceName,
+            triggerKind: normalizedTrigger,
+            warningsCount: totalWarnings,
+            errorsCount: totalErrors,
+            userNote: String(userNote.prefix(400)),
+            reportText: boundedText
+        )
+    }
+
+    /// Uploads the anonymous last-10-launches diagnostic report to PLATA's Cloudflare collector.
+    /// Uses an ephemeral URLSession (zero cookies/cache/tracking) and returns the short report ID.
+    func uploadLastTenLaunchesReport(
+        triggerKind: String = "manual",
+        userNote: String = ""
+    ) async throws -> String {
+        let payload = buildCloudPayload(triggerKind: triggerKind, userNote: userNote)
+        guard payload.reportText.count >= 20 else {
+            throw DiagnosticUploadError.emptyReport
+        }
+
+        let bodyData = try JSONEncoder().encode(payload)
+        var request = URLRequest(url: Self.cloudIngestURL)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 12
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = bodyData
+
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 12
+        config.timeoutIntervalForResource = 15
+        config.httpCookieStorage = nil
+        config.urlCache = nil
+        let session = URLSession(configuration: config)
+        defer { session.finishTasksAndInvalidate() }
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw DiagnosticUploadError.invalidResponse
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw DiagnosticUploadError.httpStatus(http.statusCode)
+        }
+        let decoded = try JSONDecoder().decode(CloudUploadResponse.self, from: data)
+        guard decoded.ok, let reportId = decoded.reportId, !reportId.isEmpty else {
+            throw DiagnosticUploadError.invalidResponse
+        }
+
+        log(
+            category: "Diagnostics",
+            level: .info,
+            "Uploaded anonymous report #\(reportId) (trigger=\(payload.triggerKind), W=\(payload.warningsCount), E=\(payload.errorsCount))"
+        )
+        return reportId
+    }
+
+    /// If the user explicitly opted in (`autoUploadErrorsEnabled == true`), checks whether the most
+    /// recent completed session recorded any warnings or errors and silently uploads it once.
+    func autoUploadPreviousSessionIfNeeded() async {
+        guard autoUploadErrorsEnabled else { return }
+        let currentId = activeSessionId()
+        let sessions = recentSessions()
+        guard let previous = sessions.first(where: { $0.id != currentId }) else { return }
+        guard previous.warningCount > 0 || previous.errorCount > 0 else { return }
+
+        let lastUploaded = UserDefaults.standard.string(forKey: Self.lastAutoUploadedSessionDefaultsKey)
+        guard lastUploaded != previous.id else { return }
+
+        do {
+            _ = try await uploadLastTenLaunchesReport(
+                triggerKind: "auto_error",
+                userNote: "auto_prev_session:\(previous.id.prefix(8))"
+            )
+            UserDefaults.standard.set(previous.id, forKey: Self.lastAutoUploadedSessionDefaultsKey)
+        } catch {
+            log(
+                category: "Diagnostics",
+                level: .debug,
+                "Auto-upload skipped (network unavailable: \(error.localizedDescription))"
+            )
+        }
     }
 
     // MARK: - Internal Helpers

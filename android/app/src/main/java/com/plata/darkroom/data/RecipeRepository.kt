@@ -234,6 +234,12 @@ class RecipeRepository(context: Context) {
         prefs.edit().putBoolean(KEY_DUAL_CARD_EXPORT, enabled).apply()
     }
 
+    /** Opt-in automatic upload of previous error sessions. Default OFF for privacy compliance. */
+    fun isAutoUploadDiagnosticsEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_UPLOAD_DIAG, false)
+    fun setAutoUploadDiagnosticsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_UPLOAD_DIAG, enabled).apply()
+    }
+
     fun loadAppLanguage(): com.plata.darkroom.model.AppLanguage {
         val raw = prefs.getString(KEY_APP_LANGUAGE, com.plata.darkroom.model.AppLanguage.SYSTEM.name)
             ?: com.plata.darkroom.model.AppLanguage.SYSTEM.name
@@ -624,6 +630,7 @@ class RecipeRepository(context: Context) {
         private const val KEY_VOLUME_SHUTTER = "volume_shutter_enabled_v1"
         private const val KEY_HORIZON_LEVEL = "horizon_level_enabled_v1"
         private const val KEY_DUAL_CARD_EXPORT = "dual_card_export_enabled_v1"
+        private const val KEY_AUTO_UPLOAD_DIAG = "auto_upload_diagnostics_enabled_v1"
         private const val KEY_APP_LANGUAGE = "app_language_v1"
         private const val KEY_TOTAL_PRINTS = "total_successful_prints_v1"
         private const val KEY_SPECTRAL_81WL = "spectral_81wl_enabled_v1"

@@ -247,6 +247,120 @@ class LaunchDiagnosticsLogger(
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
     }
 
+    /** Builds the strictly anonymous JSON payload for PLATA's Cloudflare diagnostics collector. */
+    fun buildCloudPayloadJson(triggerKind: String = "manual", userNote: String = ""): String {
+        val sessions = recentSessions()
+        val fullText = exportLastTenLaunchesText()
+        val boundedText = if (fullText.length > 105_000) {
+            fullText.take(105_000) + "\n...[truncated at 105KB]\n"
+        } else {
+            fullText
+        }
+        val totalWarnings = sessions.sumOf { it.warningCount }
+        val totalErrors = sessions.sumOf { it.errorCount }
+        val normalizedTrigger = if (triggerKind == "auto_error") "auto_error" else "manual"
+        val latest = sessions.firstOrNull()
+        val deviceModel = latest?.deviceModel ?: safeDeviceModel()
+        val osVersion = latest?.osVersion ?: safeOsVersion()
+        val gpuName = latest?.gpuRenderer ?: "OpenGL ES 3.0"
+
+        return buildString(boundedText.length + 512) {
+            append('{')
+            append("\"platform\":\"android\",")
+            append("\"appVersion\":\"").append(jsonEsc(appVersion)).append("\",")
+            append("\"buildNumber\":\"").append(jsonEsc(buildNumber)).append("\",")
+            append("\"deviceModel\":\"").append(jsonEsc(deviceModel)).append("\",")
+            append("\"osVersion\":\"").append(jsonEsc(osVersion)).append("\",")
+            append("\"gpuName\":\"").append(jsonEsc(gpuName)).append("\",")
+            append("\"triggerKind\":\"").append(normalizedTrigger).append("\",")
+            append("\"warningsCount\":").append(totalWarnings).append(',')
+            append("\"errorsCount\":").append(totalErrors).append(',')
+            append("\"userNote\":\"").append(jsonEsc(userNote.take(400))).append("\",")
+            append("\"reportText\":\"").append(jsonEsc(boundedText)).append("\"")
+            append('}')
+        }
+    }
+
+    /**
+     * Uploads the anonymous last-10-launches diagnostic report to PLATA's Cloudflare collector.
+     * Must be invoked on a background IO dispatcher. Returns the short server-assigned report ID.
+     */
+    fun uploadLastTenLaunchesReport(
+        triggerKind: String = "manual",
+        userNote: String = ""
+    ): Result<String> = runCatching {
+        val normalizedTrigger = if (triggerKind == "auto_error") "auto_error" else "manual"
+        val jsonBody = buildCloudPayloadJson(normalizedTrigger, userNote)
+        val conn = (java.net.URL(CLOUD_INGEST_URL).openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 12_000
+            useCaches = false
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            conn.outputStream.use { out ->
+                out.write(jsonBody.toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val respText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                error("HTTP $code")
+            }
+            val match = Regex("\"reportId\"\\s*:\\s*\"([^\"]+)\"").find(respText)
+            val reportId = match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                ?: error("Missing reportId")
+            log("Diagnostics", "Uploaded anonymous report #$reportId (trigger=$normalizedTrigger)")
+            reportId
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * If the user explicitly opted in (`enabled == true`), silently uploads the last 10 sessions
+     * once if the previous completed launch session recorded any warnings, errors, or crashes.
+     */
+    fun autoUploadPreviousSessionIfNeeded(context: Context, enabled: Boolean) {
+        if (!enabled) return
+        val currentId = synchronized(lock) { activeSession?.sessionId }
+        val previous = recentSessions().firstOrNull { it.sessionId != currentId } ?: return
+        if (previous.warningCount <= 0 && previous.errorCount <= 0) return
+
+        val prefs = context.getSharedPreferences(AUTO_UPLOAD_PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_LAST_AUTO_UPLOADED_SESSION, null) == previous.sessionId) return
+
+        uploadLastTenLaunchesReport(
+            triggerKind = "auto_error",
+            userNote = "auto_prev_session:${previous.sessionId.take(12)}"
+        ).onSuccess {
+            prefs.edit().putString(KEY_LAST_AUTO_UPLOADED_SESSION, previous.sessionId).apply()
+        }
+    }
+
+    private fun jsonEsc(s: String): String {
+        val sb = StringBuilder(s.length + 16)
+        for (ch in s) {
+            when (ch) {
+                '\\' -> sb.append("\\\\")
+                '"' -> sb.append("\\\"")
+                '\n' -> sb.append("\\n")
+                '\r' -> sb.append("\\r")
+                '\t' -> sb.append("\\t")
+                else -> if (ch.code < 0x20) {
+                    sb.append(String.format(Locale.US, "\\u%04x", ch.code))
+                } else {
+                    sb.append(ch)
+                }
+            }
+        }
+        return sb.toString()
+    }
+
     private fun appendFirstLaunchBlock(sb: StringBuilder, first: FirstLaunchSnapshot?) {
         if (first == null) return
         sb.appendLine("[FIRST LAUNCH & HARDWARE SNAPSHOT]")
@@ -398,7 +512,32 @@ class LaunchDiagnosticsLogger(
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
 
     companion object {
-        fun default(context: Context): LaunchDiagnosticsLogger =
-            LaunchDiagnosticsLogger(File(context.filesDir, "launch-sessions"))
+        const val CLOUD_INGEST_URL = "https://plata-diag.foxlaoy.com/v1/report"
+        private const val AUTO_UPLOAD_PREFS_NAME = "plata_darkroom_prefs"
+        private const val KEY_LAST_AUTO_UPLOADED_SESSION = "last_auto_uploaded_session_id_v1"
+
+        fun default(
+            context: Context,
+            appVersion: String = "1.9.4",
+            buildNumber: String = "23"
+        ): LaunchDiagnosticsLogger {
+            val resolvedVersion = runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: appVersion
+            val resolvedBuild = runCatching {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    info.longVersionCode.toString()
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.versionCode.toString()
+                }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: buildNumber
+            return LaunchDiagnosticsLogger(
+                storageDir = File(context.filesDir, "launch-sessions"),
+                appVersion = resolvedVersion,
+                buildNumber = resolvedBuild
+            )
+        }
     }
 }

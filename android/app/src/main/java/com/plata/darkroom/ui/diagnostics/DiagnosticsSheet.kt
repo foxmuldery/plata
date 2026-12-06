@@ -19,10 +19,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,6 +72,10 @@ fun DiagnosticsSheet(
     availableUpdate: UpdateReleaseInfo?,
     updateStatusText: String?,
     downloadProgress: Float?,
+    autoUploadDiagnosticsEnabled: Boolean,
+    isUploadingDiagnostics: Boolean,
+    diagnosticsUploadReportId: String?,
+    diagnosticsUploadError: String?,
     audio: PlataAudioHaptics,
     onOpenCalibrationLab: () -> Unit,
     onCheckForUpdate: () -> Unit,
@@ -83,9 +89,11 @@ fun DiagnosticsSheet(
     onOpenRawPipelineGuide: () -> Unit,
     onCycleAppLanguage: () -> Unit,
     onToggleSaveRawDng: (Boolean) -> Unit,
+    onToggleAutoUploadDiagnostics: (Boolean) -> Unit,
     onCycleScreenOrientationMode: () -> Unit,
+    onUploadDiagnostics: () -> Unit,
     onExportFullReport: () -> Unit,
-    onExportErrorReport: () -> Unit,
+    onExportErrorReport: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
@@ -510,6 +518,13 @@ fun DiagnosticsSheet(
                         checked = horizonLevelEnabled,
                         onCheckedChange = onToggleHorizonLevel
                     )
+                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+                    ToggleRow(
+                        title = tr("自动匿名上报错误日志"),
+                        subtitle = tr("遇到报错或内存警告时自动匿名上传近 10 次记录（0照片/0定位/0身份）"),
+                        checked = autoUploadDiagnosticsEnabled,
+                        onCheckedChange = onToggleAutoUploadDiagnostics
+                    )
                 }
             }
 
@@ -580,56 +595,113 @@ fun DiagnosticsSheet(
             item { Spacer(modifier = Modifier.height(10.dp)) }
         }
 
-        // Bottom Dual Export Dock: Error/Crash Report + Full 10-Launch Report
-        Row(
+        // Bottom Dual Action Dock: Local TXT Export + 1-Tap Anonymous Cloud Upload
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(PlataColors.ChassisPanel)
                 .border(0.8.dp, PlataColors.EtchedLine)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(PlataColors.ChassisElevated)
-                    .border(0.9.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(10.dp))
-                    .clickable {
-                        audio.playFilterClick()
-                        onExportErrorReport()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
+            if (diagnosticsUploadReportId != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PlataColors.ChassisRecessed)
+                        .border(0.8.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "✓ " + trf("已匿名上报 · 编号 #%@", diagnosticsUploadReportId),
+                        color = PlataColors.WarmGoldHighlight,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            } else if (diagnosticsUploadError != null) {
                 Text(
-                    text = tr("导出错误报告"),
-                    color = PlataColors.BrushedSilver,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold
+                    text = diagnosticsUploadError,
+                    color = PlataColors.MechanicalRedGlow,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .weight(1.35f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF28181A))
-                    .border(1.2.dp, PlataColors.MechanicalRed, RoundedCornerShape(10.dp))
-                    .clickable {
-                        audio.playFilmLoad()
-                        onExportFullReport()
-                    },
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = tr("导出首次+10次完整日志"),
-                    color = Color.White,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Box(
+                    modifier = Modifier
+                        .weight(0.85f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(PlataColors.ChassisElevated)
+                        .border(0.9.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(10.dp))
+                        .clickable {
+                            audio.playFilterClick()
+                            onExportFullReport()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("本地导出 TXT"),
+                        color = PlataColors.BrushedSilver,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF28181A))
+                        .border(1.2.dp, PlataColors.MechanicalRed, RoundedCornerShape(10.dp))
+                        .clickable(enabled = !isUploadingDiagnostics) {
+                            audio.playFilmLoad()
+                            onUploadDiagnostics()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isUploadingDiagnostics) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = Color.White,
+                                strokeWidth = 1.8.dp
+                            )
+                        }
+                        Text(
+                            text = if (isUploadingDiagnostics) tr("正在上传匿名诊断...") else tr("一键上报给开发者"),
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
+
+            Text(
+                text = tr("仅上传匿名技术日志（设备型号、耗时与报错），绝不含照片、定位或个人身份"),
+                color = PlataColors.TextMuted,
+                fontSize = 9.5.sp,
+                fontFamily = FontFamily.Monospace,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

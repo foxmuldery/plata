@@ -138,6 +138,11 @@ struct PLATAApp: App {
                 MonochromeEngine.shared.flushMemoryCaches()
                 LaunchDiagnosticsLogger.shared.log(category: "System", level: .warning, "Received iOS memory warning (flushed Metal texture cache)")
             }
+            .task {
+                // Delay opt-in auto-upload check so cold start & camera preview remain zero-overhead.
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                await LaunchDiagnosticsLogger.shared.autoUploadPreviousSessionIfNeeded()
+            }
             #if DEBUG
             .onAppear {
                 if ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1" {

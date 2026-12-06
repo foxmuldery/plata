@@ -11,13 +11,13 @@
   },
   "关闭": {
     "zh-Hant": "關閉",
-    "en": "Off",
-    "ja": "オフ",
-    "ko": "꺼짐",
-    "de": "Aus",
-    "fr": "Désactivé",
-    "es": "Desactivado",
-    "it": "Off"
+    "en": "Close",
+    "ja": "閉じる",
+    "ko": "닫기",
+    "de": "Schließen",
+    "fr": "Fermer",
+    "es": "Cerrar",
+    "it": "Chiudi"
   },
   "取消": {
     "zh-Hant": "取消",
@@ -968,6 +968,86 @@
     "fr": "Rapport d'erreurs",
     "es": "Informe de errores",
     "it": "Report errori"
+  },
+  "自动匿名上报错误日志": {
+    "zh-Hant": "自動匿名回報錯誤日誌",
+    "en": "Auto-Upload Error Logs",
+    "ja": "エラーログを自動匿名送信",
+    "ko": "오류 로그 자동 익명 전송",
+    "de": "Fehler-Logs automatisch senden",
+    "fr": "Envoi auto des journaux d'erreur",
+    "es": "Envío automático de errores",
+    "it": "Invio automatico log errori"
+  },
+  "遇到报错或内存警告时自动匿名上传近 10 次记录（0照片/0定位/0身份）": {
+    "zh-Hant": "遇到報錯或記憶體警告時自動匿名上傳近 10 次紀錄（0照片/0定位/0身分）",
+    "en": "Silently upload last 10 sessions after warnings/errors (0 photos/GPS/ID)",
+    "ja": "警告・エラー発生時に直近10回ログを匿名送信（写真・位置情報なし）",
+    "ko": "오류·메모리 경고 시 최근 10회 기록 익명 전송 (사진·위치·신원 제외)",
+    "de": "Sendet bei Warnung/Fehler anonym letzte 10 Logs (keine Fotos/GPS/ID)",
+    "fr": "Envoie anonymement les 10 derniers journaux en cas d'erreur (0 photo/GPS)",
+    "es": "Envía anónimamente los últimos 10 registros tras errores (sin fotos/GPS)",
+    "it": "Invia in modo anonimo gli ultimi 10 log in caso di errori (0 foto/GPS)"
+  },
+  "一键上报给开发者": {
+    "zh-Hant": "一鍵回報給開發者",
+    "en": "Send Log to Dev",
+    "ja": "開発者へ匿名送信",
+    "ko": "개발자에게 전송",
+    "de": "An Entwickler senden",
+    "fr": "Envoyer au dev",
+    "es": "Enviar al dev",
+    "it": "Invia allo sviluppatore"
+  },
+  "正在上传匿名诊断...": {
+    "zh-Hant": "正在上傳匿名診斷...",
+    "en": "Uploading anonymous log…",
+    "ja": "匿名診断を送信中…",
+    "ko": "익명 진단 전송 중…",
+    "de": "Sende anonymes Log…",
+    "fr": "Envoi du diagnostic…",
+    "es": "Enviando diagnóstico…",
+    "it": "Invio diagnostica…"
+  },
+  "已匿名上报 · 编号 #%@": {
+    "zh-Hant": "已匿名回報 · 編號 #%@",
+    "en": "Uploaded · ID #%@",
+    "ja": "匿名送信完了 · ID #%@",
+    "ko": "익명 전송 완료 · ID #%@",
+    "de": "Gesendet · ID #%@",
+    "fr": "Envoyé · ID #%@",
+    "es": "Enviado · ID #%@",
+    "it": "Inviato · ID #%@"
+  },
+  "上报失败，请检查网络或改用本地导出": {
+    "zh-Hant": "回報失敗，請檢查網路或改用本機匯出",
+    "en": "Upload failed · Check network or export TXT",
+    "ja": "送信失敗 · 通信確認またはTXT書き出し",
+    "ko": "전송 실패 · 네트워크 확인 또는 TXT 내보내기",
+    "de": "Senden fehlgeschlagen · Netzwerk prüfen oder TXT exportieren",
+    "fr": "Échec d'envoi · Vérifiez le réseau ou exportez en TXT",
+    "es": "Error al enviar · Revisa red o exporta TXT",
+    "it": "Invio fallito · Controlla rete o esporta TXT"
+  },
+  "本地导出 TXT": {
+    "zh-Hant": "本機匯出 TXT",
+    "en": "Export TXT",
+    "ja": "TXT 書き出し",
+    "ko": "TXT 내보내기",
+    "de": "TXT exportieren",
+    "fr": "Exporter TXT",
+    "es": "Exportar TXT",
+    "it": "Esporta TXT"
+  },
+  "仅上传匿名技术日志（设备型号、耗时与报错），绝不含照片、定位或个人身份": {
+    "zh-Hant": "僅上傳匿名技術日誌（裝置型號、耗時與報錯），絕不含照片、定位或個人身分",
+    "en": "Anonymous technical logs only · Zero photos, GPS, or personal data",
+    "ja": "匿名技術ログのみ送信 · 写真・位置情報・個人情報は一切含みません",
+    "ko": "익명 기술 로그만 전송 · 사진·위치·개인정보 절대 미포함",
+    "de": "Nur anonyme Technik-Logs · Keine Fotos, kein GPS, keine Personen-Daten",
+    "fr": "Journaux techniques anonymes uniquement · Aucune photo, GPS ni identité",
+    "es": "Solo registros técnicos anónimos · Sin fotos, GPS ni datos personales",
+    "it": "Solo log tecnici anonimi · Zero foto, GPS o dati personali"
   },
   "检查更新": {
     "zh-Hant": "檢查更新",
@@ -2938,895 +3018,5 @@
     "fr": "Importer JSON de calibration",
     "es": "Importar JSON de calibración",
     "it": "Importa JSON di calibrazione"
-  },
-  "智能 RAW（日光 RAW_SENSOR / 暗光护噪）": {
-    "zh-Hant": "智能 RAW（日光 RAW_SENSOR / 暗光護噪）",
-    "en": "Auto RAW (Daylight RAW_SENSOR / Clean Night)",
-    "ja": "Auto RAW（日中 RAW_SENSOR／暗所ノイズ保護）",
-    "ko": "Auto RAW (주간 RAW_SENSOR / 야간 노이즈 보호)",
-    "de": "Auto RAW (Tag RAW_SENSOR / Nacht rauscharm)",
-    "fr": "Auto RAW (Jour RAW_SENSOR / Nuit propre)",
-    "es": "Auto RAW (Día RAW_SENSOR / Noche limpia)",
-    "it": "Auto RAW (Giorno RAW_SENSOR / Notte pulita)"
-  },
-  "纯 Bayer RAW（零锐化 + DNG）": {
-    "zh-Hant": "純 Bayer RAW（零銳化 + DNG）",
-    "en": "Pure Bayer RAW (Zero Sharpening + DNG)",
-    "ja": "純 Bayer RAW（ゼロシャープ＋DNG）",
-    "ko": "순수 Bayer RAW (무샤프닝 + DNG)",
-    "de": "Reines Bayer RAW (Schärfefrei + DNG)",
-    "fr": "Bayer RAW pur (Sans accentuation + DNG)",
-    "es": "Bayer RAW puro (Sin nitidez + DNG)",
-    "it": "Bayer RAW puro (Senza nitidezza + DNG)"
-  },
-  "当前已是最新版本 v%@ (Build %@)": {
-    "zh-Hant": "目前已是最新版本 v%@ (Build %@)",
-    "en": "Up to date · v%@ (Build %@)",
-    "ja": "最新バージョンです v%@ (Build %@)",
-    "ko": "최신 버전입니다 v%@ (Build %@)",
-    "de": "Aktuell · v%@ (Build %@)",
-    "fr": "À jour · v%@ (Build %@)",
-    "es": "Actualizado · v%@ (Build %@)",
-    "it": "Aggiornato · v%@ (Build %@)"
-  },
-  "已是最新版本（线上最新 v%@ Build %@）": {
-    "zh-Hant": "已是最新版本（線上最新 v%@ Build %@）",
-    "en": "Up to date (Latest v%@ Build %@)",
-    "ja": "最新バージョンです（最新 v%@ Build %@）",
-    "ko": "최신 버전입니다 (최신 v%@ Build %@)",
-    "de": "Auf dem neuesten Stand (v%@ Build %@)",
-    "fr": "Déjà à jour (Dernière v%@ Build %@)",
-    "es": "Ya está actualizado (Última v%@ Build %@)",
-    "it": "Già aggiornato (Ultima v%@ Build %@)"
-  },
-  "正在连接 GitHub Releases 更新源...": {
-    "zh-Hant": "正在連接 GitHub Releases 更新來源...",
-    "en": "Checking GitHub Releases feed...",
-    "ja": "GitHub Releases に接続中...",
-    "ko": "GitHub Releases 업데이트 확인 중...",
-    "de": "Verbinde mit GitHub Releases...",
-    "fr": "Connexion à GitHub Releases...",
-    "es": "Conectando con GitHub Releases...",
-    "it": "Connessione a GitHub Releases..."
-  },
-  "请在系统设置中允许 PLATA 安装更新包后返回重试": {
-    "zh-Hant": "請在系統設定中允許 PLATA 安裝更新檔後返回重試",
-    "en": "Allow PLATA to install packages in Settings, then retry",
-    "ja": "設定で PLATA のアプリインストールを許可して再試行してください",
-    "ko": "설정에서 PLATA 앱 설치 권한을 허용한 후 다시 시도하세요",
-    "de": "Paketinstallation für PLATA in den Einstellungen erlauben und erneut versuchen",
-    "fr": "Autorisez PLATA à installer des paquets dans Réglages puis réessayez",
-    "es": "Permite a PLATA instalar paquetes en Ajustes y reintenta",
-    "it": "Consenti a PLATA di installare pacchetti nelle Impostazioni e riprova"
-  },
-  "唤起系统安装器失败：%@": {
-    "zh-Hant": "喚起系統安裝程式失敗：%@",
-    "en": "Installer launch failed: %@",
-    "ja": "インストーラー起動失敗：%@",
-    "ko": "설치 프로그램 실행 실패: %@",
-    "de": "Installer-Start fehlgeschlagen: %@",
-    "fr": "Échec du lancement de l'installateur : %@",
-    "es": "Error al abrir instalador: %@",
-    "it": "Avvio installazione non riuscito: %@"
-  },
-  "下载失败：%@": {
-    "zh-Hant": "下載失敗：%@",
-    "en": "Download failed: %@",
-    "ja": "ダウンロード失敗：%@",
-    "ko": "다운로드 실패: %@",
-    "de": "Download fehlgeschlagen: %@",
-    "fr": "Échec du téléchargement : %@",
-    "es": "Error de descarga: %@",
-    "it": "Download non riuscito: %@"
-  },
-  "图片读取失败": {
-    "zh-Hant": "圖片讀取失敗",
-    "en": "Failed to read image",
-    "ja": "画像を読み込めませんでした",
-    "ko": "이미지를 읽지 못했습니다",
-    "de": "Bild konnte nicht gelesen werden",
-    "fr": "Impossible de lire l'image",
-    "es": "Error al leer la imagen",
-    "it": "Impossibile leggere l'immagine"
-  },
-  "已识别配方二维码 · %@": {
-    "zh-Hant": "已識別配方二維碼 · %@",
-    "en": "Recipe QR decoded · %@",
-    "ja": "処方QRを読み取りました · %@",
-    "ko": "레시피 QR 인식됨 · %@",
-    "de": "Rezept-QR erkannt · %@",
-    "fr": "QR recette décodé · %@",
-    "es": "QR de receta detectado · %@",
-    "it": "QR ricetta decodificato · %@"
-  },
-  "未检测到 PLATA 配方二维码": {
-    "zh-Hant": "未偵測到 PLATA 配方二維碼",
-    "en": "No PLATA recipe QR code detected",
-    "ja": "PLATA 処方QRコードが検出されません",
-    "ko": "PLATA 레시피 QR 코드를 찾지 못했습니다",
-    "de": "Kein PLATA Rezept-QR-Code erkannt",
-    "fr": "Aucun QR code recette PLATA détecté",
-    "es": "No se detectó un QR de receta PLATA",
-    "it": "Nessun codice QR ricetta PLATA rilevato"
-  },
-  "底片读取失败": {
-    "zh-Hant": "底片讀取失敗",
-    "en": "Failed to load negative",
-    "ja": "ネガの読み込みに失敗しました",
-    "ko": "네거티브 불러오기 실패",
-    "de": "Negativ konnte nicht geladen werden",
-    "fr": "Échec du chargement du négatif",
-    "es": "Error al cargar el negativo",
-    "it": "Impossibile caricare il negativo"
-  },
-  "已导入并装卷 · %@": {
-    "zh-Hant": "已匯入並裝卷 · %@",
-    "en": "Imported & Loaded · %@",
-    "ja": "取り込み・装填完了 · %@",
-    "ko": "가져오기 및 장전 완료 · %@",
-    "de": "Importiert & geladen · %@",
-    "fr": "Importé et chargé · %@",
-    "es": "Importado y cargado · %@",
-    "it": "Importato e caricato · %@"
-  },
-  "分享 PLATA 暗房配方卡": {
-    "zh-Hant": "分享 PLATA 暗房配方卡",
-    "en": "Share PLATA Darkroom Recipe Card",
-    "ja": "PLATA 暗室処方箋カードを共有",
-    "ko": "PLATA 암실 레시피 카드 공유",
-    "de": "PLATA Dunkelkammer-Rezeptkarte teilen",
-    "fr": "Partager la fiche recette PLATA",
-    "es": "Compartir ficha de receta PLATA",
-    "it": "Condividi scheda ricetta PLATA"
-  },
-  "导出 PLATA 专业校准 JSON": {
-    "zh-Hant": "匯出 PLATA 專業校準 JSON",
-    "en": "Export PLATA Calibration JSON",
-    "ja": "PLATA 校正 JSON を書き出す",
-    "ko": "PLATA 캘리브레이션 JSON 내보내기",
-    "de": "PLATA Kalibrierungs-JSON exportieren",
-    "fr": "Exporter le JSON de calibration PLATA",
-    "es": "Exportar JSON de calibración PLATA",
-    "it": "Esporta JSON calibrazione PLATA"
-  },
-  "导出校准 JSON 失败": {
-    "zh-Hant": "匯出校準 JSON 失敗",
-    "en": "Failed to export calibration JSON",
-    "ja": "校正 JSON の書き出しに失敗",
-    "ko": "캘리브레이션 JSON 내보내기 실패",
-    "de": "Kalibrierungs-JSON-Export fehlgeschlagen",
-    "fr": "Échec de l'export JSON de calibration",
-    "es": "Error al exportar JSON de calibración",
-    "it": "Esportazione JSON calibrazione fallita"
-  },
-  "导出 PLATA 首次+近10次完整诊断日志": {
-    "zh-Hant": "匯出 PLATA 首次+近10次完整診斷日誌",
-    "en": "Export PLATA Full Diagnostic Log",
-    "ja": "PLATA 完全診断ログを書き出す",
-    "ko": "PLATA 전체 진단 로그 내보내기",
-    "de": "PLATA Vollständiges Diagnose-Log exportieren",
-    "fr": "Exporter le journal complet PLATA",
-    "es": "Exportar registro completo de PLATA",
-    "it": "Esporta log diagnostico completo PLATA"
-  },
-  "诊断日志导出失败": {
-    "zh-Hant": "診斷日誌匯出失敗",
-    "en": "Diagnostic log export failed",
-    "ja": "診断ログの書き出しに失敗",
-    "ko": "진단 로그 내보내기 실패",
-    "de": "Diagnose-Log-Export fehlgeschlagen",
-    "fr": "Échec de l'export du journal",
-    "es": "Error al exportar registro",
-    "it": "Esportazione log fallita"
-  },
-  "导出 PLATA 错误与崩溃报告": {
-    "zh-Hant": "匯出 PLATA 錯誤與當機報告",
-    "en": "Export PLATA Error & Crash Report",
-    "ja": "PLATA エラー・クラッシュ報告を書き出す",
-    "ko": "PLATA 오류 및 충돌 리포트 내보내기",
-    "de": "PLATA Fehler- & Absturzbericht exportieren",
-    "fr": "Exporter le rapport d'erreurs PLATA",
-    "es": "Exportar informe de errores PLATA",
-    "it": "Esporta report errori PLATA"
-  },
-  "错误报告导出失败": {
-    "zh-Hant": "錯誤報告匯出失敗",
-    "en": "Error report export failed",
-    "ja": "エラー報告の書き出しに失敗",
-    "ko": "오류 리포트 내보내기 실패",
-    "de": "Fehlerbericht-Export fehlgeschlagen",
-    "fr": "Échec de l'export du rapport d'erreurs",
-    "es": "Error al exportar informe de errores",
-    "it": "Esportazione report errori fallita"
-  },
-  "冲印预设 · %@ (%@px Q%@)": {
-    "zh-Hant": "沖印預設 · %@ (%@px Q%@)",
-    "en": "Print Preset · %@ (%@px Q%@)",
-    "ja": "印画プリセット · %@ (%@px Q%@)",
-    "ko": "인화 프리셋 · %@ (%@px Q%@)",
-    "de": "Druckprofil · %@ (%@px Q%@)",
-    "fr": "Format tirage · %@ (%@px Q%@)",
-    "es": "Ajuste copia · %@ (%@px Q%@)",
-    "it": "Formato stampa · %@ (%@px Q%@)"
-  },
-  "离屏银盐冲印失败，请重试": {
-    "zh-Hant": "離屏銀鹽沖印失敗，請重試",
-    "en": "Offscreen print failed, please retry",
-    "ja": "印画処理に失敗しました。再試行してください",
-    "ko": "인화 출력 실패, 다시 시도하세요",
-    "de": "Belichtung fehlgeschlagen, bitte erneut versuchen",
-    "fr": "Échec du tirage, veuillez réessayer",
-    "es": "Error al revelar la copia, reintenta",
-    "it": "Stampa non riuscita, riprova"
-  },
-  "分享 PLATA 银盐冲印": {
-    "zh-Hant": "分享 PLATA 銀鹽沖印",
-    "en": "Share PLATA Silver Print",
-    "ja": "PLATA 銀塩プリントを共有",
-    "ko": "PLATA 은염 인화물 공유",
-    "de": "PLATA Silbergelatine-Abzug teilen",
-    "fr": "Partager le tirage argentique PLATA",
-    "es": "Compartir copia argéntica PLATA",
-    "it": "Condividi stampa ai sali d'argento PLATA"
-  },
-  "正在下载并校验 SHA-256 · %@%%": {
-    "zh-Hant": "正在下載並校驗 SHA-256 · %@%%",
-    "en": "Downloading & verifying SHA-256 · %@%%",
-    "ja": "ダウンロード・SHA-256 検証中 · %@%%",
-    "ko": "다운로드 및 SHA-256 검증 중 · %@%%",
-    "de": "Lade & prüfe SHA-256 · %@%%",
-    "fr": "Téléchargement et vérif. SHA-256 · %@%%",
-    "es": "Descargando y verificando SHA-256 · %@%%",
-    "it": "Download e verifica SHA-256 · %@%%"
-  },
-  "v%@ (Build %@) · 累计启动 %@ 次": {
-    "zh-Hant": "v%@ (Build %@) · 累計啟動 %@ 次",
-    "en": "v%@ (Build %@) · %@ launches",
-    "ja": "v%@ (Build %@) · 累計 %@ 回起動",
-    "ko": "v%@ (Build %@) · 누적 %@회 실행",
-    "de": "v%@ (Build %@) · %@ Starts",
-    "fr": "v%@ (Build %@) · %@ lancements",
-    "es": "v%@ (Build %@) · %@ inicios",
-    "it": "v%@ (Build %@) · %@ avvii"
-  },
-  "诊断与联网更新": {
-    "zh-Hant": "診斷與聯網更新",
-    "en": "Settings, OTA & Diagnostics",
-    "ja": "設定・OTA・診断",
-    "ko": "설정·OTA·진단",
-    "de": "Einstellungen, OTA & Diagnose",
-    "fr": "Réglages, OTA et diagnostics",
-    "es": "Ajustes, OTA y diagnóstico",
-    "it": "Impostazioni, OTA e diagnostica"
-  },
-  "已叠加 %@ 笔 (%@/32)": {
-    "zh-Hant": "已疊加 %@ 筆 (%@/32)",
-    "en": "%@ strokes (%@/32)",
-    "ja": "%@ ストローク適用 (%@/32)",
-    "ko": "%@회 적용 (%@/32)",
-    "de": "%@ Züge (%@/32)",
-    "fr": "%@ passes (%@/32)",
-    "es": "%@ trazos (%@/32)",
-    "it": "%@ tocchi (%@/32)"
-  },
-  "保存为默认胶卷配方": {
-    "zh-Hant": "儲存為預設底片配方",
-    "en": "Save as Default Film Recipe",
-    "ja": "デフォルト処方として保存",
-    "ko": "기본 필름 레시피로 저장",
-    "de": "Als Standard-Filmrezept speichern",
-    "fr": "Enregistrer comme recette par défaut",
-    "es": "Guardar como receta predeterminada",
-    "it": "Salva come ricetta predefinita"
-  },
-  "保存后将直接出现在主相机胶卷抽屉与胶卷清单中，出门即可一键快拍。": {
-    "zh-Hant": "儲存後將直接出現在主相機底片抽屜與清單中，出門即可一鍵快拍。",
-    "en": "Saved recipes appear immediately in the camera drawer and film catalog for instant shooting.",
-    "ja": "保存後、カメラのフィルム一覧に即座に追加され、すぐ撮影に使えます。",
-    "ko": "저장 즉시 카메라 필름 서랍과 카탈로그에 표시되어 바로 촬영할 수 있습니다.",
-    "de": "Gespeicherte Rezepte erscheinen sofort in der Kameraschublade und im Filmkatalog.",
-    "fr": "Les recettes enregistrées apparaissent aussitôt dans le tiroir caméra et le catalogue.",
-    "es": "Las recetas guardadas aparecen al instante en la cámara y el catálogo de películas.",
-    "it": "Le ricette salvate appaiono subito nel cassetto fotocamera e nel catalogo."
-  },
-  "保存并同步至相机": {
-    "zh-Hant": "儲存並同步至相機",
-    "en": "Save & Sync to Camera",
-    "ja": "保存してカメラに同期",
-    "ko": "저장 및 카메라 동기화",
-    "de": "Speichern & synchronisieren",
-    "fr": "Enregistrer et synchroniser",
-    "es": "Guardar y sincronizar",
-    "it": "Salva e sincronizza"
-  },
-  "OPTICAL BLOCK · 轻点切 Y2": {
-    "zh-Hant": "OPTICAL BLOCK · 輕點切 Y2",
-    "en": "OPTICAL BLOCK · TAP FOR Y2",
-    "ja": "光量遮断 · タップで Y2 へ",
-    "ko": "광학 차단 · 탭하여 Y2 전환",
-    "de": "OPTIK BLOCKIERT · TIPP FÜR Y2",
-    "fr": "BLOCAGE OPTIQUE · TOUCHER Y2",
-    "es": "BLOQUEO ÓPTICO · TOCA Y2",
-    "it": "BLOCCO OTTICO · TOCCA Y2"
-  },
-  "导出失败，请重试": {
-    "zh-Hant": "匯出失敗，請重試",
-    "en": "Export failed, please retry",
-    "ja": "書き出しに失敗しました。再試行してください",
-    "ko": "내보내기 실패, 다시 시도하세요",
-    "de": "Export fehlgeschlagen, bitte erneut versuchen",
-    "fr": "Échec de l'export, veuillez réessayer",
-    "es": "Error al exportar, reintenta",
-    "it": "Esportazione non riuscita, riprova"
-  },
-  "暗房配方卡预览，含 H&D 特性曲线与离线二维码": {
-    "zh-Hant": "暗房配方卡預覽，含 H&D 特性曲線與離線二維碼",
-    "en": "Darkroom recipe card preview with H&D curve and offline QR",
-    "ja": "H&D曲線とオフラインQR付き暗室処方箋プレビュー",
-    "ko": "H&D 곡선과 오프라인 QR이 포함된 암실 레시피 카드 미리보기",
-    "de": "Vorschau der Rezeptkarte mit H&D-Kurve und Offline-QR",
-    "fr": "Aperçu de la fiche recette avec courbe H&D et QR hors ligne",
-    "es": "Vista previa de ficha con curva H&D y QR sin conexión",
-    "it": "Anteprima scheda ricetta con curva H&D e QR offline"
-  },
-  "直接选择小红书保存的 PLATA 配方卡图片，100% 离线解析二维码": {
-    "zh-Hant": "直接選擇相簿儲存的 PLATA 配方卡圖片，100% 離線解析二維碼",
-    "en": "Pick any saved PLATA recipe card image to decode its QR 100% offline",
-    "ja": "保存済みの PLATA 処方箋カード画像から QR を完全オフライン解析",
-    "ko": "저장된 PLATA 레시피 카드 이미지에서 QR을 100% 오프라인으로 해석",
-    "de": "Gespeicherte PLATA Rezeptkarte wählen — 100% Offline-QR-Dekodierung",
-    "fr": "Sélectionnez une fiche recette PLATA enregistrée — décodage QR 100 % hors ligne",
-    "es": "Elige cualquier ficha PLATA guardada para decodificar su QR 100 % sin conexión",
-    "it": "Scegli una scheda ricetta PLATA salvata per decodificare il QR 100% offline"
-  },
-  "粘贴 PLATA-R1:... 或整段小红书配文": {
-    "zh-Hant": "貼上 PLATA-R1:... 或整段貼文內容",
-    "en": "Paste PLATA-R1:... code or full caption text",
-    "ja": "PLATA-R1:... または投稿文全体を貼り付け",
-    "ko": "PLATA-R1:... 코드 또는 전체 게시글 텍스트 붙여넣기",
-    "de": "PLATA-R1:... Code oder gesamten Beitragstext einfügen",
-    "fr": "Collez PLATA-R1:... ou le texte complet du post",
-    "es": "Pega PLATA-R1:... o el texto completo de la publicación",
-    "it": "Incolla PLATA-R1:... o l'intero testo del post"
-  },
-  "基底乳剂：%@（%@ · ISO %@）": {
-    "zh-Hant": "基底乳劑：%@（%@ · ISO %@）",
-    "en": "Base Emulsion: %@ (%@ · ISO %@)",
-    "ja": "ベース乳剤：%@（%@ · ISO %@）",
-    "ko": "기본 유제: %@ (%@ · ISO %@)",
-    "de": "Basisemulsion: %@ (%@ · ISO %@)",
-    "fr": "Émulsion de base : %@ (%@ · ISO %@)",
-    "es": "Emulsión base: %@ (%@ · ISO %@)",
-    "it": "Emulsione base: %@ (%@ · ISO %@)"
-  },
-  "RAW 采集管线详解 · GUIDE": {
-    "zh-Hant": "RAW 擷取管線詳解 · GUIDE",
-    "en": "RAW PIPELINE GUIDE",
-    "ja": "RAW 収録パイプライン解説",
-    "ko": "RAW 파이프라인 안내",
-    "de": "RAW-PIPELINE-ANLEITUNG",
-    "fr": "GUIDE PIPELINE RAW",
-    "es": "GUÍA DE FLUJO RAW",
-    "it": "GUIDA PIPELINE RAW"
-  },
-  "推荐 · DEFAULT": {
-    "zh-Hant": "推薦 · DEFAULT",
-    "en": "RECOMMENDED · DEFAULT",
-    "ja": "推奨 · DEFAULT",
-    "ko": "추천 · DEFAULT",
-    "de": "EMPFOHLEN · STANDARD",
-    "fr": "RECOMMANDÉ · DÉFAUT",
-    "es": "RECOMENDADO · DEFECTO",
-    "it": "CONSIGLIATO · DEFAULT"
-  },
-  "零算法白边": {
-    "zh-Hant": "零演算法白邊",
-    "en": "Zero Halo Edges",
-    "ja": "エッジ白縁ゼロ",
-    "ko": "샤프닝 할로 제로",
-    "de": "Keine Schärfesäume",
-    "fr": "Zéro halo numérique",
-    "es": "Cero halos digitales",
-    "it": "Zero aloni digitali"
-  },
-  "暗光自动护噪": {
-    "zh-Hant": "暗光自動護噪",
-    "en": "Auto Low-Light Guard",
-    "ja": "暗所ノイズ自動保護",
-    "ko": "저조도 자동 노이즈 보호",
-    "de": "Auto-Nachtrauschschutz",
-    "fr": "Protection bruit nuit",
-    "es": "Protección ruido noche",
-    "it": "Protezione rumore notte"
-  },
-  "极快": {
-    "zh-Hant": "極快",
-    "en": "Instant",
-    "ja": "高速",
-    "ko": "매우 빠름",
-    "de": "Sofort",
-    "fr": "Instantané",
-    "es": "Instantáneo",
-    "it": "Istantaneo"
-  },
-  "白天充足光线（ISO < 1200）自动走 Camera2 RAW_SENSOR 零锐化原始信号；暗光高感自动回退低噪保护流，兼顾纯净胶片质感与夜间信噪比。": {
-    "zh-Hant": "白天充足光線（ISO < 1200）自動走 Camera2 RAW_SENSOR 零銳化原始訊號；暗光高感自動回退低噪保護流，兼顧純淨底片質感與夜間信噪比。",
-    "en": "In bright light (ISO < 1200), captures unsharpened Camera2 RAW_SENSOR linear data; at high ISO, automatically falls back to a clean low-noise stream.",
-    "ja": "日中の十分な光量（ISO < 1200）では無加工の Camera2 RAW_SENSOR を収録し、暗所高感度時は低ノイズ保護フローへ自動切替します。",
-    "ko": "주간(ISO < 1200)에는 무샤프닝 Camera2 RAW_SENSOR 선형 신호를 수집하고, 저조도 고감도에서는 저노이즈 보호 스트림으로 자동 전환합니다.",
-    "de": "Bei Tageslicht (ISO < 1200) wird ungeschärftes Camera2 RAW_SENSOR genutzt; bei wenig Licht erfolgt automatischer Wechsel auf rauscharmen Schutzmodus.",
-    "fr": "De jour (ISO < 1200), capture le flux linéaire Camera2 RAW_SENSOR sans accentuation ; en basse lumière, bascule automatiquement sur un flux propre.",
-    "es": "Con buena luz (ISO < 1200), captura señal lineal Camera2 RAW_SENSOR sin nitidez artificial; con poca luz cambia automáticamente a flujo de bajo ruido.",
-    "it": "Di giorno (ISO < 1200) acquisisce il segnale lineare Camera2 RAW_SENSOR senza nitidezza; al buio passa automaticamente al flusso a basso rumore."
-  },
-  "极致底片 · PURE": {
-    "zh-Hant": "極致底片 · PURE",
-    "en": "PURE NEGATIVE",
-    "ja": "純ネガ · PURE",
-    "ko": "순수 네거티브 · PURE",
-    "de": "REINES NEGATIV",
-    "fr": "NÉGATIF PUR",
-    "es": "NEGATIVO PURO",
-    "it": "NEGATIVO PURO"
-  },
-  "BAYER RAW · 纯 Camera2 拜耳底片": {
-    "zh-Hant": "BAYER RAW · 純 Camera2 拜耳底片",
-    "en": "BAYER RAW · Pure Camera2 Linear Negative",
-    "ja": "BAYER RAW · 純 Camera2 バイヤーネガ",
-    "ko": "BAYER RAW · 순수 Camera2 베이어 네거티브",
-    "de": "BAYER RAW · Reines Camera2-Bayer-Negativ",
-    "fr": "BAYER RAW · Négatif Bayer Camera2 pur",
-    "es": "BAYER RAW · Negativo Bayer Camera2 puro",
-    "it": "BAYER RAW · Negativo Bayer Camera2 puro"
-  },
-  "晴天街拍 / 暗房深度重冲 / 纯粹银盐党": {
-    "zh-Hant": "晴天街拍 / 暗房深度重沖 / 純粹銀鹽黨",
-    "en": "Daylight street / Deep darkroom printing / Purists",
-    "ja": "晴天スナップ／暗室プリント／純銀塩派",
-    "ko": "주간 거리 / 암실 정밀 인화 / 순수 필름 애호가",
-    "de": "Tageslicht-Street / Dunkelkammer / Puristen",
-    "fr": "Rue plein jour / Tirage avancé / Puristes",
-    "es": "Calle a pleno sol / Laboratorio / Puristas",
-    "it": "Strada diurna / Stampa avanzata / Puristi"
-  },
-  "单帧直采": {
-    "zh-Hant": "單幀直採",
-    "en": "Single-Frame",
-    "ja": "単写直採",
-    "ko": "단일 프레임",
-    "de": "Einzelbild",
-    "fr": "Image unique",
-    "es": "Toma única",
-    "it": "Scatto singolo"
-  },
-  "彻底绕开手机厂商的多帧强锐化、局部提亮与算法涂抹，直接采集 CMOS 线性光域 RAW 数据并可同步写出带方向原生 DNG（非 RAW_SENSOR 机型将自动回退）。": {
-    "zh-Hant": "徹底繞開手機廠商的多幀強銳化、局部提亮與演算法塗抹，直接擷取 CMOS 線性光域 RAW 資料並可同步寫出帶方向原生 DNG（非 RAW_SENSOR 機型將自動回退）。",
-    "en": "Bypasses vendor multi-frame sharpening, local tone mapping, and smoothing. Reads linear CMOS RAW directly with optional upright DNG output (auto-fallback if unsupported).",
-    "ja": "端末メーカーの過剰なマルチフレームシャープや局所HDRを完全に回避し、CMOSリニアRAWを直接取得。向き情報付きネイティブDNG同時保存にも対応します。",
-    "ko": "제조사의 다중 프레임 과샤프닝과 인위적 톤 매핑을 우회하여 CMOS 선형 RAW를 직접 수집하고 방향 정보가 포함된 DNG를 저장합니다.",
-    "de": "Umgeht herstellerseitige Mehrfachschärfung und lokales Tone-Mapping. Liest lineare CMOS-RAW-Daten direkt mit optionalem DNG-Export.",
-    "fr": "Contourne l'accentuation multi-images et le mappage tonal artificiel. Capture directement le RAW linéaire du capteur avec export DNG optionnel.",
-    "es": "Evita la sobrenitidez multifotograma y el mapeo tonal artificial. Lee datos RAW lineales del sensor CMOS con guardado opcional en DNG.",
-    "it": "Aggira la nitidezza multifotogramma e il tone-mapping artificiale. Legge i dati RAW lineari dal sensore CMOS con salvataggio DNG opzionale."
-  },
-  "轻快 · LITE": {
-    "zh-Hant": "輕快 · LITE",
-    "en": "FAST · LITE",
-    "ja": "軽快 · LITE",
-    "ko": "경량 · LITE",
-    "de": "SCHNELL · LITE",
-    "fr": "RAPIDE · LITE",
-    "es": "RÁPIDO · LITE",
-    "it": "VELOCE · LITE"
-  },
-  "高频连拍 / 节省手机存储空间 / 全机型通用": {
-    "zh-Hant": "高頻連拍 / 節省手機儲存空間 / 全機型通用",
-    "en": "Rapid shooting / Save storage / All devices",
-    "ja": "高速連写／容量節約／全機種対応",
-    "ko": "고속 연사 / 저장 공간 절약 / 모든 기기 지원",
-    "de": "Schnellschüsse / Speicher sparen / Alle Geräte",
-    "fr": "Rafale / Économie d'espace / Tous appareils",
-    "es": "Disparo rápido / Ahorro de espacio / Universal",
-    "it": "Scatto rapido / Risparmio spazio / Universale"
-  },
-  "系统多帧降噪": {
-    "zh-Hant": "系統多幀降噪",
-    "en": "System Multi-Frame NR",
-    "ja": "端末マルチフレームNR",
-    "ko": "시스템 멀티프레임 NR",
-    "de": "System-Mehrfach-NR",
-    "fr": "NR multi-images",
-    "es": "NR multifotograma",
-    "it": "NR multifotogramma"
-  },
-  "最快 / 体积最小": {
-    "zh-Hant": "最快 / 體積最小",
-    "en": "Fastest / Smallest",
-    "ja": "最速／最小容量",
-    "ko": "최속 / 최소 용량",
-    "de": "Am schnellsten / Kleinst",
-    "fr": "Plus rapide / Compact",
-    "es": "Más rápido / Ligero",
-    "it": "Più veloce / Leggero"
-  },
-  "写入速度最快、占用空间最小。PLATA 会在 OpenGL ES 3.0 着色器前端施加物理双向高斯柔化，消除系统自带生硬锐化白边后再叠加银盐颗粒。": {
-    "zh-Hant": "寫入速度最快、佔用空間最小。PLATA 會在 OpenGL ES 3.0 著色器前端施加物理雙向高斯柔化，消除系統自帶生硬銳化白邊後再疊加銀鹽顆粒。",
-    "en": "Fastest write speed and smallest footprint. PLATA applies a front-end OpenGL ES 3.0 Gaussian anti-sharpening pass to remove harsh digital halos before silver grain.",
-    "ja": "最速書き込み・最小容量。PLATA の OpenGL ES 3.0 シェーダー前段で物理ガウス軟化を施し、デジタル特有の白縁を除去してから銀塩粒子を重ねます。",
-    "ko": "가장 빠른 저장 속도와 최소 용량. PLATA가 OpenGL ES 3.0 셰이더 전단에서 물리적 가우시안 안티샤프닝으로 디지털 윤곽을 제거한 뒤 은염 입자를 입힙니다.",
-    "de": "Schnellste Speicherung und kleinste Dateien. PLATA entfernt digitale Schärfesäume im OpenGL ES 3.0-Shader vor dem Silberkorn.",
-    "fr": "Écriture la plus rapide et fichiers légers. PLATA applique un adoucissement gaussien OpenGL ES 3.0 pour supprimer les halos numériques avant le grain.",
-    "es": "Máxima velocidad y menor tamaño. PLATA aplica un suavizado gaussiano en OpenGL ES 3.0 para eliminar halos digitales antes del grano de plata.",
-    "it": "Scrittura più rapida e file leggeri. PLATA applica un ammorbidimento gaussiano OpenGL ES 3.0 per rimuovere gli aloni digitali prima della grana."
-  },
-  "现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。PLATA 原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。": {
-    "zh-Hant": "現代手機預設相機為了討好直出觀感，會對樹葉、建築邊緣和皮膚施加激進的多幀銳化與局部提亮，轉黑白後極易出現生硬的「數碼塑膠白邊」。PLATA 原生 RAW 管線讓你在源頭切入線性光域，把影像輪廓完全交還給銀鹽乳劑與顆粒。",
-    "en": "Default smartphone cameras apply aggressive multi-frame sharpening and local HDR to foliage, edges, and skin, producing harsh plastic halos in monochrome. PLATA's native RAW pipeline enters linear light at the source, returning edge micro-contrast purely to silver-halide emulsion and grain.",
-    "ja": "標準のスマホカメラは葉や建築の輪郭に強いシャープ処理をかけるため、モノクロ変換時に不自然な白い縁取りが出やすくなります。PLATA のネイティブ RAW 管線はリニア光域から直接処理し、輪郭描写を銀塩乳剤と粒子に委ねます。",
-    "ko": "기본 스마트폰 카메라는 나뭇잎·건축 윤곽·피부에 강한 멀티프레임 샤프닝을 적용해 흑백 변환 시 부자연스러운 디지털 할로가 생깁니다. PLATA 네이티브 RAW 파이프라인은 선형 광역에서 시작해 온전한 은염 유제와 입자 질감을 구현합니다.",
-    "de": "Standard-Smartphone-Kameras schärfen Kanten und Haut aggressiv nach, was in Schwarzweiß harte digitale Säume erzeugt. PLATAs native RAW-Pipeline arbeitet direkt im linearen Lichtraum für echte Silberkorn-Acutance.",
-    "fr": "Les appareils photo de smartphones appliquent une accentuation agressive qui crée des halos artificiels en noir et blanc. Le pipeline RAW natif de PLATA travaille en lumière linéaire dès la source pour un rendu argentique authentique.",
-    "es": "Las cámaras predeterminadas aplican sobrenitidez agresiva que produce halos artificiales en blanco y negro. El flujo RAW nativo de PLATA trabaja en luz lineal desde el origen, devolviendo el contorno a la emulsión y el grano.",
-    "it": "Le fotocamere predefinite applicano una nitidezza aggressiva che crea aloni artificiali in bianco e nero. La pipeline RAW nativa di PLATA lavora in luce lineare fin dall'origine, restituendo la resa all'emulsione e alla grana."
-  },
-  "本机 Camera2 RAW_SENSOR 状态：%@": {
-    "zh-Hant": "本機 Camera2 RAW_SENSOR 狀態：%@",
-    "en": "Device Camera2 RAW_SENSOR: %@",
-    "ja": "本機の Camera2 RAW_SENSOR 状態：%@",
-    "ko": "기기 Camera2 RAW_SENSOR 상태: %@",
-    "de": "Gerät Camera2 RAW_SENSOR: %@",
-    "fr": "État Camera2 RAW_SENSOR : %@",
-    "es": "Estado Camera2 RAW_SENSOR: %@",
-    "it": "Stato Camera2 RAW_SENSOR: %@"
-  },
-  "已就绪（支持原生拜耳 DNG）": {
-    "zh-Hant": "已就緒（支援原生拜耳 DNG）",
-    "en": "READY (Native Bayer DNG supported)",
-    "ja": "準備完了（ネイティブ Bayer DNG 対応）",
-    "ko": "준비됨 (네이티브 Bayer DNG 지원)",
-    "de": "BEREIT (Natives Bayer-DNG unterstützt)",
-    "fr": "PRÊT (Bayer DNG natif pris en charge)",
-    "es": "LISTO (Bayer DNG nativo compatible)",
-    "it": "PRONTO (Bayer DNG nativo supportato)"
-  },
-  "当前相机未暴露 RAW_SENSOR，已自动启用前端双向反锐化": {
-    "zh-Hant": "目前相機未提供 RAW_SENSOR，已自動啟用前端雙向反銳化",
-    "en": "RAW_SENSOR unavailable — front-end anti-sharpening active",
-    "ja": "RAW_SENSOR 非対応 — 前段アンチシャープ自動適用",
-    "ko": "RAW_SENSOR 미지원 — 전단 안티샤프닝 자동 활성화",
-    "de": "Kein RAW_SENSOR — Anti-Schärfung automatisch aktiv",
-    "fr": "RAW_SENSOR indisponible — anti-accentuation active",
-    "es": "Sin RAW_SENSOR — antinitidez frontal activa",
-    "it": "RAW_SENSOR non disponibile — anti-nitidezza attiva"
-  },
-  "边缘质感": {
-    "zh-Hant": "邊緣質感",
-    "en": "Acutance",
-    "ja": "エッジ質感",
-    "ko": "윤곽 질감",
-    "de": "Kantenschärfe",
-    "fr": "Acutance",
-    "es": "Acutancia",
-    "it": "Acutanza"
-  },
-  "弱光表现": {
-    "zh-Hant": "弱光表現",
-    "en": "Low Light",
-    "ja": "暗所耐性",
-    "ko": "저조도",
-    "de": "Schwachlicht",
-    "fr": "Basse lumière",
-    "es": "Poca luz",
-    "it": "Scarsa luce"
-  },
-  "快门速度": {
-    "zh-Hant": "快門速度",
-    "en": "Speed",
-    "ja": "応答速度",
-    "ko": "셔터 응답",
-    "de": "Tempo",
-    "fr": "Vitesse",
-    "es": "Velocidad",
-    "it": "Velocità"
-  },
-  "适用场景：%@": {
-    "zh-Hant": "適用場景：%@",
-    "en": "Best for: %@",
-    "ja": "推奨シーン：%@",
-    "ko": "추천 용도: %@",
-    "de": "Ideal für: %@",
-    "fr": "Idéal pour : %@",
-    "es": "Ideal para: %@",
-    "it": "Ideale per: %@"
-  },
-  "相册同步保存原生 DNG 底片": {
-    "zh-Hant": "相簿同步儲存原生 DNG 底片",
-    "en": "Save Paired Native DNG Negative",
-    "ja": "ネイティブ DNG ネガを同時保存",
-    "ko": "네이티브 DNG 네거티브 동시 저장",
-    "de": "Natives DNG-Negativ mitspeichern",
-    "fr": "Enregistrer le négatif DNG natif",
-    "es": "Guardar negativo DNG nativo",
-    "it": "Salva negativo DNG nativo"
-  },
-  "开启后：RAW 拍摄时同步将零算法 DNG 原片写入相册，方便桌面端无损精修；关闭后仅保存轻量黑白成片。": {
-    "zh-Hant": "開啟後：RAW 拍攝時同步將零演算法 DNG 原片寫入相簿，方便桌面端無損精修；關閉後僅儲存輕量黑白成片。",
-    "en": "When ON, writes an unprocessed DNG alongside the monochrome print for desktop archival editing. When OFF, saves only the lightweight B&W print.",
-    "ja": "オン時：RAW撮影時に無加工DNG原板も同時保存します。オフ時は軽量なモノクロ印画のみ保存します。",
-    "ko": "켜면 RAW 촬영 시 무가공 DNG 원본도 함께 저장합니다. 끄면 가벼운 흑백 인화물만 저장합니다.",
-    "de": "Wenn EIN, wird neben dem Schwarzweiß-Abzug ein unbearbeitetes DNG gespeichert. Wenn AUS, nur der kompakte Abzug.",
-    "fr": "Activé : enregistre un DNG brut avec le tirage N&B pour la retouche bureau. Désactivé : enregistre uniquement le tirage.",
-    "es": "Activado: guarda un DNG sin procesar junto a la copia B/N. Desactivado: guarda solo la copia ligera.",
-    "it": "Attivo: salva un DNG puro insieme alla stampa B/N. Disattivo: salva solo la stampa leggera."
-  },
-  "颗粒晶体": {
-    "zh-Hant": "顆粒晶體",
-    "en": "Grain Crystal",
-    "ja": "粒子結晶",
-    "ko": "입자 결정",
-    "de": "Kornkristall",
-    "fr": "Cristal grain",
-    "es": "Cristal grano",
-    "it": "Cristallo grana"
-  },
-  "乳剂基础反差斜率": {
-    "zh-Hant": "乳劑基礎反差斜率",
-    "en": "Base emulsion contrast slope",
-    "ja": "乳剤の基本コントラスト傾き",
-    "ko": "유제 기본 대비 기울기",
-    "de": "Basis-Kontraststeigung der Emulsion",
-    "fr": "Pente de contraste de l'émulsion",
-    "es": "Pendiente base de contraste",
-    "it": "Pendenza contrasto base emulsione"
-  },
-  "趾部/肩部不对称度 (>1长趾，<1硬黑)": {
-    "zh-Hant": "趾部/肩部不對稱度 (>1長趾，<1硬黑)",
-    "en": "Toe/shoulder asymmetry (>1 long toe, <1 steep blacks)",
-    "ja": "足部・肩部非対称度（>1 長足部、<1 硬調黒）",
-    "ko": "토/숄더 비대칭도 (>1 긴 토, <1 강한 암부)",
-    "de": "Fuß-/Schulter-Asymmetrie (>1 langer Fuß, <1 hartes Schwarz)",
-    "fr": "Asymétrie pied/épaule (>1 pied long, <1 noirs secs)",
-    "es": "Asimetría pie/hombro (>1 pie largo, <1 negros duros)",
-    "it": "Asimmetria piede/spalla (>1 piede lungo, <1 neri netti)"
-  },
-  "暗部黑位托底/烟熏底雾": {
-    "zh-Hant": "暗部黑位托底/煙燻底霧",
-    "en": "Shadow black floor / base fog",
-    "ja": "暗部黒レベル下限／ベースかぶり",
-    "ko": "암부 블랙 플로어 / 베이스 포그",
-    "de": "Schwarzpunkt / Grundschleier",
-    "fr": "Niveau de noir / voile de base",
-    "es": "Suelo de negros / velo base",
-    "it": "Punto del nero / velo di base"
-  },
-  "相纸高光肩部封顶": {
-    "zh-Hant": "相紙高光肩部封頂",
-    "en": "Paper highlight shoulder ceiling",
-    "ja": "印画紙ハイライト肩部上限",
-    "ko": "인화지 하이라이트 숄더 상한",
-    "de": "Papier-Lichter-Schultergrenze",
-    "fr": "Plafond des hautes lumières papier",
-    "es": "Techo de altas luces del papel",
-    "it": "Tetto alte luci carta"
-  },
-  "18%灰中调偏移 (+迫冲偏暗)": {
-    "zh-Hant": "18%灰中調偏移 (+迫沖偏暗)",
-    "en": "18% gray midtone pivot (+ push darker)",
-    "ja": "18%グレー中間調シフト（+増感暗め）",
-    "ko": "18% 그레이 중간톤 피벗 (+증감 어둡게)",
-    "de": "18%-Grau-Mitteltonebene (+ Push dunkler)",
-    "fr": "Pivot gris 18 % (+ poussé plus sombre)",
-    "es": "Pivote gris 18 % (+ forzado más oscuro)",
-    "it": "Pivot grigio 18% (+ spinto più scuro)"
-  },
-  "中灰银盐颗粒强度标准差": {
-    "zh-Hant": "中灰銀鹽顆粒強度標準差",
-    "en": "Midtone silver-halide RMS grain strength",
-    "ja": "中間調銀塩粒子の RMS 強度",
-    "ko": "중간톤 은염 입자 RMS 강도",
-    "de": "Mittelton-Silberkorn-RMS-Stärke",
-    "fr": "Intensité RMS du grain argentique",
-    "es": "Intensidad RMS del grano argéntico",
-    "it": "Intensità RMS della grana ai sali d'argento"
-  },
-  "单粒银盐晶体物理直径": {
-    "zh-Hant": "單粒銀鹽晶體物理直徑",
-    "en": "Physical silver-halide crystal diameter",
-    "ja": "単一銀塩結晶の物理径",
-    "ko": "단일 은염 결정 물리 직경",
-    "de": "Physischer Silberkristall-Durchmesser",
-    "fr": "Diamètre physique du cristal d'argent",
-    "es": "Diámetro físico del cristal de plata",
-    "it": "Diametro fisico del cristallo d'argento"
-  },
-  "粗聚团与微晶混合比例": {
-    "zh-Hant": "粗聚團與微晶混合比例",
-    "en": "Coarse clump to micro-crystal mix",
-    "ja": "粗大クラスターと微結晶の混合比",
-    "ko": "거친 군집과 미세 결정 혼합 비율",
-    "de": "Mischung aus Kornklumpen & Mikrokristallen",
-    "fr": "Mélange agrégats grossiers / microcristaux",
-    "es": "Mezcla de grumos gruesos y microcristales",
-    "it": "Miscela agglomerati grossi / microcristalli"
-  },
-  "0.0 扁平片状晶体(丝滑) ↔ 1.0 立方体银粒(硬朗脆感)": {
-    "zh-Hant": "0.0 扁平片狀晶體(絲滑) ↔ 1.0 立方體銀粒(硬朗脆感)",
-    "en": "0.0 flat tabular crystal (silky) ↔ 1.0 cubic silver (crisp)",
-    "ja": "0.0 平板結晶（滑らか）↔ 1.0 立方体銀粒（硬質）",
-    "ko": "0.0 평판 결정(부드러움) ↔ 1.0 입방 은립(선명함)",
-    "de": "0.0 flache Kristalle (seidig) ↔ 1.0 kubisches Silber (knackig)",
-    "fr": "0.0 cristal tabulaire (soyeux) ↔ 1.0 cubique (net)",
-    "es": "0.0 cristal tabular (sedoso) ↔ 1.0 cúbico (nítido)",
-    "it": "0.0 cristallo tabulare (setoso) ↔ 1.0 cubico (incisivo)"
-  },
-  "暗部相纸基底颗粒残留权重": {
-    "zh-Hant": "暗部相紙基底顆粒殘留權重",
-    "en": "Shadow base grain retention weight",
-    "ja": "暗部ベースの残留粒子ウェイト",
-    "ko": "암부 베이스 잔류 입자 가중치",
-    "de": "Restkorn-Gewicht in den Tiefen",
-    "fr": "Poids du grain résiduel dans les ombres",
-    "es": "Peso del grano residual en sombras",
-    "it": "Peso grana residua nelle ombre"
-  },
-  "颗粒前线性域柔化 · 抵消手机算法过锐": {
-    "zh-Hant": "顆粒前線性域柔化 · 抵銷手機演算法過銳",
-    "en": "Pre-grain linear MTF roll-off countering digital oversharpening",
-    "ja": "粒子前リニア軟化 · デジタル過シャープを抑制",
-    "ko": "입자 전 선형 MTF 소프트닝 · 디지털 과샤프닝 상쇄",
-    "de": "Lineare MTF-Weichzeichnung vor dem Korn gegen Überschärfung",
-    "fr": "Adoucissement MTF linéaire avant le grain",
-    "es": "Suavizado MTF lineal previo al grano",
-    "it": "Ammorbidimento MTF lineare prima della grana"
-  },
-  "金属银粒卡利尔散射 · 中灰密度区脆度": {
-    "zh-Hant": "金屬銀粒卡利爾散射 · 中灰密度區脆度",
-    "en": "Callier scattering micro-bite in mid-density silver",
-    "ja": "キャリエ散乱 · 中間濃度域の質感バイト",
-    "ko": "칼리에 산란 · 중간 밀도 영역의 입체감",
-    "de": "Callier-Streuung · Biss in mittleren Dichten",
-    "fr": "Effet Callier · mordant dans les densités moyennes",
-    "es": "Dispersión Callier · mordida en densidades medias",
-    "it": "Dispersione Callier · incisività nei toni medi"
-  },
-  "显影边缘邻近效应微反差": {
-    "zh-Hant": "顯影邊緣鄰近效應微反差",
-    "en": "Developer adjacency edge micro-contrast",
-    "ja": "現像隣接効果のエッジ微コントラスト",
-    "ko": "현상 인접 효과 경계 미세 대비",
-    "de": "Entwickler-Nachbarschaftseffekt (Mikrokontrast)",
-    "fr": "Effet de bord de développement (micro-contraste)",
-    "es": "Efecto de adyacencia del revelador",
-    "it": "Effetto adiacenza sviluppo (micro-contrasto)"
-  },
-  "线性域双半径高光光晕强度": {
-    "zh-Hant": "線性域雙半徑高光光暈強度",
-    "en": "Linear dual-radius highlight halation intensity",
-    "ja": "リニア二重半径ハイライトハレーション強度",
-    "ko": "선형 이중 반경 하이라이트 할레이션 강도",
-    "de": "Lineare Dual-Radius-Lichthofstärke",
-    "fr": "Intensité du halo linéaire double rayon",
-    "es": "Intensidad del halo lineal de doble radio",
-    "it": "Intensità alone lineare a doppio raggio"
-  },
-  "高光溢光触发线性曝光阈值": {
-    "zh-Hant": "高光溢光觸發線性曝光閾值",
-    "en": "Linear exposure threshold for halation onset",
-    "ja": "ハレーション発生のリニア露光しきい値",
-    "ko": "할레이션 시작 선형 노출 임계값",
-    "de": "Linearer Schwellenwert für Lichthof-Einsatz",
-    "fr": "Seuil d'exposition linéaire du halo",
-    "es": "Umbral de exposición lineal del halo",
-    "it": "Soglia esposizione lineare dell'alone"
-  },
-  "关闭或修改 RGB 权重时切换自定义三通道": {
-    "zh-Hant": "關閉或修改 RGB 權重時切換自訂三通道",
-    "en": "Switches to custom 3-channel weights when disabled or edited",
-    "ja": "オフまたは RGB 変更時にカスタム3chへ切替",
-    "ko": "끄거나 RGB 가중치 변경 시 커스텀 3채널로 전환",
-    "de": "Wechselt bei Deaktivierung oder RGB-Änderung auf 3-Kanal",
-    "fr": "Bascule en 3 canaux personnalisés si désactivé ou modifié",
-    "es": "Cambia a 3 canales personalizados al desactivar o editar",
-    "it": "Passa a 3 canali personalizzati se disattivato o modificato"
-  },
-  "红光灵敏度 (自动归一化)": {
-    "zh-Hant": "紅光靈敏度 (自動歸一化)",
-    "en": "Red spectral sensitivity (auto-normalized)",
-    "ja": "赤色感度（自動正規化）",
-    "ko": "적색 분광 감도 (자동 정규화)",
-    "de": "Rot-Empfindlichkeit (auto-normiert)",
-    "fr": "Sensibilité au rouge (auto-normalisée)",
-    "es": "Sensibilidad al rojo (autonormalizada)",
-    "it": "Sensibilità al rosso (auto-normalizzata)"
-  },
-  "绿光灵敏度 (植被/肤色明度)": {
-    "zh-Hant": "綠光靈敏度 (植被/膚色明度)",
-    "en": "Green sensitivity (foliage & skin luminance)",
-    "ja": "緑色感度（植物・肌トーン）",
-    "ko": "녹색 감도 (식물/피부 명도)",
-    "de": "Grün-Empfindlichkeit (Laub & Hauttöne)",
-    "fr": "Sensibilité au vert (feuillage / peau)",
-    "es": "Sensibilidad al verde (follaje / piel)",
-    "it": "Sensibilità al verde (fogliame / pelle)"
-  },
-  "蓝光灵敏度 (天空明度)": {
-    "zh-Hant": "藍光靈敏度 (天空明度)",
-    "en": "Blue sensitivity (sky luminance)",
-    "ja": "青色感度（空の階調）",
-    "ko": "청색 감도 (하늘 명도)",
-    "de": "Blau-Empfindlichkeit (Himmelstöne)",
-    "fr": "Sensibilité au bleu (densité du ciel)",
-    "es": "Sensibilidad al azul (luminosidad del cielo)",
-    "it": "Sensibilità al blu (luminosità cielo)"
-  },
-  "重置本卷": {
-    "zh-Hant": "重置本卷",
-    "en": "Reset Stock",
-    "ja": "初期値に戻す",
-    "ko": "필름 초기화",
-    "de": "Zurücksetzen",
-    "fr": "Réinitialiser",
-    "es": "Restablecer",
-    "it": "Ripristina"
-  },
-  "已重置 %@": {
-    "zh-Hant": "已重置 %@",
-    "en": "Reset %@",
-    "ja": "%@ をリセットしました",
-    "ko": "%@ 초기화됨",
-    "de": "%@ zurückgesetzt",
-    "fr": "%@ réinitialisé",
-    "es": "%@ restablecido",
-    "it": "%@ ripristinato"
-  },
-  "粘贴 iOS / Android 导出的 PLATA Calibration JSON，即可一键同步 6 款胶卷参数。": {
-    "zh-Hant": "貼上 iOS / Android 匯出的 PLATA Calibration JSON，即可一鍵同步 6 款底片參數。",
-    "en": "Paste PLATA Calibration JSON exported from iOS or Android to sync all 6 film stocks.",
-    "ja": "iOS / Android から書き出した PLATA Calibration JSON を貼ると6種のフィルム校正を一括同期します。",
-    "ko": "iOS / Android에서 내보낸 PLATA Calibration JSON을 붙여넣어 6종 필름을 동기화합니다.",
-    "de": "PLATA Calibration JSON von iOS/Android einfügen, um alle 6 Filme zu synchronisieren.",
-    "fr": "Collez le JSON de calibration PLATA (iOS/Android) pour synchroniser les 6 émulsions.",
-    "es": "Pega el JSON de calibración PLATA de iOS/Android para sincronizar las 6 películas.",
-    "it": "Incolla il JSON di calibrazione PLATA da iOS/Android per sincronizzare tutte le 6 pellicole."
-  },
-  "已导入 %@ 款胶卷专业校准": {
-    "zh-Hant": "已匯入 %@ 款底片專業校準",
-    "en": "Imported calibration for %@ stocks",
-    "ja": "%@ 種のフィルム校正を取り込みました",
-    "ko": "%@종 필름 캘리브레이션 가져옴",
-    "de": "Kalibrierung für %@ Filme importiert",
-    "fr": "Calibration importée pour %@ films",
-    "es": "Calibración importada para %@ películas",
-    "it": "Calibrazione importata per %@ pellicole"
-  },
-  "导入失败：%@": {
-    "zh-Hant": "匯入失敗：%@",
-    "en": "Import failed: %@",
-    "ja": "取り込み失敗：%@",
-    "ko": "가져오기 실패: %@",
-    "de": "Import fehlgeschlagen: %@",
-    "fr": "Échec de l'import : %@",
-    "es": "Error al importar: %@",
-    "it": "Importazione fallita: %@"
-  },
-  "验证并导入": {
-    "zh-Hant": "驗證並匯入",
-    "en": "Verify & Import",
-    "ja": "検証して取り込む",
-    "ko": "검증 및 가져오기",
-    "de": "Prüfen & importieren",
-    "fr": "Vérifier et importer",
-    "es": "Verificar e importar",
-    "it": "Verifica e importa"
-  },
-  "装裱 · %@": {
-    "zh-Hant": "裝裱 · %@",
-    "en": "Mount · %@",
-    "ja": "装丁 · %@",
-    "ko": "마운트 · %@",
-    "de": "Rahmen · %@",
-    "fr": "Montage · %@",
-    "es": "Montaje · %@",
-    "it": "Montaggio · %@"
   }
 }

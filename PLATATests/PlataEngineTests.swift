@@ -241,7 +241,7 @@ final class PlataEngineTests: XCTestCase {
         PlataL10n.shared.language = .zhHans
         XCTAssertEqual(CameraFlashMode.auto.localizedTitle, "自动")
         XCTAssertEqual(CameraFlashMode.on.localizedTitle, "开启")
-        XCTAssertEqual(CameraFlashMode.off.localizedTitle, "关闭")
+        XCTAssertEqual(CameraFlashMode.off.localizedTitle, "已关闭")
 
         PlataL10n.shared.language = .en
         XCTAssertEqual(CameraFlashMode.auto.localizedTitle, "Auto")
@@ -919,5 +919,43 @@ final class PlataEngineTests: XCTestCase {
             sum += (0.2126 * Double(bytes[i]) + 0.7152 * Double(bytes[i + 1]) + 0.0722 * Double(bytes[i + 2])) / 255.0
         }
         return sum / Double(w * h)
+    }
+
+    func testCloudDiagnosticsPayloadSchemaAndPrivacyDefaults() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("plata-diag-cloud-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let logger = LaunchDiagnosticsLogger(storageDirectory: tempDir, maxSessions: 10)
+        logger.startNewLaunchSession(metalDeviceName: "Apple A12 GPU")
+        logger.log(category: "Camera", level: .warning, "Simulated low memory warning")
+        logger.log(category: "Export", level: .error, "Simulated write failure")
+
+        let payload = logger.buildCloudPayload(triggerKind: "manual", userNote: "beta-check")
+        XCTAssertEqual(payload.platform, "ios")
+        XCTAssertEqual(payload.triggerKind, "manual")
+        XCTAssertEqual(payload.gpuName, "Apple A12 GPU")
+        XCTAssertEqual(payload.warningsCount, 1)
+        XCTAssertEqual(payload.errorsCount, 1)
+        XCTAssertEqual(payload.userNote, "beta-check")
+        XCTAssertTrue(payload.reportText.contains("PLATA — DIAGNOSTIC LAUNCH REPORT"))
+        XCTAssertTrue(payload.reportText.contains("Simulated low memory warning"))
+
+        // Verify JSON serialization produces expected Cloudflare Worker keys
+        let data = try JSONEncoder().encode(payload)
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(obj["platform"] as? String, "ios")
+        XCTAssertEqual(obj["triggerKind"] as? String, "manual")
+        XCTAssertEqual(obj["warningsCount"] as? Int, 1)
+        XCTAssertEqual(obj["errorsCount"] as? Int, 1)
+
+        // Verify unknown triggerKind normalizes safely to "manual"
+        let normalized = logger.buildCloudPayload(triggerKind: "unexpected")
+        XCTAssertEqual(normalized.triggerKind, "manual")
+
+        // Verify localization collision fix: "关闭" -> "Close" in EN, "已关闭" -> "Off" in EN
+        XCTAssertEqual(PlataL10n.translate("关闭", in: .en), "Close")
+        XCTAssertEqual(PlataL10n.translate("已关闭", in: .en), "Off")
+        XCTAssertEqual(PlataL10n.translate("一键上报给开发者", in: .en), "Send Log to Dev")
     }
 }

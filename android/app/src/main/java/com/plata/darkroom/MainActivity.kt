@@ -159,14 +159,18 @@ private fun PlataAppRoot(
     val negativeStorage = remember { NegativeStorage(context) }
     val superSnapRollStore = remember { SuperSnapRollStore(context) }
     val audio = remember { PlataAudioHaptics(context) }
+    val currentVersionName = "1.9.4"
+    val currentVersionCode = 23
     val diagnostics = remember {
-        LaunchDiagnosticsLogger.default(context).also {
+        LaunchDiagnosticsLogger.default(context, currentVersionName, "$currentVersionCode").also {
             it.startNewLaunchSession(context = context)
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.9.2"
-    val currentVersionCode = 22
+    var autoUploadDiagnosticsEnabled by remember { mutableStateOf(recipeRepo.isAutoUploadDiagnosticsEnabled()) }
+    var isUploadingDiagnostics by remember { mutableStateOf(false) }
+    var diagnosticsUploadReportId by remember { mutableStateOf<String?>(null) }
+    var diagnosticsUploadError by remember { mutableStateOf<String?>(null) }
     var screenOrientationMode by remember { mutableStateOf(recipeRepo.loadScreenOrientationMode()) }
     var appLanguage by remember { mutableStateOf(recipeRepo.loadAppLanguage()) }
     var volumeShutterEnabled by remember { mutableStateOf(recipeRepo.isVolumeShutterEnabled()) }
@@ -186,6 +190,13 @@ private fun PlataAppRoot(
             ScreenOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
             ScreenOrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             ScreenOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(3_000L)
+        withContext(Dispatchers.IO) {
+            diagnostics.autoUploadPreviousSessionIfNeeded(context, autoUploadDiagnosticsEnabled)
         }
     }
 
@@ -1069,6 +1080,10 @@ private fun PlataAppRoot(
                     availableUpdate = availableUpdate,
                     updateStatusText = updateStatusText,
                     downloadProgress = downloadProgress,
+                    autoUploadDiagnosticsEnabled = autoUploadDiagnosticsEnabled,
+                    isUploadingDiagnostics = isUploadingDiagnostics,
+                    diagnosticsUploadReportId = diagnosticsUploadReportId,
+                    diagnosticsUploadError = diagnosticsUploadError,
                     audio = audio,
                     onOpenCalibrationLab = {
                         showDiagnostics = false
@@ -1179,12 +1194,37 @@ private fun PlataAppRoot(
                         audio.playSwitchSnap()
                         diagnostics.log("Settings", "Save native DNG to gallery: $enabled")
                     },
+                    onToggleAutoUploadDiagnostics = { enabled ->
+                        autoUploadDiagnosticsEnabled = enabled
+                        recipeRepo.setAutoUploadDiagnosticsEnabled(enabled)
+                        audio.playSwitchSnap()
+                        diagnostics.log("Settings", "Auto-upload anonymous error diagnostics: $enabled")
+                    },
                     onCycleScreenOrientationMode = {
                         val next = screenOrientationMode.next()
                         screenOrientationMode = next
                         recipeRepo.saveScreenOrientationMode(next)
                         diagnostics.log("Settings", "Screen orientation mode: ${next.code}")
                         postBanner(PlataL10n.trf("界面方向 · %@", appLanguage, PlataL10n.tr(next.shortBadge, appLanguage)))
+                    },
+                    onUploadDiagnostics = {
+                        if (isUploadingDiagnostics) return@DiagnosticsSheet
+                        isUploadingDiagnostics = true
+                        diagnosticsUploadReportId = null
+                        diagnosticsUploadError = null
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                diagnostics.uploadLastTenLaunchesReport(triggerKind = "manual")
+                            }
+                            isUploadingDiagnostics = false
+                            result.onSuccess { reportId ->
+                                diagnosticsUploadReportId = reportId
+                                audio.playFilmLoad()
+                            }.onFailure { err ->
+                                diagnosticsUploadError = PlataL10n.tr("上报失败，请检查网络或改用本地导出", appLanguage)
+                                diagnostics.log("Diagnostics", "Manual cloud upload failed: ${err.message}", level = "WARN")
+                            }
+                        }
                     },
                     onExportFullReport = {
                         runCatching {

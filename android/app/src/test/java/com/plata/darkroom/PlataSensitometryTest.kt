@@ -420,5 +420,34 @@ class PlataSensitometryTest {
         assertEquals("Filtre R25", com.plata.darkroom.model.PlataL10n.trf("滤镜 %@", com.plata.darkroom.model.AppLanguage.FR, "R25"))
         assertEquals("Filtro R25", com.plata.darkroom.model.PlataL10n.trf("滤镜 %@", com.plata.darkroom.model.AppLanguage.ES, "R25"))
         assertEquals("Filtro R25", com.plata.darkroom.model.PlataL10n.trf("滤镜 %@", com.plata.darkroom.model.AppLanguage.IT, "R25"))
+        assertEquals("Close", com.plata.darkroom.model.PlataL10n.tr("关闭", com.plata.darkroom.model.AppLanguage.EN))
+        assertEquals("Off", com.plata.darkroom.model.PlataL10n.tr("已关闭", com.plata.darkroom.model.AppLanguage.EN))
+        assertEquals("Send Log to Dev", com.plata.darkroom.model.PlataL10n.tr("一键上报给开发者", com.plata.darkroom.model.AppLanguage.EN))
+    }
+
+    @Test
+    fun cloudDiagnosticsPayloadBuilderIncludesCountsAndValidJson() {
+        val tempDir = java.nio.file.Files.createTempDirectory("plata-diag-cloud").toFile()
+        try {
+            val logger = LaunchDiagnosticsLogger(tempDir, maxSessions = 10, appVersion = "1.9.4", buildNumber = "23")
+            logger.startNewLaunchSession(gpuRenderer = "Adreno 730 (RGBA16F)")
+            logger.log("Camera2", "Simulated warning", level = "WARN")
+            logger.log("Export", "Simulated error", level = "ERROR")
+
+            val json = logger.buildCloudPayloadJson(triggerKind = "manual", userNote = "qa-pass")
+            assertTrue(json.contains("\"platform\":\"android\""))
+            assertTrue(json.contains("\"appVersion\":\"1.9.4\""))
+            assertTrue(json.contains("\"buildNumber\":\"23\""))
+            assertTrue(json.contains("\"triggerKind\":\"manual\""))
+            assertTrue(json.contains("\"warningsCount\":1"))
+            assertTrue(json.contains("\"errorsCount\":1"))
+            assertTrue(json.contains("PLATA — DIAGNOSTIC LAUNCH REPORT"))
+            assertTrue(json.contains("Simulated warning"))
+
+            val normalized = logger.buildCloudPayloadJson(triggerKind = "bogus")
+            assertTrue(normalized.contains("\"triggerKind\":\"manual\""))
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }

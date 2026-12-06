@@ -19,7 +19,7 @@ enum class CameraFlashMode(
 ) {
     AUTO("AUTO", "自动"),
     ON("ON", "开启"),
-    OFF("OFF", "关闭");
+    OFF("OFF", "已关闭");
 
     fun next(): CameraFlashMode = when (this) {
         AUTO -> ON

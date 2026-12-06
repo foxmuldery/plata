@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "plata-diagnostics",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-06",
+  "routes": [
+    {
+      "pattern": "plata-diag.foxlaoy.com",
+      "custom_domain": true
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "PLATA_DIAG_DB",
+      "database_name": "plata-diagnostics-db",
+      "database_id": "99d8acb1-a902-4196-8b31-ecda90c198be"
+    }
+  ]
+}

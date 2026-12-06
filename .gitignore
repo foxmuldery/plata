@@ -19,3 +19,6 @@ __pycache__/
 *.keystore
 scripts/upload_testflight.sh
 scripts/testflight_distribute_internal.py
+.env.diagnostics.local
+cloudflare/*/node_modules/
+cloudflare/*/.wrangler/

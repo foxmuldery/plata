@@ -25,7 +25,7 @@ enum CameraFlashMode: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .auto: return PlataL10n.translate("自动")
         case .on:   return PlataL10n.translate("开启")
-        case .off:  return PlataL10n.translate("关闭")
+        case .off:  return PlataL10n.translate("已关闭")
         }
     }
 
