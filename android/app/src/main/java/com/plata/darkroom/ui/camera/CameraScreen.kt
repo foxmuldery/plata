@@ -1132,18 +1132,18 @@ fun CameraScreen(
             if (params.showZoneMap) add("Z·M") else if (params.showHighlightZebra) add("ZEB")
         }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
-        // Variation 2 Two-Tone Brushed Titanium-Silver Metal Top Plate (dark laser-engraved AG47 | Film Memo Window | 1/500s + Sliders + Info)
+        // Variation 2 Two-Tone Brushed Titanium-Silver Metal Top Plate (dark laser-engraved AG47 | 3D Glass Film Canister Window | 1/500s + Sliders + Info)
         val darkEngraving = Color(0xFF141518)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(58.dp)
         ) {
             SilverChromeTopPlateBackground(modifier = Modifier.fillMaxSize())
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {

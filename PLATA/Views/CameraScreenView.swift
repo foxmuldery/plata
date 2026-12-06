@@ -883,9 +883,9 @@ struct CameraScreenView: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 5)
-        .frame(height: 54)
+        .frame(height: 58)
         .background(SilverChromeTopPlateBackground())
     }
 

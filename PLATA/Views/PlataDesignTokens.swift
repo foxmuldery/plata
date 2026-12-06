@@ -942,130 +942,379 @@ struct VulcaniteLeatheretteBackground: View {
     }
 }
 
-/// Proposal D / Variation 2 authentic vintage recessed glass Film Memo Holder window (inset into silver top plate).
+/// Authentic 35mm film-camera clear-glass Film Canister Inspection Window (inset into brushed titanium-silver top plate).
+/// Lets the photographer peer through thick recessed optical glass straight into the dark film chamber
+/// at a 3D cylindrical 35mm metal film cartridge with stock-specific livery, crimped end-caps, DX foil squares,
+/// crisp model typography, and angled mineral-glass specular reflections.
 struct VintageFilmMemoWindow: View {
     let stockCode: String
     let iso: Int
     let filter: OpticalColorFilter
     let isDrawerOpen: Bool
 
+    private struct CanisterLivery {
+        let body: Color
+        let accent: Color
+        let ink: Color
+        let subInk: Color
+        let isLightBody: Bool
+    }
+
+    private var livery: CanisterLivery {
+        let key = stockCode.uppercased()
+        if key.contains("SKY") {
+            return CanisterLivery(
+                body: Color(red: 22.0 / 255.0, green: 23.0 / 255.0, blue: 27.0 / 255.0),
+                accent: Color(red: 196.0 / 255.0, green: 32.0 / 255.0, blue: 40.0 / 255.0),
+                ink: Color(red: 244.0 / 255.0, green: 241.0 / 255.0, blue: 233.0 / 255.0),
+                subInk: Color(red: 220.0 / 255.0, green: 190.0 / 255.0, blue: 185.0 / 255.0),
+                isLightBody: false
+            )
+        } else if key.contains("PAN") {
+            return CanisterLivery(
+                body: Color(red: 214.0 / 255.0, green: 218.0 / 255.0, blue: 223.0 / 255.0),
+                accent: Color(red: 34.0 / 255.0, green: 38.0 / 255.0, blue: 44.0 / 255.0),
+                ink: Color(red: 18.0 / 255.0, green: 20.0 / 255.0, blue: 24.0 / 255.0),
+                subInk: Color(red: 66.0 / 255.0, green: 70.0 / 255.0, blue: 78.0 / 255.0),
+                isLightBody: true
+            )
+        } else if key.contains("ORTHO") {
+            return CanisterLivery(
+                body: Color(red: 218.0 / 255.0, green: 210.0 / 255.0, blue: 193.0 / 255.0),
+                accent: Color(red: 58.0 / 255.0, green: 48.0 / 255.0, blue: 40.0 / 255.0),
+                ink: Color(red: 28.0 / 255.0, green: 23.0 / 255.0, blue: 19.0 / 255.0),
+                subInk: Color(red: 86.0 / 255.0, green: 74.0 / 255.0, blue: 62.0 / 255.0),
+                isLightBody: true
+            )
+        } else if key.contains("CINE") {
+            return CanisterLivery(
+                body: Color(red: 24.0 / 255.0, green: 26.0 / 255.0, blue: 32.0 / 255.0),
+                accent: Color(red: 212.0 / 255.0, green: 156.0 / 255.0, blue: 52.0 / 255.0),
+                ink: Color(red: 246.0 / 255.0, green: 240.0 / 255.0, blue: 226.0 / 255.0),
+                subInk: Color(red: 222.0 / 255.0, green: 186.0 / 255.0, blue: 112.0 / 255.0),
+                isLightBody: false
+            )
+        } else if key.contains("NOIR") {
+            return CanisterLivery(
+                body: Color(red: 18.0 / 255.0, green: 19.0 / 255.0, blue: 23.0 / 255.0),
+                accent: Color(red: 226.0 / 255.0, green: 228.0 / 255.0, blue: 234.0 / 255.0),
+                ink: Color(red: 245.0 / 255.0, green: 246.0 / 255.0, blue: 249.0 / 255.0),
+                subInk: Color(red: 170.0 / 255.0, green: 175.0 / 255.0, blue: 184.0 / 255.0),
+                isLightBody: false
+            )
+        } else if key.contains("GRIT") {
+            return CanisterLivery(
+                body: Color(red: 54.0 / 255.0, green: 56.0 / 255.0, blue: 62.0 / 255.0),
+                accent: PlataColors.crimsonAccent,
+                ink: Color.white,
+                subInk: Color(red: 214.0 / 255.0, green: 216.0 / 255.0, blue: 220.0 / 255.0),
+                isLightBody: false
+            )
+        } else if key.contains("SELEN") {
+            return CanisterLivery(
+                body: Color(red: 46.0 / 255.0, green: 38.0 / 255.0, blue: 52.0 / 255.0),
+                accent: Color(red: 196.0 / 255.0, green: 186.0 / 255.0, blue: 204.0 / 255.0),
+                ink: Color(red: 244.0 / 255.0, green: 240.0 / 255.0, blue: 248.0 / 255.0),
+                subInk: Color(red: 196.0 / 255.0, green: 186.0 / 255.0, blue: 206.0 / 255.0),
+                isLightBody: false
+            )
+        } else if key.contains("BARYTA") {
+            return CanisterLivery(
+                body: Color(red: 230.0 / 255.0, green: 221.0 / 255.0, blue: 204.0 / 255.0),
+                accent: Color(red: 48.0 / 255.0, green: 40.0 / 255.0, blue: 34.0 / 255.0),
+                ink: Color(red: 26.0 / 255.0, green: 22.0 / 255.0, blue: 18.0 / 255.0),
+                subInk: Color(red: 88.0 / 255.0, green: 76.0 / 255.0, blue: 66.0 / 255.0),
+                isLightBody: true
+            )
+        } else if key.contains("AIR") {
+            return CanisterLivery(
+                body: Color(red: 234.0 / 255.0, green: 237.0 / 255.0, blue: 241.0 / 255.0),
+                accent: Color(red: 120.0 / 255.0, green: 132.0 / 255.0, blue: 146.0 / 255.0),
+                ink: Color(red: 22.0 / 255.0, green: 26.0 / 255.0, blue: 32.0 / 255.0),
+                subInk: Color(red: 78.0 / 255.0, green: 86.0 / 255.0, blue: 98.0 / 255.0),
+                isLightBody: true
+            )
+        } else if key.contains("STREET") {
+            return CanisterLivery(
+                body: Color(red: 34.0 / 255.0, green: 36.0 / 255.0, blue: 41.0 / 255.0),
+                accent: Color(red: 228.0 / 255.0, green: 224.0 / 255.0, blue: 214.0 / 255.0),
+                ink: Color(red: 248.0 / 255.0, green: 247.0 / 255.0, blue: 244.0 / 255.0),
+                subInk: Color(red: 186.0 / 255.0, green: 190.0 / 255.0, blue: 196.0 / 255.0),
+                isLightBody: false
+            )
+        } else {
+            return CanisterLivery(
+                body: Color(red: 232.0 / 255.0, green: 226.0 / 255.0, blue: 212.0 / 255.0),
+                accent: PlataColors.crimsonAccent,
+                ink: Color(red: 22.0 / 255.0, green: 23.0 / 255.0, blue: 26.0 / 255.0),
+                subInk: Color(red: 82.0 / 255.0, green: 84.0 / 255.0, blue: 88.0 / 255.0),
+                isLightBody: true
+            )
+        }
+    }
+
     private var filterChipColor: Color {
         switch filter {
         case .off: return Color(white: 0.45)
-        case .y2:  return Color(red: 0.88, green: 0.72, blue: 0.10)
-        case .o2:  return Color(red: 0.90, green: 0.44, blue: 0.08)
+        case .y2:  return Color(red: 0.90, green: 0.74, blue: 0.12)
+        case .o2:  return Color(red: 0.92, green: 0.46, blue: 0.10)
         case .r25: return PlataColors.crimsonAccent
-        case .g11: return Color(red: 0.18, green: 0.60, blue: 0.28)
+        case .g11: return Color(red: 0.20, green: 0.64, blue: 0.30)
         }
     }
 
     var body: some View {
+        let theme = livery
         ZStack {
-            // Outer CNC milled dark-gunmetal bezel inset cleanly into the titanium-silver top plate
-            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+            // 1. Deeply milled outer titanium-silver chamfer seat + dark gunmetal window bezel
+            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color(white: 0.14), Color(white: 0.06), Color(white: 0.12)],
+                        colors: [Color(white: 0.08), Color(white: 0.18), Color(white: 0.09)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8.5, style: .continuous)
                         .stroke(
                             isDrawerOpen
-                                ? PlataColors.crimsonAccent.opacity(0.85)
-                                : Color.black.opacity(0.75),
-                            lineWidth: isDrawerOpen ? 1.2 : 0.9
+                                ? PlataColors.crimsonAccent.opacity(0.90)
+                                : Color.black.opacity(0.82),
+                            lineWidth: isDrawerOpen ? 1.3 : 1.0
                         )
                 )
 
-            // Recessed glass pocket holding the archival ivory film-box tab with folded corner crease
+            // 2. Dark recessed film chamber cavity + 3D cylindrical 35mm film cartridge behind thick clear glass
             ZStack {
-                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                    .fill(
+                // Pitch-dark camera film chamber interior
+                Color(red: 6.0 / 255.0, green: 7.0 / 255.0, blue: 9.0 / 255.0)
+
+                // 3. Real 3D horizontal 35mm film canister resting inside the dark chamber
+                ZStack {
+                    HStack(spacing: 0) {
+                        // Left crimped matte-gunmetal 35mm canister end-cap + metallic rolled rim
+                        ZStack(alignment: .trailing) {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color(white: 0.06), location: 0.00),
+                                    .init(color: Color(white: 0.32), location: 0.28),
+                                    .init(color: Color(white: 0.56), location: 0.40),
+                                    .init(color: Color(white: 0.22), location: 0.65),
+                                    .init(color: Color(white: 0.05), location: 1.00)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            // Rolled metal crimp ridge
+                            Rectangle()
+                                .fill(Color.white.opacity(0.32))
+                                .frame(width: 1.2)
+                                .padding(.trailing, 1.0)
+                            Rectangle()
+                                .fill(Color.black.opacity(0.85))
+                                .frame(width: 1.0)
+                        }
+                        .frame(width: 11)
+
+                        // Painted cylindrical film cartridge barrel (stock-specific color + accent band + DX foil code + model label)
+                        ZStack {
+                            theme.body
+
+                            HStack(spacing: 0) {
+                                // Left stock signature color stripe + authentic 35mm DX silver-foil barcode matrix
+                                ZStack {
+                                    theme.accent
+                                    VStack(spacing: 2.2) {
+                                        HStack(spacing: 1.8) {
+                                            Rectangle().fill(Color(white: 0.86)).frame(width: 3.2, height: 4.0)
+                                            Rectangle().fill(Color.black.opacity(0.75)).frame(width: 3.2, height: 4.0)
+                                        }
+                                        HStack(spacing: 1.8) {
+                                            Rectangle().fill(Color.black.opacity(0.75)).frame(width: 3.2, height: 4.0)
+                                            Rectangle().fill(Color(white: 0.88)).frame(width: 3.2, height: 4.0)
+                                        }
+                                        HStack(spacing: 1.8) {
+                                            Rectangle().fill(Color(white: 0.86)).frame(width: 3.2, height: 4.0)
+                                            Rectangle().fill(Color(white: 0.86)).frame(width: 3.2, height: 4.0)
+                                        }
+                                    }
+                                }
+                                .frame(width: 15)
+
+                                // Crisp thin metallic hairline separator
+                                Rectangle()
+                                    .fill(theme.isLightBody ? Color.black.opacity(0.25) : Color.white.opacity(0.22))
+                                    .frame(width: 0.8)
+
+                                // Center: Crystal-clear 35mm film model name + ISO / 36 EXP micro-engraving
+                                VStack(alignment: .leading, spacing: 0.5) {
+                                    Text(stockCode)
+                                        .font(.system(size: 11.2, weight: .black, design: .monospaced))
+                                        .tracking(0.3)
+                                        .foregroundStyle(theme.ink)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.80)
+                                    HStack(spacing: 4) {
+                                        Text("ISO \(iso)")
+                                            .font(.system(size: 7.4, weight: .bold, design: .monospaced))
+                                            .monospacedDigit()
+                                            .foregroundStyle(theme.subInk)
+                                        Text("· 36 EXP")
+                                            .font(.system(size: 6.8, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(theme.subInk.opacity(0.82))
+                                    }
+                                    .lineLimit(1)
+                                }
+                                .padding(.leading, 7)
+                                .padding(.trailing, 4)
+
+                                Spacer(minLength: 0)
+
+                                // Right: Active optical filter jewel dot indicator (subtle when OFF, vivid glass chip when mounted)
+                                if filter != .off {
+                                    VStack(spacing: 1) {
+                                        Circle()
+                                            .fill(filterChipColor)
+                                            .frame(width: 7.5, height: 7.5)
+                                            .overlay(Circle().stroke(Color.white.opacity(0.55), lineWidth: 0.6))
+                                            .shadow(color: filterChipColor.opacity(0.8), radius: 2.5)
+                                        Text(filter.rawValue)
+                                            .font(.system(size: 5.8, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(theme.subInk)
+                                    }
+                                    .padding(.trailing, 5)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+
+                        // Right crimped matte-gunmetal 35mm canister end-cap
+                        ZStack(alignment: .leading) {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color(white: 0.06), location: 0.00),
+                                    .init(color: Color(white: 0.32), location: 0.28),
+                                    .init(color: Color(white: 0.56), location: 0.40),
+                                    .init(color: Color(white: 0.22), location: 0.65),
+                                    .init(color: Color(white: 0.05), location: 1.00)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            Rectangle()
+                                .fill(Color.black.opacity(0.85))
+                                .frame(width: 1.0)
+                            Rectangle()
+                                .fill(Color.white.opacity(0.32))
+                                .frame(width: 1.2)
+                                .padding(.leading, 1.0)
+                        }
+                        .frame(width: 11)
+                    }
+                    .overlay {
+                        // 4. Authentic 3D cylindrical cartridge shading (curved top roll-off + specular highlight crest + deep underside)
                         LinearGradient(
-                            colors: [
-                                Color(red: 238.0 / 255.0, green: 234.0 / 255.0, blue: 223.0 / 255.0),
-                                Color(red: 218.0 / 255.0, green: 213.0 / 255.0, blue: 201.0 / 255.0)
+                            stops: [
+                                .init(color: Color.black.opacity(0.68), location: 0.00),
+                                .init(color: Color.black.opacity(0.14), location: 0.16),
+                                .init(color: Color.white.opacity(theme.isLightBody ? 0.34 : 0.24), location: 0.28),
+                                .init(color: Color.clear, location: 0.46),
+                                .init(color: Color.black.opacity(0.16), location: 0.76),
+                                .init(color: Color.black.opacity(0.74), location: 1.00)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
                         )
+                        .allowsHitTesting(false)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 3.0, style: .continuous))
+                    .padding(.vertical, 3.0)
+                    .padding(.horizontal, 1.5)
+                }
+
+                // 5. Recessed chamber air-gap inner drop shadow cast by the metal window bezel onto the canister behind glass
+                RoundedRectangle(cornerRadius: 5.0, style: .continuous)
+                    .stroke(Color.black.opacity(0.85), lineWidth: 3.2)
+                    .blur(radius: 1.4)
+                    .allowsHitTesting(false)
+
+                // 6. Thick clear mineral-glass inspection pane: cool sapphire edge tint + angled diagonal specular glare streaks
+                Canvas { ctx, size in
+                    // Cool transparent glass base sheen
+                    ctx.fill(
+                        Path(CGRect(origin: .zero, size: size)),
+                        with: .linearGradient(
+                            Gradient(colors: [
+                                Color(red: 215.0 / 255.0, green: 235.0 / 255.0, blue: 250.0 / 255.0).opacity(0.10),
+                                Color.clear,
+                                Color.white.opacity(0.05)
+                            ]),
+                            startPoint: CGPoint(x: 0, y: 0),
+                            endPoint: CGPoint(x: size.width, y: size.height)
+                        )
                     )
 
-                // Top-left subtle paper tab corner crease (signature Variation 2 tactile detail)
-                Canvas { ctx, size in
-                    var crease = Path()
-                    crease.move(to: CGPoint(x: 0, y: 8.5))
-                    crease.addLine(to: CGPoint(x: 8.5, y: 0))
-                    crease.addLine(to: CGPoint(x: 0, y: 0))
-                    crease.closeSubpath()
-                    ctx.fill(crease, with: .color(Color.black.opacity(0.18)))
+                    // Primary crisp diagonal mineral-glass specular reflection band
+                    var streak1 = Path()
+                    streak1.move(to: CGPoint(x: size.width * 0.06, y: 0))
+                    streak1.addLine(to: CGPoint(x: size.width * 0.25, y: 0))
+                    streak1.addLine(to: CGPoint(x: size.width * 0.11, y: size.height))
+                    streak1.addLine(to: CGPoint(x: -size.width * 0.06, y: size.height))
+                    streak1.closeSubpath()
+                    ctx.fill(
+                        streak1,
+                        with: .linearGradient(
+                            Gradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.06)]),
+                            startPoint: CGPoint(x: size.width * 0.12, y: 0),
+                            endPoint: CGPoint(x: size.width * 0.06, y: size.height)
+                        )
+                    )
 
-                    var fold = Path()
-                    fold.move(to: CGPoint(x: 0, y: 8.5))
-                    fold.addLine(to: CGPoint(x: 8.5, y: 0))
-                    ctx.stroke(fold, with: .color(Color.white.opacity(0.65)), lineWidth: 0.7)
+                    // Secondary fine parallel glass glint streak
+                    var streak2 = Path()
+                    streak2.move(to: CGPoint(x: size.width * 0.285, y: 0))
+                    streak2.addLine(to: CGPoint(x: size.width * 0.325, y: 0))
+                    streak2.addLine(to: CGPoint(x: size.width * 0.185, y: size.height))
+                    streak2.addLine(to: CGPoint(x: size.width * 0.145, y: size.height))
+                    streak2.closeSubpath()
+                    ctx.fill(streak2, with: .color(Color.white.opacity(0.16)))
+
+                    // Subtle right-corner grazing glass reflection
+                    var streak3 = Path()
+                    streak3.move(to: CGPoint(x: size.width * 0.80, y: 0))
+                    streak3.addLine(to: CGPoint(x: size.width * 0.92, y: 0))
+                    streak3.addLine(to: CGPoint(x: size.width * 0.78, y: size.height))
+                    streak3.addLine(to: CGPoint(x: size.width * 0.68, y: size.height))
+                    streak3.closeSubpath()
+                    ctx.fill(
+                        streak3,
+                        with: .linearGradient(
+                            Gradient(colors: [Color.white.opacity(0.15), Color.clear]),
+                            startPoint: CGPoint(x: size.width * 0.84, y: 0),
+                            endPoint: CGPoint(x: size.width * 0.74, y: size.height)
+                        )
+                    )
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                 .allowsHitTesting(false)
 
-                // Top-right miniature optical filter swatch square (signature ruby square!)
-                VStack {
-                    HStack {
-                        Spacer()
-                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                            .fill(filter == .off ? Color.clear : filterChipColor)
-                            .frame(width: 7.5, height: 7.5)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                                    .stroke(
-                                        filter == .off ? Color.black.opacity(0.32) : Color.black.opacity(0.22),
-                                        lineWidth: 0.65
-                                    )
-                            )
-                    }
-                    Spacer()
-                }
-                .padding(.top, 2.5)
-                .padding(.trailing, 3.5)
-
-                // Printed archival film stock + ISO typography (omit redundant ISO if stock code already includes it, e.g. STREET 400)
-                HStack(spacing: 3) {
-                    Text(stockCode)
-                        .font(.system(size: 10.2, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(Color(white: 0.08))
-                        .lineLimit(1)
-                    if !stockCode.contains("\(iso)") {
-                        Text("· \(iso)")
-                            .font(.system(size: 9.0, weight: .bold, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(Color(white: 0.22))
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.top, 4.5)
-                .padding(.horizontal, 7)
-
-                // Subtle protective diagonal glass reflection sheen
-                LinearGradient(
-                    colors: [Color.white.opacity(0.34), Color.clear, Color.black.opacity(0.12)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
-                .allowsHitTesting(false)
+                // Crisp beveled glass edge refraction rim
+                RoundedRectangle(cornerRadius: 5.0, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.42), Color.white.opacity(0.08), Color.white.opacity(0.22)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.75
+                    )
+                    .allowsHitTesting(false)
             }
+            .clipShape(RoundedRectangle(cornerRadius: 5.0, style: .continuous))
             .padding(3.5)
-            .overlay(
-                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                    .stroke(Color.black.opacity(0.80), lineWidth: 0.85)
-                    .padding(3.5)
-            )
         }
-        .frame(width: 134, height: 35)
-        .shadow(color: Color.white.opacity(0.45), radius: 0.5, y: 1.0)
+        .frame(width: 164, height: 42)
+        .shadow(color: Color.white.opacity(0.55), radius: 0.6, y: 1.0)
     }
 }
 

@@ -1725,7 +1725,20 @@ fun SilverChromeTopPlateBackground(modifier: Modifier = Modifier) {
     }
 }
 
-/** Proposal D / Variation 2 authentic vintage recessed glass Film Memo Holder window (inset into silver top plate). */
+private data class FilmCanisterLivery(
+    val body: Color,
+    val accent: Color,
+    val ink: Color,
+    val subInk: Color,
+    val isLightBody: Boolean
+)
+
+/**
+ * Authentic 35mm film-camera clear-glass Film Canister Inspection Window (inset into brushed titanium-silver top plate).
+ * Lets the photographer peer through thick recessed optical glass straight into the dark film chamber
+ * at a 3D cylindrical 35mm metal film cartridge with stock-specific livery, crimped end-caps, DX foil squares,
+ * crisp model typography, and angled mineral-glass specular reflections.
+ */
 @Composable
 fun VintageFilmMemoWindow(
     stockCode: String,
@@ -1734,96 +1747,388 @@ fun VintageFilmMemoWindow(
     isDrawerOpen: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val livery = remember(stockCode) {
+        val key = stockCode.uppercase(Locale.US)
+        when {
+            key.contains("SKY") -> FilmCanisterLivery(
+                body = Color(0xFF16171B),
+                accent = Color(0xFFC42028),
+                ink = Color(0xFFF4F1E9),
+                subInk = Color(0xFFDCBEB9),
+                isLightBody = false
+            )
+            key.contains("PAN") -> FilmCanisterLivery(
+                body = Color(0xFFD6DADF),
+                accent = Color(0xFF22262C),
+                ink = Color(0xFF121418),
+                subInk = Color(0xFF42464E),
+                isLightBody = true
+            )
+            key.contains("ORTHO") -> FilmCanisterLivery(
+                body = Color(0xFFDAD2C1),
+                accent = Color(0xFF3A3028),
+                ink = Color(0xFF1C1713),
+                subInk = Color(0xFF564A3E),
+                isLightBody = true
+            )
+            key.contains("CINE") -> FilmCanisterLivery(
+                body = Color(0xFF181A20),
+                accent = Color(0xFFD49C34),
+                ink = Color(0xFFF6F0E2),
+                subInk = Color(0xFFDEBA70),
+                isLightBody = false
+            )
+            key.contains("NOIR") -> FilmCanisterLivery(
+                body = Color(0xFF121317),
+                accent = Color(0xFFE2E4EA),
+                ink = Color(0xFFF5F6F9),
+                subInk = Color(0xFFAAAFB8),
+                isLightBody = false
+            )
+            key.contains("GRIT") -> FilmCanisterLivery(
+                body = Color(0xFF36383E),
+                accent = PlataMaterialColors.CrimsonAccent,
+                ink = Color.White,
+                subInk = Color(0xFFD6D8DC),
+                isLightBody = false
+            )
+            key.contains("SELEN") -> FilmCanisterLivery(
+                body = Color(0xFF2E2634),
+                accent = Color(0xFFC4BACC),
+                ink = Color(0xFFF4F0F8),
+                subInk = Color(0xFFC4BACE),
+                isLightBody = false
+            )
+            key.contains("BARYTA") -> FilmCanisterLivery(
+                body = Color(0xFFE6DDCC),
+                accent = Color(0xFF302822),
+                ink = Color(0xFF1A1612),
+                subInk = Color(0xFF584C42),
+                isLightBody = true
+            )
+            key.contains("AIR") -> FilmCanisterLivery(
+                body = Color(0xFFEAEDF1),
+                accent = Color(0xFF788492),
+                ink = Color(0xFF161A20),
+                subInk = Color(0xFF4E5662),
+                isLightBody = true
+            )
+            key.contains("STREET") -> FilmCanisterLivery(
+                body = Color(0xFF222429),
+                accent = Color(0xFFE4E0D6),
+                ink = Color(0xFFF8F7F4),
+                subInk = Color(0xFFBABEC4),
+                isLightBody = false
+            )
+            else -> FilmCanisterLivery(
+                body = Color(0xFFE8E2D4),
+                accent = PlataMaterialColors.CrimsonAccent,
+                ink = Color(0xFF16171A),
+                subInk = Color(0xFF525458),
+                isLightBody = true
+            )
+        }
+    }
+
     val filterChipColor = when (filter) {
         OpticalColorFilter.OFF -> Color.Transparent
-        OpticalColorFilter.Y2  -> Color(0xFFE0B81A)
-        OpticalColorFilter.O2  -> Color(0xFFE67014)
+        OpticalColorFilter.Y2  -> Color(0xFFE6BD1F)
+        OpticalColorFilter.O2  -> Color(0xFFEB751A)
         OpticalColorFilter.R25 -> PlataMaterialColors.CrimsonAccent
-        OpticalColorFilter.G11 -> Color(0xFF2E9947)
+        OpticalColorFilter.G11 -> Color(0xFF33A34D)
     }
+
+    // 1. Deeply milled outer CNC dark-gunmetal bezel inset into titanium-silver top plate
     Box(
         modifier = modifier
-            .size(width = 134.dp, height = 35.dp)
-            .clip(RoundedCornerShape(6.5.dp))
+            .size(width = 164.dp, height = 42.dp)
+            .clip(RoundedCornerShape(8.5.dp))
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF24262A), Color(0xFF0F1012), Color(0xFF1E2024)))
+                Brush.verticalGradient(listOf(Color(0xFF141518), Color(0xFF2E3036), Color(0xFF17181C)))
             )
             .border(
-                width = if (isDrawerOpen) 1.2.dp else 0.9.dp,
-                color = if (isDrawerOpen) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.78f),
-                shape = RoundedCornerShape(6.5.dp)
+                width = if (isDrawerOpen) 1.3.dp else 1.0.dp,
+                color = if (isDrawerOpen) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.90f) else Color.Black.copy(alpha = 0.84f),
+                shape = RoundedCornerShape(8.5.dp)
             )
             .padding(3.5.dp)
     ) {
+        // 2. Pitch-dark camera film chamber interior behind thick clear optical glass
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(3.5.dp))
-                .background(
-                    Brush.verticalGradient(listOf(Color(0xFFEEEAE0), Color(0xFFDAD5C9)))
-                )
-                .border(0.85.dp, Color.Black.copy(alpha = 0.80f), RoundedCornerShape(3.5.dp))
+                .clip(RoundedCornerShape(5.dp))
+                .background(Color(0xFF060709))
         ) {
-            // Top-left subtle folded paper tab corner crease (signature Variation 2 tactile detail)
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val c = 8.5.dp.toPx()
-                val crease = Path().apply {
-                    moveTo(0f, c)
-                    lineTo(c, 0f)
-                    lineTo(0f, 0f)
-                    close()
-                }
-                drawPath(crease, Color.Black.copy(alpha = 0.18f))
-                drawLine(Color.White.copy(alpha = 0.65f), Offset(0f, c), Offset(c, 0f), strokeWidth = 0.7.dp.toPx())
-            }
-            // Top-right miniature optical filter swatch square
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 2.5.dp, end = 3.5.dp)
-                    .size(7.5.dp)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(filterChipColor)
-                    .border(
-                        width = 0.65.dp,
-                        color = if (filter == OpticalColorFilter.OFF) Color.Black.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(1.5.dp)
-                    )
-            )
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(top = 4.5.dp, start = 6.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Text(
-                    text = stockCode,
-                    color = Color(0xFF141518),
-                    fontSize = 10.2.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1
-                )
-                if (!stockCode.contains("$iso")) {
-                    Text(
-                        text = "· $iso",
-                        color = Color(0xFF383A3E),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
-                    )
-                }
-            }
-            // Subtle diagonal glass cover sheen
+            // 3. Real 3D horizontal 35mm cylindrical film canister inside chamber
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color.White.copy(alpha = 0.34f), Color.Transparent, Color.Black.copy(alpha = 0.12f))
+                    .padding(horizontal = 1.5.dp, vertical = 3.dp)
+                    .clip(RoundedCornerShape(3.dp))
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    // Left crimped matte-gunmetal 35mm canister end-cap + metallic rolled rim
+                    Box(
+                        modifier = Modifier
+                            .width(11.dp)
+                            .fillMaxHeight()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color(0xFF0F1012),
+                                    0.28f to Color(0xFF52555C),
+                                    0.40f to Color(0xFF8F939B),
+                                    0.65f to Color(0xFF383A40),
+                                    1.00f to Color(0xFF0D0E10)
+                                )
+                            )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 1.dp)
+                                .width(1.2.dp)
+                                .fillMaxHeight()
+                                .background(Color.White.copy(alpha = 0.32f))
                         )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(Color.Black.copy(alpha = 0.85f))
+                        )
+                    }
+
+                    // Painted cylindrical film cartridge barrel
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(livery.body),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Left stock signature color stripe + authentic 35mm DX silver-foil barcode matrix
+                        Box(
+                            modifier = Modifier
+                                .width(15.dp)
+                                .fillMaxHeight()
+                                .background(livery.accent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(1.8.dp)) {
+                                    Box(modifier = Modifier.size(3.2.dp, 4.dp).background(Color(0xFFDBDEE2)))
+                                    Box(modifier = Modifier.size(3.2.dp, 4.dp).background(Color.Black.copy(alpha = 0.75f)))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(1.8.dp)) {
+                                    Box(modifier = Modifier.size(3.2.dp, 4.dp).background(Color.Black.copy(alpha = 0.75f)))
+                                    Box(modifier = Modifier.size(3.2.dp, 4.dp).background(Color(0xFFE0E2E6)))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(1.8.dp)) {
+                                    Box(modifier = Modifier.size(3.2.dp, 4.dp).background(Color(0xFFDBDEE2)))
+                                    Box(modifier = Modifier.size(3.2.dp, 4.dp).background(Color(0xFFDBDEE2)))
+                                }
+                            }
+                        }
+
+                        // Thin metallic hairline separator
+                        Box(
+                            modifier = Modifier
+                                .width(0.8.dp)
+                                .fillMaxHeight()
+                                .background(if (livery.isLightBody) Color.Black.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.22f))
+                        )
+
+                        // Center: Crystal-clear 35mm film model name + ISO / 36 EXP micro-engraving
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 7.dp, end = 4.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = stockCode,
+                                color = livery.ink,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.3.sp,
+                                lineHeight = 12.sp,
+                                maxLines = 1
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "ISO $iso",
+                                    color = livery.subInk,
+                                    fontSize = 7.2.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    lineHeight = 8.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "· 36 EXP",
+                                    color = livery.subInk.copy(alpha = 0.82f),
+                                    fontSize = 6.6.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = FontFamily.Monospace,
+                                    lineHeight = 8.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        // Right: Active optical filter jewel dot indicator when mounted
+                        if (filter != OpticalColorFilter.OFF) {
+                            Column(
+                                modifier = Modifier.padding(end = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.5.dp)
+                                        .clip(CircleShape)
+                                        .background(filterChipColor)
+                                        .border(0.6.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                                )
+                                Text(
+                                    text = filter.code,
+                                    color = livery.subInk,
+                                    fontSize = 5.8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    lineHeight = 6.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    // Right crimped matte-gunmetal 35mm canister end-cap
+                    Box(
+                        modifier = Modifier
+                            .width(11.dp)
+                            .fillMaxHeight()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color(0xFF0F1012),
+                                    0.28f to Color(0xFF52555C),
+                                    0.40f to Color(0xFF8F939B),
+                                    0.65f to Color(0xFF383A40),
+                                    1.00f to Color(0xFF0D0E10)
+                                )
+                            )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(Color.Black.copy(alpha = 0.85f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = 1.dp)
+                                .width(1.2.dp)
+                                .fillMaxHeight()
+                                .background(Color.White.copy(alpha = 0.32f))
+                        )
+                    }
+                }
+
+                // 4. Authentic 3D cylindrical cartridge shading (curved top roll-off + specular highlight crest + deep underside)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.00f to Color.Black.copy(alpha = 0.68f),
+                                0.16f to Color.Black.copy(alpha = 0.14f),
+                                0.28f to Color.White.copy(alpha = if (livery.isLightBody) 0.34f else 0.24f),
+                                0.46f to Color.Transparent,
+                                0.76f to Color.Black.copy(alpha = 0.16f),
+                                1.00f to Color.Black.copy(alpha = 0.74f)
+                            )
+                        )
+                )
+            }
+
+            // 5. Recessed chamber air-gap inner drop shadow + thick clear mineral-glass specular reflections
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                // Soft inner recess shadow along top & sides so canister clearly sits behind glass
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.72f),
+                        0.16f to Color.Transparent,
+                        0.86f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.58f)
+                    )
+                )
+
+                // Cool sapphire-tinted clear glass sheen
+                drawRect(
+                    brush = Brush.linearGradient(
+                        listOf(Color(0x1AD7EBFA), Color.Transparent, Color.White.copy(alpha = 0.05f))
+                    )
+                )
+
+                // Primary crisp diagonal mineral-glass specular reflection band
+                val streak1 = Path().apply {
+                    moveTo(size.width * 0.06f, 0f)
+                    lineTo(size.width * 0.25f, 0f)
+                    lineTo(size.width * 0.11f, size.height)
+                    lineTo(-size.width * 0.06f, size.height)
+                    close()
+                }
+                drawPath(
+                    path = streak1,
+                    brush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.06f))
+                    )
+                )
+
+                // Secondary fine parallel glass glint streak
+                val streak2 = Path().apply {
+                    moveTo(size.width * 0.285f, 0f)
+                    lineTo(size.width * 0.325f, 0f)
+                    lineTo(size.width * 0.185f, size.height)
+                    lineTo(size.width * 0.145f, size.height)
+                    close()
+                }
+                drawPath(path = streak2, color = Color.White.copy(alpha = 0.16f))
+
+                // Subtle right-corner grazing glass reflection
+                val streak3 = Path().apply {
+                    moveTo(size.width * 0.80f, 0f)
+                    lineTo(size.width * 0.92f, 0f)
+                    lineTo(size.width * 0.78f, size.height)
+                    lineTo(size.width * 0.68f, size.height)
+                    close()
+                }
+                drawPath(
+                    path = streak3,
+                    brush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.15f), Color.Transparent)
+                    )
+                )
+            }
+
+            // 6. Crisp beveled optical glass edge refraction rim
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(
+                        width = 0.75.dp,
+                        brush = Brush.linearGradient(
+                            listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.22f))
+                        ),
+                        shape = RoundedCornerShape(5.dp)
                     )
             )
         }
