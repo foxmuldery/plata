@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -801,10 +802,27 @@ fun SteelEaselFrame(
         return (cx + 0.5f).coerceIn(0f, 1f) to (cy + 0.5f).coerceIn(0f, 1f)
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
-            .padding(horizontal = 10.dp, vertical = 2.dp)
-            .aspectRatio(params.aspectRatio.ratio)
+            .fillMaxSize()
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val targetRatio = params.aspectRatio.ratio.coerceAtLeast(0.4f)
+        val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
+            (maxHeight * targetRatio).coerceAtMost(maxWidth)
+        } else {
+            maxWidth
+        }
+        val fitH = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
+            maxHeight
+        } else {
+            (maxWidth / targetRatio).coerceAtMost(maxHeight)
+        }
+
+    Box(
+        modifier = Modifier
+            .size(width = fitW, height = fitH)
             .onSizeChanged { boxW = it.width.toFloat().coerceAtLeast(120f) }
     ) {
         val bladePad = 21.dp
@@ -1068,6 +1086,7 @@ fun SteelEaselFrame(
                 )
             }
         }
+    }
     }
 }
 

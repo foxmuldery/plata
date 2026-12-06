@@ -198,7 +198,7 @@ fun PrintRoomScreen(
     }
 
     val previewStage: @Composable (Modifier) -> Unit = { stageMod ->
-        Box(
+        BoxWithConstraints(
             modifier = stageMod
                 .background(
                     Brush.radialGradient(
@@ -215,11 +215,22 @@ fun PrintRoomScreen(
                 showDodgeBurnMask = false,
                 dodgeBurnPrimitives = emptyList()
             )
+            val targetRatio = params.aspectRatio.ratio.coerceAtLeast(0.4f)
 
             if (activeMat == PrintMatStyle.FULL_BLEED) {
+                val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
+                    (maxHeight * targetRatio).coerceAtMost(maxWidth)
+                } else {
+                    maxWidth
+                }
+                val fitH = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
+                    maxHeight
+                } else {
+                    (maxWidth / targetRatio).coerceAtMost(maxHeight)
+                }
                 Box(
                     modifier = Modifier
-                        .aspectRatio(params.aspectRatio.ratio)
+                        .size(width = fitW, height = fitH)
                         .shadow(16.dp, RoundedCornerShape(1.dp))
                         .background(Color.Black)
                 ) {
@@ -231,9 +242,24 @@ fun PrintRoomScreen(
                     )
                 }
             } else {
-                // Archival Museum Cotton Paper Mat + Live Contemporary Art Exhibition Plaque
+                // Archival Museum Cotton Paper Mat + Live Contemporary Art Exhibition Plaque (strictly bounded on foldables)
+                val plaqueReserveH = if (hasAnyPlaque) 72.dp else 38.dp
+                val availPhotoW = (maxWidth - 32.dp).coerceAtLeast(80.dp)
+                val availPhotoH = (maxHeight - plaqueReserveH).coerceAtLeast(80.dp)
+                val photoW = if ((availPhotoW / availPhotoH) > targetRatio) {
+                    (availPhotoH * targetRatio).coerceAtMost(availPhotoW)
+                } else {
+                    availPhotoW
+                }
+                val photoH = if ((availPhotoW / availPhotoH) > targetRatio) {
+                    availPhotoH
+                } else {
+                    (availPhotoW / targetRatio).coerceAtMost(availPhotoH)
+                }
+
                 Column(
                     modifier = Modifier
+                        .width(photoW + 32.dp)
                         .shadow(20.dp, RoundedCornerShape(1.dp))
                         .background(paperColor)
                         .border(0.5.dp, Color.White.copy(alpha = 0.28f))
@@ -247,8 +273,7 @@ fun PrintRoomScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .weight(1f, fill = false)
-                            .aspectRatio(params.aspectRatio.ratio)
+                            .size(width = photoW, height = photoH)
                             .background(if (activeMat == PrintMatStyle.FILED_CARRIER) dmaxCarrierColor else Color.Transparent)
                             .padding(if (activeMat == PrintMatStyle.FILED_CARRIER) 4.dp else 0.dp)
                             .then(

@@ -38,6 +38,17 @@ sealed class UpdateCheckResult {
  */
 object PlataAppUpdater {
 
+    /**
+     * Primary China-direct Cloudflare Worker proxy bound to custom domain `plata-diag.foxlaoy.com`
+     * so Mainland China Wi-Fi / 5G devices can check and stream signed APKs with zero VPN.
+     */
+    const val CHINA_DIRECT_MANIFEST_URL =
+        "https://plata-diag.foxlaoy.com/ota/android/latest.json"
+    private const val CHINA_DIRECT_APK_PREFIX =
+        "https://plata-diag.foxlaoy.com/ota/android/apk/"
+    private const val GITHUB_DOWNLOAD_PREFIX =
+        "https://github.com/foxmuldery/plata/releases/download/"
+
     const val MANIFEST_URL =
         "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json"
     private const val GITHUB_API_LATEST =
@@ -47,6 +58,30 @@ object PlataAppUpdater {
         "https://ghfast.top/",
         "https://mirror.ghproxy.com/"
     )
+
+    internal fun buildDownloadCandidates(rawApkUrl: String): List<String> {
+        val candidates = LinkedHashSet<String>()
+        if (rawApkUrl.startsWith(CHINA_DIRECT_APK_PREFIX)) {
+            candidates.add(rawApkUrl)
+            val tail = rawApkUrl.removePrefix(CHINA_DIRECT_APK_PREFIX)
+            val ghUrl = GITHUB_DOWNLOAD_PREFIX + tail
+            for (prefix in MIRROR_PREFIXES) {
+                candidates.add(if (prefix.isEmpty()) ghUrl else prefix + ghUrl)
+            }
+        } else if (rawApkUrl.startsWith(GITHUB_DOWNLOAD_PREFIX)) {
+            val tail = rawApkUrl.removePrefix(GITHUB_DOWNLOAD_PREFIX)
+            candidates.add(CHINA_DIRECT_APK_PREFIX + tail)
+            for (prefix in MIRROR_PREFIXES) {
+                candidates.add(if (prefix.isEmpty()) rawApkUrl else prefix + rawApkUrl)
+            }
+        } else {
+            candidates.add(rawApkUrl)
+            for (prefix in MIRROR_PREFIXES) {
+                if (prefix.isNotEmpty()) candidates.add(prefix + rawApkUrl)
+            }
+        }
+        return candidates.toList()
+    }
 
     suspend fun checkForUpdate(currentVersionCode: Int): UpdateCheckResult = withContext(Dispatchers.IO) {
         val manifest = fetchManifestWithFallback()
@@ -70,8 +105,8 @@ object PlataAppUpdater {
         val tempFile = File(updatesDir, "PLATA-download.tmp")
 
         var lastError: Throwable? = null
-        for (prefix in MIRROR_PREFIXES) {
-            val candidateUrl = if (prefix.isEmpty()) release.apkUrl else prefix + release.apkUrl
+        val candidates = buildDownloadCandidates(release.apkUrl)
+        for (candidateUrl in candidates) {
             val attempt = runCatching {
                 downloadFile(candidateUrl, tempFile, release.sizeBytes, onProgress)
                 if (release.sha256.isNotBlank()) {
@@ -141,6 +176,11 @@ object PlataAppUpdater {
     }.getOrNull()
 
     private fun fetchManifestWithFallback(): UpdateReleaseInfo? {
+        // 1. Try China-direct custom domain first (fast & zero-VPN in Mainland China)
+        httpGetText(CHINA_DIRECT_MANIFEST_URL, timeoutMs = 7_000)?.let { text ->
+            parseManifestJson(text)?.let { return it }
+        }
+        // 2. Fallback to GitHub Releases direct + public mirrors
         for (prefix in MIRROR_PREFIXES) {
             val url = if (prefix.isEmpty()) MANIFEST_URL else prefix + MANIFEST_URL
             val text = httpGetText(url, timeoutMs = 8_000) ?: continue

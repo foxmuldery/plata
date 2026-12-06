@@ -15,6 +15,12 @@ export interface Env {
 
 const MAX_BODY_BYTES = 128 * 1024; // 128 KB strict ceiling
 const RETENTION_DAYS = 30;
+const GITHUB_OTA_MANIFEST =
+  "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json";
+const GITHUB_RELEASE_DOWNLOAD_PREFIX =
+  "https://github.com/foxmuldery/plata/releases/download/";
+const OTA_TAG_RE = /^android-v[0-9]+\.[0-9]+\.[0-9]+-b[0-9]+$/;
+const OTA_APK_RE = /^[A-Za-z0-9._-]+\.apk$/;
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -94,6 +100,78 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/health") {
       return jsonResponse({ ok: true, service: "plata-diagnostics", retentionDays: RETENTION_DAYS });
+    }
+
+    // China-direct Android OTA manifest proxy (strictly scoped to foxmuldery/plata releases)
+    if (request.method === "GET" && url.pathname === "/ota/android/latest.json") {
+      try {
+        const upstream = await fetch(GITHUB_OTA_MANIFEST, {
+          redirect: "follow",
+          headers: {
+            "user-agent": "AG47-OTA-Proxy/1.0",
+            accept: "application/json",
+          },
+        });
+        if (!upstream.ok) {
+          return jsonResponse({ ok: false, error: "upstream_manifest_unavailable", status: upstream.status }, 502);
+        }
+        const manifest = (await upstream.json()) as Record<string, unknown>;
+        const rawApkUrl = typeof manifest.apkUrl === "string" ? manifest.apkUrl : "";
+        if (rawApkUrl.startsWith(GITHUB_RELEASE_DOWNLOAD_PREFIX)) {
+          const tail = rawApkUrl.slice(GITHUB_RELEASE_DOWNLOAD_PREFIX.length);
+          const parts = tail.split("/");
+          if (parts.length === 2 && OTA_TAG_RE.test(parts[0]) && OTA_APK_RE.test(parts[1])) {
+            manifest.apkUrl = `${url.origin}/ota/android/apk/${parts[0]}/${parts[1]}`;
+            manifest.originApkUrl = rawApkUrl;
+          }
+        }
+        return new Response(JSON.stringify(manifest, null, 2), {
+          status: 200,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "public, max-age=60",
+          },
+        });
+      } catch (err) {
+        console.error(JSON.stringify({ event: "ota_manifest_proxy_error", message: String(err) }));
+        return jsonResponse({ ok: false, error: "ota_proxy_error" }, 502);
+      }
+    }
+
+    // China-direct Android OTA APK streaming proxy (strictly whitelisted tag + .apk filename)
+    if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/ota/android/apk/")) {
+      const rest = url.pathname.slice("/ota/android/apk/".length);
+      const parts = rest.split("/");
+      if (parts.length !== 2 || !OTA_TAG_RE.test(parts[0]) || !OTA_APK_RE.test(parts[1])) {
+        return jsonResponse({ ok: false, error: "invalid_ota_asset" }, 400);
+      }
+      const [tag, file] = parts;
+      const upstreamUrl = `${GITHUB_RELEASE_DOWNLOAD_PREFIX}${tag}/${file}`;
+      try {
+        const upstream = await fetch(upstreamUrl, {
+          method: request.method,
+          redirect: "follow",
+          headers: {
+            "user-agent": "AG47-OTA-Proxy/1.0",
+          },
+        });
+        if (!upstream.ok) {
+          return jsonResponse({ ok: false, error: "upstream_apk_unavailable", status: upstream.status }, 502);
+        }
+        const headers = new Headers();
+        headers.set("content-type", "application/vnd.android.package-archive");
+        headers.set("content-disposition", `attachment; filename="${file}"`);
+        headers.set("cache-control", "public, max-age=3600");
+        const contentLen = upstream.headers.get("content-length");
+        if (contentLen) headers.set("content-length", contentLen);
+        return new Response(request.method === "HEAD" ? null : upstream.body, {
+          status: 200,
+          headers,
+        });
+      } catch (err) {
+        console.error(JSON.stringify({ event: "ota_apk_proxy_error", message: String(err) }));
+        return jsonResponse({ ok: false, error: "ota_apk_proxy_error" }, 502);
+      }
     }
 
     // Anonymous diagnostics ingest from PLATA iOS & Android apps

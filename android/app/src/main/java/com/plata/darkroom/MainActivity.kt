@@ -161,8 +161,8 @@ private fun PlataAppRoot(
     val negativeStorage = remember { NegativeStorage(context) }
     val superSnapRollStore = remember { SuperSnapRollStore(context) }
     val audio = remember { PlataAudioHaptics(context) }
-    val currentVersionName = "2.2.1"
-    val currentVersionCode = 27
+    val currentVersionName = "2.2.2"
+    val currentVersionCode = 28
     val diagnostics = remember {
         LaunchDiagnosticsLogger.default(context, currentVersionName, "$currentVersionCode").also {
             it.startNewLaunchSession(context = context)
@@ -470,7 +470,12 @@ private fun PlataAppRoot(
         }
     }
 
-    LaunchedEffect(configuration.orientation, glRendererRef) {
+    LaunchedEffect(
+        configuration.orientation,
+        configuration.screenWidthDp,
+        configuration.screenHeightDp,
+        glRendererRef
+    ) {
         val rot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             context.display?.rotation ?: Surface.ROTATION_0
         } else {

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -341,18 +342,28 @@ fun CameraScreen(
                     }
                 }
 
-                // Center Massive Horizontal Monochrome Rangefinder Viewfinder
-                Box(
+                // Center Massive Horizontal Monochrome Rangefinder Viewfinder (strictly bounded for square foldables)
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    val targetRatio = effectiveAspectRatio.ratio.coerceAtLeast(0.4f)
+                    val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
+                        (maxHeight * targetRatio).coerceAtMost(maxWidth)
+                    } else {
+                        maxWidth
+                    }
+                    val fitH = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
+                        maxHeight
+                    } else {
+                        (maxWidth / targetRatio).coerceAtMost(maxHeight)
+                    }
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(effectiveAspectRatio.ratio)
+                            .size(width = fitW, height = fitH)
                             .clip(RoundedCornerShape(8.dp))
                             .background(PlataColors.ChassisRecessed)
                             .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
@@ -976,18 +987,29 @@ fun CameraScreen(
             }
         }
 
-        // Massive edge-to-edge monochrome OpenGL ES 3.0 viewfinder (+ floating Film/Filter Drawer overlay so GL surface never squishes!)
-        Box(
+        // Massive edge-to-edge monochrome OpenGL ES 3.0 viewfinder (strictly bounded inside BoxWithConstraints so
+        // square unfolded foldables like Galaxy Z Fold NEVER overflow SurfaceView over the Top Bar or Bottom Deck!)
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center
         ) {
+            val targetRatio = params.aspectRatio.ratio.coerceAtLeast(0.4f)
+            val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
+                (maxHeight * targetRatio).coerceAtMost(maxWidth)
+            } else {
+                maxWidth
+            }
+            val fitH = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
+                maxHeight
+            } else {
+                (maxWidth / targetRatio).coerceAtMost(maxHeight)
+            }
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(params.aspectRatio.ratio)
+                    .size(width = fitW, height = fitH)
                     .clip(RoundedCornerShape(8.dp))
                     .background(PlataColors.ChassisRecessed)
                     .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
@@ -1174,14 +1196,18 @@ fun CameraScreen(
                         )
                     }
                 }
-                // 1:1 iOS Floating Sculpted Anodized Aluminum Collapsible Drawer anchored over viewfinder bottom
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = isDrawerOpen,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                ) {
+            }
+
+            // 1:1 iOS Floating Sculpted Anodized Aluminum Collapsible Drawer anchored over the full viewfinder stage
+            // (hoisted outside the aspect-fitted SurfaceView Box so it NEVER clips on square foldables!)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isDrawerOpen,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+            ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1327,14 +1353,19 @@ fun CameraScreen(
                         }
                     }
                 }
-            }
         }
 
-        // 1:1 iOS Sculpted Matte-Black Anodized Aluminum Camera Deck
-        Column(
+        // 1:1 iOS Sculpted Matte-Black Anodized Aluminum Camera Deck (ergonomically centered on wide foldables)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .anodizedDeckBackground(topHairline = true)
+                .anodizedDeckBackground(topHairline = true),
+            contentAlignment = Alignment.Center
+        ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 540.dp)
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1755,6 +1786,7 @@ fun CameraScreen(
                     }
                 }
             }
+        }
         }
         }
     }
