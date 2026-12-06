@@ -2031,24 +2031,29 @@ private fun RangefinderFocusReticleOverlay(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val s = size.width
                     val arm = 11.dp.toPx()
-                    val stroke = 1.15.dp.toPx()
+                    val stroke = 1.2.dp.toPx()
+                    val shadowStroke = 2.6.dp.toPx()
                     val tick = 4.dp.toPx()
                     val mid = s * 0.5f
-                    val col = accent.copy(alpha = 0.92f)
-                    // 4 corners
-                    drawLine(col, Offset(0f, arm), Offset(0f, 0f), stroke)
-                    drawLine(col, Offset(0f, 0f), Offset(arm, 0f), stroke)
-                    drawLine(col, Offset(s - arm, 0f), Offset(s, 0f), stroke)
-                    drawLine(col, Offset(s, 0f), Offset(s, arm), stroke)
-                    drawLine(col, Offset(0f, s - arm), Offset(0f, s), stroke)
-                    drawLine(col, Offset(0f, s), Offset(arm, s), stroke)
-                    drawLine(col, Offset(s - arm, s), Offset(s, s), stroke)
-                    drawLine(col, Offset(s, s), Offset(s, s - arm), stroke)
-                    // 4 precision mid-edge ticks
-                    drawLine(col, Offset(mid, 0f), Offset(mid, tick), stroke)
-                    drawLine(col, Offset(mid, s - tick), Offset(mid, s), stroke)
-                    drawLine(col, Offset(0f, mid), Offset(tick, mid), stroke)
-                    drawLine(col, Offset(s - tick, mid), Offset(s, mid), stroke)
+                    val shadowCol = Color.Black.copy(alpha = 0.65f)
+                    val col = accent.copy(alpha = 0.94f)
+                    fun drawBracket(c: Color, sw: Float) {
+                        drawLine(c, Offset(0f, arm), Offset(0f, 0f), sw)
+                        drawLine(c, Offset(0f, 0f), Offset(arm, 0f), sw)
+                        drawLine(c, Offset(s - arm, 0f), Offset(s, 0f), sw)
+                        drawLine(c, Offset(s, 0f), Offset(s, arm), sw)
+                        drawLine(c, Offset(0f, s - arm), Offset(0f, s), sw)
+                        drawLine(c, Offset(0f, s), Offset(arm, s), sw)
+                        drawLine(c, Offset(s - arm, s), Offset(s, s), sw)
+                        drawLine(c, Offset(s, s), Offset(s, s - arm), sw)
+                        drawLine(c, Offset(mid, 0f), Offset(mid, tick), sw)
+                        drawLine(c, Offset(mid, s - tick), Offset(mid, s), sw)
+                        drawLine(c, Offset(0f, mid), Offset(tick, mid), sw)
+                        drawLine(c, Offset(s - tick, mid), Offset(s, mid), sw)
+                    }
+                    // Dark optical halo ensures crisp legibility over Zone IX white clouds & highlights
+                    drawBracket(shadowCol, shadowStroke)
+                    drawBracket(col, stroke)
                 }
                 Box(
                     modifier = Modifier
