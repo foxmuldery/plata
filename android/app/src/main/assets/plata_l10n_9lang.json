@@ -69,6 +69,206 @@
     "es": "‹ Cámara",
     "it": "‹ Fotocamera"
   },
+  "‹ 暗房": {
+    "zh-Hant": "‹ 暗房",
+    "en": "‹ Darkroom",
+    "ja": "‹ 暗室",
+    "ko": "‹ 암실",
+    "de": "‹ Dunkelkammer",
+    "fr": "‹ Labo",
+    "es": "‹ Cuarto oscuro",
+    "it": "‹ Camera oscura"
+  },
+  "出片台": {
+    "zh-Hant": "出片台",
+    "en": "Print Room",
+    "ja": "プリント台",
+    "ko": "인화실",
+    "de": "Abzug-Tisch",
+    "fr": "Table de tirage",
+    "es": "Mesa de copia",
+    "it": "Tavolo stampa"
+  },
+  "出片": {
+    "zh-Hant": "出片",
+    "en": "Print",
+    "ja": "出力",
+    "ko": "인화",
+    "de": "Abzug",
+    "fr": "Tirage",
+    "es": "Copia",
+    "it": "Stampa"
+  },
+  "装裱方式": {
+    "zh-Hant": "裝裱方式",
+    "en": "Mounting",
+    "ja": "マット装丁",
+    "ko": "마운트 스타일",
+    "de": "Rahmung",
+    "fr": "Montage",
+    "es": "Montaje",
+    "it": "Montaggio"
+  },
+  "出片规格": {
+    "zh-Hant": "出片規格",
+    "en": "Resolution",
+    "ja": "出力解像度",
+    "ko": "출력 해상도",
+    "de": "Auflösung",
+    "fr": "Résolution",
+    "es": "Resolución",
+    "it": "Risoluzione"
+  },
+  "满幅无边": {
+    "zh-Hant": "滿幅無邊",
+    "en": "Full Bleed",
+    "ja": "フチなし",
+    "ko": "여백 없음",
+    "de": "Randlos",
+    "fr": "Plein cadre",
+    "es": "Sin borde",
+    "it": "Senza bordo"
+  },
+  "博物馆卡纸": {
+    "zh-Hant": "博物館卡紙",
+    "en": "Museum Mat",
+    "ja": "ミュージアム台紙",
+    "ko": "뮤지엄 매트",
+    "de": "Museums-Passepartout",
+    "fr": "Passe-partout musée",
+    "es": "Paspartú museo",
+    "it": "Passepartout museo"
+  },
+  "手工锉边": {
+    "zh-Hant": "手工銼邊",
+    "en": "Filed Carrier",
+    "ja": "黒フチ焼込み",
+    "ko": "필름 테두리",
+    "de": "Gefräster Rand",
+    "fr": "Bordure noire",
+    "es": "Borde limado",
+    "it": "Bordo limato"
+  },
+  "附带暗房配方卡": {
+    "zh-Hant": "附帶暗房配方卡",
+    "en": "Include Recipe Card",
+    "ja": "暗室処方カードを添付",
+    "ko": "암실 레시피 카드 포함",
+    "de": "Rezeptkarte beilegen",
+    "fr": "Inclure fiche recette",
+    "es": "Incluir tarjeta receta",
+    "it": "Includi scheda ricetta"
+  },
+  "冲印保存": {
+    "zh-Hant": "沖印保存",
+    "en": "Expose & Save",
+    "ja": "露光して保存",
+    "ko": "노광 및 저장",
+    "de": "Belichten & Sichern",
+    "fr": "Exposer & Sauver",
+    "es": "Exponer y guardar",
+    "it": "Esponi e salva"
+  },
+  "正在冲印...": {
+    "zh-Hant": "正在沖印...",
+    "en": "Exposing…",
+    "ja": "現像中…",
+    "ko": "인화 중…",
+    "de": "Belichte…",
+    "fr": "Exposition…",
+    "es": "Exponiendo…",
+    "it": "Esposizione…"
+  },
+  "分享成片": {
+    "zh-Hant": "分享成片",
+    "en": "Share Print",
+    "ja": "プリント共有",
+    "ko": "인화물 공유",
+    "de": "Abzug teilen",
+    "fr": "Partager tirage",
+    "es": "Compartir copia",
+    "it": "Condividi stampa"
+  },
+  "返回相机": {
+    "zh-Hant": "返回相機",
+    "en": "Back to Camera",
+    "ja": "カメラへ戻る",
+    "ko": "카메라로 돌아가기",
+    "de": "Zur Kamera",
+    "fr": "Retour appareil",
+    "es": "Volver a cámara",
+    "it": "Torna a fotocamera"
+  },
+  "已冲印保存至相册": {
+    "zh-Hant": "已沖印保存至相簿",
+    "en": "Print Saved to Photos",
+    "ja": "写真に保存しました",
+    "ko": "사진에 저장되었습니다",
+    "de": "In Fotos gesichert",
+    "fr": "Tirage enregistré",
+    "es": "Copia guardada",
+    "it": "Stampa salvata"
+  },
+  "画展展签": {
+    "zh-Hant": "畫展展籤",
+    "en": "Gallery Plaque",
+    "ja": "展示ラベル",
+    "ko": "전시 캡션",
+    "de": "Ausstellungs-Tafel",
+    "fr": "Cartel d'exposition",
+    "es": "Cartela de exposición",
+    "it": "Didascalia mostra"
+  },
+  "胶卷信息": {
+    "zh-Hant": "底片資訊",
+    "en": "Film Specs",
+    "ja": "フィルム情報",
+    "ko": "필름 정보",
+    "de": "Filmdaten",
+    "fr": "Infos film",
+    "es": "Datos película",
+    "it": "Dati pellicola"
+  },
+  "灰阶色卡": {
+    "zh-Hant": "灰階色卡",
+    "en": "Tone Swatch",
+    "ja": "階調チャート",
+    "ko": "그레이 차트",
+    "de": "Graukeil",
+    "fr": "Charte tonale",
+    "es": "Escala tonal",
+    "it": "Scala tonale"
+  },
+  "AG47 落款": {
+    "zh-Hant": "AG47 落款",
+    "en": "AG47 Mark",
+    "ja": "AG47 刻印",
+    "ko": "AG47 각인",
+    "de": "AG47 Signatur",
+    "fr": "Marque AG47",
+    "es": "Sello AG47",
+    "it": "Marchio AG47"
+  },
+  "作者留言": {
+    "zh-Hant": "作者留言",
+    "en": "Artist Note",
+    "ja": "作家メモ",
+    "ko": "작가 메모",
+    "de": "Notiz",
+    "fr": "Note d'auteur",
+    "es": "Nota del autor",
+    "it": "Nota autore"
+  },
+  "输入作品标题或作者留言...": {
+    "zh-Hant": "輸入作品標題或作者留言...",
+    "en": "Title or exhibition note…",
+    "ja": "作品タイトルやメモを入力…",
+    "ko": "작품 제목 또는 메모 입력…",
+    "de": "Titel oder Notiz eingeben…",
+    "fr": "Titre ou note d'exposition…",
+    "es": "Título o nota del autor…",
+    "it": "Titolo o nota autore…"
+  },
   "导入": {
     "zh-Hant": "匯入",
     "en": "Import",
@@ -2259,16 +2459,6 @@
     "es": "Copia HD guardada en Pictures/PLATA.",
     "it": "Stampa HD salvata in Pictures/PLATA."
   },
-  "分享成片": {
-    "zh-Hant": "分享成片",
-    "en": "Share Print",
-    "ja": "プリント共有",
-    "ko": "인화물 공유",
-    "de": "Abzug teilen",
-    "fr": "Partager tirage",
-    "es": "Compartir copia",
-    "it": "Condividi stampa"
-  },
   "返回暗房": {
     "zh-Hant": "返回暗房",
     "en": "Back to Darkroom",
@@ -2789,15 +2979,15 @@
     "es": "No se detectó receta PLATA válida",
     "it": "Nessuna ricetta PLATA valida"
   },
-  "PLATA · 银室独立暗房": {
-    "zh-Hant": "PLATA · 銀室獨立暗房",
-    "en": "PLATA · Silver Darkroom",
-    "ja": "PLATA · 銀塩暗室",
-    "ko": "PLATA · 은염 암실",
-    "de": "PLATA · Silber-Dunkelkammer",
-    "fr": "PLATA · Chambre noire",
-    "es": "PLATA · Cuarto oscuro",
-    "it": "PLATA · Camera oscura"
+  "AG47 · 47号银独立暗房": {
+    "zh-Hant": "AG47 · 47號銀獨立暗房",
+    "en": "AG47 · Silver Darkroom",
+    "ja": "AG47 · 銀塩暗室",
+    "ko": "AG47 · 은염 암실",
+    "de": "AG47 · Silber-Dunkelkammer",
+    "fr": "AG47 · Chambre noire",
+    "es": "AG47 · Cuarto oscuro",
+    "it": "AG47 · Camera oscura"
   },
   "恢复购买": {
     "zh-Hant": "恢復購買",

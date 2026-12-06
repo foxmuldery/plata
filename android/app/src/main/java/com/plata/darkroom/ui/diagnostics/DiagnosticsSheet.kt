@@ -160,14 +160,24 @@ fun DiagnosticsSheet(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
-                            Text(
-                                text = "PLATA",
-                                color = Color.White,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 4.sp
-                            )
+                            Column {
+                                Text(
+                                    text = "AG47",
+                                    color = Color.White,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 4.sp
+                                )
+                                Text(
+                                    text = "47号银 · SILVER GELATIN",
+                                    color = PlataColors.TextMuted,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 1.4.sp
+                                )
+                            }
                         }
                         Row(
                             modifier = Modifier

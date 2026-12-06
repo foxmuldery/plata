@@ -1,4 +1,4 @@
-"CFBundleDisplayName" = "PLATA";
-"NSCameraUsageDescription" = "PLATA需要使用相机进行实时黑白取景与光学色镜拍摄。";
-"NSPhotoLibraryAddUsageDescription" = "PLATA需要将您的黑白成片与暗房银盐冲印作品保存至相册。";
-"NSPhotoLibraryUsageDescription" = "PLATA支持从相册导入照片进入独立银盐暗房重新显影冲印。";
+"CFBundleDisplayName" = "47号银";
+"NSCameraUsageDescription" = "AG47（47号银）需要使用相机进行实时黑白取景与光学色镜拍摄。";
+"NSPhotoLibraryAddUsageDescription" = "AG47（47号银）需要将您的黑白成片与暗房银盐冲印作品保存至相册。";
+"NSPhotoLibraryUsageDescription" = "AG47（47号银）支持从相册导入照片进入独立银盐暗房重新显影冲印。";

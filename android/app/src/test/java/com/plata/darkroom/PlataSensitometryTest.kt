@@ -450,4 +450,20 @@ class PlataSensitometryTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun ag47PrintRoomExhibitionPlaqueSwatchesAndL10n() {
+        val plaque = com.plata.darkroom.gl.ExhibitionPlaqueSpec(
+            showFilmInfo = true,
+            showTonalSwatches = true,
+            showBrandStamp = true,
+            artistNote = "Rain at Shinjuku"
+        )
+        assertTrue(plaque.hasAnyContent)
+        assertEquals("Rain at Shinjuku", plaque.trimmedNote)
+        val emptyPlaque = com.plata.darkroom.gl.ExhibitionPlaqueSpec(false, false, false, "   ")
+        assertFalse(emptyPlaque.hasAnyContent)
+        assertEquals("AG47 Mark", com.plata.darkroom.model.PlataL10n.tr("AG47 落款", com.plata.darkroom.model.AppLanguage.EN))
+        assertEquals("Print Room", com.plata.darkroom.model.PlataL10n.tr("出片台", com.plata.darkroom.model.AppLanguage.EN))
+    }
 }

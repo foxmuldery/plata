@@ -706,17 +706,27 @@ struct CameraScreenView: View {
                     SoundEngine.shared.playFilterClick()
                     showDiagnosticsSheet = true
                 } label: {
-                    Text("ISO \(recipeStore.selectedStock.iso)")
-                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(PlataColors.engravedLabel.opacity(0.90))
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .frame(minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 4.5) {
+                        Circle()
+                            .fill(PlataColors.crimsonAccent)
+                            .frame(width: 5, height: 5)
+                            .shadow(color: PlataColors.crimsonAccent.opacity(0.65), radius: 2.5)
+                        Text("AG47")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .tracking(1.3)
+                            .foregroundStyle(PlataColors.engravedLabel)
+                        Text("· \(recipeStore.selectedStock.iso)")
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(PlataColors.dimEngraving)
+                    }
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("感光度 ISO \(recipeStore.selectedStock.iso)，点按打开版本与近10次启动诊断")
+                .accessibilityLabel("AG47 感光度 ISO \(recipeStore.selectedStock.iso)，点按打开机身设置与诊断")
 
                 Button {
                     HapticEngine.shared.switchSnap()

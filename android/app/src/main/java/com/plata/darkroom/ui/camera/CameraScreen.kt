@@ -777,12 +777,27 @@ fun CameraScreen(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.5.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(PlataColors.MechanicalRed)
+                )
                 Text(
-                    text = "ISO ${if (isLiveCameraActive) liveIso else selectedRecipe.iso}",
-                    color = PlataColors.TextPrimary.copy(alpha = 0.88f),
-                    fontSize = 11.5.sp,
+                    text = "AG47",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.2.sp,
+                    maxLines = 1
+                )
+                Text(
+                    text = "· ${if (isLiveCameraActive) liveIso else selectedRecipe.iso}",
+                    color = PlataColors.TextMuted,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1

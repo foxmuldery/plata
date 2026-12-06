@@ -308,7 +308,7 @@ enum DarkroomRecipeCardRenderer {
             cg.fillEllipse(in: dotRect)
 
             drawText(
-                "PLATA  ·  DARKROOM RECIPE SHEET",
+                "AG47  ·  DARKROOM RECIPE SHEET",
                 at: CGPoint(x: pad + 38, y: 88),
                 font: .monospacedSystemFont(ofSize: 28, weight: .bold),
                 color: UIColor(white: 0.90, alpha: 1.0),
@@ -431,14 +431,14 @@ enum DarkroomRecipeCardRenderer {
 
             let infoX = pad + qrBoxSize + 48
             drawText(
-                "IMPORT INTO PLATA · 离线扫码复刻",
+                "IMPORT INTO AG47 · 离线扫码复刻",
                 at: CGPoint(x: infoX, y: footerTop + 50),
                 font: .monospacedSystemFont(ofSize: 28, weight: .bold),
                 color: UIColor(white: 0.94, alpha: 1.0),
                 kern: 1.5
             )
             drawText(
-                "打开 PLATA → 胶卷清单 → 导入配方 → 相册识码\n直接载入此完整黑白暗房曲线与颗粒参数",
+                "打开 AG47 → 胶卷清单 → 导入配方 → 相册识码\n直接载入此完整黑白暗房曲线与颗粒参数",
                 at: CGPoint(x: infoX, y: footerTop + 104),
                 font: .systemFont(ofSize: 25, weight: .regular),
                 color: UIColor(white: 0.68, alpha: 1.0),

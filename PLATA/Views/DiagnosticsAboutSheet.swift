@@ -125,10 +125,16 @@ struct DiagnosticsAboutSheet: View {
                     .frame(width: 8, height: 8)
                     .shadow(color: PlataColors.crimsonAccent.opacity(0.55), radius: 3)
 
-                Text("PLATA")
-                    .font(.system(size: 23, weight: .semibold, design: .monospaced))
-                    .tracking(5.5)
-                    .foregroundStyle(PlataColors.engravedLabel)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("AG47")
+                        .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                        .tracking(5.0)
+                        .foregroundStyle(PlataColors.engravedLabel)
+                    Text("47号银 · SILVER GELATIN")
+                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .tracking(1.6)
+                        .foregroundStyle(PlataColors.dimEngraving)
+                }
 
                 Spacer()
 

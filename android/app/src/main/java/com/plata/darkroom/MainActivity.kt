@@ -50,6 +50,7 @@ import com.plata.darkroom.data.RecipeRepository
 import com.plata.darkroom.data.RecipeShareCodec
 import com.plata.darkroom.data.SampleNegativeGenerator
 import com.plata.darkroom.data.SuperSnapRollStore
+import com.plata.darkroom.gl.ExhibitionPlaqueSpec
 import com.plata.darkroom.gl.PlataGLRenderer
 import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.gl.PrintExportResult
@@ -74,6 +75,7 @@ import com.plata.darkroom.ui.catalog.FilmCatalogSheet
 import com.plata.darkroom.ui.catalog.RecipeImportSheet
 import com.plata.darkroom.ui.catalog.RecipeShareSheet
 import com.plata.darkroom.ui.darkroom.DarkroomScreen
+import com.plata.darkroom.ui.print.PrintRoomScreen
 import com.plata.darkroom.ui.diagnostics.DiagnosticsSheet
 import com.plata.darkroom.ui.diagnostics.ProCalibrationLabSheet
 import com.plata.darkroom.ui.diagnostics.RawPipelineGuideSheet
@@ -159,14 +161,19 @@ private fun PlataAppRoot(
     val negativeStorage = remember { NegativeStorage(context) }
     val superSnapRollStore = remember { SuperSnapRollStore(context) }
     val audio = remember { PlataAudioHaptics(context) }
-    val currentVersionName = "1.9.4"
-    val currentVersionCode = 23
+    val currentVersionName = "2.0.0"
+    val currentVersionCode = 24
     val diagnostics = remember {
         LaunchDiagnosticsLogger.default(context, currentVersionName, "$currentVersionCode").also {
             it.startNewLaunchSession(context = context)
             it.installUncaughtCrashHandler()
         }
     }
+    var showFilmInfoOnPrint by remember { mutableStateOf(true) }
+    var showSwatchesOnPrint by remember { mutableStateOf(true) }
+    var showBrandOnPrint by remember { mutableStateOf(true) }
+    var artistExhibitionNote by remember { mutableStateOf("") }
+    var hasOpenedPrintRoomOnce by remember { mutableStateOf(false) }
     var autoUploadDiagnosticsEnabled by remember { mutableStateOf(recipeRepo.isAutoUploadDiagnosticsEnabled()) }
     var isUploadingDiagnostics by remember { mutableStateOf(false) }
     var diagnosticsUploadReportId by remember { mutableStateOf<String?>(null) }
@@ -1533,10 +1540,84 @@ private fun PlataAppRoot(
                         diagnostics.log("Darkroom", "Saved custom recipe ${saved.name}")
                         postBanner(PlataL10n.trf("已存为默认配方「%@」", appLanguage, saved.name))
                     },
+                    onOpenPrintRoom = {
+                        if (!hasOpenedPrintRoomOnce && params.effectiveMatStyle == PrintMatStyle.FULL_BLEED) {
+                            hasOpenedPrintRoomOnce = true
+                            params = params.copy(matStyle = PrintMatStyle.MUSEUM_MAT, paperBorder = true)
+                        }
+                        exportResult = null
+                        surfaceMode = AppSurfaceMode.PRINT_ROOM
+                    },
+                    onDismissExportResult = { exportResult = null },
+                    onShareExportResult = { result ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/jpeg"
+                            putExtra(Intent.EXTRA_STREAM, result.shareUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 AG47 银盐冲印", appLanguage)))
+                    }
+                )
+            }
+
+            surfaceMode == AppSurfaceMode.PRINT_ROOM -> {
+                PrintRoomScreen(
+                    currentNegative = currentNegative,
+                    params = params,
+                    exportPreset = exportPreset,
+                    dualCardExportEnabled = dualCardExportEnabled,
+                    showFilmInfo = showFilmInfoOnPrint,
+                    showTonalSwatches = showSwatchesOnPrint,
+                    showBrandStamp = showBrandOnPrint,
+                    artistNote = artistExhibitionNote,
+                    isExposing = isExposing,
+                    exportResult = exportResult,
+                    statusBanner = statusBanner,
+                    audio = audio,
+                    onSelectMatStyle = { style ->
+                        params = params.copy(
+                            matStyle = style,
+                            paperBorder = (style != PrintMatStyle.FULL_BLEED)
+                        )
+                    },
+                    onToggleFilmInfo = { showFilmInfoOnPrint = !showFilmInfoOnPrint },
+                    onToggleTonalSwatches = { showSwatchesOnPrint = !showSwatchesOnPrint },
+                    onToggleBrandStamp = { showBrandOnPrint = !showBrandOnPrint },
+                    onArtistNoteChange = { artistExhibitionNote = it },
+                    onSelectExportPreset = { preset -> exportPreset = preset },
+                    onToggleDualCardExport = {
+                        val next = !dualCardExportEnabled
+                        dualCardExportEnabled = next
+                        recipeRepo.setDualCardExportEnabled(next)
+                    },
                     onExposePrint = {
-                        val source = currentNegative ?: return@DarkroomScreen
+                        val source = currentNegative ?: return@PrintRoomScreen
                         audio.playDarkroomExpose()
                         isExposing = true
+                        val cleanParams = params.copy(
+                            chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
+                            dodgeBurnPrimitives = emptyList(),
+                            showZoneMap = false,
+                            showDodgeBurnMask = false
+                        )
+                        val dateStamp = java.text.SimpleDateFormat("yyyy.MM.dd", java.util.Locale.US).format(java.util.Date())
+                        val readout = buildList {
+                            if (kotlin.math.abs(cleanParams.highlights) > 0.05f) add(String.format(java.util.Locale.US, "HI %+.1f", cleanParams.highlights))
+                            if (kotlin.math.abs(cleanParams.shadows) > 0.05f) add(String.format(java.util.Locale.US, "SH %+.1f", cleanParams.shadows))
+                            if (kotlin.math.abs(cleanParams.grade) > 0.05f) add(String.format(java.util.Locale.US, "GR %+.1f", cleanParams.grade))
+                            if (kotlin.math.abs(cleanParams.grain) > 0.05f) add(String.format(java.util.Locale.US, "GN %+.1f", cleanParams.grain))
+                        }.joinToString("  ")
+                        val plaque = ExhibitionPlaqueSpec(
+                            showFilmInfo = showFilmInfoOnPrint,
+                            showTonalSwatches = showSwatchesOnPrint,
+                            showBrandStamp = showBrandOnPrint,
+                            artistNote = artistExhibitionNote,
+                            stockCode = cleanParams.baseRecipeName,
+                            filterCode = cleanParams.colorFilter.code,
+                            toningCode = cleanParams.paperTone.code,
+                            paramsReadout = readout,
+                            dateStamp = dateStamp
+                        )
                         scope.launch {
                             delay(420)
                             val result = withContext(Dispatchers.IO) {
@@ -1544,14 +1625,15 @@ private fun PlataAppRoot(
                                     val res = PlataOffscreenExporter.renderAndExportPrint(
                                         context = context,
                                         sourceBitmap = source,
-                                        params = params,
-                                        exportPreset = exportPreset
+                                        params = cleanParams,
+                                        exportPreset = exportPreset,
+                                        plaque = plaque
                                     )
                                     if (dualCardExportEnabled) {
                                         val payload = PlataRecipePayload.fromParams(
                                             name = selectedRecipe.displayNameZh,
                                             baseStockId = if (selectedRecipe.isCustom) "" else selectedRecipe.id,
-                                            params = params
+                                            params = cleanParams
                                         )
                                         val exposedThumb = runCatching {
                                             android.graphics.BitmapFactory.decodeFile(
@@ -1563,7 +1645,7 @@ private fun PlataAppRoot(
                                         PlataOffscreenExporter.saveStandaloneBitmapToGallery(
                                             context = context,
                                             bitmap = cardBmp,
-                                            fileNamePrefix = "PLATA_CARD_${selectedRecipe.name}"
+                                            fileNamePrefix = "AG47_CARD_${selectedRecipe.name}"
                                         )
                                         cardBmp.recycle()
                                     }
@@ -1574,25 +1656,34 @@ private fun PlataAppRoot(
                             if (result != null) {
                                 recipeRepo.consumeFreePrintIfNeeded()
                                 audio.playDarkroomDone()
-                                diagnostics.log("Darkroom", "Exposed print ${result.fileName} (${result.width}x${result.height}, dualCard=$dualCardExportEnabled)")
-                                if (dualCardExportEnabled) {
-                                    postBanner(PlataL10n.tr("双图流已存相册（成片 + 配方卡）", appLanguage))
-                                }
+                                diagnostics.log("PrintRoom", "Exposed gallery print ${result.fileName} (${result.width}x${result.height}, mat=${cleanParams.effectiveMatStyle.name}, plaque=${plaque.hasAnyContent}, dualCard=$dualCardExportEnabled)")
                                 exportResult = result
+                                postBanner(
+                                    if (dualCardExportEnabled) {
+                                        PlataL10n.tr("双图流已存相册（成片 + 配方卡）", appLanguage)
+                                    } else {
+                                        PlataL10n.tr("已冲印保存至相册", appLanguage)
+                                    }
+                                )
                             } else {
-                                diagnostics.log("Darkroom", "Offscreen print export failed", level = "ERROR")
+                                diagnostics.log("PrintRoom", "Offscreen gallery print export failed", level = "ERROR")
                                 postBanner(PlataL10n.tr("离屏银盐冲印失败，请重试", appLanguage))
                             }
                         }
                     },
-                    onDismissExportResult = { exportResult = null },
                     onShareExportResult = { result ->
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "image/jpeg"
                             putExtra(Intent.EXTRA_STREAM, result.shareUri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 PLATA 银盐冲印", appLanguage)))
+                        context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享成片", appLanguage)))
+                    },
+                    onBackToDarkroom = {
+                        surfaceMode = AppSurfaceMode.DARKROOM
+                    },
+                    onBackToCamera = {
+                        surfaceMode = AppSurfaceMode.CAMERA
                     }
                 )
             }

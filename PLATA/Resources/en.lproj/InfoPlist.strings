@@ -1,4 +1,4 @@
-"CFBundleDisplayName" = "PLATA";
-"NSCameraUsageDescription" = "PLATA uses the camera for live monochrome viewfinder shooting with optical color filters.";
-"NSPhotoLibraryAddUsageDescription" = "PLATA saves your monochrome photographs and darkroom silver-gelatin prints to your photo library.";
-"NSPhotoLibraryUsageDescription" = "PLATA lets you import existing photos into the standalone analog darkroom for silver-gelatin printing.";
+"CFBundleDisplayName" = "AG47";
+"NSCameraUsageDescription" = "AG47 uses the camera for live monochrome viewfinder shooting with optical color filters.";
+"NSPhotoLibraryAddUsageDescription" = "AG47 saves your monochrome photographs and darkroom silver-gelatin prints to your photo library.";
+"NSPhotoLibraryUsageDescription" = "AG47 lets you import existing photos into the standalone analog darkroom for silver-gelatin printing.";

@@ -111,28 +111,18 @@ struct DarkroomScreenView: View {
     @State private var dragStartPan: SIMD2<Float>?
     @State private var bypassRaw: Bool = false
 
+    @State private var isPrintRoomActive: Bool = false
     @State private var isExposing: Bool = false
-    @State private var showZoneMap: Bool = false
     @State private var exportPreset: PrintExportPreset = .social1440
     @State private var enlargerLampFlare: Double = 0.28
     @State private var developingVeilOpacity: Double = 0.0
+    @State private var lastExportedPrintImage: UIImage? = nil
+    @State private var printSavedBanner: String? = nil
+    @State private var showFilmInfoOnPrint: Bool = true
+    @State private var showSwatchesOnPrint: Bool = true
+    @State private var showBrandOnPrint: Bool = true
+    @State private var artistExhibitionNote: String = ""
     @State private var statusBanner: String?
-
-    // v1.4.5 Physical Linear-Domain Local Dodge & Burn (局部加减光)
-    @State private var isDodgeBurnActive: Bool = false
-    @State private var dbAction: DodgeBurnAction = .burn
-    @State private var dbTool: DodgeBurnTool = .wand
-    @State private var dbEdgeLock: Bool = true
-    @State private var dbSixthStops: Int = 4          // 1..12 -> 1/6 EV .. 2.0 EV (default 4/6 EV = 0.67 stop)
-    @State private var dbWandSizeIndex: Int = 1       // 0: 小(0.08), 1: 中(0.14), 2: 大(0.24)
-    @State private var dbPrimitives: [DodgeBurnPrimitive] = []
-    @State private var nextStrokeGroupId: Int = 1
-    @State private var activeStrokeGroupId: Int = 0
-    @State private var activeStrokeSeedLogLuma: Float = 0.0
-    @State private var activeDragPrimitiveId: UUID? = nil
-    @State private var lastWandUV: SIMD2<Float>? = nil
-    @State private var isPaintingDB: Bool = false
-    @State private var pinDBMaskOverlay: Bool = false
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var showFilmCatalog: Bool = false
@@ -149,37 +139,16 @@ struct DarkroomScreenView: View {
         format: EaselFormat,
         onBackToCamera: @escaping () -> Void
     ) {
+        var cleanParams = stock.params
+        cleanParams.chemistryMode = .standard
         _sourceImage = State(initialValue: initialImage)
         _baseStock = State(initialValue: stock)
         _filter = State(initialValue: filter)
         _format = State(initialValue: format)
-        _params = State(initialValue: stock.params)
+        _params = State(initialValue: cleanParams)
         #if DEBUG
-        if ProcessInfo.processInfo.environment["PLATA_LAUNCH_DARKROOM_DB"] == "1" {
-            _isDodgeBurnActive = State(initialValue: true)
-            _pinDBMaskOverlay = State(initialValue: true)
-            _dbPrimitives = State(initialValue: [
-                DodgeBurnPrimitive(
-                    strokeGroupId: 1,
-                    p0: SIMD2<Float>(0.5, 0.08),
-                    p1: SIMD2<Float>(0.5, 0.42),
-                    radius: 0.14,
-                    deltaEV: -1.0,
-                    seedLogLuma: 0.6,
-                    tool: .linearGrad,
-                    edgeLock: true
-                ),
-                DodgeBurnPrimitive(
-                    strokeGroupId: 2,
-                    p0: SIMD2<Float>(0.48, 0.56),
-                    p1: SIMD2<Float>(0.68, 0.56),
-                    radius: 0.20,
-                    deltaEV: 0.67,
-                    seedLogLuma: -0.2,
-                    tool: .radialCard,
-                    edgeLock: true
-                )
-            ])
+        if ProcessInfo.processInfo.environment["PLATA_LAUNCH_PRINTROOM"] == "1" {
+            _isPrintRoomActive = State(initialValue: true)
         }
         #endif
         self.onBackToCamera = onBackToCamera
@@ -190,7 +159,38 @@ struct DarkroomScreenView: View {
             let isLandscape = rootGeo.size.width > rootGeo.size.height
 
             Group {
-                if isLandscape {
+                if isPrintRoomActive {
+                    PrintRoomScreenView(
+                        sourceImage: sourceImage,
+                        baseStock: baseStock,
+                        filter: filter,
+                        format: format,
+                        params: $params,
+                        exportPreset: $exportPreset,
+                        showFilmInfo: $showFilmInfoOnPrint,
+                        showTonalSwatches: $showSwatchesOnPrint,
+                        showBrandStamp: $showBrandOnPrint,
+                        artistNote: $artistExhibitionNote,
+                        zoom: zoom,
+                        pan: pan,
+                        negativeGrainSeed: negativeGrainSeed,
+                        isExposing: isExposing,
+                        developingVeilOpacity: developingVeilOpacity,
+                        lastExportedImage: lastExportedPrintImage,
+                        printSavedBanner: printSavedBanner ?? statusBanner,
+                        isLandscape: isLandscape,
+                        onBackToDarkroom: {
+                            HapticEngine.shared.keyClick()
+                            SoundEngine.shared.playFilterClick()
+                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                isPrintRoomActive = false
+                            }
+                        },
+                        onBackToCamera: onBackToCamera,
+                        onExposePrint: { triggerDarkroomPrint() }
+                    )
+                    .transition(.opacity)
+                } else if isLandscape {
                     landscapeDarkroomBody(totalWidth: rootGeo.size.width, totalHeight: rootGeo.size.height)
                 } else {
                     VStack(spacing: 0) {
@@ -210,7 +210,7 @@ struct DarkroomScreenView: View {
             // APCA zero-hue deep charcoal (#111111) prevents astigmatism halation & simultaneous-contrast shadow crush
             .background(Color(white: 0.067).ignoresSafeArea())
             .overlay {
-                if let slotIdx = inspectingMemorySlot {
+                if !isPrintRoomActive, let slotIdx = inspectingMemorySlot {
                     memorySlotModalOverlay(slotIdx: slotIdx)
                 }
             }
@@ -225,10 +225,8 @@ struct DarkroomScreenView: View {
                         negativeGrainSeed = Float.random(in: 1.0...999.0)
                         zoom = 1.0
                         pan = .zero
-                        dbPrimitives = []
-                        isPaintingDB = false
-                        activeDragPrimitiveId = nil
-                        lastWandUV = nil
+                        lastExportedPrintImage = nil
+                        printSavedBanner = nil
                         HapticEngine.shared.filmLoadConfirm()
                         SoundEngine.shared.playFilmLoad()
                         LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Imported external negative into darkroom")
@@ -265,8 +263,11 @@ struct DarkroomScreenView: View {
                 activeFilter: filter,
                 onSelectStock: { selected in
                     let keepBorder = params.addDarkroomBorder
+                    let keepMat = params.effectiveMatStyle
                     baseStock = selected
                     var nextParams = selected.params
+                    nextParams.chemistryMode = .standard
+                    nextParams.matStyle = keepMat
                     nextParams.addDarkroomBorder = keepBorder
                     params = nextParams
                     activeMemorySlot = nil
@@ -347,7 +348,7 @@ struct DarkroomScreenView: View {
                     .frame(width: 48, height: 7)
                     .shadow(color: Color.white.opacity(isExposing ? 0.95 : 0.55), radius: isExposing ? 9 : 4)
 
-                Text("35mm · B&W")
+                Text("AG47 · 35mm")
                     .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(PlataColors.satinSilverMid)
             }
@@ -447,7 +448,7 @@ struct DarkroomScreenView: View {
                         // Recessed tiny engraved specification nameplate on right side of carrier
                         HStack {
                             Spacer()
-                            Text("35mm · B&W")
+                            Text("AG47 · 35mm")
                                 .font(.system(size: 6.5, weight: .bold, design: .monospaced))
                                 .foregroundStyle(Color.black.opacity(0.68))
                                 .padding(.horizontal, 4)
@@ -611,66 +612,16 @@ struct DarkroomScreenView: View {
                                     grainSeed: negativeGrainSeed,
                                     maxAutoGain: opticalPrefs.activeMaxAutoGain,
                                     useSpectralLUT: opticalPrefs.spectralEngineEnabled,
-                                    showZoneMap: showZoneMap,
-                                    dodgeBurnPrimitives: dbPrimitives,
-                                    showDodgeBurnMask: (isPaintingDB || pinDBMaskOverlay) && !dbPrimitives.isEmpty
+                                    showZoneMap: false,
+                                    dodgeBurnPrimitives: [],
+                                    showDodgeBurnMask: false
                                 )
                             )
-
-                            // v1.4.5 Single-Finger Physical Linear Dodge & Burn Touch Capture Overlay
-                            if isDodgeBurnActive {
-                                GeometryReader { photoGeo in
-                                    Color.clear
-                                        .contentShape(Rectangle())
-                                        .gesture(
-                                            DragGesture(minimumDistance: 0)
-                                                .onChanged { value in
-                                                    handleDodgeBurnDragChanged(
-                                                        location: value.location,
-                                                        viewSize: photoGeo.size
-                                                    )
-                                                }
-                                                .onEnded { _ in
-                                                    handleDodgeBurnDragEnded()
-                                                }
-                                        )
-                                }
-
-                                // Subtle darkroom safelight HUD badge inside top-right corner of easel
-                                HStack(spacing: 4) {
-                                    Circle()
-                                        .fill(dbAction == .burn ? PlataColors.crimsonAccent : Color(red: 0.28, green: 0.66, blue: 0.96))
-                                        .frame(width: 5, height: 5)
-                                    Text("\(dbAction.labelZh) \(dbAction == .burn ? "-" : "+")\(dbSixthStops)/6 · \(dbTool.labelZh)")
-                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(.white.opacity(0.92))
-                                }
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3.5)
-                                .background(Color.black.opacity(0.76), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .stroke(
-                                            (dbAction == .burn ? PlataColors.crimsonAccent : Color(red: 0.28, green: 0.66, blue: 0.96)).opacity(0.55),
-                                            lineWidth: 0.7
-                                        )
-                                )
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                                .padding(.top, 8)
-                                .padding(.trailing, 8)
-                                .allowsHitTesting(false)
-                            }
 
                             // Silver-halide developing veil clearing smoothly after exposure
                             Color(red: 236.0 / 255.0, green: 234.0 / 255.0, blue: 228.0 / 255.0)
                                 .opacity(developingVeilOpacity)
                                 .allowsHitTesting(false)
-
-                            if params.addDarkroomBorder {
-                                Rectangle()
-                                    .stroke(Color(red: 243.0 / 255.0, green: 241.0 / 255.0, blue: 236.0 / 255.0), lineWidth: 8)
-                                    .allowsHitTesting(false)
-                            }
 
                             if bypassRaw {
                                 Text("RAW ORIGINAL")
@@ -759,7 +710,7 @@ struct DarkroomScreenView: View {
                         .simultaneousGesture(
                             DragGesture(minimumDistance: 6)
                                 .onChanged { value in
-                                    guard !isDodgeBurnActive, zoom > 1.01 else { return }
+                                    guard zoom > 1.01 else { return }
                                     if dragStartPan == nil { dragStartPan = pan }
                                     let start = dragStartPan ?? .zero
                                     let easelSpan = max(min(geo.size.width, geo.size.height) - (bladeThickness + overhang) * 2, 120)
@@ -776,7 +727,6 @@ struct DarkroomScreenView: View {
                                 }
                         )
                         .onTapGesture(count: 2) {
-                            guard !isDodgeBurnActive else { return }
                             HapticEngine.shared.keyClick()
                             SoundEngine.shared.playFilterClick()
                             if zoom > 1.05 || abs(pan.x) > 0.001 || abs(pan.y) > 0.001 {
@@ -794,7 +744,6 @@ struct DarkroomScreenView: View {
                             }
                         }
                         .onLongPressGesture(minimumDuration: 0.22, pressing: { pressing in
-                            guard !isDodgeBurnActive else { return }
                             if pressing != bypassRaw {
                                 HapticEngine.shared.dialTick()
                                 bypassRaw = pressing
@@ -825,8 +774,8 @@ struct DarkroomScreenView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            // Quiet frameless easel format, 1:1 loupe & border strip right above the aluminum bench
-            HStack(spacing: 2) {
+            // Pure centered Easel Aspect Ratio strip (v2.0.0 Zen Darkroom declutter)
+            HStack(spacing: 14) {
                 ForEach(EaselFormat.allCases) { f in
                     let isOn = format == f
                     Button {
@@ -837,166 +786,23 @@ struct DarkroomScreenView: View {
                         }
                     } label: {
                         Text(f.rawValue)
-                            .font(.system(size: 10.5, weight: isOn ? .bold : .regular, design: .monospaced))
+                            .font(.system(size: 11, weight: isOn ? .bold : .regular, design: .monospaced))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(isOn ? Color.white : PlataColors.dimEngraving)
-                            .padding(.horizontal, 4.5)
+                            .padding(.horizontal, 10)
                             .frame(minHeight: 36)
+                            .background(
+                                isOn
+                                    ? RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.08))
+                                    : nil
+                            )
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
-
-                Spacer(minLength: 2)
-
-                // v1.4.5 Physical Linear Local Dodge & Burn Workbench Toggle
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                        isDodgeBurnActive.toggle()
-                        if !isDodgeBurnActive {
-                            isPaintingDB = false
-                            pinDBMaskOverlay = false
-                        }
-                    }
-                    showStatus(isDodgeBurnActive ? l10n.tr("DODGE & BURN · 物理线性加减光") : l10n.tr("返回暗房"))
-                } label: {
-                    let isDBLit = isDodgeBurnActive || !dbPrimitives.isEmpty
-                    let dbTint: Color = isDodgeBurnActive
-                        ? PlataColors.crimsonReadout
-                        : (!dbPrimitives.isEmpty ? Color(red: 1.0, green: 0.84, blue: 0.04) : PlataColors.dimEngraving)
-                    HStack(spacing: 3) {
-                        if isDBLit {
-                            Circle()
-                                .fill(isDodgeBurnActive ? PlataColors.crimsonAccent : Color(red: 1.0, green: 0.84, blue: 0.04))
-                                .frame(width: 4.5, height: 4.5)
-                        }
-                        Text(l10n.tr("加减"))
-                            .font(.system(size: 10.5, weight: isDBLit ? .bold : .medium, design: .monospaced))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-                    .foregroundStyle(dbTint)
-                    .padding(.horizontal, 5)
-                    .frame(minHeight: 36)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("切换局部加减光工作台")
-
-                // Quick 1:1 Optical Grain Loupe toggle (matches physical darkroom grain focuser)
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playFilterClick()
-                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                        if zoom > 1.05 {
-                            zoom = 1.0
-                            pan = .zero
-                        } else {
-                            zoom = 2.2
-                            pan = .zero
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "scope")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text("1:1")
-                            .font(.system(size: 10.5, weight: zoom > 1.05 ? .bold : .medium, design: .monospaced))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-                    .foregroundStyle(zoom > 1.05 ? PlataColors.crimsonAccent : PlataColors.dimEngraving)
-                    .padding(.horizontal, 6)
-                    .frame(minHeight: 36)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("切换 1 比 1 颗粒微距放大镜")
-
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    showZoneMap.toggle()
-                    showStatus(showZoneMap ? l10n.tr("亚当斯 Zone 0–X 六阶区域透视 · ON") : l10n.tr("区域透视 · OFF"))
-                } label: {
-                    Text("Z")
-                        .font(.system(size: 10.5, weight: showZoneMap ? .bold : .medium, design: .monospaced))
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(showZoneMap ? Color(red: 1.0, green: 0.84, blue: 0.04) : PlataColors.dimEngraving)
-                        .padding(.horizontal, 5)
-                        .frame(minHeight: 36)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("切换亚当斯区域曝光透视")
-
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    exportPreset = exportPreset.next()
-                    showStatus("\(exportPreset.localizedLabel) (\(exportPreset.longEdge)px)")
-                } label: {
-                    Text(exportPreset == .social1440 ? "1440" : exportPreset.localizedLabel)
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(exportPreset == .archiveFull ? PlataColors.satinSilverLight : Color(red: 1.0, green: 0.84, blue: 0.04))
-                        .padding(.horizontal, 3.5)
-                        .frame(minHeight: 36)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("切换冲印导出规格")
-
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    opticalPrefs.dualCardExportEnabled.toggle()
-                    showStatus(
-                        opticalPrefs.dualCardExportEnabled
-                            ? l10n.tr("双图流已开启 · 冲印将附带离线暗房配方卡")
-                            : l10n.tr("纯单图模式 · 仅导出零水印洁净成片")
-                    )
-                } label: {
-                    Text(opticalPrefs.dualCardExportEnabled ? "\(l10n.t(.dualCard))●" : l10n.t(.dualCard))
-                        .font(.system(size: 10, weight: opticalPrefs.dualCardExportEnabled ? .bold : .medium, design: .monospaced))
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(opticalPrefs.dualCardExportEnabled ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0) : PlataColors.dimEngraving)
-                        .padding(.horizontal, 4.5)
-                        .frame(minHeight: 36)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("小红书一键双图流开关")
-                .accessibilityValue(opticalPrefs.dualCardExportEnabled ? "开启，附带暗房配方卡" : "关闭，仅导洁净单图")
-
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                        let nextMat = params.effectiveMatStyle.next()
-                        params.matStyle = nextMat
-                        params.addDarkroomBorder = (nextMat != .fullBleed)
-                    }
-                    showStatus("\(l10n.tr("装裱")) · \(params.effectiveMatStyle.localizedTitle)")
-                } label: {
-                    Text(params.effectiveMatStyle.shortZh)
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(params.effectiveMatStyle != .fullBleed ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
-                        .padding(.horizontal, 5)
-                        .frame(minHeight: 36)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("切换装裱方式：满幅、博物馆卡纸或手工锉边黑框")
             }
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 16)
         }
     }
@@ -1067,40 +873,6 @@ struct DarkroomScreenView: View {
                 .buttonStyle(MachinedButtonStyle())
                 .accessibilityLabel("切换光学滤色镜，当前 \(filter.localizedTitle)")
 
-                // Darkroom Chemical Process Cycler (STD / 2-BATH / 2-TRAY / SPLIT)
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                        params.chemistryMode = params.chemistryMode.next()
-                        activeMemorySlot = nil
-                    }
-                    showStatus(params.chemistryMode.localizedTitle)
-                } label: {
-                    Text(params.chemistryMode.shortZh)
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(
-                            params.chemistryMode == .standard
-                                ? PlataColors.engravedLabel
-                                : Color(red: 1.0, green: 0.84, blue: 0.04)
-                        )
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 8)
-                        .frame(height: 34)
-                        .background(
-                            SculptedKeyBackground(
-                                cornerRadius: 8,
-                                isDepressed: params.chemistryMode != .standard,
-                                isCrimsonAccented: false
-                            )
-                        )
-                        .frame(minHeight: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(MachinedButtonStyle())
-                .accessibilityLabel("切换暗房化学工艺，当前 \(params.chemistryMode.localizedTitle)")
-
                 Spacer(minLength: 2)
 
                 // 3 Persisted Hardware Custom Memory Presets (M1 / M2 / M3)
@@ -1170,109 +942,102 @@ struct DarkroomScreenView: View {
             .padding(.horizontal, hPad)
             .padding(.top, 10)
 
-            if isDodgeBurnActive {
-                // v1.4.5 Dedicated CNC Dodge & Burn Studio Bench (zero vertical easel shrinkage!)
-                dodgeBurnStudioBench
-                    .padding(.horizontal, 16)
-                    .transition(.opacity)
-            } else {
-                // Row 1: Full-Width 1×4 Milled Soft-Touch Selector Keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
-                VStack(spacing: 5) {
-                    HStack(spacing: 0) {
-                        ForEach(DarkroomDialKey.allCases) { key in
-                            let selected = activeKey == key
-                            Text(key.rawValue)
-                                .font(.system(size: 8.5, weight: selected ? .bold : .medium, design: .monospaced))
-                                .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .frame(maxWidth: .infinity)
-                        }
+            // Row 1: Full-Width 1×4 Milled Soft-Touch Selector Keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
+            VStack(spacing: 5) {
+                HStack(spacing: 0) {
+                    ForEach(DarkroomDialKey.allCases) { key in
+                        let selected = activeKey == key
+                        Text(key.rawValue)
+                            .font(.system(size: 8.5, weight: selected ? .bold : .medium, design: .monospaced))
+                            .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .frame(maxWidth: .infinity)
                     }
-                    .padding(.horizontal, 4)
-
-                    HStack(spacing: 7) {
-                        ForEach(DarkroomDialKey.allCases) { key in
-                            let selected = activeKey == key
-                            let val = valueFor(key)
-                            Button {
-                                HapticEngine.shared.keyClick()
-                                SoundEngine.shared.playFilterClick()
-                                withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                                    activeKey = key
-                                }
-                            } label: {
-                                ZStack(alignment: .topTrailing) {
-                                    VStack(spacing: 1.5) {
-                                        Text(key.chineseLabel)
-                                            .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
-                                            .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
-                                        Text(String(format: "%+.1f", val))
-                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                            .monospacedDigit()
-                                            .foregroundStyle(selected ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.satinSilverMid)
-                                            .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: false)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 44)
-
-                                    // Subtle 5px amber modified-parameter dot (replaces noisy text badges)
-                                    if abs(val) > 0.05 {
-                                        Circle()
-                                            .fill(Color(red: 1.0, green: 0.84, blue: 0.04))
-                                            .frame(width: 5, height: 5)
-                                            .padding(.top, 5)
-                                            .padding(.trailing, 5)
-                                    }
-                                }
-                                .background {
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(
-                                            LinearGradient(
-                                                colors: selected
-                                                    ? [Color(white: 0.08), Color(white: 0.14)]
-                                                    : [Color(white: 0.22), Color(white: 0.11)],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            )
-                                        )
-                                }
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .stroke(
-                                            selected
-                                                ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.92)
-                                                : Color.white.opacity(0.14),
-                                            lineWidth: selected ? 1.5 : 0.75
-                                        )
-                                }
-                                .shadow(
-                                    color: selected
-                                        ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.32)
-                                        : Color.black.opacity(0.70),
-                                    radius: selected ? 6 : 3,
-                                    y: selected ? 0 : 2
-                                )
-                                .offset(y: selected ? 0.8 : 0)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(key.chineseLabel) \(key.rawValue)")
-                            .accessibilityValue(String(format: "%+.1f", val))
-                            .accessibilityAddTraits(selected ? .isSelected : [])
-                        }
-                    }
-                    .padding(4)
-                    .cncRecessedWell(cornerRadius: 11)
                 }
+                .padding(.horizontal, 4)
+
+                HStack(spacing: 7) {
+                    ForEach(DarkroomDialKey.allCases) { key in
+                        let selected = activeKey == key
+                        let val = valueFor(key)
+                        Button {
+                            HapticEngine.shared.keyClick()
+                            SoundEngine.shared.playFilterClick()
+                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                activeKey = key
+                            }
+                        } label: {
+                            ZStack(alignment: .topTrailing) {
+                                VStack(spacing: 1.5) {
+                                    Text(key.chineseLabel)
+                                        .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
+                                        .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
+                                    Text(String(format: "%+.1f", val))
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundStyle(selected ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.satinSilverMid)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 44)
+
+                                // Subtle 5px amber modified-parameter dot (replaces noisy text badges)
+                                if abs(val) > 0.05 {
+                                    Circle()
+                                        .fill(Color(red: 1.0, green: 0.84, blue: 0.04))
+                                        .frame(width: 5, height: 5)
+                                        .padding(.top, 5)
+                                        .padding(.trailing, 5)
+                                }
+                            }
+                            .background {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: selected
+                                                ? [Color(white: 0.08), Color(white: 0.14)]
+                                                : [Color(white: 0.22), Color(white: 0.11)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                            }
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(
+                                        selected
+                                            ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.92)
+                                            : Color.white.opacity(0.14),
+                                        lineWidth: selected ? 1.5 : 0.75
+                                    )
+                            }
+                            .shadow(
+                                color: selected
+                                    ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.32)
+                                    : Color.black.opacity(0.70),
+                                radius: selected ? 6 : 3,
+                                y: selected ? 0 : 2
+                            )
+                            .offset(y: selected ? 0.8 : 0)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(key.chineseLabel) \(key.rawValue)")
+                        .accessibilityValue(String(format: "%+.1f", val))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+                .padding(4)
+                .cncRecessedWell(cornerRadius: 11)
+            }
+            .padding(.horizontal, 16)
+
+            // Row 2: Full-Width Engraved Scale + Millimeter Sub-Ticks + Deep Track + 3D Diamond-Knurled Silver Thumb
+            PrecisionVernierSlider(value: activeBinding, label: activeKey.chineseLabel)
                 .padding(.horizontal, 16)
 
-                // Row 2: Full-Width Engraved Scale + Millimeter Sub-Ticks + Deep Track + 3D Diamond-Knurled Silver Thumb
-                PrecisionVernierSlider(value: activeBinding, label: activeKey.chineseLabel)
-                    .padding(.horizontal, 16)
-            }
-
-            // Row 3: 3-Position Physical Sliding Silver Toning Switch | Recessed SAVE RECIPE Pill | Brushed Silver Crimson-Ringed EXPOSE Plunger
+            // Row 3: 3-Position Physical Sliding Silver Toning Switch | Recessed SAVE RECIPE Pill | Crimson-Ringed PRINT Room Trigger
             HStack(alignment: .center, spacing: 10) {
                 physicalSlidingToningSwitch
 
@@ -1292,7 +1057,7 @@ struct DarkroomScreenView: View {
                             grainSeed: negativeGrainSeed,
                             maxAutoGain: opticalPrefs.activeMaxAutoGain,
                             useSpectralLUT: opticalPrefs.spectralEngineEnabled,
-                            dodgeBurnPrimitives: dbPrimitives
+                            dodgeBurnPrimitives: []
                         )
                         recipeCardPreviewImage = MonochromeEngine.shared.renderFinalPrint(
                             source: sourceImage,
@@ -1322,12 +1087,21 @@ struct DarkroomScreenView: View {
 
                 Spacer(minLength: 4)
 
-                // Sculpted Brushed-Silver Circular EXPOSE Plunger with Glowing Crimson Inner Ring
+                // Sculpted Brushed-Silver Circular PRINT Plunger -> Enters Dedicated 3rd Main Screen (Print Room)
                 Button {
-                    triggerDarkroomPrint()
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    if params.matStyle == nil && !params.addDarkroomBorder {
+                        // Default to Contemporary Museum Mat on first entry into Print Room for immediate exhibition impact
+                        params.matStyle = .museumMat
+                        params.addDarkroomBorder = true
+                    }
+                    printSavedBanner = nil
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        isPrintRoomActive = true
+                    }
                 } label: {
                     ZStack {
-                        // Deeply milled outer socket
                         Circle()
                             .fill(Color(white: 0.04))
                             .frame(width: 68, height: 68)
@@ -1343,7 +1117,6 @@ struct DarkroomScreenView: View {
                                     )
                             }
 
-                        // Outer brushed silver aluminum rim
                         Circle()
                             .fill(
                                 LinearGradient(
@@ -1355,16 +1128,14 @@ struct DarkroomScreenView: View {
                             .frame(width: 62, height: 62)
                             .shadow(color: .black.opacity(0.85), radius: 5, y: 3)
 
-                        // Glowing crimson exposure indicator ring recessed inside silver bezel
                         Circle()
                             .stroke(
                                 Color(red: 235.0 / 255.0, green: 36.0 / 255.0, blue: 44.0 / 255.0),
-                                lineWidth: isExposing ? 4.2 : 3.2
+                                lineWidth: 3.2
                             )
                             .frame(width: 50, height: 50)
-                            .shadow(color: PlataColors.crimsonAccent.opacity(isExposing ? 0.95 : 0.72), radius: isExposing ? 9 : 5)
+                            .shadow(color: PlataColors.crimsonAccent.opacity(0.72), radius: 5)
 
-                        // Brushed satin silver center plunger cap
                         Circle()
                             .fill(
                                 LinearGradient(
@@ -1376,15 +1147,18 @@ struct DarkroomScreenView: View {
                             .frame(width: 43, height: 43)
                             .overlay(Circle().stroke(Color.white.opacity(0.45), lineWidth: 0.8))
 
-                        Text(isExposing ? "..." : "EXPOSE")
-                            .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
-                            .tracking(0.5)
-                            .foregroundStyle(Color(white: 0.10))
+                        VStack(spacing: 0.5) {
+                            Text("PRINT")
+                                .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
+                                .tracking(0.5)
+                            Text(l10n.tr("出片"))
+                                .font(.system(size: 8, weight: .bold))
+                        }
+                        .foregroundStyle(Color(white: 0.10))
                     }
                 }
                 .buttonStyle(MachinedShutterButtonStyle())
-                .disabled(isExposing)
-                .accessibilityLabel("曝光冲印并保存至相册")
+                .accessibilityLabel(l10n.tr("出片台"))
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 14)
@@ -1394,411 +1168,6 @@ struct DarkroomScreenView: View {
                 AnodizedDeckBackground(topHairline: true)
             }
         }
-    }
-
-    // MARK: - v1.4.5 CNC Physical Linear Dodge & Burn Studio Bench
-
-    private var dbWandRadius: Float {
-        switch dbWandSizeIndex {
-        case 0: return 0.08
-        case 2: return 0.24
-        default: return 0.14
-        }
-    }
-
-    private var dbWandSizeLabel: String {
-        switch dbWandSizeIndex {
-        case 0: return l10n.tr("小笔")
-        case 2: return l10n.tr("大笔")
-        default: return l10n.tr("中笔")
-        }
-    }
-
-    private var dbStrokeGroupCount: Int {
-        Set(dbPrimitives.map(\.strokeGroupId)).count
-    }
-
-    private var dbEffectiveDeltaEV: Float {
-        dbAction.evSign * (Float(dbSixthStops) / 6.0)
-    }
-
-    private var dodgeBurnStudioBench: some View {
-        let burnRed = PlataColors.crimsonAccent
-        let dodgeBlue = Color(red: 0.28, green: 0.66, blue: 0.96)
-        let amber = Color(red: 1.0, green: 0.84, blue: 0.04)
-
-        return VStack(spacing: 8) {
-            // Header engraved caption
-            HStack {
-                Text(l10n.tr("DODGE & BURN · 物理线性加减光"))
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(PlataColors.engravedLabel)
-                Spacer()
-                Text(dbStrokeGroupCount > 0 ? "\(dbStrokeGroupCount) (\(dbPrimitives.count)/32)" : l10n.tr("单指在相纸上涂抹或拖拽"))
-                    .font(.system(size: 8.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(dbStrokeGroupCount > 0 ? amber : PlataColors.dimEngraving)
-            }
-            .padding(.horizontal, 4)
-
-            // Row A: Polarity (Burn / Dodge) + 3 Physical Tools (Wand / Linear Grad / Radial Card) + Edge-Lock
-            HStack(spacing: 4) {
-                ForEach(DodgeBurnAction.allCases) { act in
-                    let selected = dbAction == act
-                    let tint = (act == .burn) ? burnRed : dodgeBlue
-                    Button {
-                        HapticEngine.shared.keyClick()
-                        SoundEngine.shared.playFilterClick()
-                        dbAction = act
-                    } label: {
-                        Text(act.labelZh)
-                            .font(.system(size: 10.5, weight: selected ? .bold : .medium))
-                            .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 40)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(selected ? tint.opacity(0.26) : Color(white: 0.14))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .stroke(selected ? tint.opacity(0.92) : Color.white.opacity(0.10), lineWidth: selected ? 1.3 : 0.7)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                ForEach(DodgeBurnTool.allCases) { tool in
-                    let selected = dbTool == tool
-                    Button {
-                        HapticEngine.shared.keyClick()
-                        SoundEngine.shared.playFilterClick()
-                        dbTool = tool
-                    } label: {
-                        Text(tool.labelZh)
-                            .font(.system(size: 10, weight: selected ? .bold : .regular))
-                            .foregroundStyle(selected ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.dimEngraving)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 40)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(selected ? Color(white: 0.08) : Color(white: 0.15))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .stroke(
-                                        selected ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.88) : Color.white.opacity(0.10),
-                                        lineWidth: selected ? 1.2 : 0.7
-                                    )
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                // Seed-Luma Gaussian Edge-Lock Toggle
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    dbEdgeLock.toggle()
-                    showStatus(dbEdgeLock ? l10n.tr("锁边光晕保护 · ON (同亮度亲和)") : l10n.tr("锁边保护 · OFF (自由柔边)"))
-                } label: {
-                    Text(l10n.tr("锁边"))
-                        .font(.system(size: 10, weight: dbEdgeLock ? .bold : .regular))
-                        .foregroundStyle(dbEdgeLock ? amber : PlataColors.dimEngraving)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(dbEdgeLock ? amber.opacity(0.16) : Color(white: 0.14))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .stroke(dbEdgeLock ? amber.opacity(0.75) : Color.white.opacity(0.10), lineWidth: dbEdgeLock ? 1.1 : 0.7)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(4)
-            .cncRecessedWell(cornerRadius: 11)
-
-            // Row B: 1/6 EV F-Stop Stepper + Brush Size + Safelight Mask + Undo / Clear / Done
-            HStack(spacing: 5) {
-                // 1/6 EV F-Stop Step Control (- / value / +)
-                HStack(spacing: 0) {
-                    Button {
-                        if dbSixthStops > 1 {
-                            dbSixthStops -= 1
-                            HapticEngine.shared.dialTick()
-                            SoundEngine.shared.playFilterClick()
-                        }
-                    } label: {
-                        Text("−")
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .foregroundStyle(dbSixthStops > 1 ? .white : PlataColors.dimEngraving.opacity(0.4))
-                            .frame(width: 28, height: 34)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    Text("\(dbAction == .burn ? "-" : "+")\(dbSixthStops)/6")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(dbAction == .burn ? PlataColors.crimsonReadout : dodgeBlue)
-                        .frame(width: 40, height: 34)
-                        .lineLimit(1)
-
-                    Button {
-                        if dbSixthStops < 12 {
-                            dbSixthStops += 1
-                            HapticEngine.shared.dialTick()
-                            SoundEngine.shared.playFilterClick()
-                        }
-                    } label: {
-                        Text("+")
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .foregroundStyle(dbSixthStops < 12 ? .white : PlataColors.dimEngraving.opacity(0.4))
-                            .frame(width: 28, height: 34)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                .background(SculptedKeyBackground(cornerRadius: 8))
-
-                // Brush Size cycler (relevant for Wand; shows 拖拽 for Grad/Radial)
-                Button {
-                    guard dbTool == .wand else { return }
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    dbWandSizeIndex = (dbWandSizeIndex + 1) % 3
-                } label: {
-                    Text(dbTool == .wand ? dbWandSizeLabel : l10n.tr("拖拽"))
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(dbTool == .wand ? .white : PlataColors.dimEngraving)
-                        .lineLimit(1)
-                        .frame(height: 34)
-                        .padding(.horizontal, 7)
-                        .background(SculptedKeyBackground(cornerRadius: 8))
-                }
-                .buttonStyle(.plain)
-                .disabled(dbTool != .wand)
-
-                // Toggle Safelight Coverage Mask Preview
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    pinDBMaskOverlay.toggle()
-                } label: {
-                    Text(l10n.tr("遮罩"))
-                        .font(.system(size: 10, weight: pinDBMaskOverlay ? .bold : .medium))
-                        .foregroundStyle(pinDBMaskOverlay ? PlataColors.crimsonReadout : PlataColors.engravedLabel)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 34)
-                        .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: pinDBMaskOverlay))
-                }
-                .buttonStyle(.plain)
-
-                // Undo Last Stroke Group
-                Button {
-                    undoLastDodgeBurnStroke()
-                } label: {
-                    Text(l10n.tr("撤销"))
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(dbPrimitives.isEmpty ? PlataColors.dimEngraving.opacity(0.45) : .white)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 34)
-                        .background(SculptedKeyBackground(cornerRadius: 8))
-                }
-                .buttonStyle(.plain)
-                .disabled(dbPrimitives.isEmpty)
-
-                // Clear All
-                Button {
-                    clearAllDodgeBurnStrokes()
-                } label: {
-                    Text(l10n.tr("清空"))
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(dbPrimitives.isEmpty ? PlataColors.dimEngraving.opacity(0.45) : PlataColors.engravedLabel)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 34)
-                        .background(SculptedKeyBackground(cornerRadius: 8))
-                }
-                .buttonStyle(.plain)
-                .disabled(dbPrimitives.isEmpty)
-
-                // Done -> Return to Main Console
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                        isDodgeBurnActive = false
-                        isPaintingDB = false
-                        pinDBMaskOverlay = false
-                    }
-                } label: {
-                    Text(l10n.tr("完成"))
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 34)
-                        .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: true, isCrimsonAccented: true))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(minHeight: 122)
-    }
-
-    private func viewPointToPhotoUV(_ point: CGPoint, viewSize: CGSize) -> SIMD2<Float> {
-        let vw = max(Float(viewSize.width), 1.0)
-        let vh = max(Float(viewSize.height), 1.0)
-        let viewUV = SIMD2<Float>(Float(point.x) / vw, Float(point.y) / vh)
-        let imgW = max(Float(sourceImage.size.width * sourceImage.scale), 1.0)
-        let imgH = max(Float(sourceImage.size.height * sourceImage.scale), 1.0)
-        let imgAspect = max(imgW / imgH, 0.001)
-        let viewAspect = max(vw / vh, 0.001)
-        var c = viewUV - SIMD2<Float>(repeating: 0.5)
-        if viewAspect > imgAspect {
-            c.y *= imgAspect / viewAspect
-        } else {
-            c.x *= viewAspect / imgAspect
-        }
-        c /= max(zoom, 1.0)
-        c -= pan
-        return SIMD2<Float>(
-            min(max(c.x + 0.5, 0.0), 1.0),
-            min(max(c.y + 0.5, 0.0), 1.0)
-        )
-    }
-
-    private func appendDodgeBurnPrimitive(_ primitive: DodgeBurnPrimitive) {
-        if dbPrimitives.count >= 32 {
-            dbPrimitives.removeFirst()
-        }
-        dbPrimitives.append(primitive)
-    }
-
-    private func handleDodgeBurnDragChanged(location: CGPoint, viewSize: CGSize) {
-        let uv = viewPointToPhotoUV(location, viewSize: viewSize)
-        if !isPaintingDB {
-            isPaintingDB = true
-            activeStrokeGroupId = nextStrokeGroupId
-            nextStrokeGroupId += 1
-            activeStrokeSeedLogLuma = MonochromeEngine.shared.sampleSeedLogLuma(image: sourceImage, uv: uv)
-            HapticEngine.shared.dialTick()
-
-            switch dbTool {
-            case .wand:
-                let dot = DodgeBurnPrimitive(
-                    strokeGroupId: activeStrokeGroupId,
-                    p0: uv,
-                    p1: uv,
-                    radius: dbWandRadius,
-                    deltaEV: dbEffectiveDeltaEV,
-                    seedLogLuma: activeStrokeSeedLogLuma,
-                    tool: .wand,
-                    edgeLock: dbEdgeLock
-                )
-                appendDodgeBurnPrimitive(dot)
-                lastWandUV = uv
-                activeDragPrimitiveId = nil
-            case .linearGrad:
-                let grad = DodgeBurnPrimitive(
-                    strokeGroupId: activeStrokeGroupId,
-                    p0: uv,
-                    p1: SIMD2<Float>(uv.x, min(uv.y + 0.04, 1.0)),
-                    radius: 0.14,
-                    deltaEV: dbEffectiveDeltaEV,
-                    seedLogLuma: activeStrokeSeedLogLuma,
-                    tool: .linearGrad,
-                    edgeLock: dbEdgeLock
-                )
-                appendDodgeBurnPrimitive(grad)
-                activeDragPrimitiveId = grad.id
-            case .radialCard:
-                let radial = DodgeBurnPrimitive(
-                    strokeGroupId: activeStrokeGroupId,
-                    p0: uv,
-                    p1: uv,
-                    radius: 0.12,
-                    deltaEV: dbEffectiveDeltaEV,
-                    seedLogLuma: activeStrokeSeedLogLuma,
-                    tool: .radialCard,
-                    edgeLock: dbEdgeLock
-                )
-                appendDodgeBurnPrimitive(radial)
-                activeDragPrimitiveId = radial.id
-            }
-            return
-        }
-
-        // Ongoing drag update
-        switch dbTool {
-        case .wand:
-            guard let prev = lastWandUV else {
-                lastWandUV = uv
-                return
-            }
-            let dist = hypot(uv.x - prev.x, uv.y - prev.y)
-            let minStep = max(dbWandRadius * 0.45, 0.035)
-            if dist >= minStep {
-                let seg = DodgeBurnPrimitive(
-                    strokeGroupId: activeStrokeGroupId,
-                    p0: prev,
-                    p1: uv,
-                    radius: dbWandRadius,
-                    deltaEV: dbEffectiveDeltaEV,
-                    seedLogLuma: activeStrokeSeedLogLuma,
-                    tool: .wand,
-                    edgeLock: dbEdgeLock
-                )
-                appendDodgeBurnPrimitive(seg)
-                lastWandUV = uv
-            }
-        case .linearGrad:
-            if let id = activeDragPrimitiveId, let idx = dbPrimitives.firstIndex(where: { $0.id == id }) {
-                dbPrimitives[idx].p1 = uv
-            }
-        case .radialCard:
-            if let id = activeDragPrimitiveId, let idx = dbPrimitives.firstIndex(where: { $0.id == id }) {
-                let p0 = dbPrimitives[idx].p0
-                let r = min(max(hypot(uv.x - p0.x, uv.y - p0.y), 0.05), 0.78)
-                dbPrimitives[idx].p1 = uv
-                dbPrimitives[idx].radius = r
-            }
-        }
-    }
-
-    private func handleDodgeBurnDragEnded() {
-        guard isPaintingDB else { return }
-        isPaintingDB = false
-        lastWandUV = nil
-        activeDragPrimitiveId = nil
-        HapticEngine.shared.keyClick()
-    }
-
-    private func undoLastDodgeBurnStroke() {
-        guard let lastGroup = dbPrimitives.last?.strokeGroupId else { return }
-        HapticEngine.shared.keyClick()
-        SoundEngine.shared.playFilterClick()
-        dbPrimitives.removeAll { $0.strokeGroupId == lastGroup }
-        showStatus(l10n.tr("已撤销上一笔加减光"))
-    }
-
-    private func clearAllDodgeBurnStrokes() {
-        guard !dbPrimitives.isEmpty else { return }
-        HapticEngine.shared.switchSnap()
-        SoundEngine.shared.playSwitchSnap()
-        dbPrimitives.removeAll()
-        showStatus(l10n.tr("已清空全部局部加减光"))
     }
 
     // MARK: - 3-Position Physical Sliding Brushed-Silver Mechanical Toning Switch
@@ -2092,7 +1461,8 @@ struct DarkroomScreenView: View {
             enlargerLampFlare = 0.82
         }
 
-        let snapshotParams = params
+        var snapshotParams = params
+        snapshotParams.chemistryMode = .standard
         let snapshotFilter = filter
         let snapshotFormat = format
         let snapshotZoom = zoom
@@ -2105,11 +1475,30 @@ struct DarkroomScreenView: View {
         let snapshotStock = baseStock
         let snapshotStockCode = baseStock.code
         let snapshotDualCard = opticalPrefs.dualCardExportEnabled
-        let snapshotDodgeBurn = dbPrimitives
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+        dateFormatter.dateFormat = "yyyy.MM.dd"
+        let readoutParts: [String] = [
+            abs(snapshotParams.highlights) > 0.05 ? String(format: "HI %+.1f", snapshotParams.highlights) : nil,
+            abs(snapshotParams.shadows) > 0.05 ? String(format: "SH %+.1f", snapshotParams.shadows) : nil,
+            abs(snapshotParams.grade) > 0.05 ? String(format: "GR %+.1f", snapshotParams.grade) : nil,
+            abs(snapshotParams.grain) > 0.05 ? String(format: "GN %+.1f", snapshotParams.grain) : nil
+        ].compactMap { $0 }
+        let snapshotPlaque = ExhibitionPlaqueSpec(
+            showFilmInfo: showFilmInfoOnPrint,
+            showTonalSwatches: showSwatchesOnPrint,
+            showBrandStamp: showBrandOnPrint,
+            artistNote: artistExhibitionNote,
+            stockCode: snapshotStockCode,
+            filterCode: snapshotFilter.rawValue,
+            toningCode: snapshotParams.toning.rawValue,
+            paramsReadout: readoutParts.joined(separator: "  "),
+            dateStamp: dateFormatter.string(from: Date())
+        )
         let started = CFAbsoluteTimeGetCurrent()
 
         Task {
-            try? await Task.sleep(nanoseconds: 580_000_000)
+            try? await Task.sleep(nanoseconds: 520_000_000)
 
             withAnimation(.easeOut(duration: 0.24)) {
                 enlargerLampFlare = 0.28
@@ -2132,7 +1521,7 @@ struct DarkroomScreenView: View {
                 useSpectralLUT: snapshotSpectral,
                 showHighlightZebra: false,
                 exportGrainScaleBoost: snapshotPreset.grainScaleBoost,
-                dodgeBurnPrimitives: snapshotDodgeBurn,
+                dodgeBurnPrimitives: [],
                 showDodgeBurnMask: false
             )
             let printImg = await Task.detached(priority: .userInitiated) {
@@ -2140,11 +1529,13 @@ struct DarkroomScreenView: View {
                     source: snapshotImg,
                     format: snapshotFormat,
                     config: config,
-                    longEdge: snapshotPreset.longEdge
+                    longEdge: snapshotPreset.longEdge,
+                    plaque: snapshotPlaque
                 )
             }.value
 
             if let printImg {
+                lastExportedPrintImage = printImg
                 do {
                     let meta = PrintExportMetadata(
                         stockCode: snapshotStockCode,
@@ -2178,13 +1569,14 @@ struct DarkroomScreenView: View {
                     HapticEngine.shared.darkroomExposeComplete()
                     SoundEngine.shared.playDarkroomComplete()
                     let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
-                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Exposed and saved print (\(snapshotPreset.rawValue) \(snapshotFormat.rawValue), \(snapshotParams.toning.rawValue), dualCard=\(snapshotDualCard)) in \(ms)ms")
+                    LaunchDiagnosticsLogger.shared.log(category: "PrintRoom", "Exposed and saved gallery print (\(snapshotPreset.rawValue) \(snapshotFormat.rawValue), mat=\(snapshotParams.effectiveMatStyle.rawValue), plaque=\(snapshotPlaque.hasAnyContent), dualCard=\(snapshotDualCard)) in \(ms)ms")
                     let baseMsg = snapshotDualCard
                         ? l10n.tr("双图流已存相册（成片 + 配方卡）")
                         : l10n.trf("已冲印至相册 · %@", snapshotPreset.localizedLabel)
                     let suffix = storeManager.isDarkroomUnlocked
                         ? baseMsg
                         : "\(baseMsg) · PAPER BOX \(storeManager.remainingFreePrints)/\(StoreManager.freeDarkroomTrialLimit)"
+                    printSavedBanner = suffix
                     showStatus(suffix)
                     if storeManager.shouldRequestGentleReview(isCustomRecipeSave: false) {
                         storeManager.markGentleReviewRequested()
@@ -2528,4 +1920,604 @@ private struct TrapezoidCone: Shape {
         p.closeSubpath()
         return p
     }
+}
+
+// MARK: - Screen C — Contemporary Art Gallery Print & Exhibition Finishing Room (出片台)
+
+private struct PrintRoomScreenView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var opticalPrefs = OpticalPreferences.shared
+    @ObservedObject private var l10n = PlataL10n.shared
+
+    let sourceImage: UIImage
+    let baseStock: FilmStock
+    let filter: OpticalColorFilter
+    let format: EaselFormat
+    @Binding var params: DarkroomRecipeParams
+    @Binding var exportPreset: PrintExportPreset
+    @Binding var showFilmInfo: Bool
+    @Binding var showTonalSwatches: Bool
+    @Binding var showBrandStamp: Bool
+    @Binding var artistNote: String
+    let zoom: Float
+    let pan: SIMD2<Float>
+    let negativeGrainSeed: Float
+    let isExposing: Bool
+    let developingVeilOpacity: Double
+    let lastExportedImage: UIImage?
+    let printSavedBanner: String?
+    let isLandscape: Bool
+    let onBackToDarkroom: () -> Void
+    let onBackToCamera: () -> Void
+    let onExposePrint: () -> Void
+
+    @State private var showNoteEditor: Bool = false
+    @State private var shareImageItem: PrintRoomShareItem?
+
+    private var activeMat: PrintMatStyle { params.effectiveMatStyle }
+
+    private var paperColor: Color {
+        switch params.toning {
+        case .silver:   return Color(red: 242.0 / 255.0, green: 242.0 / 255.0, blue: 244.0 / 255.0)
+        case .selenium: return Color(red: 242.0 / 255.0, green: 240.0 / 255.0, blue: 239.0 / 255.0)
+        case .warm:     return Color(red: 245.0 / 255.0, green: 241.0 / 255.0, blue: 236.0 / 255.0)
+        }
+    }
+
+    private var dmaxCarrierColor: Color {
+        switch params.toning {
+        case .silver:   return Color(red: 12.0 / 255.0, green: 12.0 / 255.0, blue: 13.0 / 255.0)
+        case .selenium: return Color(red: 13.0 / 255.0, green: 11.0 / 255.0, blue: 15.0 / 255.0)
+        case .warm:     return Color(red: 16.0 / 255.0, green: 13.0 / 255.0, blue: 10.0 / 255.0)
+        }
+    }
+
+    private var paramsSummary: String {
+        let parts: [String] = [
+            abs(params.highlights) > 0.05 ? String(format: "HI %+.1f", params.highlights) : nil,
+            abs(params.shadows) > 0.05 ? String(format: "SH %+.1f", params.shadows) : nil,
+            abs(params.grade) > 0.05 ? String(format: "GR %+.1f", params.grade) : nil,
+            abs(params.grain) > 0.05 ? String(format: "GN %+.1f", params.grain) : nil
+        ].compactMap { $0 }
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "yyyy.MM.dd"
+        return (parts.isEmpty ? [df.string(from: Date())] : [parts.joined(separator: " "), df.string(from: Date())]).joined(separator: "  ·  ")
+    }
+
+    private var hasAnyPlaqueContent: Bool {
+        showFilmInfo || showTonalSwatches || showBrandStamp || !artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        Group {
+            if isLandscape {
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        topBar
+                        galleryPreviewStage
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    ScrollView(.vertical, showsIndicators: false) {
+                        finishingConsole(compact: true)
+                    }
+                    .frame(width: 376)
+                    .background(AnodizedDeckBackground(topHairline: false).ignoresSafeArea(edges: [.trailing, .top, .bottom]))
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(Color.white.opacity(0.14)).frame(width: 0.8)
+                    }
+                }
+            } else {
+                VStack(spacing: 0) {
+                    topBar
+                    galleryPreviewStage
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    finishingConsole(compact: false)
+                }
+            }
+        }
+        .background(Color(red: 14.0 / 255.0, green: 15.0 / 255.0, blue: 17.0 / 255.0).ignoresSafeArea())
+        .sheet(item: $shareImageItem) { item in
+            PrintImageShareSheet(image: item.image)
+                .presentationDetents([.medium, .large])
+        }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Button {
+                onBackToDarkroom()
+            } label: {
+                Text(l10n.tr("‹ 暗房"))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(PlataColors.engravedLabel.opacity(0.9))
+                    .frame(minWidth: 56, minHeight: 40, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(PlataColors.crimsonAccent)
+                    .frame(width: 5.5, height: 5.5)
+                    .shadow(color: PlataColors.crimsonAccent.opacity(0.75), radius: 3)
+                Text("PRINT · \(l10n.tr("出片台"))")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .tracking(1.2)
+                    .foregroundStyle(PlataColors.engravedLabel)
+            }
+
+            Spacer()
+
+            Button {
+                HapticEngine.shared.keyClick()
+                SoundEngine.shared.playFilterClick()
+                onBackToCamera()
+            } label: {
+                Text(l10n.t(.cameraBack))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(PlataColors.dimEngraving)
+                    .frame(minWidth: 56, minHeight: 40, alignment: .trailing)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 2)
+    }
+
+    private var galleryPreviewStage: some View {
+        GeometryReader { geo in
+            ZStack {
+                // Soft overhead museum gallery spotlight gradient on dark felt table
+                RadialGradient(
+                    colors: [Color.white.opacity(0.05), Color.clear],
+                    center: .center,
+                    startRadius: 20,
+                    endRadius: max(geo.size.width, geo.size.height) * 0.68
+                )
+                .allowsHitTesting(false)
+
+                // WYSIWYG Contemporary Archival Exhibition Print Preview
+                let maxW = max(160, geo.size.width - 36)
+                let maxH = max(160, geo.size.height - 28)
+
+                Group {
+                    if activeMat == .fullBleed {
+                        monochromePhotoView
+                            .aspectRatio(format.ratio, contentMode: .fit)
+                            .frame(maxWidth: maxW, maxHeight: maxH)
+                            .shadow(color: .black.opacity(0.85), radius: 18, y: 10)
+                    } else {
+                        // Museum Cotton Mat or Filed Carrier with Contemporary Gallery Plaque
+                        VStack(spacing: 0) {
+                            monochromePhotoView
+                                .aspectRatio(format.ratio, contentMode: .fit)
+                                .padding(activeMat == .filedCarrier ? 4.5 : 0)
+                                .background(activeMat == .filedCarrier ? dmaxCarrierColor : Color.clear)
+                                .overlay {
+                                    if activeMat == .museumMat {
+                                        Rectangle()
+                                            .stroke(Color.black.opacity(0.32), lineWidth: 0.7)
+                                    }
+                                }
+
+                            if hasAnyPlaqueContent {
+                                galleryPlaquePreview
+                                    .padding(.top, 10)
+                            }
+                        }
+                        .padding(.top, 18)
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, hasAnyPlaqueContent ? 16 : 26)
+                        .background(paperColor)
+                        .overlay(
+                            Rectangle()
+                                .stroke(Color.white.opacity(0.25), lineWidth: 0.5)
+                        )
+                        .shadow(color: .black.opacity(0.88), radius: 22, y: 12)
+                        .frame(maxWidth: maxW, maxHeight: maxH)
+                    }
+                }
+
+                if let printSavedBanner {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                        Text(printSavedBanner)
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(SculptedKeyBackground(cornerRadius: 16))
+                    .overlay(Capsule().stroke(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.65), lineWidth: 0.9))
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 6)
+                    .allowsHitTesting(false)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var monochromePhotoView: some View {
+        ZStack {
+            MonochromeMetalView(
+                sourceImage: sourceImage,
+                frameBridge: nil,
+                config: MonochromeRenderConfig(
+                    params: params,
+                    filter: filter,
+                    bypassRaw: false,
+                    zoom: zoom,
+                    pan: pan,
+                    grainSeed: negativeGrainSeed,
+                    maxAutoGain: opticalPrefs.activeMaxAutoGain,
+                    useSpectralLUT: opticalPrefs.spectralEngineEnabled,
+                    showZoneMap: false,
+                    dodgeBurnPrimitives: [],
+                    showDodgeBurnMask: false
+                )
+            )
+            Color(red: 236.0 / 255.0, green: 234.0 / 255.0, blue: 228.0 / 255.0)
+                .opacity(developingVeilOpacity)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var galleryPlaquePreview: some View {
+        let inkPrimary = Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0)
+        let inkSecondary = Color(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0)
+        let trimmedNote = artistNote.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return VStack(spacing: 6) {
+            Rectangle()
+                .fill(inkPrimary.opacity(0.14))
+                .frame(height: 0.6)
+
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if showFilmInfo {
+                        let filterPart = filter == .off ? "" : " · \(filter.rawValue)"
+                        Text("\(baseStock.code)\(filterPart) · \(params.toning.rawValue)")
+                            .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                            .tracking(0.8)
+                            .foregroundStyle(inkPrimary)
+                            .lineLimit(1)
+                        Text(paramsSummary)
+                            .font(.system(size: 6.5, weight: .regular, design: .monospaced))
+                            .foregroundStyle(inkSecondary)
+                            .lineLimit(1)
+                    }
+                    if !trimmedNote.isEmpty {
+                        Text("“\(trimmedNote)”")
+                            .font(.custom("Georgia-Italic", size: 9.5))
+                            .foregroundStyle(inkPrimary)
+                            .lineLimit(1)
+                            .padding(.top, showFilmInfo ? 1.5 : 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .trailing, spacing: 4) {
+                    if showTonalSwatches {
+                        HStack(spacing: 1.5) {
+                            ForEach(Array(ExhibitionPlaqueSpec.swatchColors(for: params.toning).enumerated()), id: \.offset) { _, uiColor in
+                                Rectangle()
+                                    .fill(Color(uiColor))
+                                    .frame(width: 9.5, height: 6.5)
+                                    .overlay(Rectangle().stroke(inkPrimary.opacity(0.15), lineWidth: 0.4))
+                            }
+                        }
+                    }
+                    if showBrandStamp {
+                        HStack(spacing: 3.5) {
+                            Circle()
+                                .fill(PlataColors.crimsonAccent)
+                                .frame(width: 4, height: 4)
+                            Text("AG47 · SILVER GELATIN")
+                                .font(.system(size: 6.5, weight: .semibold, design: .monospaced))
+                                .tracking(0.9)
+                                .foregroundStyle(inkPrimary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func finishingConsole(compact: Bool) -> some View {
+        let hPad: CGFloat = compact ? 12 : 16
+        return VStack(spacing: 11) {
+            // Optional inline Artist Exhibition Note editor
+            if showNoteEditor {
+                HStack(spacing: 8) {
+                    TextField(l10n.tr("输入作品标题或作者留言..."), text: $artistNote)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.white)
+                        .submitLabel(.done)
+                        .onSubmit { showNoteEditor = false }
+                    if !artistNote.isEmpty {
+                        Button {
+                            artistNote = ""
+                            HapticEngine.shared.keyClick()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(PlataColors.dimEngraving)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        showNoteEditor = false
+                    } label: {
+                        Text(l10n.tr("完成"))
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 38)
+                .cncRecessedWell(cornerRadius: 9)
+                .padding(.horizontal, hPad)
+            }
+
+            // Row 1: Mounting Style (Full Bleed | Museum Mat | Filed Carrier)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("MOUNTING · \(l10n.tr("装裱方式"))")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(1.0)
+                    .foregroundStyle(PlataColors.dimEngraving)
+
+                HStack(spacing: 7) {
+                    matKey(.fullBleed, label: l10n.tr("满幅无边"))
+                    matKey(.museumMat, label: l10n.tr("博物馆卡纸"))
+                    matKey(.filedCarrier, label: l10n.tr("手工锉边"))
+                }
+                .padding(4)
+                .cncRecessedWell(cornerRadius: 11)
+            }
+            .padding(.horizontal, hPad)
+
+            // Row 2: Contemporary Art Gallery Plaque Modular Toggles
+            VStack(alignment: .leading, spacing: 5) {
+                Text("EXHIBITION PLAQUE · \(l10n.tr("画展展签"))")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(1.0)
+                    .foregroundStyle(PlataColors.dimEngraving)
+
+                HStack(spacing: 6) {
+                    plaqueTogglePill(label: l10n.tr("胶卷信息"), isOn: showFilmInfo && activeMat != .fullBleed) {
+                        ensureMattedForPlaque()
+                        showFilmInfo.toggle()
+                    }
+                    plaqueTogglePill(label: l10n.tr("灰阶色卡"), isOn: showTonalSwatches && activeMat != .fullBleed) {
+                        ensureMattedForPlaque()
+                        showTonalSwatches.toggle()
+                    }
+                    plaqueTogglePill(label: l10n.tr("AG47 落款"), isOn: showBrandStamp && activeMat != .fullBleed) {
+                        ensureMattedForPlaque()
+                        showBrandStamp.toggle()
+                    }
+                    let hasNote = !artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    plaqueTogglePill(label: l10n.tr("作者留言"), isOn: (showNoteEditor || hasNote) && activeMat != .fullBleed) {
+                        ensureMattedForPlaque()
+                        withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                            showNoteEditor.toggle()
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, hPad)
+
+            // Row 3: Output Resolution + Dual Recipe Card Toggle
+            HStack(spacing: 6) {
+                ForEach(PrintExportPreset.allCases) { preset in
+                    let isSel = exportPreset == preset
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        exportPreset = preset
+                    } label: {
+                        Text(preset.localizedLabel)
+                            .font(.system(size: 10.5, weight: isSel ? .bold : .medium, design: .monospaced))
+                            .foregroundStyle(isSel ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0) : PlataColors.dimEngraving)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 34)
+                            .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: isSel))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    opticalPrefs.dualCardExportEnabled.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(opticalPrefs.dualCardExportEnabled ? PlataColors.crimsonAccent : Color.white.opacity(0.18))
+                            .frame(width: 5, height: 5)
+                        Text(l10n.tr("附带暗房配方卡"))
+                            .font(.system(size: 10, weight: opticalPrefs.dualCardExportEnabled ? .bold : .medium))
+                            .foregroundStyle(opticalPrefs.dualCardExportEnabled ? .white : PlataColors.dimEngraving)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.78)
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 34)
+                    .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: opticalPrefs.dualCardExportEnabled))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, hPad)
+
+            // Row 4: Primary Crimson EXPOSE & SAVE Bar (+ Share Print button once saved)
+            HStack(spacing: 10) {
+                if let exported = lastExportedImage {
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        shareImageItem = PrintRoomShareItem(image: exported)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text(l10n.tr("分享成片"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(PlataColors.engravedLabel)
+                        .frame(height: 50)
+                        .padding(.horizontal, 16)
+                        .background(SculptedKeyBackground(cornerRadius: 12))
+                    }
+                    .buttonStyle(MachinedButtonStyle())
+                }
+
+                Button {
+                    onExposePrint()
+                } label: {
+                    HStack(spacing: 9) {
+                        if isExposing {
+                            ProgressView()
+                                .progressViewStyle(.circular)
+                                .tint(.white)
+                                .scaleEffect(0.85)
+                        } else {
+                            Circle()
+                                .fill(Color.white)
+                                .frame(width: 7, height: 7)
+                        }
+                        Text(isExposing ? l10n.tr("正在冲印...") : "\(l10n.tr("冲印保存")) · EXPOSE")
+                            .font(.system(size: 14.5, weight: .bold, design: .monospaced))
+                            .tracking(0.8)
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(
+                        LinearGradient(
+                            colors: [PlataColors.crimsonAccent, PlataColors.crimsonAccent.opacity(0.84)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(Color.white.opacity(0.22), lineWidth: 0.9)
+                    )
+                    .shadow(color: PlataColors.crimsonAccent.opacity(0.35), radius: 8, y: 3)
+                }
+                .buttonStyle(MachinedShutterButtonStyle())
+                .disabled(isExposing)
+            }
+            .padding(.horizontal, hPad)
+            .padding(.bottom, 14)
+        }
+        .padding(.top, 10)
+        .background {
+            if !compact {
+                AnodizedDeckBackground(topHairline: true)
+            }
+        }
+    }
+
+    private func ensureMattedForPlaque() {
+        HapticEngine.shared.keyClick()
+        SoundEngine.shared.playFilterClick()
+        if activeMat == .fullBleed {
+            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                params.matStyle = .museumMat
+                params.addDarkroomBorder = true
+            }
+        }
+    }
+
+    private func matKey(_ style: PrintMatStyle, label: String) -> some View {
+        let isSel = activeMat == style
+        return Button {
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playSwitchSnap()
+            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                params.matStyle = style
+                params.addDarkroomBorder = (style != .fullBleed)
+                if style == .fullBleed {
+                    showNoteEditor = false
+                }
+            }
+        } label: {
+            Text(label)
+                .font(.system(size: 11.5, weight: isSel ? .bold : .medium))
+                .foregroundStyle(isSel ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.dimEngraving)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .frame(maxWidth: .infinity)
+                .frame(height: 38)
+                .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: isSel))
+                .overlay {
+                    if isSel {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.85), lineWidth: 1.2)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func plaqueTogglePill(label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(isOn ? Color(red: 1.0, green: 0.84, blue: 0.04) : Color.white.opacity(0.16))
+                    .frame(width: 4.5, height: 4.5)
+                Text(label)
+                    .font(.system(size: 10.5, weight: isOn ? .semibold : .regular))
+                    .foregroundStyle(isOn ? .white : PlataColors.dimEngraving)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 34)
+            .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: isOn))
+            .overlay {
+                if isOn {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.55), lineWidth: 0.9)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct PrintRoomShareItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+private struct PrintImageShareSheet: UIViewControllerRepresentable {
+    let image: UIImage
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        if let popover = controller.popoverPresentationController {
+            popover.permittedArrowDirections = []
+        }
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }

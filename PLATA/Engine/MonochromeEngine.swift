@@ -9,6 +9,44 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+/// Contemporary art exhibition plaque metadata optionally printed into the archival cotton mat.
+struct ExhibitionPlaqueSpec: Equatable, Sendable {
+    var showFilmInfo: Bool = true
+    var showTonalSwatches: Bool = true
+    var showBrandStamp: Bool = true
+    var artistNote: String = ""
+    var stockCode: String = "STREET 400"
+    var filterCode: String = "OFF"
+    var toningCode: String = "SILVER"
+    var paramsReadout: String = ""
+    var dateStamp: String = ""
+
+    var trimmedNote: String {
+        artistNote.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var hasAnyContent: Bool {
+        showFilmInfo || showTonalSwatches || showBrandStamp || !trimmedNote.isEmpty
+    }
+
+    /// 7-step silver-gelatin archival tonal palette matching the active paper toning.
+    static func swatchColors(for toning: PaperToning) -> [UIColor] {
+        let stops: [CGFloat] = [0.06, 0.19, 0.34, 0.50, 0.67, 0.82, 0.93]
+        return stops.map { l in
+            switch toning {
+            case .silver:
+                return UIColor(red: l * 0.985, green: l * 0.990, blue: min(1.0, l * 1.005), alpha: 1.0)
+            case .selenium:
+                let shadowPlum = (1.0 - l) * 0.022
+                return UIColor(red: min(1.0, l + shadowPlum * 0.55), green: max(0.0, l - shadowPlum * 0.45), blue: min(1.0, l + shadowPlum), alpha: 1.0)
+            case .warm:
+                let midWarm = sin(l * .pi) * 0.032 + l * 0.015
+                return UIColor(red: min(1.0, l + midWarm), green: min(1.0, l + midWarm * 0.42), blue: max(0.0, l - midWarm * 0.65), alpha: 1.0)
+            }
+        }
+    }
+}
+
 private struct RetainedCVTextureBox: @unchecked Sendable {
     let value: CVMetalTexture
 }
@@ -658,7 +696,8 @@ final class MonochromeEngine: @unchecked Sendable {
         source: UIImage,
         format: EaselFormat,
         config: MonochromeRenderConfig,
-        longEdge: Int = 2400
+        longEdge: Int = 2400,
+        plaque: ExhibitionPlaqueSpec? = nil
     ) -> UIImage? {
         guard let device,
               let commandQueue,
@@ -730,7 +769,7 @@ final class MonochromeEngine: @unchecked Sendable {
         let matStyle = config.params.effectiveMatStyle
         return matStyle == .fullBleed
             ? rendered
-            : applyExhibitionMount(rendered, format: format, toning: config.params.toning, matStyle: matStyle)
+            : applyExhibitionMount(rendered, format: format, toning: config.params.toning, matStyle: matStyle, plaque: plaque)
     }
 
     /// Encodes a UIImage into a color-managed sRGB JPEG with explicit sRGB ICC profile,
@@ -884,7 +923,8 @@ final class MonochromeEngine: @unchecked Sendable {
         _ image: UIImage,
         format: EaselFormat,
         toning: PaperToning,
-        matStyle: PrintMatStyle
+        matStyle: PrintMatStyle,
+        plaque: ExhibitionPlaqueSpec? = nil
     ) -> UIImage {
         func snap16(_ v: Int, minVal: Int = 16) -> Int {
             max(minVal, ((v + 8) / 16) * 16)
@@ -893,12 +933,16 @@ final class MonochromeEngine: @unchecked Sendable {
         let innerH = snap16(Int(image.size.height.rounded()))
         let shortEdge = Double(min(innerW, innerH))
 
-        // Aspect-calibrated optical-center bottom weighting (1.35x-1.38x)
+        let hasPlaque = (plaque?.hasAnyContent == true)
+        let hasNote = !(plaque?.trimmedNote.isEmpty ?? true)
+        // Aspect-calibrated optical-center bottom weighting (expanded gracefully for contemporary gallery plaque)
         let sideFrac: Double = (format == .square) ? 0.145 : 0.125
         let bottomWeightMult: Double = (format == .threeTwo || format == .square) ? 1.38 : 1.35
         let sidePad = snap16(Int((shortEdge * sideFrac).rounded()), minVal: 48)
         let topPad = sidePad
-        let bottomPad = snap16(Int((Double(topPad) * bottomWeightMult).rounded()), minVal: sidePad + 16)
+        let baseBottomPad = snap16(Int((Double(topPad) * bottomWeightMult).rounded()), minVal: sidePad + 16)
+        let plaqueMinBottom = snap16(Int((shortEdge * (hasNote ? 0.245 : 0.205)).rounded()), minVal: baseBottomPad)
+        let bottomPad = hasPlaque ? max(baseBottomPad, plaqueMinBottom) : baseBottomPad
 
         let canvasW = snap16(innerW + sidePad * 2)
         let canvasH = snap16(innerH + topPad + bottomPad)
@@ -986,6 +1030,149 @@ final class MonochromeEngine: @unchecked Sendable {
             }
 
             image.draw(in: photoRect)
+
+            if let plaque, plaque.hasAnyContent {
+                drawContemporaryExhibitionPlaque(
+                    in: cg,
+                    photoRect: photoRect,
+                    bottomPad: CGFloat(bottomPad),
+                    shortEdge: CGFloat(shortEdge),
+                    toning: toning,
+                    plaque: plaque
+                )
+            }
+        }
+    }
+
+    private func drawContemporaryExhibitionPlaque(
+        in cg: CGContext,
+        photoRect: CGRect,
+        bottomPad: CGFloat,
+        shortEdge: CGFloat,
+        toning: PaperToning,
+        plaque: ExhibitionPlaqueSpec
+    ) {
+        let inkPrimary = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0, alpha: 0.92)
+        let inkSecondary = UIColor(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0, alpha: 0.88)
+        let galleryHairline = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0, alpha: 0.14)
+        let crimsonDot = UIColor(red: 200.0 / 255.0, green: 35.0 / 255.0, blue: 44.0 / 255.0, alpha: 1.0)
+
+        let leftX = photoRect.minX
+        let rightX = photoRect.maxX
+        let plaqueTop = photoRect.maxY + bottomPad * 0.24
+        let availableW = photoRect.width
+
+        // Subtle Swiss gallery hairline divider
+        cg.saveGState()
+        cg.setFillColor(galleryHairline.cgColor)
+        cg.fill(CGRect(x: leftX, y: plaqueTop - max(10, shortEdge * 0.012), width: availableW, height: max(1.0, shortEdge * 0.0009)))
+        cg.restoreGState()
+
+        let titleFontSize = max(14.0, (shortEdge * 0.0185).rounded())
+        let metaFontSize = max(11.0, (shortEdge * 0.0135).rounded())
+        let noteFontSize = max(15.0, (shortEdge * 0.0205).rounded())
+
+        let leftColMaxW = availableW * 0.62
+        var cursorY = plaqueTop
+
+        // Left column: Exhibition Film Specs + Optional Artist Note
+        if plaque.showFilmInfo {
+            let filterPart = plaque.filterCode == "OFF" ? "" : " · \(plaque.filterCode)"
+            let headline = "\(plaque.stockCode)\(filterPart) · \(plaque.toningCode)"
+            let headlineAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedSystemFont(ofSize: titleFontSize, weight: .semibold),
+                .foregroundColor: inkPrimary,
+                .kern: titleFontSize * 0.10
+            ]
+            NSString(string: headline).draw(
+                in: CGRect(x: leftX, y: cursorY, width: leftColMaxW, height: titleFontSize * 1.45),
+                withAttributes: headlineAttrs
+            )
+            cursorY += titleFontSize * 1.42
+
+            let subParts = [plaque.paramsReadout, plaque.dateStamp].filter { !$0.isEmpty }.joined(separator: "  ·  ")
+            if !subParts.isEmpty {
+                let subAttrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.monospacedSystemFont(ofSize: metaFontSize, weight: .regular),
+                    .foregroundColor: inkSecondary,
+                    .kern: metaFontSize * 0.06
+                ]
+                NSString(string: subParts).draw(
+                    in: CGRect(x: leftX, y: cursorY, width: leftColMaxW, height: metaFontSize * 1.4),
+                    withAttributes: subAttrs
+                )
+                cursorY += metaFontSize * 1.55
+            }
+        }
+
+        let note = plaque.trimmedNote
+        if !note.isEmpty {
+            let noteStyle = NSMutableParagraphStyle()
+            noteStyle.lineBreakMode = .byTruncatingTail
+            let noteFont = UIFont(name: "Georgia-Italic", size: noteFontSize)
+                ?? UIFont.italicSystemFont(ofSize: noteFontSize)
+            let noteAttrs: [NSAttributedString.Key: Any] = [
+                .font: noteFont,
+                .foregroundColor: inkPrimary,
+                .paragraphStyle: noteStyle
+            ]
+            NSString(string: "“\(note)”").draw(
+                in: CGRect(x: leftX, y: cursorY + (plaque.showFilmInfo ? 2 : 0), width: leftColMaxW, height: noteFontSize * 1.45),
+                withAttributes: noteAttrs
+            )
+        }
+
+        // Right column: 7-Step Silver-Gelatin Tonal Swatch Card + Minimal Crimson PLATA Colophon
+        var rightCursorY = plaqueTop + 2
+        if plaque.showTonalSwatches {
+            let swatches = ExhibitionPlaqueSpec.swatchColors(for: toning)
+            let swatchW = max(16.0, (shortEdge * 0.022).rounded())
+            let swatchH = max(12.0, (shortEdge * 0.015).rounded())
+            let gap = max(2.0, (shortEdge * 0.0028).rounded())
+            let totalBarW = CGFloat(swatches.count) * swatchW + CGFloat(swatches.count - 1) * gap
+            let startX = rightX - totalBarW
+
+            cg.saveGState()
+            for (idx, color) in swatches.enumerated() {
+                let rect = CGRect(
+                    x: startX + CGFloat(idx) * (swatchW + gap),
+                    y: rightCursorY,
+                    width: swatchW,
+                    height: swatchH
+                )
+                cg.setFillColor(color.cgColor)
+                cg.fill(rect)
+                cg.setStrokeColor(UIColor(white: 0.12, alpha: 0.14).cgColor)
+                cg.setLineWidth(max(0.8, shortEdge * 0.0007))
+                cg.stroke(rect)
+            }
+            cg.restoreGState()
+            rightCursorY += swatchH + max(10.0, shortEdge * 0.014)
+        }
+
+        if plaque.showBrandStamp {
+            let brandSize = max(11.5, (shortEdge * 0.0145).rounded())
+            let brandText = "AG47 · SILVER GELATIN"
+            let brandAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedSystemFont(ofSize: brandSize, weight: .semibold),
+                .foregroundColor: inkPrimary,
+                .kern: brandSize * 0.14
+            ]
+            let textSize = NSString(string: brandText).size(withAttributes: brandAttrs)
+            let textX = rightX - textSize.width
+            NSString(string: brandText).draw(at: CGPoint(x: textX, y: rightCursorY), withAttributes: brandAttrs)
+
+            let dotD = max(6.0, (brandSize * 0.44).rounded())
+            let dotRect = CGRect(
+                x: textX - dotD - max(6.0, brandSize * 0.42),
+                y: rightCursorY + (textSize.height - dotD) * 0.5,
+                width: dotD,
+                height: dotD
+            )
+            cg.saveGState()
+            cg.setFillColor(crimsonDot.cgColor)
+            cg.fillEllipse(in: dotRect)
+            cg.restoreGState()
         }
     }
 

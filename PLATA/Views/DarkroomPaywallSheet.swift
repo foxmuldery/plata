@@ -15,7 +15,7 @@ struct DarkroomPaywallSheet: View {
                     .padding(.top, 10)
 
                 VStack(spacing: 6) {
-                    Text(l10n.tr("PLATA · 银室独立暗房"))
+                    Text(l10n.tr("AG47 · 47号银独立暗房"))
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(PlataColors.engravedLabel)
                     Text(l10n.tr("相机快拍永久免费 · 随箱附赠 24 张暗房试印相纸 · 一次买断绝无订阅"))

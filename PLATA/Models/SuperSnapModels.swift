@@ -455,7 +455,7 @@ enum ContactSheetPosterRenderer {
                 .foregroundColor: UIColor(white: 0.94, alpha: 1.0),
                 .kern: 3.2
             ]
-            NSString(string: "PLATA · 35MM CONTACT SHEET").draw(at: CGPoint(x: sidePad, y: 54), withAttributes: titleAttrs)
+            NSString(string: "AG47 · 35MM CONTACT SHEET").draw(at: CGPoint(x: sidePad, y: 54), withAttributes: titleAttrs)
 
             let dateFmt = DateFormatter()
             dateFmt.dateFormat = "yyyy-MM-dd HH:mm"
@@ -572,7 +572,7 @@ enum ContactSheetPosterRenderer {
                 .foregroundColor: UIColor(white: 0.44, alpha: 1.0),
                 .kern: 1.4
             ]
-            NSString(string: "PLATA DARKROOM · ZONE-FOCUS STREET PROOF · NO AI SHARPENING").draw(
+            NSString(string: "AG47 DARKROOM · ZONE-FOCUS STREET PROOF · NO AI SHARPENING").draw(
                 at: CGPoint(x: sidePad, y: totalH - 52),
                 withAttributes: footerAttrs
             )

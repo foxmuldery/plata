@@ -570,7 +570,7 @@ fun EnlargerHeadAssembly(
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
-                            text = "35mm · B&W",
+                            text = "AG47 · 35mm",
                             color = Color.Black.copy(alpha = 0.68f),
                             fontSize = 6.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -1325,7 +1325,9 @@ fun PaperToningSwitch(
 fun ExposeShutterButton(
     isExposing: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    label: String = "EXPOSE",
+    subLabel: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Box(
@@ -1400,14 +1402,24 @@ fun ExposeShutterButton(
             )
             drawCircle(Color.White.copy(alpha = 0.45f), capR, c, style = Stroke(0.8.dp.toPx()))
         }
-        Text(
-            text = if (isExposing) "..." else "EXPOSE",
-            color = Color(0xFF1A1A1E),
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.5.sp
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = if (isExposing) "..." else label,
+                color = Color(0xFF1A1A1E),
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.5.sp
+            )
+            if (!isExposing && !subLabel.isNullOrBlank()) {
+                Text(
+                    text = subLabel,
+                    color = Color(0xFF1A1A1E),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
 

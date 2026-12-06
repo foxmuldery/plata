@@ -10,7 +10,8 @@ import kotlin.math.pow
 
 enum class AppSurfaceMode {
     CAMERA,
-    DARKROOM
+    DARKROOM,
+    PRINT_ROOM
 }
 
 enum class CameraFlashMode(

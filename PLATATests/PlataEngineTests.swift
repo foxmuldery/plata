@@ -957,5 +957,42 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(PlataL10n.translate("关闭", in: .en), "Close")
         XCTAssertEqual(PlataL10n.translate("已关闭", in: .en), "Off")
         XCTAssertEqual(PlataL10n.translate("一键上报给开发者", in: .en), "Send Log to Dev")
+        XCTAssertEqual(PlataL10n.translate("AG47 落款", in: .en), "AG47 Mark")
+        XCTAssertEqual(PlataL10n.translate("出片台", in: .en), "Print Room")
+    }
+
+    func testExhibitionPlaqueSpecRendersArchivalPrintWithSwatchesAndNote() throws {
+        let img = PlataStarterPhoto.create()
+        var params = FilmStock.builtInStocks[2].params
+        params.matStyle = .museumMat
+        params.addDarkroomBorder = true
+        params.toning = .selenium
+        let cfg = MonochromeRenderConfig(params: params, filter: .y2)
+        let plaque = ExhibitionPlaqueSpec(
+            showFilmInfo: true,
+            showTonalSwatches: true,
+            showBrandStamp: true,
+            artistNote: "Rain at Shinjuku",
+            stockCode: "STREET 400",
+            filterCode: "Y2",
+            toningCode: "SELENIUM",
+            paramsReadout: "HI +1.0  SH -0.5",
+            dateStamp: "2026.12.06"
+        )
+        XCTAssertTrue(plaque.hasAnyContent)
+        XCTAssertEqual(ExhibitionPlaqueSpec.swatchColors(for: .selenium).count, 7)
+
+        let out = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(
+                source: img,
+                format: .threeFour,
+                config: cfg,
+                longEdge: 800,
+                plaque: plaque
+            )
+        )
+        XCTAssertEqual(Int(out.size.width) % 16, 0)
+        XCTAssertEqual(Int(out.size.height) % 16, 0)
+        XCTAssertGreaterThan(out.size.height, 800)
     }
 }

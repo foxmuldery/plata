@@ -37,6 +37,44 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
+data class ExhibitionPlaqueSpec(
+    val showFilmInfo: Boolean = true,
+    val showTonalSwatches: Boolean = true,
+    val showBrandStamp: Boolean = true,
+    val artistNote: String = "",
+    val stockCode: String = "STREET 400",
+    val filterCode: String = "OFF",
+    val toningCode: String = "SILVER",
+    val paramsReadout: String = "",
+    val dateStamp: String = ""
+) {
+    val trimmedNote: String get() = artistNote.trim()
+    val hasAnyContent: Boolean
+        get() = showFilmInfo || showTonalSwatches || showBrandStamp || trimmedNote.isNotEmpty()
+
+    companion object {
+        /** 7-step silver-gelatin archival tonal palette matching the active paper toning. */
+        fun swatchColors(tone: PaperTone): IntArray {
+            val stops = floatArrayOf(0.06f, 0.19f, 0.34f, 0.50f, 0.67f, 0.82f, 0.93f)
+            return IntArray(stops.size) { i ->
+                val l = stops[i]
+                val (r, g, b) = when (tone) {
+                    PaperTone.SILVER -> Triple(l * 0.985f, l * 0.990f, (l * 1.005f).coerceAtMost(1f))
+                    PaperTone.SELENIUM -> {
+                        val p = (1f - l) * 0.022f
+                        Triple((l + p * 0.55f).coerceAtMost(1f), (l - p * 0.45f).coerceAtLeast(0f), (l + p).coerceAtMost(1f))
+                    }
+                    PaperTone.WARM -> {
+                        val w = (sin(l * Math.PI).toFloat() * 0.032f) + l * 0.015f
+                        Triple((l + w).coerceAtMost(1f), (l + w * 0.42f).coerceAtMost(1f), (l - w * 0.65f).coerceAtLeast(0f))
+                    }
+                }
+                Color.rgb((r * 255f).roundToInt(), (g * 255f).roundToInt(), (b * 255f).roundToInt())
+            }
+        }
+    }
+}
+
 data class PrintExportResult(
     val galleryUri: Uri?,
     val shareUri: Uri,
@@ -89,7 +127,8 @@ object PlataOffscreenExporter {
         sourceBitmap: Bitmap,
         params: DarkroomParams,
         exportPreset: PrintExportPreset = PrintExportPreset.ARCHIVE_FULL,
-        maxLongEdge: Int = exportPreset.longEdge
+        maxLongEdge: Int = exportPreset.longEdge,
+        plaque: ExhibitionPlaqueSpec? = null
     ): PrintExportResult {
         val targetAspect = params.aspectRatio.ratio
         val (rawW, rawH) = if (targetAspect >= 1f) {
@@ -114,7 +153,7 @@ object PlataOffscreenExporter {
         val rendered = renderOffscreenGLES30(context, sourceBitmap, renderParams, renderW, renderH)
         val matStyle = params.effectiveMatStyle
         val finalBitmap = if (matStyle != PrintMatStyle.FULL_BLEED) {
-            applyExhibitionMount(rendered, params.aspectRatio, params.paperTone, matStyle).also {
+            applyExhibitionMount(rendered, params.aspectRatio, params.paperTone, matStyle, plaque).also {
                 if (it !== rendered) rendered.recycle()
             }
         } else {
@@ -122,7 +161,7 @@ object PlataOffscreenExporter {
         }
 
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "PLATA_${params.baseRecipeName.replace(" ", "_")}_$stamp.jpg"
+        val fileName = "AG47_${params.baseRecipeName.replace(" ", "_")}_$stamp.jpg"
 
         val printsDir = File(context.cacheDir, "prints").apply { if (!exists()) mkdirs() }
         val shareFile = File(printsDir, fileName)
@@ -280,14 +319,19 @@ object PlataOffscreenExporter {
         image: Bitmap,
         aspect: EaselAspectRatio,
         tone: PaperTone,
-        matStyle: PrintMatStyle
+        matStyle: PrintMatStyle,
+        plaque: ExhibitionPlaqueSpec? = null
     ): Bitmap {
         val shortEdge = minOf(image.width, image.height).toFloat()
+        val hasPlaque = plaque?.hasAnyContent == true
+        val hasNote = plaque?.trimmedNote?.isNotEmpty() == true
         val sideFrac = if (aspect == EaselAspectRatio.RATIO_1_1) 0.145f else 0.125f
         val bottomWeight = if (aspect == EaselAspectRatio.RATIO_3_2 || aspect == EaselAspectRatio.RATIO_1_1) 1.38f else 1.35f
         val sidePad = snap16((shortEdge * sideFrac).roundToInt().coerceAtLeast(48))
         val topPad = sidePad
-        val bottomPad = snap16((topPad * bottomWeight).roundToInt().coerceAtLeast(sidePad + 16))
+        val baseBottomPad = snap16((topPad * bottomWeight).roundToInt().coerceAtLeast(sidePad + 16))
+        val plaqueMinBottom = snap16((shortEdge * if (hasNote) 0.245f else 0.205f).roundToInt().coerceAtLeast(baseBottomPad))
+        val bottomPad = if (hasPlaque) maxOf(baseBottomPad, plaqueMinBottom) else baseBottomPad
 
         val totalW = snap16(image.width + sidePad * 2)
         val totalH = snap16(image.height + topPad + bottomPad)
@@ -380,7 +424,131 @@ object PlataOffscreenExporter {
         }
 
         canvas.drawBitmap(image, offsetX.toFloat(), offsetY.toFloat(), null)
+        if (plaque != null && plaque.hasAnyContent) {
+            drawContemporaryExhibitionPlaque(
+                canvas = canvas,
+                leftX = offsetX.toFloat(),
+                rightX = (offsetX + image.width).toFloat(),
+                photoBottomY = (offsetY + image.height).toFloat(),
+                bottomPad = bottomPad.toFloat(),
+                shortEdge = shortEdge,
+                tone = tone,
+                plaque = plaque
+            )
+        }
         return bordered
+    }
+
+    private fun drawContemporaryExhibitionPlaque(
+        canvas: Canvas,
+        leftX: Float,
+        rightX: Float,
+        photoBottomY: Float,
+        bottomPad: Float,
+        shortEdge: Float,
+        tone: PaperTone,
+        plaque: ExhibitionPlaqueSpec
+    ) {
+        val inkPrimary = Color.argb(235, 28, 28, 31)
+        val inkSecondary = Color.argb(224, 98, 98, 104)
+        val hairlineColor = Color.argb(36, 28, 28, 31)
+        val crimsonDot = Color.rgb(200, 35, 44)
+
+        val plaqueTop = photoBottomY + bottomPad * 0.24f
+        val lineY = plaqueTop - maxOf(10f, shortEdge * 0.012f)
+        val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = hairlineColor
+            strokeWidth = maxOf(1f, shortEdge * 0.0009f)
+        }
+        canvas.drawLine(leftX, lineY, rightX, lineY, hairlinePaint)
+
+        val titleSize = maxOf(14f, (shortEdge * 0.0185f).roundToInt().toFloat())
+        val metaSize = maxOf(11f, (shortEdge * 0.0135f).roundToInt().toFloat())
+        val noteSize = maxOf(15f, (shortEdge * 0.0205f).roundToInt().toFloat())
+        var cursorY = plaqueTop + titleSize
+
+        if (plaque.showFilmInfo) {
+            val filterPart = if (plaque.filterCode == "OFF") "" else " · ${plaque.filterCode}"
+            val headline = "${plaque.stockCode}$filterPart · ${plaque.toningCode}"
+            val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                textSize = titleSize
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+                letterSpacing = 0.08f
+            }
+            canvas.drawText(headline, leftX, cursorY, headPaint)
+            cursorY += titleSize * 1.15f
+
+            val sub = listOf(plaque.paramsReadout, plaque.dateStamp).filter { it.isNotBlank() }.joinToString("  ·  ")
+            if (sub.isNotBlank()) {
+                val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = inkSecondary
+                    textSize = metaSize
+                    typeface = android.graphics.Typeface.MONOSPACE
+                    letterSpacing = 0.05f
+                }
+                canvas.drawText(sub, leftX, cursorY, subPaint)
+                cursorY += metaSize * 1.45f
+            }
+        }
+
+        val note = plaque.trimmedNote
+        if (note.isNotEmpty()) {
+            val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                textSize = noteSize
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
+            }
+            canvas.drawText("“$note”", leftX, cursorY + if (plaque.showFilmInfo) 4f else 0f, notePaint)
+        }
+
+        // Right column: 7-Step Silver-Gelatin Tonal Swatches + AG47 Colophon
+        var rightY = plaqueTop + 2f
+        if (plaque.showTonalSwatches) {
+            val swatches = ExhibitionPlaqueSpec.swatchColors(tone)
+            val sw = maxOf(16f, (shortEdge * 0.022f).roundToInt().toFloat())
+            val sh = maxOf(12f, (shortEdge * 0.015f).roundToInt().toFloat())
+            val gap = maxOf(2f, (shortEdge * 0.0028f).roundToInt().toFloat())
+            val totalBarW = swatches.size * sw + (swatches.size - 1) * gap
+            val startX = rightX - totalBarW
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                color = Color.argb(38, 28, 28, 31)
+                strokeWidth = maxOf(0.8f, shortEdge * 0.0007f)
+            }
+            swatches.forEachIndexed { idx, c ->
+                val rx = startX + idx * (sw + gap)
+                fillPaint.color = c
+                canvas.drawRect(rx, rightY, rx + sw, rightY + sh, fillPaint)
+                canvas.drawRect(rx, rightY, rx + sw, rightY + sh, strokePaint)
+            }
+            rightY += sh + maxOf(10f, shortEdge * 0.014f)
+        }
+
+        if (plaque.showBrandStamp) {
+            val brandSize = maxOf(11.5f, (shortEdge * 0.0145f).roundToInt().toFloat())
+            val brandText = "AG47 · SILVER GELATIN"
+            val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                textSize = brandSize
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+                letterSpacing = 0.12f
+            }
+            val textW = brandPaint.measureText(brandText)
+            val textX = rightX - textW
+            val baselineY = rightY + brandSize
+            canvas.drawText(brandText, textX, baselineY, brandPaint)
+
+            val dotR = maxOf(3f, brandSize * 0.22f)
+            val dotCx = textX - dotR - maxOf(6f, brandSize * 0.42f)
+            val dotCy = baselineY - brandSize * 0.34f
+            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = crimsonDot
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(dotCx, dotCy, dotR, dotPaint)
+        }
     }
 
     private fun writeDarkroomExif(file: File, params: DarkroomParams, preset: PrintExportPreset) {
@@ -409,7 +577,7 @@ object PlataOffscreenExporter {
 <?xpacket end="w"?>"""
 
             exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-            exif.setAttribute(ExifInterface.TAG_SOFTWARE, "PLATA Darkroom 1.2.0")
+            exif.setAttribute(ExifInterface.TAG_SOFTWARE, "AG47 Darkroom 2.0.0")
             exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, recipeSummary)
             exif.setAttribute(ExifInterface.TAG_USER_COMMENT, recipeSummary)
             exif.setAttribute(ExifInterface.TAG_XMP, xmpPacket)
