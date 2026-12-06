@@ -51,18 +51,18 @@ print(json.dumps(payload, ensure_ascii=False, indent=2))
 PY
 
 echo "==> Publishing GitHub Release ${TAG} on ${REPO}..."
-if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-  gh release upload "$TAG" "$APK_OUT" "$MANIFEST_OUT" --repo "$REPO" --clobber
-  gh release edit "$TAG" --repo "$REPO" --latest --title "PLATA Android v${VER_NAME} (Build ${VER_CODE})" --notes "$NOTES"
-else
-  gh release create "$TAG" "$APK_OUT" "$MANIFEST_OUT" \
+if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+  gh release create "$TAG" \
     --repo "$REPO" \
     --latest \
     --title "PLATA Android v${VER_NAME} (Build ${VER_CODE})" \
     --notes "$NOTES"
 fi
+gh release upload "$TAG" "$APK_OUT" --repo "$REPO" --clobber
+gh release upload "$TAG" "$MANIFEST_OUT" --repo "$REPO" --clobber
+gh release edit "$TAG" --repo "$REPO" --latest --title "PLATA Android v${VER_NAME} (Build ${VER_CODE})" --notes "$NOTES"
 
 echo "==> Verifying live OTA manifest URL..."
-curl -fsSL "https://github.com/${REPO}/releases/latest/download/plata-android-latest.json"
+curl --http1.1 -fsSL "https://github.com/${REPO}/releases/latest/download/plata-android-latest.json"
 echo ""
 echo "==> Android OTA Publish Complete: ${TAG}"
