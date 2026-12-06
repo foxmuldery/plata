@@ -2279,14 +2279,20 @@ private struct PrintRoomScreenView: View {
                 .padding(.horizontal, hPad)
             }
 
-            // Row 1: Mounting Style (Full Bleed | Museum Mat | Filed Carrier)
+            // Row 1: Mounting Style (Single-Select Recessed CNC Segmented Track)
             VStack(alignment: .leading, spacing: 5) {
-                Text("MOUNTING · \(l10n.tr("装裱方式"))")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .tracking(1.0)
-                    .foregroundStyle(PlataColors.dimEngraving)
+                HStack {
+                    Text("MOUNTING · \(l10n.tr("装裱方式"))")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .tracking(1.0)
+                        .foregroundStyle(PlataColors.dimEngraving)
+                    Spacer()
+                    Text(l10n.tr("单选"))
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(PlataColors.dimEngraving.opacity(0.75))
+                }
 
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     matKey(.fullBleed, label: l10n.tr("满幅无边"))
                     matKey(.museumMat, label: l10n.tr("博物馆卡纸"))
                     matKey(.filedCarrier, label: l10n.tr("手工锉边"))
@@ -2296,12 +2302,18 @@ private struct PrintRoomScreenView: View {
             }
             .padding(.horizontal, hPad)
 
-            // Row 2: Contemporary Art Gallery Plaque Modular Toggles
+            // Row 2: Contemporary Art Gallery Plaque Modular Toggles (Multi-Select Square Checkboxes)
             VStack(alignment: .leading, spacing: 5) {
-                Text("EXHIBITION PLAQUE · \(l10n.tr("画展展签"))")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .tracking(1.0)
-                    .foregroundStyle(PlataColors.dimEngraving)
+                HStack {
+                    Text("EXHIBITION PLAQUE · \(l10n.tr("画展展签"))")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .tracking(1.0)
+                        .foregroundStyle(PlataColors.dimEngraving)
+                    Spacer()
+                    Text(l10n.tr("可多选"))
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.78))
+                }
 
                 HStack(spacing: 6) {
                     plaqueTogglePill(label: l10n.tr("胶卷信息"), isOn: showFilmInfo && activeMat != .fullBleed) {
@@ -2327,48 +2339,84 @@ private struct PrintRoomScreenView: View {
             }
             .padding(.horizontal, hPad)
 
-            // Row 3: Output Resolution + Dual Recipe Card Toggle
-            HStack(spacing: 6) {
-                ForEach(PrintExportPreset.allCases) { preset in
-                    let isSel = exportPreset == preset
-                    Button {
-                        HapticEngine.shared.keyClick()
-                        SoundEngine.shared.playFilterClick()
-                        exportPreset = preset
-                    } label: {
-                        Text(preset.localizedLabel)
-                            .font(.system(size: 10.5, weight: isSel ? .bold : .medium, design: .monospaced))
-                            .foregroundStyle(isSel ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0) : PlataColors.dimEngraving)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 34)
-                            .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: isSel))
-                    }
-                    .buttonStyle(.plain)
+            // Row 3: Output Resolution (Single-Select Recessed CNC Segmented Track)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("OUTPUT · \(l10n.tr("输出分辨率"))")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .tracking(1.0)
+                        .foregroundStyle(PlataColors.dimEngraving)
+                    Spacer()
+                    Text(l10n.tr("单选"))
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(PlataColors.dimEngraving.opacity(0.75))
                 }
 
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    opticalPrefs.dualCardExportEnabled.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(opticalPrefs.dualCardExportEnabled ? PlataColors.crimsonAccent : Color.white.opacity(0.18))
-                            .frame(width: 5, height: 5)
-                        Text(l10n.tr("附带暗房配方卡"))
-                            .font(.system(size: 10, weight: opticalPrefs.dualCardExportEnabled ? .bold : .medium))
-                            .foregroundStyle(opticalPrefs.dualCardExportEnabled ? .white : PlataColors.dimEngraving)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.78)
+                HStack(spacing: 6) {
+                    ForEach(PrintExportPreset.allCases) { preset in
+                        let isSel = exportPreset == preset
+                        Button {
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playSwitchSnap()
+                            exportPreset = preset
+                        } label: {
+                            HStack(spacing: 4.5) {
+                                Circle()
+                                    .fill(isSel ? PlataColors.crimsonAccent : PlataColors.satinSilverDark.opacity(0.30))
+                                    .frame(width: 4.5, height: 4.5)
+                                Text(preset.localizedLabel)
+                                    .font(.system(size: 10.5, weight: isSel ? .bold : .medium, design: .monospaced))
+                                    .foregroundStyle(isSel ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.dimEngraving)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 32)
+                            .background(SculptedKeyBackground(cornerRadius: 7, isDepressed: isSel))
+                            .overlay {
+                                if isSel {
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .stroke(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.82), lineWidth: 1.1)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 9)
-                    .frame(height: 34)
-                    .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: opticalPrefs.dualCardExportEnabled))
                 }
-                .buttonStyle(.plain)
+                .padding(4)
+                .cncRecessedWell(cornerRadius: 11)
             }
+            .padding(.horizontal, hPad)
+
+            // Row 4: Independent Binary Switch — Dual Darkroom Recipe Card (Classical Mechanical Lever)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(l10n.tr("附带暗房配方卡"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(opticalPrefs.dualCardExportEnabled ? .white : PlataColors.engravedLabel.opacity(0.88))
+                    Text(l10n.tr("同步存一张暗房配方分享卡"))
+                        .font(.system(size: 9.5, weight: .regular, design: .monospaced))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                }
+                Spacer(minLength: 8)
+                MechanicalCameraLeverSwitch(
+                    isOn: Binding(
+                        get: { opticalPrefs.dualCardExportEnabled },
+                        set: { next in
+                            opticalPrefs.dualCardExportEnabled = next
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playSwitchSnap()
+                        }
+                    ),
+                    reduceMotion: reduceMotion,
+                    label: l10n.tr("附带暗房配方卡")
+                )
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .cncRecessedWell(cornerRadius: 10)
             .padding(.horizontal, hPad)
 
             // Row 4: Primary Crimson EXPOSE & SAVE Bar (+ Share Print button once saved)
@@ -2467,44 +2515,66 @@ private struct PrintRoomScreenView: View {
                 }
             }
         } label: {
-            Text(label)
-                .font(.system(size: 11.5, weight: isSel ? .bold : .medium))
-                .foregroundStyle(isSel ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.dimEngraving)
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
-                .frame(maxWidth: .infinity)
-                .frame(height: 38)
-                .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: isSel))
-                .overlay {
-                    if isSel {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.85), lineWidth: 1.2)
-                    }
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(isSel ? PlataColors.crimsonAccent : PlataColors.satinSilverDark.opacity(0.30))
+                    .frame(width: 4.5, height: 4.5)
+                Text(label)
+                    .font(.system(size: 11.5, weight: isSel ? .bold : .medium))
+                    .foregroundStyle(isSel ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.dimEngraving)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 34)
+            .background(SculptedKeyBackground(cornerRadius: 7, isDepressed: isSel))
+            .overlay {
+                if isSel {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .stroke(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.85), lineWidth: 1.1)
                 }
+            }
         }
         .buttonStyle(.plain)
     }
 
     private func plaqueTogglePill(label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(isOn ? Color(red: 1.0, green: 0.84, blue: 0.04) : Color.white.opacity(0.16))
-                    .frame(width: 4.5, height: 4.5)
+            HStack(spacing: 4.5) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        .fill(isOn ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0) : Color.black.opacity(0.45))
+                        .frame(width: 11, height: 11)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                .stroke(
+                                    isOn ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0) : PlataColors.satinSilverDark.opacity(0.75),
+                                    lineWidth: 0.9
+                                )
+                        )
+                    if isOn {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 7.2, weight: .black))
+                            .foregroundStyle(Color(red: 16.0 / 255.0, green: 17.0 / 255.0, blue: 20.0 / 255.0))
+                    }
+                }
                 Text(label)
                     .font(.system(size: 10.5, weight: isOn ? .semibold : .regular))
                     .foregroundStyle(isOn ? .white : PlataColors.dimEngraving)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.78)
+                    .minimumScaleFactor(0.76)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 34)
             .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: isOn))
             .overlay {
-                if isOn {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.55), lineWidth: 0.9)
-                }
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(
+                        isOn
+                            ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.55)
+                            : Color.white.opacity(0.08),
+                        lineWidth: isOn ? 0.9 : 0.6
+                    )
             }
         }
         .buttonStyle(.plain)

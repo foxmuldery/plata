@@ -374,6 +374,17 @@ RAW = {
     "高阶智能模式 · 日光直采线性 RAW，暗光自动护噪": ("高階智能模式 · 日光直採線性 RAW，暗光自動護噪", "Smart Pro · Linear RAW in daylight, auto low-light protection", "スマートPro · 日中は線形RAW、暗所は自動でノイズ保護", "스마트 Pro · 주간 선형 RAW, 저조도 자동 노이즈 보호", "Smart Pro · Lineares RAW bei Tag, Rauschschutz nachts", "Smart Pro · RAW linéaire de jour, protection basse lumière", "Smart Pro · RAW lineal de día, protección nocturna automática", "Smart Pro · RAW lineare di giorno, protezione notturna auto"),
     "标准模式 · STANDARD": ("標準模式 · STANDARD", "STANDARD MODE", "標準モード · STANDARD", "표준 모드 · STANDARD", "STANDARD-MODUS", "MODE STANDARD", "MODO ESTÁNDAR", "MODALITÀ STANDARD"),
     "高阶智能模式 · SMART RAW": ("高階智能模式 · SMART RAW", "SMART PRO · LINEAR RAW", "スマートPro · SMART RAW", "스마트 Pro · SMART RAW", "SMART PRO · LINEAR RAW", "SMART PRO · RAW LINÉAIRE", "SMART PRO · RAW LINEAL", "SMART PRO · RAW LINEARE"),
+    "单选": ("單選", "SINGLE", "単一選択", "단일 선택", "EINZEL", "UNIQUE", "ÚNICA", "SINGOLA"),
+    "可多选": ("可多選", "MULTI", "複数選択可", "복수 선택", "MEHRFACH", "MULTIPLE", "MÚLTIPLE", "MULTIPLA"),
+    "输出分辨率": ("輸出解析度", "RESOLUTION", "書き出し解像度", "출력 해상도", "AUFLÖSUNG", "RÉSOLUTION", "RESOLUCIÓN", "RISOLUZIONE"),
+    "同步存一张暗房配方分享卡": ("同步存一張暗房配方分享卡", "Also save a darkroom recipe card", "暗室レシピカードも同時に保存", "암실 레시피 카드 함께 저장", "Auch eine Dunkelkammer-Rezeptkarte sichern", "Enregistrer aussi une carte de recette", "Guardar también tarjeta de receta", "Salva anche scheda ricetta camera oscura"),
+    "倒计时": ("倒數計時", "Timer", "タイマー", "타이머", "Timer", "Retard.", "Temp.", "Timer"),
+    "测光锁定": ("測光鎖定", "AE Lock", "AEロック", "AE 잠금", "AE-Sperre", "Verr. AE", "Bloq. AE", "Blocco AE"),
+    "测光斑马": ("測光斑馬", "Zebra", "ゼブラ", "제브라", "Zebra", "Zébra", "Cebra", "Zebra"),
+    "盲拍": ("盲拍", "Snap", "スナップ", "스냅", "Snap", "Snap", "Snap", "Snap"),
+    "对焦": ("對焦", "Focus", "焦点", "초점", "Fokus", "Mise au pt", "Enfoque", "Fuoco"),
+    "曝光补偿": ("曝光補償", "EXPOSURE", "露出補正", "노출 보정", "BELICHTUNG", "EXPOSITION", "EXPOSICIÓN", "ESPOSIZIONE"),
+    "展开曝光补偿与高阶拍摄工具": ("展開曝光補償與高階拍攝工具", "Open EV & pro shooting tools", "露出補正・プロツールを開く", "노출 보정 및 프로 도구 열기", "EV & Profi-Werkzeuge öffnen", "Ouvrir EV et outils pro", "Abrir EV y herramientas pro", "Apri EV e strumenti pro"),
 }
 
 LANGS = ["zh-Hant", "en", "ja", "ko", "de", "fr", "es", "it"]

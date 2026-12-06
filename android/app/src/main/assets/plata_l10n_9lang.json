@@ -3448,5 +3448,115 @@
     "fr": "SMART PRO · RAW LINÉAIRE",
     "es": "SMART PRO · RAW LINEAL",
     "it": "SMART PRO · RAW LINEARE"
+  },
+  "单选": {
+    "zh-Hant": "單選",
+    "en": "SINGLE",
+    "ja": "単一選択",
+    "ko": "단일 선택",
+    "de": "EINZEL",
+    "fr": "UNIQUE",
+    "es": "ÚNICA",
+    "it": "SINGOLA"
+  },
+  "可多选": {
+    "zh-Hant": "可多選",
+    "en": "MULTI",
+    "ja": "複数選択可",
+    "ko": "복수 선택",
+    "de": "MEHRFACH",
+    "fr": "MULTIPLE",
+    "es": "MÚLTIPLE",
+    "it": "MULTIPLA"
+  },
+  "输出分辨率": {
+    "zh-Hant": "輸出解析度",
+    "en": "RESOLUTION",
+    "ja": "書き出し解像度",
+    "ko": "출력 해상도",
+    "de": "AUFLÖSUNG",
+    "fr": "RÉSOLUTION",
+    "es": "RESOLUCIÓN",
+    "it": "RISOLUZIONE"
+  },
+  "同步存一张暗房配方分享卡": {
+    "zh-Hant": "同步存一張暗房配方分享卡",
+    "en": "Also save a darkroom recipe card",
+    "ja": "暗室レシピカードも同時に保存",
+    "ko": "암실 레시피 카드 함께 저장",
+    "de": "Auch eine Dunkelkammer-Rezeptkarte sichern",
+    "fr": "Enregistrer aussi une carte de recette",
+    "es": "Guardar también tarjeta de receta",
+    "it": "Salva anche scheda ricetta camera oscura"
+  },
+  "倒计时": {
+    "zh-Hant": "倒數計時",
+    "en": "Timer",
+    "ja": "タイマー",
+    "ko": "타이머",
+    "de": "Timer",
+    "fr": "Retard.",
+    "es": "Temp.",
+    "it": "Timer"
+  },
+  "测光锁定": {
+    "zh-Hant": "測光鎖定",
+    "en": "AE Lock",
+    "ja": "AEロック",
+    "ko": "AE 잠금",
+    "de": "AE-Sperre",
+    "fr": "Verr. AE",
+    "es": "Bloq. AE",
+    "it": "Blocco AE"
+  },
+  "测光斑马": {
+    "zh-Hant": "測光斑馬",
+    "en": "Zebra",
+    "ja": "ゼブラ",
+    "ko": "제브라",
+    "de": "Zebra",
+    "fr": "Zébra",
+    "es": "Cebra",
+    "it": "Zebra"
+  },
+  "盲拍": {
+    "zh-Hant": "盲拍",
+    "en": "Snap",
+    "ja": "スナップ",
+    "ko": "스냅",
+    "de": "Snap",
+    "fr": "Snap",
+    "es": "Snap",
+    "it": "Snap"
+  },
+  "对焦": {
+    "zh-Hant": "對焦",
+    "en": "Focus",
+    "ja": "焦点",
+    "ko": "초점",
+    "de": "Fokus",
+    "fr": "Mise au pt",
+    "es": "Enfoque",
+    "it": "Fuoco"
+  },
+  "曝光补偿": {
+    "zh-Hant": "曝光補償",
+    "en": "EXPOSURE",
+    "ja": "露出補正",
+    "ko": "노출 보정",
+    "de": "BELICHTUNG",
+    "fr": "EXPOSITION",
+    "es": "EXPOSICIÓN",
+    "it": "ESPOSIZIONE"
+  },
+  "展开曝光补偿与高阶拍摄工具": {
+    "zh-Hant": "展開曝光補償與高階拍攝工具",
+    "en": "Open EV & pro shooting tools",
+    "ja": "露出補正・プロツールを開く",
+    "ko": "노출 보정 및 프로 도구 열기",
+    "de": "EV & Profi-Werkzeuge öffnen",
+    "fr": "Ouvrir EV et outils pro",
+    "es": "Abrir EV y herramientas pro",
+    "it": "Apri EV e strumenti pro"
   }
 }

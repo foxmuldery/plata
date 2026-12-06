@@ -167,8 +167,8 @@ private fun PlataAppRoot(
     val negativeStorage = remember { NegativeStorage(context) }
     val superSnapRollStore = remember { SuperSnapRollStore(context) }
     val audio = remember { PlataAudioHaptics(context) }
-    val currentVersionName = "2.4.1"
-    val currentVersionCode = 33
+    val currentVersionName = "2.4.2"
+    val currentVersionCode = 34
     val diagnostics = remember {
         LaunchDiagnosticsLogger.default(context, currentVersionName, "$currentVersionCode").also {
             it.startNewLaunchSession(context = context)

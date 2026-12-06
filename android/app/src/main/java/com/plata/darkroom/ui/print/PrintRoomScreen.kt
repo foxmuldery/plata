@@ -466,16 +466,29 @@ fun PrintRoomScreen(
                 }
             }
 
-            // Row 1: Mounting Style
+            // Row 1: Mounting Style (Single-Select Recessed CNC Segmented Track)
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(
-                    text = "MOUNTING · ${tr("装裱方式")}",
-                    color = PlataColors.TextMuted,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.sp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "MOUNTING · ${tr("装裱方式")}",
+                        color = PlataColors.TextMuted,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = tr("单选"),
+                        color = PlataColors.TextMuted.copy(alpha = 0.78f),
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -489,23 +502,31 @@ fun PrintRoomScreen(
                         PrintMatStyle.FILED_CARRIER to tr("手工锉边")
                     ).forEach { (style, label) ->
                         val sel = activeMat == style
-                        Box(
+                        Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(38.dp)
+                                .height(34.dp)
                                 .sculptedKeyBackground(
-                                    cornerRadius = 8.dp,
+                                    cornerRadius = 7.dp,
                                     isDepressed = sel,
                                     accentBorderColor = if (sel) PlataColors.WarmGoldHighlight.copy(alpha = 0.85f) else null
                                 )
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(7.dp))
                                 .clickable {
                                     audio.playSwitchSnap()
                                     onSelectMatStyle(style)
                                     if (style == PrintMatStyle.FULL_BLEED) showNoteEditor = false
-                                },
-                            contentAlignment = Alignment.Center
+                                }
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (sel) PlataColors.MechanicalRed else PlataColors.BrushedSilverDark.copy(alpha = 0.30f))
+                            )
                             Text(
                                 text = label,
                                 color = if (sel) PlataColors.WarmGoldHighlight else PlataColors.TextMuted,
@@ -518,16 +539,29 @@ fun PrintRoomScreen(
                 }
             }
 
-            // Row 2: Contemporary Art Gallery Plaque Modular Toggles
+            // Row 2: Contemporary Art Gallery Plaque Modular Toggles (Multi-Select Square Checkboxes)
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(
-                    text = "EXHIBITION PLAQUE · ${tr("画展展签")}",
-                    color = PlataColors.TextMuted,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.sp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "EXHIBITION PLAQUE · ${tr("画展展签")}",
+                        color = PlataColors.TextMuted,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = tr("可多选"),
+                        color = PlataColors.WarmGoldHighlight.copy(alpha = 0.78f),
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -567,64 +601,108 @@ fun PrintRoomScreen(
                 }
             }
 
-            // Row 3: Output Resolution + Dual Recipe Card Toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PrintExportPreset.entries.forEach { preset ->
-                    val sel = exportPreset == preset
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp)
-                            .sculptedKeyBackground(cornerRadius = 8.dp, isDepressed = sel)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                audio.playFilterClick()
-                                onSelectExportPreset(preset)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = tr(preset.labelZh),
-                            color = if (sel) PlataColors.WarmGoldHighlight else PlataColors.TextMuted,
-                            fontSize = 10.sp,
-                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1
-                        )
-                    }
-                }
-
+            // Row 3: Output Resolution (Single-Select Recessed CNC Segmented Track)
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .sculptedKeyBackground(cornerRadius = 8.dp, isDepressed = dualCardExportEnabled)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            audio.playSwitchSnap()
-                            onToggleDualCardExport()
-                        }
-                        .padding(horizontal = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(if (dualCardExportEnabled) PlataColors.MechanicalRed else Color.White.copy(alpha = 0.18f))
+                    Text(
+                        text = "OUTPUT · ${tr("输出分辨率")}",
+                        color = PlataColors.TextMuted,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.sp
                     )
                     Text(
-                        text = tr("附带暗房配方卡"),
-                        color = if (dualCardExportEnabled) Color.White else PlataColors.TextMuted,
-                        fontSize = 10.sp,
-                        fontWeight = if (dualCardExportEnabled) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1
+                        text = tr("单选"),
+                        color = PlataColors.TextMuted.copy(alpha = 0.78f),
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
                     )
                 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .cncRecessedWell(cornerRadius = 11.dp)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PrintExportPreset.entries.forEach { preset ->
+                        val sel = exportPreset == preset
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(32.dp)
+                                .sculptedKeyBackground(
+                                    cornerRadius = 7.dp,
+                                    isDepressed = sel,
+                                    accentBorderColor = if (sel) PlataColors.WarmGoldHighlight.copy(alpha = 0.82f) else null
+                                )
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable {
+                                    audio.playSwitchSnap()
+                                    onSelectExportPreset(preset)
+                                }
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.5.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (sel) PlataColors.MechanicalRed else PlataColors.BrushedSilverDark.copy(alpha = 0.30f))
+                            )
+                            Text(
+                                text = tr(preset.labelZh),
+                                color = if (sel) PlataColors.WarmGoldHighlight else PlataColors.TextMuted,
+                                fontSize = 10.sp,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Row 4: Independent Binary Switch — Dual Darkroom Recipe Card (Classical Mechanical Lever)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .cncRecessedWell(cornerRadius = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = tr("附带暗房配方卡"),
+                        color = if (dualCardExportEnabled) Color.White else PlataColors.TextPrimary.copy(alpha = 0.88f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = tr("同步存一张暗房配方分享卡"),
+                        color = PlataColors.TextMuted,
+                        fontSize = 9.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                com.plata.darkroom.ui.components.MechanicalCameraLeverSwitch(
+                    checked = dualCardExportEnabled,
+                    onCheckedChange = {
+                        audio.playSwitchSnap()
+                        onToggleDualCardExport()
+                    }
+                )
             }
 
             // Row 4: Primary Crimson EXPOSE & SAVE + Share Print (when exported)
@@ -753,20 +831,36 @@ private fun PlaqueTogglePill(
             .sculptedKeyBackground(
                 cornerRadius = 8.dp,
                 isDepressed = isOn,
-                accentBorderColor = if (isOn) PlataColors.WarmGoldHighlight.copy(alpha = 0.55f) else null
+                accentBorderColor = if (isOn) PlataColors.WarmGoldHighlight.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f)
             )
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(4.5.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(4.5.dp)
-                .clip(CircleShape)
-                .background(if (isOn) Color(0xFFFFD60A) else Color.White.copy(alpha = 0.16f))
-        )
+                .size(11.dp)
+                .clip(RoundedCornerShape(2.5.dp))
+                .background(if (isOn) PlataColors.WarmGoldHighlight else Color.Black.copy(alpha = 0.45f))
+                .border(
+                    width = 0.9.dp,
+                    color = if (isOn) PlataColors.WarmGoldHighlight else PlataColors.BrushedSilverDark.copy(alpha = 0.75f),
+                    shape = RoundedCornerShape(2.5.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isOn) {
+                Text(
+                    text = "✓",
+                    color = Color(0xFF101114),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Black,
+                    lineHeight = 8.sp
+                )
+            }
+        }
         Text(
             text = label,
             color = if (isOn) Color.White else PlataMaterialColors.DimEngraving,

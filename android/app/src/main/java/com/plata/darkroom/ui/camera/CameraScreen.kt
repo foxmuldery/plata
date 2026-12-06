@@ -1110,18 +1110,41 @@ fun CameraScreen(
                 .fillMaxSize()
                 .background(Color.Black)
         ) {
-        // Pure pitch-black frameless top telemetry bar (48dp touch height)
+        // Minimalist Leica Top Plate (3 calm anchors: Brand | Film & Filter Pill | Shutter + Foldable Tools + Settings)
+        val hasActiveProOverride = abs(evBias) > 0.05f ||
+            isAeLocked ||
+            flashMode == CameraFlashMode.ON ||
+            selfTimerMode != SelfTimerMode.OFF ||
+            snapFocusMode != SnapFocusMode.AF ||
+            params.showHighlightZebra ||
+            params.showZoneMap
+        val activeOverrideSummary = buildList {
+            if (abs(evBias) > 0.05f) add(String.format(Locale.US, "EV %+.1f", evBias))
+            if (flashMode == CameraFlashMode.ON) add("FLASH ON")
+            if (selfTimerMode != SelfTimerMode.OFF) add("TIMER ${selfTimerMode.shortLabel}")
+            if (snapFocusMode != SnapFocusMode.AF) add(snapFocusMode.shortLabel)
+            if (isAeLocked) add("AE·L")
+            if (params.showZoneMap) add("Z·M") else if (params.showHighlightZebra) add("ZEB")
+        }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            // Left: Quiet AG47 brand engraving (tap opens Settings)
             Row(
+                modifier = Modifier
+                    .height(44.dp)
+                    .clickable {
+                        audio.playFilterClick()
+                        onOpenDiagnostics()
+                    },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.5.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -1132,168 +1155,104 @@ fun CameraScreen(
                 Text(
                     text = "AG47",
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.2.sp,
+                    letterSpacing = 1.4.sp,
                     maxLines = 1
                 )
+            }
+
+            // Center: Understated compact Film & Filter Pill (Tap: Drawer | Long-press: 3D Film Catalog)
+            val topFilmInteraction = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF16171B))
+                    .border(
+                        width = 0.8.dp,
+                        color = if (isDrawerOpen) PlataMaterialColors.SatinSilverLight.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    .combinedClickable(
+                        interactionSource = topFilmInteraction,
+                        indication = null,
+                        onClick = {
+                            audio.playFilterClick()
+                            if (!isDrawerOpen) isEvVernierOpen = false
+                            isDrawerOpen = !isDrawerOpen
+                        },
+                        onLongClick = {
+                            audio.playFilmLoad()
+                            isDrawerOpen = false
+                            isEvVernierOpen = false
+                            onOpenFilmCatalog()
+                        }
+                    )
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text(
-                    text = "· ${if (isLiveCameraActive) liveIso else selectedRecipe.iso}",
-                    color = PlataColors.TextMuted,
+                    text = selectedRecipe.name,
+                    color = PlataMaterialColors.EngravedLabel,
                     fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1
                 )
-                // Explicit Super-Snap Dark-Field Console toggle (Zero hidden features)
-                Row(
-                    modifier = Modifier
-                        .height(26.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
-                        .clickable {
-                            audio.playSwitchSnap()
-                            onOpenSuperSnap()
-                        }
-                        .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFD93025))
-                    )
-                    Text(
-                        text = "SNAP",
-                        color = PlataColors.TextPrimary.copy(alpha = 0.92f),
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clickable {
-                            audio.playSwitchSnap()
-                            onToggleAeLock()
-                        }
-                        .padding(horizontal = 5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isAeLocked) "AE·L" else "AE",
-                        color = if (isAeLocked) Color(0xFFFFD60A) else PlataColors.TextMuted,
-                        fontSize = 10.sp,
-                        fontWeight = if (isAeLocked) FontWeight.Bold else FontWeight.Medium,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clickable {
-                            audio.playSwitchSnap()
-                            onCycleSelfTimer()
-                        }
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    val timerTint = if (selfTimerMode == SelfTimerMode.OFF) PlataColors.TextMuted else PlataColors.WarmGoldHighlight
-                    SelfTimerVectorIcon(tint = timerTint, size = 12.dp)
-                    if (selfTimerMode != SelfTimerMode.OFF) {
-                        Text(
-                            text = selfTimerMode.shortLabel,
-                            color = timerTint,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1
-                        )
-                    }
-                }
+                OpticalGlassLensBead(filter = params.colorFilter, diameter = 12.dp)
+                Text(
+                    text = if (isDrawerOpen) "▴" else "▾",
+                    color = PlataMaterialColors.DimEngraving,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
 
-            // Center: pure live shutter speed telemetry (Focal & Format moved to lower CNC deck)
-            Text(
-                text = liveShutterLabel,
-                color = PlataColors.TextPrimary.copy(alpha = 0.90f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1
-            )
-
+            // Right: Quiet Shutter readout + Single Foldable Pro Tools button + Settings
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                    Box(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clickable {
-                                audio.playFilterClick()
-                                onToggleZebra()
-                            }
-                            .padding(horizontal = 5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = when {
-                                params.showZoneMap -> "Z·M"
-                                params.showHighlightZebra -> "Z"
-                                else -> "Z"
-                            },
-                            color = when {
-                                params.showZoneMap -> Color(0xFFFFD60A)
-                                params.showHighlightZebra -> PlataColors.MechanicalRedGlow
-                                else -> PlataColors.TextMuted
-                            },
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1
+                Text(
+                    text = liveShutterLabel,
+                    color = PlataColors.TextMuted,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    modifier = Modifier.padding(end = 4.dp)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(if (isEvVernierOpen) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                        .clickable { toggleEvVernier() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    ProToolsSlidersIcon(
+                        tint = if (isEvVernierOpen || hasActiveProOverride) Color.White else PlataMaterialColors.SatinSilverMid,
+                        size = 15.dp
+                    )
+                    if (hasActiveProOverride && !isEvVernierOpen) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 7.dp, end = 6.dp)
+                                .size(5.5.dp)
+                                .clip(CircleShape)
+                                .background(PlataColors.MechanicalRedGlow)
                         )
                     }
-
-                Row(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clickable {
-                            audio.playSwitchSnap()
-                            onCycleFlash()
-                        }
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    val icon = when (flashMode) {
-                        CameraFlashMode.AUTO -> Icons.Filled.FlashAuto
-                        CameraFlashMode.ON -> Icons.Filled.FlashOn
-                        CameraFlashMode.OFF -> Icons.Filled.FlashOff
-                    }
-                    val tint = if (flashMode == CameraFlashMode.ON) PlataColors.MechanicalRedGlow else PlataColors.TextPrimary.copy(alpha = 0.84f)
-                    Icon(icon, contentDescription = tr("闪光灯"), tint = tint, modifier = Modifier.size(14.dp))
-                    Text(
-                        text = flashMode.code,
-                        color = tint,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
-                    )
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(36.dp)
                         .clickable {
                             audio.playFilterClick()
                             onOpenDiagnostics()
@@ -1304,14 +1263,14 @@ fun CameraScreen(
                         Icons.Outlined.Info,
                         contentDescription = tr("诊断与联网更新"),
                         tint = if (hasUpdateAvailable) Color.White else PlataColors.TextSecondary,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(14.5.dp)
                     )
                     if (hasUpdateAvailable) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(top = 9.dp, end = 8.dp)
-                                .size(6.dp)
+                                .padding(top = 8.dp, end = 7.dp)
+                                .size(5.5.dp)
                                 .clip(CircleShape)
                                 .background(PlataColors.MechanicalRedGlow)
                         )
@@ -1533,38 +1492,24 @@ fun CameraScreen(
                     )
                 }
 
-                // Street-shooting thumb-zone bottom viewfinder HUD: Snap Focus (AF/1.5m/3m/∞) ONLY (RAW moved to Settings + Guide)
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp, vertical = 18.dp),
-                    horizontalArrangement = Arrangement.Start,
-                    verticalAlignment = Alignment.Bottom
-                ) {
+                // Whisper-quiet active overrides micro-pill (100% hidden when at defaults -> pure unobstructed glass!)
+                if (activeOverrideSummary != null && bannerText.isNullOrEmpty() && !isEvVernierOpen && hasCameraPermission) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .align(Alignment.TopCenter)
+                            .padding(top = 10.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color.Black.copy(alpha = 0.62f))
-                            .border(
-                                width = 0.8.dp,
-                                color = if (snapFocusMode == SnapFocusMode.AF) Color.White.copy(alpha = 0.18f) else Color(0xAAFFD60A),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .clickable {
-                                audio.playSwitchSnap()
-                                onCycleSnapFocus()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center
+                            .border(0.7.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+                            .clickable { toggleEvVernier() }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = snapFocusMode.shortLabel,
-                            color = if (snapFocusMode == SnapFocusMode.AF) PlataColors.TextPrimary.copy(alpha = 0.86f) else Color(0xFFFFD60A),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1
+                            text = activeOverrideSummary,
+                            color = PlataColors.WarmGoldHighlight,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
                         )
                     }
                 }
@@ -1591,6 +1536,22 @@ fun CameraScreen(
                     evBias = evBias,
                     audio = audio,
                     onEvChange = onEvChange,
+                    flashMode = flashMode,
+                    selfTimerMode = selfTimerMode,
+                    snapFocusMode = snapFocusMode,
+                    isAeLocked = isAeLocked,
+                    showHighlightZebra = params.showHighlightZebra,
+                    showZoneMap = params.showZoneMap,
+                    onCycleFlash = onCycleFlash,
+                    onCycleSelfTimer = onCycleSelfTimer,
+                    onCycleSnapFocus = onCycleSnapFocus,
+                    onToggleAeLock = onToggleAeLock,
+                    onToggleZebra = onToggleZebra,
+                    onOpenSuperSnap = {
+                        isEvVernierOpen = false
+                        isDrawerOpen = false
+                        onOpenSuperSnap()
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1771,10 +1732,10 @@ fun CameraScreen(
             modifier = Modifier
                 .widthIn(max = 540.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            // Row 0: Thumb-zone Machined Tactile Strip — 28/35/50mm CNC Focal Block | Aspect Format Key
+            // Row 0 (High-Frequency Essentials ONLY): 28/35/50mm CNC Focal Block | Clean Aspect Format Key
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1844,14 +1805,14 @@ fun CameraScreen(
                     }
                 }
 
-                // Machined Aspect Format Rocker Key (3:4 / 4:3 / 3:2 / 1:1 / 16:9) with aspect icon & 5 step pips
+                // Clean Machined Aspect Format Key (pure reticle + ratio, zero clutter)
                 val ratio = params.aspectRatio.ratio
                 val iconW = if (ratio >= 1f) 14.dp else (13f * ratio).coerceAtLeast(9f).dp
                 val iconH = if (ratio >= 1f) (14f / ratio).coerceAtLeast(8f).dp else 13.dp
                 val fmtInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .weight(0.78f)
+                        .weight(0.58f)
                         .height(44.dp)
                         .machinedPressFeedback(fmtInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
                         .cncRecessedWell(cornerRadius = 10.dp)
@@ -1866,9 +1827,9 @@ fun CameraScreen(
                                 audio.playSwitchSnap()
                                 onCycleFormat()
                             }
-                            .padding(horizontal = 9.dp),
+                            .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally)
                     ) {
                         Box(
                             modifier = Modifier.size(16.dp),
@@ -1881,228 +1842,20 @@ fun CameraScreen(
                                     .border(1.15.dp, PlataMaterialColors.SatinSilverLight.copy(alpha = 0.90f), RoundedCornerShape(2.dp))
                             )
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = params.aspectRatio.label,
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = tr("画幅"),
-                                    color = PlataMaterialColors.DimEngraving,
-                                    fontSize = 9.sp,
-                                    maxLines = 1
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                com.plata.darkroom.model.EaselAspectRatio.entries.forEach { fmt ->
-                                    val isOn = fmt == params.aspectRatio
-                                    Box(
-                                        modifier = Modifier
-                                            .width(if (isOn) 10.dp else 4.dp)
-                                            .height(2.dp)
-                                            .clip(RoundedCornerShape(1.dp))
-                                            .background(if (isOn) PlataMaterialColors.CrimsonReadout else Color.White.copy(alpha = 0.18f))
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Row 1: 1:1 iOS Left Reversed 3D Diamond-Knurled EV Control (with pointer + milled window + 5-stop scale) | Right Film + Optical Glass Filter Capsule
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Precision Stepped EV Control ([ - ] | EV +0.0 Window | [ + ]) + Tap center for Full-Width Horizontal Vernier
-                val isEvOffset = abs(evBias) > 0.05f
-                val minusInteraction = remember { MutableInteractionSource() }
-                val plusInteraction = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .width(152.dp)
-                        .height(56.dp)
-                        .cncRecessedWell(
-                            cornerRadius = 10.dp,
-                            strokeColor = if (isEvVernierOpen) PlataMaterialColors.SatinSilverLight.copy(alpha = 0.55f) else if (isEvOffset) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f)
-                        )
-                        .padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(34.dp)
-                            .fillMaxHeight()
-                            .machinedPressFeedback(minusInteraction, pressedScale = 0.93f, pressTravelDp = 0.8.dp)
-                            .sculptedKeyBackground(cornerRadius = 7.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .clickable(interactionSource = minusInteraction, indication = null) { stepEv(-0.3f) },
-                        contentAlignment = Alignment.Center
-                    ) {
                         Text(
-                            text = "−",
-                            color = if (evBias <= -1.95f) PlataMaterialColors.DimEngraving.copy(alpha = 0.38f) else PlataMaterialColors.SatinSilverLight,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-
-                    // Center deeply milled EV numeric readout window (Tap -> horizontal vernier; Double-tap -> 0.0 EV)
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF17181B))
-                            .border(
-                                0.9.dp,
-                                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.95f), Color.White.copy(alpha = 0.18f))),
-                                RoundedCornerShape(6.dp)
-                            )
-                            .pointerInput(evBias, isEvVernierOpen) {
-                                detectTapGestures(
-                                    onDoubleTap = {
-                                        audio.playVernierZero()
-                                        onEvChange(0f)
-                                    },
-                                    onTap = { toggleEvVernier() }
-                                )
-                            }
-                            .padding(vertical = 3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        Text(
-                            text = if (isEvVernierOpen) "EV ▾" else "EV ▴",
-                            color = if (isEvVernierOpen) PlataMaterialColors.CrimsonReadout else PlataMaterialColors.DimEngraving,
-                            fontSize = 8.sp,
-                            lineHeight = 9.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 0.8.sp
-                        )
-                        Text(
-                            text = String.format(Locale.US, "%+.1f", evBias),
-                            color = if (isEvOffset) PlataMaterialColors.CrimsonReadout else PlataMaterialColors.EngravedLabel,
+                            text = params.aspectRatio.label,
+                            color = Color.White,
                             fontSize = 13.sp,
-                            lineHeight = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(3.5.dp),
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            (-2..2).forEach { stop ->
-                                val active = evBias.roundToInt() == stop
-                                Box(
-                                    modifier = Modifier
-                                        .width(if (stop == 0) 2.dp else 1.2.dp)
-                                        .height(if (stop == 0) 5.dp else 3.2.dp)
-                                        .clip(RoundedCornerShape(0.6.dp))
-                                        .background(
-                                            when {
-                                                stop == 0 -> PlataMaterialColors.CrimsonAccent
-                                                active -> PlataMaterialColors.SatinSilverLight
-                                                else -> Color.White.copy(alpha = 0.24f)
-                                            }
-                                        )
-                                )
-                            }
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .width(34.dp)
-                            .fillMaxHeight()
-                            .machinedPressFeedback(plusInteraction, pressedScale = 0.93f, pressTravelDp = 0.8.dp)
-                            .sculptedKeyBackground(cornerRadius = 7.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .clickable(interactionSource = plusInteraction, indication = null) { stepEv(0.3f) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "+",
-                            color = if (evBias >= 1.95f) PlataMaterialColors.DimEngraving.copy(alpha = 0.38f) else PlataMaterialColors.SatinSilverLight,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                }
-
-                // 1:1 iOS Right Collapsible Sculpted Film + Optical Filter Recessed Capsule
-                val capsuleInteraction = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(56.dp)
-                        .machinedPressFeedback(capsuleInteraction, pressedScale = 0.97f, pressTravelDp = 0.8.dp)
-                        .cncRecessedWell(
-                            cornerRadius = 28.dp,
-                            strokeColor = if (isDrawerOpen) PlataMaterialColors.SatinSilverLight.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f)
-                        )
-                        .clip(RoundedCornerShape(28.dp))
-                        .combinedClickable(
-                            interactionSource = capsuleInteraction,
-                            indication = null,
-                            onClick = {
-                                audio.playFilterClick()
-                                if (!isDrawerOpen) isEvVernierOpen = false
-                                isDrawerOpen = !isDrawerOpen
-                            },
-                            onLongClick = {
-                                audio.playFilmLoad()
-                                isDrawerOpen = false
-                                isEvVernierOpen = false
-                                onOpenFilmCatalog()
-                            }
-                        )
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "${selectedRecipe.name} ${if (isDrawerOpen) "▾" else "▴"}",
-                            color = PlataMaterialColors.EngravedLabel,
-                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1
                         )
-                        Text(
-                            text = trf("滤镜 %@", params.colorFilter.code),
-                            color = PlataMaterialColors.DimEngraving,
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1
-                        )
-                    }
-                    Box(contentAlignment = Alignment.Center) {
-                        BrushedSilverFilterRing(diameter = 30.dp)
-                        OpticalGlassLensBead(filter = params.colorFilter, diameter = 23.dp)
                     }
                 }
             }
 
-            // Row 2: 1:1 iOS Swapped Golden Triangle — LEFT: Deeply Milled Monochrome Pocket | CENTER: 90dp Lathe-Turned Shutter | RIGHT: Domed Crimson Safelight Darkroom
+            // Row 1 (Golden Triangle with luxury matte anodized aluminum whitespace):
+            // LEFT: 1-Tap Print Room Pocket | CENTER: 90dp Lathe-Turned Shutter | RIGHT: Crimson Safelight Darkroom
             val bwFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
             val pocketInteraction = remember { MutableInteractionSource() }
             val darkroomInteraction = remember { MutableInteractionSource() }
@@ -2302,11 +2055,30 @@ private fun HorizontalEvVernierDrawer(
     evBias: Float,
     audio: PlataAudioHaptics,
     onEvChange: (Float) -> Unit,
+    flashMode: CameraFlashMode? = null,
+    selfTimerMode: SelfTimerMode? = null,
+    snapFocusMode: SnapFocusMode? = null,
+    isAeLocked: Boolean = false,
+    showHighlightZebra: Boolean = false,
+    showZoneMap: Boolean = false,
+    onCycleFlash: (() -> Unit)? = null,
+    onCycleSelfTimer: (() -> Unit)? = null,
+    onCycleSnapFocus: (() -> Unit)? = null,
+    onToggleAeLock: (() -> Unit)? = null,
+    onToggleZebra: (() -> Unit)? = null,
+    onOpenSuperSnap: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isOffset = abs(evBias) > 0.05f
     var trackWidthPx by remember { mutableFloatStateOf(300f) }
     val latestEv by androidx.compose.runtime.rememberUpdatedState(evBias)
+
+    fun stepEvBy(delta: Float) {
+        val next = (((evBias + delta) * 10f).roundToInt() / 10f).coerceIn(-2.0f, 2.0f)
+        val snapped = if (abs(next) < 0.06f) 0f else next
+        if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
+        onEvChange(snapped)
+    }
 
     Column(
         modifier = modifier
@@ -2331,7 +2103,7 @@ private fun HorizontalEvVernierDrawer(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 CrimsonPilotDot(size = 5.5.dp, glow = isOffset)
                 Text(
-                    text = "EXPOSURE COMPENSATION · EV",
+                    text = "EV · ${tr("曝光补偿")}",
                     color = PlataMaterialColors.SatinSilverLight,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -2339,14 +2111,34 @@ private fun HorizontalEvVernierDrawer(
                     letterSpacing = 0.9.sp
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 26.dp, height = 24.dp)
+                        .sculptedKeyBackground(cornerRadius = 6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { stepEvBy(-0.3f) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("−", color = PlataMaterialColors.SatinSilverLight, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                }
                 Text(
-                    text = String.format(Locale.US, "%+.1f EV", evBias),
+                    text = String.format(Locale.US, "%+.1f", evBias),
                     color = if (isOffset) PlataMaterialColors.CrimsonReadout else Color.White,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )
+                Box(
+                    modifier = Modifier
+                        .size(width = 26.dp, height = 24.dp)
+                        .sculptedKeyBackground(cornerRadius = 6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { stepEvBy(0.3f) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("+", color = PlataMaterialColors.SatinSilverLight, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                }
                 Box(
                     modifier = Modifier
                         .height(24.dp)
@@ -2498,6 +2290,138 @@ private fun HorizontalEvVernierDrawer(
                     )
                 }
             }
+        }
+
+        // Folded Low-Frequency & Pro Camera Tools (2 clean rows of 3)
+        if (flashMode != null && selfTimerMode != null && snapFocusMode != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.7.dp)
+                    .background(Color.White.copy(alpha = 0.08f))
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    ProDrawerToolKey(
+                        label = "${tr("闪光灯")} ${flashMode.code}",
+                        isHighlighted = flashMode == CameraFlashMode.ON,
+                        isCrimson = flashMode == CameraFlashMode.ON,
+                        modifier = Modifier.weight(1f),
+                        leadingIcon = { tint ->
+                            val icon = when (flashMode) {
+                                CameraFlashMode.AUTO -> Icons.Filled.FlashAuto
+                                CameraFlashMode.ON -> Icons.Filled.FlashOn
+                                CameraFlashMode.OFF -> Icons.Filled.FlashOff
+                            }
+                            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(12.dp))
+                        }
+                    ) {
+                        audio.playSwitchSnap()
+                        onCycleFlash?.invoke()
+                    }
+                    ProDrawerToolKey(
+                        label = if (selfTimerMode == SelfTimerMode.OFF) tr("倒计时") else "${tr("倒计时")} ${selfTimerMode.shortLabel}",
+                        isHighlighted = selfTimerMode != SelfTimerMode.OFF,
+                        modifier = Modifier.weight(1f),
+                        leadingIcon = { tint ->
+                            SelfTimerVectorIcon(tint = tint, size = 11.5.dp)
+                        }
+                    ) {
+                        audio.playSwitchSnap()
+                        onCycleSelfTimer?.invoke()
+                    }
+                    ProDrawerToolKey(
+                        label = "${tr("对焦")} ${snapFocusMode.shortLabel}",
+                        isHighlighted = snapFocusMode != SnapFocusMode.AF,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        audio.playSwitchSnap()
+                        onCycleSnapFocus?.invoke()
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    ProDrawerToolKey(
+                        label = if (isAeLocked) "AE·L" else tr("测光锁定"),
+                        isHighlighted = isAeLocked,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        audio.playSwitchSnap()
+                        onToggleAeLock?.invoke()
+                    }
+                    ProDrawerToolKey(
+                        label = if (showZoneMap) "ZONE" else if (showHighlightZebra) "ZEBRA" else tr("测光斑马"),
+                        isHighlighted = showZoneMap || showHighlightZebra,
+                        isCrimson = showHighlightZebra && !showZoneMap,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        audio.playFilterClick()
+                        onToggleZebra?.invoke()
+                    }
+                    ProDrawerToolKey(
+                        label = "SNAP · ${tr("盲拍")}",
+                        isHighlighted = false,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        audio.playSwitchSnap()
+                        onOpenSuperSnap?.invoke()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProDrawerToolKey(
+    label: String,
+    isHighlighted: Boolean,
+    isCrimson: Boolean = false,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable (Color) -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    val activeColor = if (isCrimson) PlataMaterialColors.CrimsonReadout else PlataColors.WarmGoldHighlight
+    val fg = if (isHighlighted) activeColor else PlataMaterialColors.EngravedLabel.copy(alpha = 0.84f)
+    Row(
+        modifier = modifier
+            .height(34.dp)
+            .sculptedKeyBackground(
+                cornerRadius = 8.dp,
+                isDepressed = isHighlighted,
+                isCrimsonAccented = isHighlighted && isCrimson,
+                accentBorderColor = if (isHighlighted && !isCrimson) activeColor.copy(alpha = 0.55f) else null
+            )
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        leadingIcon?.invoke(fg)
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 10.sp,
+            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun ProToolsSlidersIcon(tint: Color, size: androidx.compose.ui.unit.Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val stroke = 1.4.dp.toPx()
+        val r = 1.9.dp.toPx()
+        val ys = listOf(this.size.height * 0.22f, this.size.height * 0.50f, this.size.height * 0.78f)
+        val knobXs = listOf(this.size.width * 0.68f, this.size.width * 0.32f, this.size.width * 0.58f)
+        for (i in 0..2) {
+            val y = ys[i]
+            val kx = knobXs[i]
+            drawLine(tint, Offset(0f, y), Offset((kx - r - 1f).coerceAtLeast(0f), y), strokeWidth = stroke)
+            drawLine(tint, Offset((kx + r + 1f).coerceAtMost(this.size.width), y), Offset(this.size.width, y), strokeWidth = stroke)
+            drawCircle(tint, radius = r, center = Offset(kx, y))
         }
     }
 }

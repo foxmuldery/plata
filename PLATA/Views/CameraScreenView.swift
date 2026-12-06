@@ -754,174 +754,148 @@ struct CameraScreenView: View {
         )
     }
 
-    // MARK: - Pure Pitch-Black Frameless Rangefinder Telemetry Strip
+    // MARK: - Pure Pitch-Black Minimalist Leica Top Plate (3 Calm Anchors)
+
+    private var hasActiveProToolOverride: Bool {
+        abs(camera.evBias) > 0.05
+            || camera.isAELocked
+            || camera.flashMode == .on
+            || selfTimerMode != .off
+            || camera.snapFocusMode != .af
+            || meterOverlay != .off
+    }
+
+    private var activeProToolSummary: String? {
+        var parts: [String] = []
+        if abs(camera.evBias) > 0.05 { parts.append(String(format: "EV %+.1f", camera.evBias)) }
+        if camera.flashMode == .on { parts.append("FLASH ON") }
+        if selfTimerMode != .off { parts.append("TIMER \(selfTimerMode.shortLabel)") }
+        if camera.snapFocusMode != .af { parts.append(camera.snapFocusMode.shortLabel) }
+        if camera.isAELocked { parts.append("AE·L") }
+        if meterOverlay == .zebra { parts.append("ZEB") }
+        if meterOverlay == .zoneMap { parts.append("Z·M") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 
     private var pureTopTelemetryBar: some View {
-        HStack(spacing: 0) {
-            // Left: ISO readout (tapping opens Diagnostics / Version / Logs) + explicit SNAP toggle (App Store 2.5.19 compliant)
+        HStack(spacing: 8) {
+            // Left: Quiet Leica-style brand mark (tap opens Settings & Diagnostics)
+            Button {
+                HapticEngine.shared.keyClick()
+                SoundEngine.shared.playFilterClick()
+                showDiagnosticsSheet = true
+            } label: {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(PlataColors.crimsonAccent)
+                        .frame(width: 5, height: 5)
+                        .shadow(color: PlataColors.crimsonAccent.opacity(0.65), radius: 2.5)
+                    Text("AG47")
+                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .tracking(1.4)
+                        .foregroundStyle(PlataColors.engravedLabel)
+                }
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("AG47，点按打开机身设置与诊断")
+
+            Spacer(minLength: 4)
+
+            // Center: Understated low-frequency Film & Filter capsule (Tap: Drawer | Long-press: 3D Film Catalog)
             HStack(spacing: 6) {
+                Text(recipeStore.selectedStock.code)
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(PlataColors.engravedLabel)
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+                OpticalGlassLensBead(filter: activeFilter, diameter: 12)
+                Image(systemName: isFilmFilterDrawerOpen ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 7.5, weight: .bold))
+                    .foregroundStyle(PlataColors.dimEngraving)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Color(white: 0.09), in: Capsule())
+            .overlay(
+                Capsule().stroke(
+                    isFilmFilterDrawerOpen ? PlataColors.satinSilverLight.opacity(0.50) : Color.white.opacity(0.14),
+                    lineWidth: 0.8
+                )
+            )
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                HapticEngine.shared.keyClick()
+                SoundEngine.shared.playFilterClick()
+                withAnimation(PlataMotion.resolve(PlataMotion.drawerOpen, reduceMotion: reduceMotion)) {
+                    if !isFilmFilterDrawerOpen { isEVVernierOpen = false }
+                    isFilmFilterDrawerOpen.toggle()
+                }
+            }
+            .onLongPressGesture(minimumDuration: 0.36) {
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playFilmLoad()
+                isFilmFilterDrawerOpen = false
+                isEVVernierOpen = false
+                showFilmCatalog = true
+            }
+            .accessibilityLabel("\(recipeStore.selectedStock.code)，滤镜 \(activeFilter.rawValue)，轻点换卷，长按进胶卷陈列室")
+
+            Spacer(minLength: 4)
+
+            // Right: Quiet shutter speed + Single Foldable Pro Tools Drawer trigger + Settings
+            HStack(spacing: 4) {
+                Text(camera.shutterLabel)
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(PlataColors.dimEngraving)
+                    .lineLimit(1)
+                    .padding(.trailing, 2)
+
+                Button {
+                    toggleEVVernierDrawer()
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(
+                                (isEVVernierOpen || hasActiveProToolOverride)
+                                    ? Color.white
+                                    : PlataColors.satinSilverMid
+                            )
+                            .frame(width: 34, height: 34)
+                            .background(
+                                Circle()
+                                    .fill(isEVVernierOpen ? Color.white.opacity(0.14) : Color.clear)
+                            )
+                        if hasActiveProToolOverride && !isEVVernierOpen {
+                            Circle()
+                                .fill(PlataColors.crimsonAccent)
+                                .frame(width: 5.5, height: 5.5)
+                                .offset(x: -5, y: 5)
+                        }
+                    }
+                    .frame(minWidth: 36, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(l10n.tr("展开曝光补偿与高阶拍摄工具"))
+
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
                     showDiagnosticsSheet = true
                 } label: {
-                    HStack(spacing: 4.5) {
-                        Circle()
-                            .fill(PlataColors.crimsonAccent)
-                            .frame(width: 5, height: 5)
-                            .shadow(color: PlataColors.crimsonAccent.opacity(0.65), radius: 2.5)
-                        Text("AG47")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .tracking(1.3)
-                            .foregroundStyle(PlataColors.engravedLabel)
-                        Text("· \(recipeStore.selectedStock.iso)")
-                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(PlataColors.dimEngraving)
-                    }
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .frame(minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("AG47 感光度 ISO \(recipeStore.selectedStock.iso)，点按打开机身设置与诊断")
-
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    isFilmFilterDrawerOpen = false
-                    showSuperSnap = true
-                } label: {
-                    HStack(spacing: 3.5) {
-                        Circle()
-                            .fill(Color(red: 217.0 / 255.0, green: 48.0 / 255.0, blue: 37.0 / 255.0))
-                            .frame(width: 4.5, height: 4.5)
-                        Text("SNAP")
-                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                            .tracking(0.6)
-                            .foregroundStyle(PlataColors.engravedLabel)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-                    .padding(.horizontal, 6.5)
-                    .padding(.vertical, 4)
-                    .background(Color(white: 0.11), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .stroke(Color.white.opacity(0.18), lineWidth: 0.7)
-                    )
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(l10n.tr("进入 Super-Snap 光学暗场街头快拍模式"))
-            }
-
-            Spacer()
-
-            // Center: Pure live shutter speed telemetry (Focal & Format moved to lower CNC deck)
-            Text(camera.shutterLabel)
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(PlataColors.engravedLabel.opacity(0.90))
-                .frame(minHeight: 44)
-                .accessibilityLabel("快门速度 \(camera.shutterLabel)")
-
-            Spacer()
-
-            // Right: Self-Timer + AE-L lock + Highlight Zebra/Zone + Flash (AUTO/ON/OFF)
-            HStack(spacing: 5) {
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    cancelSelfTimer(silent: true)
-                    selfTimerMode = selfTimerMode.next()
-                    showStatus(selfTimerMode.localizedTitle)
-                } label: {
-                    HStack(spacing: 2) {
-                        Image(systemName: selfTimerMode == .off ? "timer" : "timer.circle.fill")
-                            .font(.system(size: 11, weight: .medium))
-                        if selfTimerMode != .off {
-                            Text(selfTimerMode.shortLabel)
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        }
-                    }
-                    .foregroundStyle(selfTimerMode == .off ? PlataColors.dimEngraving : Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
-                    .frame(minWidth: 26, minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(l10n.tr("自拍倒计时"))
-                .accessibilityValue(selfTimerMode.localizedTitle)
-
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    camera.toggleAELock()
-                    showStatus(camera.isAELocked ? l10n.tr("曝光已锁定 · AE-L") : l10n.tr("已恢复自动测光"))
-                } label: {
-                    Text(camera.isAELocked ? "AE·L" : "AE")
-                        .font(.system(size: 10, weight: camera.isAELocked ? .bold : .medium, design: .monospaced))
-                        .foregroundStyle(camera.isAELocked ? Color(red: 1.0, green: 0.84, blue: 0.04) : PlataColors.dimEngraving)
-                        .frame(minWidth: 26, minHeight: 44)
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 13.5, weight: .regular))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                        .frame(minWidth: 30, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(l10n.tr("自动曝光锁定"))
-                .accessibilityValue(camera.isAELocked ? l10n.tr("已锁定") : l10n.tr("自动测光"))
-
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    meterOverlay = meterOverlay.next()
-                    showStatus(meterOverlay.localizedTitle)
-                } label: {
-                    Group {
-                        if meterOverlay == .zoneMap {
-                            Text("Z·M")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.04))
-                        } else if meterOverlay == .zebra {
-                            Text("ZEB")
-                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                .foregroundStyle(PlataColors.crimsonReadout)
-                        } else {
-                            Image(systemName: "sun.max.trianglebadge.exclamationmark")
-                                .font(.system(size: 11.5, weight: .regular))
-                                .foregroundStyle(PlataColors.dimEngraving)
-                        }
-                    }
-                    .frame(minWidth: 28, minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("测光叠层切换")
-                .accessibilityValue(meterOverlay.localizedTitle)
-
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    camera.cycleFlashMode()
-                    showStatus(l10n.trf("闪光灯 · %@", camera.flashMode.localizedTitle))
-                } label: {
-                    HStack(spacing: 2) {
-                        Image(systemName: camera.flashMode.sfSymbolName)
-                            .font(.system(size: 11, weight: .medium))
-                        Text(camera.flashMode.rawValue)
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-                    .foregroundStyle(camera.flashMode == .on ? PlataColors.crimsonReadout : PlataColors.engravedLabel.opacity(0.84))
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!camera.isFlashSupported && !camera.isUsingSimulatorFallback)
-                .opacity((camera.isFlashSupported || camera.isUsingSimulatorFallback) ? 1.0 : 0.40)
-                .accessibilityLabel(l10n.tr("闪光灯"))
-                .accessibilityValue(camera.flashMode.localizedTitle)
+                .accessibilityLabel(l10n.tr("机身设置与诊断"))
             }
         }
         .padding(.horizontal, 14)
@@ -1059,46 +1033,24 @@ struct CameraScreenView: View {
                             .allowsHitTesting(false)
                     }
 
-                    // Street-shooting thumb-zone bottom viewfinder HUD: Snap Focus (AF/1.5m/3m/∞) ONLY (RAW pipeline moved to Settings + Guide)
-                    VStack {
-                        Spacer(minLength: 0)
-                        HStack {
+                    // Whisper-quiet active overrides micro-pill (100% hidden when at defaults -> pure unobstructed glass!)
+                    if let overrideSummary = activeProToolSummary, statusBanner == nil, !isEVVernierOpen {
+                        VStack {
                             Button {
-                                HapticEngine.shared.switchSnap()
-                                SoundEngine.shared.playSwitchSnap()
-                                camera.cycleSnapFocusMode()
-                                showStatus(l10n.trf("对焦 · %@", camera.snapFocusMode.localizedTitle))
+                                toggleEVVernierDrawer()
                             } label: {
-                                Text(camera.snapFocusMode.shortLabel)
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .monospacedDigit()
-                                    .foregroundStyle(
-                                        camera.snapFocusMode == .af
-                                            ? PlataColors.engravedLabel.opacity(0.84)
-                                            : Color(red: 1.0, green: 0.84, blue: 0.04)
-                                    )
-                                    .padding(.horizontal, 8)
+                                Text(overrideSummary)
+                                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                                    .padding(.horizontal, 10)
                                     .padding(.vertical, 4)
                                     .background(Color.black.opacity(0.62), in: Capsule())
-                                    .overlay(
-                                        Capsule().stroke(
-                                            camera.snapFocusMode == .af
-                                                ? Color.white.opacity(0.18)
-                                                : Color(red: 1.0, green: 0.84, blue: 0.04).opacity(0.65),
-                                            lineWidth: 0.8
-                                        )
-                                    )
-                                    .frame(minWidth: 44, minHeight: 44, alignment: .bottomLeading)
-                                    .contentShape(Rectangle())
+                                    .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 0.7))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("街头估焦切换")
-                            .accessibilityValue(camera.snapFocusMode.localizedTitle)
-
+                            .padding(.top, 10)
                             Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 20)
                         .opacity(camera.isCameraControlsFullscreen ? 0.0 : 1.0)
                     }
 
@@ -1331,31 +1283,22 @@ struct CameraScreenView: View {
         .shadow(color: .black.opacity(0.90), radius: 22, y: 10)
     }
 
-    // MARK: - Photo-Realistic Sculpted Anodized Aluminum Control Deck
+    // MARK: - Minimalist Leica Sculpted Anodized Aluminum Control Deck (Generous Whitespace, High-Freq Only)
 
     private var cameraControlDeck: some View {
-        VStack(spacing: 12) {
-            // Row 1 (Thumb-zone Machined Tactile Strip):
+        VStack(spacing: 22) {
+            // Row 1 (High-Frequency Essentials ONLY):
             // LEFT: 3-position CNC Milled Focal Length Switch (28 / 35 / 50mm)
-            // RIGHT: Machined Aspect Format Rocker Key (3:4 / 4:3 / 3:2 / 1:1 / 16:9) with aspect reticle & 5 step pips
+            // RIGHT: Clean Optical Aspect Format Key (3:4 / 4:3 / 3:2 / 1:1 / 16:9)
             HStack(alignment: .center, spacing: 12) {
                 machinedFocalSelector
                 machinedFormatSelector
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 12)
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
 
-            // Row 2:
-            // LEFT: Reversed 3D Diamond-Knurled EV Control (Knurled roller on LEFT, EV readout window on RIGHT!)
-            // RIGHT: Collapsible Sculpted Film + Optical Glass Filter Capsule
-            HStack(alignment: .center, spacing: 14) {
-                reversedExposureCompensationControl
-                filmFilterCollapsibleCapsule
-            }
-            .padding(.horizontal, 18)
-
-            // Row 3 (Swapped Ergonomic Golden Triangle):
-            // LEFT: Deeply Milled Square Negative Pocket (Gallery) | CENTER: 90pt Lathe-Turned Silver Shutter | RIGHT: Glowing Crimson Safelight Darkroom Key
+            // Row 2 (Ergonomic Golden Triangle with luxury matte aluminum whitespace):
+            // LEFT: 1-Tap Print Room Pocket | CENTER: 90pt Lathe-Turned Silver Shutter | RIGHT: Crimson Safelight Darkroom Key
             HStack(alignment: .center) {
                 // LEFT: Deeply milled square recessed thumbnail pocket -> 1-Tap Direct Jump to Print Room (出片台)
                 Button {
@@ -1498,8 +1441,8 @@ struct CameraScreenView: View {
                 .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 1.5))
                 .accessibilityLabel(l10n.tr("进入独立银盐放大机暗房"))
             }
-            .padding(.horizontal, 26)
-            .padding(.bottom, 12)
+                .padding(.horizontal, 28)
+                .padding(.bottom, 18)
         }
         .background(AnodizedDeckBackground(topHairline: true))
     }
@@ -1562,7 +1505,6 @@ struct CameraScreenView: View {
     // MARK: - Machined CNC Aspect Format Key (3:4 / 4:3 / 3:2 / 1:1 / 16:9)
 
     private var machinedFormatSelector: some View {
-        let allFormats = EaselFormat.allCases
         let ratio = activeFormat.ratio
         let iconW: CGFloat = ratio >= 1.0 ? 15.0 : max(9.5, 14.0 * ratio)
         let iconH: CGFloat = ratio >= 1.0 ? max(8.5, 15.0 / ratio) : 14.0
@@ -1585,33 +1527,15 @@ struct CameraScreenView: View {
                 }
                 .frame(width: 18, height: 16)
 
-                VStack(alignment: .leading, spacing: 2.5) {
-                    HStack(spacing: 4) {
-                        Text(activeFormat.rawValue)
-                            .font(.system(size: 12.5, weight: .bold, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(Color.white)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .contentTransition(.numericText())
-                        Text(l10n.tr("画幅"))
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(PlataColors.dimEngraving)
-                            .lineLimit(1)
-                    }
-
-                    // 5-stop engraved format position indicator
-                    HStack(spacing: 3.5) {
-                        ForEach(allFormats) { fmt in
-                            let active = fmt == activeFormat
-                            Capsule()
-                                .fill(active ? PlataColors.crimsonReadout : Color.white.opacity(0.18))
-                                .frame(width: active ? 10 : 4, height: 2.0)
-                        }
-                    }
-                }
+                Text(activeFormat.rawValue)
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .contentTransition(.numericText())
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 14)
             .frame(height: 36)
             .background(
                 SculptedKeyBackground(
@@ -1729,36 +1653,58 @@ struct CameraScreenView: View {
         .accessibilityElement(children: .contain)
     }
 
-    // MARK: - Expandable Full-Width Horizontal Knurled EV Vernier Ruler (-2.0 .. +2.0 EV)
+    // MARK: - Foldable Pro & Low-Frequency Shooting Tools Drawer (EV Vernier + Flash / Timer / Focus / AE / Meter / SNAP)
 
     private var collapsibleEVVernierDrawer: some View {
         let isOffset = abs(camera.evBias) > 0.05
-        return VStack(spacing: 10) {
+        return VStack(spacing: 12) {
             HStack {
                 HStack(spacing: 6) {
                     CrimsonPilotDot(size: 5.5, glow: isOffset)
-                    Text("EXPOSURE COMPENSATION · EV")
+                    Text("EV · \(l10n.tr("曝光补偿"))")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .tracking(1.0)
                         .foregroundStyle(PlataColors.satinSilverLight)
                 }
                 Spacer()
-                Text(String(format: "%+.1f EV", camera.evBias))
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(isOffset ? PlataColors.crimsonReadout : .white)
-                Button {
-                    setEV(0.0, isZeroSnap: true)
-                    showStatus(l10n.tr("曝光补偿归零 · 0.0 EV"))
-                } label: {
-                    Text("0.0")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(isOffset ? .white : PlataColors.dimEngraving)
-                        .padding(.horizontal, 8)
-                        .frame(height: 24)
-                        .background(SculptedKeyBackground(cornerRadius: 6, isCrimsonAccented: isOffset))
+                HStack(spacing: 6) {
+                    Button { stepEV(by: -0.3) } label: {
+                        Text("−")
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundStyle(PlataColors.satinSilverLight)
+                            .frame(width: 26, height: 24)
+                            .background(SculptedKeyBackground(cornerRadius: 6))
+                    }
+                    .buttonStyle(MachinedButtonStyle())
+
+                    Text(String(format: "%+.1f", camera.evBias))
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(isOffset ? PlataColors.crimsonReadout : .white)
+                        .frame(minWidth: 34)
+
+                    Button { stepEV(by: 0.3) } label: {
+                        Text("+")
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundStyle(PlataColors.satinSilverLight)
+                            .frame(width: 26, height: 24)
+                            .background(SculptedKeyBackground(cornerRadius: 6))
+                    }
+                    .buttonStyle(MachinedButtonStyle())
+
+                    Button {
+                        setEV(0.0, isZeroSnap: true)
+                        showStatus(l10n.tr("曝光补偿归零 · 0.0 EV"))
+                    } label: {
+                        Text("0.0")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(isOffset ? .white : PlataColors.dimEngraving)
+                            .padding(.horizontal, 8)
+                            .frame(height: 24)
+                            .background(SculptedKeyBackground(cornerRadius: 6, isCrimsonAccented: isOffset))
+                    }
+                    .buttonStyle(MachinedButtonStyle())
                 }
-                .buttonStyle(MachinedButtonStyle())
             }
 
             VStack(spacing: 4) {
@@ -1855,6 +1801,90 @@ struct CameraScreenView: View {
                 }
                 .frame(height: 44)
             }
+
+            // Divider between EV Vernier & Folded Low-Frequency / Pro Instrument Keys
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 0.7)
+
+            // 6 Folded Low-Frequency & Pro Camera Tools (2 clean rows of 3)
+            VStack(spacing: 7) {
+                HStack(spacing: 7) {
+                    proDrawerToolKey(
+                        icon: camera.flashMode.sfSymbolName,
+                        label: "\(l10n.tr("闪光灯")) \(camera.flashMode.rawValue)",
+                        isHighlighted: camera.flashMode == .on,
+                        isAccentCrimson: camera.flashMode == .on
+                    ) {
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playSwitchSnap()
+                        camera.cycleFlashMode()
+                        showStatus(l10n.trf("闪光灯 · %@", camera.flashMode.localizedTitle))
+                    }
+                    .disabled(!camera.isFlashSupported && !camera.isUsingSimulatorFallback)
+                    .opacity((camera.isFlashSupported || camera.isUsingSimulatorFallback) ? 1.0 : 0.40)
+
+                    proDrawerToolKey(
+                        icon: selfTimerMode == .off ? "timer" : "timer.circle.fill",
+                        label: selfTimerMode == .off ? l10n.tr("倒计时") : "\(l10n.tr("倒计时")) \(selfTimerMode.shortLabel)",
+                        isHighlighted: selfTimerMode != .off
+                    ) {
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playSwitchSnap()
+                        cancelSelfTimer(silent: true)
+                        selfTimerMode = selfTimerMode.next()
+                        showStatus(selfTimerMode.localizedTitle)
+                    }
+
+                    proDrawerToolKey(
+                        icon: "viewfinder",
+                        label: "\(l10n.tr("对焦")) \(camera.snapFocusMode.shortLabel)",
+                        isHighlighted: camera.snapFocusMode != .af
+                    ) {
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playSwitchSnap()
+                        camera.cycleSnapFocusMode()
+                        showStatus(l10n.trf("对焦 · %@", camera.snapFocusMode.localizedTitle))
+                    }
+                }
+
+                HStack(spacing: 7) {
+                    proDrawerToolKey(
+                        icon: camera.isAELocked ? "lock.fill" : "lock.open",
+                        label: camera.isAELocked ? "AE·L" : l10n.tr("测光锁定"),
+                        isHighlighted: camera.isAELocked
+                    ) {
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playSwitchSnap()
+                        camera.toggleAELock()
+                        showStatus(camera.isAELocked ? l10n.tr("曝光已锁定 · AE-L") : l10n.tr("已恢复自动测光"))
+                    }
+
+                    proDrawerToolKey(
+                        icon: "sun.max.trianglebadge.exclamationmark",
+                        label: meterOverlay == .zoneMap ? "ZONE" : (meterOverlay == .zebra ? "ZEBRA" : l10n.tr("测光斑马")),
+                        isHighlighted: meterOverlay != .off,
+                        isAccentCrimson: meterOverlay == .zebra
+                    ) {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        meterOverlay = meterOverlay.next()
+                        showStatus(meterOverlay.localizedTitle)
+                    }
+
+                    proDrawerToolKey(
+                        icon: "scope",
+                        label: "SNAP · \(l10n.tr("盲拍"))",
+                        isHighlighted: false
+                    ) {
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playSwitchSnap()
+                        isEVVernierOpen = false
+                        isFilmFilterDrawerOpen = false
+                        showSuperSnap = true
+                    }
+                }
+            }
         }
         .padding(14)
         .background(
@@ -1873,6 +1903,46 @@ struct CameraScreenView: View {
                 )
         }
         .shadow(color: .black.opacity(0.88), radius: 20, y: 8)
+    }
+
+    private func proDrawerToolKey(
+        icon: String,
+        label: String,
+        isHighlighted: Bool,
+        isAccentCrimson: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        let activeColor: Color = isAccentCrimson
+            ? PlataColors.crimsonReadout
+            : Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0)
+        return Button(action: action) {
+            HStack(spacing: 4.5) {
+                Image(systemName: icon)
+                    .font(.system(size: 10.5, weight: isHighlighted ? .bold : .medium))
+                Text(label)
+                    .font(.system(size: 10, weight: isHighlighted ? .bold : .medium, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.76)
+            }
+            .foregroundStyle(isHighlighted ? activeColor : PlataColors.engravedLabel.opacity(0.84))
+            .frame(maxWidth: .infinity)
+            .frame(height: 34)
+            .padding(.horizontal, 6)
+            .background(
+                SculptedKeyBackground(
+                    cornerRadius: 8,
+                    isDepressed: isHighlighted,
+                    isCrimsonAccented: isHighlighted && isAccentCrimson
+                )
+            )
+            .overlay {
+                if isHighlighted && !isAccentCrimson {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(activeColor.opacity(0.55), lineWidth: 0.9)
+                }
+            }
+        }
+        .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 0.6))
     }
 
     // MARK: - Right Collapsible Sculpted Film + Optical Filter Recessed Capsule
