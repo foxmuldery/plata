@@ -102,7 +102,7 @@ fun CameraScreen(
     onSelectRecipe: (FilmRecipe) -> Unit,
     onSelectFilter: (OpticalColorFilter) -> Unit,
     onCycleFormat: () -> Unit,
-    onCycleFrameline: () -> Unit,
+    onSelectFrameline: (FramelineFocal) -> Unit,
     onCycleSnapFocus: () -> Unit,
     onCycleCaptureSource: () -> Unit,
     onToggleAeLock: () -> Unit,
@@ -187,59 +187,15 @@ fun CameraScreen(
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clickable {
-                            audio.playSwitchSnap()
-                            onCycleFormat()
-                        }
-                        .padding(horizontal = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = liveShutterLabel,
-                        color = PlataColors.TextPrimary.copy(alpha = 0.90f),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
-                    )
-                    Text(text = "·", color = PlataColors.TextMuted)
-                    Text(
-                        text = params.aspectRatio.label,
-                        color = PlataColors.TextSecondary,
-                        fontSize = 10.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clickable {
-                            audio.playFilterClick()
-                            onCycleFrameline()
-                        }
-                        .padding(horizontal = 5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = framelineFocal.shortLabel,
-                        color = if (framelineFocal == FramelineFocal.MM28) PlataColors.TextMuted else Color.White,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
-                    )
-                }
-            }
+            // Center: pure live shutter speed telemetry (Focal & Format moved to lower CNC deck)
+            Text(
+                text = liveShutterLabel,
+                color = PlataColors.TextPrimary.copy(alpha = 0.90f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1
+            )
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -642,9 +598,159 @@ fun CameraScreen(
                     Brush.verticalGradient(listOf(Color(0xFF1F2025), PlataColors.ChassisBlack))
                 )
                 .border(0.8.dp, Color.White.copy(alpha = 0.08f))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Row 0: Thumb-zone Machined Tactile Strip — 28/35/50mm CNC Focal Block | Aspect Format Key
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 3-position CNC Milled Focal Length Selector (28 / 35 / 50mm)
+                Row(
+                    modifier = Modifier
+                        .weight(1.22f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(PlataColors.ChassisRecessed)
+                        .border(0.9.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .padding(3.5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FramelineFocal.entries.forEach { focal ->
+                        val active = framelineFocal == focal
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (active) Color(0xFF111216) else PlataColors.ChassisElevated)
+                                .border(
+                                    width = if (active) 1.2.dp else 0.7.dp,
+                                    color = if (active) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(7.dp)
+                                )
+                                .clickable {
+                                    if (framelineFocal != focal) {
+                                        audio.playFilterClick()
+                                        onSelectFrameline(focal)
+                                    }
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = focal.shortLabel,
+                                    color = if (active) Color.White else PlataColors.TextMuted,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "mm",
+                                    color = if (active) PlataColors.BrushedSilverMid else PlataColors.TextMuted.copy(alpha = 0.75f),
+                                    fontSize = 7.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(if (active) 14.dp else 6.dp)
+                                    .height(2.dp)
+                                    .clip(RoundedCornerShape(1.dp))
+                                    .background(
+                                        when {
+                                            active && focal == FramelineFocal.MM28 -> Color.White
+                                            active -> Color(0xFFFFD60A)
+                                            else -> Color.White.copy(alpha = 0.12f)
+                                        }
+                                    )
+                            )
+                        }
+                    }
+                }
+
+                // Machined Aspect Format Rocker Key (3:4 / 4:3 / 3:2 / 1:1 / 16:9) with aspect icon & 5 step pips
+                val ratio = params.aspectRatio.ratio
+                val iconW = if (ratio >= 1f) 14.dp else (13f * ratio).coerceAtLeast(9f).dp
+                val iconH = if (ratio >= 1f) (14f / ratio).coerceAtLeast(8f).dp else 13.dp
+                Box(
+                    modifier = Modifier
+                        .weight(0.78f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(PlataColors.ChassisRecessed)
+                        .border(0.9.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .padding(3.5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(PlataColors.ChassisElevated)
+                            .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(7.dp))
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onCycleFormat()
+                            }
+                            .padding(horizontal = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(iconW)
+                                    .height(iconH)
+                                    .border(1.1.dp, PlataColors.BrushedSilver, RoundedCornerShape(2.dp))
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = params.aspectRatio.label,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "画幅",
+                                    color = PlataColors.TextMuted,
+                                    fontSize = 9.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                com.plata.darkroom.model.EaselAspectRatio.entries.forEach { fmt ->
+                                    val isOn = fmt == params.aspectRatio
+                                    Box(
+                                        modifier = Modifier
+                                            .width(if (isOn) 10.dp else 4.dp)
+                                            .height(2.dp)
+                                            .clip(RoundedCornerShape(1.dp))
+                                            .background(if (isOn) PlataColors.MechanicalRedGlow else Color.White.copy(alpha = 0.18f))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Row 1: Left Reversed Diamond-Knurled EV Thumbwheel | Right Film + Optical Glass Filter Capsule
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -765,7 +871,7 @@ fun CameraScreen(
                 }
             }
 
-            // Row 2: Golden Triangle — Crimson Safelight Darkroom | 88dp Lathe-Turned Silver Shutter | Negative Pocket
+            // Row 2: Swapped Golden Triangle — LEFT: Recessed Negative Pocket | CENTER: Lathe-Turned Silver Shutter | RIGHT: Crimson Safelight Darkroom
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -773,7 +879,51 @@ fun CameraScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Circular glowing crimson safelight Darkroom button
+                // LEFT: Recessed Square Negative Pocket (Gallery / Latest Negative)
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(PlataColors.ChassisRecessed)
+                        .border(1.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(10.dp))
+                        .clickable {
+                            audio.playFilterClick()
+                            onOpenDarkroom()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (currentNegative != null && !currentNegative.isRecycled) {
+                        Image(
+                            bitmap = currentNegative.asImageBitmap(),
+                            contentDescription = "查看最新底片与相册",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .background(Color(0xCC101114))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "${negativeCount.coerceAtLeast(1)}",
+                            color = PlataColors.BrushedSilver,
+                            fontSize = 8.5.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
+                // CENTER: Massive Lathe-Turned Brushed Silver Shutter with Concave Crimson Dimple
+                LatheTurnedShutterButton(
+                    onClick = {
+                        isDrawerOpen = false
+                        onShutterPressed()
+                    }
+                )
+
+                // RIGHT: Circular glowing crimson safelight Darkroom button
                 Box(
                     modifier = Modifier
                         .size(56.dp)
@@ -799,50 +949,6 @@ fun CameraScreen(
                             color = PlataColors.MechanicalRedGlow,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                // Massive Lathe-Turned Brushed Silver Shutter with Concave Crimson Dimple
-                LatheTurnedShutterButton(
-                    onClick = {
-                        isDrawerOpen = false
-                        onShutterPressed()
-                    }
-                )
-
-                // Recessed Square Negative Pocket
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(PlataColors.ChassisRecessed)
-                        .border(1.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(10.dp))
-                        .clickable {
-                            audio.playFilterClick()
-                            onOpenDarkroom()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (currentNegative != null && !currentNegative.isRecycled) {
-                        Image(
-                            bitmap = currentNegative.asImageBitmap(),
-                            contentDescription = "进入暗房",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .background(Color(0xCC101114))
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = "${negativeCount.coerceAtLeast(1)}",
-                            color = PlataColors.BrushedSilver,
-                            fontSize = 8.5.sp,
-                            fontFamily = FontFamily.Monospace
                         )
                     }
                 }

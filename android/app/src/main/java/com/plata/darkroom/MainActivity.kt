@@ -103,8 +103,8 @@ private fun PlataAppRoot() {
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.3.0"
-    val currentVersionCode = 11
+    val currentVersionName = "1.3.1"
+    val currentVersionCode = 12
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
@@ -638,10 +638,9 @@ private fun PlataAppRoot() {
                         params = params.copy(aspectRatio = next)
                         postBanner("画幅 · ${next.label}")
                     },
-                    onCycleFrameline = {
-                        val next = framelineFocal.next()
-                        framelineFocal = next
-                        postBanner("旁轴亮线框 · ${next.code}")
+                    onSelectFrameline = { focal ->
+                        framelineFocal = focal
+                        postBanner("焦段 · ${focal.code}")
                     },
                     onCycleSnapFocus = {
                         val next = snapFocusMode.next()

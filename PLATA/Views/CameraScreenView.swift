@@ -143,51 +143,13 @@ struct CameraScreenView: View {
 
             Spacer()
 
-            // Center: Live shutter speed + aspect format + 28/35/50mm rangefinder framelines
-            HStack(spacing: 4) {
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    activeFormat = activeFormat.next()
-                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Aspect format changed to \(activeFormat.rawValue)")
-                    showStatus("画幅 · \(activeFormat.rawValue)")
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(camera.shutterLabel)
-                            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(PlataColors.engravedLabel.opacity(0.90))
-                        Text("·")
-                            .foregroundStyle(PlataColors.dimEngraving.opacity(0.6))
-                        Text(activeFormat.rawValue)
-                            .font(.system(size: 11, weight: .regular, design: .monospaced))
-                            .foregroundStyle(PlataColors.dimEngraving)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("快门速度与画幅切换")
-
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playFilterClick()
-                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                        framelineFocal = framelineFocal.next()
-                    }
-                    showStatus("旁轴亮框线 · \(framelineFocal.rawValue)")
-                } label: {
-                    Text(framelineFocal.shortLabel)
-                        .font(.system(size: 10.5, weight: framelineFocal == .mm28 ? .regular : .bold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(framelineFocal == .mm28 ? PlataColors.dimEngraving : Color(red: 1.0, green: 0.84, blue: 0.04))
-                        .padding(.horizontal, 5)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("切换 28/35/50 毫米旁轴亮框线")
-            }
+            // Center: Pure live shutter speed telemetry (Focal & Format moved to lower CNC deck)
+            Text(camera.shutterLabel)
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(PlataColors.engravedLabel.opacity(0.90))
+                .frame(minHeight: 44)
+                .accessibilityLabel("快门速度 \(camera.shutterLabel)")
 
             Spacer()
 
@@ -601,8 +563,18 @@ struct CameraScreenView: View {
     // MARK: - Photo-Realistic Sculpted Anodized Aluminum Control Deck
 
     private var cameraControlDeck: some View {
-        VStack(spacing: 20) {
-            // Upper row:
+        VStack(spacing: 12) {
+            // Row 1 (Thumb-zone Machined Tactile Strip):
+            // LEFT: 3-position CNC Milled Focal Length Switch (28 / 35 / 50mm)
+            // RIGHT: Machined Aspect Format Rocker Key (3:4 / 4:3 / 3:2 / 1:1 / 16:9) with aspect reticle & 5 step pips
+            HStack(alignment: .center, spacing: 12) {
+                machinedFocalSelector
+                machinedFormatSelector
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+
+            // Row 2:
             // LEFT: Reversed 3D Diamond-Knurled EV Control (Knurled roller on LEFT, EV readout window on RIGHT!)
             // RIGHT: Collapsible Sculpted Film + Optical Glass Filter Capsule
             HStack(alignment: .center, spacing: 14) {
@@ -610,12 +582,59 @@ struct CameraScreenView: View {
                 filmFilterCollapsibleCapsule
             }
             .padding(.horizontal, 18)
-            .padding(.top, 18)
 
-            // Lower row (Exact Reference Golden Triangle):
-            // Pure Circular Crimson Safelight Darkroom Key | Massive 94pt Lathe-Turned Brushed Silver Shutter | Recessed Square Negative Pocket
+            // Row 3 (Swapped Ergonomic Golden Triangle):
+            // LEFT: Deeply Milled Square Negative Pocket (Gallery) | CENTER: 90pt Lathe-Turned Silver Shutter | RIGHT: Glowing Crimson Safelight Darkroom Key
             HStack(alignment: .center) {
-                // Pure circular sculpted darkroom safelight button (zero text clutter!)
+                // LEFT: Deeply milled square recessed negative thumbnail pocket (Gallery / Latest Negative)
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    let img = latestThumb ?? starterPreview
+                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, activeFormat)
+                } label: {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(PlataColors.recessedWell)
+                            .frame(width: 54, height: 54)
+
+                        if let thumb = latestThumb {
+                            Image(uiImage: thumb)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 48, height: 48)
+                                .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                                .saturation(0)
+                        } else {
+                            Image(uiImage: starterPreview)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 48, height: 48)
+                                .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                                .saturation(0)
+                                .opacity(0.55)
+                        }
+                    }
+                    .cncRecessedWell(cornerRadius: 10)
+                    .shadow(color: .black.opacity(0.55), radius: 3, y: 1.5)
+                }
+                .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
+                .accessibilityLabel("查看最新底片与相册")
+
+                Spacer()
+
+                // CENTER: Massive 90pt Concentric Lathe-Turned Brushed Silver Shutter Button
+                Button {
+                    triggerShutter()
+                } label: {
+                    LatheTurnedShutterAssembly(outerDiameter: 90)
+                }
+                .buttonStyle(MachinedShutterButtonStyle())
+                .accessibilityLabel("拍摄黑白照片")
+
+                Spacer()
+
+                // RIGHT: Pure circular sculpted crimson safelight Darkroom entry button
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
@@ -673,59 +692,138 @@ struct CameraScreenView: View {
                 }
                 .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 1.5))
                 .accessibilityLabel("进入独立银盐放大机暗房")
-
-                Spacer()
-
-                // Massive 94pt Concentric Lathe-Turned Brushed Silver Shutter Button
-                Button {
-                    triggerShutter()
-                } label: {
-                    LatheTurnedShutterAssembly(outerDiameter: 94)
-                }
-                .buttonStyle(MachinedShutterButtonStyle())
-                .accessibilityLabel("拍摄黑白照片")
-
-                Spacer()
-
-                // Deeply milled square recessed negative thumbnail pocket (zero clutter!)
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    let img = latestThumb ?? starterPreview
-                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, activeFormat)
-                } label: {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(PlataColors.recessedWell)
-                            .frame(width: 54, height: 54)
-
-                        if let thumb = latestThumb {
-                            Image(uiImage: thumb)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 48, height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-                                .saturation(0)
-                        } else {
-                            Image(uiImage: starterPreview)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 48, height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-                                .saturation(0)
-                                .opacity(0.55)
-                        }
-                    }
-                    .cncRecessedWell(cornerRadius: 10)
-                    .shadow(color: .black.opacity(0.55), radius: 3, y: 1.5)
-                }
-                .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
-                .accessibilityLabel("查看最新底片并进入暗房")
             }
             .padding(.horizontal, 26)
-            .padding(.bottom, 16)
+            .padding(.bottom, 12)
         }
         .background(AnodizedDeckBackground(topHairline: true))
+    }
+
+    // MARK: - Machined CNC Focal Length Switch (28 / 35 / 50mm)
+
+    private var machinedFocalSelector: some View {
+        HStack(spacing: 4) {
+            ForEach(FramelineFocal.allCases) { focal in
+                let isSelected = framelineFocal == focal
+                Button {
+                    guard framelineFocal != focal else { return }
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playFilterClick()
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        framelineFocal = focal
+                    }
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Focal frameline set to \(focal.rawValue)")
+                    showStatus("焦段 · \(focal.rawValue)")
+                } label: {
+                    VStack(spacing: 2.5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 1) {
+                            Text(focal.shortLabel)
+                                .font(.system(size: 12.5, weight: isSelected ? .bold : .medium, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(isSelected ? Color.white : PlataColors.dimEngraving)
+                            Text("mm")
+                                .font(.system(size: 7.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(isSelected ? PlataColors.satinSilverMid : PlataColors.dimEngraving.opacity(0.75))
+                        }
+                        Capsule()
+                            .fill(
+                                isSelected
+                                    ? (focal == .mm28 ? PlataColors.satinSilverLight : Color(red: 1.0, green: 0.84, blue: 0.04))
+                                    : Color.white.opacity(0.10)
+                            )
+                            .frame(width: isSelected ? 14 : 6, height: 2.0)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .background(
+                        SculptedKeyBackground(
+                            cornerRadius: 7,
+                            isDepressed: isSelected,
+                            isCrimsonAccented: false
+                        )
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 0.6))
+                .accessibilityLabel("焦段 \(focal.rawValue)")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(3.5)
+        .frame(height: 44)
+        .cncRecessedWell(cornerRadius: 10)
+    }
+
+    // MARK: - Machined CNC Aspect Format Key (3:4 / 4:3 / 3:2 / 1:1 / 16:9)
+
+    private var machinedFormatSelector: some View {
+        let allFormats = EaselFormat.allCases
+        let ratio = activeFormat.ratio
+        let iconW: CGFloat = ratio >= 1.0 ? 15.0 : max(9.5, 14.0 * ratio)
+        let iconH: CGFloat = ratio >= 1.0 ? max(8.5, 15.0 / ratio) : 14.0
+
+        return Button {
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playSwitchSnap()
+            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                activeFormat = activeFormat.next()
+            }
+            LaunchDiagnosticsLogger.shared.log(category: "Camera", "Aspect format changed to \(activeFormat.rawValue)")
+            showStatus("画幅 · \(activeFormat.rawValue)")
+        } label: {
+            HStack(spacing: 8) {
+                // Engraved optical aspect reticle icon
+                ZStack {
+                    RoundedRectangle(cornerRadius: 1.8, style: .continuous)
+                        .stroke(PlataColors.satinSilverLight.opacity(0.90), lineWidth: 1.15)
+                        .frame(width: iconW, height: iconH)
+                }
+                .frame(width: 18, height: 16)
+
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack(spacing: 4) {
+                        Text(activeFormat.rawValue)
+                            .font(.system(size: 12.5, weight: .bold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.white)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .contentTransition(.numericText())
+                        Text("画幅")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(PlataColors.dimEngraving)
+                            .lineLimit(1)
+                    }
+
+                    // 5-stop engraved format position indicator
+                    HStack(spacing: 3.5) {
+                        ForEach(allFormats) { fmt in
+                            let active = fmt == activeFormat
+                            Capsule()
+                                .fill(active ? PlataColors.crimsonReadout : Color.white.opacity(0.18))
+                                .frame(width: active ? 10 : 4, height: 2.0)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(
+                SculptedKeyBackground(
+                    cornerRadius: 7,
+                    isDepressed: false,
+                    isCrimsonAccented: false
+                )
+            )
+            .padding(3.5)
+            .frame(height: 44)
+            .cncRecessedWell(cornerRadius: 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 0.8))
+        .accessibilityLabel("画幅切换")
+        .accessibilityValue(activeFormat.rawValue)
+        .accessibilityHint("轻点在 3:4、4:3、3:2、1:1、16:9 画幅间循环切换")
     }
 
     // MARK: - Reversed 3D Diamond-Knurled Exposure Compensation Control (Roller LEFT, Window RIGHT)
