@@ -464,7 +464,18 @@ private fun PlataAppRoot(
         glRendererRef?.setDisplayRotationDegrees(deg)
     }
 
-    DisposableEffect(surfaceMode, horizonLevelEnabled, showFilmCatalog, showDiagnostics) {
+    DisposableEffect(
+        surfaceMode,
+        horizonLevelEnabled,
+        showSuperSnap,
+        activeContactSheetRoll,
+        showFilmCatalog,
+        showDiagnostics,
+        showRecipeImportSheet,
+        showRecipeShareSheet,
+        showCalibrationLab,
+        showRawPipelineGuide
+    ) {
         val monitor = HorizonLevelMonitor(
             context = context,
             onStateUpdate = { deg, lvl, flat ->
@@ -476,12 +487,17 @@ private fun PlataAppRoot(
                 audio.playVernierZero()
             }
         )
-        val shouldMonitor = (surfaceMode == AppSurfaceMode.CAMERA || showSuperSnap) &&
-            (horizonLevelEnabled || showSuperSnap) &&
+        val shouldMonitor = (
+            (showSuperSnap && activeContactSheetRoll == null) ||
+            (surfaceMode == AppSurfaceMode.CAMERA && horizonLevelEnabled)
+        ) &&
             activeContactSheetRoll == null &&
             !showFilmCatalog &&
             !showDiagnostics &&
-            !showRecipeImportSheet
+            !showRecipeImportSheet &&
+            !showRecipeShareSheet &&
+            !showCalibrationLab &&
+            !showRawPipelineGuide
         if (shouldMonitor) monitor.start()
         onDispose { monitor.stop() }
     }

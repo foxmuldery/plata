@@ -73,7 +73,9 @@ struct PLATAApp: App {
 
     var body: some Scene {
         WindowGroup {
-            CameraScreenView { image, stock, filter, format in
+            CameraScreenView(
+                isCameraFrontmost: activeDarkroomSession == nil && incomingRecipePayload == nil
+            ) { image, stock, filter, format in
                 activeDarkroomSession = DarkroomSessionPayload(
                     image: image ?? PlataStarterPhoto.create(),
                     stock: stock,

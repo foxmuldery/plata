@@ -10,10 +10,13 @@ import SwiftUI
 ///   * Lower golden triangle: Recessed Crimson Safelight Darkroom Button | Massive 94pt Lathe-Turned Brushed Silver Shutter | Recessed Square Negative Pocket
 struct CameraScreenView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var negativeVault: NegativeVault
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
     @ObservedObject private var l10n = PlataL10n.shared
+
+    var isCameraFrontmost: Bool = true
 
     @StateObject private var camera = CameraSessionManager()
     @StateObject private var horizonMonitor = HorizonLevelMonitor()
@@ -71,6 +74,26 @@ struct CameraScreenView: View {
         return created
     }
 
+    private var shouldRunHorizonMonitor: Bool {
+        guard scenePhase == .active else { return false }
+        if showSuperSnap && activeContactSheetRoll == nil {
+            return true
+        }
+        return isCameraFrontmost
+            && opticalPrefs.horizonLevelEnabled
+            && !showDiagnosticsSheet
+            && !showFilmCatalog
+            && activeContactSheetRoll == nil
+    }
+
+    private func syncHorizonMonitorState() {
+        if shouldRunHorizonMonitor {
+            horizonMonitor.start()
+        } else {
+            horizonMonitor.stop()
+        }
+    }
+
     private func syncCameraOrientation() {
         let iface = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
@@ -102,9 +125,7 @@ struct CameraScreenView: View {
                     showStatus("胶卷 · \(chosen.code)")
                 }
                 camera.start()
-                if opticalPrefs.horizonLevelEnabled {
-                    horizonMonitor.start()
-                }
+                syncHorizonMonitorState()
                 if let latest = negativeVault.latestNegative {
                     latestThumb = negativeVault.loadImage(for: latest)
                 }
@@ -119,12 +140,8 @@ struct CameraScreenView: View {
                 }
                 #endif
             }
-            .onChange(of: opticalPrefs.horizonLevelEnabled) { _, enabled in
-                if enabled {
-                    horizonMonitor.start()
-                } else {
-                    horizonMonitor.stop()
-                }
+            .onChange(of: shouldRunHorizonMonitor) { _, _ in
+                syncHorizonMonitorState()
             }
             .onChange(of: rootGeo.size) { _, newSize in
                 let nextLandscape = newSize.width > newSize.height
