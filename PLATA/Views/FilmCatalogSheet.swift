@@ -121,7 +121,7 @@ struct FilmCatalogSheet: View {
             // Scrollable film carton catalog
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 11) {
-                    sectionLabel(l10n.tr("SILVER-HALIDE EMULSIONS · 6 款经典黑白胶卷"))
+                    sectionLabel(l10n.tr("SILVER PRESETS · 10 款银盐黑白预设"))
                         .padding(.top, 10)
 
                     ForEach(builtInStocks) { stock in
@@ -290,13 +290,13 @@ struct FilmCatalogSheet: View {
                     )
                 )
 
-                // Left / Top layer: Candidate Stock masked cleanly at splitRatio
+                // Left / Top layer: Candidate Preset masked cleanly at splitRatio (applying its bundled optical filter)
                 MonochromeMetalView(
                     sourceImage: activePreviewImage,
                     frameBridge: nil,
                     config: MonochromeRenderConfig(
                         params: candidateStock.params,
-                        filter: activeFilter,
+                        filter: candidateStock.params.defaultFilter != .off ? candidateStock.params.defaultFilter : activeFilter,
                         grainSeed: Float(1 + metalRefreshToken),
                         maxAutoGain: opticalPrefs.activeMaxAutoGain
                     )

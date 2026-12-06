@@ -265,13 +265,14 @@ struct DarkroomScreenView: View {
                     let keepBorder = params.addDarkroomBorder
                     let keepMat = params.effectiveMatStyle
                     baseStock = selected
+                    filter = selected.params.defaultFilter
                     var nextParams = selected.params
                     nextParams.chemistryMode = .standard
                     nextParams.matStyle = keepMat
                     nextParams.addDarkroomBorder = keepBorder
                     params = nextParams
                     activeMemorySlot = nil
-                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Switched darkroom emulsion to \(selected.code)")
+                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Switched darkroom preset to \(selected.code) (filter=\(selected.params.defaultFilter.rawValue))")
                     showStatus(l10n.trf("已换卷重洗 · %@", selected.code))
                 }
             )
@@ -811,37 +812,82 @@ struct DarkroomScreenView: View {
 
     private func mechanicalControlDeck(isLandscape: Bool) -> some View {
         let hPad: CGFloat = isLandscape ? 12 : 16
-        let memSlotW: CGFloat = isLandscape ? 34 : 40
+        let isPureNegative = params.spectralProfileIndex == -1 && abs(params.baseContrast - 0.88) < 0.01 && params.grainStrength < 0.001
         return VStack(spacing: 11) {
-            // Row 0: Machined Film Emulsion Selector + Optical Contrast Filter Cycler + 3 Custom Memory Presets (M1 / M2 / M3)
-            HStack(spacing: isLandscape ? 5 : 8) {
-                // Film Stock Re-Develop Cartridge Slot
+            // Row 0: Unified Master Silver Preset Selector + Pure Neutral Negative Reset + Optical Contrast Filter Override
+            HStack(spacing: isLandscape ? 6 : 8) {
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
                     showFilmCatalog = true
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         Image(systemName: "film")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(PlataColors.satinSilverMid)
-                        Text(baseStock.code)
+                        Text(isPureNegative ? "PURE" : baseStock.code)
                             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
+                        Text("· \(isPureNegative ? l10n.tr("纯净底片") : baseStock.displayName)")
+                            .font(.system(size: 10, weight: .regular))
+                            .foregroundStyle(PlataColors.dimEngraving)
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.system(size: 8.5, weight: .semibold))
                             .foregroundStyle(PlataColors.dimEngraving)
                     }
-                    .padding(.horizontal, isLandscape ? 8 : 10)
-                    .frame(height: 34)
-                    .background(SculptedKeyBackground(cornerRadius: 8))
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .background(SculptedKeyBackground(cornerRadius: 9))
                     .frame(minHeight: 40)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(MachinedButtonStyle())
-                .accessibilityLabel("更换暗房胶卷乳剂 \(baseStock.code)")
+                .accessibilityLabel("切换银盐预设 \(baseStock.code)")
+
+                // Pure Neutral Negative Reset (craft custom look from scratch)
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    let keepBorder = params.addDarkroomBorder
+                    let keepMat = params.effectiveMatStyle
+                    var pure = DarkroomRecipeParams.neutralDigitalReference
+                    pure.matStyle = keepMat
+                    pure.addDarkroomBorder = keepBorder
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        params = pure
+                        filter = .off
+                    }
+                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Loaded pure neutral negative base")
+                    showStatus(l10n.tr("已切至纯净中性底片 · 可从零自由调配"))
+                } label: {
+                    Text(l10n.tr("纯净底片"))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(isPureNegative ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.engravedLabel)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 10)
+                        .frame(height: 36)
+                        .background(
+                            SculptedKeyBackground(
+                                cornerRadius: 9,
+                                isDepressed: isPureNegative
+                            )
+                        )
+                        .overlay {
+                            if isPureNegative {
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .stroke(Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0).opacity(0.85), lineWidth: 1.0)
+                            }
+                        }
+                        .frame(minHeight: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(MachinedButtonStyle())
+                .accessibilityLabel(l10n.tr("纯净底片"))
 
                 // Enlarger Optical Contrast Filter Cycler (OFF / Y2 / O2 / R25 / G11)
                 Button {
@@ -852,7 +898,6 @@ struct DarkroomScreenView: View {
                     SoundEngine.shared.playFilterClick()
                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                         filter = next
-                        activeMemorySlot = nil
                     }
                     showStatus(l10n.trf("滤色镜 · %@", next.localizedTitle))
                 } label: {
@@ -864,80 +909,14 @@ struct DarkroomScreenView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }
-                    .padding(.horizontal, 8)
-                    .frame(height: 34)
-                    .background(SculptedKeyBackground(cornerRadius: 8))
+                    .padding(.horizontal, 10)
+                    .frame(height: 36)
+                    .background(SculptedKeyBackground(cornerRadius: 9))
                     .frame(minHeight: 40)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(MachinedButtonStyle())
                 .accessibilityLabel("切换光学滤色镜，当前 \(filter.localizedTitle)")
-
-                Spacer(minLength: 2)
-
-                // 3 Persisted Hardware Custom Memory Presets (M1 / M2 / M3)
-                // Tap empty -> save current; Tap saved -> load; Long-press -> overwrite with current setup.
-                HStack(spacing: 4) {
-                    ForEach(1...3, id: \.self) { slotIdx in
-                        let saved = memoryStore.slot(slotIdx)
-                        let isSelected = activeMemorySlot == slotIdx && saved != nil
-                        HStack(spacing: 3.5) {
-                            Circle()
-                                .fill(
-                                    saved != nil
-                                        ? (isSelected ? PlataColors.crimsonAccent : PlataColors.crimsonAccent.opacity(0.62))
-                                        : Color.white.opacity(0.14)
-                                )
-                                .frame(width: 4.5, height: 4.5)
-                                .shadow(color: isSelected ? PlataColors.crimsonAccent.opacity(0.85) : .clear, radius: 3)
-                            Text("M\(slotIdx)")
-                                .font(.system(size: 10, weight: saved != nil ? .bold : .medium, design: .monospaced))
-                                .foregroundStyle(
-                                    isSelected
-                                        ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0)
-                                        : (saved != nil ? .white : PlataColors.dimEngraving)
-                                )
-                        }
-                        .frame(width: memSlotW, height: 32)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: isSelected
-                                            ? [Color(white: 0.08), Color(white: 0.14)]
-                                            : [Color(white: 0.21), Color(white: 0.11)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .stroke(
-                                    isSelected
-                                        ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.88)
-                                        : Color.white.opacity(saved != nil ? 0.18 : 0.08),
-                                    lineWidth: isSelected ? 1.2 : 0.7
-                                )
-                        }
-                        .frame(minHeight: 40)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            HapticEngine.shared.keyClick()
-                            SoundEngine.shared.playFilterClick()
-                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                                inspectingMemorySlot = slotIdx
-                            }
-                        }
-                        .accessibilityLabel(
-                            saved != nil
-                                ? "暗房预设 M\(slotIdx) \(saved!.stockCode)，轻点查看并选择套用、覆盖或清空"
-                                : "空暗房预设槽 M\(slotIdx)，轻点查看并存入当前参数"
-                        )
-                    }
-                }
-                .padding(.horizontal, 4)
-                .cncRecessedWell(cornerRadius: 10)
             }
             .padding(.horizontal, hPad)
             .padding(.top, 10)

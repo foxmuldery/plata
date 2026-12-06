@@ -96,6 +96,38 @@ private fun cartonPaletteFor(stockId: String): CartonPalette = when (stockId) {
         accent = PlataMaterialColors.CrimsonAccent,
         railBg = Color(0xFF101114)
     )
+    "deep_sky_r25" -> CartonPalette(
+        board = Color(0xFF921820),     // Deep Ruby R25 Glass
+        ink = Color(0xFFF8F6F2),
+        mutedInk = Color(0xFFEBC6C6),
+        secondary = Color(0xFF121012),
+        accent = Color(0xFFF8F6F2),
+        railBg = Color(0xFF140C0E)
+    )
+    "selenium_gallery" -> CartonPalette(
+        board = Color(0xFF1F1B27),     // Archival Selenium Plum
+        ink = Color(0xFFECEAF0),
+        mutedInk = Color(0xFFAEA8BA),
+        secondary = Color(0xFF9E98AE),
+        accent = Color(0xFFD4C4A2),
+        railBg = Color(0xFF100E15)
+    )
+    "warm_baryta" -> CartonPalette(
+        board = Color(0xFF3A2E25),     // Espresso Chlorobromide
+        ink = Color(0xFFF6EFE2),
+        mutedInk = Color(0xFFD0C0AC),
+        secondary = Color(0xFFE8D6B8),
+        accent = Color(0xFFE0943E),    // O2 Amber Glass
+        railBg = Color(0xFF1C1611)
+    )
+    "high_key_air" -> CartonPalette(
+        board = Color(0xFFF2F3F4),     // Alabaster Gallery White
+        ink = Color(0xFF1C1F23),
+        mutedInk = Color(0xFF70767E),
+        secondary = Color(0xFFC4CCD2),
+        accent = Color(0xFF529E7A),    // G11 Green Glass
+        railBg = Color(0xFF24272C)
+    )
     else -> CartonPalette(
         board = Color(0xFF222429),     // Custom Darkroom Lab Carbon
         ink = Color(0xFFEBECF0),
@@ -113,6 +145,10 @@ private fun batchCodeFor(recipe: FilmRecipe): String = when (recipe.id) {
     "cine_250" -> "C-250"
     "noir_1600" -> "N-1600"
     "grit_3200" -> "G-3200"
+    "deep_sky_r25" -> "R-250"
+    "selenium_gallery" -> "SL-100"
+    "warm_baryta" -> "WB-200"
+    "high_key_air" -> "HK-100"
     else -> "LAB-01"
 }
 
@@ -123,6 +159,10 @@ private fun isoDinStampFor(recipe: FilmRecipe): String = when (recipe.id) {
     "cine_250" -> "ISO 250/25°"
     "noir_1600" -> "ISO 1600/33°"
     "grit_3200" -> "ISO 3200/36°"
+    "deep_sky_r25" -> "R25 · 200"
+    "selenium_gallery" -> "Y2 · SEL"
+    "warm_baryta" -> "O2 · WARM"
+    "high_key_air" -> "G11 · AIR"
     else -> recipe.isoLabel.take(11)
 }
 
@@ -139,7 +179,7 @@ fun FilmBoxArtCard(
     modifier: Modifier = Modifier
 ) {
     val p = cartonPaletteFor(recipe.id)
-    val isLight = recipe.id == "pan_50"
+    val isLight = recipe.id == "pan_50" || recipe.id == "high_key_air"
     val shape = RoundedCornerShape(6.dp)
 
     Box(
@@ -270,6 +310,41 @@ fun FilmBoxArtCard(
                             close()
                         }
                         drawPath(corner, color = p.accent)
+                    }
+                    "deep_sky_r25" -> {
+                        val slash = Path().apply {
+                            moveTo(size.width * 0.45f, 0f)
+                            lineTo(size.width, 0f)
+                            lineTo(size.width, size.height - railH)
+                            lineTo(size.width * 0.72f, size.height - railH)
+                            close()
+                        }
+                        drawPath(slash, color = p.secondary.copy(alpha = 0.82f))
+                        drawCircle(
+                            color = p.accent.copy(alpha = 0.82f),
+                            radius = 6.dp.toPx(),
+                            center = Offset(size.width - 14.dp.toPx(), size.height - railH - 11.dp.toPx()),
+                            style = Stroke(width = 1.3.dp.toPx())
+                        )
+                    }
+                    "selenium_gallery" -> {
+                        drawRect(color = p.accent.copy(alpha = 0.85f), topLeft = Offset.Zero, size = Size(5.dp.toPx(), size.height - railH))
+                        for (i in 0 until 5) {
+                            val tone = 0.18f + i * 0.18f
+                            drawRect(
+                                color = Color(tone, tone, tone),
+                                topLeft = Offset(size.width - 50.dp.toPx() + i * 8.dp.toPx(), size.height - railH - 9.dp.toPx()),
+                                size = Size(6.5.dp.toPx(), 4.dp.toPx())
+                            )
+                        }
+                    }
+                    "warm_baryta" -> {
+                        drawRect(color = p.secondary.copy(alpha = 0.18f), topLeft = Offset(0f, size.height * 0.27f), size = Size(size.width, 12.dp.toPx()))
+                        drawRect(color = p.accent.copy(alpha = 0.88f), topLeft = Offset(0f, size.height - 18.dp.toPx()), size = Size(size.width, 5.dp.toPx()))
+                    }
+                    "high_key_air" -> {
+                        drawLine(p.ink.copy(alpha = 0.15f), Offset(10.dp.toPx(), size.height * 0.34f), Offset(size.width - 10.dp.toPx(), size.height * 0.34f), 0.8.dp.toPx())
+                        drawCircle(color = p.accent, radius = 3.5.dp.toPx(), center = Offset(size.width - 14.dp.toPx(), size.height - railH - 10.dp.toPx()))
                     }
                     else -> {
                         // Custom Lab adhesive paper specimen sticker

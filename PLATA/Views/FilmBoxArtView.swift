@@ -20,9 +20,13 @@ extension FilmStock {
         case "ortho_100":  return "O-100"
         case "street_400": return "S-400"
         case "cine_250":   return "C-250"
-        case "noir_1600":  return "N-1600"
-        case "grit_3200":  return "G-3200"
-        default:           return "LAB-01"
+        case "noir_1600":        return "N-1600"
+        case "grit_3200":        return "G-3200"
+        case "deep_sky_r25":     return "R-250"
+        case "selenium_gallery": return "SL-100"
+        case "warm_baryta":      return "WB-200"
+        case "high_key_air":     return "HK-100"
+        default:                 return "LAB-01"
         }
     }
 
@@ -32,9 +36,13 @@ extension FilmStock {
         case "ortho_100":  return "ORTHOCHROMATIC"
         case "street_400": return "REPORTAGE"
         case "cine_250":   return "MOTION NEG"
-        case "noir_1600":  return "NIGHT PUSH +2"
-        case "grit_3200":  return "COARSE GRAIN"
-        default:           return "CUSTOM LAB"
+        case "noir_1600":        return "NIGHT PUSH +2"
+        case "grit_3200":        return "COARSE GRAIN"
+        case "deep_sky_r25":     return "DEEP RED R25"
+        case "selenium_gallery": return "SELENIUM TONE"
+        case "warm_baryta":      return "WARM BARYTA"
+        case "high_key_air":     return "HIGH KEY AIR"
+        default:                 return "CUSTOM LAB"
         }
     }
 }
@@ -111,6 +119,42 @@ struct FilmBoxArtView: View {
                 accent: PlataColors.crimsonAccent,
                 railBg: Color(red: 16.0 / 255.0, green: 17.0 / 255.0, blue: 20.0 / 255.0)
             )
+        case "deep_sky_r25":
+            return BoxPalette(
+                board: Color(red: 146.0 / 255.0, green: 24.0 / 255.0, blue: 32.0 / 255.0),       // Deep Ruby R25 Glass
+                ink: Color(red: 248.0 / 255.0, green: 246.0 / 255.0, blue: 242.0 / 255.0),
+                mutedInk: Color(red: 235.0 / 255.0, green: 198.0 / 255.0, blue: 198.0 / 255.0),
+                secondary: Color(red: 18.0 / 255.0, green: 16.0 / 255.0, blue: 18.0 / 255.0),
+                accent: Color(red: 248.0 / 255.0, green: 246.0 / 255.0, blue: 242.0 / 255.0),
+                railBg: Color(red: 20.0 / 255.0, green: 12.0 / 255.0, blue: 14.0 / 255.0)
+            )
+        case "selenium_gallery":
+            return BoxPalette(
+                board: Color(red: 31.0 / 255.0, green: 27.0 / 255.0, blue: 39.0 / 255.0),        // Archival Selenium Plum
+                ink: Color(red: 236.0 / 255.0, green: 234.0 / 255.0, blue: 240.0 / 255.0),
+                mutedInk: Color(red: 174.0 / 255.0, green: 168.0 / 255.0, blue: 186.0 / 255.0),
+                secondary: Color(red: 158.0 / 255.0, green: 152.0 / 255.0, blue: 174.0 / 255.0),
+                accent: Color(red: 212.0 / 255.0, green: 196.0 / 255.0, blue: 162.0 / 255.0),
+                railBg: Color(red: 16.0 / 255.0, green: 14.0 / 255.0, blue: 21.0 / 255.0)
+            )
+        case "warm_baryta":
+            return BoxPalette(
+                board: Color(red: 58.0 / 255.0, green: 46.0 / 255.0, blue: 37.0 / 255.0),        // Espresso Chlorobromide
+                ink: Color(red: 246.0 / 255.0, green: 239.0 / 255.0, blue: 226.0 / 255.0),
+                mutedInk: Color(red: 208.0 / 255.0, green: 192.0 / 255.0, blue: 172.0 / 255.0),
+                secondary: Color(red: 232.0 / 255.0, green: 214.0 / 255.0, blue: 184.0 / 255.0),
+                accent: Color(red: 224.0 / 255.0, green: 148.0 / 255.0, blue: 62.0 / 255.0),     // O2 Amber Glass
+                railBg: Color(red: 28.0 / 255.0, green: 22.0 / 255.0, blue: 17.0 / 255.0)
+            )
+        case "high_key_air":
+            return BoxPalette(
+                board: Color(red: 242.0 / 255.0, green: 243.0 / 255.0, blue: 244.0 / 255.0),     // Alabaster Gallery White
+                ink: Color(red: 28.0 / 255.0, green: 31.0 / 255.0, blue: 35.0 / 255.0),
+                mutedInk: Color(red: 112.0 / 255.0, green: 118.0 / 255.0, blue: 126.0 / 255.0),
+                secondary: Color(red: 196.0 / 255.0, green: 204.0 / 255.0, blue: 210.0 / 255.0),
+                accent: Color(red: 82.0 / 255.0, green: 158.0 / 255.0, blue: 122.0 / 255.0),     // G11 Green Glass
+                railBg: Color(red: 36.0 / 255.0, green: 39.0 / 255.0, blue: 44.0 / 255.0)
+            )
         default: // Custom Darkroom Lab Cartridge
             return BoxPalette(
                 board: Color(red: 34.0 / 255.0, green: 36.0 / 255.0, blue: 41.0 / 255.0),         // Matte Carbon
@@ -136,8 +180,8 @@ struct FilmBoxArtView: View {
             // Paperboard fiber micro-grain
             AnodizedGrainTexture.tileImage
                 .resizable(resizingMode: .tile)
-                .opacity(stock.id == "pan_50" ? 0.045 : 0.03)
-                .blendMode(stock.id == "pan_50" ? .multiply : .plusLighter)
+                .opacity((stock.id == "pan_50" || stock.id == "high_key_air") ? 0.045 : 0.03)
+                .blendMode((stock.id == "pan_50" || stock.id == "high_key_air") ? .multiply : .plusLighter)
                 .allowsHitTesting(false)
 
             // Physical box typography & technical footer rail
@@ -200,11 +244,11 @@ struct FilmBoxArtView: View {
             }
 
             // Physical cardboard structural fold creases & top tuck-flap thumb-notch
-            CartonFoldCreasesOverlay(isLightBoard: stock.id == "pan_50")
+            CartonFoldCreasesOverlay(isLightBoard: stock.id == "pan_50" || stock.id == "high_key_air")
 
             // Subtle 315° top-left paperboard directional studio sheen
             LinearGradient(
-                colors: [Color.white.opacity(stock.id == "pan_50" ? 0.22 : 0.11), Color.clear, Color.black.opacity(0.24)],
+                colors: [Color.white.opacity((stock.id == "pan_50" || stock.id == "high_key_air") ? 0.22 : 0.11), Color.clear, Color.black.opacity(0.24)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -338,6 +382,51 @@ struct FilmBoxArtView: View {
                 ctx.fill(corner, with: .color(p.accent))
             }
 
+        case "deep_sky_r25":
+            // Dramatic obsidian sky triangle slash + R25 optical glass circle mark
+            Canvas { ctx, size in
+                var slash = Path()
+                slash.move(to: CGPoint(x: size.width * 0.45, y: 0))
+                slash.addLine(to: CGPoint(x: size.width, y: 0))
+                slash.addLine(to: CGPoint(x: size.width, y: size.height - 13))
+                slash.addLine(to: CGPoint(x: size.width * 0.72, y: size.height - 13))
+                slash.closeSubpath()
+                ctx.fill(slash, with: .color(p.secondary.opacity(0.82)))
+                let ring = Path(ellipseIn: CGRect(x: size.width - 20, y: size.height - 30, width: 12, height: 12))
+                ctx.stroke(ring, with: .color(p.accent.opacity(0.82)), lineWidth: 1.3)
+            }
+
+        case "selenium_gallery":
+            // Dual architectural platinum gallery framing bars + 5-step selenium density wedge
+            Canvas { ctx, size in
+                let bar = CGRect(x: 0, y: 0, width: 5, height: size.height - 13)
+                ctx.fill(Path(bar), with: .color(p.accent.opacity(0.85)))
+                for i in 0..<5 {
+                    let r = CGRect(x: size.width - 50 + CGFloat(i) * 8.0, y: size.height - 22, width: 6.5, height: 4)
+                    ctx.fill(Path(r), with: .color(Color(white: 0.18 + Double(i) * 0.18)))
+                }
+            }
+
+        case "warm_baryta":
+            // Warm baryta ivory paper band + O2 amber glass horizontal seal
+            Canvas { ctx, size in
+                let band = CGRect(x: 0, y: size.height * 0.27, width: size.width, height: 12)
+                ctx.fill(Path(band), with: .color(p.secondary.opacity(0.18)))
+                let seal = CGRect(x: 0, y: size.height - 18, width: size.width, height: 5)
+                ctx.fill(Path(seal), with: .color(p.accent.opacity(0.88)))
+            }
+
+        case "high_key_air":
+            // Pure Swiss architectural horizon hairline + subtle G11 green optical pip
+            Canvas { ctx, size in
+                var line = Path()
+                line.move(to: CGPoint(x: 10, y: size.height * 0.34))
+                line.addLine(to: CGPoint(x: size.width - 10, y: size.height * 0.34))
+                ctx.stroke(line, with: .color(p.ink.opacity(0.15)), lineWidth: 0.8)
+                let pip = Path(ellipseIn: CGRect(x: size.width - 17.5, y: size.height - 26.5, width: 7, height: 7))
+                ctx.fill(pip, with: .color(p.accent))
+            }
+
         default:
             // Custom Lab adhesive paper specimen sticker with perforated rule lines
             Canvas { ctx, size in
@@ -372,29 +461,33 @@ struct FilmBoxArtView: View {
         } else {
             let parts = stock.code.split(separator: " ")
             let prefix = parts.first.map(String.init) ?? stock.code
-            let speed = parts.count > 1 ? String(parts[1]) : "\(stock.iso)"
+            let speed: String? = parts.count > 1 ? String(parts[1]) : nil
 
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(prefix)
                     .font(.system(size: compact ? 11.5 : 13.5, weight: .black, design: .monospaced))
                     .tracking(stock.id == "cine_250" ? 1.8 : 0.8)
                     .foregroundStyle(p.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
 
-                if stock.id == "noir_1600" {
-                    Text(speed)
-                        .font(.system(size: compact ? 13 : 15, weight: .black, design: .monospaced))
-                        .foregroundStyle(Color.black)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 0.5)
-                        .background(p.ink, in: RoundedRectangle(cornerRadius: 2))
-                } else {
-                    Text(speed)
-                        .font(.system(
-                            size: compact ? 15 : 18,
-                            weight: stock.id == "pan_50" ? .light : .heavy,
-                            design: .monospaced
-                        ))
-                        .foregroundStyle(stock.id == "grit_3200" ? p.ink : p.ink.opacity(0.95))
+                if let speed {
+                    if stock.id == "noir_1600" {
+                        Text(speed)
+                            .font(.system(size: compact ? 13 : 15, weight: .black, design: .monospaced))
+                            .foregroundStyle(Color.black)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 0.5)
+                            .background(p.ink, in: RoundedRectangle(cornerRadius: 2))
+                    } else {
+                        Text(speed)
+                            .font(.system(
+                                size: compact ? 15 : 18,
+                                weight: stock.id == "pan_50" ? .light : .heavy,
+                                design: .monospaced
+                            ))
+                            .foregroundStyle(stock.id == "grit_3200" ? p.ink : p.ink.opacity(0.95))
+                    }
                 }
                 Spacer(minLength: 0)
             }

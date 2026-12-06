@@ -122,6 +122,7 @@ struct CameraScreenView: View {
                     guard idx >= 0, idx < builtIns.count else { return }
                     let chosen = builtIns[idx]
                     recipeStore.selectStock(chosen.id)
+                    activeFilter = chosen.params.defaultFilter
                     showStatus(l10n.trf("胶卷 · %@", chosen.code))
                 }
                 camera.start()
@@ -189,7 +190,8 @@ struct CameraScreenView: View {
                 activeFilter: activeFilter,
                 onSelectStock: { chosen in
                     recipeStore.selectStock(chosen.id)
-                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Loaded film stock from catalog: \(chosen.code)")
+                    activeFilter = chosen.params.defaultFilter
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Loaded preset from catalog: \(chosen.code) (filter=\(chosen.params.defaultFilter.rawValue))")
                     showStatus(l10n.trf("已装入 · %@", chosen.code))
                 }
             )
@@ -1174,6 +1176,7 @@ struct CameraScreenView: View {
                             SoundEngine.shared.playDetentTick()
                             withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                                 recipeStore.selectStock(stock.id)
+                                activeFilter = stock.params.defaultFilter
                             }
                             LaunchDiagnosticsLogger.shared.log(category: "Camera", "Selected film stock from drawer: \(stock.code)")
                             showStatus("\(stock.code) · \(stock.displayName)")

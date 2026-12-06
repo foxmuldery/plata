@@ -99,9 +99,14 @@ fun FilmCatalogSheet(
     val candidate = recipes.firstOrNull { it.id == candidateId } ?: currentLoadedRecipe
     val previewBmp = if (useUserPhoto && userLatestPhoto != null) userLatestPhoto else samplePhoto
 
+    val candidateFilter = if (candidate.defaultFilter != OpticalColorFilter.OFF) {
+        candidate.defaultFilter
+    } else {
+        activeFilter
+    }
     val leftParams = DarkroomParams.fromRecipe(
         recipe = candidate,
-        activeFilter = activeFilter,
+        activeFilter = candidateFilter,
         grainSeed = 23.7f,
         maxAutoGain = maxAutoGain
     )
@@ -367,7 +372,7 @@ fun FilmCatalogSheet(
         ) {
             item {
                 Text(
-                    text = tr("SILVER-HALIDE EMULSIONS · 6 款经典黑白胶卷"),
+                    text = tr("SILVER PRESETS · 10 款银盐黑白预设"),
                     color = PlataColors.TextMuted,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,

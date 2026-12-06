@@ -1182,6 +1182,86 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
                 grainMorphology: 0.84, spectralProfileIndex: 5,
                 toning: .silver, defaultFilter: .off
             )
+        ),
+        FilmStock(
+            id: "deep_sky_r25",
+            code: "SKY R25",
+            displayName: "墨空巨石",
+            iso: 200,
+            summary: "内置 R25 深红滤镜与雕塑高反差，蓝天直压墨黑、白云与建筑线条凌厉。",
+            isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 0.8, shadows: -1.2, grade: 2.2, grain: -0.5,
+                filmWeightR: 0.21, filmWeightG: 0.38, filmWeightB: 0.41,
+                blackFloor: 0.004, whiteCeil: 0.992, pivotEV: 0.04,
+                baseContrast: 1.24, nu: 1.15, eps: 0.0016,
+                filmSoftness: 0.08, callierQ: 0.24,
+                acutanceAmount: 0.26, acutanceRadius: 1.8,
+                halationThresh: 0.96, halationGlow: 0.10, halationRadiusFrac: 0.007,
+                grainStrength: 0.024, grainSize: 1.2, grainClumpMix: 0.28, grainShadowFloor: 0.08,
+                grainMorphology: 0.48, spectralProfileIndex: 2,
+                toning: .silver, defaultFilter: .r25
+            )
+        ),
+        FilmStock(
+            id: "selenium_gallery",
+            code: "SELENIUM",
+            displayName: "硒调典藏",
+            iso: 100,
+            summary: "Y2 黄镜叠加典藏硒调深黑暗部，金属般润泽高光，一眼当代美术馆质感。",
+            isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 0.8, shadows: -1.4, grade: 1.6, grain: -1.0,
+                filmWeightR: 0.15, filmWeightG: 0.34, filmWeightB: 0.51,
+                blackFloor: 0.003, whiteCeil: 0.994, pivotEV: 0.02,
+                baseContrast: 1.26, nu: 1.25, eps: 0.0014,
+                filmSoftness: 0.06, callierQ: 0.14,
+                acutanceAmount: 0.24, acutanceRadius: 1.5,
+                halationThresh: 1.05, halationGlow: 0.08, halationRadiusFrac: 0.005,
+                grainStrength: 0.014, grainSize: 0.85, grainClumpMix: 0.16, grainShadowFloor: 0.06,
+                grainMorphology: 0.18, spectralProfileIndex: 0,
+                toning: .selenium, defaultFilter: .y2
+            )
+        ),
+        FilmStock(
+            id: "warm_baryta",
+            code: "BARYTA",
+            displayName: "暖调人文",
+            iso: 200,
+            summary: "O2 橙镜柔肤提亮配奶油暖白纸基与温润棕黑暗部，人文纪实与人像绝杀。",
+            isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 0.6, shadows: 0.9, grade: 0.8, grain: 0.4,
+                filmWeightR: 0.21, filmWeightG: 0.38, filmWeightB: 0.41,
+                blackFloor: 0.016, whiteCeil: 0.976, pivotEV: -0.04,
+                baseContrast: 1.06, nu: 1.24, eps: 0.0024,
+                filmSoftness: 0.16, callierQ: 0.20,
+                acutanceAmount: 0.18, acutanceRadius: 2.0,
+                halationThresh: 0.90, halationGlow: 0.15, halationRadiusFrac: 0.009,
+                grainStrength: 0.030, grainSize: 1.35, grainClumpMix: 0.32, grainShadowFloor: 0.11,
+                grainMorphology: 0.64, spectralProfileIndex: 2,
+                toning: .warm, defaultFilter: .o2
+            )
+        ),
+        FilmStock(
+            id: "high_key_air",
+            code: "AIR 100",
+            displayName: "海天留白",
+            iso: 100,
+            summary: "G11 绿镜配通透高调曲线与微不可察细腻颗粒，专为极简留白与明亮空间打造。",
+            isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 2.2, shadows: 2.6, grade: -0.9, grain: -1.6,
+                filmWeightR: 0.15, filmWeightG: 0.34, filmWeightB: 0.51,
+                blackFloor: 0.022, whiteCeil: 0.998, pivotEV: -0.22,
+                baseContrast: 0.92, nu: 1.42, eps: 0.0028,
+                filmSoftness: 0.05, callierQ: 0.06,
+                acutanceAmount: 0.14, acutanceRadius: 1.2,
+                halationThresh: 1.08, halationGlow: 0.06, halationRadiusFrac: 0.005,
+                grainStrength: 0.010, grainSize: 0.75, grainClumpMix: 0.12, grainShadowFloor: 0.05,
+                grainMorphology: 0.10, spectralProfileIndex: 0,
+                toning: .silver, defaultFilter: .g11
+            )
         )
     ]
 }

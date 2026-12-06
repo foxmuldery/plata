@@ -784,12 +784,96 @@ object BuiltInFilms {
         paperTone = PaperTone.SILVER
     )
 
+    val DEEP_SKY_R25 = FilmRecipe(
+        id = "deep_sky_r25",
+        name = "SKY R25",
+        displayNameZh = "墨空巨石",
+        iso = 200,
+        isoLabel = "R25 · ISO 200",
+        subtitle = "内置 R25 深红滤镜与雕塑高反差，蓝天直压墨黑、白云与建筑线条凌厉。",
+        filmWeightR = 0.21f, filmWeightG = 0.38f, filmWeightB = 0.41f,
+        blackFloor = 0.004f, whiteCeil = 0.992f, pivotEV = 0.04f,
+        baseContrast = 1.24f, nu = 1.15f, eps = 0.0016f,
+        filmSoftness = 0.08f, callierQ = 0.24f,
+        acutanceAmount = 0.26f, acutanceRadius = 1.8f,
+        halationThresh = 0.96f, halationGlow = 0.10f, halationRadiusFrac = 0.007f,
+        grainStrength = 0.024f, grainSize = 1.2f, grainClumpMix = 0.28f, grainShadowFloor = 0.08f,
+        grainMorphology = 0.48f, spectralProfileIndex = 2,
+        highlights = 0.8f, shadows = -1.2f, grade = 2.2f, grain = -0.5f,
+        paperTone = PaperTone.SILVER,
+        defaultFilter = OpticalColorFilter.R25
+    )
+
+    val SELENIUM_GALLERY = FilmRecipe(
+        id = "selenium_gallery",
+        name = "SELENIUM",
+        displayNameZh = "硒调典藏",
+        iso = 100,
+        isoLabel = "Y2 · ISO 100",
+        subtitle = "Y2 黄镜叠加典藏硒调深黑暗部，金属般润泽高光，一眼当代美术馆质感。",
+        filmWeightR = 0.15f, filmWeightG = 0.34f, filmWeightB = 0.51f,
+        blackFloor = 0.003f, whiteCeil = 0.994f, pivotEV = 0.02f,
+        baseContrast = 1.26f, nu = 1.25f, eps = 0.0014f,
+        filmSoftness = 0.06f, callierQ = 0.14f,
+        acutanceAmount = 0.24f, acutanceRadius = 1.5f,
+        halationThresh = 1.05f, halationGlow = 0.08f, halationRadiusFrac = 0.005f,
+        grainStrength = 0.014f, grainSize = 0.85f, grainClumpMix = 0.16f, grainShadowFloor = 0.06f,
+        grainMorphology = 0.18f, spectralProfileIndex = 0,
+        highlights = 0.8f, shadows = -1.4f, grade = 1.6f, grain = -1.0f,
+        paperTone = PaperTone.SELENIUM,
+        defaultFilter = OpticalColorFilter.Y2
+    )
+
+    val WARM_BARYTA = FilmRecipe(
+        id = "warm_baryta",
+        name = "BARYTA",
+        displayNameZh = "暖调人文",
+        iso = 200,
+        isoLabel = "O2 · ISO 200",
+        subtitle = "O2 橙镜柔肤提亮配奶油暖白纸基与温润棕黑暗部，人文纪实与人像绝杀。",
+        filmWeightR = 0.21f, filmWeightG = 0.38f, filmWeightB = 0.41f,
+        blackFloor = 0.016f, whiteCeil = 0.976f, pivotEV = -0.04f,
+        baseContrast = 1.06f, nu = 1.24f, eps = 0.0024f,
+        filmSoftness = 0.16f, callierQ = 0.20f,
+        acutanceAmount = 0.18f, acutanceRadius = 2.0f,
+        halationThresh = 0.90f, halationGlow = 0.15f, halationRadiusFrac = 0.009f,
+        grainStrength = 0.030f, grainSize = 1.35f, grainClumpMix = 0.32f, grainShadowFloor = 0.11f,
+        grainMorphology = 0.64f, spectralProfileIndex = 2,
+        highlights = 0.6f, shadows = 0.9f, grade = 0.8f, grain = 0.4f,
+        paperTone = PaperTone.WARM,
+        defaultFilter = OpticalColorFilter.O2
+    )
+
+    val HIGH_KEY_AIR = FilmRecipe(
+        id = "high_key_air",
+        name = "AIR 100",
+        displayNameZh = "海天留白",
+        iso = 100,
+        isoLabel = "G11 · ISO 100",
+        subtitle = "G11 绿镜配通透高调曲线与微不可察细腻颗粒，专为极简留白与明亮空间打造。",
+        filmWeightR = 0.15f, filmWeightG = 0.34f, filmWeightB = 0.51f,
+        blackFloor = 0.022f, whiteCeil = 0.998f, pivotEV = -0.22f,
+        baseContrast = 0.92f, nu = 1.42f, eps = 0.0028f,
+        filmSoftness = 0.05f, callierQ = 0.06f,
+        acutanceAmount = 0.14f, acutanceRadius = 1.2f,
+        halationThresh = 1.08f, halationGlow = 0.06f, halationRadiusFrac = 0.005f,
+        grainStrength = 0.010f, grainSize = 0.75f, grainClumpMix = 0.12f, grainShadowFloor = 0.05f,
+        grainMorphology = 0.10f, spectralProfileIndex = 0,
+        highlights = 2.2f, shadows = 2.6f, grade = -0.9f, grain = -1.6f,
+        paperTone = PaperTone.SILVER,
+        defaultFilter = OpticalColorFilter.G11
+    )
+
     val ALL: List<FilmRecipe> = listOf(
         PAN_50,
         ORTHO_100,
         STREET_400,
         CINE_250,
         NOIR_1600,
-        GRIT_3200
+        GRIT_3200,
+        DEEP_SKY_R25,
+        SELENIUM_GALLERY,
+        WARM_BARYTA,
+        HIGH_KEY_AIR
     )
 }

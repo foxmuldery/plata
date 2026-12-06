@@ -36,6 +36,20 @@ RAW = {
     "AG47 落款": ("AG47 落款", "AG47 Mark", "AG47 刻印", "AG47 각인", "AG47 Signatur", "Marque AG47", "Sello AG47", "Marchio AG47"),
     "作者留言": ("作者留言", "Artist Note", "作家メモ", "작가 메모", "Notiz", "Note d'auteur", "Nota del autor", "Nota autore"),
     "输入作品标题或作者留言...": ("輸入作品標題或作者留言...", "Title or exhibition note…", "作品タイトルやメモを入力…", "작품 제목 또는 메모 입력…", "Titel oder Notiz eingeben…", "Titre ou note d'exposition…", "Título o nota del autor…", "Titolo o nota autore…"),
+    "纯净底片": ("純淨底片", "Pure Neg", "純粋ネガ", "순수 네거티브", "Reines Negativ", "Négatif pur", "Negativo puro", "Negativo puro"),
+    "已切至纯净中性底片 · 可从零自由调配": ("已切至純淨中性底片 · 可從零自由調配", "Pure neutral negative loaded · Craft from scratch", "純粋ニュートラルネガに切替 · ゼロから調色可能", "순수 중성 네거티브 로드 · 처음부터 자유롭게 조색", "Reines Neutral-Negativ geladen · Frei abstimmen", "Négatif neutre pur chargé · Créez votre recette", "Negativo neutro puro · Crea tu receta desde cero", "Negativo neutro puro · Crea da zero"),
+    "墨空巨石": ("墨空巨石", "Obsidian Sky R25", "漆黒の空 R25", "묵흑 하늘 R25", "Obsidian-Himmel R25", "Ciel d'encre R25", "Cielo Obsidiana R25", "Cielo Ossidiana R25"),
+    "硒调典藏": ("硒調典藏", "Selenium Archival", "セレン典蔵", "셀레늄 아카이브", "Selen-Archiv", "Archive Sélénium", "Archivo Selenio", "Archivio Selenio"),
+    "暖调人文": ("暖調人文", "Warm Baryta", "温黒人文バライタ", "웜 바라이타 인문", "Warmton-Baryt", "Baryté Humaniste", "Baritado Cálido", "Baritato Umanista"),
+    "海天留白": ("海天留白", "Minimal Horizon", "海天余白ハイキー", "수평선 하이키", "Horizont High-Key", "Horizon Minimal", "Horizonte Minimal", "Orizzonte Minimale"),
+    "烈日黑天": ("烈日黑天", "Dramatic Sky R25", "烈日ブラック空", "드라마틱 스카이 R25", "Schwarzer Himmel R25", "Ciel noir R25", "Cielo negro R25", "Cielo nero R25"),
+    "内置 R25 深红滤镜与雕塑高反差，蓝天直压墨黑、白云与建筑线条凌厉。": ("內建 R25 深紅濾鏡與雕塑高反差，藍天直壓墨黑、白雲與建築線條凌厲。", "Bundled R25 deep red glass & sculptural contrast — ink-black skies and crisp architecture.", "R25深紅フィルター内蔵。青空を漆黒に落とし込み雲と建築を鋭く彫刻。", "R25 심적색 필터와 강렬한 대비로 파란 하늘을 묵흑으로 압축.", "Integrierter R25-Rotfilter & skulpturaler Kontrast für tiefschwarzen Himmel.", "Filtre rouge R25 intégré et contraste sculptural pour ciels d'encre.", "Filtro rojo R25 integrado y alto contraste escultórico para cielos negros.", "Filtro rosso R25 integrato e contrasto scultoreo per cieli d'inchiostro."),
+    "硒调画廊": ("硒調畫廊", "Selenium Gallery", "セレン画廊調", "셀레늄 갤러리", "Selen-Galerie", "Galerie Sélénium", "Galería Selenio", "Galleria Selenio"),
+    "Y2 黄镜叠加典藏硒调深黑暗部，金属般润泽高光，一眼当代美术馆质感。": ("Y2 黃鏡疊加典藏硒調深黑暗部，金屬般潤澤高光，一眼當代美術館質感。", "Y2 yellow glass with archival selenium plum-blacks and metallic gallery luminosity.", "Y2黄フィルターと重厚なセレン調暗部、金属的ハイライトの美術館仕上げ。", "Y2 황색 필터와 깊은 셀레늄 암부, 금속성 하이라이트의 전시 질감.", "Y2-Gelbfilter mit tiefem Selen-Schwarz und metallischen Lichtern.", "Filtre jaune Y2 et noirs profonds au sélénium dignes d'une galerie.", "Filtro amarillo Y2 y negros selenio profundos con luces metálicas.", "Filtro giallo Y2 con neri al selenio profondi e luci metalliche."),
+    "暖调巴莱塔": ("暖調巴萊塔", "Warm Baryta", "温黒調バライタ", "웜 바라이타", "Warmton-Baryt", "Baryté Chaud", "Baritado Cálido", "Baritato Caldo"),
+    "O2 橙镜柔肤提亮配奶油暖白纸基与温润棕黑暗部，人文纪实与人像绝杀。": ("O2 橙鏡柔膚提亮配奶油暖白紙基與溫潤棕黑暗部，人文紀實與人像絕殺。", "O2 orange glass paired with creamy ivory baryta highlights and espresso shadows.", "O2橙フィルターとクリーム調バライタ紙の温もり。人文・ポートレートに最適。", "O2 오렌지 필터와 크림 아이보리 하이라이트, 따뜻한 에스프레소 암부.", "O2-Orangefilter mit cremigem Baryt-Weiß und warmen Braunschwarztönen.", "Filtre orange O2, blancs crème barytés et ombres chaudes expresso.", "Filtro naranja O2 con blancos crema baritados y sombras cálidas.", "Filtro arancio O2 con bianchi crema baritati e ombre calde."),
+    "极简高调": ("極簡高調", "Airy High-Key", "極簡ハイキー", "에어리 하이키", "Minimal High-Key", "High-Key Aérien", "Clave Alta Minimal", "High-Key Minimale"),
+    "G11 绿镜配通透高调曲线与微不可察细腻颗粒，专为极简留白与明亮空间打造。": ("G11 綠鏡配通透高調曲線與微不可察細膩顆粒，專為極簡留白與明亮空間打造。", "G11 green glass with luminous airy high-key tone and whisper-fine silver grain.", "G11緑フィルターと透き通るハイキー階調。余白と光の極簡美学。", "G11 그린 필터와 투명한 하이키 톤, 미세 입자의 미니멀 미학.", "G11-Grünfilter mit luftiger High-Key-Gradation und feinstem Korn.", "Filtre vert G11, tonalités aériennes high-key et grain ultra-fin.", "Filtro verde G11 con curva luminosa en clave alta y grano finísimo.", "Filtro verde G11 con curva luminosa high-key e grana finissima."),
     "导入": ("匯入", "Import", "読込", "가져오기", "Import", "Importer", "Importar", "Importa"),
     "删除": ("刪除", "Delete", "削除", "삭제", "Löschen", "Supprimer", "Eliminar", "Elimina"),
     "清空": ("清空", "Clear", "クリア", "초기화", "Leeren", "Effacer", "Borrar", "Cancella"),
@@ -349,6 +363,7 @@ RAW = {
     "导入 JSON": ("匯入 JSON", "Import JSON", "JSON 取込", "JSON 가져오기", "JSON import.", "Importer JSON", "Importar JSON", "Importa JSON"),
     "导出校准 JSON": ("匯出校準 JSON", "Export JSON", "JSON 書出", "JSON 내보내기", "JSON export.", "Exporter JSON", "Exportar JSON", "Esporta JSON"),
     "导入专业校准 JSON": ("匯入專業校準 JSON", "Import Pro Calibration JSON", "校正 JSON を読み込む", "프로 캘리브레이션 JSON 가져오기", "Kalibrierungs-JSON importieren", "Importer JSON de calibration", "Importar JSON de calibración", "Importa JSON di calibrazione"),
+    "SILVER PRESETS · 10 款银盐黑白预设": ("SILVER PRESETS · 10 款銀鹽黑白預設", "SILVER PRESETS · 10 MONOCHROME STYLES", "SILVER PRESETS · 10種の銀塩プリセット", "SILVER PRESETS · 10종 은염 프리셋", "SILVER PRESETS · 10 SILBER-STILE", "SILVER PRESETS · 10 STYLES ARGENTIQUES", "SILVER PRESETS · 10 ESTILOS A LA PLATA", "SILVER PRESETS · 10 STILI ARGENTICI"),
 }
 
 LANGS = ["zh-Hant", "en", "ja", "ko", "de", "fr", "es", "it"]

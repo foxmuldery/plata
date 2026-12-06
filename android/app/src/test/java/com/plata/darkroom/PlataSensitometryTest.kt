@@ -33,7 +33,7 @@ class PlataSensitometryTest {
 
     @Test
     fun builtInStocksSpectralWeightsSumToOneAndSpanRange() {
-        assertEquals(6, BuiltInFilms.ALL.size)
+        assertEquals(10, BuiltInFilms.ALL.size)
         BuiltInFilms.ALL.forEach { stock ->
             val sum = stock.filmWeightR + stock.filmWeightG + stock.filmWeightB
             assertEquals("Spectral weights for ${stock.name} must sum to 1.0", 1.0f, sum, 0.001f)
@@ -42,6 +42,14 @@ class PlataSensitometryTest {
         assertTrue(BuiltInFilms.ORTHO_100.filmWeightR < 0.02f)
         assertTrue(BuiltInFilms.NOIR_1600.blackFloor < 0.005f)
         assertTrue(BuiltInFilms.GRIT_3200.blackFloor > 0.045f)
+        // v2.1.0 Master Silver Presets bundled filters & paper toning
+        assertEquals(OpticalColorFilter.R25, BuiltInFilms.DEEP_SKY_R25.defaultFilter)
+        assertEquals(PaperTone.SELENIUM, BuiltInFilms.SELENIUM_GALLERY.paperTone)
+        assertEquals(OpticalColorFilter.Y2, BuiltInFilms.SELENIUM_GALLERY.defaultFilter)
+        assertEquals(PaperTone.WARM, BuiltInFilms.WARM_BARYTA.paperTone)
+        assertEquals(OpticalColorFilter.O2, BuiltInFilms.WARM_BARYTA.defaultFilter)
+        assertEquals(OpticalColorFilter.G11, BuiltInFilms.HIGH_KEY_AIR.defaultFilter)
+        assertTrue(BuiltInFilms.HIGH_KEY_AIR.shadows > 2.0f)
         // v1.1.0 Tabular vs Cubic crystal morphology, MTF softness & Callier Q progression
         assertTrue(BuiltInFilms.PAN_50.grainMorphology < 0.25f)
         assertTrue(BuiltInFilms.STREET_400.grainMorphology > 0.70f)
@@ -68,12 +76,20 @@ class PlataSensitometryTest {
         )
 
         BuiltInFilms.ALL.forEach { stock ->
-            val exp = expected.getValue(stock.id)
-            val p = DarkroomParams.fromRecipe(stock)
-            assertEquals("${stock.name} Z1", exp[0], SensitometryMath.evalHDCurve(z1, p), 0.002f)
-            assertEquals("${stock.name} Z3", exp[1], SensitometryMath.evalHDCurve(z3, p), 0.002f)
-            assertEquals("${stock.name} Z5", exp[2], SensitometryMath.evalHDCurve(z5, p), 0.002f)
-            assertEquals("${stock.name} Z8", exp[3], SensitometryMath.evalHDCurve(z8, p), 0.002f)
+            val p = DarkroomParams.fromRecipe(stock, activeFilter = stock.defaultFilter)
+            val exp = expected[stock.id]
+            if (exp != null) {
+                assertEquals("${stock.name} Z1", exp[0], SensitometryMath.evalHDCurve(z1, p), 0.002f)
+                assertEquals("${stock.name} Z3", exp[1], SensitometryMath.evalHDCurve(z3, p), 0.002f)
+                assertEquals("${stock.name} Z5", exp[2], SensitometryMath.evalHDCurve(z5, p), 0.002f)
+                assertEquals("${stock.name} Z8", exp[3], SensitometryMath.evalHDCurve(z8, p), 0.002f)
+            } else {
+                val v1 = SensitometryMath.evalHDCurve(z1, p)
+                val v3 = SensitometryMath.evalHDCurve(z3, p)
+                val v5 = SensitometryMath.evalHDCurve(z5, p)
+                val v8 = SensitometryMath.evalHDCurve(z8, p)
+                assertTrue("${stock.name} H&D curve must be strictly monotonic", v1 < v3 && v3 < v5 && v5 < v8)
+            }
         }
     }
 

@@ -161,8 +161,8 @@ private fun PlataAppRoot(
     val negativeStorage = remember { NegativeStorage(context) }
     val superSnapRollStore = remember { SuperSnapRollStore(context) }
     val audio = remember { PlataAudioHaptics(context) }
-    val currentVersionName = "2.0.0"
-    val currentVersionCode = 24
+    val currentVersionName = "2.1.0"
+    val currentVersionCode = 25
     val diagnostics = remember {
         LaunchDiagnosticsLogger.default(context, currentVersionName, "$currentVersionCode").also {
             it.startNewLaunchSession(context = context)
@@ -227,7 +227,7 @@ private fun PlataAppRoot(
         mutableStateOf(
             DarkroomParams.fromRecipe(
                 recipe = selectedRecipe,
-                activeFilter = OpticalColorFilter.OFF,
+                activeFilter = selectedRecipe.defaultFilter,
                 grainSeed = Random.nextFloat() * 900f + 10f,
                 maxAutoGain = maxAutoGain,
                 useSpectralLUT = spectralEngineEnabled
@@ -1037,15 +1037,18 @@ private fun PlataAppRoot(
                         recipeRepo.saveSelectedRecipeId(chosen.id)
                         params = DarkroomParams.fromRecipe(
                             recipe = chosen,
-                            activeFilter = params.colorFilter,
+                            activeFilter = chosen.defaultFilter,
                             aspectRatio = params.aspectRatio,
                             paperBorder = params.paperBorder,
                             grainSeed = params.grainSeed,
                             maxAutoGain = maxAutoGain,
                             useSpectralLUT = spectralEngineEnabled
-                        ).copy(showHighlightZebra = params.showHighlightZebra)
+                        ).copy(
+                            matStyle = params.effectiveMatStyle,
+                            showHighlightZebra = params.showHighlightZebra
+                        )
                         activeMemorySlot = null
-                        diagnostics.log("Emulsion", "Loaded film stock ${chosen.name}")
+                        diagnostics.log("Emulsion", "Loaded silver preset ${chosen.name} (filter=${chosen.defaultFilter.code})")
                         postBanner(PlataL10n.trf("已装入 · %@", appLanguage, chosen.name))
                     },
                     onDeleteCustomRecipe = { id ->
@@ -1295,13 +1298,16 @@ private fun PlataAppRoot(
                         recipeRepo.saveSelectedRecipeId(recipe.id)
                         params = DarkroomParams.fromRecipe(
                             recipe = recipe,
-                            activeFilter = params.colorFilter,
+                            activeFilter = recipe.defaultFilter,
                             aspectRatio = params.aspectRatio,
                             paperBorder = params.paperBorder,
                             grainSeed = params.grainSeed,
                             maxAutoGain = maxAutoGain,
                             useSpectralLUT = spectralEngineEnabled
-                        ).copy(showHighlightZebra = params.showHighlightZebra)
+                        ).copy(
+                            matStyle = params.effectiveMatStyle,
+                            showHighlightZebra = params.showHighlightZebra
+                        )
                         postBanner("${recipe.name} · ${PlataL10n.tr(recipe.displayNameZh, appLanguage)}")
                     },
                     onSelectFilter = { filter ->
@@ -1462,6 +1468,18 @@ private fun PlataAppRoot(
                     },
                     onOpenFilmCatalog = {
                         showFilmCatalog = true
+                    },
+                    onResetToPureNegative = {
+                        activeMemorySlot = null
+                        params = DarkroomParams.NEUTRAL_DIGITAL_REFERENCE.copy(
+                            aspectRatio = params.aspectRatio,
+                            matStyle = params.effectiveMatStyle,
+                            paperBorder = params.paperBorder,
+                            grainSeed = params.grainSeed,
+                            maxAutoGain = maxAutoGain
+                        )
+                        diagnostics.log("Darkroom", "Loaded pure neutral negative base")
+                        postBanner(PlataL10n.tr("已切至纯净中性底片 · 可从零自由调配", appLanguage))
                     },
                     onCycleColorFilter = {
                         val next = params.colorFilter.next()

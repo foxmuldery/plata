@@ -107,6 +107,7 @@ fun DarkroomScreen(
     onToggleDualCardExport: () -> Unit,
     onOpenRecipeShareSheet: () -> Unit,
     onOpenFilmCatalog: () -> Unit,
+    onResetToPureNegative: () -> Unit = {},
     onCycleColorFilter: () -> Unit,
     onQuickFixOpticalBlock: () -> Unit,
     onMemorySlotTap: (Int) -> Unit,
@@ -228,51 +229,81 @@ fun DarkroomScreen(
                 .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Row 0: Film Stock Cartridge Slot + Optical Filter Bead Cycler + Chemistry Mode + 3 Custom Memory Presets (M1/M2/M3)
+            // Row 0: Unified Master Silver Preset Selector + Pure Neutral Negative Reset + Optical Filter Bead Cycler
+            val isPureNegative = params.baseRecipeId == "neutral_ref"
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val stockInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
-                        .height(36.dp)
+                        .weight(1f)
+                        .height(38.dp)
                         .machinedPressFeedback(stockInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
-                        .sculptedKeyBackground(cornerRadius = 8.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .sculptedKeyBackground(cornerRadius = 9.dp)
+                        .clip(RoundedCornerShape(9.dp))
                         .clickable(interactionSource = stockInteraction, indication = null) {
                             audio.playFilterClick()
                             onOpenFilmCatalog()
                         }
-                        .padding(horizontal = 9.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = params.baseRecipeName,
+                        text = if (isPureNegative) "PURE · ${tr("纯净底片")}" else params.baseRecipeName,
                         color = Color.White,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1
                     )
-                    Text(text = "⇅", color = PlataMaterialColors.DimEngraving, fontSize = 9.5.sp)
+                    Text(text = "⇅", color = PlataMaterialColors.DimEngraving, fontSize = 10.sp)
+                }
+
+                // Pure Neutral Negative Reset (craft custom silver recipe from scratch)
+                val pureInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .machinedPressFeedback(pureInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
+                        .sculptedKeyBackground(
+                            cornerRadius = 9.dp,
+                            isDepressed = isPureNegative,
+                            accentBorderColor = if (isPureNegative) PlataColors.WarmGoldHighlight.copy(alpha = 0.88f) else null
+                        )
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(interactionSource = pureInteraction, indication = null) {
+                            audio.playSwitchSnap()
+                            onResetToPureNegative()
+                        }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("纯净底片"),
+                        color = if (isPureNegative) PlataColors.WarmGoldHighlight else PlataMaterialColors.SatinSilverLight,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
                 }
 
                 // Optical Contrast Filter Glass Bead Cycler
                 val filterInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
-                        .height(36.dp)
+                        .height(38.dp)
                         .machinedPressFeedback(filterInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
-                        .sculptedKeyBackground(cornerRadius = 8.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .sculptedKeyBackground(cornerRadius = 9.dp)
+                        .clip(RoundedCornerShape(9.dp))
                         .clickable(interactionSource = filterInteraction, indication = null) {
                             audio.playFilterClick()
                             onCycleColorFilter()
                         }
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -285,63 +316,6 @@ fun DarkroomScreen(
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1
                     )
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                // 3 Hardware Persisted Custom Memory Presets (M1 / M2 / M3) inside CNC Recessed Well
-                Row(
-                    modifier = Modifier
-                        .cncRecessedWell(cornerRadius = 10.dp)
-                        .padding(3.5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    (1..3).forEach { slotIdx ->
-                        val saved = memorySlots[slotIdx]
-                        val selected = activeMemorySlot == slotIdx && saved != null
-                        Row(
-                            modifier = Modifier
-                                .width(if (compact) 34.dp else 38.dp)
-                                .height(31.dp)
-                                .sculptedKeyBackground(
-                                    cornerRadius = 7.dp,
-                                    isDepressed = selected,
-                                    accentBorderColor = if (selected) PlataColors.WarmGoldHighlight.copy(alpha = 0.90f) else null
-                                )
-                                .clip(RoundedCornerShape(7.dp))
-                                .clickable {
-                                    audio.playFilterClick()
-                                    inspectingMemorySlot = slotIdx
-                                },
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(4.5.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            selected -> PlataMaterialColors.CrimsonAccent
-                                            saved != null -> PlataMaterialColors.CrimsonAccent.copy(alpha = 0.65f)
-                                            else -> Color.White.copy(alpha = 0.14f)
-                                        }
-                                    )
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = "M$slotIdx",
-                                color = when {
-                                    selected -> PlataColors.WarmGoldHighlight
-                                    saved != null -> Color.White
-                                    else -> PlataMaterialColors.DimEngraving
-                                },
-                                fontSize = 10.sp,
-                                fontWeight = if (saved != null) FontWeight.Bold else FontWeight.Medium,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
                 }
             }
 

@@ -14,11 +14,23 @@ final class PlataEngineTests: XCTestCase {
 
     func testBuiltInStocksCoverFineToGrittyRangeAndSpectralSumToOne() {
         let stocks = FilmStock.builtInStocks
-        XCTAssertEqual(stocks.count, 6)
+        XCTAssertEqual(stocks.count, 10)
         for stock in stocks {
             let w = stock.params.filmWeights
             XCTAssertEqual(w.x + w.y + w.z, 1.0, accuracy: 0.001, "Stock \(stock.code) spectral weights must sum to 1.0")
         }
+        guard let skyR25 = stocks.first(where: { $0.id == "deep_sky_r25" }),
+              let selenium = stocks.first(where: { $0.id == "selenium_gallery" }),
+              let baryta = stocks.first(where: { $0.id == "warm_baryta" }),
+              let air100 = stocks.first(where: { $0.id == "high_key_air" }) else {
+            return XCTFail("Missing AG47 v2.1 master gallery presets")
+        }
+        XCTAssertEqual(skyR25.params.defaultFilter, .r25)
+        XCTAssertEqual(selenium.params.defaultFilter, .y2)
+        XCTAssertEqual(selenium.params.toning, .selenium)
+        XCTAssertEqual(baryta.params.defaultFilter, .o2)
+        XCTAssertEqual(baryta.params.toning, .warm)
+        XCTAssertEqual(air100.params.defaultFilter, .g11)
         guard let pan50 = stocks.first(where: { $0.id == "pan_50" }),
               let ortho100 = stocks.first(where: { $0.id == "ortho_100" }),
               let noir1600 = stocks.first(where: { $0.id == "noir_1600" }),
@@ -174,7 +186,7 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertFalse(store.hasCalibrationOverrides)
 
         let importedCount = try store.importCalibrationJSON(json)
-        XCTAssertEqual(importedCount, 6)
+        XCTAssertEqual(importedCount, 10)
         let restored = try XCTUnwrap(store.stocks.first(where: { $0.id == "street_400" }))
         XCTAssertEqual(restored.params.baseContrast, 1.24, accuracy: 0.001)
         XCTAssertEqual(restored.params.callierQ, 0.31, accuracy: 0.001)
