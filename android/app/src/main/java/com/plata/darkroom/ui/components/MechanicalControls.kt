@@ -8,6 +8,9 @@ import android.os.Looper
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +19,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -52,6 +57,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontFamily
@@ -64,14 +70,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.gl.PlataGLRenderer
 import com.plata.darkroom.model.DarkroomParams
-import com.plata.darkroom.model.FilmRecipe
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.SensitometryMath
 import com.plata.darkroom.ui.theme.PlataColors
+import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun PlataGLViewport(
@@ -152,123 +161,308 @@ fun PlataGLViewport(
     )
 }
 
+/**
+ * 1:1 iOS DiamondKnurledRoller: 4-layer cylindrical steel curvature + scrolling +45°/-45°
+ * crosshatch grooves with specular highlight ridges + slot edge occlusion + horizon rolloff.
+ */
 @Composable
 fun DiamondKnurledRoller(
     scrollOffset: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
+        // 1. Cylindrical metallic curvature (dark horizon -> bright silver crown)
         drawRect(
             brush = Brush.verticalGradient(
-                listOf(Color(0xFF1F2024), Color(0xFF6B6E76), Color(0xFF32343B), Color(0xFF141518))
+                0.00f to Color(0xFF1F2024),
+                0.16f to Color(0xFF70727A),
+                0.34f to Color(0xFFDBDDE2),
+                0.56f to Color(0xFFA8AAB2),
+                0.82f to Color(0xFF565860),
+                1.00f to Color(0xFF1A1B1E)
             )
         )
-        val step = 6.dp.toPx()
-        val shift = ((scrollOffset % step) + step) % step
-        var x = -size.height + shift
-        while (x < size.width + size.height) {
-            drawLine(
-                color = Color.White.copy(alpha = 0.30f),
-                start = Offset(x, 0f),
-                end = Offset(x + size.height, size.height),
-                strokeWidth = 1.dp.toPx()
-            )
-            drawLine(
-                color = Color.Black.copy(alpha = 0.58f),
-                start = Offset(x + size.height, 0f),
-                end = Offset(x, size.height),
-                strokeWidth = 1.1.dp.toPx()
-            )
-            x += step
+
+        // 2. Fine diamond crosshatch knurling lattice scrolling smoothly with thumb drag
+        val pitch = 4.2.dp.toPx()
+        val rawPhase = scrollOffset % pitch
+        val shift = if (rawPhase < 0f) rawPhase + pitch else rawPhase
+        val grooveW = 1.dp.toPx()
+        val hiW = 0.65.dp.toPx()
+        val hiOff = 1.dp.toPx()
+
+        var y = -size.width + shift
+        while (y < size.height + size.width) {
+            drawLine(Color.Black.copy(alpha = 0.56f), Offset(0f, y), Offset(size.width, y + size.width), grooveW)
+            drawLine(Color.White.copy(alpha = 0.28f), Offset(0f, y + hiOff), Offset(size.width, y + size.width + hiOff), hiW)
+            drawLine(Color.Black.copy(alpha = 0.52f), Offset(size.width, y), Offset(0f, y + size.width), grooveW)
+            drawLine(Color.White.copy(alpha = 0.22f), Offset(size.width, y + hiOff), Offset(0f, y + size.width + hiOff), hiW)
+            y += pitch
         }
+
+        // 3. Left/right milled slot shadow occlusion
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0.00f to Color.Black.copy(alpha = 0.60f),
+                0.24f to Color.Transparent,
+                0.48f to Color.White.copy(alpha = 0.14f),
+                0.78f to Color.Transparent,
+                1.00f to Color.Black.copy(alpha = 0.65f)
+            )
+        )
+
+        // 4. Deep top/bottom cylinder horizon rolloff
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.00f to Color.Black.copy(alpha = 0.68f),
+                0.22f to Color.Transparent,
+                0.76f to Color.Transparent,
+                1.00f to Color.Black.copy(alpha = 0.75f)
+            )
+        )
     }
 }
 
+/**
+ * 1:1 iOS OpticalGlassLensBead: recessed seat shadow, base colored optical glass,
+ * lower-rim internal refraction caustic glow, dark peripheral meniscus, -28° crescent sheen,
+ * and beveled bezel rim.
+ */
 @Composable
 fun OpticalGlassLensBead(
     filter: OpticalColorFilter,
-    diameter: Dp = 20.dp
+    diameter: Dp = 22.dp
 ) {
-    Box(
-        modifier = Modifier
-            .size(diameter)
-            .clip(CircleShape)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        filter.glassTint.copy(alpha = 0.96f),
-                        filter.glassTint.copy(alpha = 0.68f),
-                        Color(0xFF0A0B0E)
-                    )
-                )
+    val isOff = filter == OpticalColorFilter.OFF
+    Canvas(modifier = Modifier.size(diameter + 2.dp)) {
+        val cx = size.width * 0.5f
+        val cy = size.height * 0.5f
+        val r = diameter.toPx() * 0.5f
+
+        // 1. Deep recessed seat shadow
+        drawCircle(color = Color.Black.copy(alpha = 0.85f), radius = r + 1.dp.toPx(), center = Offset(cx, cy))
+
+        // 2. Base optical glass body
+        drawCircle(color = filter.glassTint, radius = r, center = Offset(cx, cy))
+
+        // 3. Internal glass refraction caustic glow at lower rim
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = if (isOff) 0.14f else 0.42f), Color.Transparent),
+                center = Offset(cx + r * 0.04f, cy + r * 0.60f),
+                radius = r
+            ),
+            radius = r,
+            center = Offset(cx, cy)
+        )
+
+        // 4. Dark peripheral meniscus shadow
+        drawCircle(
+            brush = Brush.radialGradient(
+                0.00f to Color.Transparent,
+                0.48f to Color.Transparent,
+                1.00f to Color.Black.copy(alpha = 0.58f),
+                center = Offset(cx, cy),
+                radius = r * 1.04f
+            ),
+            radius = r,
+            center = Offset(cx, cy)
+        )
+
+        // 5. Crisp curved overhead glass reflection crescent rotated -28°
+        rotate(degrees = -28f, pivot = Offset(cx - r * 0.28f, cy - r * 0.44f)) {
+            val ow = r * 1.00f
+            val oh = r * 0.52f
+            drawOval(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = if (isOff) 0.48f else 0.74f), Color.White.copy(alpha = 0.05f)),
+                    startY = cy - r * 0.44f - oh * 0.5f,
+                    endY = cy - r * 0.44f + oh * 0.5f
+                ),
+                topLeft = Offset(cx - r * 0.28f - ow * 0.5f, cy - r * 0.44f - oh * 0.5f),
+                size = Size(ow, oh)
             )
-            .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape)
-    ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(top = diameter * 0.16f, start = diameter * 0.18f)
-                .size(diameter * 0.28f)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.55f))
+        }
+
+        // 6. Outer glass bezel rim
+        drawCircle(
+            brush = Brush.linearGradient(
+                colors = listOf(Color.Black.copy(alpha = 0.75f), Color.White.copy(alpha = 0.26f)),
+                start = Offset(cx - r, cy - r),
+                end = Offset(cx + r, cy + r)
+            ),
+            radius = r,
+            center = Offset(cx, cy),
+            style = Stroke(width = 0.85.dp.toPx())
         )
     }
 }
 
+/**
+ * 1:1 iOS LatheTurnedShutterAssembly: 5-layer classical German optical rangefinder shutter
+ * with deeply milled socket, anisotropic brushed silver collar, clearance groove,
+ * concave lathe-turned plunger with micro-grooves, recessed concave crimson enamel dimple,
+ * and physical vertical plunge press animation.
+ */
 @Composable
 fun LatheTurnedShutterButton(
     onClick: () -> Unit,
+    outerDiameter: Dp = 90.dp,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
-            .size(88.dp)
+            .size(outerDiameter + 6.dp)
+            .machinedPressFeedback(interactionSource, pressedScale = 0.955f, pressTravelDp = 1.8.dp)
             .clip(CircleShape)
-            .background(Color(0xFF070709))
-            .border(1.5.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(80.dp)) {
-            val r = size.minDimension / 2f
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val c = Offset(cx, cy)
+            val outerR = (outerDiameter.toPx() + 6.dp.toPx()) * 0.5f
+            val collarR = outerDiameter.toPx() * 0.45f
+            val grooveR = outerDiameter.toPx() * 0.36f
+            val capR = outerDiameter.toPx() * 0.335f
+
+            // 1. Deeply milled circular deck socket with chamfer rim
+            drawCircle(color = Color(0xFF050507), radius = outerR, center = c)
             drawCircle(
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFFF0F0F2), Color(0xFF7B7D85), Color(0xFFDADCE0)),
-                    start = Offset(0f, 0f),
+                    0.00f to Color.Black.copy(alpha = 0.95f),
+                    0.48f to Color.Black.copy(alpha = 0.35f),
+                    1.00f to Color.White.copy(alpha = 0.28f),
+                    start = Offset.Zero,
                     end = Offset(size.width, size.height)
                 ),
-                radius = r
+                radius = outerR - 0.9.dp.toPx(),
+                center = c,
+                style = Stroke(width = 1.8.dp.toPx())
             )
-            // Concentric lathe-turned micro grooves
-            for (i in 1..6) {
-                drawCircle(
-                    color = Color.Black.copy(alpha = if (i % 2 == 0) 0.14f else 0.08f),
-                    radius = r * (1f - i * 0.11f),
-                    style = Stroke(width = 0.8.dp.toPx())
-                )
-            }
-            // Inner recessed satin silver plunger
+
+            // Drop shadow under outer collar
+            drawCircle(color = Color.Black.copy(alpha = 0.72f), radius = collarR, center = Offset(cx, cy + 3.dp.toPx()))
+
+            // 2. Sculpted outer brushed silver aluminum bezel collar + anisotropic sweep sheen
             drawCircle(
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFFCFD1D8), Color(0xFF8C8E96)),
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, size.height)
+                    0.00f to Color(0xFFEBECEE),
+                    0.35f to Color(0xFFAEB0B6),
+                    0.70f to Color(0xFF707278),
+                    1.00f to Color(0xFF9EA0A6),
+                    start = Offset(cx - collarR, cy - collarR),
+                    end = Offset(cx + collarR, cy + collarR)
                 ),
-                radius = r * 0.66f
+                radius = collarR,
+                center = c
             )
-            // Single concave German crimson pilot dimple (#C8232C)
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.24f),
+                        Color.Black.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.30f),
+                        Color.Black.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.24f)
+                    ),
+                    center = c
+                ),
+                radius = collarR,
+                center = c
+            )
+            // Stepped concentric chamfer groove on outer ring
+            drawCircle(color = Color.Black.copy(alpha = 0.45f), radius = collarR - 4.5.dp.toPx(), center = c, style = Stroke(width = 1.2.dp.toPx()))
+            drawCircle(
+                brush = Brush.linearGradient(
+                    0.00f to Color.White.copy(alpha = 0.85f),
+                    0.45f to Color.White.copy(alpha = 0.15f),
+                    1.00f to Color.Black.copy(alpha = 0.65f),
+                    start = Offset(cx - collarR, cy - collarR),
+                    end = Offset(cx + collarR, cy + collarR)
+                ),
+                radius = collarR - 0.6.dp.toPx(),
+                center = c,
+                style = Stroke(width = 1.2.dp.toPx())
+            )
+
+            // 3. Dark machined clearance groove separating outer collar from inner shutter plunger
+            drawCircle(color = Color(0xFF121215), radius = grooveR, center = c)
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.Black.copy(alpha = 0.95f), Color.White.copy(alpha = 0.35f)),
+                    start = Offset(cx - grooveR, cy - grooveR),
+                    end = Offset(cx + grooveR, cy + grooveR)
+                ),
+                radius = grooveR,
+                center = c,
+                style = Stroke(width = 1.dp.toPx())
+            )
+
+            // 4. Lathe-turned anisotropic brushed silver concave plunger cap
+            drawCircle(color = Color.Black.copy(alpha = 0.55f), radius = capR, center = Offset(cx, cy + 1.5.dp.toPx()))
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    0.00f to Color(0xFF999BA0),
+                    0.14f to Color(0xFFE0E2E6),
+                    0.34f to Color(0xFF75777E),
+                    0.56f to Color(0xFFE6E8EC),
+                    0.78f to Color(0xFF808288),
+                    1.00f to Color(0xFF999BA0),
+                    center = c
+                ),
+                radius = capR,
+                center = c
+            )
+            // Soft concave dish shading
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(PlataColors.MechanicalRedGlow, PlataColors.MechanicalRed, PlataColors.MechanicalRedDark),
-                    center = Offset(center.x - r * 0.04f, center.y - r * 0.04f),
-                    radius = r * 0.22f
+                    0.00f to Color.White.copy(alpha = 0.24f),
+                    0.52f to Color.Transparent,
+                    1.00f to Color.Black.copy(alpha = 0.24f),
+                    center = Offset(cx + capR * 0.12f, cy + capR * 0.16f),
+                    radius = capR * 1.05f
                 ),
-                radius = r * 0.19f
+                radius = capR,
+                center = c
+            )
+            // Ultra-fine concentric lathe turning hairlines
+            var ringR = 10.dp.toPx()
+            while (ringR < capR - 1.5.dp.toPx()) {
+                drawCircle(color = Color.Black.copy(alpha = 0.08f), radius = ringR, center = c, style = Stroke(width = 0.5.dp.toPx()))
+                ringR += 2.2.dp.toPx()
+            }
+            drawCircle(
+                brush = Brush.linearGradient(
+                    0.00f to Color.White.copy(alpha = 0.88f),
+                    0.45f to Color.White.copy(alpha = 0.20f),
+                    1.00f to Color.Black.copy(alpha = 0.55f),
+                    start = Offset(cx - capR, cy - capR),
+                    end = Offset(cx + capR, cy + capR)
+                ),
+                radius = capR - 0.5.dp.toPx(),
+                center = c,
+                style = Stroke(width = 1.1.dp.toPx())
             )
         }
+
+        // 5. Recessed concave crimson enamel center dimple
+        CrimsonPilotDot(size = outerDiameter * 0.135f, glow = false, concave = true)
     }
 }
 
+/**
+ * 1:1 iOS columnEnlargerHeadSection: cylindrical lamp house, machined silver calibration ring,
+ * stainless steel carrier with recessed "35mm · B&W" nameplate, 6-fold tapered accordion bellows
+ * with top highlight seams, glowing oval aperture ring, volumetric light cone, and right-side
+ * chrome focus rail + dual diamond-knurled focusing wheels on machined shafts.
+ */
 @Composable
 fun EnlargerHeadAssembly(
     isExposing: Boolean,
@@ -279,136 +473,235 @@ fun EnlargerHeadAssembly(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(98.dp)
-            .background(Color.Black)
+            .height(112.dp)
+            .background(Color(0xFF111111))
     ) {
-        // Volumetric projection light cone onto easel
+        // Volumetric optical projection light cone falling softly onto the 4-blade easel
         Canvas(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .width(240.dp)
+                .align(Alignment.TopCenter)
+                .offset(y = 84.dp)
+                .width(270.dp)
                 .height(34.dp)
         ) {
             val cone = Path().apply {
-                moveTo(size.width * 0.30f, 0f)
-                lineTo(size.width * 0.70f, 0f)
+                moveTo(size.width * 0.31f, 0f)
+                lineTo(size.width * 0.69f, 0f)
                 lineTo(size.width, size.height)
                 lineTo(0f, size.height)
                 close()
             }
-            val alpha = if (isExposing) 0.62f else 0.22f
+            val flare = if (isExposing) 0.72f else 0.24f
             drawPath(
                 path = cone,
                 brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = alpha), Color.Transparent)
+                    0.00f to Color.White.copy(alpha = flare),
+                    0.55f to Color.White.copy(alpha = flare * 0.32f),
+                    1.00f to Color.Transparent
                 )
             )
         }
 
-        // Sculpted Column Enlarger Head + 35mm Carrier + 6-Fold Bellows + Right Focus Rod + Glowing Halo Ring
+        // Sculpted Column Enlarger Head + Carrier + 6-Fold Bellows + Glowing Halo Ring + Right Focus Rod
         Box(
             modifier = Modifier.align(Alignment.TopCenter),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Upper cylindrical matte-black lamp housing
                 Box(
                     modifier = Modifier
-                        .width(108.dp)
-                        .height(18.dp)
-                        .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                        .width(118.dp)
+                        .height(20.dp)
+                        .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF16171B), Color(0xFF3E4048), Color(0xFF1C1D22), Color(0xFF0E0F12))
+                                0.00f to Color(0xFF17171B),
+                                0.30f to Color(0xFF3D3E45),
+                                0.65f to Color(0xFF24252A),
+                                1.00f to Color(0xFF0F1013)
                             )
                         )
                 )
+
+                // Thin machined silver calibration scale ring
                 Box(
                     modifier = Modifier
-                        .width(114.dp)
-                        .height(15.dp)
-                        .clip(RoundedCornerShape(2.5.dp))
+                        .width(112.dp)
+                        .height(4.5.dp)
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF6B6D74), Color(0xFFE6E8EC), Color(0xFFB5B7BE), Color(0xFF4D4F56))
+                                listOf(Color(0xFF42444A), Color(0xFFE0E2E6), Color(0xFF94969E), Color(0xFF383A40))
                             )
                         )
-                        .border(0.6.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(2.5.dp)),
+                )
+
+                // Thick brushed stainless-steel negative carrier collar block with recessed engraved nameplate
+                Box(
+                    modifier = Modifier
+                        .width(122.dp)
+                        .height(15.dp)
+                        .shadow(3.dp, RoundedCornerShape(3.dp))
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                0.00f to Color(0xFF6B6D74),
+                                0.25f to Color(0xFFE6E8EC),
+                                0.58f to Color(0xFFB8BAC0),
+                                1.00f to Color(0xFF52545A)
+                            )
+                        )
+                        .border(0.7.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(3.dp)),
                     contentAlignment = Alignment.CenterEnd
                 ) {
-                    Text(
-                        text = "35mm · B&W",
-                        color = Color(0xFF141518),
-                        fontSize = 6.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(end = 6.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 7.dp)
+                            .clip(RoundedCornerShape(1.5.dp))
+                            .background(Color.Black.copy(alpha = 0.08f))
+                            .border(0.5.dp, Color.Black.copy(alpha = 0.28f), RoundedCornerShape(1.5.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "35mm · B&W",
+                            color = Color.Black.copy(alpha = 0.68f),
+                            fontSize = 6.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                 }
-                // 6-fold tapered accordion bellows
-                repeat(5) { idx ->
-                    val w = (98 - idx * 3).dp
+
+                // 6-fold sculpted matte-black tapered accordion bellows with top specular ridges
+                repeat(6) { idx ->
+                    val w = (106 - idx * 3).dp
                     Box(
                         modifier = Modifier
                             .padding(top = 0.8.dp)
                             .width(w)
-                            .height(4.5.dp)
-                            .clip(RoundedCornerShape(1.dp))
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(1.2.dp))
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color(0xFF0F1013), Color(0xFF303239), Color(0xFF141519), Color(0xFF0B0C0E))
+                                    listOf(Color(0xFF0F1013), Color(0xFF33353C), Color(0xFF141519), Color(0xFF0A0B0D))
                                 )
-                            )
-                    )
+                            ),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 0.6.dp)
+                                .width(w - 4.dp)
+                                .height(0.6.dp)
+                                .background(Color.White.copy(alpha = 0.14f))
+                        )
+                    }
                 }
-                // Enlarger lens housing + iconic luminous halo aperture
+
+                // Enlarging lens housing collar + iconic glowing warm-white oval aperture ring
                 Box(
                     modifier = Modifier
                         .padding(top = 1.dp)
-                        .width(96.dp)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color(0xFF1B1C21))
-                        .border(
-                            width = if (isExposing) 2.2.dp else 1.5.dp,
-                            color = Color(0xFFFCF8EE).copy(alpha = if (isExposing) 1f else 0.78f),
-                            shape = RoundedCornerShape(5.dp)
+                        .width(108.dp)
+                        .height(22.dp),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(108.dp)
+                            .height(15.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF141518), Color(0xFF383A42), Color(0xFF1A1B20))
+                                )
+                            )
+                            .border(0.7.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                    )
+                    // Luminous warm-white oval aperture ring with glow
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .width(96.dp)
+                            .height(14.dp)
+                    ) {
+                        val ringColor = Color(0xFFFCF8EE)
+                        val strokeW = if (isExposing) 3.dp.toPx() else 2.2.dp.toPx()
+                        drawRoundRect(
+                            color = ringColor.copy(alpha = if (isExposing) 0.36f else 0.22f),
+                            topLeft = Offset(2.dp.toPx(), 1.dp.toPx()),
+                            size = Size(size.width - 4.dp.toPx(), size.height - 2.dp.toPx()),
+                            cornerRadius = CornerRadius(size.height * 0.5f, size.height * 0.5f),
+                            style = Stroke(width = strokeW * 2.4f)
                         )
-                )
+                        drawRoundRect(
+                            color = ringColor.copy(alpha = if (isExposing) 1.0f else 0.90f),
+                            topLeft = Offset(3.dp.toPx(), 2.5.dp.toPx()),
+                            size = Size(size.width - 6.dp.toPx(), size.height - 5.dp.toPx()),
+                            cornerRadius = CornerRadius(size.height * 0.5f, size.height * 0.5f),
+                            style = Stroke(width = strokeW)
+                        )
+                    }
+                }
             }
 
-            // Right-side vertical chrome focusing rod + dual diamond-knurled wheels
+            // Right-side machined vertical chrome focusing rail + upper & lower diamond-knurled wheels on shafts
             Box(
                 modifier = Modifier
-                    .offset(x = 68.dp, y = 24.dp)
-                    .width(20.dp)
-                    .height(52.dp)
+                    .offset(x = 76.dp, y = 26.dp)
+                    .width(28.dp)
+                    .height(68.dp)
             ) {
+                // Vertical steel guide rod
                 Box(
                     modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .offset(x = 2.dp)
-                        .width(3.5.dp)
-                        .height(48.dp)
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF55575E), Color(0xFFE2E4E8), Color(0xFF4A4C52))))
+                        .offset(x = 0.dp, y = 8.dp)
+                        .width(4.dp)
+                        .height(54.dp)
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF595B62), Color(0xFFE0E2E6), Color(0xFF52545A))))
                 )
-                DiamondKnurledRoller(
-                    scrollOffset = zoom * 24f,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .width(14.dp)
-                        .height(20.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .border(0.6.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(3.dp))
-                )
-                DiamondKnurledRoller(
-                    scrollOffset = zoom * 38f,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .width(12.dp)
-                        .height(13.dp)
-                        .clip(RoundedCornerShape(2.5.dp))
-                        .border(0.6.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(2.5.dp))
-                )
+                // Upper coarse diamond-knurled focusing wheel
+                Row(
+                    modifier = Modifier.offset(x = 2.dp, y = 0.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(8.dp)
+                            .height(7.dp)
+                            .background(Brush.verticalGradient(listOf(Color(0xFFD1D3D8), Color(0xFF4D4F56))))
+                    )
+                    DiamondKnurledRoller(
+                        scrollOffset = zoom * 22f,
+                        modifier = Modifier
+                            .width(16.dp)
+                            .height(22.dp)
+                            .shadow(3.dp, RoundedCornerShape(3.dp))
+                            .clip(RoundedCornerShape(3.dp))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(3.dp))
+                    )
+                }
+                // Lower fine diamond-knurled focusing wheel
+                Row(
+                    modifier = Modifier.offset(x = 2.dp, y = 50.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(10.dp)
+                            .height(5.dp)
+                            .background(Brush.verticalGradient(listOf(Color(0xFFD1D3D8), Color(0xFF4D4F56))))
+                    )
+                    DiamondKnurledRoller(
+                        scrollOffset = zoom * 36f,
+                        modifier = Modifier
+                            .width(13.dp)
+                            .height(14.dp)
+                            .shadow(2.dp, RoundedCornerShape(2.5.dp))
+                            .clip(RoundedCornerShape(2.5.dp))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(2.5.dp))
+                    )
+                }
             }
         }
 
@@ -416,35 +709,35 @@ fun EnlargerHeadAssembly(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 14.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .height(48.dp)
+                    .height(44.dp)
                     .clickable(onClick = onBackToCamera)
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Text(
                     text = "‹ 相机",
-                    color = PlataColors.TextPrimary.copy(alpha = 0.88f),
-                    fontSize = 13.sp,
+                    color = PlataMaterialColors.EngravedLabel.copy(alpha = 0.86f),
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
             Box(
                 modifier = Modifier
-                    .height(48.dp)
+                    .height(44.dp)
                     .clickable(onClick = onPickFromGallery)
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 Text(
-                    text = "导入底片",
-                    color = PlataColors.TextPrimary.copy(alpha = 0.88f),
-                    fontSize = 13.sp,
+                    text = "导入",
+                    color = PlataMaterialColors.EngravedLabel.copy(alpha = 0.86f),
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -647,68 +940,123 @@ fun SteelEaselFrame(
             }
         }
 
-        // Cross-lapped 4-blade brushed-steel easel with 8 slotted screws & millimeter ticks
+        // 1:1 iOS Cross-lapped 4-blade brushed-steel easel with cast overlap shadows, 8 3D radial slotted screws & millimeter ticks
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val bt = 14.dp.toPx()
-            val ov = 7.dp.toPx()
+            val bt = 15.dp.toPx()
+            val ov = 8.dp.toPx()
+            val cr = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
 
-            val hSteel = Brush.verticalGradient(
-                listOf(Color(0xFFB8BAC0), Color(0xFFDDDFE4), Color(0xFF9C9EA5), Color(0xFF7D7F86))
+            val hSteelTop = Brush.verticalGradient(
+                0.00f to Color(0xFFB8B8BC),
+                0.25f to Color(0xFFDBDBE0),
+                0.65f to Color(0xFF9E9EA4),
+                1.00f to Color(0xFF808086),
+                startY = ov,
+                endY = ov + bt
             )
-            val vSteel = Brush.horizontalGradient(
-                listOf(Color(0xFFACAEB4), Color(0xFFD2D4DA), Color(0xFF8F9198), Color(0xFF74767D))
+            val hSteelBot = Brush.verticalGradient(
+                0.00f to Color(0xFFB8B8BC),
+                0.25f to Color(0xFFDBDBE0),
+                0.65f to Color(0xFF9E9EA4),
+                1.00f to Color(0xFF808086),
+                startY = h - ov - bt,
+                endY = h - ov
+            )
+            val vSteelLeft = Brush.horizontalGradient(
+                0.00f to Color(0xFFADADB2),
+                0.30f to Color(0xFFD1D1D6),
+                0.75f to Color(0xFF8F8F95),
+                1.00f to Color(0xFF75757B),
+                startX = ov,
+                endX = ov + bt
+            )
+            val vSteelRight = Brush.horizontalGradient(
+                0.00f to Color(0xFFADADB2),
+                0.30f to Color(0xFFD1D1D6),
+                0.75f to Color(0xFF8F8F95),
+                1.00f to Color(0xFF75757B),
+                startX = w - ov - bt,
+                endX = w - ov
             )
 
-            // Horizontal top & bottom protruding blades
-            drawRoundRect(hSteel, Offset(0f, ov), Size(w, bt), CornerRadius(2f, 2f))
-            drawRoundRect(hSteel, Offset(0f, h - ov - bt), Size(w, bt), CornerRadius(2f, 2f))
+            // 1. Horizontal top & bottom protruding steel blades
+            drawRoundRect(hSteelTop, Offset(0f, ov), Size(w, bt), cr)
+            drawRoundRect(Color.Black.copy(alpha = 0.65f), Offset(0f, ov), Size(w, bt), cr, style = Stroke(0.8.dp.toPx()))
+            drawRoundRect(hSteelBot, Offset(0f, h - ov - bt), Size(w, bt), cr)
+            drawRoundRect(Color.Black.copy(alpha = 0.65f), Offset(0f, h - ov - bt), Size(w, bt), cr, style = Stroke(0.8.dp.toPx()))
 
-            // Vertical left & right overlapping blades
-            drawRoundRect(vSteel, Offset(ov, 0f), Size(bt, h), CornerRadius(2f, 2f))
-            drawRoundRect(vSteel, Offset(w - ov - bt, 0f), Size(bt, h), CornerRadius(2f, 2f))
+            // 2. Vertical left & right overlapping steel blades with crisp cast shadows
+            val shOff = 1.5.dp.toPx()
+            drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(ov + shOff, shOff), Size(bt, h), cr)
+            drawRoundRect(vSteelLeft, Offset(ov, 0f), Size(bt, h), cr)
+            drawRoundRect(Color.Black.copy(alpha = 0.65f), Offset(ov, 0f), Size(bt, h), cr, style = Stroke(0.8.dp.toPx()))
 
-            // Fine millimeter ticks along inner edges
-            val tickStep = 5.dp.toPx()
-            var x = ov + bt + tickStep
+            drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(w - ov - bt + shOff, shOff), Size(bt, h), cr)
+            drawRoundRect(vSteelRight, Offset(w - ov - bt, 0f), Size(bt, h), cr)
+            drawRoundRect(Color.Black.copy(alpha = 0.65f), Offset(w - ov - bt, 0f), Size(bt, h), cr, style = Stroke(0.8.dp.toPx()))
+
+            // 3. Engraved fine millimeter & 5mm ruler ticks along all 4 inner edges
+            val innerL = ov + bt
+            val innerR = w - ov - bt
+            val innerT = ov + bt
+            val innerB = h - ov - bt
+            val tickStep = 3.6.dp.toPx()
+
+            var x = innerL + 4.dp.toPx()
             var idx = 0
-            while (x < w - ov - bt - 2f) {
-                val len = if (idx % 5 == 0) 4.5.dp.toPx() else 2.2.dp.toPx()
-                drawLine(Color.Black.copy(alpha = 0.55f), Offset(x, ov + bt - len), Offset(x, ov + bt), 0.7.dp.toPx())
-                drawLine(Color.Black.copy(alpha = 0.55f), Offset(x, h - ov - bt), Offset(x, h - ov - bt + len), 0.7.dp.toPx())
+            while (x < innerR - 4.dp.toPx()) {
+                val isFive = idx % 5 == 0
+                val len = if (isFive) 6.5.dp.toPx() else 3.5.dp.toPx()
+                val sw = if (isFive) 0.9.dp.toPx() else 0.65.dp.toPx()
+                drawLine(Color.Black.copy(alpha = 0.60f), Offset(x, innerT), Offset(x, innerT - len), sw)
+                drawLine(Color.Black.copy(alpha = 0.60f), Offset(x, innerB), Offset(x, innerB + len), sw)
                 x += tickStep
                 idx++
             }
-            var y = ov + bt + tickStep
+            var y = innerT + 4.dp.toPx()
             idx = 0
-            while (y < h - ov - bt - 2f) {
-                val len = if (idx % 5 == 0) 4.5.dp.toPx() else 2.2.dp.toPx()
-                drawLine(Color.Black.copy(alpha = 0.55f), Offset(ov + bt - len, y), Offset(ov + bt, y), 0.7.dp.toPx())
-                drawLine(Color.Black.copy(alpha = 0.55f), Offset(w - ov - bt, y), Offset(w - ov - bt + len, y), 0.7.dp.toPx())
+            while (y < innerB - 4.dp.toPx()) {
+                val isFive = idx % 5 == 0
+                val len = if (isFive) 6.5.dp.toPx() else 3.5.dp.toPx()
+                val sw = if (isFive) 0.9.dp.toPx() else 0.65.dp.toPx()
+                drawLine(Color.Black.copy(alpha = 0.60f), Offset(innerL, y), Offset(innerL - len, y), sw)
+                drawLine(Color.Black.copy(alpha = 0.60f), Offset(innerR, y), Offset(innerR + len, y), sw)
                 y += tickStep
                 idx++
             }
 
-            // 8 slotted machined screws
-            val screwR = 3.2.dp.toPx()
+            // 4. Eight 3D radial-shaded recessed slotted steel screws at authentic rotated angles
+            val screwR = 3.8.dp.toPx()
             val screws = listOf(
-                Offset(ov + bt * 0.5f, ov + bt * 0.5f),
-                Offset(w * 0.5f, ov + bt * 0.5f),
-                Offset(w - ov - bt * 0.5f, ov + bt * 0.5f),
-                Offset(ov + bt * 0.5f, h * 0.5f),
-                Offset(w - ov - bt * 0.5f, h * 0.5f),
-                Offset(ov + bt * 0.5f, h - ov - bt * 0.5f),
-                Offset(w * 0.5f, h - ov - bt * 0.5f),
-                Offset(w - ov - bt * 0.5f, h - ov - bt * 0.5f)
+                Offset(ov + bt * 0.5f, ov + bt * 0.5f) to -35.0,
+                Offset(w - ov - bt * 0.5f, ov + bt * 0.5f) to 42.0,
+                Offset(ov + bt * 0.5f, h - ov - bt * 0.5f) to 25.0,
+                Offset(w - ov - bt * 0.5f, h - ov - bt * 0.5f) to -50.0,
+                Offset(w * 0.5f, ov + bt * 0.42f) to 15.0,
+                Offset(w * 0.5f, h - ov - bt * 0.42f) to -20.0,
+                Offset(ov + bt * 0.42f, h * 0.5f) to 68.0,
+                Offset(w - ov - bt * 0.42f, h * 0.5f) to -62.0
             )
-            screws.forEach { pt ->
-                drawCircle(Color(0xFF42444A), screwR + 0.8f, pt)
-                drawCircle(Color(0xFFD6D8DE), screwR, pt)
+            screws.forEach { (pt, angleDeg) ->
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFE6E6EA), Color(0xFF808086), Color(0xFF404045)),
+                        center = Offset(pt.x - 1.1.dp.toPx(), pt.y - 1.1.dp.toPx()),
+                        radius = screwR * 1.25f
+                    ),
+                    radius = screwR,
+                    center = pt
+                )
+                drawCircle(Color.Black.copy(alpha = 0.75f), screwR, pt, style = Stroke(0.8.dp.toPx()))
+                val rad = angleDeg * PI / 180.0
+                val dx = (cos(rad) * screwR * 0.72).toFloat()
+                val dy = (sin(rad) * screwR * 0.72).toFloat()
                 drawLine(
-                    Color(0xFF141518),
-                    Offset(pt.x - screwR * 0.7f, pt.y - screwR * 0.5f),
-                    Offset(pt.x + screwR * 0.7f, pt.y + screwR * 0.5f),
+                    Color.Black.copy(alpha = 0.84f),
+                    Offset(pt.x - dx, pt.y - dy),
+                    Offset(pt.x + dx, pt.y + dy),
                     1.1.dp.toPx()
                 )
             }
@@ -726,6 +1074,7 @@ fun KnurledVernierSlider(
     var trackWidthPx by remember { mutableFloatStateOf(300f) }
     var lastTickIndex by remember { mutableIntStateOf((value * 2f).roundToInt()) }
     var wasAtZero by remember { mutableStateOf(abs(value) < 0.05f) }
+    val latestValue by rememberUpdatedState(value)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -734,9 +1083,9 @@ fun KnurledVernierSlider(
                 Text(
                     text = if (num > 0) "+$num" else "$num",
                     color = when {
-                        num == 0 -> PlataColors.MechanicalRedGlow
+                        num == 0 -> PlataMaterialColors.CrimsonReadout
                         isNear -> Color.White
-                        else -> PlataColors.TextMuted
+                        else -> PlataMaterialColors.DimEngraving
                     },
                     fontSize = 10.sp,
                     fontWeight = if (isNear || num == 0) FontWeight.Bold else FontWeight.Normal,
@@ -764,21 +1113,21 @@ fun KnurledVernierSlider(
                     else -> size.height * 0.42f
                 }
                 drawLine(
-                    color = if (isZero) PlataColors.MechanicalRed else Color.White.copy(alpha = if (isMajor) 0.55f else 0.25f),
+                    color = if (isZero) PlataMaterialColors.CrimsonAccent else Color.White.copy(alpha = if (isMajor) 0.55f else 0.25f),
                     start = Offset(x, size.height - h),
                     end = Offset(x, size.height),
-                    strokeWidth = if (isZero) 1.4.dp.toPx() else 0.8.dp.toPx()
+                    strokeWidth = if (isZero) 1.3.dp.toPx() else if (isMajor) 0.9.dp.toPx() else 0.6.dp.toPx()
                 )
             }
         }
 
-        val thumbW = 46.dp
+        val thumbW = 48.dp
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(40.dp)
                 .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-                .pointerInput(value) {
+                .pointerInput(Unit) {
                     detectTapGestures(
                         onDoubleTap = {
                             audio.playVernierZero()
@@ -790,7 +1139,7 @@ fun KnurledVernierSlider(
                     detectHorizontalDragGestures { change, dragAmount ->
                         change.consume()
                         val usableW = (trackWidthPx - thumbW.toPx()).coerceAtLeast(1f)
-                        var next = (value + (dragAmount / usableW) * 10f).coerceIn(-5f, 5f)
+                        var next = (latestValue + (dragAmount / usableW) * 10f).coerceIn(-5f, 5f)
                         if (abs(next) <= 0.16f) {
                             next = 0f
                             if (!wasAtZero) {
@@ -811,53 +1160,69 @@ fun KnurledVernierSlider(
                 },
             contentAlignment = Alignment.CenterStart
         ) {
-            // Deeply milled channel
+            // Deeply milled horizontal black CNC channel
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(PlataColors.ChassisRecessed)
-                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
+                    .height(11.dp)
+                    .cncRecessedWell(cornerRadius = 5.5.dp)
             )
-            // Center crimson zero mark
+            // Center crimson zero notch mark inside channel
+            val isZero = abs(value) < 0.05f
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .width(2.dp)
-                    .height(10.dp)
-                    .background(PlataColors.MechanicalRed)
+                    .width(if (isZero) 2.dp else 1.3.dp)
+                    .height(11.dp)
+                    .background(PlataMaterialColors.CrimsonAccent.copy(alpha = if (isZero) 1.0f else 0.72f))
             )
-            val norm = (value + 5f) / 10f
-            val isZero = abs(value) < 0.05f
-            val thumbOffsetPx = (norm * (trackWidthPx - 46.dp.value * 3f)).roundToInt()
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp)
+
+            // 1:1 iOS 3D Sculpted Curved Silver Thumb Cap with Diamond-Knurled Center Grip
+            val norm = ((value + 5f) / 10f).coerceIn(0f, 1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Position proportionally via Row weights for density-independent exact alignment
-                val leftFrac = norm.coerceIn(0f, 1f)
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (leftFrac > 0.001f) Spacer(modifier = Modifier.weight(leftFrac))
+                if (norm > 0.001f) Spacer(modifier = Modifier.weight(norm))
+                Row(
+                    modifier = Modifier
+                        .width(thumbW)
+                        .height(24.dp)
+                        .shadow(4.dp, RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(
+                            width = 0.9.dp,
+                            color = if (isZero) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(12.dp)
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Left curved satin-silver shoulder
+                    Box(
+                        modifier = Modifier
+                            .width(11.dp)
+                            .fillMaxHeight()
+                            .background(Brush.verticalGradient(listOf(Color(0xFFEBECEE), Color(0xFF94969E))))
+                    )
+                    // Center diamond-knurled machined steel grip
                     DiamondKnurledRoller(
                         scrollOffset = value * 12f,
                         modifier = Modifier
-                            .width(thumbW)
-                            .height(24.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(
-                                width = 1.dp,
-                                color = if (isZero) PlataColors.MechanicalRed else Color.White.copy(alpha = 0.65f),
-                                shape = RoundedCornerShape(12.dp)
-                            )
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .border(0.6.dp, Color.Black.copy(alpha = 0.45f))
                     )
-                    val rightFrac = (1f - leftFrac)
-                    if (rightFrac > 0.001f) Spacer(modifier = Modifier.weight(rightFrac))
+                    // Right curved satin-silver shoulder
+                    Box(
+                        modifier = Modifier
+                            .width(11.dp)
+                            .fillMaxHeight()
+                            .background(Brush.verticalGradient(listOf(Color(0xFFE0E2E6), Color(0xFF85878F))))
+                    )
                 }
+                val rightFrac = 1f - norm
+                if (rightFrac > 0.001f) Spacer(modifier = Modifier.weight(rightFrac))
             }
-            @Suppress("UNUSED_VARIABLE")
-            val _ignore = thumbOffsetPx
         }
     }
 }
@@ -869,10 +1234,16 @@ fun PaperToningSwitch(
     onSelect: (PaperTone) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val idx = PaperTone.entries.indexOf(selectedTone).coerceIn(0, 2)
+    val thumbOffset by animateDpAsState(
+        targetValue = (3 + idx * 35).dp,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+        label = "toningThumbOffset"
+    )
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = selectedTone.code,
-            color = PlataColors.TextPrimary,
+            color = PlataMaterialColors.EngravedLabel,
             fontSize = 9.5.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
@@ -883,9 +1254,7 @@ fun PaperToningSwitch(
             modifier = Modifier
                 .width(114.dp)
                 .height(32.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(PlataColors.ChassisRecessed)
-                .border(0.9.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                .cncRecessedWell(cornerRadius = 16.dp)
         ) {
             Row(modifier = Modifier.fillMaxSize()) {
                 PaperTone.entries.forEach { tone ->
@@ -900,13 +1269,13 @@ fun PaperToningSwitch(
                     )
                 }
             }
-            val idx = PaperTone.entries.indexOf(selectedTone).coerceIn(0, 2)
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .offset { IntOffset((3 + idx * 35).dp.roundToPx(), 0) }
+                    .offset { IntOffset(thumbOffset.roundToPx(), 0) }
                     .width(38.dp)
                     .height(26.dp)
+                    .shadow(4.dp, RoundedCornerShape(12.dp))
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         Brush.horizontalGradient(
@@ -933,7 +1302,7 @@ fun PaperToningSwitch(
             PaperTone.entries.forEach { tone ->
                 Text(
                     text = tone.labelZh,
-                    color = if (selectedTone == tone) PlataColors.BrushedSilver else PlataColors.TextMuted,
+                    color = if (selectedTone == tone) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving,
                     fontSize = 9.5.sp,
                     fontWeight = if (selectedTone == tone) FontWeight.Bold else FontWeight.Normal
                 )
@@ -942,64 +1311,96 @@ fun PaperToningSwitch(
     }
 }
 
+/**
+ * 1:1 iOS Sculpted Brushed-Silver Circular EXPOSE Plunger with Glowing Crimson Inner Ring.
+ */
 @Composable
 fun ExposeShutterButton(
     isExposing: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
-            .size(66.dp)
+            .size(68.dp)
+            .machinedPressFeedback(interactionSource, pressedScale = 0.955f, pressTravelDp = 1.6.dp)
             .clip(CircleShape)
-            .background(Color(0xFF0A0A0D))
-            .border(1.4.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-            .clickable(enabled = !isExposing, onClick = onClick),
+            .clickable(
+                enabled = !isExposing,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(60.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFFEEEEEE), Color(0xFF8A8C94), Color(0xFFCCCDD2))
-                    )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = center
+            val socketR = size.minDimension * 0.5f
+            val rimR = 31.dp.toPx()
+            val redRingR = 25.dp.toPx()
+            val capR = 21.5.dp.toPx()
+
+            // 1. Deeply milled outer socket
+            drawCircle(color = Color(0xFF0A0A0D), radius = socketR, center = c)
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.Black.copy(alpha = 0.95f), Color.White.copy(alpha = 0.26f)),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
                 ),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .border(
-                        width = if (isExposing) 4.dp else 3.dp,
-                        color = PlataColors.MechanicalRedGlow,
-                        shape = CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(41.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFFD6D8DE), Color(0xFF8F9199), Color(0xFFB8BAC2))
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isExposing) "..." else "EXPOSE",
-                        color = Color(0xFF141518),
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-            }
+                radius = socketR - 0.75.dp.toPx(),
+                center = c,
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+
+            // 2. Outer brushed silver aluminum rim with cast shadow
+            drawCircle(color = Color.Black.copy(alpha = 0.72f), radius = rimR, center = Offset(c.x, c.y + 2.5.dp.toPx()))
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFF0F0F2), Color(0xFF8A8C94), Color(0xFFCCCDD2)),
+                    start = Offset(c.x - rimR, c.y - rimR),
+                    end = Offset(c.x + rimR, c.y + rimR)
+                ),
+                radius = rimR,
+                center = c
+            )
+
+            // 3. Glowing crimson exposure indicator ring recessed inside silver bezel
+            val redStroke = if (isExposing) 4.2.dp.toPx() else 3.2.dp.toPx()
+            drawCircle(
+                color = PlataMaterialColors.CrimsonAccent.copy(alpha = if (isExposing) 0.45f else 0.28f),
+                radius = redRingR,
+                center = c,
+                style = Stroke(width = redStroke * 2.1f)
+            )
+            drawCircle(
+                color = Color(0xFFEB242C),
+                radius = redRingR,
+                center = c,
+                style = Stroke(width = redStroke)
+            )
+
+            // 4. Brushed satin silver center plunger cap
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFD6D8DE), Color(0xFF8F9199), Color(0xFFB8BAC2)),
+                    start = Offset(c.x - capR, c.y - capR),
+                    end = Offset(c.x + capR, c.y + capR)
+                ),
+                radius = capR,
+                center = c
+            )
+            drawCircle(Color.White.copy(alpha = 0.45f), capR, c, style = Stroke(0.8.dp.toPx()))
         }
+        Text(
+            text = if (isExposing) "..." else "EXPOSE",
+            color = Color(0xFF1A1A1E),
+            fontSize = 8.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.5.sp
+        )
     }
 }
 
@@ -1037,93 +1438,3 @@ fun TonalZoneStrip(
         }
     }
 }
-
-/**
- * Bespoke sculpted physical 35mm film carton box art for each PLATA emulsion.
- */
-@Composable
-fun FilmBoxArtCard(
-    recipe: FilmRecipe,
-    modifier: Modifier = Modifier
-) {
-    val (bgColors, accentColor, textColor, serialCode) = when (recipe.id) {
-        "pan_50" -> Quad(listOf(Color(0xFFE4E2DC), Color(0xFFC8C5BC)), Color(0xFF2B2D32), Color(0xFF16171A), "P-050")
-        "ortho_100" -> Quad(listOf(Color(0xFF253545), Color(0xFF16212C)), Color(0xFF7CA88A), Color(0xFFF2F0E8), "O-100")
-        "street_400" -> Quad(listOf(Color(0xFF242529), Color(0xFF121316)), PlataColors.MechanicalRed, Color(0xFFF4F4F6), "S-400")
-        "cine_250" -> Quad(listOf(Color(0xFF263332), Color(0xFF141D1D)), Color(0xFFD0C39E), Color(0xFFF2EFE6), "C-250")
-        "noir_1600" -> Quad(listOf(Color(0xFF131317), Color(0xFF070709)), PlataColors.MechanicalRedGlow, Color(0xFFF6F6F8), "N-1600")
-        "grit_3200" -> Quad(listOf(Color(0xFF333135), Color(0xFF1D1C20)), Color(0xFFE0B446), Color(0xFFF4F2EA), "G-3200")
-        else -> Quad(listOf(Color(0xFF2B2226), Color(0xFF161215)), PlataColors.MechanicalRed, Color(0xFFF4EFE8), "LAB")
-    }
-
-    Box(
-        modifier = modifier
-            .width(106.dp)
-            .height(66.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(Brush.linearGradient(bgColors))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
-    ) {
-        // Left spine accent bar
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .width(5.dp)
-                .fillMaxHeight()
-                .background(accentColor)
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 10.dp, end = 7.dp, top = 5.dp, bottom = 5.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = serialCode,
-                    color = textColor.copy(alpha = 0.72f),
-                    fontSize = 7.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = recipe.isoLabel.take(10),
-                    color = textColor.copy(alpha = 0.65f),
-                    fontSize = 7.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-            Text(
-                text = recipe.name,
-                color = textColor,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "135-36",
-                    color = textColor.copy(alpha = 0.65f),
-                    fontSize = 7.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-                Text(
-                    text = "B&W",
-                    color = textColor.copy(alpha = 0.72f),
-                    fontSize = 7.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-        }
-    }
-}
-
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

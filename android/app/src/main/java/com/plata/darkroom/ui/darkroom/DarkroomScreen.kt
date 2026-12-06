@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,9 +64,15 @@ import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.ui.components.EnlargerHeadAssembly
 import com.plata.darkroom.ui.components.ExposeShutterButton
 import com.plata.darkroom.ui.components.KnurledVernierSlider
+import com.plata.darkroom.ui.components.LoupeScopeVectorIcon
 import com.plata.darkroom.ui.components.OpticalGlassLensBead
 import com.plata.darkroom.ui.components.PaperToningSwitch
+import com.plata.darkroom.ui.components.PlataMaterialColors
 import com.plata.darkroom.ui.components.SteelEaselFrame
+import com.plata.darkroom.ui.components.anodizedDeckBackground
+import com.plata.darkroom.ui.components.cncRecessedWell
+import com.plata.darkroom.ui.components.machinedPressFeedback
+import com.plata.darkroom.ui.components.sculptedKeyBackground
 import com.plata.darkroom.ui.theme.PlataColors
 import java.util.Locale
 import kotlin.math.abs
@@ -349,7 +357,7 @@ fun DarkroomScreen(
                     )
                 }
                 val loupeActive = params.zoom > 1.05f
-                Box(
+                Row(
                     modifier = Modifier
                         .height(36.dp)
                         .clickable {
@@ -360,16 +368,20 @@ fun DarkroomScreen(
                                 onZoomPanChange(2.2f, 0f, 0f)
                             }
                         }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
+                    val loupeTint = if (loupeActive) PlataMaterialColors.CrimsonAccent else PlataMaterialColors.DimEngraving
+                    LoupeScopeVectorIcon(tint = loupeTint, size = 10.5.dp)
                     Text(
-                        text = if (loupeActive) "⌖ 1:1" else "⌖ 1:1",
-                        color = if (loupeActive) PlataColors.MechanicalRedGlow else PlataColors.TextMuted,
+                        text = "1:1",
+                        color = loupeTint,
                         fontSize = 10.5.sp,
                         fontWeight = if (loupeActive) FontWeight.Bold else FontWeight.Medium,
                         fontFamily = FontFamily.Monospace,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
                 Box(
@@ -457,33 +469,32 @@ fun DarkroomScreen(
         }
 
         val controlBench: @Composable (Boolean) -> Unit = { compact ->
-        // 4. Sculpted Clock-Free Anodized Aluminum Darkroom Bench
+        // 4. 1:1 iOS Sculpted Clock-Free Anodized Aluminum Darkroom Bench
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color(0xFF1F2025), PlataColors.ChassisBlack)))
-                .border(0.8.dp, Color.White.copy(alpha = 0.08f))
+                .anodizedDeckBackground(topHairline = !compact)
                 .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Row 0: Film Stock Cartridge Slot + Optical Filter Bead Cycler + 3 Custom Memory Presets (M1/M2/M3)
+            // Row 0: Film Stock Cartridge Slot + Optical Filter Bead Cycler + Chemistry Mode + 3 Custom Memory Presets (M1/M2/M3)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Film Re-Develop Cartridge Slot
+                val stockInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
-                        .height(38.dp)
+                        .height(36.dp)
+                        .machinedPressFeedback(stockInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
+                        .sculptedKeyBackground(cornerRadius = 8.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(PlataColors.ChassisElevated)
-                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                        .clickable {
+                        .clickable(interactionSource = stockInteraction, indication = null) {
                             audio.playFilterClick()
                             onOpenFilmCatalog()
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -492,52 +503,53 @@ fun DarkroomScreen(
                         color = Color.White,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
                     )
-                    Text(text = "⇅", color = PlataColors.TextMuted, fontSize = 10.sp)
+                    Text(text = "⇅", color = PlataMaterialColors.DimEngraving, fontSize = 9.5.sp)
                 }
 
                 // Optical Contrast Filter Glass Bead Cycler
+                val filterInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
-                        .height(38.dp)
+                        .height(36.dp)
+                        .machinedPressFeedback(filterInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
+                        .sculptedKeyBackground(cornerRadius = 8.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(PlataColors.ChassisElevated)
-                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                        .clickable {
+                        .clickable(interactionSource = filterInteraction, indication = null) {
                             audio.playFilterClick()
                             onCycleColorFilter()
                         }
-                        .padding(horizontal = 9.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     OpticalGlassLensBead(filter = params.colorFilter, diameter = 13.dp)
                     Text(
                         text = params.colorFilter.code,
-                        color = if (params.colorFilter == OpticalColorFilter.OFF) PlataColors.BrushedSilver else Color.White,
+                        color = if (params.colorFilter == OpticalColorFilter.OFF) PlataMaterialColors.SatinSilverLight else Color.White,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
                     )
                 }
 
                 // Darkroom Chemistry Mode Cycler (STD / 2-BATH / 2-TRAY / SPLIT)
+                val chemActive = params.chemistryMode != com.plata.darkroom.model.DarkroomChemistryMode.STANDARD
+                val chemInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .height(38.dp)
+                        .height(36.dp)
+                        .machinedPressFeedback(chemInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
+                        .sculptedKeyBackground(
+                            cornerRadius = 8.dp,
+                            isDepressed = chemActive,
+                            accentBorderColor = if (chemActive) Color(0xFFFFD60A).copy(alpha = 0.85f) else null
+                        )
                         .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            if (params.chemistryMode == com.plata.darkroom.model.DarkroomChemistryMode.STANDARD)
-                                PlataColors.ChassisElevated else Color(0xFF14151A)
-                        )
-                        .border(
-                            width = if (params.chemistryMode == com.plata.darkroom.model.DarkroomChemistryMode.STANDARD) 0.8.dp else 1.2.dp,
-                            color = if (params.chemistryMode == com.plata.darkroom.model.DarkroomChemistryMode.STANDARD)
-                                Color.White.copy(alpha = 0.16f) else Color(0xFFFFD60A),
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .clickable {
+                        .clickable(interactionSource = chemInteraction, indication = null) {
                             audio.playSwitchSnap()
                             onCycleChemistryMode()
                         }
@@ -546,8 +558,7 @@ fun DarkroomScreen(
                 ) {
                     Text(
                         text = params.chemistryMode.shortZh,
-                        color = if (params.chemistryMode == com.plata.darkroom.model.DarkroomChemistryMode.STANDARD)
-                            PlataColors.BrushedSilver else Color(0xFFFFD60A),
+                        color = if (!chemActive) PlataMaterialColors.SatinSilverLight else Color(0xFFFFD60A),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
@@ -557,13 +568,11 @@ fun DarkroomScreen(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // 3 Hardware Persisted Custom Memory Presets (M1 / M2 / M3)
+                // 3 Hardware Persisted Custom Memory Presets (M1 / M2 / M3) inside CNC Recessed Well
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(PlataColors.ChassisRecessed)
-                        .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(9.dp))
-                        .padding(3.dp),
+                        .cncRecessedWell(cornerRadius = 10.dp)
+                        .padding(3.5.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     (1..3).forEach { slotIdx ->
@@ -571,15 +580,14 @@ fun DarkroomScreen(
                         val selected = activeMemorySlot == slotIdx && saved != null
                         Row(
                             modifier = Modifier
-                                .width(if (compact) 34.dp else 39.dp)
-                                .height(32.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (selected) Color(0xFF14151A) else PlataColors.ChassisElevated)
-                                .border(
-                                    width = if (selected) 1.2.dp else 0.7.dp,
-                                    color = if (selected) PlataColors.WarmGoldHighlight else Color.White.copy(alpha = if (saved != null) 0.18f else 0.08f),
-                                    shape = RoundedCornerShape(6.dp)
+                                .width(if (compact) 34.dp else 38.dp)
+                                .height(31.dp)
+                                .sculptedKeyBackground(
+                                    cornerRadius = 7.dp,
+                                    isDepressed = selected,
+                                    accentBorderColor = if (selected) PlataColors.WarmGoldHighlight.copy(alpha = 0.90f) else null
                                 )
+                                .clip(RoundedCornerShape(7.dp))
                                 .combinedClickable(
                                     onClick = { onMemorySlotTap(slotIdx) },
                                     onLongClick = { onMemorySlotOverwrite(slotIdx) }
@@ -593,9 +601,9 @@ fun DarkroomScreen(
                                     .clip(CircleShape)
                                     .background(
                                         when {
-                                            selected -> PlataColors.MechanicalRedGlow
-                                            saved != null -> PlataColors.MechanicalRed.copy(alpha = 0.72f)
-                                            else -> Color.White.copy(alpha = 0.16f)
+                                            selected -> PlataMaterialColors.CrimsonAccent
+                                            saved != null -> PlataMaterialColors.CrimsonAccent.copy(alpha = 0.65f)
+                                            else -> Color.White.copy(alpha = 0.14f)
                                         }
                                     )
                             )
@@ -605,7 +613,7 @@ fun DarkroomScreen(
                                 color = when {
                                     selected -> PlataColors.WarmGoldHighlight
                                     saved != null -> Color.White
-                                    else -> PlataColors.TextMuted
+                                    else -> PlataMaterialColors.DimEngraving
                                 },
                                 fontSize = 10.sp,
                                 fontWeight = if (saved != null) FontWeight.Bold else FontWeight.Medium,
@@ -858,11 +866,9 @@ fun DarkroomScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(PlataColors.ChassisRecessed)
-                            .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(11.dp))
+                            .cncRecessedWell(cornerRadius = 11.dp)
                             .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         DarkroomParameter.entries.forEach { key ->
                             val isSel = selectedParameter == key
@@ -871,14 +877,14 @@ fun DarkroomScreen(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSel) Color(0xFF141519) else PlataColors.ChassisElevated)
-                                    .border(
-                                        width = if (isSel) 1.4.dp else 0.7.dp,
-                                        color = if (isSel) PlataColors.WarmGoldHighlight.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(8.dp)
+                                    .height(45.dp)
+                                    .offset(y = if (isSel) 0.8.dp else 0.dp)
+                                    .sculptedKeyBackground(
+                                        cornerRadius = 8.dp,
+                                        isDepressed = isSel,
+                                        accentBorderColor = if (isSel) PlataColors.WarmGoldHighlight.copy(alpha = 0.92f) else null
                                     )
+                                    .clip(RoundedCornerShape(8.dp))
                                     .clickable {
                                         audio.playFilterClick()
                                         onSelectParameter(key)
@@ -901,13 +907,13 @@ fun DarkroomScreen(
                                 ) {
                                     Text(
                                         text = key.labelZh,
-                                        color = if (isSel) Color.White else PlataColors.TextSecondary,
+                                        color = if (isSel) Color.White else PlataMaterialColors.DimEngraving,
                                         fontSize = 10.5.sp,
                                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal
                                     )
                                     Text(
                                         text = String.format(Locale.US, "%+.1f", valNum),
-                                        color = if (isSel) PlataColors.WarmGoldHighlight else PlataColors.BrushedSilverMid,
+                                        color = if (isSel) PlataColors.WarmGoldHighlight else PlataMaterialColors.SatinSilverMid,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace
@@ -926,7 +932,8 @@ fun DarkroomScreen(
                 )
             }
 
-            // Row 3: 3-Way Sliding Silver Toning Switch | SAVE RECIPE Pill | Crimson-Ringed Silver EXPOSE
+            // Row 3: 3-Way Sliding Silver Toning Switch | Nested CNC RECIPE Pill | Crimson-Ringed Silver EXPOSE
+            val recipeInteraction = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -940,32 +947,39 @@ fun DarkroomScreen(
 
                 Box(
                     modifier = Modifier
-                        .width(86.dp)
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(23.dp))
-                        .background(PlataColors.ChassisRecessed)
-                        .border(0.9.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(23.dp))
-                        .clickable {
-                            audio.playFilterClick()
-                            onOpenRecipeShareSheet()
-                        },
-                    contentAlignment = Alignment.Center
+                        .machinedPressFeedback(recipeInteraction, pressedScale = 0.96f, pressTravelDp = 1.dp)
+                        .cncRecessedWell(cornerRadius = 24.dp)
+                        .padding(3.dp)
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "RECIPE",
-                            color = PlataColors.BrushedSilver,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(
-                            text = "配方卡",
-                            color = PlataColors.BrushedSilver,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
+                    Box(
+                        modifier = Modifier
+                            .width(82.dp)
+                            .height(42.dp)
+                            .sculptedKeyBackground(cornerRadius = 21.dp)
+                            .clip(RoundedCornerShape(21.dp))
+                            .clickable(interactionSource = recipeInteraction, indication = null) {
+                                audio.playFilterClick()
+                                onOpenRecipeShareSheet()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "RECIPE",
+                                color = PlataMaterialColors.SatinSilverLight,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.6.sp
+                            )
+                            Text(
+                                text = "配方卡",
+                                color = PlataMaterialColors.SatinSilverLight,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
                     }
                 }
 

@@ -53,9 +53,13 @@ import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FilmRecipe
 import com.plata.darkroom.model.OpticalColorFilter
+import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.FilmBoxArtCard
 import com.plata.darkroom.ui.components.PlataGLViewport
 import com.plata.darkroom.ui.components.TonalZoneStrip
+import com.plata.darkroom.ui.components.anodizedDeckBackground
+import com.plata.darkroom.ui.components.cncRecessedWell
+import com.plata.darkroom.ui.components.sculptedKeyBackground
 import com.plata.darkroom.ui.theme.PlataColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -412,12 +416,11 @@ fun FilmCatalogSheet(
             item { Spacer(modifier = Modifier.height(10.dp)) }
         }
 
-        // Bottom Load / Cancel Bar (48dp touch comfort)
+        // Bottom Load / Cancel Bar (48dp touch comfort, CNC anodized deck)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PlataColors.ChassisPanel)
-                .border(0.8.dp, PlataColors.EtchedLine)
+                .anodizedDeckBackground(topHairline = true)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -425,9 +428,8 @@ fun FilmCatalogSheet(
                 modifier = Modifier
                     .height(48.dp)
                     .width(86.dp)
+                    .sculptedKeyBackground(cornerRadius = 10.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(PlataColors.ChassisElevated)
-                    .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(10.dp))
                     .clickable {
                         audio.playFilterClick()
                         onDismiss()
@@ -441,9 +443,8 @@ fun FilmCatalogSheet(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
+                    .sculptedKeyBackground(cornerRadius = 10.dp, isCrimsonAccented = true)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF28181A))
-                    .border(1.2.dp, PlataColors.MechanicalRed, RoundedCornerShape(10.dp))
                     .clickable {
                         audio.playFilmLoad()
                         onSelectRecipe(candidate)
@@ -452,7 +453,7 @@ fun FilmCatalogSheet(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(PlataColors.MechanicalRedGlow))
+                CrimsonPilotDot(size = 7.dp, glow = true)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "装入胶卷 · ${candidate.name}",
@@ -478,13 +479,12 @@ private fun FilmCatalogRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
-            .background(if (isCandidate) PlataColors.ChassisElevated else PlataColors.ChassisPanel)
-            .border(
-                width = if (isCandidate) 1.4.dp else 0.8.dp,
-                color = if (isCandidate) Color.White.copy(alpha = 0.78f) else PlataColors.EtchedLine,
-                shape = RoundedCornerShape(11.dp)
+            .sculptedKeyBackground(
+                cornerRadius = 11.dp,
+                isDepressed = isCandidate,
+                accentBorderColor = if (isCandidate) Color.White.copy(alpha = 0.72f) else null
             )
+            .clip(RoundedCornerShape(11.dp))
             .clickable(onClick = onClick)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
