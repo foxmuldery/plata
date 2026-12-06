@@ -137,8 +137,9 @@ fun DarkroomScreen(
             .fillMaxSize()
             .background(Color(0xFF111111))
     ) {
-        val isLandscape = maxWidth > maxHeight
-        val landscapeConsoleW = (maxWidth * 0.485f).coerceIn(356.dp, 400.dp)
+        val isTwoColumn = maxWidth > maxHeight || maxWidth >= 520.dp
+        val showTallEnlargerHead = maxHeight >= 560.dp
+        val twoColumnConsoleW = (maxWidth * 0.45f).coerceIn(268.dp, 390.dp)
 
         val easelAndStrip: @Composable (Modifier) -> Unit = { stageMod ->
             Column(modifier = stageMod) {
@@ -474,62 +475,78 @@ fun DarkroomScreen(
         }
         }
 
-        if (isLandscape) {
-            // Bespoke Landscape Silver-Gelatin Darkroom Workbench (Left Huge Easel | Right Anodized Aluminum Bench)
+        if (isTwoColumn) {
+            // Bespoke Left-Right Silver-Gelatin Darkroom Workbench (Left Huge Easel | Right Anodized Aluminum Bench)
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                 ) {
-                    // Compact Landscape Enlarger Halo Header
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(36.dp)
-                            .padding(horizontal = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = tr("‹ 相机"),
-                            color = PlataColors.TextPrimary.copy(alpha = 0.88f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clickable {
+                    if (showTallEnlargerHead) {
+                        // Unfolded foldable portrait has abundant vertical space for the iconic Focomat Enlarger Head
+                        EnlargerHeadAssembly(
+                            isExposing = isExposing,
+                            zoom = params.zoom,
+                            onBackToCamera = {
                                 audio.playFilterClick()
                                 onBackToCamera()
-                            }
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(46.dp)
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .border(if (isExposing) 2.2.dp else 1.5.dp, Color(0xFFFCF8EE), RoundedCornerShape(4.dp))
-                            )
-                            Text(
-                                text = "AG47 · 35mm",
-                                color = PlataColors.BrushedSilverMid,
-                                fontSize = 8.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                        Text(
-                            text = tr("导入"),
-                            color = PlataColors.TextPrimary.copy(alpha = 0.88f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clickable {
+                            },
+                            onPickFromGallery = {
                                 audio.playFilterClick()
                                 onPickFromGallery()
                             }
                         )
+                    } else {
+                        // Compact Landscape Enlarger Halo Header
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(36.dp)
+                                .padding(horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = tr("‹ 相机"),
+                                color = PlataColors.TextPrimary.copy(alpha = 0.88f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.clickable {
+                                    audio.playFilterClick()
+                                    onBackToCamera()
+                                }
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(46.dp)
+                                        .height(7.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .border(if (isExposing) 2.2.dp else 1.5.dp, Color(0xFFFCF8EE), RoundedCornerShape(4.dp))
+                                )
+                                Text(
+                                    text = "AG47 · 35mm",
+                                    color = PlataColors.BrushedSilverMid,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                            Text(
+                                text = tr("导入"),
+                                color = PlataColors.TextPrimary.copy(alpha = 0.88f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.clickable {
+                                    audio.playFilterClick()
+                                    onPickFromGallery()
+                                }
+                            )
+                        }
                     }
 
                     easelAndStrip(Modifier.fillMaxWidth().weight(1f))
@@ -537,7 +554,7 @@ fun DarkroomScreen(
 
                 Box(
                     modifier = Modifier
-                        .width(landscapeConsoleW)
+                        .width(twoColumnConsoleW)
                         .fillMaxHeight()
                         .background(Brush.verticalGradient(listOf(Color(0xFF1F2025), PlataColors.ChassisBlack)))
                         .border(0.8.dp, Color.White.copy(alpha = 0.12f))

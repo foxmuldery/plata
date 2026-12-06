@@ -710,8 +710,9 @@ fun PrintRoomScreen(
             .fillMaxSize()
             .background(Color(0xFF0E0F12))
     ) {
-        val isLandscape = maxWidth > maxHeight
-        if (isLandscape) {
+        val isTwoColumn = maxWidth > maxHeight || maxWidth >= 520.dp
+        val consoleW = (maxWidth * 0.45f).coerceIn(268.dp, 372.dp)
+        if (isTwoColumn) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     topBar()
@@ -719,7 +720,7 @@ fun PrintRoomScreen(
                 }
                 Box(
                     modifier = Modifier
-                        .width(372.dp)
+                        .width(consoleW)
                         .fillMaxHeight()
                         .background(Brush.verticalGradient(listOf(Color(0xFF1F2025), PlataColors.ChassisBlack)))
                         .border(0.8.dp, Color.White.copy(alpha = 0.12f))

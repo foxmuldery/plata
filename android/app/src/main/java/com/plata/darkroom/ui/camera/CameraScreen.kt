@@ -222,20 +222,24 @@ fun CameraScreen(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        val isLandscape = maxWidth > maxHeight
-        val effectiveAspectRatio = if (isLandscape && params.aspectRatio == com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4) {
+        val isTrueLandscape = maxWidth > maxHeight
+        // Unfolded foldables (Galaxy Z Fold inner screen >= 520dp) & landscape use bespoke left-right instrument layout
+        val isTwoColumn = isTrueLandscape || maxWidth >= 520.dp
+        val leftRailW = if (maxWidth < 620.dp) 54.dp else 64.dp
+        val rightDeckW = if (maxWidth < 620.dp) 198.dp else 222.dp
+        val effectiveAspectRatio = if (isTrueLandscape && params.aspectRatio == com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4) {
             com.plata.darkroom.model.EaselAspectRatio.RATIO_4_3
         } else {
             params.aspectRatio
         }
 
-        if (isLandscape) {
-            // Bespoke 3-Column Landscape Rangefinder Camera Layout (Left Optical Rail | Center Huge Viewfinder | Right Thumb-Grip Deck)
+        if (isTwoColumn) {
+            // Bespoke Left-Right Rangefinder Camera Layout (Left Optical Rail | Center Huge Viewfinder | Right Thumb-Grip Deck)
             Row(modifier = Modifier.fillMaxSize()) {
                 // Left Vertical Telemetry & Optical Rail
                 Column(
                     modifier = Modifier
-                        .width(66.dp)
+                        .width(leftRailW)
                         .fillMaxHeight()
                         .background(Color.Black)
                         .border(0.6.dp, Color.White.copy(alpha = 0.08f))
@@ -243,13 +247,44 @@ fun CameraScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // Brand crimson dot + Info/Settings trigger (explicit OTA/Diagnostics entry on unfolded Fold)
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                            .clickable {
+                                audio.playFilterClick()
+                                onOpenDiagnostics()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = tr("设置与诊断"),
+                            tint = PlataColors.TextPrimary.copy(alpha = 0.85f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        if (hasUpdateAvailable) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(5.5.dp)
+                                    .clip(CircleShape)
+                                    .background(PlataColors.MechanicalRedGlow)
+                            )
+                        }
+                    }
+
                     Column(
                         modifier = Modifier
                             .clickable {
                                 audio.playFilterClick()
                                 onOpenDiagnostics()
                             }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text("ISO", color = PlataColors.TextMuted, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
@@ -613,15 +648,15 @@ fun CameraScreen(
                     }
                 }
 
-                // Right Sculpted Anodized Aluminum Thumb-Grip Control Deck (216dp)
+                // Right Sculpted Anodized Aluminum Thumb-Grip Control Deck
                 Column(
                     modifier = Modifier
-                        .width(218.dp)
+                        .width(rightDeckW)
                         .fillMaxHeight()
                         .background(Brush.verticalGradient(listOf(Color(0xFF1F2025), PlataColors.ChassisBlack)))
                         .border(0.8.dp, Color.White.copy(alpha = 0.12f))
-                        .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(start = 10.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // Top: 28 / 35 / 50mm CNC Focal Block
                     Row(
@@ -769,6 +804,148 @@ fun CameraScreen(
                             Text(trf("滤镜 %@", params.colorFilter.code), color = PlataColors.TextMuted, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace)
                         }
                         OpticalGlassLensBead(filter = params.colorFilter, diameter = 24.dp)
+                    }
+
+                    // On tall unfolded foldable portrait (>= 560dp height), turn the middle of the right deck into an
+                    // always-visible Leica-style Optical Filter Rack + 10-Emulsion Quick Matrix (zero wasted space!)
+                    if (this@BoxWithConstraints.maxHeight >= 560.dp) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // 5 Glossy Optical Glass Marbles inline
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "OPTICAL FILTER",
+                                        color = PlataColors.TextMuted,
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 0.8.sp
+                                    )
+                                    Text(
+                                        text = tr("胶卷盒 ↗"),
+                                        color = PlataColors.MechanicalRedGlow,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clickable {
+                                            audio.playFilterClick()
+                                            isDrawerOpen = false
+                                            onOpenFilmCatalog()
+                                        }
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .cncRecessedWell(cornerRadius = 18.dp)
+                                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OpticalColorFilter.entries.forEach { f ->
+                                        val active = params.colorFilter == f
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable {
+                                                    audio.playFilterClick()
+                                                    onSelectFilter(f)
+                                                },
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.size(26.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (active) {
+                                                    BrushedSilverFilterRing(diameter = 25.dp)
+                                                }
+                                                OpticalGlassLensBead(filter = f, diameter = 18.dp)
+                                            }
+                                            Text(
+                                                text = f.code,
+                                                color = if (active) Color.White else PlataMaterialColors.DimEngraving,
+                                                fontSize = 7.5.sp,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                                fontFamily = FontFamily.Monospace,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2-Column Sculpted Quick Emulsion Matrix (first 10 stocks directly reachable in 1 tap!)
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(
+                                    text = "EMULSION PRESETS",
+                                    color = PlataColors.TextMuted,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 0.8.sp
+                                )
+                                val quickStocks = recipes.take(10)
+                                quickStocks.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        pair.forEach { stock ->
+                                            val active = stock.id == selectedRecipe.id
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(36.dp)
+                                                    .sculptedKeyBackground(cornerRadius = 7.dp, isDepressed = active)
+                                                    .clip(RoundedCornerShape(7.dp))
+                                                    .clickable {
+                                                        audio.playFilmLoad()
+                                                        onSelectRecipe(stock)
+                                                    }
+                                                    .padding(horizontal = 7.dp),
+                                                verticalArrangement = Arrangement.Center
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = stock.name,
+                                                        color = if (active) Color.White else PlataMaterialColors.EngravedLabel,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        maxLines = 1
+                                                    )
+                                                    if (active) {
+                                                        CrimsonPilotDot(size = 4.dp, glow = false)
+                                                    }
+                                                }
+                                                Text(
+                                                    text = if (stock.isCustom) tr("暗房配方") else tr(stock.displayNameZh),
+                                                    color = PlataMaterialColors.DimEngraving,
+                                                    fontSize = 8.sp,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        if (pair.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.weight(1f))

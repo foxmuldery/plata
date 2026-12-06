@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -122,105 +123,10 @@ fun FilmCatalogSheet(
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(PlataColors.ChassisBlack),
-        contentAlignment = Alignment.TopCenter
-    ) {
-    Column(
-        modifier = Modifier
-            .widthIn(max = 600.dp)
-            .fillMaxSize()
-    ) {
-        // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
-                Column {
-                    Text(
-                        text = "FILM CATALOG",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.6.sp
-                    )
-                    Text(
-                        text = tr("实体胶卷盒 · 实时 OpenGL 风格对比"),
-                        color = PlataColors.TextSecondary,
-                        fontSize = 10.5.sp
-                    )
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(PlataColors.ChassisElevated)
-                        .border(0.8.dp, PlataColors.WarmGoldHighlight.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                        .clickable {
-                            audio.playFilterClick()
-                            onOpenRecipeImport()
-                        }
-                        .padding(horizontal = 9.dp, vertical = 7.dp)
-                ) {
-                    Text(
-                        text = tr("导入配方"),
-                        color = PlataColors.WarmGoldHighlight,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                // Baseline toggle: Neutral B&W vs Current Stock
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(PlataColors.ChassisRecessed)
-                        .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(8.dp))
-                        .padding(2.dp)
-                ) {
-                    listOf(false to tr("当前卷"), true to tr("中性灰")).forEach { (isNeutral, label) ->
-                        val active = compareAgainstNeutral == isNeutral
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (active) PlataColors.ChassisElevated else Color.Transparent)
-                                .clickable {
-                                    audio.playSwitchSnap()
-                                    compareAgainstNeutral = isNeutral
-                                }
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (active) Color.White else PlataColors.TextMuted,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Sticky Live OpenGL ES 3.0 A/B Split Comparison Stage
+    val comparisonStage: @Composable (Modifier) -> Unit = { stageMod ->
+        // Live OpenGL ES 3.0 A/B Split Comparison Stage
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(214.dp)
-                .padding(horizontal = 16.dp)
+            modifier = stageMod
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.Black)
                 .border(1.dp, PlataColors.EtchedLine, RoundedCornerShape(10.dp))
@@ -366,15 +272,11 @@ fun FilmCatalogSheet(
                 }
             }
         }
+    }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Scrollable Film Carton Catalog
+    val filmListColumn: @Composable (Modifier) -> Unit = { listMod ->
         LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+            modifier = listMod,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
@@ -429,19 +331,20 @@ fun FilmCatalogSheet(
 
             item { Spacer(modifier = Modifier.height(10.dp)) }
         }
+    }
 
-        // Bottom Load / Cancel Bar (48dp touch comfort, CNC anodized deck)
+    val bottomActionBar: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .anodizedDeckBackground(topHairline = true)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
                     .height(48.dp)
-                    .width(86.dp)
+                    .width(82.dp)
                     .sculptedKeyBackground(cornerRadius = 10.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable {
@@ -472,13 +375,147 @@ fun FilmCatalogSheet(
                 Text(
                     text = trf("装入胶卷 · %@", candidate.name),
                     color = Color.White,
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
                 )
             }
         }
     }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PlataColors.ChassisBlack)
+    ) {
+        val isTwoColumn = maxWidth > maxHeight || maxWidth >= 520.dp
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
+                    Column {
+                        Text(
+                            text = "FILM CATALOG",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.6.sp
+                        )
+                        Text(
+                            text = tr("实体胶卷盒 · 实时 OpenGL 风格对比"),
+                            color = PlataColors.TextSecondary,
+                            fontSize = 10.5.sp
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(PlataColors.ChassisElevated)
+                            .border(0.8.dp, PlataColors.WarmGoldHighlight.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                            .clickable {
+                                audio.playFilterClick()
+                                onOpenRecipeImport()
+                            }
+                            .padding(horizontal = 9.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = tr("导入配方"),
+                            color = PlataColors.WarmGoldHighlight,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // Baseline toggle: Neutral B&W vs Current Stock
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(PlataColors.ChassisRecessed)
+                            .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(8.dp))
+                            .padding(2.dp)
+                    ) {
+                        listOf(false to tr("当前卷"), true to tr("中性灰")).forEach { (isNeutral, label) ->
+                            val active = compareAgainstNeutral == isNeutral
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (active) PlataColors.ChassisElevated else Color.Transparent)
+                                    .clickable {
+                                        audio.playSwitchSnap()
+                                        compareAgainstNeutral = isNeutral
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (active) Color.White else PlataColors.TextMuted,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isTwoColumn) {
+                // Two-Column Foldable / Landscape Exhibition Split: Left Massive Live A/B Stage | Right 3D Film Box Shelf
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.48f)
+                            .fillMaxHeight()
+                            .padding(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        comparisonStage(Modifier.fillMaxWidth().weight(1f))
+                        bottomActionBar()
+                    }
+                    filmListColumn(
+                        Modifier
+                            .weight(0.52f)
+                            .fillMaxHeight()
+                    )
+                }
+            } else {
+                comparisonStage(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(214.dp)
+                        .padding(horizontal = 16.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                filmListColumn(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                )
+                bottomActionBar()
+            }
+        }
     }
 }
 
