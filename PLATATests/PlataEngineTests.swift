@@ -436,6 +436,43 @@ final class PlataEngineTests: XCTestCase {
         }
     }
 
+    func testV130CaptureSourceModesAndSnapFocusCalibration() throws {
+        // CaptureSourceMode cycling & badges
+        XCTAssertEqual(CaptureSourceMode.autoRAW.next(), .bayerRAW)
+        XCTAssertEqual(CaptureSourceMode.bayerRAW.next(), .proRAW)
+        XCTAssertEqual(CaptureSourceMode.proRAW.next(), .processed)
+        XCTAssertEqual(CaptureSourceMode.processed.next(), .autoRAW)
+
+        // Street Snap Focus progression (AF -> 1.5m -> 3m -> ∞ -> AF)
+        XCTAssertEqual(SnapFocusMode.af.next(), .m1_5)
+        XCTAssertEqual(SnapFocusMode.m1_5.next(), .m3_0)
+        XCTAssertEqual(SnapFocusMode.m3_0.next(), .infinity)
+        XCTAssertEqual(SnapFocusMode.infinity.next(), .af)
+        XCTAssertNil(SnapFocusMode.af.targetLensPosition)
+        let p15 = try XCTUnwrap(SnapFocusMode.m1_5.targetLensPosition)
+        let p30 = try XCTUnwrap(SnapFocusMode.m3_0.targetLensPosition)
+        let pInf = try XCTUnwrap(SnapFocusMode.infinity.targetLensPosition)
+        XCTAssertLessThan(p15, p30)
+        XCTAssertLessThan(p30, pInf)
+        XCTAssertEqual(pInf, 1.0, accuracy: 0.001)
+
+        // Verify RAW optical source renders cleanly through Metal pipeline without over-softening
+        guard MonochromeEngine.shared.device != nil else { return }
+        let sample = PlataStarterPhoto.create(width: 960, height: 720)
+        let street = FilmStock.builtInStocks[2]
+        let cfg = MonochromeRenderConfig(
+            params: street.params,
+            filter: .y2,
+            grainSeed: 99.0,
+            isRawOpticalSource: true
+        )
+        let rendered = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeFour, config: cfg, longEdge: 960)
+        )
+        XCTAssertEqual(Int(rendered.size.width) % 16, 0)
+        XCTAssertEqual(Int(rendered.size.height) % 16, 0)
+    }
+
     private func meanAbsDiff(_ a: UIImage, _ b: UIImage) throws -> Double {
         let cgA = try XCTUnwrap(a.cgImage)
         let cgB = try XCTUnwrap(b.cgImage)

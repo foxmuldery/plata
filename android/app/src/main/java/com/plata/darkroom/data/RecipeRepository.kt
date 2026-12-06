@@ -3,6 +3,7 @@ package com.plata.darkroom.data
 import android.content.Context
 import com.plata.darkroom.model.BuiltInFilms
 import com.plata.darkroom.model.CameraFlashMode
+import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.DarkroomMemorySlot
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.EaselAspectRatio
@@ -188,6 +189,23 @@ class RecipeRepository(context: Context) {
 
     fun setOrthoSoftProtectionEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_ORTHO_SOFT_PROTECTION, enabled).apply()
+    }
+
+    fun loadCaptureSourceMode(): CaptureSourceMode {
+        val raw = prefs.getString(KEY_CAPTURE_SOURCE_MODE, CaptureSourceMode.AUTO_RAW.name)
+            ?: CaptureSourceMode.AUTO_RAW.name
+        return runCatching { CaptureSourceMode.valueOf(raw) }.getOrDefault(CaptureSourceMode.AUTO_RAW)
+    }
+
+    fun saveCaptureSourceMode(mode: CaptureSourceMode) {
+        prefs.edit().putString(KEY_CAPTURE_SOURCE_MODE, mode.name).apply()
+    }
+
+    fun isSaveRawDngEnabled(): Boolean =
+        prefs.getBoolean(KEY_SAVE_RAW_DNG, true)
+
+    fun setSaveRawDngEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SAVE_RAW_DNG, enabled).apply()
     }
 
     fun loadCustomRecipes(): List<FilmRecipe> {
@@ -466,6 +484,8 @@ class RecipeRepository(context: Context) {
         private const val KEY_SELECTED_RECIPE = "selected_recipe_id_v1"
         private const val KEY_FLASH_MODE = "flash_mode_v1"
         private const val KEY_ORTHO_SOFT_PROTECTION = "ortho_soft_protection_v1"
+        private const val KEY_CAPTURE_SOURCE_MODE = "capture_source_mode_v1"
+        private const val KEY_SAVE_RAW_DNG = "save_raw_dng_v1"
         private const val KEY_SPECTRAL_81WL = "spectral_81wl_enabled_v1"
         private const val KEY_PRO_CALIBRATIONS = "pro_calibration_overrides_v1"
         private const val KEY_MEMORY_SLOTS = "darkroom_memory_slots_v1"

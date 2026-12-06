@@ -91,6 +91,8 @@ struct MonochromeRenderConfig: Equatable, Sendable {
     var useSpectralLUT: Bool = true
     var showHighlightZebra: Bool = false
     var exportGrainScaleBoost: Float = 1.0
+    /// True when source negative was captured via zero-sharpen Bayer RAW / linear ProRAW (reduces ISP anti-sharpen strength).
+    var isRawOpticalSource: Bool = false
 }
 
 /// Real-photo EXIF / IPTC / XMP provenance metadata written into exported PLATA prints.
@@ -403,7 +405,7 @@ final class MonochromeEngine: @unchecked Sendable {
                 use81WL ? 1.0 : 0.0
             ),
             emulsionCraft: SIMD4<Float>(
-                p.filmSoftness,
+                config.isRawOpticalSource ? min(p.filmSoftness * 0.35, 0.12) : p.filmSoftness,
                 p.callierQ,
                 p.grainMorphology,
                 config.showHighlightZebra ? 1.0 : 0.0
@@ -615,7 +617,7 @@ final class MonochromeEngine: @unchecked Sendable {
         let recipeDesc = "Stock: PLATA \(metadata.stockCode) | Filter: \(metadata.filterCode) | Toning: \(metadata.toningCode) | Export: \(metadata.preset.rawValue)"
         let softwareTag = "PLATA Darkroom \(LaunchDiagnosticsLogger.appVersion)"
 
-        var props: [CFString: Any] = [
+        let props: [CFString: Any] = [
             kCGImageDestinationLossyCompressionQuality: quality,
             kCGImageDestinationOptimizeColorForSharing: true,
             kCGImagePropertyOrientation: 1,
@@ -686,12 +688,40 @@ final class MonochromeEngine: @unchecked Sendable {
         return ctx.makeImage()
     }
 
-    func saveToPhotoLibrary(_ image: UIImage, metadata: PrintExportMetadata = PrintExportMetadata()) async throws {
+    func saveToPhotoLibrary(
+        _ image: UIImage,
+        metadata: PrintExportMetadata = PrintExportMetadata(),
+        pairedRawDNG: Data? = nil
+    ) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             throw NSError(domain: "PLATA.Photos", code: 1, userInfo: [NSLocalizedDescriptionKey: "请在系统设置中允许「PLATA」保存照片到相册。"])
         }
         if let jpegData = encodeColorManagedSRGBJPEG(image, quality: metadata.preset.jpegQuality, metadata: metadata) {
+            if let dngData = pairedRawDNG, !dngData.isEmpty {
+                // Attempt native paired RAW+JPEG single asset so social apps see PLATA monochrome
+                // while desktop RAW editors access the untouched DNG negative.
+                do {
+                    try await PHPhotoLibrary.shared().performChanges {
+                        let req = PHAssetCreationRequest.forAsset()
+                        let photoOpts = PHAssetResourceCreationOptions()
+                        photoOpts.uniformTypeIdentifier = UTType.jpeg.identifier
+                        req.addResource(with: .photo, data: jpegData, options: photoOpts)
+
+                        let rawOpts = PHAssetResourceCreationOptions()
+                        rawOpts.uniformTypeIdentifier = "com.adobe.raw-image"
+                        rawOpts.originalFilename = "PLATA_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).dng"
+                        req.addResource(with: .alternatePhoto, data: dngData, options: rawOpts)
+                    }
+                    return
+                } catch {
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "Photos",
+                        level: .warning,
+                        "Paired DNG+JPEG save rejected (\(error.localizedDescription)); falling back to standalone sRGB print"
+                    )
+                }
+            }
             try await PHPhotoLibrary.shared().performChanges {
                 let req = PHAssetCreationRequest.forAsset()
                 req.addResource(with: .photo, data: jpegData, options: nil)

@@ -1,6 +1,15 @@
 import AVFoundation
+import CoreImage
 import Foundation
 import UIKit
+
+/// Captured full-resolution negative paired with optional untouched DNG bytes when RAW/ProRAW was used.
+struct CapturedNegativeBundle: @unchecked Sendable {
+    let negativeImage: UIImage
+    let rawDNGData: Data?
+    let usedRawPipeline: Bool
+    let pipelineTag: String
+}
 
 /// Hardware flash control mode for monochrome still capture.
 enum CameraFlashMode: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -63,6 +72,10 @@ final class CameraSessionManager: NSObject, ObservableObject {
     @Published var evBias: Float = 0.0
     @Published var isAELocked: Bool = false
     @Published var systemEnforcesShutterSound: Bool = false
+    @Published var snapFocusMode: SnapFocusMode = .af
+    @Published var isBayerRAWSupported: Bool = false
+    @Published var isProRAWSupported: Bool = false
+    @Published var activePipelineLabel: String = "OPTICAL"
     @Published var flashMode: CameraFlashMode = .auto {
         didSet {
             guard flashMode != oldValue else { return }
@@ -84,7 +97,15 @@ final class CameraSessionManager: NSObject, ObservableObject {
     private nonisolated(unsafe) var videoDevice: AVCaptureDevice?
     private nonisolated(unsafe) var isConfigured: Bool = false
     private nonisolated(unsafe) var lastTelemetryTimestamp: CFTimeInterval = 0
-    private var captureContinuation: CheckedContinuation<UIImage?, Never>?
+    private nonisolated(unsafe) var pendingCaptureIsRaw: Bool = false
+    private nonisolated(unsafe) var pendingCaptureIsProRaw: Bool = false
+    private nonisolated(unsafe) var pendingCaptureISO: Int = 400
+    private nonisolated(unsafe) var pendingPipelineTag: String = "OPTICAL"
+    private let rawDecodeContext = CIContext(options: [
+        .workingFormat: CIFormat.RGBAh,
+        .useSoftwareRenderer: false
+    ])
+    private var captureContinuation: CheckedContinuation<CapturedNegativeBundle?, Never>?
 
     override init() {
         if let savedRaw = UserDefaults.standard.string(forKey: Self.flashModeDefaultsKey),
@@ -122,6 +143,39 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
     func cycleFlashMode() {
         flashMode = flashMode.next()
+    }
+
+    func cycleSnapFocusMode() {
+        setSnapFocus(snapFocusMode.next())
+    }
+
+    /// Street-photography Snap Focus (AF / 1.5m / 3m / ∞): locks hardware lensPosition on the physical
+    /// primary wide lens so shutter release skips AF hunting latency completely.
+    func setSnapFocus(_ mode: SnapFocusMode) {
+        snapFocusMode = mode
+        LaunchDiagnosticsLogger.shared.log(category: "Camera", "Snap Focus set to \(mode.rawValue)")
+        sessionQueue.async { [weak self] in
+            guard let dev = self?.videoDevice else { return }
+            do {
+                try dev.lockForConfiguration()
+                if let targetPos = mode.targetLensPosition {
+                    if dev.isLockingFocusWithCustomLensPositionSupported {
+                        dev.setFocusModeLocked(lensPosition: targetPos, completionHandler: nil)
+                    } else if dev.isFocusModeSupported(.locked) {
+                        dev.focusMode = .locked
+                    }
+                } else if dev.isFocusModeSupported(.continuousAutoFocus) {
+                    dev.focusMode = .continuousAutoFocus
+                }
+                dev.unlockForConfiguration()
+            } catch {
+                LaunchDiagnosticsLogger.shared.log(
+                    category: "Camera",
+                    level: .warning,
+                    "Snap Focus hardware lock failed: \(error.localizedDescription)"
+                )
+            }
+        }
     }
 
     func start() {
@@ -218,18 +272,24 @@ final class CameraSessionManager: NSObject, ObservableObject {
         }
     }
 
-    func captureFullResolutionNegative() async -> UIImage? {
+    func captureFullResolutionNegative(mode: CaptureSourceMode = .autoRAW) async -> CapturedNegativeBundle? {
         let requestedFlash = flashMode
         let desiredAVFlashMode = requestedFlash.avFlashMode
         let currentEV = evBias
+        let liveISO = currentISO
 
         #if targetEnvironment(simulator)
         LaunchDiagnosticsLogger.shared.log(
             category: "Camera",
             level: .info,
-            String(format: "Simulator photo capture triggered (flash=%@, ev=%+.1f)", requestedFlash.rawValue, currentEV)
+            String(format: "Simulator photo capture triggered (mode=%@, flash=%@, ev=%+.1f)", mode.rawValue, requestedFlash.rawValue, currentEV)
         )
-        return PlataStarterPhoto.create()
+        return CapturedNegativeBundle(
+            negativeImage: PlataStarterPhoto.create(),
+            rawDNGData: nil,
+            usedRawPipeline: false,
+            pipelineTag: "SIM"
+        )
         #else
         guard captureContinuation == nil else {
             LaunchDiagnosticsLogger.shared.log(
@@ -256,12 +316,91 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 }
 
                 let output = self.photoOutput
-                let settings = AVCapturePhotoSettings()
-                // Prefer zero-shutter-lag balanced/speed prioritization to keep street-shooting latency < 50ms
-                if output.maxPhotoQualityPrioritization == .speed {
-                    settings.photoQualityPrioritization = .speed
+                let thermal = ProcessInfo.processInfo.thermalState
+                let rawTypes = output.availableRawPhotoPixelFormatTypes
+                let bayerFormat = rawTypes.first { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }
+                let proRawFormat = output.isAppleProRAWEnabled
+                    ? rawTypes.first { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) }
+                    : nil
+
+                // Resolve zero-sharpen RAW vs processed pipeline (respecting thermal throttling & low-light SNR)
+                let selectedRawFormat: OSType?
+                let selectedIsProRaw: Bool
+                let pipelineTag: String
+                if thermal == .critical {
+                    selectedRawFormat = nil
+                    selectedIsProRaw = false
+                    pipelineTag = "OPTICAL-THERMAL"
                 } else {
-                    settings.photoQualityPrioritization = .balanced
+                    switch mode {
+                    case .autoRAW:
+                        if liveISO < 1200, let bf = bayerFormat {
+                            selectedRawFormat = bf
+                            selectedIsProRaw = false
+                            pipelineTag = "BAYER RAW"
+                        } else if let pf = proRawFormat {
+                            selectedRawFormat = pf
+                            selectedIsProRaw = true
+                            pipelineTag = "ProRAW"
+                        } else {
+                            selectedRawFormat = nil
+                            selectedIsProRaw = false
+                            pipelineTag = "OPTICAL"
+                        }
+                    case .bayerRAW:
+                        if let bf = bayerFormat {
+                            selectedRawFormat = bf
+                            selectedIsProRaw = false
+                            pipelineTag = "BAYER RAW"
+                        } else {
+                            selectedRawFormat = nil
+                            selectedIsProRaw = false
+                            pipelineTag = "OPTICAL"
+                        }
+                    case .proRAW:
+                        if let pf = proRawFormat {
+                            selectedRawFormat = pf
+                            selectedIsProRaw = true
+                            pipelineTag = "ProRAW"
+                        } else if liveISO < 1200, let bf = bayerFormat {
+                            selectedRawFormat = bf
+                            selectedIsProRaw = false
+                            pipelineTag = "BAYER RAW"
+                        } else {
+                            selectedRawFormat = nil
+                            selectedIsProRaw = false
+                            pipelineTag = "OPTICAL"
+                        }
+                    case .processed:
+                        selectedRawFormat = nil
+                        selectedIsProRaw = false
+                        pipelineTag = "OPTICAL"
+                    }
+                }
+
+                self.pendingCaptureIsRaw = (selectedRawFormat != nil)
+                self.pendingCaptureIsProRaw = selectedIsProRaw
+                self.pendingCaptureISO = liveISO
+                self.pendingPipelineTag = pipelineTag
+
+                let settings: AVCapturePhotoSettings
+                if let rawFormat = selectedRawFormat {
+                    settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat)
+                    // Bayer RAW single-frame capture uses .speed for ~50ms street responsiveness
+                    if !selectedIsProRaw {
+                        settings.photoQualityPrioritization = .speed
+                    } else if output.maxPhotoQualityPrioritization == .speed {
+                        settings.photoQualityPrioritization = .speed
+                    } else {
+                        settings.photoQualityPrioritization = .balanced
+                    }
+                } else {
+                    settings = AVCapturePhotoSettings()
+                    if output.maxPhotoQualityPrioritization == .speed {
+                        settings.photoQualityPrioritization = .speed
+                    } else {
+                        settings.photoQualityPrioritization = .balanced
+                    }
                 }
 
                 let supportedModes = output.supportedFlashModes
@@ -287,12 +426,18 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     conn.videoRotationAngle = 90
                 }
 
+                Task { @MainActor [weak self] in
+                    self?.activePipelineLabel = pipelineTag
+                }
+
                 LaunchDiagnosticsLogger.shared.log(
                     category: "Camera",
                     level: .info,
                     String(
-                        format: "Photo capture started (requestedFlash=%@, appliedFlash=%@, ev=%+.1f)",
-                        requestedFlash.rawValue,
+                        format: "Photo capture started (pipeline=%@, requestedMode=%@, iso=%d, flash=%@, ev=%+.1f)",
+                        pipelineTag,
+                        mode.rawValue,
+                        liveISO,
                         Self.avFlashModeLabel(appliedFlashMode),
                         currentEV
                     )
@@ -365,6 +510,29 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
             if captureSession.canAddOutput(pOut) {
                 captureSession.addOutput(pOut)
+                // Pre-startRunning() format negotiation: select highestPhotoQuality format so ProRAW & Bayer RAW
+                // pixel formats are cleanly exposed alongside live video preview without runtime pipeline stalls.
+                if let bestFormat = device.formats
+                    .filter({ $0.isHighestPhotoQualitySupported })
+                    .max(by: { lhs, rhs in
+                        let lDim = CMVideoFormatDescriptionGetDimensions(lhs.formatDescription)
+                        let rDim = CMVideoFormatDescriptionGetDimensions(rhs.formatDescription)
+                        return Int(lDim.width) * Int(lDim.height) < Int(rDim.width) * Int(rDim.height)
+                    }) {
+                    do {
+                        try device.lockForConfiguration()
+                        device.activeFormat = bestFormat
+                        device.unlockForConfiguration()
+                    } catch {
+                        LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "HighestPhotoQuality format lock skipped: \(error.localizedDescription)")
+                    }
+                }
+
+                // Must enable Apple ProRAW BEFORE captureSession.startRunning()
+                if pOut.isAppleProRAWSupported {
+                    pOut.isAppleProRAWEnabled = true
+                }
+
                 // Enable iOS 17+ Zero-Shutter-Lag & Responsive Capture for instant street photography
                 pOut.maxPhotoQualityPrioritization = .balanced
                 if pOut.isZeroShutterLagSupported {
@@ -389,6 +557,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
             captureSession.commitConfiguration()
 
+            let rawTypes = pOut.availableRawPhotoPixelFormatTypes
+            let bayerAvail = rawTypes.contains { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }
+            let proRawAvail = pOut.isAppleProRAWEnabled && rawTypes.contains { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) }
             let supportedFlashModes = pOut.supportedFlashModes
             let flashAvailable = device.hasFlash && (supportedFlashModes.contains(.on) || supportedFlashModes.contains(.auto))
             let supportedModeNames = supportedFlashModes.map { Self.avFlashModeLabel($0) }.joined(separator: ",")
@@ -403,14 +574,45 @@ final class CameraSessionManager: NSObject, ObservableObject {
             LaunchDiagnosticsLogger.shared.log(
                 category: "Camera",
                 level: .info,
-                "AVCaptureSession configured & started (device=\(device.localizedName), zsl=\(pOut.isZeroShutterLagEnabled), responsive=\(pOut.isResponsiveCaptureEnabled), hasFlash=\(device.hasFlash), supportedFlash=[\(supportedModeNames)], thermal=\(ProcessInfo.processInfo.thermalState.rawValue))"
+                "AVCaptureSession configured & started (device=\(device.localizedName), bayerRAW=\(bayerAvail), proRAW=\(proRawAvail), zsl=\(pOut.isZeroShutterLagEnabled), responsive=\(pOut.isResponsiveCaptureEnabled), hasFlash=\(device.hasFlash), supportedFlash=[\(supportedModeNames)], thermal=\(ProcessInfo.processInfo.thermalState.rawValue))"
             )
 
             Task { @MainActor [weak self] in
                 self?.isFlashSupported = flashAvailable
                 self?.systemEnforcesShutterSound = enforcesShutterAudio
+                self?.isBayerRAWSupported = bayerAvail
+                self?.isProRAWSupported = proRawAvail
+                self?.activePipelineLabel = bayerAvail ? "BAYER RAW" : (proRawAvail ? "ProRAW" : "OPTICAL")
             }
         }
+    }
+
+    /// Zero-sharpen linear DNG decoder via CoreImage CIRAWFilter:
+    /// strips Apple local tone-mapping, detail enhancement, and sharpening while clamping anomalous
+    /// ProRAW BaselineExposure spikes so Metal receives an authentic optical negative.
+    private nonisolated func decodeZeroSharpenRAW(dngData: Data, isProRAW: Bool, iso: Int) -> UIImage? {
+        guard let rawFilter = CIRAWFilter(imageData: dngData, identifierHint: "com.adobe.raw-image") else {
+            return UIImage(data: dngData)
+        }
+        rawFilter.localToneMapAmount = 0.0
+        rawFilter.sharpnessAmount = 0.0
+        rawFilter.detailAmount = 0.0
+        rawFilter.boostAmount = 0.0
+        rawFilter.boostShadowAmount = 0.0
+        rawFilter.luminanceNoiseReductionAmount = (isProRAW || iso < 1200) ? 0.0 : 0.14
+        rawFilter.colorNoiseReductionAmount = 0.15
+        rawFilter.isGamutMappingEnabled = false
+        rawFilter.isDraftModeEnabled = false
+        // Guard against Apple ProRAW DNG BaselineExposure (+2.32 EV) highlight blowout anomaly
+        if isProRAW && rawFilter.baselineExposure > 1.25 {
+            rawFilter.baselineExposure = 1.25
+        }
+        guard let outputCI = rawFilter.outputImage,
+              let srgb = CGColorSpace(name: CGColorSpace.sRGB),
+              let cgImage = rawDecodeContext.createCGImage(outputCI, from: outputCI.extent, format: .RGBA8, colorSpace: srgb) else {
+            return UIImage(data: dngData)
+        }
+        return UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
     }
 
     private nonisolated static func avFlashModeLabel(_ mode: AVCaptureDevice.FlashMode) -> String {
@@ -481,14 +683,38 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
         }
         let data = (error == nil) ? photo.fileDataRepresentation() : nil
         let byteCount = data?.count ?? 0
+        let wasRaw = self.pendingCaptureIsRaw || photo.isRawPhoto
+        let wasProRaw = self.pendingCaptureIsProRaw
+        let capturedISO = self.pendingCaptureISO
+        let tag = self.pendingPipelineTag
+
+        let decodedImage: UIImage?
+        if let data, error == nil {
+            if wasRaw {
+                decodedImage = self.decodeZeroSharpenRAW(dngData: data, isProRAW: wasProRaw, iso: capturedISO)
+            } else {
+                decodedImage = UIImage(data: data)
+            }
+        } else {
+            decodedImage = nil
+        }
+
+        let bundle: CapturedNegativeBundle? = decodedImage.map { img in
+            CapturedNegativeBundle(
+                negativeImage: img,
+                rawDNGData: wasRaw ? data : nil,
+                usedRawPipeline: wasRaw,
+                pipelineTag: tag
+            )
+        }
+
         Task { @MainActor [weak self] in
-            let image = data.flatMap { UIImage(data: $0) }
             if error == nil {
-                if let image {
+                if let bundle {
                     LaunchDiagnosticsLogger.shared.log(
                         category: "Camera",
                         level: .info,
-                        "Photo capture completed (\(byteCount) bytes, \(Int(image.size.width))x\(Int(image.size.height)))"
+                        "Photo capture completed [\(bundle.pipelineTag)] (\(byteCount) bytes, \(Int(bundle.negativeImage.size.width))x\(Int(bundle.negativeImage.size.height)), rawDNG=\(bundle.rawDNGData != nil))"
                     )
                 } else {
                     LaunchDiagnosticsLogger.shared.log(
@@ -498,7 +724,7 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
                     )
                 }
             }
-            self?.captureContinuation?.resume(returning: image)
+            self?.captureContinuation?.resume(returning: bundle)
             self?.captureContinuation = nil
         }
     }

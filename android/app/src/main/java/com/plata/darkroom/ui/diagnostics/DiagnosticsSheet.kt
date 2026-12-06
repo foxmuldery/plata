@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.data.FirstLaunchSnapshot
 import com.plata.darkroom.data.LaunchSessionRecord
+import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.ui.theme.PlataColors
 import com.plata.darkroom.updater.UpdateReleaseInfo
 
@@ -53,6 +54,9 @@ fun DiagnosticsSheet(
     hapticsEnabled: Boolean,
     orthoSoftProtection: Boolean,
     spectralEngineEnabled: Boolean,
+    captureSourceMode: CaptureSourceMode,
+    saveRawDngEnabled: Boolean,
+    isRawSensorSupported: Boolean,
     hasCalibrationOverrides: Boolean,
     sessions: List<LaunchSessionRecord>,
     isCheckingUpdate: Boolean,
@@ -66,6 +70,8 @@ fun DiagnosticsSheet(
     onToggleSound: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onToggleOrthoSoftProtection: (Boolean) -> Unit,
+    onCycleCaptureSourceMode: () -> Unit,
+    onToggleSaveRawDng: (Boolean) -> Unit,
     onExportFullReport: () -> Unit,
     onExportErrorReport: () -> Unit,
     onDismiss: () -> Unit
@@ -180,6 +186,10 @@ fun DiagnosticsSheet(
                     SpecLine(
                         "SPECTRAL",
                         if (spectralEngineEnabled) "81-λ (380–780 nm) · sRGB ICC" else "3-CH Custom Override · sRGB ICC"
+                    )
+                    SpecLine(
+                        "CAPTURE",
+                        "${captureSourceMode.code} · RAW_SENSOR ${if (isRawSensorSupported) "READY" else "FALLBACK"} · DNG ${if (saveRawDngEnabled) "ON" else "OFF"}"
                     )
 
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
@@ -339,6 +349,54 @@ fun DiagnosticsSheet(
                         },
                         checked = orthoSoftProtection,
                         onCheckedChange = onToggleOrthoSoftProtection
+                    )
+                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                audio.playFilterClick()
+                                onCycleCaptureSourceMode()
+                            }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "原生 RAW 采集管线",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = captureSourceMode.labelZh,
+                                color = PlataColors.TextSecondary,
+                                fontSize = 10.5.sp
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(PlataColors.ChassisRecessed)
+                                .border(0.8.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = captureSourceMode.shortBadge,
+                                color = Color(0xFFFFD60A),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+                    ToggleRow(
+                        title = "相册同步保存 DNG 底片",
+                        subtitle = "支持 Camera2 RAW_SENSOR 时同步写入带方向原生 DNG",
+                        checked = saveRawDngEnabled,
+                        onCheckedChange = onToggleSaveRawDng
                     )
                 }
             }

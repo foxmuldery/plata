@@ -302,6 +302,74 @@ struct CameraScreenView: View {
                             .allowsHitTesting(false)
                     }
 
+                    // Street-shooting thumb-zone bottom viewfinder HUD: Snap Focus (AF/1.5m/3m/∞) & RAW pipeline cycler
+                    VStack {
+                        Spacer(minLength: 0)
+                        HStack {
+                            Button {
+                                HapticEngine.shared.switchSnap()
+                                SoundEngine.shared.playSwitchSnap()
+                                camera.cycleSnapFocusMode()
+                                showStatus("对焦 · \(camera.snapFocusMode.localizedTitle)")
+                            } label: {
+                                Text(camera.snapFocusMode.shortLabel)
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .monospacedDigit()
+                                    .foregroundStyle(
+                                        camera.snapFocusMode == .af
+                                            ? PlataColors.engravedLabel.opacity(0.84)
+                                            : Color(red: 1.0, green: 0.84, blue: 0.04)
+                                    )
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Color.black.opacity(0.62), in: Capsule())
+                                    .overlay(
+                                        Capsule().stroke(
+                                            camera.snapFocusMode == .af
+                                                ? Color.white.opacity(0.18)
+                                                : Color(red: 1.0, green: 0.84, blue: 0.04).opacity(0.65),
+                                            lineWidth: 0.8
+                                        )
+                                    )
+                                    .frame(minWidth: 44, minHeight: 44, alignment: .bottomLeading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("街头估焦切换")
+                            .accessibilityValue(camera.snapFocusMode.localizedTitle)
+
+                            Spacer(minLength: 0)
+
+                            Button {
+                                HapticEngine.shared.keyClick()
+                                SoundEngine.shared.playFilterClick()
+                                opticalPrefs.captureSourceMode = opticalPrefs.captureSourceMode.next()
+                                showStatus(opticalPrefs.captureSourceMode.localizedTitle)
+                            } label: {
+                                Text(opticalPrefs.captureSourceMode.shortBadge)
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(
+                                        opticalPrefs.captureSourceMode == .processed
+                                            ? PlataColors.dimEngraving
+                                            : PlataColors.satinSilverLight
+                                    )
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Color.black.opacity(0.62), in: Capsule())
+                                    .overlay(
+                                        Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.8)
+                                    )
+                                    .frame(minWidth: 44, minHeight: 44, alignment: .bottomTrailing)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("RAW 采集模式切换")
+                            .accessibilityValue(opticalPrefs.captureSourceMode.localizedTitle)
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 20)
+                    }
+
                     // Camera authorization denied prompt
                     if camera.authorizationDenied {
                         VStack(spacing: 10) {
@@ -953,10 +1021,13 @@ struct CameraScreenView: View {
         let format = activeFormat
         let maxAutoGain = opticalPrefs.activeMaxAutoGain
         let useSpectral = opticalPrefs.spectralEngineEnabled
+        let captureMode = opticalPrefs.captureSourceMode
+        let saveDNG = opticalPrefs.saveRawDNGToPhotos
 
         Task {
             let started = CFAbsoluteTimeGetCurrent()
-            guard let rawNegative = await camera.captureFullResolutionNegative() else { return }
+            guard let bundle = await camera.captureFullResolutionNegative(mode: captureMode) else { return }
+            let rawNegative = bundle.negativeImage
             latestThumb = rawNegative
 
             let config = MonochromeRenderConfig(
@@ -964,7 +1035,8 @@ struct CameraScreenView: View {
                 filter: filter,
                 grainSeed: Float.random(in: 1.0...999.0),
                 maxAutoGain: maxAutoGain,
-                useSpectralLUT: useSpectral
+                useSpectralLUT: useSpectral,
+                isRawOpticalSource: bundle.usedRawPipeline
             )
             let printImage = await Task.detached(priority: .userInitiated) {
                 MonochromeEngine.shared.renderFinalPrint(source: rawNegative, format: format, config: config)
@@ -980,10 +1052,15 @@ struct CameraScreenView: View {
                         toningCode: stock.params.toning.rawValue,
                         preset: .archiveFull
                     )
-                    try await MonochromeEngine.shared.saveToPhotoLibrary(printImage, metadata: meta)
+                    try await MonochromeEngine.shared.saveToPhotoLibrary(
+                        printImage,
+                        metadata: meta,
+                        pairedRawDNG: saveDNG ? bundle.rawDNGData : nil
+                    )
                     let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
-                    LaunchDiagnosticsLogger.shared.log(category: "Capture", "Saved monochrome print \(stock.code) (\(filter.rawValue), \(format.rawValue)) in \(ms)ms")
-                    showStatus("已保存 · \(stock.code)")
+                    LaunchDiagnosticsLogger.shared.log(category: "Capture", "Saved monochrome print \(stock.code) [\(bundle.pipelineTag)] (\(filter.rawValue), \(format.rawValue)) in \(ms)ms")
+                    let suffix = bundle.usedRawPipeline ? " · \(bundle.pipelineTag)" : ""
+                    showStatus("已保存 · \(stock.code)\(suffix)")
                 } catch {
                     LaunchDiagnosticsLogger.shared.log(category: "Capture", level: .error, "Photo library save failed: \(error.localizedDescription)")
                     showStatus("底片已存暗房 · 请允许相册权限")

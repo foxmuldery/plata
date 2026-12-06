@@ -187,6 +187,37 @@ enum class PrintExportPreset(
     }
 }
 
+enum class CaptureSourceMode(
+    val code: String,
+    val shortBadge: String,
+    val labelZh: String
+) {
+    AUTO_RAW("AUTO RAW", "RAW·A", "智能 RAW（日光 RAW_SENSOR / 暗光护噪）"),
+    FORCE_RAW("BAYER RAW", "RAW", "纯 Bayer RAW（零锐化 + DNG）"),
+    PROCESSED("STANDARD", "STD", "标准光学流（前端双向反锐化）");
+
+    fun next(): CaptureSourceMode {
+        val all = entries
+        return all[(all.indexOf(this) + 1) % all.size]
+    }
+}
+
+enum class SnapFocusMode(
+    val shortLabel: String,
+    val labelZh: String,
+    val diopters: Float?
+) {
+    AF("AF", "连续自动对焦 (AF)", null),
+    M1_5("1.5m", "估焦 1.5m（街头近距抓拍）", 1.0f / 1.5f),
+    M3_0("3m", "估焦 3m（28mm 超焦距盲拍）", 1.0f / 3.0f),
+    INFINITY("∞", "无穷远锁定 (∞)", 0.0f);
+
+    fun next(): SnapFocusMode {
+        val all = entries
+        return all[(all.indexOf(this) + 1) % all.size]
+    }
+}
+
 enum class DarkroomParameter(
     val code: String,
     val labelZh: String
@@ -285,7 +316,8 @@ data class DarkroomParams(
     val grainSeed: Float = 17.3f,
     val maxAutoGain: Float = 12.0f,
     val showHighlightZebra: Boolean = false,
-    val exportGrainScaleBoost: Float = 1.0f
+    val exportGrainScaleBoost: Float = 1.0f,
+    val isRawOpticalSource: Boolean = false
 ) {
     fun valueOf(param: DarkroomParameter): Float = when (param) {
         DarkroomParameter.HIGHLIGHTS -> highlights

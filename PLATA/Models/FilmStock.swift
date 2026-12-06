@@ -224,6 +224,78 @@ enum PrintExportPreset: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+/// Hardware capture pipeline routing: bypasses smartphone ISP oversharpening via native Bayer RAW
+/// in daylight while protecting low-light SNR with ProRAW or controlled linear anti-sharpening.
+enum CaptureSourceMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case autoRAW   = "AUTO RAW"
+    case bayerRAW  = "BAYER RAW"
+    case proRAW    = "ProRAW"
+    case processed = "STANDARD"
+
+    var id: String { rawValue }
+
+    var shortBadge: String {
+        switch self {
+        case .autoRAW:   return "RAW·A"
+        case .bayerRAW:  return "RAW"
+        case .proRAW:    return "PRO"
+        case .processed: return "STD"
+        }
+    }
+
+    var localizedTitle: String {
+        switch self {
+        case .autoRAW:   return "智能 RAW（日光零锐化 / 暗光护噪）"
+        case .bayerRAW:  return "纯 12MP Bayer RAW（零算法底片）"
+        case .proRAW:    return "线性 ProRAW（零局部映射）"
+        case .processed: return "标准光学流（前端双向反锐化）"
+        }
+    }
+
+    func next() -> CaptureSourceMode {
+        let all = Self.allCases
+        let idx = all.firstIndex(of: self) ?? 0
+        return all[(idx + 1) % all.count]
+    }
+}
+
+/// Street-photography Snap Focus (zone-focusing) presets that bypass AF hunting delay.
+enum SnapFocusMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case af       = "AF"
+    case m1_5     = "1.5m"
+    case m3_0     = "3m"
+    case infinity = "∞"
+
+    var id: String { rawValue }
+
+    var shortLabel: String { rawValue }
+
+    var localizedTitle: String {
+        switch self {
+        case .af:       return "连续自动对焦 (AF)"
+        case .m1_5:     return "估焦 1.5m（街头近距抓拍）"
+        case .m3_0:     return "估焦 3m（28mm 超焦距盲拍）"
+        case .infinity: return "无穷远锁定 (∞)"
+        }
+    }
+
+    /// Calibrated AVFoundation normalized lensPosition [0.0=near .. 1.0=infinity] for wide primary lens.
+    var targetLensPosition: Float? {
+        switch self {
+        case .af:       return nil
+        case .m1_5:     return 0.56
+        case .m3_0:     return 0.80
+        case .infinity: return 1.00
+        }
+    }
+
+    func next() -> SnapFocusMode {
+        let all = Self.allCases
+        let idx = all.firstIndex(of: self) ?? 0
+        return all[(idx + 1) % all.count]
+    }
+}
+
 /// Complete photochemical emulsion + darkroom print recipe.
 /// Combines intrinsic emulsion sensitometry (spectral weights, Log-Richards H&D curve,
 /// pre-grain MTF adjacency acutance, linear halation, Siedentopf Beta-Bell dual-scale grain)
@@ -524,6 +596,8 @@ final class OpticalPreferences: ObservableObject {
 
     private let softProtectionKey = "plata_ortho_soft_protection_v1"
     private let spectralEngineKey = "plata_spectral_81wl_enabled_v1"
+    private let captureSourceModeKey = "plata_capture_source_mode_v1"
+    private let saveRawDNGKey = "plata_save_raw_dng_to_photos_v1"
 
     /// Default ON: caps auto-metering gain at 12.0× (+3.58 EV) so ORTHO 100 × R25 yields
     /// an authentic darkened silhouette instead of digital noise explosion.
@@ -542,6 +616,21 @@ final class OpticalPreferences: ObservableObject {
         }
     }
 
+    /// Default AUTO RAW: captures single-frame 12MP Bayer RAW in daylight (ISO < 1200) to bypass
+    /// smartphone ISP oversharpening, and uses ProRAW / controlled anti-sharpen in low light.
+    @Published var captureSourceMode: CaptureSourceMode {
+        didSet {
+            UserDefaults.standard.set(captureSourceMode.rawValue, forKey: captureSourceModeKey)
+        }
+    }
+
+    /// When enabled, pairs the untouched raw DNG negative alongside the monochrome JPEG in Photos.
+    @Published var saveRawDNGToPhotos: Bool {
+        didSet {
+            UserDefaults.standard.set(saveRawDNGToPhotos, forKey: saveRawDNGKey)
+        }
+    }
+
     var activeMaxAutoGain: Float {
         orthoSoftProtectionEnabled ? 12.0 : 1.0
     }
@@ -556,6 +645,17 @@ final class OpticalPreferences: ObservableObject {
             self.spectralEngineEnabled = true
         } else {
             self.spectralEngineEnabled = UserDefaults.standard.bool(forKey: spectralEngineKey)
+        }
+        if let raw = UserDefaults.standard.string(forKey: captureSourceModeKey),
+           let parsed = CaptureSourceMode(rawValue: raw) {
+            self.captureSourceMode = parsed
+        } else {
+            self.captureSourceMode = .autoRAW
+        }
+        if UserDefaults.standard.object(forKey: saveRawDNGKey) == nil {
+            self.saveRawDNGToPhotos = true
+        } else {
+            self.saveRawDNGToPhotos = UserDefaults.standard.bool(forKey: saveRawDNGKey)
         }
     }
 }

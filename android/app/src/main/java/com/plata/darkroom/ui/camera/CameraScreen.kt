@@ -61,10 +61,12 @@ import androidx.compose.ui.unit.sp
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.gl.PlataGLRenderer
 import com.plata.darkroom.model.CameraFlashMode
+import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FilmRecipe
 import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
+import com.plata.darkroom.model.SnapFocusMode
 import com.plata.darkroom.ui.components.DiamondKnurledRoller
 import com.plata.darkroom.ui.components.LatheTurnedShutterButton
 import com.plata.darkroom.ui.components.OpticalGlassLensBead
@@ -87,6 +89,8 @@ fun CameraScreen(
     hasCameraPermission: Boolean,
     flashMode: CameraFlashMode,
     framelineFocal: FramelineFocal,
+    snapFocusMode: SnapFocusMode,
+    captureSourceMode: CaptureSourceMode,
     isAeLocked: Boolean,
     evBias: Float,
     liveIso: Int,
@@ -99,6 +103,8 @@ fun CameraScreen(
     onSelectFilter: (OpticalColorFilter) -> Unit,
     onCycleFormat: () -> Unit,
     onCycleFrameline: () -> Unit,
+    onCycleSnapFocus: () -> Unit,
+    onCycleCaptureSource: () -> Unit,
     onToggleAeLock: () -> Unit,
     onToggleZebra: () -> Unit,
     onCycleFlash: () -> Unit,
@@ -440,6 +446,68 @@ fun CameraScreen(
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = curtainAlpha))
                     )
+                }
+
+                // Street-shooting thumb-zone bottom viewfinder HUD: Snap Focus (AF/1.5m/3m/∞) & RAW pipeline cycler
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp, vertical = 18.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .border(
+                                width = 0.8.dp,
+                                color = if (snapFocusMode == SnapFocusMode.AF) Color.White.copy(alpha = 0.18f) else Color(0xAAFFD60A),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onCycleSnapFocus()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = snapFocusMode.shortLabel,
+                            color = if (snapFocusMode == SnapFocusMode.AF) PlataColors.TextPrimary.copy(alpha = 0.86f) else Color(0xFFFFD60A),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .border(
+                                width = 0.8.dp,
+                                color = Color.White.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .clickable {
+                                audio.playFilterClick()
+                                onCycleCaptureSource()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = captureSourceMode.shortBadge,
+                            color = if (captureSourceMode == CaptureSourceMode.PROCESSED) PlataColors.TextMuted else PlataColors.BrushedSilver,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

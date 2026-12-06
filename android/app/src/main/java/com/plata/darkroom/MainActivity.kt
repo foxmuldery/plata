@@ -41,11 +41,13 @@ import com.plata.darkroom.gl.PlataGLRenderer
 import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.gl.PrintExportResult
 import com.plata.darkroom.model.AppSurfaceMode
+import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.DarkroomParameter
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PrintExportPreset
+import com.plata.darkroom.model.SnapFocusMode
 import com.plata.darkroom.ui.camera.CameraScreen
 import com.plata.darkroom.ui.catalog.FilmCatalogSheet
 import com.plata.darkroom.ui.darkroom.DarkroomScreen
@@ -101,8 +103,8 @@ private fun PlataAppRoot() {
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.2.0"
-    val currentVersionCode = 10
+    val currentVersionName = "1.3.0"
+    val currentVersionCode = 11
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
@@ -136,6 +138,10 @@ private fun PlataAppRoot() {
     var activeMemorySlot by remember { mutableStateOf<Int?>(null) }
 
     var flashMode by remember { mutableStateOf(recipeRepo.loadFlashMode()) }
+    var captureSourceMode by remember { mutableStateOf(recipeRepo.loadCaptureSourceMode()) }
+    var saveRawDngEnabled by remember { mutableStateOf(recipeRepo.isSaveRawDngEnabled()) }
+    var isRawSensorSupported by remember { mutableStateOf(false) }
+    var snapFocusMode by remember { mutableStateOf(SnapFocusMode.AF) }
     var framelineFocal by remember { mutableStateOf(FramelineFocal.MM28) }
     var isAeLocked by remember { mutableStateOf(false) }
     var exportPreset by remember { mutableStateOf(PrintExportPreset.SOCIAL_1440) }
@@ -247,9 +253,21 @@ private fun PlataAppRoot() {
                     diagnostics.log("Camera2", err, level = "ERROR")
                     postBanner(err)
                 }
+            },
+            onRawDngSaved = { dngName ->
+                scope.launch {
+                    diagnostics.log("Capture", "Saved native Camera2 RAW_SENSOR DNG: $dngName")
+                }
+            },
+            onCapabilitiesDetected = { rawCap, minDiopters ->
+                scope.launch {
+                    isRawSensorSupported = rawCap
+                    diagnostics.log("Camera2", "Capabilities: RAW_SENSOR=$rawCap, minFocusDiopters=${"%.2f".format(minDiopters)}")
+                }
             }
         ).also {
             it.updateFlashMode(flashMode)
+            it.updateCaptureSourceMode(captureSourceMode, saveRawDngEnabled)
         }
     }
 
@@ -449,6 +467,9 @@ private fun PlataAppRoot() {
                     hapticsEnabled = hapticsEnabled,
                     orthoSoftProtection = orthoSoftProtection,
                     spectralEngineEnabled = spectralEngineEnabled,
+                    captureSourceMode = captureSourceMode,
+                    saveRawDngEnabled = saveRawDngEnabled,
+                    isRawSensorSupported = isRawSensorSupported,
                     hasCalibrationOverrides = calibrationOverrides.isNotEmpty(),
                     sessions = diagnostics.recentSessions(),
                     isCheckingUpdate = isCheckingUpdate,
@@ -529,6 +550,20 @@ private fun PlataAppRoot() {
                         audio.playSwitchSnap()
                         diagnostics.log("Settings", "Ortho R25 soft gain ceiling: ${if (enabled) "12x" else "1x raw"}")
                     },
+                    onCycleCaptureSourceMode = {
+                        val next = captureSourceMode.next()
+                        captureSourceMode = next
+                        recipeRepo.saveCaptureSourceMode(next)
+                        cameraController.updateCaptureSourceMode(next, saveRawDngEnabled)
+                        diagnostics.log("Settings", "Capture source mode: ${next.code}")
+                    },
+                    onToggleSaveRawDng = { enabled ->
+                        saveRawDngEnabled = enabled
+                        recipeRepo.setSaveRawDngEnabled(enabled)
+                        cameraController.updateCaptureSourceMode(captureSourceMode, enabled)
+                        audio.playSwitchSnap()
+                        diagnostics.log("Settings", "Save native DNG to gallery: $enabled")
+                    },
                     onExportFullReport = {
                         runCatching {
                             val uri = diagnostics.exportReportUri(context, errorsOnly = false)
@@ -570,6 +605,8 @@ private fun PlataAppRoot() {
                     hasCameraPermission = hasCameraPermission,
                     flashMode = flashMode,
                     framelineFocal = framelineFocal,
+                    snapFocusMode = snapFocusMode,
+                    captureSourceMode = captureSourceMode,
                     isAeLocked = isAeLocked,
                     evBias = evBias,
                     liveIso = liveIso,
@@ -605,6 +642,19 @@ private fun PlataAppRoot() {
                         val next = framelineFocal.next()
                         framelineFocal = next
                         postBanner("旁轴亮线框 · ${next.code}")
+                    },
+                    onCycleSnapFocus = {
+                        val next = snapFocusMode.next()
+                        snapFocusMode = next
+                        cameraController.updateSnapFocusMode(next)
+                        postBanner("对焦 · ${next.labelZh}")
+                    },
+                    onCycleCaptureSource = {
+                        val next = captureSourceMode.next()
+                        captureSourceMode = next
+                        recipeRepo.saveCaptureSourceMode(next)
+                        cameraController.updateCaptureSourceMode(next, saveRawDngEnabled)
+                        postBanner(next.labelZh)
                     },
                     onToggleAeLock = {
                         val locked = cameraController.toggleAeLock()

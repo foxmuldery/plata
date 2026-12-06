@@ -385,9 +385,14 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             GLES30.glGetUniformLocation(compositeProgram, "uToneHigh"),
             t.highR, t.highG, t.highB, 0f
         )
+        val effectiveSoftness = if (params.isRawOpticalSource) {
+            minOf(params.filmSoftness * 0.35f, 0.12f)
+        } else {
+            params.filmSoftness
+        }
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uEmulsionCraft"),
-            params.filmSoftness,
+            effectiveSoftness,
             params.callierQ,
             params.grainMorphology,
             if (params.showHighlightZebra) 1f else 0f

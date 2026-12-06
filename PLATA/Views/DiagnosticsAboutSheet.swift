@@ -166,6 +166,11 @@ struct DiagnosticsAboutSheet: View {
                         ? (opticalPrefs.spectralEngineEnabled ? "81-λ (380–780 nm) · sRGB ICC" : "3-CH Custom Override · sRGB ICC")
                         : "3-CH Linear Fallback"
                 )
+                hairlineDivider
+                specRow(
+                    label: "CAPTURE",
+                    value: "\(opticalPrefs.captureSourceMode.rawValue) · DNG \(opticalPrefs.saveRawDNGToPhotos ? "PAIRED" : "OFF")"
+                )
             }
             .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
@@ -277,6 +282,76 @@ struct DiagnosticsAboutSheet: View {
                                 category: "Settings",
                                 level: .info,
                                 "Ortho R25 soft gain ceiling toggled: \(newValue ? "12x" : "1x raw cutoff")"
+                            )
+                            reloadSessions()
+                        }
+                    )
+                )
+
+                hairlineDivider
+
+                Button {
+                    opticalPrefs.captureSourceMode = opticalPrefs.captureSourceMode.next()
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playFilterClick()
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "Settings",
+                        level: .info,
+                        "Capture source mode cycled: \(opticalPrefs.captureSourceMode.rawValue)"
+                    )
+                    reloadSessions()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "camera.aperture")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(PlataColors.satinSilverLight)
+                            .frame(width: 24)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("原生 RAW 采集管线")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(PlataColors.engravedLabel)
+                            Text(opticalPrefs.captureSourceMode.localizedTitle)
+                                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                                .foregroundStyle(PlataColors.dimEngraving)
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        Text(opticalPrefs.captureSourceMode.shortBadge)
+                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.04))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .stroke(PlataColors.satinSilverDark, lineWidth: 0.8)
+                            )
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                hairlineDivider
+
+                toggleRow(
+                    icon: "square.stack.3d.down.right.fill",
+                    title: "相册同步保留 DNG 底片",
+                    subtitle: "启用 Bayer RAW / ProRAW 时配对写入无损 DNG",
+                    isOn: Binding(
+                        get: { opticalPrefs.saveRawDNGToPhotos },
+                        set: { newValue in
+                            opticalPrefs.saveRawDNGToPhotos = newValue
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playSwitchSnap()
+                            LaunchDiagnosticsLogger.shared.log(
+                                category: "Settings",
+                                level: .info,
+                                "Paired RAW DNG Photos saving: \(newValue ? "ON" : "OFF")"
                             )
                             reloadSessions()
                         }

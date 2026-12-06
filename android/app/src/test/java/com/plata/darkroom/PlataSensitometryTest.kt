@@ -1,15 +1,19 @@
 package com.plata.darkroom
 
+import androidx.exifinterface.media.ExifInterface
+import com.plata.darkroom.camera.Camera2Controller
 import com.plata.darkroom.data.LaunchDiagnosticsLogger
 import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.model.BuiltInFilms
 import com.plata.darkroom.model.CameraFlashMode
+import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.SensitometryMath
+import com.plata.darkroom.model.SnapFocusMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -163,5 +167,29 @@ class PlataSensitometryTest {
             assertEquals("Dimension $dim -> $snapped must be a multiple of 16", 0, snapped % 16)
             assertTrue(snapped >= 16)
         }
+    }
+
+    @Test
+    fun v130RawCaptureModesSnapFocusDioptersAndDngOrientationAreCalibrated() {
+        assertEquals(CaptureSourceMode.FORCE_RAW, CaptureSourceMode.AUTO_RAW.next())
+        assertEquals(CaptureSourceMode.PROCESSED, CaptureSourceMode.FORCE_RAW.next())
+        assertEquals(CaptureSourceMode.AUTO_RAW, CaptureSourceMode.PROCESSED.next())
+
+        assertEquals(SnapFocusMode.M1_5, SnapFocusMode.AF.next())
+        assertEquals(SnapFocusMode.M3_0, SnapFocusMode.M1_5.next())
+        assertEquals(SnapFocusMode.INFINITY, SnapFocusMode.M3_0.next())
+        assertEquals(SnapFocusMode.AF, SnapFocusMode.INFINITY.next())
+
+        // Camera2 LENS_FOCUS_DISTANCE is in diopters (1/m): 1.5m > 3m > infinity (0.0)
+        assertEquals(null, SnapFocusMode.AF.diopters)
+        assertTrue(SnapFocusMode.M1_5.diopters!! > SnapFocusMode.M3_0.diopters!!)
+        assertTrue(SnapFocusMode.M3_0.diopters!! > SnapFocusMode.INFINITY.diopters!!)
+        assertEquals(0.0f, SnapFocusMode.INFINITY.diopters!!, 0.0001f)
+
+        // DNG sensor orientation mapping guarantees upright output in external RAW tools
+        assertEquals(ExifInterface.ORIENTATION_NORMAL, Camera2Controller.exifOrientationFromSensor(0))
+        assertEquals(ExifInterface.ORIENTATION_ROTATE_90, Camera2Controller.exifOrientationFromSensor(90))
+        assertEquals(ExifInterface.ORIENTATION_ROTATE_180, Camera2Controller.exifOrientationFromSensor(180))
+        assertEquals(ExifInterface.ORIENTATION_ROTATE_270, Camera2Controller.exifOrientationFromSensor(270))
     }
 }

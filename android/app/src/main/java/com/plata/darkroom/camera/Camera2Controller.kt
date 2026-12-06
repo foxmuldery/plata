@@ -1,6 +1,7 @@
 package com.plata.darkroom.camera
 
 import android.annotation.SuppressLint
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.ImageFormat
 import android.graphics.SurfaceTexture
@@ -9,17 +10,27 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.DngCreator
 import android.hardware.camera2.TotalCaptureResult
+import android.media.Image
 import android.media.ImageReader
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
+import android.provider.MediaStore
 import android.util.Range
 import android.util.Rational
 import android.util.Size
 import android.view.Surface
+import androidx.exifinterface.media.ExifInterface
 import com.plata.darkroom.model.CameraFlashMode
+import com.plata.darkroom.model.CaptureSourceMode
+import com.plata.darkroom.model.SnapFocusMode
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
@@ -28,7 +39,9 @@ class Camera2Controller(
     private val onPreviewSizeSelected: (Int, Int) -> Unit,
     private val onTelemetryUpdate: (iso: Int, shutterLabel: String) -> Unit,
     private val onJpegCaptured: (ByteArray) -> Unit,
-    private val onCameraError: (String) -> Unit
+    private val onCameraError: (String) -> Unit,
+    private val onRawDngSaved: (String) -> Unit = {},
+    private val onCapabilitiesDetected: (rawSupported: Boolean, minFocusDiopters: Float) -> Unit = { _, _ -> }
 ) {
 
     private var cameraThread: HandlerThread? = null
@@ -36,6 +49,8 @@ class Camera2Controller(
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
     private var imageReader: ImageReader? = null
+    private var rawImageReader: ImageReader? = null
+    private var activeCharacteristics: CameraCharacteristics? = null
     private var previewSurface: Surface? = null
     private var activeSurfaceTexture: SurfaceTexture? = null
     private var isStarting = false
@@ -44,9 +59,22 @@ class Camera2Controller(
     private var aeCompStep: Rational = Rational(1, 3)
     private var isFlashAvailable: Boolean = false
     private var sensorOrientation: Int = 90
+    private var minFocusDistanceDiopters: Float = 0f
+
+    @Volatile
+    var isRawSupported: Boolean = false
 
     @Volatile
     var flashMode: CameraFlashMode = CameraFlashMode.AUTO
+
+    @Volatile
+    var snapFocusMode: SnapFocusMode = SnapFocusMode.AF
+
+    @Volatile
+    var captureSourceMode: CaptureSourceMode = CaptureSourceMode.AUTO_RAW
+
+    @Volatile
+    var saveRawDngToGallery: Boolean = true
 
     @Volatile
     var exposureBiasEV: Float = 0.0f
@@ -58,6 +86,9 @@ class Camera2Controller(
     @Volatile
     var isSlowShutter: Boolean = false
 
+    @Volatile
+    var lastLiveIso: Int = 400
+
     /** Latest valid ADPF thermal headroom [0.0..1.0+] polled safely at >=10s intervals. */
     @Volatile
     var latestThermalHeadroom: Float = Float.NaN
@@ -65,6 +96,10 @@ class Camera2Controller(
     private val isCapturing = AtomicBoolean(false)
     private var lastTelemetryMs: Long = 0L
     private var lastThermalPollMs: Long = 0L
+
+    private val rawSyncLock = Any()
+    private var pendingRawImage: Image? = null
+    private var pendingRawResult: TotalCaptureResult? = null
 
     @SuppressLint("MissingPermission")
     fun start(surfaceTexture: SurfaceTexture) {
@@ -90,12 +125,21 @@ class Camera2Controller(
         }
 
         val characteristics = manager.getCameraCharacteristics(cameraId)
+        activeCharacteristics = characteristics
         aeCompRange = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE) ?: Range(0, 0)
         aeCompStep = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP) ?: Rational(1, 3)
         isFlashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
         sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+        minFocusDistanceDiopters = characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
 
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        val capabilities = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
+        val hasRawCapability = capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
+        val rawSizes = if (hasRawCapability) map?.getOutputSizes(ImageFormat.RAW_SENSOR) else null
+        val largestRawSize = rawSizes?.maxByOrNull { it.width.toLong() * it.height.toLong() }
+        isRawSupported = hasRawCapability && largestRawSize != null
+        onCapabilitiesDetected(isRawSupported, minFocusDistanceDiopters)
+
         val previewSize = chooseOptimalSize(
             map?.getOutputSizes(SurfaceTexture::class.java) ?: arrayOf(Size(1280, 960)),
             maxWidth = 1440,
@@ -111,6 +155,20 @@ class Camera2Controller(
         onPreviewSizeSelected(previewSize.width, previewSize.height)
 
         previewSurface = Surface(surfaceTexture)
+        if (isRawSupported && largestRawSize != null) {
+            // Strict maxImages = 3 pipeline prevents 50MP+ OOM; every image is closed immediately in finally
+            rawImageReader = ImageReader.newInstance(
+                largestRawSize.width,
+                largestRawSize.height,
+                ImageFormat.RAW_SENSOR,
+                3
+            ).apply {
+                setOnImageAvailableListener({ reader ->
+                    val img = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                    onRawImageArrived(img)
+                }, cameraHandler)
+            }
+        }
         imageReader = ImageReader.newInstance(
             captureSize.width,
             captureSize.height,
@@ -177,6 +235,16 @@ class Camera2Controller(
         return isAeLocked
     }
 
+    fun updateSnapFocusMode(mode: SnapFocusMode) {
+        snapFocusMode = mode
+        applyRepeatingPreviewRequest()
+    }
+
+    fun updateCaptureSourceMode(mode: CaptureSourceMode, saveDng: Boolean) {
+        captureSourceMode = mode
+        saveRawDngToGallery = saveDng
+    }
+
     private fun pollThermalHeadroomIfDue(nowMs: Long) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         if (nowMs - lastThermalPollMs < 10_000L) return
@@ -197,7 +265,13 @@ class Camera2Controller(
     }
 
     private fun configureAeAndFlash(builder: CaptureRequest.Builder, forStillCapture: Boolean) {
-        builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+        val targetDiopters = snapFocusMode.diopters
+        if (targetDiopters != null && minFocusDistanceDiopters > 0.01f) {
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, targetDiopters.coerceIn(0f, minFocusDistanceDiopters))
+        } else {
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+        }
         builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, computeAeCompSteps())
         builder.set(CaptureRequest.CONTROL_AE_LOCK, isAeLocked)
         if (isFlashAvailable) {
@@ -247,6 +321,7 @@ class Camera2Controller(
             pollThermalHeadroomIfDue(now)
 
             val iso = result.get(TotalCaptureResult.SENSOR_SENSITIVITY) ?: 400
+            lastLiveIso = iso
             val expNs = result.get(TotalCaptureResult.SENSOR_EXPOSURE_TIME) ?: 2_000_000L
             isSlowShutter = expNs > 33_333_333L
             val secs = expNs.toDouble() / 1_000_000_000.0
@@ -264,9 +339,14 @@ class Camera2Controller(
     private fun createSession(camera: CameraDevice) {
         val pSurface = previewSurface ?: return
         val rSurface = imageReader?.surface ?: return
+        val outputs = buildList {
+            add(pSurface)
+            add(rSurface)
+            rawImageReader?.surface?.let { add(it) }
+        }
         runCatching {
             camera.createCaptureSession(
-                listOf(pSurface, rSurface),
+                outputs,
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
                         captureSession = session
@@ -274,11 +354,29 @@ class Camera2Controller(
                     }
 
                     override fun onConfigureFailed(session: CameraCaptureSession) {
-                        onCameraError("取景通道配置失败")
+                        // Self-healing fallback: if OEM HAL rejects concurrent RAW+JPEG+Preview session, retry without RAW
+                        if (rawImageReader != null) {
+                            runCatching { rawImageReader?.close() }
+                            rawImageReader = null
+                            isRawSupported = false
+                            createSession(camera)
+                        } else {
+                            onCameraError("取景通道配置失败")
+                        }
                     }
                 },
                 cameraHandler
             )
+        }
+    }
+
+    fun shouldUseRawForCurrentShot(): Boolean {
+        if (!isRawSupported || rawImageReader == null) return false
+        if (!latestThermalHeadroom.isNaN() && latestThermalHeadroom >= 0.95f) return false
+        return when (captureSourceMode) {
+            CaptureSourceMode.AUTO_RAW -> lastLiveIso < 1200
+            CaptureSourceMode.FORCE_RAW -> true
+            CaptureSourceMode.PROCESSED -> false
         }
     }
 
@@ -287,9 +385,19 @@ class Camera2Controller(
         val session = captureSession ?: return false
         val rSurface = imageReader?.surface ?: return false
         if (!isCapturing.compareAndSet(false, true)) return false
+        val captureRaw = shouldUseRawForCurrentShot() && saveRawDngToGallery
+        val rawSurface = if (captureRaw) rawImageReader?.surface else null
         return runCatching {
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(rSurface)
+                if (rawSurface != null) {
+                    addTarget(rawSurface)
+                    // Mandatory Camera2 RAW metadata & anti-oversharpening flags
+                    set(CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE, CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE_ON)
+                    set(CaptureRequest.STATISTICS_HOT_PIXEL_MAP_MODE, true)
+                    set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_OFF)
+                    set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_OFF)
+                }
                 configureAeAndFlash(this, forStillCapture = true)
                 set(CaptureRequest.JPEG_QUALITY, 96.toByte())
                 set(CaptureRequest.JPEG_ORIENTATION, sensorOrientation)
@@ -303,6 +411,9 @@ class Camera2Controller(
                         result: TotalCaptureResult
                     ) {
                         isCapturing.set(false)
+                        if (rawSurface != null) {
+                            onRawResultArrived(result)
+                        }
                         // Re-assert repeating preview stream so Camera2 HAL never stalls after capture
                         applyRepeatingPreviewRequest()
                     }
@@ -313,6 +424,7 @@ class Camera2Controller(
                         failure: android.hardware.camera2.CaptureFailure
                     ) {
                         isCapturing.set(false)
+                        clearPendingRaw()
                         applyRepeatingPreviewRequest()
                     }
                 },
@@ -321,13 +433,92 @@ class Camera2Controller(
             true
         }.getOrElse {
             isCapturing.set(false)
+            clearPendingRaw()
             false
+        }
+    }
+
+    private fun onRawImageArrived(image: Image) {
+        val resultToWrite: TotalCaptureResult?
+        synchronized(rawSyncLock) {
+            if (pendingRawResult != null) {
+                resultToWrite = pendingRawResult
+                pendingRawResult = null
+            } else {
+                // Drop oldest if queue backed up to guarantee zero OOM
+                pendingRawImage?.close()
+                pendingRawImage = image
+                resultToWrite = null
+            }
+        }
+        if (resultToWrite != null) {
+            writeDngAndCloseImage(image, resultToWrite)
+        }
+    }
+
+    private fun onRawResultArrived(result: TotalCaptureResult) {
+        val imageToWrite: Image?
+        synchronized(rawSyncLock) {
+            if (pendingRawImage != null) {
+                imageToWrite = pendingRawImage
+                pendingRawImage = null
+            } else {
+                pendingRawResult = result
+                imageToWrite = null
+            }
+        }
+        if (imageToWrite != null) {
+            writeDngAndCloseImage(imageToWrite, result)
+        }
+    }
+
+    private fun writeDngAndCloseImage(rawImage: Image, captureResult: TotalCaptureResult) {
+        try {
+            val chars = activeCharacteristics ?: return
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val dngName = "PLATA_RAW_$stamp.dng"
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, dngName)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PLATA")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
+            DngCreator(chars, captureResult).use { dngCreator ->
+                // Explicitly tag sensor orientation so desktop RAW editors never rotate DNG sideways
+                dngCreator.setOrientation(exifOrientationFromSensor(sensorOrientation))
+                dngCreator.setDescription("PLATA Native RAW_SENSOR Negative (Zero-Sharpen)")
+                resolver.openOutputStream(uri)?.use { out ->
+                    dngCreator.writeImage(out, rawImage)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val complete = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                resolver.update(uri, complete, null, null)
+            }
+            onRawDngSaved(dngName)
+        } catch (_: Throwable) {
+            // Self-healing: never fail the primary monochrome capture if OEM DngCreator throws
+        } finally {
+            runCatching { rawImage.close() }
+        }
+    }
+
+    private fun clearPendingRaw() {
+        synchronized(rawSyncLock) {
+            runCatching { pendingRawImage?.close() }
+            pendingRawImage = null
+            pendingRawResult = null
         }
     }
 
     fun stop() {
         isStarting = false
         isCapturing.set(false)
+        clearPendingRaw()
         activeSurfaceTexture = null
         runCatching { captureSession?.close() }
         captureSession = null
@@ -335,6 +526,8 @@ class Camera2Controller(
         cameraDevice = null
         runCatching { imageReader?.close() }
         imageReader = null
+        runCatching { rawImageReader?.close() }
+        rawImageReader = null
         runCatching { previewSurface?.release() }
         previewSurface = null
         cameraThread?.quitSafely()
@@ -360,5 +553,15 @@ class Camera2Controller(
                 val ratio = size.width.toFloat() / size.height.coerceAtLeast(1).toFloat()
                 kotlin.math.abs(ratio - targetRatio) * 10000f - (size.width * size.height) / 100000f
             } ?: Size(1280, 960)
+    }
+
+    companion object {
+        /** Maps Android CameraCharacteristics.SENSOR_ORIENTATION degrees to standard EXIF/DNG orientation tags. */
+        fun exifOrientationFromSensor(sensorOrientationDegrees: Int): Int = when ((sensorOrientationDegrees % 360 + 360) % 360) {
+            90 -> ExifInterface.ORIENTATION_ROTATE_90
+            180 -> ExifInterface.ORIENTATION_ROTATE_180
+            270 -> ExifInterface.ORIENTATION_ROTATE_270
+            else -> ExifInterface.ORIENTATION_NORMAL
+        }
     }
 }
