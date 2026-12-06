@@ -73,6 +73,7 @@ import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.SensitometryMath
+import com.plata.darkroom.model.tr
 import com.plata.darkroom.ui.theme.PlataColors
 import java.util.Locale
 import kotlin.math.PI
@@ -727,7 +728,7 @@ fun EnlargerHeadAssembly(
                 contentAlignment = Alignment.CenterStart
             ) {
                 Text(
-                    text = "‹ 相机",
+                    text = tr("‹ 相机"),
                     color = PlataMaterialColors.EngravedLabel.copy(alpha = 0.86f),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium
@@ -741,7 +742,7 @@ fun EnlargerHeadAssembly(
                 contentAlignment = Alignment.CenterEnd
             ) {
                 Text(
-                    text = "导入",
+                    text = tr("导入"),
                     color = PlataMaterialColors.EngravedLabel.copy(alpha = 0.86f),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium
@@ -936,7 +937,7 @@ fun SteelEaselFrame(
                 ) {
                     Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(PlataColors.AmberWarn))
                     Text(
-                        text = "OPTICAL BLOCK · 轻点切 Y2",
+                        text = tr("OPTICAL BLOCK · 轻点切 Y2"),
                         color = Color(0xFFFAD17A),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -1307,7 +1308,7 @@ fun PaperToningSwitch(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PaperTone.entries.forEach { tone ->
                 Text(
-                    text = tone.labelZh,
+                    text = tr(tone.labelZh),
                     color = if (selectedTone == tone) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving,
                     fontSize = 9.5.sp,
                     fontWeight = if (selectedTone == tone) FontWeight.Bold else FontWeight.Normal

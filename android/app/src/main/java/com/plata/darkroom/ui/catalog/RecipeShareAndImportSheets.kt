@@ -57,7 +57,11 @@ import com.plata.darkroom.data.PlataRecipePayload
 import com.plata.darkroom.data.RecipeShareCodec
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FilmRecipe
+import com.plata.darkroom.model.LocalAppLanguage
+import com.plata.darkroom.model.PlataL10n
 import com.plata.darkroom.model.SensitometryMath
+import com.plata.darkroom.model.tr
+import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.theme.PlataColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -77,6 +81,7 @@ fun RecipeShareSheet(
 ) {
     BackHandler { onDismiss() }
     val context = LocalContext.current
+    val currentLanguage = LocalAppLanguage.current
 
     var recipeName by remember { mutableStateOf("${baseRecipe.name} LAB") }
     var cardPreview by remember { mutableStateOf<Bitmap?>(null) }
@@ -117,7 +122,7 @@ fun RecipeShareSheet(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
                 Text(
-                    text = "DARKROOM RECIPE CARD · 配方卡",
+                    text = tr("DARKROOM RECIPE CARD · 配方卡"),
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -125,7 +130,7 @@ fun RecipeShareSheet(
                 )
             }
             Text(
-                text = "完成",
+                text = tr("完成"),
                 color = PlataColors.BrushedSilver,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -146,7 +151,7 @@ fun RecipeShareSheet(
                 value = recipeName,
                 onValueChange = { if (it.length <= 18) recipeName = it },
                 singleLine = true,
-                label = { Text("配方名称", color = PlataColors.TextMuted, fontSize = 12.sp) },
+                label = { Text(tr("配方名称"), color = PlataColors.TextMuted, fontSize = 12.sp) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,
@@ -159,7 +164,7 @@ fun RecipeShareSheet(
             cardPreview?.let { bmp ->
                 Image(
                     bitmap = bmp.asImageBitmap(),
-                    contentDescription = "暗房配方卡预览，含 H&D 特性曲线与离线二维码",
+                    contentDescription = tr("暗房配方卡预览，含 H&D 特性曲线与离线二维码"),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -182,7 +187,7 @@ fun RecipeShareSheet(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Text("存为相机默认胶卷并启用", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(tr("存为相机默认胶卷并启用"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
 
             Row(
@@ -199,11 +204,11 @@ fun RecipeShareSheet(
                         .clickable {
                             audio.playDarkroomDone()
                             onSaveCardToGallery(payload)
-                            feedbackMsg = "暗房配方卡（1440×1920）已保存至相册"
+                            feedbackMsg = PlataL10n.tr("暗房配方卡（1440×1920）已保存至相册", currentLanguage)
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("保存配方卡", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("保存配方卡"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
 
                 Box(
@@ -218,11 +223,11 @@ fun RecipeShareSheet(
                             val code = RecipeShareCodec.encodeShortCode(payload)
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             cm?.setPrimaryClip(ClipData.newPlainText("PLATA Recipe", code))
-                            feedbackMsg = "已复制离线配方口令（可贴入小红书正文）"
+                            feedbackMsg = PlataL10n.tr("已复制离线配方口令（可贴入小红书正文）", currentLanguage)
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("复制口令", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("复制口令"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -239,7 +244,7 @@ fun RecipeShareSheet(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Text("系统分享高清暗房配方卡（1440×1920）", color = PlataColors.BrushedSilver, fontSize = 12.5.sp)
+                Text(tr("系统分享高清暗房配方卡（1440×1920）"), color = PlataColors.BrushedSilver, fontSize = 12.5.sp)
             }
 
             feedbackMsg?.let { msg ->
@@ -265,6 +270,7 @@ fun RecipeImportSheet(
 ) {
     BackHandler { onDismiss() }
     val context = LocalContext.current
+    val currentLanguage = LocalAppLanguage.current
 
     var codeInput by remember(initialPayload) {
         mutableStateOf(initialPayload?.let { RecipeShareCodec.encodeShortCode(it) } ?: "")
@@ -286,7 +292,7 @@ fun RecipeImportSheet(
             }
             .onFailure {
                 decoded = null
-                errorMsg = it.message ?: "未识别到有效的 PLATA 胶片配方"
+                errorMsg = it.message ?: PlataL10n.tr("未识别到有效的 PLATA 胶片配方", currentLanguage)
             }
     }
 
@@ -305,7 +311,7 @@ fun RecipeImportSheet(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
                 Text(
-                    text = "IMPORT RECIPE · 离线导入配方",
+                    text = tr("IMPORT RECIPE · 离线导入配方"),
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -313,7 +319,7 @@ fun RecipeImportSheet(
                 )
             }
             Text(
-                text = "关闭",
+                text = tr("关闭"),
                 color = PlataColors.BrushedSilver,
                 fontSize = 13.sp,
                 modifier = Modifier
@@ -342,8 +348,8 @@ fun RecipeImportSheet(
                     .padding(14.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("从相册识码导入配方卡 / 截图", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("直接选择小红书保存的 PLATA 配方卡图片，100% 离线解析二维码", color = PlataColors.TextSecondary, fontSize = 11.sp)
+                    Text(tr("从相册识码导入配方卡 / 截图"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("直接选择小红书保存的 PLATA 配方卡图片，100% 离线解析二维码"), color = PlataColors.TextSecondary, fontSize = 11.sp)
                 }
             }
 
@@ -352,9 +358,9 @@ fun RecipeImportSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("RECIPE CODE · 配方口令 / 链接", color = PlataColors.TextMuted, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                Text(tr("RECIPE CODE · 配方口令 / 链接"), color = PlataColors.TextMuted, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
                 Text(
-                    text = "粘贴剪贴板",
+                    text = tr("粘贴剪贴板"),
                     color = PlataColors.WarmGoldHighlight,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -365,7 +371,7 @@ fun RecipeImportSheet(
                             codeInput = clipText
                             tryDecode(clipText)
                         } else {
-                            errorMsg = "剪贴板为空"
+                            errorMsg = PlataL10n.tr("剪贴板为空", currentLanguage)
                         }
                     }
                 )
@@ -379,7 +385,7 @@ fun RecipeImportSheet(
                 },
                 minLines = 2,
                 maxLines = 4,
-                placeholder = { Text("粘贴 PLATA-R1:... 或整段小红书配文", color = PlataColors.TextMuted, fontSize = 12.sp) },
+                placeholder = { Text(tr("粘贴 PLATA-R1:... 或整段小红书配文"), color = PlataColors.TextMuted, fontSize = 12.sp) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,
@@ -408,24 +414,24 @@ fun RecipeImportSheet(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
                             Text(p.displayTitle(), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                            Text("基底乳剂：${base.name}（${base.displayNameZh} · ISO ${base.iso}）", color = PlataColors.TextSecondary, fontSize = 11.sp)
+                            Text(trf("基底乳剂：%@（%@ · ISO %@）", base.name, tr(base.displayNameZh), base.iso), color = PlataColors.TextSecondary, fontSize = 11.sp)
                         }
-                        Text("参数透明拆解", color = PlataColors.WarmGoldHighlight, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                        Text(tr("参数透明拆解"), color = PlataColors.WarmGoldHighlight, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
 
                     MiniHDCurveCanvas(params = dp, modifier = Modifier.fillMaxWidth().height(92.dp))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        BreakdownChip("滤镜", p.resolvedFilter().code, Modifier.weight(1f))
-                        BreakdownChip("显影", p.resolvedChemistry().shortZh, Modifier.weight(1f))
-                        BreakdownChip("相纸", p.resolvedToning().labelZh, Modifier.weight(1f))
-                        BreakdownChip("装裱", p.resolvedMatStyle().shortZh, Modifier.weight(1f))
+                        BreakdownChip(tr("滤镜"), p.resolvedFilter().code, Modifier.weight(1f))
+                        BreakdownChip(tr("显影"), tr(p.resolvedChemistry().shortZh), Modifier.weight(1f))
+                        BreakdownChip(tr("相纸"), tr(p.resolvedToning().labelZh), Modifier.weight(1f))
+                        BreakdownChip(tr("装裱"), tr(p.resolvedMatStyle().shortZh), Modifier.weight(1f))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        BreakdownChip("高光", String.format(Locale.US, "%+.1f", p.h), Modifier.weight(1f))
-                        BreakdownChip("低光", String.format(Locale.US, "%+.1f", p.s), Modifier.weight(1f))
-                        BreakdownChip("反差", String.format(Locale.US, "%+.1f", p.g), Modifier.weight(1f))
-                        BreakdownChip("颗粒", String.format(Locale.US, "%+.1f", p.r), Modifier.weight(1f))
+                        BreakdownChip(tr("高光"), String.format(Locale.US, "%+.1f", p.h), Modifier.weight(1f))
+                        BreakdownChip(tr("低光"), String.format(Locale.US, "%+.1f", p.s), Modifier.weight(1f))
+                        BreakdownChip(tr("反差"), String.format(Locale.US, "%+.1f", p.g), Modifier.weight(1f))
+                        BreakdownChip(tr("颗粒"), String.format(Locale.US, "%+.1f", p.r), Modifier.weight(1f))
                     }
                 }
 
@@ -442,7 +448,7 @@ fun RecipeImportSheet(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("装入自定义胶卷槽并立即启用", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("装入自定义胶卷槽并立即启用"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

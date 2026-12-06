@@ -122,7 +122,7 @@ struct CameraScreenView: View {
                     guard idx >= 0, idx < builtIns.count else { return }
                     let chosen = builtIns[idx]
                     recipeStore.selectStock(chosen.id)
-                    showStatus("胶卷 · \(chosen.code)")
+                    showStatus(l10n.trf("胶卷 · %@", chosen.code))
                 }
                 camera.start()
                 syncHorizonMonitorState()
@@ -160,12 +160,14 @@ struct CameraScreenView: View {
                 camera.stop()
             }
             .background {
-                VolumeShutterBridgeView(
-                    isEnabled: opticalPrefs.volumeShutterEnabled && !showFilmCatalog && !showDiagnosticsSheet
-                ) {
-                    handleShutterTap()
+                if !ProcessInfo.processInfo.isiOSAppOnMac {
+                    VolumeShutterBridgeView(
+                        isEnabled: opticalPrefs.volumeShutterEnabled && !showFilmCatalog && !showDiagnosticsSheet
+                    ) {
+                        handleShutterTap()
+                    }
+                    .allowsHitTesting(false)
                 }
-                .allowsHitTesting(false)
             }
         }
         .sheet(isPresented: $showFilmCatalog) {
@@ -176,7 +178,7 @@ struct CameraScreenView: View {
                 onSelectStock: { chosen in
                     recipeStore.selectStock(chosen.id)
                     LaunchDiagnosticsLogger.shared.log(category: "Camera", "Loaded film stock from catalog: \(chosen.code)")
-                    showStatus("已装入 · \(chosen.code)")
+                    showStatus(l10n.trf("已装入 · %@", chosen.code))
                 }
             )
             .environmentObject(recipeStore)
@@ -377,7 +379,7 @@ struct CameraScreenView: View {
                 HapticEngine.shared.switchSnap()
                 SoundEngine.shared.playSwitchSnap()
                 camera.toggleAELock()
-                showStatus(camera.isAELocked ? "曝光已锁定 · AE-L" : "已恢复自动测光")
+                showStatus(camera.isAELocked ? l10n.tr("曝光已锁定 · AE-L") : l10n.tr("已恢复自动测光"))
             } label: {
                 Text(camera.isAELocked ? "AE·L" : "AE")
                     .font(.system(size: 10, weight: camera.isAELocked ? .bold : .medium, design: .monospaced))
@@ -393,8 +395,8 @@ struct CameraScreenView: View {
                     )
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("自动曝光锁定")
-            .accessibilityValue(camera.isAELocked ? "已锁定" : "自动测光")
+            .accessibilityLabel(l10n.tr("自动曝光锁定"))
+            .accessibilityValue(camera.isAELocked ? l10n.tr("已锁定") : l10n.tr("自动测光"))
 
             // Self-Timer (OFF / 3s / 10s / 30s Accessibility Long Timer)
             Button {
@@ -416,7 +418,7 @@ struct CameraScreenView: View {
                 .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(selfTimerMode == .off ? Color.white.opacity(0.08) : Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.45), lineWidth: 0.8))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("自拍倒计时")
+            .accessibilityLabel(l10n.tr("自拍倒计时"))
             .accessibilityValue(selfTimerMode.localizedTitle)
 
             // Zebra / Zone Map Meter Overlay
@@ -448,7 +450,7 @@ struct CameraScreenView: View {
                 HapticEngine.shared.switchSnap()
                 SoundEngine.shared.playSwitchSnap()
                 camera.cycleFlashMode()
-                showStatus("闪光灯 · \(camera.flashMode.localizedTitle)")
+                showStatus(l10n.trf("闪光灯 · %@", camera.flashMode.localizedTitle))
             } label: {
                 VStack(spacing: 2) {
                     Image(systemName: camera.flashMode.sfSymbolName)
@@ -521,7 +523,7 @@ struct CameraScreenView: View {
                         .cncRecessedWell(cornerRadius: 10)
                     }
                     .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
-                    .accessibilityLabel("查看最新底片与相册")
+                    .accessibilityLabel(l10n.tr("查看最新底片与相册"))
 
                     Button {
                         HapticEngine.shared.keyClick()
@@ -552,7 +554,7 @@ struct CameraScreenView: View {
                         }
                     }
                     .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 1.5))
-                    .accessibilityLabel("进入独立银盐放大机暗房")
+                    .accessibilityLabel(l10n.tr("进入独立银盐放大机暗房"))
                 }
 
                 Spacer(minLength: 10)
@@ -564,7 +566,7 @@ struct CameraScreenView: View {
                     LatheTurnedShutterAssembly(outerDiameter: 102)
                 }
                 .buttonStyle(MachinedShutterButtonStyle())
-                .accessibilityLabel(selfTimerRemaining > 0 ? "取消自拍倒计时" : "拍摄黑白照片")
+                .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
             }
             .padding(.leading, 4)
         }
@@ -595,14 +597,14 @@ struct CameraScreenView: View {
                 activeFormat = next
             }
             LaunchDiagnosticsLogger.shared.log(category: "Camera", "Aspect format changed to \(activeFormat.rawValue)")
-            showStatus("画幅 · \(effectiveFormat.rawValue)")
+            showStatus(l10n.trf("画幅 · %@", effectiveFormat.rawValue))
         } label: {
             VStack(spacing: 2) {
                 Text(fmt.rawValue)
                     .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                Text("画幅")
+                Text(l10n.tr("画幅"))
                     .font(.system(size: 8.5, weight: .medium))
                     .foregroundStyle(PlataColors.dimEngraving)
             }
@@ -677,7 +679,7 @@ struct CameraScreenView: View {
             evWasAtZero = true
             evLastDetentIndex = 0
             setEV(0.0, isZeroSnap: true)
-            showStatus("曝光补偿归零 · 0.0 EV")
+            showStatus(l10n.tr("曝光补偿归零 · 0.0 EV"))
         }
     }
 
@@ -732,7 +734,7 @@ struct CameraScreenView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("进入 Super-Snap 光学暗场街头快拍模式")
+                .accessibilityLabel(l10n.tr("进入 Super-Snap 光学暗场街头快拍模式"))
             }
 
             Spacer()
@@ -769,14 +771,14 @@ struct CameraScreenView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("自拍倒计时")
+                .accessibilityLabel(l10n.tr("自拍倒计时"))
                 .accessibilityValue(selfTimerMode.localizedTitle)
 
                 Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
                     camera.toggleAELock()
-                    showStatus(camera.isAELocked ? "曝光已锁定 · AE-L" : "已恢复自动测光")
+                    showStatus(camera.isAELocked ? l10n.tr("曝光已锁定 · AE-L") : l10n.tr("已恢复自动测光"))
                 } label: {
                     Text(camera.isAELocked ? "AE·L" : "AE")
                         .font(.system(size: 10, weight: camera.isAELocked ? .bold : .medium, design: .monospaced))
@@ -785,8 +787,8 @@ struct CameraScreenView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("自动曝光锁定")
-                .accessibilityValue(camera.isAELocked ? "已锁定" : "自动测光")
+                .accessibilityLabel(l10n.tr("自动曝光锁定"))
+                .accessibilityValue(camera.isAELocked ? l10n.tr("已锁定") : l10n.tr("自动测光"))
 
                 Button {
                     HapticEngine.shared.keyClick()
@@ -820,7 +822,7 @@ struct CameraScreenView: View {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
                     camera.cycleFlashMode()
-                    showStatus("闪光灯 · \(camera.flashMode.localizedTitle)")
+                    showStatus(l10n.trf("闪光灯 · %@", camera.flashMode.localizedTitle))
                 } label: {
                     HStack(spacing: 2) {
                         Image(systemName: camera.flashMode.sfSymbolName)
@@ -837,7 +839,7 @@ struct CameraScreenView: View {
                 .buttonStyle(.plain)
                 .disabled(!camera.isFlashSupported && !camera.isUsingSimulatorFallback)
                 .opacity((camera.isFlashSupported || camera.isUsingSimulatorFallback) ? 1.0 : 0.40)
-                .accessibilityLabel("闪光灯")
+                .accessibilityLabel(l10n.tr("闪光灯"))
                 .accessibilityValue(camera.flashMode.localizedTitle)
             }
         }
@@ -939,7 +941,7 @@ struct CameraScreenView: View {
                                 HapticEngine.shared.switchSnap()
                                 SoundEngine.shared.playSwitchSnap()
                                 camera.cycleSnapFocusMode()
-                                showStatus("对焦 · \(camera.snapFocusMode.localizedTitle)")
+                                showStatus(l10n.trf("对焦 · %@", camera.snapFocusMode.localizedTitle))
                             } label: {
                                 Text(camera.snapFocusMode.shortLabel)
                                     .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -980,7 +982,7 @@ struct CameraScreenView: View {
                             Image(systemName: "camera.fill")
                                 .font(.system(size: 22))
                                 .foregroundStyle(PlataColors.satinSilverMid)
-                            Text("请开启相机权限以启用黑白实时取景")
+                            Text(l10n.tr("请开启相机权限以启用黑白实时取景"))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(PlataColors.engravedLabel)
                             Button {
@@ -988,7 +990,7 @@ struct CameraScreenView: View {
                                     UIApplication.shared.open(url)
                                 }
                             } label: {
-                                Text("前往系统设置")
+                                Text(l10n.tr("前往系统设置"))
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 16)
@@ -1011,7 +1013,7 @@ struct CameraScreenView: View {
                         SoundEngine.shared.playFilterClick()
                         activeFilter = .y2
                         triggerFilterEdgeFeedback()
-                        showStatus("已切换至 Y2 黄镜 · 适配正色乳剂")
+                        showStatus(l10n.tr("已切换至 Y2 黄镜 · 适配正色乳剂"))
                     } label: {
                         HStack(spacing: 7) {
                             Circle()
@@ -1023,7 +1025,7 @@ struct CameraScreenView: View {
                                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                     .tracking(0.6)
                                     .foregroundStyle(Color(red: 0.98, green: 0.78, blue: 0.36))
-                                Text("正色乳剂不感红光 · 轻点切至 Y2")
+                                Text(l10n.tr("正色乳剂不感红光 · 轻点切至 Y2"))
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(Color.white.opacity(0.90))
                             }
@@ -1083,7 +1085,7 @@ struct CameraScreenView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "square.grid.2x2")
                             .font(.system(size: 10.5, weight: .semibold))
-                        Text("胶卷盒与对比图")
+                        Text(l10n.tr("胶卷盒与对比图"))
                             .font(.system(size: 11, weight: .semibold))
                     }
                     .foregroundStyle(.white)
@@ -1163,7 +1165,7 @@ struct CameraScreenView: View {
                                         CrimsonPilotDot(size: 4.5, glow: false)
                                     }
                                 }
-                                Text(stock.isCustom ? "暗房配方" : stock.displayName)
+                                Text(stock.isCustom ? l10n.tr("暗房配方") : stock.displayName)
                                     .font(.system(size: 10))
                                     .foregroundStyle(PlataColors.dimEngraving)
                             }
@@ -1265,7 +1267,7 @@ struct CameraScreenView: View {
                     .shadow(color: .black.opacity(0.55), radius: 3, y: 1.5)
                 }
                 .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
-                .accessibilityLabel("查看最新底片与相册")
+                .accessibilityLabel(l10n.tr("查看最新底片与相册"))
 
                 Spacer()
 
@@ -1276,7 +1278,7 @@ struct CameraScreenView: View {
                     LatheTurnedShutterAssembly(outerDiameter: 90)
                 }
                 .buttonStyle(MachinedShutterButtonStyle())
-                .accessibilityLabel(selfTimerRemaining > 0 ? "取消自拍倒计时" : "拍摄黑白照片")
+                .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
 
                 Spacer()
 
@@ -1337,7 +1339,7 @@ struct CameraScreenView: View {
                     }
                 }
                 .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 1.5))
-                .accessibilityLabel("进入独立银盐放大机暗房")
+                .accessibilityLabel(l10n.tr("进入独立银盐放大机暗房"))
             }
             .padding(.horizontal, 26)
             .padding(.bottom, 12)
@@ -1359,7 +1361,7 @@ struct CameraScreenView: View {
                         framelineFocal = focal
                     }
                     LaunchDiagnosticsLogger.shared.log(category: "Camera", "Focal frameline set to \(focal.rawValue)")
-                    showStatus("焦段 · \(focal.rawValue)")
+                    showStatus(l10n.trf("焦段 · %@", focal.rawValue))
                 } label: {
                     VStack(spacing: 2.5) {
                         HStack(alignment: .firstTextBaseline, spacing: 1) {
@@ -1415,7 +1417,7 @@ struct CameraScreenView: View {
                 activeFormat = activeFormat.next()
             }
             LaunchDiagnosticsLogger.shared.log(category: "Camera", "Aspect format changed to \(activeFormat.rawValue)")
-            showStatus("画幅 · \(activeFormat.rawValue)")
+            showStatus(l10n.trf("画幅 · %@", activeFormat.rawValue))
         } label: {
             HStack(spacing: 8) {
                 // Engraved optical aspect reticle icon
@@ -1435,7 +1437,7 @@ struct CameraScreenView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .contentTransition(.numericText())
-                        Text("画幅")
+                        Text(l10n.tr("画幅"))
                             .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(PlataColors.dimEngraving)
                             .lineLimit(1)
@@ -1550,7 +1552,7 @@ struct CameraScreenView: View {
         .cncRecessedWell(cornerRadius: 10, strokeColor: isOffset ? PlataColors.crimsonAccent.opacity(0.55) : Color.white.opacity(0.08))
         .onTapGesture(count: 2) {
             setEV(0.0, isZeroSnap: true)
-            showStatus("曝光补偿归零 EV +0.0")
+            showStatus(l10n.tr("曝光补偿归零 · 0.0 EV"))
         }
         .onTapGesture(count: 1) {
             let stepped = camera.evBias >= 1.8 ? -1.8 : ((camera.evBias + 0.3) * 10).rounded() / 10
@@ -1620,7 +1622,7 @@ struct CameraScreenView: View {
                         .foregroundStyle(PlataColors.dimEngraving)
                 }
 
-                Text("滤镜 \(activeFilter.rawValue)")
+                Text(l10n.trf("滤镜 %@", activeFilter.rawValue))
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(PlataColors.dimEngraving)
                     .lineLimit(1)
@@ -1750,7 +1752,7 @@ struct CameraScreenView: View {
         HapticEngine.shared.switchSnap()
         SoundEngine.shared.playDetentTick()
         if UIAccessibility.isVoiceOverRunning {
-            UIAccessibility.post(notification: .announcement, argument: "开始 \(seconds) 秒自拍倒计时")
+            UIAccessibility.post(notification: .announcement, argument: l10n.trf("开始 %@ 秒自拍倒计时", "\(seconds)"))
         }
         selfTimerTask = Task { @MainActor in
             var remaining = seconds
@@ -1782,7 +1784,7 @@ struct CameraScreenView: View {
         if wasActive && !silent {
             HapticEngine.shared.keyClick()
             SoundEngine.shared.playFilterClick()
-            showStatus("已取消自拍倒计时")
+            showStatus(l10n.tr("已取消自拍倒计时"))
         }
     }
 
@@ -1858,10 +1860,10 @@ struct CameraScreenView: View {
                     let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
                     LaunchDiagnosticsLogger.shared.log(category: "Capture", "Saved monochrome print \(stock.code) [\(bundle.pipelineTag)] (\(filter.rawValue), \(format.rawValue)) in \(ms)ms")
                     let suffix = bundle.usedRawPipeline ? " · \(bundle.pipelineTag)" : ""
-                    showStatus("已保存 · \(stock.code)\(suffix)")
+                    showStatus(l10n.trf("已保存 · %@", "\(stock.code)\(suffix)"))
                 } catch {
                     LaunchDiagnosticsLogger.shared.log(category: "Capture", level: .error, "Photo library save failed: \(error.localizedDescription)")
-                    showStatus("底片已存暗房 · 请允许相册权限")
+                    showStatus(l10n.tr("底片已存暗房 · 请允许相册权限"))
                 }
             } else {
                 LaunchDiagnosticsLogger.shared.log(category: "Capture", level: .error, "Metal offscreen renderFinalPrint returned nil")

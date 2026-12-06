@@ -115,24 +115,60 @@ enum L10nKey: String, Sendable {
     case orientationTitle
 }
 
+private final class L10nBundleToken {}
+
 @MainActor
 final class PlataL10n: ObservableObject {
     static let shared = PlataL10n()
     private let storageKey = "plata_app_language_v1"
 
+    /// Thread-safe mirror of active resolved concrete locale for non-MainActor model getters.
+    private nonisolated(unsafe) static var cachedLocale: AppLanguage = .en
+    private nonisolated static let localeLock = NSLock()
+
+    /// Loaded once from bundled `plata_l10n_9lang.json`: [zhHans: [langCode: translation]].
+    nonisolated static let phraseTable: [String: [String: String]] = {
+        let bundles = [Bundle.main, Bundle(for: L10nBundleToken.self)]
+        for bundle in bundles {
+            if let url = bundle.url(forResource: "plata_l10n_9lang", withExtension: "json"),
+               let data = try? Data(contentsOf: url),
+               let decoded = try? JSONDecoder().decode([String: [String: String]].self, from: data) {
+                return decoded
+            }
+        }
+        return [:]
+    }()
+
     @Published var language: AppLanguage {
         didSet {
             UserDefaults.standard.set(language.rawValue, forKey: storageKey)
+            Self.setCachedLocale(language.resolvedConcrete)
         }
     }
 
     private init() {
+        let initial: AppLanguage
         if let raw = UserDefaults.standard.string(forKey: storageKey),
            let parsed = AppLanguage(rawValue: raw) {
-            self.language = parsed
+            initial = parsed
         } else {
-            self.language = .system
+            initial = .system
         }
+        self.language = initial
+        Self.setCachedLocale(initial.resolvedConcrete)
+    }
+
+    private nonisolated static func setCachedLocale(_ locale: AppLanguage) {
+        localeLock.lock()
+        cachedLocale = locale
+        localeLock.unlock()
+    }
+
+    nonisolated static var currentResolvedLocale: AppLanguage {
+        localeLock.lock()
+        let v = cachedLocale
+        localeLock.unlock()
+        return v
     }
 
     var activeLocale: AppLanguage {
@@ -141,6 +177,27 @@ final class PlataL10n: ObservableObject {
 
     func t(_ key: L10nKey) -> String {
         Self.string(for: key, in: activeLocale)
+    }
+
+    func tr(_ zhHans: String) -> String {
+        Self.translate(zhHans, in: activeLocale)
+    }
+
+    func trf(_ template: String, _ args: CVarArg...) -> String {
+        let localizedTemplate = Self.translate(template, in: activeLocale)
+        return String(format: localizedTemplate, arguments: args)
+    }
+
+    nonisolated static func translate(_ zhHans: String, in lang: AppLanguage? = nil) -> String {
+        let c = (lang ?? currentResolvedLocale).resolvedConcrete
+        if c == .zhHans { return zhHans }
+        guard let row = phraseTable[zhHans] else { return zhHans }
+        return row[c.rawValue] ?? row["en"] ?? zhHans
+    }
+
+    nonisolated static func translateFormat(_ template: String, in lang: AppLanguage? = nil, _ args: CVarArg...) -> String {
+        let localizedTemplate = translate(template, in: lang)
+        return String(format: localizedTemplate, arguments: args)
     }
 
     nonisolated static func string(for key: L10nKey, in lang: AppLanguage) -> String {

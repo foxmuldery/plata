@@ -12,10 +12,10 @@ enum DarkroomDialKey: String, CaseIterable, Identifiable {
 
     var chineseLabel: String {
         switch self {
-        case .highlights: return "高光"
-        case .shadows:    return "低光"
-        case .grade:      return "反差"
-        case .grain:      return "颗粒"
+        case .highlights: return PlataL10n.translate("高光")
+        case .shadows:    return PlataL10n.translate("低光")
+        case .grade:      return PlataL10n.translate("反差")
+        case .grain:      return PlataL10n.translate("颗粒")
         }
     }
 }
@@ -232,7 +232,7 @@ struct DarkroomScreenView: View {
                         HapticEngine.shared.filmLoadConfirm()
                         SoundEngine.shared.playFilmLoad()
                         LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Imported external negative into darkroom")
-                        showStatus("已载入新底片")
+                        showStatus(l10n.tr("已载入新底片"))
                     }
                 }
             }
@@ -245,7 +245,7 @@ struct DarkroomScreenView: View {
                 previewPrint: recipeCardPreviewImage,
                 onRecipeSaved: { created in
                     LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Saved custom darkroom recipe: \(created.code)")
-                    showStatus("已存为默认配方「\(created.code)」")
+                    showStatus(l10n.trf("已存为默认配方「%@」", created.code))
                     if storeManager.shouldRequestGentleReview(isCustomRecipeSave: true) {
                         storeManager.markGentleReviewRequested()
                         requestReview()
@@ -271,7 +271,7 @@ struct DarkroomScreenView: View {
                     params = nextParams
                     activeMemorySlot = nil
                     LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Switched darkroom emulsion to \(selected.code)")
-                    showStatus("已换卷重洗 · \(selected.code)")
+                    showStatus(l10n.trf("已换卷重洗 · %@", selected.code))
                 }
             )
             .environmentObject(recipeStore)
@@ -354,11 +354,12 @@ struct DarkroomScreenView: View {
 
             Spacer()
 
+            let importLabel = l10n.t(.importPhoto)
             PhotosPicker(selection: $pickerItem, matching: .images) {
                 HStack(spacing: 4) {
                     Image(systemName: "photo.badge.plus")
                         .font(.system(size: 11.5))
-                    Text(l10n.t(.importPhoto))
+                    Text(importLabel)
                         .font(.system(size: 11.5, weight: .medium))
                 }
                 .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
@@ -554,7 +555,7 @@ struct DarkroomScreenView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 12, weight: .semibold))
-                        Text("相机")
+                        Text(l10n.t(.cameraBack))
                             .font(.system(size: 12, weight: .medium))
                     }
                     .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
@@ -562,22 +563,23 @@ struct DarkroomScreenView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("返回黑白相机")
+                .accessibilityLabel(l10n.t(.cameraBack))
 
                 Spacer()
 
+                let importLabel = l10n.t(.importPhoto)
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     HStack(spacing: 4) {
                         Image(systemName: "photo.badge.plus")
                             .font(.system(size: 12))
-                        Text("导入")
+                        Text(importLabel)
                             .font(.system(size: 12, weight: .medium))
                     }
                     .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
                     .frame(minWidth: 56, minHeight: 44, alignment: .trailing)
                     .contentShape(Rectangle())
                 }
-                .accessibilityLabel("从相册导入底片")
+                .accessibilityLabel(l10n.t(.importPhoto))
             }
             .padding(.horizontal, 16)
             .padding(.top, 2)
@@ -639,7 +641,7 @@ struct DarkroomScreenView: View {
                                     Circle()
                                         .fill(dbAction == .burn ? PlataColors.crimsonAccent : Color(red: 0.28, green: 0.66, blue: 0.96))
                                         .frame(width: 5, height: 5)
-                                    Text("\(dbAction.rawValue) \(dbAction == .burn ? "-" : "+")\(dbSixthStops)/6 · \(dbTool.rawValue)")
+                                    Text("\(dbAction.labelZh) \(dbAction == .burn ? "-" : "+")\(dbSixthStops)/6 · \(dbTool.labelZh)")
                                         .font(.system(size: 9, weight: .bold, design: .monospaced))
                                         .foregroundStyle(.white.opacity(0.92))
                                 }
@@ -688,13 +690,13 @@ struct DarkroomScreenView: View {
                                     SoundEngine.shared.playFilterClick()
                                     filter = .y2
                                     activeMemorySlot = nil
-                                    showStatus("已切至 Y2 黄镜 · 适配正色乳剂")
+                                    showStatus(l10n.tr("已切至 Y2 黄镜 · 适配正色乳剂"))
                                 } label: {
                                     HStack(spacing: 5) {
                                         Circle()
                                             .fill(Color(red: 0.96, green: 0.64, blue: 0.14))
                                             .frame(width: 5.5, height: 5.5)
-                                        Text("OPTICAL BLOCK · 切 Y2")
+                                        Text("OPTICAL BLOCK · Y2")
                                             .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                             .foregroundStyle(Color(red: 0.98, green: 0.78, blue: 0.36))
                                     }
@@ -717,7 +719,7 @@ struct DarkroomScreenView: View {
                                         zoom = 1.0
                                         pan = .zero
                                     }
-                                    showStatus("已复位满幅构图")
+                                    showStatus(l10n.tr("已复位构图"))
                                 } label: {
                                     HStack(spacing: 5) {
                                         Image(systemName: "scope")
@@ -782,13 +784,13 @@ struct DarkroomScreenView: View {
                                     zoom = 1.0
                                     pan = .zero
                                 }
-                                showStatus("已复位构图 · FIT")
+                                showStatus(l10n.tr("已复位构图 · FIT"))
                             } else {
                                 withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                                     zoom = 2.2
                                     pan = .zero
                                 }
-                                showStatus("1:1 银盐颗粒微距检验 · 2.2×")
+                                showStatus("1:1 GRAIN · 2.2×")
                             }
                         }
                         .onLongPressGesture(minimumDuration: 0.22, pressing: { pressing in
@@ -859,7 +861,7 @@ struct DarkroomScreenView: View {
                             pinDBMaskOverlay = false
                         }
                     }
-                    showStatus(isDodgeBurnActive ? "局部加减光 · 单指涂抹或拉遮挡卡" : "返回暗房主控制台")
+                    showStatus(isDodgeBurnActive ? l10n.tr("DODGE & BURN · 物理线性加减光") : l10n.tr("返回暗房"))
                 } label: {
                     let isDBLit = isDodgeBurnActive || !dbPrimitives.isEmpty
                     let dbTint: Color = isDodgeBurnActive
@@ -871,7 +873,7 @@ struct DarkroomScreenView: View {
                                 .fill(isDodgeBurnActive ? PlataColors.crimsonAccent : Color(red: 1.0, green: 0.84, blue: 0.04))
                                 .frame(width: 4.5, height: 4.5)
                         }
-                        Text("加减")
+                        Text(l10n.tr("加减"))
                             .font(.system(size: 10.5, weight: isDBLit ? .bold : .medium, design: .monospaced))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
@@ -918,7 +920,7 @@ struct DarkroomScreenView: View {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
                     showZoneMap.toggle()
-                    showStatus(showZoneMap ? "亚当斯 Zone 0–X 六阶区域透视 · ON" : "区域透视 · OFF")
+                    showStatus(showZoneMap ? l10n.tr("亚当斯 Zone 0–X 六阶区域透视 · ON") : l10n.tr("区域透视 · OFF"))
                 } label: {
                     Text("Z")
                         .font(.system(size: 10.5, weight: showZoneMap ? .bold : .medium, design: .monospaced))
@@ -936,9 +938,9 @@ struct DarkroomScreenView: View {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
                     exportPreset = exportPreset.next()
-                    showStatus("冲印规格 · \(exportPreset.rawValue) (\(exportPreset.longEdge)px)")
+                    showStatus("\(exportPreset.localizedLabel) (\(exportPreset.longEdge)px)")
                 } label: {
-                    Text(exportPreset == .social1440 ? "1440" : exportPreset.rawValue)
+                    Text(exportPreset == .social1440 ? "1440" : exportPreset.localizedLabel)
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -956,8 +958,8 @@ struct DarkroomScreenView: View {
                     opticalPrefs.dualCardExportEnabled.toggle()
                     showStatus(
                         opticalPrefs.dualCardExportEnabled
-                            ? "双图流已开启 · 冲印将附带离线暗房配方卡"
-                            : "纯单图模式 · 仅导出零水印洁净成片"
+                            ? l10n.tr("双图流已开启 · 冲印将附带离线暗房配方卡")
+                            : l10n.tr("纯单图模式 · 仅导出零水印洁净成片")
                     )
                 } label: {
                     Text(opticalPrefs.dualCardExportEnabled ? "\(l10n.t(.dualCard))●" : l10n.t(.dualCard))
@@ -981,9 +983,9 @@ struct DarkroomScreenView: View {
                         params.matStyle = nextMat
                         params.addDarkroomBorder = (nextMat != .fullBleed)
                     }
-                    showStatus("装裱 · \(params.effectiveMatStyle.localizedTitle)")
+                    showStatus("\(l10n.tr("装裱")) · \(params.effectiveMatStyle.localizedTitle)")
                 } label: {
-                    Text(params.effectiveMatStyle.rawValue)
+                    Text(params.effectiveMatStyle.shortZh)
                         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -1046,7 +1048,7 @@ struct DarkroomScreenView: View {
                         filter = next
                         activeMemorySlot = nil
                     }
-                    showStatus("滤色镜 · \(next.localizedTitle)")
+                    showStatus(l10n.trf("滤色镜 · %@", next.localizedTitle))
                 } label: {
                     HStack(spacing: 5) {
                         OpticalGlassLensBead(filter: filter, diameter: 13)
@@ -1406,9 +1408,9 @@ struct DarkroomScreenView: View {
 
     private var dbWandSizeLabel: String {
         switch dbWandSizeIndex {
-        case 0: return "小笔"
-        case 2: return "大笔"
-        default: return "中笔"
+        case 0: return l10n.tr("小笔")
+        case 2: return l10n.tr("大笔")
+        default: return l10n.tr("中笔")
         }
     }
 
@@ -1428,11 +1430,11 @@ struct DarkroomScreenView: View {
         return VStack(spacing: 8) {
             // Header engraved caption
             HStack {
-                Text("DODGE & BURN · 物理线性加减光")
+                Text(l10n.tr("DODGE & BURN · 物理线性加减光"))
                     .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(PlataColors.engravedLabel)
                 Spacer()
-                Text(dbStrokeGroupCount > 0 ? "已叠加 \(dbStrokeGroupCount) 笔 (\(dbPrimitives.count)/32)" : "单指在相纸上涂抹或拖拽")
+                Text(dbStrokeGroupCount > 0 ? "\(dbStrokeGroupCount) (\(dbPrimitives.count)/32)" : l10n.tr("单指在相纸上涂抹或拖拽"))
                     .font(.system(size: 8.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(dbStrokeGroupCount > 0 ? amber : PlataColors.dimEngraving)
             }
@@ -1448,7 +1450,7 @@ struct DarkroomScreenView: View {
                         SoundEngine.shared.playFilterClick()
                         dbAction = act
                     } label: {
-                        Text(act.rawValue)
+                        Text(act.labelZh)
                             .font(.system(size: 10.5, weight: selected ? .bold : .medium))
                             .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
                             .lineLimit(1)
@@ -1474,7 +1476,7 @@ struct DarkroomScreenView: View {
                         SoundEngine.shared.playFilterClick()
                         dbTool = tool
                     } label: {
-                        Text(tool.rawValue)
+                        Text(tool.labelZh)
                             .font(.system(size: 10, weight: selected ? .bold : .regular))
                             .foregroundStyle(selected ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.dimEngraving)
                             .lineLimit(1)
@@ -1501,9 +1503,9 @@ struct DarkroomScreenView: View {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
                     dbEdgeLock.toggle()
-                    showStatus(dbEdgeLock ? "锁边光晕保护 · ON (同亮度亲和)" : "锁边保护 · OFF (自由柔边)")
+                    showStatus(dbEdgeLock ? l10n.tr("锁边光晕保护 · ON (同亮度亲和)") : l10n.tr("锁边保护 · OFF (自由柔边)"))
                 } label: {
-                    Text("锁边")
+                    Text(l10n.tr("锁边"))
                         .font(.system(size: 10, weight: dbEdgeLock ? .bold : .regular))
                         .foregroundStyle(dbEdgeLock ? amber : PlataColors.dimEngraving)
                         .lineLimit(1)
@@ -1574,7 +1576,7 @@ struct DarkroomScreenView: View {
                     SoundEngine.shared.playFilterClick()
                     dbWandSizeIndex = (dbWandSizeIndex + 1) % 3
                 } label: {
-                    Text(dbTool == .wand ? dbWandSizeLabel : "拖拽")
+                    Text(dbTool == .wand ? dbWandSizeLabel : l10n.tr("拖拽"))
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(dbTool == .wand ? .white : PlataColors.dimEngraving)
                         .lineLimit(1)
@@ -1591,7 +1593,7 @@ struct DarkroomScreenView: View {
                     SoundEngine.shared.playFilterClick()
                     pinDBMaskOverlay.toggle()
                 } label: {
-                    Text("遮罩")
+                    Text(l10n.tr("遮罩"))
                         .font(.system(size: 10, weight: pinDBMaskOverlay ? .bold : .medium))
                         .foregroundStyle(pinDBMaskOverlay ? PlataColors.crimsonReadout : PlataColors.engravedLabel)
                         .lineLimit(1)
@@ -1605,7 +1607,7 @@ struct DarkroomScreenView: View {
                 Button {
                     undoLastDodgeBurnStroke()
                 } label: {
-                    Text("撤销")
+                    Text(l10n.tr("撤销"))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(dbPrimitives.isEmpty ? PlataColors.dimEngraving.opacity(0.45) : .white)
                         .lineLimit(1)
@@ -1620,7 +1622,7 @@ struct DarkroomScreenView: View {
                 Button {
                     clearAllDodgeBurnStrokes()
                 } label: {
-                    Text("清空")
+                    Text(l10n.tr("清空"))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(dbPrimitives.isEmpty ? PlataColors.dimEngraving.opacity(0.45) : PlataColors.engravedLabel)
                         .lineLimit(1)
@@ -1641,7 +1643,7 @@ struct DarkroomScreenView: View {
                         pinDBMaskOverlay = false
                     }
                 } label: {
-                    Text("完成")
+                    Text(l10n.tr("完成"))
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -1788,7 +1790,7 @@ struct DarkroomScreenView: View {
         HapticEngine.shared.keyClick()
         SoundEngine.shared.playFilterClick()
         dbPrimitives.removeAll { $0.strokeGroupId == lastGroup }
-        showStatus("已撤销上一笔加减光")
+        showStatus(l10n.tr("已撤销上一笔加减光"))
     }
 
     private func clearAllDodgeBurnStrokes() {
@@ -1796,7 +1798,7 @@ struct DarkroomScreenView: View {
         HapticEngine.shared.switchSnap()
         SoundEngine.shared.playSwitchSnap()
         dbPrimitives.removeAll()
-        showStatus("已清空全部局部加减光")
+        showStatus(l10n.tr("已清空全部局部加减光"))
     }
 
     // MARK: - 3-Position Physical Sliding Brushed-Silver Mechanical Toning Switch
@@ -1898,7 +1900,7 @@ struct DarkroomScreenView: View {
             params = saved.params
             activeMemorySlot = slotIdx
             LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Recalled memory preset M\(slotIdx) (\(saved.stockCode), \(saved.filter.rawValue))")
-            showStatus("已套用 M\(slotIdx) · \(saved.stockCode) · \(saved.filter.rawValue)")
+            showStatus(l10n.trf("已套用 M%@ · %@", "\(slotIdx)", "\(saved.stockCode) · \(saved.filter.rawValue)"))
         } else {
             handleMemorySlotOverwrite(slotIdx)
         }
@@ -1910,7 +1912,7 @@ struct DarkroomScreenView: View {
         memoryStore.save(slotIndex: slotIdx, stock: baseStock, filter: filter, params: params)
         activeMemorySlot = slotIdx
         LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Saved memory preset M\(slotIdx) (\(baseStock.code), \(filter.rawValue))")
-        showStatus("已存入 M\(slotIdx) · \(baseStock.code) · \(filter.rawValue)")
+        showStatus(l10n.trf("已存入 M%@ · %@", "\(slotIdx)", "\(baseStock.code) · \(filter.rawValue)"))
     }
 
     private func handleMemorySlotClear(_ slotIdx: Int) {
@@ -1919,7 +1921,7 @@ struct DarkroomScreenView: View {
         memoryStore.clear(slotIdx)
         if activeMemorySlot == slotIdx { activeMemorySlot = nil }
         LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Cleared memory preset M\(slotIdx)")
-        showStatus("已清空 M\(slotIdx) 记忆槽")
+        showStatus(l10n.trf("已清空 M%@ 记忆槽", "\(slotIdx)"))
     }
 
     @ViewBuilder
@@ -1944,7 +1946,7 @@ struct DarkroomScreenView: View {
                             .foregroundStyle(.white)
                     }
                     Spacer()
-                    Text(saved != nil ? "已存预设" : "空槽")
+                    Text(saved != nil ? l10n.tr("已存预设") : l10n.tr("空槽"))
                         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(saved != nil ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.dimEngraving)
                 }
@@ -1952,7 +1954,7 @@ struct DarkroomScreenView: View {
                 if let saved {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("\(saved.stockCode) · 滤镜 \(saved.filter.rawValue)")
+                            Text("\(saved.stockCode) · \(l10n.trf("滤镜 %@", saved.filter.rawValue))")
                                 .font(.system(size: 12, weight: .bold, design: .monospaced))
                                 .foregroundStyle(.white)
                             Spacer()
@@ -1960,7 +1962,7 @@ struct DarkroomScreenView: View {
                                 .font(.system(size: 10.5, weight: .medium))
                                 .foregroundStyle(PlataColors.satinSilverMid)
                         }
-                        Text(String(format: "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f", saved.params.highlights, saved.params.shadows, saved.params.grade, saved.params.grain))
+                        Text(l10n.trf("高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f", Double(saved.params.highlights), Double(saved.params.shadows), Double(saved.params.grade), Double(saved.params.grain)))
                             .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(PlataColors.dimEngraving)
                         TonalZoneStrip(params: saved.params)
@@ -1973,7 +1975,7 @@ struct DarkroomScreenView: View {
                             handleMemorySlotTap(slotIdx)
                             inspectingMemorySlot = nil
                         } label: {
-                            Text("套用 M\(slotIdx) 预设参数")
+                            Text(l10n.trf("套用 M%@ 预设参数", "\(slotIdx)"))
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
@@ -1987,7 +1989,7 @@ struct DarkroomScreenView: View {
                                 handleMemorySlotOverwrite(slotIdx)
                                 inspectingMemorySlot = nil
                             } label: {
-                                Text("用当前参数覆盖")
+                                Text(l10n.tr("用当前参数覆盖"))
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .frame(maxWidth: .infinity)
@@ -2000,7 +2002,7 @@ struct DarkroomScreenView: View {
                                 handleMemorySlotClear(slotIdx)
                                 inspectingMemorySlot = nil
                             } label: {
-                                Text("清空")
+                                Text(l10n.tr("清空"))
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(PlataColors.dimEngraving)
                                     .frame(width: 78, height: 40)
@@ -2011,13 +2013,13 @@ struct DarkroomScreenView: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("当前暗房参数将存入 M\(slotIdx)：")
+                        Text(l10n.trf("当前暗房参数将存入 M%@：", "\(slotIdx)"))
                             .font(.system(size: 11))
                             .foregroundStyle(PlataColors.dimEngraving)
-                        Text("\(baseStock.code) · 滤镜 \(filter.rawValue) · \(params.toning.localizedTitle)")
+                        Text("\(baseStock.code) · \(l10n.trf("滤镜 %@", filter.rawValue)) · \(params.toning.localizedTitle)")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(.white)
-                        Text(String(format: "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f", params.highlights, params.shadows, params.grade, params.grain))
+                        Text(l10n.trf("高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f", Double(params.highlights), Double(params.shadows), Double(params.grade), Double(params.grain)))
                             .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(PlataColors.satinSilverMid)
                     }
@@ -2028,7 +2030,7 @@ struct DarkroomScreenView: View {
                         handleMemorySlotOverwrite(slotIdx)
                         inspectingMemorySlot = nil
                     } label: {
-                        Text("存入当前参数到 M\(slotIdx)")
+                        Text(l10n.trf("存入当前参数到 M%@", "\(slotIdx)"))
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
@@ -2178,11 +2180,11 @@ struct DarkroomScreenView: View {
                     let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
                     LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Exposed and saved print (\(snapshotPreset.rawValue) \(snapshotFormat.rawValue), \(snapshotParams.toning.rawValue), dualCard=\(snapshotDualCard)) in \(ms)ms")
                     let baseMsg = snapshotDualCard
-                        ? "双图流已存相册（成片 + 配方卡）"
-                        : "已冲印至相册 · \(snapshotPreset.rawValue)"
+                        ? l10n.tr("双图流已存相册（成片 + 配方卡）")
+                        : l10n.trf("已冲印至相册 · %@", snapshotPreset.localizedLabel)
                     let suffix = storeManager.isDarkroomUnlocked
                         ? baseMsg
-                        : "\(baseMsg) · 相纸盒剩余 \(storeManager.remainingFreePrints)/\(StoreManager.freeDarkroomTrialLimit) 张"
+                        : "\(baseMsg) · PAPER BOX \(storeManager.remainingFreePrints)/\(StoreManager.freeDarkroomTrialLimit)"
                     showStatus(suffix)
                     if storeManager.shouldRequestGentleReview(isCustomRecipeSave: false) {
                         storeManager.markGentleReviewRequested()
@@ -2191,7 +2193,7 @@ struct DarkroomScreenView: View {
                     }
                 } catch {
                     LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom photo library save failed: \(error.localizedDescription)")
-                    showStatus("保存失败：请在系统设置允许相册权限")
+                    showStatus(l10n.tr("导出失败：请开启相册写入权限"))
                 }
             } else {
                 LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom offscreen renderFinalPrint returned nil")

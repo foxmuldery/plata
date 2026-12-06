@@ -9,6 +9,13 @@ private enum CalibrationTab: String, CaseIterable, Identifiable {
     case spectra = "光谱调色"
 
     var id: String { rawValue }
+
+    var localizedLabel: String {
+        switch self {
+        case .grain: return PlataL10n.translate("颗粒")
+        default:     return PlataL10n.translate(rawValue)
+        }
+    }
 }
 
 private struct CalibrationShareItem: Identifiable {
@@ -23,6 +30,7 @@ struct ProCalibrationLabSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var recipeStore: RecipeStore
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
+    @ObservedObject private var l10n = PlataL10n.shared
 
     @State private var selectedStockId: String = "street_400"
     @State private var activeFilter: OpticalColorFilter = .off
@@ -326,7 +334,7 @@ struct ProCalibrationLabSheet: View {
                     HapticEngine.shared.keyClick()
                     activeTab = tab
                 } label: {
-                    Text(tab.rawValue)
+                    Text(tab.localizedLabel)
                         .font(.system(size: 11, weight: isOn ? .bold : .medium, design: .monospaced))
                         .foregroundStyle(isOn ? .white : PlataColors.dimEngraving)
                         .frame(maxWidth: .infinity, minHeight: 34)
@@ -619,7 +627,7 @@ struct ProCalibrationLabSheet: View {
                 importText = UIPasteboard.general.string ?? ""
                 showImportSheet = true
             } label: {
-                Text("导入 JSON")
+                Text(l10n.tr("导入 JSON"))
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(PlataColors.engravedLabel)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -634,7 +642,7 @@ struct ProCalibrationLabSheet: View {
                 HStack(spacing: 5) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 12, weight: .semibold))
-                    Text("导出校准 JSON")
+                    Text(l10n.tr("导出校准 JSON"))
                         .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                 }
                 .foregroundStyle(.white)
@@ -668,7 +676,7 @@ struct ProCalibrationLabSheet: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(PlataColors.satinSilverDark, lineWidth: 0.8))
 
                 HStack(spacing: 10) {
-                    Button("取消") {
+                    Button(l10n.tr("取消")) {
                         showImportSheet = false
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -692,7 +700,7 @@ struct ProCalibrationLabSheet: View {
             }
             .padding(16)
             .background(PlataColors.anodizedChassis.ignoresSafeArea())
-            .navigationTitle("导入专业校准 JSON")
+            .navigationTitle(l10n.tr("导入专业校准 JSON"))
             .navigationBarTitleDisplayMode(.inline)
         }
         .preferredColorScheme(.dark)

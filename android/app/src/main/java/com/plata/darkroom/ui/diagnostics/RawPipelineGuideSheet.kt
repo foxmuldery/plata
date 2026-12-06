@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.model.CaptureSourceMode
+import com.plata.darkroom.model.tr
+import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.theme.PlataColors
 
 private data class AndroidRawModeSpec(
@@ -109,7 +111,7 @@ fun RawPipelineGuideSheet(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
                 Text(
-                    text = "RAW 采集管线详解 · GUIDE",
+                    text = tr("RAW 采集管线详解 · GUIDE"),
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -117,7 +119,7 @@ fun RawPipelineGuideSheet(
                 )
             }
             Text(
-                text = "完成",
+                text = tr("完成"),
                 color = PlataColors.BrushedSilver,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -145,20 +147,23 @@ fun RawPipelineGuideSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "WHY RAW MATTERS · 为什么银盐黑白需要绕开手机算法锐化？",
+                    text = tr("WHY RAW MATTERS · 为什么银盐黑白需要绕开手机算法锐化？"),
                     color = PlataColors.WarmGoldHighlight,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = "现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。PLATA 原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。",
+                    text = tr("现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。PLATA 原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。"),
                     color = PlataColors.TextPrimary.copy(alpha = 0.90f),
                     fontSize = 12.sp,
                     lineHeight = 18.sp
                 )
                 Text(
-                    text = "本机 Camera2 RAW_SENSOR 状态：${if (isRawSensorSupported) "已就绪（支持原生拜耳 DNG）" else "当前相机未暴露 RAW_SENSOR，已自动启用前端双向反锐化"}",
+                    text = trf(
+                        "本机 Camera2 RAW_SENSOR 状态：%@",
+                        if (isRawSensorSupported) tr("已就绪（支持原生拜耳 DNG）") else tr("当前相机未暴露 RAW_SENSOR，已自动启用前端双向反锐化")
+                    ),
                     color = if (isRawSensorSupported) Color(0xFF8BE28B) else PlataColors.TextMuted,
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace
@@ -166,7 +171,7 @@ fun RawPipelineGuideSheet(
             }
 
             Text(
-                text = "SELECT PIPELINE · 点选切换当前采集模式",
+                text = tr("SELECT PIPELINE · 点选切换当前采集模式"),
                 color = PlataColors.TextMuted,
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
@@ -204,23 +209,23 @@ fun RawPipelineGuideSheet(
                                     .clip(CircleShape)
                                     .background(if (isSelected) PlataColors.MechanicalRed else Color.White.copy(alpha = 0.2f))
                             )
-                            Text(spec.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            Text(tr(spec.title), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                         }
                         Text(
-                            text = if (isSelected) "已启用" else spec.tag,
+                            text = if (isSelected) tr("已启用") else tr(spec.tag),
                             color = if (isSelected) PlataColors.WarmGoldHighlight else PlataColors.TextMuted,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                     }
-                    Text(spec.detail, color = PlataColors.TextPrimary.copy(alpha = 0.84f), fontSize = 12.sp, lineHeight = 17.sp)
+                    Text(tr(spec.detail), color = PlataColors.TextPrimary.copy(alpha = 0.84f), fontSize = 12.sp, lineHeight = 17.sp)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        RawMetricChip("边缘质感", spec.sharpness, Modifier.weight(1f))
-                        RawMetricChip("弱光表现", spec.lowLight, Modifier.weight(1f))
-                        RawMetricChip("快门速度", spec.speed, Modifier.weight(1f))
+                        RawMetricChip(tr("边缘质感"), tr(spec.sharpness), Modifier.weight(1f))
+                        RawMetricChip(tr("弱光表现"), tr(spec.lowLight), Modifier.weight(1f))
+                        RawMetricChip(tr("快门速度"), tr(spec.speed), Modifier.weight(1f))
                     }
-                    Text("适用场景：${spec.bestFor}", color = PlataColors.WarmGoldHighlight.copy(alpha = 0.88f), fontSize = 11.sp)
+                    Text(trf("适用场景：%@", tr(spec.bestFor)), color = PlataColors.WarmGoldHighlight.copy(alpha = 0.88f), fontSize = 11.sp)
                 }
             }
 
@@ -236,9 +241,9 @@ fun RawPipelineGuideSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("相册同步保存原生 DNG 底片", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("相册同步保存原生 DNG 底片"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "开启后：RAW 拍摄时同步将零算法 DNG 原片写入相册，方便桌面端无损精修；关闭后仅保存轻量黑白成片。",
+                        tr("开启后：RAW 拍摄时同步将零算法 DNG 原片写入相册，方便桌面端无损精修；关闭后仅保存轻量黑白成片。"),
                         color = PlataColors.TextSecondary,
                         fontSize = 11.sp,
                         lineHeight = 15.sp

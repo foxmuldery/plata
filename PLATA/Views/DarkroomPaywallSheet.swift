@@ -4,6 +4,7 @@ import SwiftUI
 struct DarkroomPaywallSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var storeManager: StoreManager
+    @ObservedObject private var l10n = PlataL10n.shared
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -14,10 +15,10 @@ struct DarkroomPaywallSheet: View {
                     .padding(.top, 10)
 
                 VStack(spacing: 6) {
-                    Text("PLATA · 银室独立暗房")
+                    Text(l10n.tr("PLATA · 银室独立暗房"))
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(PlataColors.engravedLabel)
-                    Text("相机快拍永久免费 · 随箱附赠 24 张暗房试印相纸 · 一次买断绝无订阅")
+                    Text(l10n.tr("相机快拍永久免费 · 随箱附赠 24 张暗房试印相纸 · 一次买断绝无订阅"))
                         .font(.system(size: 12.5))
                         .multilineTextAlignment(.center)
                         .foregroundStyle(PlataColors.satinSilverLight)
@@ -36,9 +37,9 @@ struct DarkroomPaywallSheet: View {
                 .cncRecessedWell(cornerRadius: 9)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    featureRow(icon: "dial.medium", title: "无限量银盐相纸冲印", detail: "永久补充暗房相纸盒，高光/低光/反差/颗粒、4 套显影工艺与局部遮挡加光无限制导出")
-                    featureRow(icon: "qrcode", title: "自定义胶片配方与配方卡", detail: "存回主相机滚轮出门快拍，并生成离线二维码配方卡一键双图分享")
-                    featureRow(icon: "photo.artframe", title: "纯银 / 硒调 / 暖调装裱", detail: "博物馆卡纸与手工锉边黑框，导入任意相册底片零水印重冲")
+                    featureRow(icon: "dial.medium", title: l10n.tr("无限量银盐相纸冲印"), detail: l10n.tr("永久补充暗房相纸盒，高光/低光/反差/颗粒、4 套显影工艺与局部遮挡加光无限制导出"))
+                    featureRow(icon: "qrcode", title: l10n.tr("自定义胶片配方与配方卡"), detail: l10n.tr("存回主相机滚轮出门快拍，并生成离线二维码配方卡一键双图分享"))
+                    featureRow(icon: "photo.artframe", title: l10n.tr("纯银 / 硒调 / 暖调装裱"), detail: l10n.tr("博物馆卡纸与手工锉边黑框，导入任意相册底片零水印重冲"))
                 }
                 .padding(16)
                 .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -73,13 +74,13 @@ struct DarkroomPaywallSheet: View {
                 .disabled(storeManager.isPurchasing)
 
                 HStack(spacing: 24) {
-                    Button("恢复购买") {
+                    Button(l10n.tr("恢复购买")) {
                         Task {
                             await storeManager.restorePurchases()
                             if storeManager.isDarkroomUnlocked { dismiss() }
                         }
                     }
-                    Button("稍后再说") { dismiss() }
+                    Button(l10n.tr("稍后再说")) { dismiss() }
                 }
                 .font(.system(size: 12.5))
                 .foregroundStyle(PlataColors.dimEngraving)

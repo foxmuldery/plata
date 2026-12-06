@@ -361,4 +361,64 @@ class PlataSensitometryTest {
             com.plata.darkroom.model.SuperSnapRollFormat.SESSION_BAG.next()
         )
     }
+
+    @Test
+    fun v192NineLanguageJsonBundleCoversAllCoreScreens() {
+        val tableCount = com.plata.darkroom.model.PlataL10n.tableSize()
+        assertTrue("Expected >= 250 localized keys in plata_l10n_9lang.json, got $tableCount", tableCount >= 250)
+
+        val nonZhHansLocales = listOf(
+            com.plata.darkroom.model.AppLanguage.ZH_HANT,
+            com.plata.darkroom.model.AppLanguage.EN,
+            com.plata.darkroom.model.AppLanguage.JA,
+            com.plata.darkroom.model.AppLanguage.KO,
+            com.plata.darkroom.model.AppLanguage.DE,
+            com.plata.darkroom.model.AppLanguage.FR,
+            com.plata.darkroom.model.AppLanguage.ES,
+            com.plata.darkroom.model.AppLanguage.IT
+        )
+        val coreKeys = listOf(
+            "机械音效",
+            "精密触感",
+            "横屏操作界面模式",
+            "胶卷盒与对比图",
+            "银盐冲印完成",
+            "导出印相表",
+            "PEEK · 松手即灭",
+            "‹ 相机"
+        )
+        for (lang in nonZhHansLocales) {
+            for (key in coreKeys) {
+                val translated = com.plata.darkroom.model.PlataL10n.tr(key, lang)
+                assertTrue("Missing translation for '$key' in ${lang.code}", translated.isNotBlank())
+                if (lang != com.plata.darkroom.model.AppLanguage.ZH_HANT) {
+                    assertFalse("Key '$key' fell back to zh-Hans in ${lang.code}: $translated", translated == key)
+                }
+            }
+            val fmtSlot = com.plata.darkroom.model.PlataL10n.trf("套用 M%@ 预设参数", lang, 2)
+            assertTrue("Expected slot number '2' in formatted string for ${lang.code}: $fmtSlot", fmtSlot.contains("2"))
+            assertFalse("Unreplaced %@ in ${lang.code}: $fmtSlot", fmtSlot.contains("%@"))
+
+            val fmtVersion = com.plata.darkroom.model.PlataL10n.trf("发现新版本 v%@ (Build %@)", lang, "1.9.2", 22)
+            assertTrue(fmtVersion.contains("1.9.2") && fmtVersion.contains("22"))
+            assertFalse(fmtVersion.contains("%@"))
+
+            val fmtMetrics = com.plata.darkroom.model.PlataL10n.trf(
+                "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f",
+                lang, 1.5f, -0.5f, 2.0f, 0.0f
+            )
+            assertTrue(fmtMetrics.contains("+1.5") && fmtMetrics.contains("-0.5"))
+        }
+
+        // Spot-check authentic darkroom terminology across all 9 languages
+        assertEquals("机械音效", com.plata.darkroom.model.PlataL10n.tr("机械音效", com.plata.darkroom.model.AppLanguage.ZH_HANS))
+        assertEquals("機械音效", com.plata.darkroom.model.PlataL10n.tr("机械音效", com.plata.darkroom.model.AppLanguage.ZH_HANT))
+        assertEquals("Filter R25", com.plata.darkroom.model.PlataL10n.trf("滤镜 %@", com.plata.darkroom.model.AppLanguage.EN, "R25"))
+        assertEquals("フィルター R25", com.plata.darkroom.model.PlataL10n.trf("滤镜 %@", com.plata.darkroom.model.AppLanguage.JA, "R25"))
+        assertEquals("필터 R25", com.plata.darkroom.model.PlataL10n.trf("滤镜 %@", com.plata.darkroom.model.AppLanguage.KO, "R25"))
+        assertEquals("Filter R25", com.plata.darkroom.model.PlataL10n.trf("滤镜 %@", com.plata.darkroom.model.AppLanguage.DE, "R25"))
+        assertEquals("Filtre R25", com.plata.darkroom.model.PlataL10n.trf("滤镜 %@", com.plata.darkroom.model.AppLanguage.FR, "R25"))
+        assertEquals("Filtro R25", com.plata.darkroom.model.PlataL10n.trf("滤镜 %@", com.plata.darkroom.model.AppLanguage.ES, "R25"))
+        assertEquals("Filtro R25", com.plata.darkroom.model.PlataL10n.trf("滤镜 %@", com.plata.darkroom.model.AppLanguage.IT, "R25"))
+    }
 }

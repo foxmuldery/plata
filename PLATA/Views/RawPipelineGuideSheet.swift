@@ -6,6 +6,7 @@ import SwiftUI
 struct RawPipelineGuideSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
+    @ObservedObject private var l10n = PlataL10n.shared
 
     let onModeChanged: (() -> Void)?
 
@@ -25,48 +26,50 @@ struct RawPipelineGuideSheet: View {
         let detail: String
     }
 
-    private let specs: [ModeSpec] = [
-        ModeSpec(
-            mode: .autoRAW,
-            tag: "推荐 · DEFAULT",
-            title: "AUTO RAW · 智能光学路由",
-            bestFor: "全天候街拍 / 日常默认首选",
-            sharpnessLabel: "零算法白边",
-            lowLightLabel: "暗光自动护噪",
-            speedLabel: "极快",
-            detail: "光线充足（ISO < 1200）自动直采 12MP 纯 Bayer RAW 绕开手机算法过锐；进入暗光高感场景自动切换 ProRAW 或防噪保护流，无需手动来回切换。"
-        ),
-        ModeSpec(
-            mode: .bayerRAW,
-            tag: "极致底片 · PURE",
-            title: "BAYER RAW · 纯 12MP 原始拜耳底片",
-            bestFor: "晴天街拍 / 暗房深度二次冲印 / 纯粹胶片质感",
-            sharpnessLabel: "100% 零锐化",
-            lowLightLabel: "保留原始微噪",
-            speedLabel: "单帧 ~50ms",
-            detail: "彻底跳过手机多帧融合、局部色调映射与强力锐化，直取 CMOS 光电二极管线性原始数据，再由 PLATA 81-λ 光谱引擎与银盐颗粒接管成像。注：极暗夜景噪点会更原始，非支持机型自动优雅回退。"
-        ),
-        ModeSpec(
-            mode: .proRAW,
-            tag: "大光比 · PRO",
-            title: "ProRAW · 线性高宽容度底片",
-            bestFor: "大光比逆光 / 夜景建筑 / iPhone Pro 机型",
-            sharpnessLabel: "绕开重度过锐",
-            lowLightLabel: "多帧降噪极强",
-            speedLabel: "中等",
-            detail: "保留多帧合成的超高动态范围与暗部干净信噪比，同时关闭局部硬拉反差与塑料白边；单张 DNG 体积较大（约 25–45 MB），仅在支持 ProRAW 的 Pro 机型启用。"
-        ),
-        ModeSpec(
-            mode: .processed,
-            tag: "轻快 · LITE",
-            title: "STANDARD · 标准光学流 + 双向反锐化",
-            bestFor: "高频抓拍 / 节省手机存储空间 / 老机型",
-            sharpnessLabel: "前端反锐化柔化",
-            lowLightLabel: "系统多帧降噪",
-            speedLabel: "最快 / 体积最小",
-            detail: "采用标准影像流，写入速度最快、占用空间最小。PLATA 会在 Metal 着色器前端主动施加物理双向平滑，柔化手机系统自带的生硬数码锐化边缘后再叠加银盐颗粒。"
-        )
-    ]
+    private var specs: [ModeSpec] {
+        [
+            ModeSpec(
+                mode: .autoRAW,
+                tag: "DEFAULT",
+                title: l10n.tr("AUTO RAW · 智能光学路由"),
+                bestFor: l10n.tr("全天候街拍 / 日常默认首选"),
+                sharpnessLabel: l10n.tr("零算法白边"),
+                lowLightLabel: l10n.tr("暗光自动护噪"),
+                speedLabel: l10n.tr("极快"),
+                detail: l10n.tr("光线充足（ISO < 1200）自动直采 12MP 纯 Bayer RAW 绕开手机算法过锐；进入暗光高感场景自动切换 ProRAW 或防噪保护流，无需手动来回切换。")
+            ),
+            ModeSpec(
+                mode: .bayerRAW,
+                tag: "PURE",
+                title: l10n.tr("纯 12MP Bayer RAW（零算法底片）"),
+                bestFor: l10n.tr("晴天街拍 / 暗房深度二次冲印 / 纯粹胶片质感"),
+                sharpnessLabel: l10n.tr("100% 零锐化"),
+                lowLightLabel: l10n.tr("保留原始微噪"),
+                speedLabel: "~50ms",
+                detail: l10n.tr("彻底跳过手机多帧融合、局部色调映射与强力锐化，直取 CMOS 光电二极管线性原始数据，再由 PLATA 81-λ 光谱引擎与银盐颗粒接管成像。注：极暗夜景噪点会更原始，非支持机型自动优雅回退。")
+            ),
+            ModeSpec(
+                mode: .proRAW,
+                tag: "PRO",
+                title: l10n.tr("线性 ProRAW（零局部映射）"),
+                bestFor: l10n.tr("大光比逆光 / 夜景建筑 / iPhone Pro 机型"),
+                sharpnessLabel: l10n.tr("绕开重度过锐"),
+                lowLightLabel: l10n.tr("多帧降噪极强"),
+                speedLabel: l10n.tr("中等"),
+                detail: l10n.tr("保留多帧合成的超高动态范围与暗部干净信噪比，同时关闭局部硬拉反差与塑料白边；单张 DNG 体积较大（约 25–45 MB），仅在支持 ProRAW 的 Pro 机型启用。")
+            ),
+            ModeSpec(
+                mode: .processed,
+                tag: "LITE",
+                title: l10n.tr("STANDARD · 标准光学流 + 双向反锐化"),
+                bestFor: l10n.tr("高频抓拍 / 节省手机存储空间 / 老机型"),
+                sharpnessLabel: l10n.tr("前端反锐化柔化"),
+                lowLightLabel: l10n.tr("系统多帧降噪"),
+                speedLabel: l10n.tr("最快 / 体积最小"),
+                detail: l10n.tr("采用标准影像流，写入速度最快、占用空间最小。PLATA 会在 Metal 着色器前端主动施加物理双向平滑，柔化手机系统自带的生硬数码锐化边缘后再叠加银盐颗粒。")
+            )
+        ]
+    }
 
     var body: some View {
         NavigationStack {
@@ -78,7 +81,7 @@ struct RawPipelineGuideSheet: View {
                     // Section header
                     HStack(spacing: 8) {
                         CrimsonPilotDot(size: 6)
-                        Text("SELECT PIPELINE · 点选切换当前采集模式")
+                        Text(l10n.tr("SELECT PIPELINE · 点选切换当前采集模式"))
                             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                             .tracking(1.1)
                             .foregroundStyle(PlataColors.dimEngraving)
@@ -107,10 +110,10 @@ struct RawPipelineGuideSheet: View {
                                 .frame(width: 24)
 
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("相册同步保存原生 DNG 底片")
+                                Text(l10n.tr("相册同步保留 DNG 底片"))
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundStyle(PlataColors.engravedLabel)
-                                Text("开启后：使用 RAW/ProRAW 拍摄时，会在相册中把零算法 DNG 原片与 PLATA 黑白成片配对保存，方便进桌面端做无损精修；关闭后仅保存轻量黑白成片。")
+                                Text(l10n.tr("启用 Bayer RAW / ProRAW 时配对写入无损 DNG"))
                                     .font(.system(size: 11))
                                     .foregroundStyle(PlataColors.dimEngraving)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -139,11 +142,11 @@ struct RawPipelineGuideSheet: View {
                 .padding(.vertical, 14)
             }
             .background(PlataColors.anodizedChassis.ignoresSafeArea())
-            .navigationTitle("RAW 采集管线详解")
+            .navigationTitle(l10n.t(.rawPipelineTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
+                    Button(l10n.tr("完成")) { dismiss() }
                         .foregroundStyle(PlataColors.satinSilverLight)
                 }
             }
@@ -153,7 +156,7 @@ struct RawPipelineGuideSheet: View {
 
     private var signalPathDiagram: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("WHY RAW MATTERS · 为什么银盐黑白需要绕开手机算法锐化？")
+            Text(l10n.tr("WHY RAW MATTERS · 为什么银盐黑白需要绕开手机算法锐化？"))
                 .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                 .tracking(0.8)
                 .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
@@ -229,7 +232,7 @@ struct RawPipelineGuideSheet: View {
                             .foregroundStyle(.white)
                     }
                     Spacer()
-                    Text(isSelected ? "已启用" : spec.tag)
+                    Text(isSelected ? l10n.tr("已启用") : spec.tag)
                         .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(isSelected ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0) : PlataColors.dimEngraving)
                         .padding(.horizontal, 8)

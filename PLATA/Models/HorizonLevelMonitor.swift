@@ -81,7 +81,7 @@ final class HorizonLevelMonitor: ObservableObject {
             }
             if UIAccessibility.isVoiceOverRunning && (now - lastVoiceOverAnnounceTime > 3.5) {
                 lastVoiceOverAnnounceTime = now
-                UIAccessibility.post(notification: .announcement, argument: "画面已水平")
+                UIAccessibility.post(notification: .announcement, argument: PlataL10n.translate("画面已水平"))
             }
         }
         wasLevel = nowLevel

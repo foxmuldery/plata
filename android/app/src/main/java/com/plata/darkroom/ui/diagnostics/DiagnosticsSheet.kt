@@ -42,6 +42,8 @@ import com.plata.darkroom.data.FirstLaunchSnapshot
 import com.plata.darkroom.data.LaunchSessionRecord
 import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.ScreenOrientationMode
+import com.plata.darkroom.model.tr
+import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.theme.PlataColors
 import com.plata.darkroom.updater.UpdateReleaseInfo
 
@@ -121,7 +123,7 @@ fun DiagnosticsSheet(
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = "关闭", color = PlataColors.BrushedSilver, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(text = tr("关闭"), color = PlataColors.BrushedSilver, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
 
@@ -214,7 +216,7 @@ fun DiagnosticsSheet(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(PlataColors.MechanicalRedGlow))
                                 Text(
-                                    text = "发现新版本 v${availableUpdate.versionName} (Build ${availableUpdate.versionCode})",
+                                    text = trf("发现新版本 v%@ (Build %@)", availableUpdate.versionName, availableUpdate.versionCode),
                                     color = PlataColors.WarmGoldHighlight,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
@@ -237,7 +239,7 @@ fun DiagnosticsSheet(
                                     trackColor = PlataColors.ChassisRecessed
                                 )
                                 Text(
-                                    text = "正在下载并校验 SHA-256 · ${(downloadProgress * 100).toInt()}%",
+                                    text = trf("正在下载并校验 SHA-256 · %@%%", (downloadProgress * 100).toInt()),
                                     color = PlataColors.BrushedSilver,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace
@@ -257,7 +259,7 @@ fun DiagnosticsSheet(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "下载并联网安装 v${availableUpdate.versionName}",
+                                        text = trf("下载并联网安装 v%@", availableUpdate.versionName),
                                         color = Color.White,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold
@@ -272,7 +274,7 @@ fun DiagnosticsSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = updateStatusText ?: "支持联网检测与一键安装最新 APK",
+                                text = updateStatusText ?: tr("支持联网检测与一键安装最新 APK"),
                                 color = PlataColors.TextSecondary,
                                 fontSize = 11.sp,
                                 modifier = Modifier.weight(1f).padding(end = 10.dp)
@@ -291,7 +293,7 @@ fun DiagnosticsSheet(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (isCheckingUpdate) "检测中..." else "检查更新",
+                                    text = if (isCheckingUpdate) tr("检测中...") else tr("检查更新"),
                                     color = Color.White,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -315,7 +317,7 @@ fun DiagnosticsSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "FIRST LAUNCH SNAPSHOT · 首次启动档案",
+                            text = tr("FIRST LAUNCH SNAPSHOT · 首次启动档案"),
                             color = PlataColors.TextMuted,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -323,7 +325,7 @@ fun DiagnosticsSheet(
                             letterSpacing = 1.sp
                         )
                         SpecLine("FIRST INSTALL", firstLaunchSnapshot.firstInstalledAtIso.take(19).replace("T", " "))
-                        SpecLine("FIRST VERSION", "v${firstLaunchSnapshot.firstAppVersion} (Build ${firstLaunchSnapshot.firstBuildNumber}) · 累计启动 ${firstLaunchSnapshot.totalLaunchCount} 次")
+                        SpecLine("FIRST VERSION", trf("v%@ (Build %@) · 累计启动 %@ 次", firstLaunchSnapshot.firstAppVersion, firstLaunchSnapshot.firstBuildNumber, firstLaunchSnapshot.totalLaunchCount))
                         SpecLine("RAM / SCREEN", "${firstLaunchSnapshot.totalRamMb} MB · ${firstLaunchSnapshot.screenMetrics}")
                         SpecLine("CAMERA2", firstLaunchSnapshot.cameraHardwareSummary)
                     }
@@ -341,25 +343,25 @@ fun DiagnosticsSheet(
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     ToggleRow(
-                        title = "机械音效",
-                        subtitle = "真实实录快门、拨盘、游标与暗房提示音",
+                        title = tr("机械音效"),
+                        subtitle = tr("真实实录快门、拨盘、游标与暗房提示音"),
                         checked = soundEnabled,
                         onCheckedChange = onToggleSound
                     )
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
                     ToggleRow(
-                        title = "精密触感",
-                        subtitle = "棘轮刻度与快门机械阻尼震动反馈",
+                        title = tr("精密触感"),
+                        subtitle = tr("棘轮刻度与快门机械阻尼震动反馈"),
                         checked = hapticsEnabled,
                         onCheckedChange = onToggleHaptics
                     )
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
                     ToggleRow(
-                        title = "正色红镜物理保护",
+                        title = tr("正色红镜物理保护"),
                         subtitle = if (orthoSoftProtection) {
-                            "ORTHO×R25 增益封顶 12× (-2.47 EV 剪影防噪)"
+                            tr("ORTHO×R25 增益封顶 12× (-2.47 EV 剪影防噪)")
                         } else {
-                            "纯物理截止模式 (>6 EV 暗场，仅强光源可见)"
+                            tr("纯物理截止模式 (>6 EV 暗场，仅强光源可见)")
                         },
                         checked = orthoSoftProtection,
                         onCheckedChange = onToggleOrthoSoftProtection
@@ -378,13 +380,13 @@ fun DiagnosticsSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "横屏操作界面模式",
+                                text = tr("横屏操作界面模式"),
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = screenOrientationMode.labelZh,
+                                text = tr(screenOrientationMode.labelZh),
                                 color = PlataColors.TextSecondary,
                                 fontSize = 10.5.sp
                             )
@@ -397,7 +399,7 @@ fun DiagnosticsSheet(
                                 .padding(horizontal = 9.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                text = screenOrientationMode.shortBadge,
+                                text = tr(screenOrientationMode.shortBadge),
                                 color = if (screenOrientationMode == ScreenOrientationMode.PORTRAIT) PlataColors.BrushedSilver else Color(0xFFFFD60A),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -425,7 +427,7 @@ fun DiagnosticsSheet(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = captureSourceMode.labelZh,
+                                text = tr(captureSourceMode.labelZh),
                                 color = PlataColors.TextSecondary,
                                 fontSize = 10.5.sp
                             )
@@ -489,22 +491,22 @@ fun DiagnosticsSheet(
                     }
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
                     ToggleRow(
-                        title = "相册同步保存 DNG 底片",
-                        subtitle = "支持 Camera2 RAW_SENSOR 时同步写入带方向原生 DNG",
+                        title = tr("相册同步保存 DNG 底片"),
+                        subtitle = tr("支持 Camera2 RAW_SENSOR 时同步写入带方向原生 DNG"),
                         checked = saveRawDngEnabled,
                         onCheckedChange = onToggleSaveRawDng
                     )
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
                     ToggleRow(
-                        title = "实体音量键盲拍快门",
-                        subtitle = "街头按音量加/减键零延迟击发快门，不弹出音量条",
+                        title = tr("实体音量键盲拍快门"),
+                        subtitle = tr("街头按音量加/减键零延迟击发快门，不弹出音量条"),
                         checked = volumeShutterEnabled,
                         onCheckedChange = onToggleVolumeShutter
                     )
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
                     ToggleRow(
-                        title = "陀螺仪电子水平仪",
-                        subtitle = "取景器中线 ±1° 归零触发精密微震动提示",
+                        title = tr("陀螺仪电子水平仪"),
+                        subtitle = tr("取景器中线 ±1° 归零触发精密微震动提示"),
                         checked = horizonLevelEnabled,
                         onCheckedChange = onToggleHorizonLevel
                     )
@@ -514,7 +516,7 @@ fun DiagnosticsSheet(
             // 4. Last 10 Launch Sessions
             item {
                 Text(
-                    text = "LAUNCH DIAGNOSTICS · 近 ${sessions.size} 次启动记录",
+                    text = trf("LAUNCH DIAGNOSTICS · 近 %@ 次启动记录", sessions.size),
                     color = PlataColors.TextMuted,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -601,7 +603,7 @@ fun DiagnosticsSheet(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "导出错误报告",
+                    text = tr("导出错误报告"),
                     color = PlataColors.BrushedSilver,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold
@@ -622,7 +624,7 @@ fun DiagnosticsSheet(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "导出首次+10次完整日志",
+                    text = tr("导出首次+10次完整日志"),
                     color = Color.White,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold

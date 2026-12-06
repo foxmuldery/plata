@@ -78,9 +78,9 @@ struct DiagnosticsAboutSheet: View {
                 .padding(.top, 10)
 
             HStack {
-                Text("INSTRUMENT · DIAGNOSTICS")
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    .tracking(1.6)
+                Text(l10n.tr("机身设置与诊断"))
+                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                    .tracking(1.0)
                     .foregroundStyle(PlataColors.dimEngraving)
 
                 Spacer()
@@ -99,7 +99,7 @@ struct DiagnosticsAboutSheet: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("关闭诊断与关于面板")
+                .accessibilityLabel(l10n.tr("关闭"))
             }
             .padding(.horizontal, 18)
         }
@@ -230,13 +230,13 @@ struct DiagnosticsAboutSheet: View {
 
     private var instrumentFeedbackSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionHeader(en: "TACTILE & ACOUSTICS", zh: "机身反馈开关")
+            sectionHeader(en: "TACTILE & ACOUSTICS", zh: l10n.tr("机身反馈开关"))
 
             VStack(spacing: 0) {
                 toggleRow(
                     icon: soundEngine.isSoundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                    title: "机械音效",
-                    subtitle: "Sound Effects · 快门、拨盘与滤镜声",
+                    title: l10n.tr("机械音效"),
+                    subtitle: l10n.tr("Sound Effects · 快门、拨盘与滤镜声"),
                     isOn: Binding(
                         get: { soundEngine.isSoundEnabled },
                         set: { newValue in
@@ -257,8 +257,8 @@ struct DiagnosticsAboutSheet: View {
 
                 toggleRow(
                     icon: hapticEngine.isHapticsEnabled ? "waveform.path.ecg" : "hand.raised.slash",
-                    title: "精密触感",
-                    subtitle: "CoreHaptics · 棘轮刻度与快门机械阻尼",
+                    title: l10n.tr("精密触感"),
+                    subtitle: l10n.tr("CoreHaptics · 棘轮刻度与快门机械阻尼"),
                     isOn: Binding(
                         get: { hapticEngine.isHapticsEnabled },
                         set: { newValue in
@@ -280,8 +280,8 @@ struct DiagnosticsAboutSheet: View {
 
                 toggleRow(
                     icon: "speaker.plus.fill",
-                    title: "实体音量键盲拍快门",
-                    subtitle: "Volume Shutter · 街头按音量加/减键零延迟击发快门",
+                    title: l10n.tr("实体音量键盲拍快门"),
+                    subtitle: l10n.tr("Volume Shutter · 街头按音量加/减键零延迟击发快门"),
                     isOn: Binding(
                         get: { opticalPrefs.volumeShutterEnabled },
                         set: { newValue in
@@ -302,8 +302,8 @@ struct DiagnosticsAboutSheet: View {
 
                 toggleRow(
                     icon: "level",
-                    title: "陀螺仪电子水平仪",
-                    subtitle: "Optical Horizon · 取景器中线 ±1° 归零微震动与语音提示",
+                    title: l10n.tr("陀螺仪电子水平仪"),
+                    subtitle: l10n.tr("Optical Horizon · 取景器中线 ±1° 归零微震动与语音提示"),
                     isOn: Binding(
                         get: { opticalPrefs.horizonLevelEnabled },
                         set: { newValue in
@@ -324,10 +324,10 @@ struct DiagnosticsAboutSheet: View {
 
                 toggleRow(
                     icon: opticalPrefs.orthoSoftProtectionEnabled ? "eye.trianglebadge.exclamationmark" : "moon.fill",
-                    title: "正色红镜物理保护",
+                    title: l10n.tr("正色红镜物理保护"),
                     subtitle: opticalPrefs.orthoSoftProtectionEnabled
-                        ? "ORTHO×R25 增益封顶 12× (-2.47 EV 剪影防噪)"
-                        : "纯物理截止模式 (>6 EV 暗场，仅强光源可见)",
+                        ? l10n.tr("ORTHO×R25 增益封顶 12× (-2.47 EV 剪影防噪)")
+                        : l10n.tr("纯物理截止模式 (>6 EV 暗场，仅强光源可见)"),
                     isOn: Binding(
                         get: { opticalPrefs.orthoSoftProtectionEnabled },
                         set: { newValue in
@@ -364,7 +364,7 @@ struct DiagnosticsAboutSheet: View {
                             .frame(width: 24)
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("横屏操作界面模式")
+                            Text(l10n.tr("横屏操作界面模式"))
                                 .font(.system(size: 13.5, weight: .semibold))
                                 .foregroundStyle(PlataColors.engravedLabel)
                             Text(opticalPrefs.screenOrientationMode.localizedTitle)
@@ -442,7 +442,7 @@ struct DiagnosticsAboutSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("原生 RAW 采集管线设置与原理详解")
+                .accessibilityLabel(l10n.tr("原生 RAW 采集管线设置与原理详解"))
 
                 hairlineDivider
 
@@ -487,14 +487,14 @@ struct DiagnosticsAboutSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("切换界面语言，当前 \(l10n.language.nativeLabel)")
+                .accessibilityLabel(l10n.trf("语言 · %@", l10n.language.nativeLabel))
 
                 hairlineDivider
 
                 toggleRow(
                     icon: "square.stack.3d.down.right.fill",
-                    title: "相册同步保留 DNG 底片",
-                    subtitle: "启用 Bayer RAW / ProRAW 时配对写入无损 DNG",
+                    title: l10n.tr("相册同步保留 DNG 底片"),
+                    subtitle: l10n.tr("启用 Bayer RAW / ProRAW 时配对写入无损 DNG"),
                     isOn: Binding(
                         get: { opticalPrefs.saveRawDNGToPhotos },
                         set: { newValue in
@@ -554,7 +554,7 @@ struct DiagnosticsAboutSheet: View {
     private var launchSessionsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                sectionHeader(en: "LAUNCH LOGS", zh: "近 10 次启动记录")
+                sectionHeader(en: "LAUNCH LOGS", zh: l10n.tr("近 10 次启动记录"))
                 Spacer()
                 Text("\(sessions.count)/10")
                     .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
@@ -567,7 +567,7 @@ struct DiagnosticsAboutSheet: View {
                     Text("NO SESSIONS RECORDED")
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(PlataColors.dimEngraving)
-                    Text("启动后的系统与相机诊断事件将自动归档于此")
+                    Text(l10n.tr("启动后的系统与相机诊断事件将自动归档于此"))
                         .font(.system(size: 11))
                         .foregroundStyle(PlataColors.dimEngraving.opacity(0.85))
                 }
@@ -632,7 +632,7 @@ struct DiagnosticsAboutSheet: View {
                         HStack(spacing: 6) {
                             Text("v\(session.appVersion) (\(session.buildNumber))")
                             Text("·")
-                            Text("\(session.events.count) 事件")
+                            Text(l10n.trf("%@ 事件", "\(session.events.count)"))
                         }
                         .font(.system(size: 10, weight: .regular, design: .monospaced))
                         .monospacedDigit()
@@ -676,7 +676,7 @@ struct DiagnosticsAboutSheet: View {
                         }
                     }
                     if session.events.count > 6 {
-                        Text("… 共 \(session.events.count) 条记录，导出 TXT 可查看完整时间线")
+                        Text(l10n.trf("… 共 %@ 条记录，导出 TXT 可查看完整时间线", "\(session.events.count)"))
                             .font(.system(size: 9.5, design: .monospaced))
                             .foregroundStyle(PlataColors.dimEngraving)
                             .padding(.top, 2)
@@ -746,7 +746,7 @@ struct DiagnosticsAboutSheet: View {
                 HStack(spacing: 9) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 14, weight: .semibold))
-                    Text("导出近 10 次启动详细记录")
+                    Text(l10n.tr("导出近 10 次启动详细记录"))
                         .font(.system(size: 14.5, weight: .semibold))
                 }
                 .foregroundStyle(.white)
@@ -770,7 +770,7 @@ struct DiagnosticsAboutSheet: View {
             }
             .buttonStyle(.plain)
 
-            Text("TXT 诊断报告 · 支持 AirDrop / 文件 / 微信 / Telegram 发送")
+            Text(l10n.tr("TXT 诊断报告 · 支持 AirDrop / 文件 / 微信 / Telegram 发送"))
                 .font(.system(size: 10, weight: .regular, design: .monospaced))
                 .foregroundStyle(PlataColors.dimEngraving)
         }
@@ -842,6 +842,7 @@ struct DiagnosticsAboutSheet: View {
 // MARK: - Precision Mechanical Instrument Toggle
 
 private struct MechanicalInstrumentToggle: View {
+    @ObservedObject private var l10n = PlataL10n.shared
     @Binding var isOn: Bool
     let reduceMotion: Bool
     let label: String
@@ -911,7 +912,7 @@ private struct MechanicalInstrumentToggle: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
-        .accessibilityValue(isOn ? "已开启" : "已关闭")
+        .accessibilityValue(isOn ? l10n.tr("已开启") : l10n.tr("已关闭"))
         .accessibilityAddTraits(.isButton)
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +58,9 @@ import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.DarkroomParameter
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FramelineFocal
+import com.plata.darkroom.model.LocalAppLanguage
 import com.plata.darkroom.model.OpticalColorFilter
+import com.plata.darkroom.model.PlataL10n
 import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.PrintMatStyle
 import com.plata.darkroom.model.ScreenOrientationMode
@@ -150,6 +153,8 @@ private fun PlataAppRoot(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    remember(context) { PlataL10n.init(context) }
+
     val recipeRepo = remember { RecipeRepository(context) }
     val negativeStorage = remember { NegativeStorage(context) }
     val superSnapRollStore = remember { SuperSnapRollStore(context) }
@@ -160,8 +165,8 @@ private fun PlataAppRoot(
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.9.1"
-    val currentVersionCode = 21
+    val currentVersionName = "1.9.2"
+    val currentVersionCode = 22
     var screenOrientationMode by remember { mutableStateOf(recipeRepo.loadScreenOrientationMode()) }
     var appLanguage by remember { mutableStateOf(recipeRepo.loadAppLanguage()) }
     var volumeShutterEnabled by remember { mutableStateOf(recipeRepo.isVolumeShutterEnabled()) }
@@ -298,11 +303,11 @@ private fun PlataAppRoot(
             when (val res = PlataAppUpdater.checkForUpdate(currentVersionCode)) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     availableUpdate = res.release
-                    updateStatusText = "发现新版本 v${res.release.versionName} (Build ${res.release.versionCode})"
+                    updateStatusText = PlataL10n.trf("发现新版本 v%@ (Build %@)", appLanguage, res.release.versionName, res.release.versionCode)
                     diagnostics.log("Updater", "Update available: v${res.release.versionName} (b${res.release.versionCode})")
                 }
                 is UpdateCheckResult.UpToDate -> {
-                    updateStatusText = "当前已是最新版本 v$currentVersionName (Build $currentVersionCode)"
+                    updateStatusText = PlataL10n.trf("当前已是最新版本 v%@ (Build %@)", appLanguage, currentVersionName, currentVersionCode)
                 }
                 is UpdateCheckResult.Error -> {
                     // Stay silent on offline launch
@@ -382,7 +387,7 @@ private fun PlataAppRoot(
                             }
                         }
                         diagnostics.log("Capture", "Saved monochrome print ${params.baseRecipeName} (${params.colorFilter.code})")
-                        postBanner("已保存 · ${params.baseRecipeName}")
+                        postBanner(PlataL10n.trf("已保存 · %@", appLanguage, params.baseRecipeName))
                     }
                 }
             },
@@ -518,16 +523,16 @@ private fun PlataAppRoot(
                 val decoded = withContext(Dispatchers.IO) {
                     runCatching {
                         val bmp = negativeStorage.importFromGalleryUri(uri)
-                            ?: error("图片读取失败")
+                            ?: error(PlataL10n.tr("图片读取失败", appLanguage))
                         RecipeShareCodec.decodeFromBitmap(bmp)
                     }
                 }
                 decoded.onSuccess { payload ->
                     pendingImportPayload = payload
                     audio.playSwitchSnap()
-                    postBanner("已识别配方二维码 · ${payload.displayTitle()}")
+                    postBanner(PlataL10n.trf("已识别配方二维码 · %@", appLanguage, payload.displayTitle()))
                 }.onFailure { err ->
-                    postBanner(err.message ?: "未检测到 PLATA 配方二维码")
+                    postBanner(err.message ?: PlataL10n.tr("未检测到 PLATA 配方二维码", appLanguage))
                 }
             }
         }
@@ -539,7 +544,7 @@ private fun PlataAppRoot(
         hasCameraPermission = granted
         isLiveCameraActive = granted
         diagnostics.log("Camera2", "Camera permission result: $granted")
-        if (granted) postBanner("已开启实时黑白取景") else postBanner("未授予相机权限，保持样片模式")
+        if (granted) postBanner(PlataL10n.tr("已开启实时黑白取景", appLanguage)) else postBanner(PlataL10n.tr("未授予相机权限，保持样片模式", appLanguage))
     }
 
     val galleryPickerLauncher = rememberLauncherForActivityResult(
@@ -563,9 +568,9 @@ private fun PlataAppRoot(
                     )
                     audio.playFilmLoad()
                     diagnostics.log("Darkroom", "Imported gallery negative ${imported.width}x${imported.height}")
-                    postBanner("已载入相册底片")
+                    postBanner(PlataL10n.tr("已载入相册底片", appLanguage))
                 } else {
-                    postBanner("底片读取失败")
+                    postBanner(PlataL10n.tr("底片读取失败", appLanguage))
                 }
             }
         }
@@ -576,7 +581,7 @@ private fun PlataAppRoot(
         shutterFlashCounter += 1
         if (isLiveCameraActive && hasCameraPermission) {
             if (!cameraController.captureStillNegative()) {
-                postBanner("快门就绪中，请稍候")
+                postBanner(PlataL10n.tr("快门就绪中，请稍候", appLanguage))
             }
         } else {
             val bmp = currentNegative
@@ -595,7 +600,7 @@ private fun PlataAppRoot(
                         }
                     }
                     negativeCount = negativeStorage.loadNegativeCount()
-                    postBanner("已保存 · ${params.baseRecipeName}")
+                    postBanner(PlataL10n.trf("已保存 · %@", appLanguage, params.baseRecipeName))
                 }
             }
         }
@@ -607,7 +612,7 @@ private fun PlataAppRoot(
             selfTimerJob = null
             selfTimerRemaining = 0
             audio.playFilterClick()
-            postBanner("已取消自拍倒计时")
+            postBanner(PlataL10n.tr("已取消自拍倒计时", appLanguage))
             return
         }
         if (selfTimerMode == SelfTimerMode.OFF) {
@@ -703,6 +708,7 @@ private fun PlataAppRoot(
         onDispose { activity.onVolumeShutterKey = null }
     }
 
+    CompositionLocalProvider(LocalAppLanguage provides appLanguage) {
     Box(modifier = Modifier.fillMaxSize()) {
         when {
             showRecipeImportSheet -> {
@@ -733,7 +739,7 @@ private fun PlataAppRoot(
                         )
                         pendingImportPayload = null
                         diagnostics.log("Recipe", "Imported shared recipe ${imported.name} (base=${payload.b})")
-                        postBanner("已导入并装卷 · ${imported.name}")
+                        postBanner(PlataL10n.trf("已导入并装卷 · %@", appLanguage, imported.name))
                     },
                     onDismiss = {
                         pendingImportPayload = null
@@ -754,7 +760,7 @@ private fun PlataAppRoot(
                         selectedRecipe = saved
                         params = params.copy(baseRecipeId = saved.id, baseRecipeName = saved.name)
                         diagnostics.log("Darkroom", "Saved custom recipe ${saved.name}")
-                        postBanner("已存为默认配方「${saved.name}」")
+                        postBanner(PlataL10n.trf("已存为默认配方「%@」", appLanguage, saved.name))
                     },
                     onSaveCardToGallery = { payload ->
                         scope.launch {
@@ -779,7 +785,7 @@ private fun PlataAppRoot(
                                 putExtra(Intent.EXTRA_STREAM, res.shareUri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(shareIntent, "分享 PLATA 暗房配方卡"))
+                            context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 PLATA 暗房配方卡", appLanguage)))
                         }
                     },
                     onDismiss = { showRecipeShareSheet = false }
@@ -868,9 +874,9 @@ private fun PlataAppRoot(
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(intent, "导出 PLATA 专业校准 JSON"))
+                            context.startActivity(Intent.createChooser(intent, PlataL10n.tr("导出 PLATA 专业校准 JSON", appLanguage)))
                         }.onFailure {
-                            postBanner("导出校准 JSON 失败")
+                            postBanner(PlataL10n.tr("导出校准 JSON 失败", appLanguage))
                         }
                     },
                     onImportJson = { rawJson ->
@@ -932,7 +938,7 @@ private fun PlataAppRoot(
                         showSuperSnap = false
                         surfaceMode = AppSurfaceMode.DARKROOM
                         diagnostics.log("ContactSheet", "Sent ${frame.frameCode} to Darkroom")
-                        postBanner("已将 ${frame.frameCode} 送入银盐暗房")
+                        postBanner(PlataL10n.trf("已将 %@ 送入银盐暗房", appLanguage, frame.frameCode))
                     },
                     onDismiss = {
                         activeContactSheetRoll = null
@@ -1022,7 +1028,7 @@ private fun PlataAppRoot(
                         ).copy(showHighlightZebra = params.showHighlightZebra)
                         activeMemorySlot = null
                         diagnostics.log("Emulsion", "Loaded film stock ${chosen.name}")
-                        postBanner("已装入 · ${chosen.name}")
+                        postBanner(PlataL10n.trf("已装入 · %@", appLanguage, chosen.name))
                     },
                     onDeleteCustomRecipe = { id ->
                         recipeRepo.deleteCustomRecipe(id)
@@ -1070,17 +1076,17 @@ private fun PlataAppRoot(
                     },
                     onCheckForUpdate = {
                         isCheckingUpdate = true
-                        updateStatusText = "正在连接 GitHub Releases 更新源..."
+                        updateStatusText = PlataL10n.tr("正在连接 GitHub Releases 更新源...", appLanguage)
                         scope.launch {
                             when (val res = PlataAppUpdater.checkForUpdate(currentVersionCode)) {
                                 is UpdateCheckResult.UpdateAvailable -> {
                                     availableUpdate = res.release
-                                    updateStatusText = "发现新版本 v${res.release.versionName} (Build ${res.release.versionCode})"
+                                    updateStatusText = PlataL10n.trf("发现新版本 v%@ (Build %@)", appLanguage, res.release.versionName, res.release.versionCode)
                                     diagnostics.log("Updater", "Manual check found v${res.release.versionName} (b${res.release.versionCode})")
                                 }
                                 is UpdateCheckResult.UpToDate -> {
                                     availableUpdate = null
-                                    updateStatusText = "已是最新版本（线上最新 v${res.latestVersionName} Build ${res.latestVersionCode}）"
+                                    updateStatusText = PlataL10n.trf("已是最新版本（线上最新 v%@ Build %@）", appLanguage, res.latestVersionName, res.latestVersionCode)
                                     diagnostics.log("Updater", "Up to date at v$currentVersionName (b$currentVersionCode)")
                                 }
                                 is UpdateCheckResult.Error -> {
@@ -1093,7 +1099,7 @@ private fun PlataAppRoot(
                     },
                     onInstallUpdate = { release ->
                         if (!PlataAppUpdater.canRequestPackageInstalls(context)) {
-                            updateStatusText = "请在系统设置中允许 PLATA 安装更新包后返回重试"
+                            updateStatusText = PlataL10n.tr("请在系统设置中允许 PLATA 安装更新包后返回重试", appLanguage)
                             diagnostics.log("Updater", "Requesting unknown-sources install permission")
                             runCatching { context.startActivity(PlataAppUpdater.buildInstallPermissionIntent(context)) }
                             return@DiagnosticsSheet
@@ -1109,11 +1115,11 @@ private fun PlataAppRoot(
                             result.onSuccess { apkFile ->
                                 diagnostics.log("Updater", "Verified & launching installer for ${apkFile.name}")
                                 PlataAppUpdater.launchApkInstaller(context, apkFile).onFailure { err ->
-                                    updateStatusText = "唤起系统安装器失败：${err.message}"
+                                    updateStatusText = PlataL10n.trf("唤起系统安装器失败：%@", appLanguage, err.message ?: "")
                                     diagnostics.log("Updater", "Installer launch failed: ${err.message}", level = "ERROR")
                                 }
                             }.onFailure { err ->
-                                updateStatusText = "下载失败：${err.message}"
+                                updateStatusText = PlataL10n.trf("下载失败：%@", appLanguage, err.message ?: "")
                                 diagnostics.log("Updater", "APK download failed: ${err.message}", level = "ERROR")
                             }
                         }
@@ -1164,7 +1170,7 @@ private fun PlataAppRoot(
                         appLanguage = next
                         recipeRepo.saveAppLanguage(next)
                         diagnostics.log("Settings", "Interface language: ${next.code}")
-                        postBanner("语言 · ${next.nativeLabel}")
+                        postBanner(PlataL10n.trf("语言 · %@", next, next.nativeLabel))
                     },
                     onToggleSaveRawDng = { enabled ->
                         saveRawDngEnabled = enabled
@@ -1178,7 +1184,7 @@ private fun PlataAppRoot(
                         screenOrientationMode = next
                         recipeRepo.saveScreenOrientationMode(next)
                         diagnostics.log("Settings", "Screen orientation mode: ${next.code}")
-                        postBanner("界面方向 · ${next.shortBadge}")
+                        postBanner(PlataL10n.trf("界面方向 · %@", appLanguage, PlataL10n.tr(next.shortBadge, appLanguage)))
                     },
                     onExportFullReport = {
                         runCatching {
@@ -1188,9 +1194,9 @@ private fun PlataAppRoot(
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(intent, "导出 PLATA 首次+近10次完整诊断日志"))
+                            context.startActivity(Intent.createChooser(intent, PlataL10n.tr("导出 PLATA 首次+近10次完整诊断日志", appLanguage)))
                         }.onFailure {
-                            postBanner("诊断日志导出失败")
+                            postBanner(PlataL10n.tr("诊断日志导出失败", appLanguage))
                         }
                     },
                     onExportErrorReport = {
@@ -1201,9 +1207,9 @@ private fun PlataAppRoot(
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(intent, "导出 PLATA 错误与崩溃报告"))
+                            context.startActivity(Intent.createChooser(intent, PlataL10n.tr("导出 PLATA 错误与崩溃报告", appLanguage)))
                         }.onFailure {
-                            postBanner("错误报告导出失败")
+                            postBanner(PlataL10n.tr("错误报告导出失败", appLanguage))
                         }
                     },
                     onDismiss = { showDiagnostics = false }
@@ -1249,38 +1255,38 @@ private fun PlataAppRoot(
                             maxAutoGain = maxAutoGain,
                             useSpectralLUT = spectralEngineEnabled
                         ).copy(showHighlightZebra = params.showHighlightZebra)
-                        postBanner("${recipe.name} · ${recipe.displayNameZh}")
+                        postBanner("${recipe.name} · ${PlataL10n.tr(recipe.displayNameZh, appLanguage)}")
                     },
                     onSelectFilter = { filter ->
                         params = params.copy(colorFilter = filter)
-                        postBanner("滤色镜 · ${filter.labelZh}")
+                        postBanner(PlataL10n.trf("滤色镜 · %@", appLanguage, PlataL10n.tr(filter.labelZh, appLanguage)))
                     },
                     onCycleFormat = {
                         val next = params.aspectRatio.next()
                         params = params.copy(aspectRatio = next)
-                        postBanner("画幅 · ${next.label}")
+                        postBanner(PlataL10n.trf("画幅 · %@", appLanguage, next.label))
                     },
                     onSelectFrameline = { focal ->
                         framelineFocal = focal
-                        postBanner("焦段 · ${focal.code}")
+                        postBanner(PlataL10n.trf("焦段 · %@", appLanguage, focal.code))
                     },
                     onCycleSnapFocus = {
                         val next = snapFocusMode.next()
                         snapFocusMode = next
                         cameraController.updateSnapFocusMode(next)
-                        postBanner("对焦 · ${next.labelZh}")
+                        postBanner(PlataL10n.trf("对焦 · %@", appLanguage, PlataL10n.tr(next.labelZh, appLanguage)))
                     },
                     onCycleCaptureSource = {
                         val next = captureSourceMode.next()
                         captureSourceMode = next
                         recipeRepo.saveCaptureSourceMode(next)
                         cameraController.updateCaptureSourceMode(next, saveRawDngEnabled)
-                        postBanner(next.labelZh)
+                        postBanner(PlataL10n.tr(next.labelZh, appLanguage))
                     },
                     onToggleAeLock = {
                         val locked = cameraController.toggleAeLock()
                         isAeLocked = locked
-                        postBanner(if (locked) "AE 已锁定测光" else "AE 自动测光")
+                        postBanner(PlataL10n.tr(if (locked) "AE 已锁定测光" else "AE 自动测光", appLanguage))
                     },
                     onToggleZebra = {
                         val next = meterOverlay.next()
@@ -1289,14 +1295,14 @@ private fun PlataAppRoot(
                             showHighlightZebra = (next == ViewfinderMeterOverlay.ZEBRA),
                             showZoneMap = (next == ViewfinderMeterOverlay.ZONE_MAP)
                         )
-                        postBanner(next.labelZh)
+                        postBanner(PlataL10n.tr(next.labelZh, appLanguage))
                     },
                     onCycleFlash = {
                         val next = flashMode.next()
                         flashMode = next
                         recipeRepo.saveFlashMode(next)
                         cameraController.updateFlashMode(next)
-                        postBanner("闪光灯 · ${next.labelZh}")
+                        postBanner(PlataL10n.trf("闪光灯 · %@", appLanguage, PlataL10n.tr(next.labelZh, appLanguage)))
                     },
                     onCycleSelfTimer = {
                         selfTimerJob?.cancel()
@@ -1304,7 +1310,7 @@ private fun PlataAppRoot(
                         selfTimerRemaining = 0
                         val next = selfTimerMode.next()
                         selfTimerMode = next
-                        postBanner(next.labelZh)
+                        postBanner(PlataL10n.tr(next.labelZh, appLanguage))
                     },
                     onEvChange = { ev ->
                         evBias = ev
@@ -1380,29 +1386,29 @@ private fun PlataAppRoot(
                             matStyle = nextMat,
                             paperBorder = (nextMat != PrintMatStyle.FULL_BLEED)
                         )
-                        postBanner("装裱 · ${nextMat.labelZh}")
+                        postBanner(PlataL10n.trf("装裱 · %@", appLanguage, PlataL10n.tr(nextMat.labelZh, appLanguage)))
                     },
                     onToggleZoneMap = {
                         val next = !params.showZoneMap
                         params = params.copy(showZoneMap = next)
-                        postBanner(if (next) "亚当斯 Zone 0–X 六阶区域透视 · ON" else "区域透视 · OFF")
+                        postBanner(PlataL10n.tr(if (next) "亚当斯 Zone 0–X 六阶区域透视 · ON" else "区域透视 · OFF", appLanguage))
                     },
                     onCycleChemistryMode = {
                         val next = params.chemistryMode.next()
                         activeMemorySlot = null
                         params = params.copy(chemistryMode = next)
-                        postBanner(next.labelZh)
+                        postBanner(PlataL10n.tr(next.labelZh, appLanguage))
                     },
                     onCycleExportPreset = {
                         val next = exportPreset.next()
                         exportPreset = next
-                        postBanner("冲印预设 · ${next.labelZh} (${next.longEdge}px Q${next.jpegQuality})")
+                        postBanner(PlataL10n.trf("冲印预设 · %@ (%@px Q%@)", appLanguage, PlataL10n.tr(next.labelZh, appLanguage), next.longEdge, next.jpegQuality))
                     },
                     onToggleDualCardExport = {
                         val next = !dualCardExportEnabled
                         dualCardExportEnabled = next
                         recipeRepo.setDualCardExportEnabled(next)
-                        postBanner(if (next) "双图流已开启 · 冲印将附带离线暗房配方卡" else "纯单图模式 · 仅导出零水印洁净成片")
+                        postBanner(PlataL10n.tr(if (next) "双图流已开启 · 冲印将附带离线暗房配方卡" else "纯单图模式 · 仅导出零水印洁净成片", appLanguage))
                     },
                     onOpenRecipeShareSheet = {
                         showRecipeShareSheet = true
@@ -1414,12 +1420,12 @@ private fun PlataAppRoot(
                         val next = params.colorFilter.next()
                         activeMemorySlot = null
                         params = params.copy(colorFilter = next)
-                        postBanner("滤色镜 · ${next.labelZh}")
+                        postBanner(PlataL10n.trf("滤色镜 · %@", appLanguage, PlataL10n.tr(next.labelZh, appLanguage)))
                     },
                     onQuickFixOpticalBlock = {
                         activeMemorySlot = null
                         params = params.copy(colorFilter = OpticalColorFilter.Y2)
-                        postBanner("已切至 Y2 黄镜 · 适配正色乳剂")
+                        postBanner(PlataL10n.tr("已切至 Y2 黄镜 · 适配正色乳剂", appLanguage))
                     },
                     onMemorySlotTap = { slotIdx ->
                         val saved = memorySlots[slotIdx]
@@ -1435,13 +1441,13 @@ private fun PlataAppRoot(
                             )
                             activeMemorySlot = slotIdx
                             diagnostics.log("Darkroom", "Recalled M$slotIdx (${saved.recipeName})")
-                            postBanner("已套用 M$slotIdx · ${saved.recipeName}")
+                            postBanner(PlataL10n.trf("已套用 M%@ · %@", appLanguage, slotIdx, saved.recipeName))
                         } else {
                             audio.playFilmLoad()
                             memorySlots = recipeRepo.saveMemorySlot(slotIdx, params)
                             activeMemorySlot = slotIdx
                             diagnostics.log("Darkroom", "Saved M$slotIdx (${params.baseRecipeName})")
-                            postBanner("已存入 M$slotIdx · ${params.baseRecipeName}")
+                            postBanner(PlataL10n.trf("已存入 M%@ · %@", appLanguage, slotIdx, params.baseRecipeName))
                         }
                     },
                     onMemorySlotOverwrite = { slotIdx ->
@@ -1449,21 +1455,21 @@ private fun PlataAppRoot(
                         memorySlots = recipeRepo.saveMemorySlot(slotIdx, params)
                         activeMemorySlot = slotIdx
                         diagnostics.log("Darkroom", "Saved M$slotIdx (${params.baseRecipeName})")
-                        postBanner("已存入 M$slotIdx · ${params.baseRecipeName}")
+                        postBanner(PlataL10n.trf("已存入 M%@ · %@", appLanguage, slotIdx, params.baseRecipeName))
                     },
                     onMemorySlotClear = { slotIdx ->
                         audio.playSwitchSnap()
                         memorySlots = recipeRepo.clearMemorySlot(slotIdx)
                         if (activeMemorySlot == slotIdx) activeMemorySlot = null
                         diagnostics.log("Darkroom", "Cleared M$slotIdx")
-                        postBanner("已清空 M$slotIdx 记忆槽")
+                        postBanner(PlataL10n.trf("已清空 M%@ 记忆槽", appLanguage, slotIdx))
                     },
                     onZoomPanChange = { z, px, py ->
                         params = params.copy(zoom = z, panX = px, panY = py)
                     },
                     onResetZoomPan = {
                         params = params.copy(zoom = 1.0f, panX = 0f, panY = 0f)
-                        postBanner("已复位构图")
+                        postBanner(PlataL10n.tr("已复位构图", appLanguage))
                     },
                     onPickFromGallery = {
                         galleryPickerLauncher.launch(
@@ -1485,7 +1491,7 @@ private fun PlataAppRoot(
                         selectedRecipe = saved
                         params = params.copy(baseRecipeId = saved.id, baseRecipeName = saved.name)
                         diagnostics.log("Darkroom", "Saved custom recipe ${saved.name}")
-                        postBanner("已存为默认配方「${saved.name}」")
+                        postBanner(PlataL10n.trf("已存为默认配方「%@」", appLanguage, saved.name))
                     },
                     onExposePrint = {
                         val source = currentNegative ?: return@DarkroomScreen
@@ -1530,12 +1536,12 @@ private fun PlataAppRoot(
                                 audio.playDarkroomDone()
                                 diagnostics.log("Darkroom", "Exposed print ${result.fileName} (${result.width}x${result.height}, dualCard=$dualCardExportEnabled)")
                                 if (dualCardExportEnabled) {
-                                    postBanner("双图流已存相册（洁净成片 + 离线配方卡）")
+                                    postBanner(PlataL10n.tr("双图流已存相册（成片 + 配方卡）", appLanguage))
                                 }
                                 exportResult = result
                             } else {
                                 diagnostics.log("Darkroom", "Offscreen print export failed", level = "ERROR")
-                                postBanner("离屏银盐冲印失败，请重试")
+                                postBanner(PlataL10n.tr("离屏银盐冲印失败，请重试", appLanguage))
                             }
                         }
                     },
@@ -1546,10 +1552,11 @@ private fun PlataAppRoot(
                             putExtra(Intent.EXTRA_STREAM, result.shareUri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        context.startActivity(Intent.createChooser(shareIntent, "分享 PLATA 银盐冲印"))
+                        context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 PLATA 银盐冲印", appLanguage)))
                     }
                 )
             }
         }
+    }
     }
 }

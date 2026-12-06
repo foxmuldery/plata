@@ -58,10 +58,14 @@ import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.gl.PlataGLRenderer
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FilmRecipe
+import com.plata.darkroom.model.LocalAppLanguage
+import com.plata.darkroom.model.PlataL10n
 import com.plata.darkroom.model.SuperSnapExposurePolicy
 import com.plata.darkroom.model.SuperSnapFocusStop
 import com.plata.darkroom.model.SuperSnapRoll
 import com.plata.darkroom.model.ThinLensDOFSolver
+import com.plata.darkroom.model.tr
+import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.components.PlataGLViewport
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -107,6 +111,7 @@ fun SuperSnapScreen(
     BackHandler { onExit() }
 
     val context = LocalContext.current
+    val currentLanguage = LocalAppLanguage.current
     var focusStop by remember { mutableStateOf(SuperSnapFocusStop.DEFAULT) }
     var isPeeking by remember { mutableStateOf(false) }
     var tallyPulse by remember { mutableStateOf(false) }
@@ -202,7 +207,7 @@ fun SuperSnapScreen(
         onFocusStopChanged(next)
         audio.playSuperSnapFocusStep(next)
         val nextDof = ThinLensDOFSolver.compute(next.distanceMeters)
-        transientBanner = "估焦 ${next.label} · DOF ${nextDof.formattedStandard}"
+        transientBanner = PlataL10n.trf("估焦 %@ · DOF %@", currentLanguage, next.label, nextDof.formattedStandard)
     }
 
     fun fireShutter() {
@@ -456,7 +461,7 @@ fun SuperSnapScreen(
                                     .padding(horizontal = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(activeRoll.format.shortLabel, color = instrumentSilver, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                                Text(tr(activeRoll.format.shortLabel), color = instrumentSilver, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
                             }
 
                             if (activeRoll.frames.isNotEmpty()) {
@@ -476,7 +481,7 @@ fun SuperSnapScreen(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(signalRed))
-                                    Text("收卷显影 (${activeRoll.frames.size})", color = instrumentSilver, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                    Text(trf("收卷显影 (%@)", activeRoll.frames.size), color = instrumentSilver, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                                 }
                             } else if (latestDevelopedRoll != null) {
                                 Box(
@@ -491,7 +496,7 @@ fun SuperSnapScreen(
                                         .padding(horizontal = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("最近印相表 (${latestDevelopedRoll.frames.size})", color = mutedScale, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                    Text(trf("最近印相表 (%@)", latestDevelopedRoll.frames.size), color = mutedScale, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                 }
                             }
                         }
@@ -522,7 +527,7 @@ fun SuperSnapScreen(
                             )
                         }
                         Text(
-                            text = "PEEK · 松手即灭",
+                            text = tr("PEEK · 松手即灭"),
                             color = mutedScale,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -593,7 +598,7 @@ fun SuperSnapScreen(
                 ) {
                     if (isPocketLocked) {
                         Text(
-                            text = "POCKET GUARD · 近距遮挡已防误触",
+                            text = tr("POCKET GUARD · 近距遮挡已防误触"),
                             color = Color(0xFFF5A324),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -617,7 +622,7 @@ fun SuperSnapScreen(
                             letterSpacing = 2.sp
                         )
                         Text(
-                            text = "触即击发 · 左右横滑盲切估焦 · 长按上方瞥视",
+                            text = tr("触即击发 · 左右横滑盲切估焦 · 长按上方瞥视"),
                             color = mutedScale.copy(alpha = 0.82f),
                             fontSize = 9.5.sp
                         )

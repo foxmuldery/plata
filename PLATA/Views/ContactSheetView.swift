@@ -10,6 +10,7 @@ import UIKit
 struct ContactSheetView: View {
     @ObservedObject var rollStore: SuperSnapRollStore
     @EnvironmentObject private var recipeStore: RecipeStore
+    @ObservedObject private var l10n = PlataL10n.shared
 
     let rollId: UUID
     let runDevelopingRitual: Bool
@@ -123,10 +124,10 @@ struct ContactSheetView: View {
             }
 
             VStack(spacing: 6) {
-                Text("显影定影中 · 银盐接触印相表生成")
+                Text(l10n.tr("显影定影中 · 银盐接触印相表生成"))
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(silverInk)
-                Text("轻点屏幕可随时快进直达印相表")
+                Text(l10n.tr("轻点屏幕可随时快进直达印相表"))
                     .font(.system(size: 11))
                     .foregroundStyle(PlataColors.dimEngraving)
             }
@@ -164,7 +165,7 @@ struct ContactSheetView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
-                        Text("返回")
+                        Text(l10n.tr("返回"))
                     }
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(silverInk)
@@ -189,7 +190,7 @@ struct ContactSheetView: View {
                 Button {
                     exportPoster(roll: roll)
                 } label: {
-                    Text(isExportingPoster ? "导出中" : "导出印相表")
+                    Text(isExportingPoster ? l10n.tr("导出中") : l10n.tr("导出印相表"))
                         .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
@@ -202,7 +203,7 @@ struct ContactSheetView: View {
             .padding(.horizontal, 14)
             .padding(.top, 4)
 
-            Text("轻点画红圈 ◯ · 长按 8× 放大镜验焦 · 双击 ◎ 直入暗房精修")
+            Text(l10n.tr("轻点画红圈 ◯ · 长按 8× 放大镜验焦 · 双击 ◎ 直入暗房精修"))
                 .font(.system(size: 10))
                 .foregroundStyle(PlataColors.dimEngraving)
                 .padding(.bottom, 8)
@@ -380,12 +381,12 @@ struct ContactSheetView: View {
                     HapticEngine.shared.darkroomExposeComplete()
                     SoundEngine.shared.playDarkroomComplete()
                     isExportingPoster = false
-                    showToast("1680px 红蜡笔接触印相表已存相册")
+                    showToast(l10n.tr("1680px 红蜡笔接触印相表已存相册"))
                 }
             } catch {
                 await MainActor.run {
                     isExportingPoster = false
-                    showToast("导出失败：请开启相册写入权限")
+                    showToast(l10n.tr("导出失败：请开启相册写入权限"))
                 }
             }
         }

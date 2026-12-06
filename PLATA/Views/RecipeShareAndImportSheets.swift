@@ -11,6 +11,7 @@ import UIKit
 struct RecipeShareSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var recipeStore: RecipeStore
+    @ObservedObject private var l10n = PlataL10n.shared
 
     let baseStock: FilmStock
     let activeFilter: OpticalColorFilter
@@ -53,12 +54,12 @@ struct RecipeShareSheet: View {
                 VStack(spacing: 16) {
                     // Name input in CNC recessed aluminum trough
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("RECIPE TITLE · 配方名称")
+                        Text(l10n.tr("RECIPE TITLE · 配方名称"))
                             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                             .tracking(1.2)
                             .foregroundStyle(PlataColors.dimEngraving)
 
-                        TextField("例如：东京雨夜 / 午后高反差", text: $recipeName)
+                        TextField(l10n.tr("配方名称"), text: $recipeName)
                             .font(.system(size: 15, weight: .semibold, design: .monospaced))
                             .foregroundStyle(PlataColors.engravedLabel)
                             .padding(.horizontal, 14)
@@ -100,7 +101,7 @@ struct RecipeShareSheet: View {
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "film.stack")
-                            Text("存为相机默认胶卷并启用")
+                            Text(l10n.tr("存为相机默认胶卷并启用"))
                                 .font(.system(size: 14.5, weight: .semibold))
                         }
                         .foregroundStyle(.white)
@@ -117,7 +118,7 @@ struct RecipeShareSheet: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "qrcode")
-                                Text("保存配方卡")
+                                Text(l10n.tr("保存配方卡"))
                             }
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(PlataColors.engravedLabel)
@@ -132,11 +133,11 @@ struct RecipeShareSheet: View {
                             UIPasteboard.general.string = code
                             HapticEngine.shared.switchSnap()
                             SoundEngine.shared.playSwitchSnap()
-                            showToast("已复制离线配方口令（可贴入小红书正文）")
+                            showToast(l10n.tr("已复制离线配方口令（可贴入小红书正文）"))
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "doc.on.doc")
-                                Text("复制口令")
+                                Text(l10n.tr("复制口令"))
                             }
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(PlataColors.engravedLabel)
@@ -158,7 +159,7 @@ struct RecipeShareSheet: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "square.and.arrow.up")
-                            Text("分享高清暗房配方卡（1440×1920）")
+                            Text(l10n.tr("分享高清暗房配方卡（1440×1920）"))
                         }
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(PlataColors.satinSilverLight)
@@ -180,11 +181,11 @@ struct RecipeShareSheet: View {
                 .padding(.vertical, 12)
             }
             .background(PlataColors.anodizedChassis.ignoresSafeArea())
-            .navigationTitle("暗房配方与分享")
+            .navigationTitle(l10n.tr("暗房配方与分享"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
+                    Button(l10n.tr("完成")) { dismiss() }
                         .foregroundStyle(PlataColors.satinSilverLight)
                 }
             }
@@ -228,9 +229,9 @@ struct RecipeShareSheet: View {
                 try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
                 HapticEngine.shared.darkroomExposeComplete()
                 SoundEngine.shared.playDarkroomComplete()
-                showToast("暗房配方卡已保存至相册（可配成片发双图流）")
+                showToast(l10n.tr("暗房配方卡已保存至相册（可配成片发双图流）"))
             } catch {
-                showToast("保存失败：请检查系统相册写入权限")
+                showToast(l10n.tr("导出失败：请开启相册写入权限"))
             }
         }
     }
@@ -250,6 +251,7 @@ struct RecipeShareSheet: View {
 struct RecipeImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var recipeStore: RecipeStore
+    @ObservedObject private var l10n = PlataL10n.shared
 
     let initialPayload: PlataRecipePayload?
     let onImported: (FilmStock) -> Void
@@ -266,7 +268,7 @@ struct RecipeImportSheet: View {
                     // Header note
                     HStack(spacing: 10) {
                         CrimsonPilotDot(size: 7)
-                        Text("100% 离线导入 · 支持相册配方卡识码或粘贴口令")
+                        Text(l10n.tr("100% 离线导入 · 支持相册配方卡识码或粘贴口令"))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(PlataColors.satinSilverLight)
                         Spacer()
@@ -276,14 +278,16 @@ struct RecipeImportSheet: View {
                     .cncRecessedWell(cornerRadius: 9)
 
                     // Method 1: Import QR PNG directly from Photos library (solves single-phone Xiaohongshu screenshot!)
+                    let scanCardTitle = l10n.tr("从相册识码导入配方卡 / 截图")
+                    let scanCardSub = l10n.tr("100% 离线导入 · 支持相册配方卡识码或粘贴口令")
                     PhotosPicker(selection: $qrPickerItem, matching: .images) {
                         HStack(spacing: 10) {
                             Image(systemName: "qrcode.viewfinder")
                                 .font(.system(size: 18, weight: .semibold))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("从相册识码导入配方卡 / 截图")
+                                Text(scanCardTitle)
                                     .font(.system(size: 14, weight: .semibold))
-                                Text("直接选择小红书保存的 PLATA 配方卡图片，离线解析二维码")
+                                Text(scanCardSub)
                                     .font(.system(size: 11))
                                     .foregroundStyle(PlataColors.dimEngraving)
                             }
@@ -301,7 +305,7 @@ struct RecipeImportSheet: View {
                     // Method 2: Paste PLATA-R1 short code or social caption
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("RECIPE CODE · 配方口令 / 链接")
+                            Text(l10n.tr("RECIPE CODE · 配方口令 / 链接"))
                                 .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                                 .tracking(1.0)
                                 .foregroundStyle(PlataColors.dimEngraving)
@@ -311,17 +315,17 @@ struct RecipeImportSheet: View {
                                     codeInput = clip
                                     parseTextInput(clip)
                                 } else {
-                                    errorMessage = "剪贴板为空"
+                                    errorMessage = l10n.tr("剪贴板为空")
                                 }
                             } label: {
-                                Label("粘贴剪贴板", systemImage: "doc.on.clipboard")
+                                Label(l10n.tr("粘贴剪贴板"), systemImage: "doc.on.clipboard")
                                     .font(.system(size: 11.5, weight: .semibold))
                                     .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
                             }
                             .buttonStyle(.plain)
                         }
 
-                        TextField("粘贴 PLATA-R1:... 或整段小红书配文", text: $codeInput, axis: .vertical)
+                        TextField("PLATA-R1:...", text: $codeInput, axis: .vertical)
                             .lineLimit(2...4)
                             .font(.system(size: 12.5, design: .monospaced))
                             .foregroundStyle(PlataColors.engravedLabel)
@@ -355,7 +359,7 @@ struct RecipeImportSheet: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: "checkmark.seal.fill")
-                                Text("装入自定义胶卷槽并立即启用")
+                                Text(l10n.tr("装入自定义胶卷槽并立即启用"))
                                     .font(.system(size: 15, weight: .semibold))
                             }
                             .foregroundStyle(.white)
@@ -370,11 +374,11 @@ struct RecipeImportSheet: View {
                 .padding(.vertical, 12)
             }
             .background(PlataColors.anodizedChassis.ignoresSafeArea())
-            .navigationTitle("导入胶片配方")
+            .navigationTitle(l10n.tr("导入胶片配方"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("关闭") { dismiss() }
+                    Button(l10n.tr("关闭")) { dismiss() }
                         .foregroundStyle(PlataColors.satinSilverLight)
                 }
             }
@@ -430,12 +434,12 @@ struct RecipeImportSheet: View {
                     Text(payload.displayTitle)
                         .font(.system(size: 16, weight: .bold, design: .monospaced))
                         .foregroundStyle(.white)
-                    Text("基底乳剂：\(base.code)（\(base.displayName) · ISO \(base.iso)）")
+                    Text("\(base.code) · \(base.displayName) · ISO \(base.iso)")
                         .font(.system(size: 11.5))
                         .foregroundStyle(PlataColors.satinSilverMid)
                 }
                 Spacer()
-                Text("参数透明拆解")
+                Text(l10n.tr("参数透明拆解"))
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
                     .padding(.horizontal, 8)
@@ -450,18 +454,18 @@ struct RecipeImportSheet: View {
 
             // 4-tile Optical & Chemistry breakdown
             HStack(spacing: 8) {
-                breakdownPill(title: "滤镜", value: payload.resolvedFilter.rawValue)
-                breakdownPill(title: "显影", value: payload.resolvedChemistry.shortZh)
-                breakdownPill(title: "相纸", value: payload.resolvedToning.localizedTitle)
-                breakdownPill(title: "装裱", value: payload.resolvedMatStyle.rawValue)
+                breakdownPill(title: l10n.tr("滤镜"), value: payload.resolvedFilter.rawValue)
+                breakdownPill(title: l10n.tr("显影"), value: payload.resolvedChemistry.shortZh)
+                breakdownPill(title: l10n.tr("相纸"), value: payload.resolvedToning.localizedTitle)
+                breakdownPill(title: l10n.tr("装裱"), value: payload.resolvedMatStyle.shortZh)
             }
 
             // 4-parameter vernier summary
             HStack(spacing: 8) {
-                breakdownPill(title: "高光", value: String(format: "%+.1f", payload.h))
-                breakdownPill(title: "低光", value: String(format: "%+.1f", payload.s))
-                breakdownPill(title: "反差", value: String(format: "%+.1f", payload.g))
-                breakdownPill(title: "颗粒", value: String(format: "%+.1f", payload.r))
+                breakdownPill(title: l10n.tr("高光"), value: String(format: "%+.1f", payload.h))
+                breakdownPill(title: l10n.tr("低光"), value: String(format: "%+.1f", payload.s))
+                breakdownPill(title: l10n.tr("反差"), value: String(format: "%+.1f", payload.g))
+                breakdownPill(title: l10n.tr("颗粒"), value: String(format: "%+.1f", payload.r))
             }
         }
         .padding(14)

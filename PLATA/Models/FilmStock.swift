@@ -15,11 +15,11 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var localizedTitle: String {
         switch self {
-        case .off: return "无滤镜"
-        case .y2:  return "Y2 黄镜"
-        case .o2:  return "O2 橙镜"
-        case .r25: return "R25 红镜"
-        case .g11: return "G11 绿镜"
+        case .off: return PlataL10n.translate("无滤镜")
+        case .y2:  return PlataL10n.translate("Y2 黄镜")
+        case .o2:  return PlataL10n.translate("O2 橙镜")
+        case .r25: return PlataL10n.translate("R25 红镜")
+        case .g11: return PlataL10n.translate("G11 绿镜")
         }
     }
 
@@ -77,9 +77,9 @@ enum PaperToning: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var localizedTitle: String {
         switch self {
-        case .silver:   return "纯银"
-        case .selenium: return "硒调"
-        case .warm:     return "暖调"
+        case .silver:   return PlataL10n.translate("纯银")
+        case .selenium: return PlataL10n.translate("硒调")
+        case .warm:     return PlataL10n.translate("暖调")
         }
     }
 
@@ -188,6 +188,10 @@ enum PrintExportPreset: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var id: String { rawValue }
 
+    var localizedLabel: String {
+        PlataL10n.translate(rawValue)
+    }
+
     var longEdge: Int {
         switch self {
         case .social1440:  return 1920 // 3:4 -> 1440x1920 exact 16px MCU match for Xiaohongshu / IG / Threads
@@ -245,10 +249,10 @@ enum CaptureSourceMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var localizedTitle: String {
         switch self {
-        case .autoRAW:   return "智能 RAW（日光零锐化 / 暗光护噪）"
-        case .bayerRAW:  return "纯 12MP Bayer RAW（零算法底片）"
-        case .proRAW:    return "线性 ProRAW（零局部映射）"
-        case .processed: return "标准光学流（前端双向反锐化）"
+        case .autoRAW:   return PlataL10n.translate("智能 RAW（日光零锐化 / 暗光护噪）")
+        case .bayerRAW:  return PlataL10n.translate("纯 12MP Bayer RAW（零算法底片）")
+        case .proRAW:    return PlataL10n.translate("线性 ProRAW（零局部映射）")
+        case .processed: return PlataL10n.translate("标准光学流（前端双向反锐化）")
         }
     }
 
@@ -272,10 +276,10 @@ enum SnapFocusMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var localizedTitle: String {
         switch self {
-        case .af:       return "连续自动对焦 (AF)"
-        case .m1_5:     return "估焦 1.5m（街头近距抓拍）"
-        case .m3_0:     return "估焦 3m（28mm 超焦距盲拍）"
-        case .infinity: return "无穷远锁定 (∞)"
+        case .af:       return PlataL10n.translate("连续自动对焦 (AF)")
+        case .m1_5:     return PlataL10n.translate("估焦 1.5m（街头近距抓拍）")
+        case .m3_0:     return PlataL10n.translate("估焦 3m（28mm 超焦距盲拍）")
+        case .infinity: return PlataL10n.translate("无穷远锁定 (∞)")
         }
     }
 
@@ -305,6 +309,10 @@ enum DarkroomChemistryMode: String, CaseIterable, Identifiable, Codable, Sendabl
 
     var id: String { rawValue }
 
+    var labelZh: String {
+        PlataL10n.translate(rawValue)
+    }
+
     var shaderIndex: Float {
         switch self {
         case .standard:    return 0.0
@@ -316,19 +324,19 @@ enum DarkroomChemistryMode: String, CaseIterable, Identifiable, Codable, Sendabl
 
     var shortZh: String {
         switch self {
-        case .standard:    return "标准"
-        case .twoBathComp: return "双浴"
-        case .twoTrayDeep: return "双盘"
-        case .splitGrade:  return "分级"
+        case .standard:    return PlataL10n.translate("标准")
+        case .twoBathComp: return PlataL10n.translate("双浴")
+        case .twoTrayDeep: return PlataL10n.translate("双盘")
+        case .splitGrade:  return PlataL10n.translate("分级")
         }
     }
 
     var localizedTitle: String {
         switch self {
-        case .standard:    return "标准银盐显影（经典 H&D 曲线）"
-        case .twoBathComp: return "双浴补偿显影（大光比高光耗尽刹车）"
-        case .twoTrayDeep: return "双盘压黑显影（软高光 + 满额 Dmax）"
-        case .splitGrade:  return "三乳剂分级曝光（00# 软光 × 5# 硬光）"
+        case .standard:    return PlataL10n.translate("标准银盐显影（经典 H&D 曲线）")
+        case .twoBathComp: return PlataL10n.translate("双浴补偿显影（大光比高光耗尽刹车）")
+        case .twoTrayDeep: return PlataL10n.translate("双盘压黑显影（软高光 + 满额 Dmax）")
+        case .splitGrade:  return PlataL10n.translate("三乳剂分级曝光（00# 软光 × 5# 硬光）")
         }
     }
 
@@ -348,11 +356,15 @@ enum PrintMatStyle: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var id: String { rawValue }
 
+    var shortZh: String {
+        PlataL10n.translate(rawValue)
+    }
+
     var localizedTitle: String {
         switch self {
-        case .fullBleed:    return "满幅无边框"
-        case .museumMat:    return "博物馆卡纸（光学中心底部加重）"
-        case .filedCarrier: return "手工锉边黑框 + 博物馆卡纸"
+        case .fullBleed:    return PlataL10n.translate("满幅无边框")
+        case .museumMat:    return PlataL10n.translate("博物馆卡纸（光学中心底部加重）")
+        case .filedCarrier: return PlataL10n.translate("手工锉边黑框 + 博物馆卡纸")
         }
     }
 
@@ -373,9 +385,9 @@ enum ViewfinderMeterOverlay: String, CaseIterable, Identifiable, Sendable {
 
     var localizedTitle: String {
         switch self {
-        case .off:     return "测光叠层 · 关闭"
-        case .zebra:   return "Zone IX–X 高光过曝斑马纹"
-        case .zoneMap: return "亚当斯 Zone 0–X 六阶区域透视"
+        case .off:     return PlataL10n.translate("测光叠层 · 关闭")
+        case .zebra:   return PlataL10n.translate("Zone IX–X 高光过曝斑马纹")
+        case .zoneMap: return PlataL10n.translate("亚当斯 Zone 0–X 六阶区域透视")
         }
     }
 
@@ -393,6 +405,10 @@ enum DodgeBurnTool: String, CaseIterable, Identifiable, Codable, Sendable {
     case radialCard = "聚光卡"
 
     var id: String { rawValue }
+
+    var labelZh: String {
+        PlataL10n.translate(rawValue)
+    }
 
     var shaderIndex: Float {
         switch self {
@@ -416,6 +432,10 @@ enum DodgeBurnAction: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var id: String { rawValue }
 
+    var labelZh: String {
+        PlataL10n.translate(rawValue)
+    }
+
     /// Exposure EV sign in positive print radiometry (Burn = -EV darker, Dodge = +EV brighter).
     var evSign: Float {
         switch self {
@@ -435,17 +455,17 @@ enum ScreenOrientationMode: String, CaseIterable, Identifiable, Codable, Sendabl
 
     var shortBadge: String {
         switch self {
-        case .auto:      return "自动旋转"
-        case .portrait:  return "仅竖屏"
-        case .landscape: return "仅横屏"
+        case .auto:      return PlataL10n.translate("自动旋转")
+        case .portrait:  return PlataL10n.translate("仅竖屏")
+        case .landscape: return PlataL10n.translate("仅横屏")
         }
     }
 
     var localizedTitle: String {
         switch self {
-        case .auto:      return "自动适配横屏/竖屏（相机与暗房均带专属横屏版面）"
-        case .portrait:  return "锁定竖屏操作（经典单手竖持）"
-        case .landscape: return "锁定横屏操作（横持旁轴相机与宽幅暗房台）"
+        case .auto:      return PlataL10n.translate("自动适配横屏/竖屏（相机与暗房均带专属横屏版面）")
+        case .portrait:  return PlataL10n.translate("锁定竖屏操作（经典单手竖持）")
+        case .landscape: return PlataL10n.translate("锁定横屏操作（横持旁轴相机与宽幅暗房台）")
         }
     }
 
@@ -484,10 +504,10 @@ enum SelfTimerMode: Int, CaseIterable, Identifiable, Codable, Sendable {
 
     var localizedTitle: String {
         switch self {
-        case .off:   return "自拍倒计时 · 关闭"
-        case .sec3:  return "自拍倒计时 · 3 秒"
-        case .sec10: return "自拍倒计时 · 10 秒"
-        case .sec30: return "自拍倒计时 · 30 秒（三脚架 / 无障碍长延时）"
+        case .off:   return PlataL10n.translate("自拍倒计时 · 关闭")
+        case .sec3:  return PlataL10n.translate("自拍倒计时 · 3 秒")
+        case .sec10: return PlataL10n.translate("自拍倒计时 · 10 秒")
+        case .sec30: return PlataL10n.translate("自拍倒计时 · 30 秒（三脚架 / 无障碍长延时）")
         }
     }
 
@@ -1002,11 +1022,45 @@ struct StockCalibrationPack: Codable, Sendable {
 struct FilmStock: Identifiable, Codable, Equatable, Sendable {
     let id: String
     var code: String           // Short engraving shown in the camera film window (e.g. "STREET 400")
-    var displayName: String    // Subtitle / Chinese-friendly label
+    private var rawDisplayName: String
     var iso: Int
-    var summary: String
+    private var rawSummary: String
     var isCustom: Bool
     var params: DarkroomRecipeParams
+
+    var displayName: String {
+        get { isCustom ? rawDisplayName : PlataL10n.translate(rawDisplayName) }
+        set { rawDisplayName = newValue }
+    }
+
+    var summary: String {
+        get { PlataL10n.translate(rawSummary) }
+        set { rawSummary = newValue }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, code, iso, isCustom, params
+        case rawDisplayName = "displayName"
+        case rawSummary = "summary"
+    }
+
+    init(
+        id: String,
+        code: String,
+        displayName: String,
+        iso: Int,
+        summary: String,
+        isCustom: Bool,
+        params: DarkroomRecipeParams
+    ) {
+        self.id = id
+        self.code = code
+        self.rawDisplayName = displayName
+        self.iso = iso
+        self.rawSummary = summary
+        self.isCustom = isCustom
+        self.params = params
+    }
 
     static let builtInStocks: [FilmStock] = [
         FilmStock(

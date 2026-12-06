@@ -1,6 +1,18 @@
 package com.plata.darkroom.model
 
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import java.io.File
 import java.util.Locale
+
+val LocalAppLanguage = compositionLocalOf { AppLanguage.SYSTEM }
+
+@Composable
+fun tr(zhHans: String): String = PlataL10n.tr(zhHans, LocalAppLanguage.current)
+
+@Composable
+fun trf(template: String, vararg args: Any): String = PlataL10n.trf(template, LocalAppLanguage.current, *args)
 
 /**
  * 9-language silver-gelatin photography & darkroom terminology engine for PLATA Android,
@@ -57,6 +69,138 @@ enum class L10nKey {
 }
 
 object PlataL10n {
+    @Volatile
+    private var phraseTable: Map<String, Map<String, String>> = emptyMap()
+
+    @Volatile
+    private var loaded: Boolean = false
+
+    fun init(context: Context) {
+        if (loaded) return
+        runCatching {
+            val raw = context.assets.open("plata_l10n_9lang.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            phraseTable = parseJsonTable(raw)
+            loaded = true
+        }
+    }
+
+    private fun ensureLoadedForJvmTest() {
+        if (loaded) return
+        val candidates = listOf(
+            File("src/main/assets/plata_l10n_9lang.json"),
+            File("app/src/main/assets/plata_l10n_9lang.json"),
+            File("android/app/src/main/assets/plata_l10n_9lang.json")
+        )
+        for (f in candidates) {
+            if (f.exists()) {
+                runCatching {
+                    phraseTable = parseJsonTable(f.readText(Charsets.UTF_8))
+                    loaded = true
+                }
+                if (loaded) break
+            }
+        }
+    }
+
+    private fun parseJsonTable(raw: String): Map<String, Map<String, String>> {
+        val out = HashMap<String, Map<String, String>>(400)
+        var i = 0
+        val n = raw.length
+
+        fun skipWs() {
+            while (i < n && raw[i].isWhitespace()) i++
+        }
+
+        fun readString(): String {
+            skipWs()
+            if (i >= n || raw[i] != '"') error("Expected '\"' at $i")
+            i++
+            val sb = StringBuilder()
+            while (i < n) {
+                val ch = raw[i++]
+                when (ch) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        if (i >= n) error("Unterminated escape")
+                        when (val esc = raw[i++]) {
+                            '"' -> sb.append('"')
+                            '\\' -> sb.append('\\')
+                            '/' -> sb.append('/')
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                val hex = raw.substring(i, i + 4)
+                                sb.append(hex.toInt(16).toChar())
+                                i += 4
+                            }
+                            else -> sb.append(esc)
+                        }
+                    }
+                    else -> sb.append(ch)
+                }
+            }
+            error("Unterminated string")
+        }
+
+        fun expect(c: Char) {
+            skipWs()
+            if (i >= n || raw[i] != c) error("Expected '$c' at $i")
+            i++
+        }
+
+        expect('{')
+        skipWs()
+        while (i < n && raw[i] != '}') {
+            val phraseKey = readString()
+            expect(':')
+            expect('{')
+            val row = HashMap<String, String>(8)
+            skipWs()
+            while (i < n && raw[i] != '}') {
+                val lang = readString()
+                expect(':')
+                val translated = readString()
+                row[lang] = translated
+                skipWs()
+                if (i < n && raw[i] == ',') {
+                    i++
+                    skipWs()
+                }
+            }
+            expect('}')
+            out[phraseKey] = row
+            skipWs()
+            if (i < n && raw[i] == ',') {
+                i++
+                skipWs()
+            }
+        }
+        return out
+    }
+
+    fun tableSize(): Int {
+        ensureLoadedForJvmTest()
+        return phraseTable.size
+    }
+
+    fun tr(zhHans: String, language: AppLanguage): String {
+        val c = language.resolvedConcrete()
+        if (c == AppLanguage.ZH_HANS) return zhHans
+        ensureLoadedForJvmTest()
+        val row = phraseTable[zhHans] ?: return zhHans
+        return row[c.code] ?: row["en"] ?: zhHans
+    }
+
+    fun trf(template: String, language: AppLanguage, vararg args: Any): String {
+        val localized = tr(template, language).replace("%@", "%s")
+        return runCatching {
+            String.format(Locale.US, localized, *args)
+        }.getOrDefault(localized)
+    }
+
     fun text(key: L10nKey, language: AppLanguage): String {
         val c = language.resolvedConcrete()
         return when (key) {

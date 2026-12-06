@@ -20,7 +20,9 @@ final class LiveFrameBridge: @unchecked Sendable {
     private var latestBuffer: CVPixelBuffer?
     private var frameCounter: UInt32 = 0
     private var isDisplayScheduled: Bool = false
+    private var lastScheduleTime: CFTimeInterval = 0
     private weak var targetView: MTKView?
+    private let minFrameInterval: CFTimeInterval = ProcessInfo.processInfo.isiOSAppOnMac ? (1.0 / 24.0) : 0.0
 
     func attach(_ view: MTKView?) {
         lock.lock()
@@ -43,13 +45,16 @@ final class LiveFrameBridge: @unchecked Sendable {
     }
 
     func publish(_ buffer: CVPixelBuffer) {
+        let now = CFAbsoluteTimeGetCurrent()
         lock.lock()
         latestBuffer = buffer
         frameCounter &+= 1
         let view = targetView
-        let shouldSchedule = (view != nil && !isDisplayScheduled)
+        let intervalOK = (minFrameInterval <= 0.0) || (now - lastScheduleTime >= minFrameInterval)
+        let shouldSchedule = (view != nil && !isDisplayScheduled && intervalOK)
         if shouldSchedule {
             isDisplayScheduled = true
+            lastScheduleTime = now
         }
         lock.unlock()
         if shouldSchedule, let view {
@@ -263,6 +268,7 @@ final class MonochromeEngine: @unchecked Sendable {
     private(set) var isSpectralAtlasLoaded: Bool = false
     private let textureLoader: MTKTextureLoader?
     private var textureCache: CVMetalTextureCache?
+    private var cvFrameUploadCount: UInt64 = 0
 
     private init() {
         let dev = MTLCreateSystemDefaultDevice()
@@ -434,7 +440,11 @@ final class MonochromeEngine: @unchecked Sendable {
 
     func makeTexture(from pixelBuffer: CVPixelBuffer) -> (MTLTexture, CVMetalTexture, Bool)? {
         guard let cache = textureCache else { return nil }
-        CVMetalTextureCacheFlush(cache, 0)
+        // Flush periodically (every 120 frames) instead of every frame; per-frame flush stalls Metal on Apple Silicon Mac!
+        cvFrameUploadCount &+= 1
+        if cvFrameUploadCount % 120 == 0 {
+            CVMetalTextureCacheFlush(cache, 0)
+        }
         let width = CVPixelBufferGetWidth(pixelBuffer)
         let height = CVPixelBufferGetHeight(pixelBuffer)
         var cvTex: CVMetalTexture?
@@ -1042,6 +1052,11 @@ struct MonochromeMetalView: UIViewRepresentable {
         view.isPaused = true
         view.enableSetNeedsDisplay = true
         view.framebufferOnly = true
+        // Cap live preview drawable scale on Apple Silicon Mac ("Designed for iPad") to prevent
+        // 11MP Retina Metal + UIKit-on-Mac IOSurface compositor stalls; full-res export stays untouched.
+        if ProcessInfo.processInfo.isiOSAppOnMac && frameBridge != nil {
+            view.contentScaleFactor = 1.0
+        }
         view.delegate = context.coordinator
         context.coordinator.config = config
         context.coordinator.frameBridge = frameBridge

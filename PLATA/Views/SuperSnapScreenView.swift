@@ -15,6 +15,7 @@ struct SuperSnapScreenView: View {
     @ObservedObject var horizonMonitor: HorizonLevelMonitor
     @ObservedObject var rollStore: SuperSnapRollStore
     @EnvironmentObject private var recipeStore: RecipeStore
+    @ObservedObject private var l10n = PlataL10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let activeFilter: OpticalColorFilter
@@ -235,7 +236,7 @@ struct SuperSnapScreenView: View {
                     .frame(width: peekW, height: peekH)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
 
-                    Text("PEEK · 松手即灭")
+                    Text(l10n.tr("PEEK · 松手即灭"))
                         .font(.system(size: 9, weight: .semibold, design: .monospaced))
                         .tracking(1.2)
                         .foregroundStyle(mutedScale)
@@ -360,7 +361,7 @@ struct SuperSnapScreenView: View {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
                     rollStore.updateActiveRollFormat(rollStore.activeRoll.format.next())
-                    showTransient("卷规 · \(rollStore.activeRoll.format.shortLabel)")
+                    showTransient(l10n.trf("卷规 · %@", rollStore.activeRoll.format.shortLabel))
                 } label: {
                     Text(rollStore.activeRoll.format.shortLabel)
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
@@ -377,7 +378,7 @@ struct SuperSnapScreenView: View {
                     } label: {
                         HStack(spacing: 5) {
                             Circle().fill(signalRed).frame(width: 5, height: 5)
-                            Text("收卷显影 (\(rollStore.activeRoll.frames.count))")
+                            Text(l10n.trf("收卷显影 (%@)", "\(rollStore.activeRoll.frames.count)"))
                                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                                 .foregroundStyle(instrumentSilver)
                         }
@@ -392,7 +393,7 @@ struct SuperSnapScreenView: View {
                         HapticEngine.shared.keyClick()
                         onOpenContactSheet(latestRoll)
                     } label: {
-                        Text("最近印相表 (\(latestRoll.frames.count))")
+                        Text(l10n.trf("最近印相表 (%@)", "\(latestRoll.frames.count)"))
                             .font(.system(size: 10, weight: .medium, design: .monospaced))
                             .foregroundStyle(mutedScale)
                             .padding(.horizontal, 10)
@@ -418,7 +419,7 @@ struct SuperSnapScreenView: View {
 
             VStack(spacing: 10) {
                 if isPocketLocked {
-                    Text("POCKET GUARD · 机身倒置已防误触")
+                    Text(l10n.tr("POCKET GUARD · 机身倒置已防误触"))
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .tracking(1.0)
                         .foregroundStyle(Color(red: 0.96, green: 0.64, blue: 0.14))
@@ -431,7 +432,7 @@ struct SuperSnapScreenView: View {
                         .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                         .tracking(2.0)
                         .foregroundStyle(instrumentSilver.opacity(0.70))
-                    Text("触即击发 · 左右横滑盲切估焦 · 长按上方瞥视")
+                    Text(l10n.tr("触即击发 · 左右横滑盲切估焦 · 长按上方瞥视"))
                         .font(.system(size: 9.5, weight: .regular))
                         .foregroundStyle(mutedScale.opacity(0.80))
                 }
@@ -486,7 +487,7 @@ struct SuperSnapScreenView: View {
         camera.setCustomLensPositionWithAntiHysteresis(stop.baselineLensPosition)
         HapticEngine.shared.superSnapFocusStep(stop: stop)
         SoundEngine.shared.playDetentTick()
-        showTransient("估焦 \(stop.rawValue) · DOF \(dofRange.formattedStandard)")
+        showTransient(l10n.trf("估焦 %@ · DOF %@", stop.rawValue, dofRange.formattedStandard))
     }
 
     private func stepFocusStop(by delta: Int) {
@@ -545,7 +546,7 @@ struct SuperSnapScreenView: View {
             if blurRisk {
                 try? await Task.sleep(nanoseconds: 110_000_000)
                 HapticEngine.shared.superSnapBlurWarning()
-                showTransient("慢快门警告 · \(shutterLabel)")
+                showTransient(l10n.trf("慢快门警告 · %@", shutterLabel))
             } else if let cap = rollStore.activeRoll.format.capacity {
                 let rem = cap - rollStore.activeRoll.frames.count
                 if rem == 0 {
@@ -553,7 +554,7 @@ struct SuperSnapScreenView: View {
                 } else if rem <= 3 {
                     try? await Task.sleep(nanoseconds: 90_000_000)
                     HapticEngine.shared.dialTick()
-                    showTransient("本卷余 \(rem) 张 · \(frame.frameCode)")
+                    showTransient(l10n.trf("本卷余 %@ 张 · %@", "\(rem)", frame.frameCode))
                 }
             }
         }

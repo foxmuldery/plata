@@ -59,8 +59,11 @@ import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.data.ContactSheetPosterRenderer
 import com.plata.darkroom.data.SuperSnapRollStore
 import com.plata.darkroom.model.ChinagraphMark
+import com.plata.darkroom.model.LocalAppLanguage
+import com.plata.darkroom.model.PlataL10n
 import com.plata.darkroom.model.SuperSnapFrame
 import com.plata.darkroom.model.SuperSnapRoll
+import com.plata.darkroom.model.tr
 import com.plata.darkroom.ui.components.PlataMaterialColors
 import com.plata.darkroom.ui.components.sculptedKeyBackground
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +88,7 @@ fun ContactSheetScreen(
     BackHandler { onDismiss() }
 
     val context = LocalContext.current
+    val currentLanguage = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
     var isDeveloping by remember(roll.id) { mutableStateOf(runDevelopingRitual) }
     var remainingSecs by remember(roll.id) { mutableIntStateOf(if (runDevelopingRitual) 15 else 0) }
@@ -170,9 +174,9 @@ fun ContactSheetScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("显影定影中 · 银盐接触印相表生成", color = silverInk, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("显影定影中 · 银盐接触印相表生成"), color = silverInk, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("轻点屏幕可随时快进直达印相表", color = PlataMaterialColors.DimEngraving, fontSize = 11.sp)
+                Text(tr("轻点屏幕可随时快进直达印相表"), color = PlataMaterialColors.DimEngraving, fontSize = 11.sp)
             }
         } else {
             val picks = roll.frames.count { it.mark == ChinagraphMark.KEEPER || it.mark == ChinagraphMark.PRINT }
@@ -185,7 +189,7 @@ fun ContactSheetScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "‹ 返回",
+                        text = tr("‹ 返回"),
                         color = silverInk,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -230,9 +234,9 @@ fun ContactSheetScreen(
                                     isExporting = false
                                     if (ok) {
                                         audio.playDarkroomDone()
-                                        toastText = "1680px 红蜡笔接触印相表已存相册"
+                                        toastText = PlataL10n.tr("1680px 红蜡笔接触印相表已存相册", currentLanguage)
                                     } else {
-                                        toastText = "导出失败，请重试"
+                                        toastText = PlataL10n.tr("导出失败，请重试", currentLanguage)
                                     }
                                 }
                             }
@@ -240,7 +244,7 @@ fun ContactSheetScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (isExporting) "导出中" else "导出印相表",
+                            text = if (isExporting) tr("导出中") else tr("导出印相表"),
                             color = Color.White,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -250,7 +254,7 @@ fun ContactSheetScreen(
                 }
 
                 Text(
-                    text = "轻点画红圈 ◯ · 长按 8× 放大镜验焦 · 双击 ◎ 直入暗房精修",
+                    text = tr("轻点画红圈 ◯ · 长按 8× 放大镜验焦 · 双击 ◎ 直入暗房精修"),
                     color = PlataMaterialColors.DimEngraving,
                     fontSize = 10.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)
@@ -436,7 +440,7 @@ fun ContactSheetScreen(
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
-                    Text("轻点关闭放大镜", color = PlataMaterialColors.DimEngraving, fontSize = 10.sp)
+                    Text(tr("轻点关闭放大镜"), color = PlataMaterialColors.DimEngraving, fontSize = 10.sp)
                 }
             }
         }

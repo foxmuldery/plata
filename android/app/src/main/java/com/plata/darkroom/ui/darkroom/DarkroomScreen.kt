@@ -61,6 +61,8 @@ import kotlin.math.hypot
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintExportPreset
+import com.plata.darkroom.model.tr
+import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.EnlargerHeadAssembly
 import com.plata.darkroom.ui.components.ExposeShutterButton
@@ -149,9 +151,9 @@ fun DarkroomScreen(
         else -> 0.14f
     }
     val dbWandSizeLabel = when (dbWandSizeIdx) {
-        0 -> "小笔"
-        2 -> "大笔"
-        else -> "中笔"
+        0 -> tr("小笔")
+        2 -> tr("大笔")
+        else -> tr("中笔")
     }
     val dbEffectiveDeltaEV = dbAction.evSign * (dbSixthStops / 6f)
     val dbStrokeGroups = params.dodgeBurnPrimitives.map { it.strokeGroupId }.toSet().size
@@ -198,7 +200,7 @@ fun DarkroomScreen(
                     onQuickFixOpticalBlock()
                 },
                 isDodgeBurnMode = isDodgeBurnActive,
-                dbHudBadge = "${dbAction.labelZh} ${if (dbAction == DodgeBurnAction.BURN) "-" else "+"}$dbSixthStops/6 · ${dbTool.labelZh}",
+                dbHudBadge = "${tr(dbAction.labelZh)} ${if (dbAction == DodgeBurnAction.BURN) "-" else "+"}$dbSixthStops/6 · ${tr(dbTool.labelZh)}",
                 dbHudDotColor = if (dbAction == DodgeBurnAction.BURN) burnRed else dodgeBlue,
                 onDbDragStart = { u, v ->
                     isPaintingDB = true
@@ -347,7 +349,7 @@ fun DarkroomScreen(
                         )
                     }
                     Text(
-                        text = "加减",
+                        text = tr("加减"),
                         color = when {
                             isDodgeBurnActive -> PlataColors.MechanicalRedGlow
                             hasDb -> amberGold
@@ -419,7 +421,7 @@ fun DarkroomScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (dualCardExportEnabled) "双图●" else "双图",
+                        text = if (dualCardExportEnabled) tr("双图●") else tr("双图"),
                         color = if (dualCardExportEnabled) PlataColors.WarmGoldHighlight else PlataColors.TextMuted,
                         fontSize = 10.sp,
                         fontWeight = if (dualCardExportEnabled) FontWeight.Bold else FontWeight.Medium,
@@ -439,7 +441,7 @@ fun DarkroomScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = params.effectiveMatStyle.shortZh,
+                        text = tr(params.effectiveMatStyle.shortZh),
                         color = if (params.effectiveMatStyle != com.plata.darkroom.model.PrintMatStyle.FULL_BLEED) PlataColors.MechanicalRedGlow else PlataColors.TextMuted,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -459,7 +461,7 @@ fun DarkroomScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (exportPreset == PrintExportPreset.SOCIAL_1440) "1440" else exportPreset.labelZh,
+                        text = if (exportPreset == PrintExportPreset.SOCIAL_1440) "1440" else tr(exportPreset.labelZh),
                         color = if (exportPreset == PrintExportPreset.ARCHIVE_FULL) PlataColors.TextMuted else Color(0xFFFFD60A),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -561,7 +563,7 @@ fun DarkroomScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = params.chemistryMode.shortZh,
+                        text = tr(params.chemistryMode.shortZh),
                         color = if (!chemActive) PlataMaterialColors.SatinSilverLight else Color(0xFFFFD60A),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -637,14 +639,14 @@ fun DarkroomScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "DODGE & BURN · 物理线性加减光",
+                            text = tr("DODGE & BURN · 物理线性加减光"),
                             color = PlataColors.BrushedSilver,
                             fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                         Text(
-                            text = if (dbStrokeGroups > 0) "已叠加 $dbStrokeGroups 笔 (${params.dodgeBurnPrimitives.size}/32)" else "单指在相纸上涂抹或拖拽",
+                            text = if (dbStrokeGroups > 0) trf("已叠加 %@ 笔 (%@/32)", dbStrokeGroups, params.dodgeBurnPrimitives.size) else tr("单指在相纸上涂抹或拖拽"),
                             color = if (dbStrokeGroups > 0) amberGold else PlataColors.TextMuted,
                             fontSize = 8.5.sp,
                             fontFamily = FontFamily.Monospace
@@ -677,7 +679,7 @@ fun DarkroomScreen(
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(act.labelZh, color = if (sel) Color.White else PlataColors.TextMuted, fontSize = 10.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                                Text(tr(act.labelZh), color = if (sel) Color.White else PlataColors.TextMuted, fontSize = 10.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                             }
                         }
                         DodgeBurnTool.entries.forEach { tool ->
@@ -695,7 +697,7 @@ fun DarkroomScreen(
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(tool.labelZh, color = if (sel) PlataColors.WarmGoldHighlight else PlataColors.TextMuted, fontSize = 9.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                                Text(tr(tool.labelZh), color = if (sel) PlataColors.WarmGoldHighlight else PlataColors.TextMuted, fontSize = 9.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
                             }
                         }
                         Box(
@@ -711,7 +713,7 @@ fun DarkroomScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("锁边", color = if (dbEdgeLock) amberGold else PlataColors.TextMuted, fontSize = 10.sp, fontWeight = if (dbEdgeLock) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                            Text(tr("锁边"), color = if (dbEdgeLock) amberGold else PlataColors.TextMuted, fontSize = 10.sp, fontWeight = if (dbEdgeLock) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
                         }
                     }
 
@@ -776,7 +778,7 @@ fun DarkroomScreen(
                                 .padding(horizontal = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(if (dbTool == DodgeBurnTool.WAND) dbWandSizeLabel else "拖拽", color = if (dbTool == DodgeBurnTool.WAND) Color.White else PlataColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(if (dbTool == DodgeBurnTool.WAND) dbWandSizeLabel else tr("拖拽"), color = if (dbTool == DodgeBurnTool.WAND) Color.White else PlataColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
 
                         Box(
@@ -793,7 +795,7 @@ fun DarkroomScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("遮罩", color = if (pinDBMask) burnRed else PlataColors.BrushedSilver, fontSize = 10.sp, fontWeight = if (pinDBMask) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                            Text(tr("遮罩"), color = if (pinDBMask) burnRed else PlataColors.BrushedSilver, fontSize = 10.sp, fontWeight = if (pinDBMask) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                         }
 
                         Box(
@@ -811,7 +813,7 @@ fun DarkroomScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("撤销", color = if (params.dodgeBurnPrimitives.isNotEmpty()) Color.White else PlataColors.TextMuted.copy(alpha = 0.45f), fontSize = 10.sp, maxLines = 1)
+                            Text(tr("撤销"), color = if (params.dodgeBurnPrimitives.isNotEmpty()) Color.White else PlataColors.TextMuted.copy(alpha = 0.45f), fontSize = 10.sp, maxLines = 1)
                         }
 
                         Box(
@@ -827,7 +829,7 @@ fun DarkroomScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("清空", color = if (params.dodgeBurnPrimitives.isNotEmpty()) PlataColors.BrushedSilver else PlataColors.TextMuted.copy(alpha = 0.45f), fontSize = 10.sp, maxLines = 1)
+                            Text(tr("清空"), color = if (params.dodgeBurnPrimitives.isNotEmpty()) PlataColors.BrushedSilver else PlataColors.TextMuted.copy(alpha = 0.45f), fontSize = 10.sp, maxLines = 1)
                         }
 
                         Box(
@@ -846,7 +848,7 @@ fun DarkroomScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("完成", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(tr("完成"), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                 }
@@ -910,7 +912,7 @@ fun DarkroomScreen(
                                     verticalArrangement = Arrangement.Center
                                 ) {
                                     Text(
-                                        text = key.labelZh,
+                                        text = tr(key.labelZh),
                                         color = if (isSel) Color.White else PlataMaterialColors.DimEngraving,
                                         fontSize = 10.5.sp,
                                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal
@@ -977,7 +979,7 @@ fun DarkroomScreen(
                                 letterSpacing = 0.6.sp
                             )
                             Text(
-                                text = "配方卡",
+                                text = tr("配方卡"),
                                 color = PlataMaterialColors.SatinSilverLight,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1013,7 +1015,7 @@ fun DarkroomScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "‹ 相机",
+                            text = tr("‹ 相机"),
                             color = PlataColors.TextPrimary.copy(alpha = 0.88f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -1042,7 +1044,7 @@ fun DarkroomScreen(
                             )
                         }
                         Text(
-                            text = "导入",
+                            text = tr("导入"),
                             color = PlataColors.TextPrimary.copy(alpha = 0.88f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -1129,7 +1131,7 @@ fun DarkroomScreen(
                         )
                     }
                     Text(
-                        text = if (saved != null) "已存预设" else "空槽",
+                        text = if (saved != null) tr("已存预设") else tr("空槽"),
                         color = if (saved != null) PlataColors.WarmGoldHighlight else PlataMaterialColors.DimEngraving,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1150,21 +1152,20 @@ fun DarkroomScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "${saved.recipeName} · 滤镜 ${saved.params.colorFilter.code}",
+                                text = "${saved.recipeName} · ${trf("滤镜 %@", saved.params.colorFilter.code)}",
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace
                             )
                             Text(
-                                text = saved.params.paperTone.labelZh,
+                                text = tr(saved.params.paperTone.labelZh),
                                 color = PlataMaterialColors.SatinSilverMid,
                                 fontSize = 10.5.sp
                             )
                         }
                         Text(
-                            text = String.format(
-                                Locale.US,
+                            text = trf(
                                 "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f",
                                 saved.params.highlights,
                                 saved.params.shadows,
@@ -1190,7 +1191,7 @@ fun DarkroomScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("套用 M$slotIdx 预设参数", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(trf("套用 M%@ 预设参数", slotIdx), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Row(
@@ -1209,7 +1210,7 @@ fun DarkroomScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("用当前参数覆盖", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tr("用当前参数覆盖"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Box(
                             modifier = Modifier
@@ -1223,7 +1224,7 @@ fun DarkroomScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("清空", color = PlataMaterialColors.DimEngraving, fontSize = 12.sp)
+                            Text(tr("清空"), color = PlataMaterialColors.DimEngraving, fontSize = 12.sp)
                         }
                     }
                 } else {
@@ -1234,17 +1235,16 @@ fun DarkroomScreen(
                             .padding(11.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("当前暗房参数将存入 M$slotIdx：", color = PlataMaterialColors.DimEngraving, fontSize = 11.sp)
+                        Text(trf("当前暗房参数将存入 M%@：", slotIdx), color = PlataMaterialColors.DimEngraving, fontSize = 11.sp)
                         Text(
-                            text = "${params.baseRecipeName} · 滤镜 ${params.colorFilter.code} · ${params.paperTone.labelZh}",
+                            text = "${params.baseRecipeName} · ${trf("滤镜 %@", params.colorFilter.code)} · ${tr(params.paperTone.labelZh)}",
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                         Text(
-                            text = String.format(
-                                Locale.US,
+                            text = trf(
                                 "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f",
                                 params.highlights,
                                 params.shadows,
@@ -1269,7 +1269,7 @@ fun DarkroomScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("存入当前参数到 M$slotIdx", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(trf("存入当前参数到 M%@", slotIdx), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1280,11 +1280,11 @@ fun DarkroomScreen(
         AlertDialog(
             onDismissRequest = { showSaveRecipeDialog = false },
             containerColor = PlataColors.ChassisPanel,
-            title = { Text("保存为默认胶卷配方", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(tr("保存为默认胶卷配方"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "保存后将直接出现在主相机胶卷抽屉与胶卷清单中，出门即可一键快拍。",
+                        text = tr("保存后将直接出现在主相机胶卷抽屉与胶卷清单中，出门即可一键快拍。"),
                         color = PlataColors.TextSecondary,
                         fontSize = 12.sp
                     )
@@ -1292,7 +1292,7 @@ fun DarkroomScreen(
                         value = recipeNameInput,
                         onValueChange = { if (it.length <= 16) recipeNameInput = it },
                         singleLine = true,
-                        label = { Text("配方名称", fontSize = 11.sp) },
+                        label = { Text(tr("配方名称"), fontSize = 11.sp) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = PlataColors.BrushedSilver,
                             unfocusedBorderColor = PlataColors.EtchedLine,
@@ -1310,12 +1310,12 @@ fun DarkroomScreen(
                         onSaveCustomRecipe(recipeNameInput)
                     }
                 ) {
-                    Text("保存并同步至相机", color = PlataColors.MechanicalRedGlow, fontWeight = FontWeight.Bold)
+                    Text(tr("保存并同步至相机"), color = PlataColors.MechanicalRedGlow, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showSaveRecipeDialog = false }) {
-                    Text("取消", color = PlataColors.TextSecondary)
+                    Text(tr("取消"), color = PlataColors.TextSecondary)
                 }
             }
         )
@@ -1325,10 +1325,10 @@ fun DarkroomScreen(
         AlertDialog(
             onDismissRequest = onDismissExportResult,
             containerColor = PlataColors.ChassisPanel,
-            title = { Text("银盐冲印完成", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(tr("银盐冲印完成"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("高清成片已写入系统相册（Pictures/PLATA）。", color = PlataColors.TextPrimary, fontSize = 13.sp)
+                    Text(tr("高清成片已写入系统相册（Pictures/PLATA）。"), color = PlataColors.TextPrimary, fontSize = 13.sp)
                     Text(
                         text = "${exportResult.fileName} · ${exportResult.width}×${exportResult.height}",
                         color = PlataColors.TextSecondary,
@@ -1339,12 +1339,12 @@ fun DarkroomScreen(
             },
             confirmButton = {
                 TextButton(onClick = { onShareExportResult(exportResult) }) {
-                    Text("分享成片", color = PlataColors.MechanicalRedGlow, fontWeight = FontWeight.Bold)
+                    Text(tr("分享成片"), color = PlataColors.MechanicalRedGlow, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = onDismissExportResult) {
-                    Text("返回暗房", color = PlataColors.BrushedSilver)
+                    Text(tr("返回暗房"), color = PlataColors.BrushedSilver)
                 }
             }
         )

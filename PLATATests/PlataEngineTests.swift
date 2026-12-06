@@ -225,7 +225,11 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertLessThanOrEqual(maxChromaDiff, 1, "Neutral SILVER mode must maintain strict R==G==B purity for 4:2:0 social compression")
     }
 
+    @MainActor
     func testCameraFlashModeCyclingAndMappings() {
+        let prevLang = PlataL10n.shared.language
+        defer { PlataL10n.shared.language = prevLang }
+
         XCTAssertEqual(CameraFlashMode.auto.next(), .on)
         XCTAssertEqual(CameraFlashMode.on.next(), .off)
         XCTAssertEqual(CameraFlashMode.off.next(), .auto)
@@ -234,9 +238,15 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(CameraFlashMode.on.shortLabel, "ON")
         XCTAssertEqual(CameraFlashMode.off.shortLabel, "OFF")
 
+        PlataL10n.shared.language = .zhHans
         XCTAssertEqual(CameraFlashMode.auto.localizedTitle, "自动")
         XCTAssertEqual(CameraFlashMode.on.localizedTitle, "开启")
         XCTAssertEqual(CameraFlashMode.off.localizedTitle, "关闭")
+
+        PlataL10n.shared.language = .en
+        XCTAssertEqual(CameraFlashMode.auto.localizedTitle, "Auto")
+        XCTAssertEqual(CameraFlashMode.on.localizedTitle, "On")
+        XCTAssertEqual(CameraFlashMode.off.localizedTitle, "Off")
 
         XCTAssertEqual(CameraFlashMode.auto.sfSymbolName, "bolt.badge.automatic.fill")
         XCTAssertEqual(CameraFlashMode.on.sfSymbolName, "bolt.fill")
@@ -822,6 +832,73 @@ final class PlataEngineTests: XCTestCase {
         let poster = ContactSheetPosterRenderer.render(roll: roll) { _ in sample }
         XCTAssertEqual(Int(poster.size.width), 1680)
         XCTAssertGreaterThan(poster.size.height, 900)
+    }
+
+    @MainActor
+    func testV192FullNineLanguageBundleLoadedAndTranslatesAllCoreScreens() {
+        let prevLang = PlataL10n.shared.language
+        defer { PlataL10n.shared.language = prevLang }
+
+        let table = PlataL10n.phraseTable
+        XCTAssertGreaterThanOrEqual(table.count, 250, "Bundled plata_l10n_9lang.json must contain >= 250 localized phrases")
+
+        let targetLangCodes = ["zh-Hant", "en", "ja", "ko", "de", "fr", "es", "it"]
+        for (zhKey, translations) in table {
+            for code in targetLangCodes {
+                let val = translations[code]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                XCTAssertFalse(val.isEmpty, "Missing non-empty \(code) translation for key '\(zhKey)'")
+            }
+        }
+
+        // Core screen sample keys: Settings, Camera, Darkroom, Super-Snap, Contact Sheet
+        let coreKeys = [
+            "机身设置与诊断",
+            "机械音效",
+            "胶卷盒与对比图",
+            "曝光已锁定 · AE-L",
+            "双浴补偿显影（大光比高光耗尽刹车）",
+            "DODGE & BURN · 物理线性加减光",
+            "触即击发 · 左右横滑盲切估焦 · 长按上方瞥视",
+            "显影定影中 · 银盐接触印相表生成"
+        ]
+        let nonSimplifiedLocales: [AppLanguage] = [.zhHant, .en, .ja, .ko, .de, .fr, .es, .it]
+        for lang in nonSimplifiedLocales {
+            for key in coreKeys {
+                let localized = PlataL10n.translate(key, in: lang)
+                XCTAssertFalse(localized.isEmpty, "Empty translation for '\(key)' in \(lang.rawValue)")
+                if lang != .zhHant {
+                    XCTAssertNotEqual(localized, key, "Expected non-Chinese translation for '\(key)' in \(lang.rawValue)")
+                }
+            }
+        }
+
+        // Spot-check authentic photography terminology across all 8 target locales
+        XCTAssertEqual(PlataL10n.translate("机身设置与诊断", in: .en), "Instrument & Diagnostics")
+        XCTAssertEqual(PlataL10n.translate("机械音效", in: .ja), "機械シャッター音")
+        XCTAssertEqual(PlataL10n.translate("机械音效", in: .de), "Mechanische Geräusche")
+        XCTAssertEqual(PlataL10n.translate("胶卷盒与对比图", in: .ko), "필름 박스 및 비교")
+        XCTAssertEqual(PlataL10n.translate("胶卷盒与对比图", in: .fr), "Boîtes & comparatif")
+        XCTAssertEqual(PlataL10n.translate("导出印相表", in: .es), "Exportar hoja")
+        XCTAssertEqual(PlataL10n.translate("导出印相表", in: .it), "Esporta provino")
+        XCTAssertEqual(PlataL10n.translate("机身设置与诊断", in: .zhHant), "機身設定與診斷")
+
+        // Verify reactive Model getters follow active language switches immediately
+        PlataL10n.shared.language = .en
+        XCTAssertEqual(OpticalColorFilter.r25.localizedTitle, "R25 Red")
+        XCTAssertEqual(DarkroomChemistryMode.twoBathComp.shortZh, "2-Bath")
+        XCTAssertEqual(PrintMatStyle.museumMat.shortZh, "Mat")
+        XCTAssertEqual(SuperSnapRollFormat.roll36.shortLabel, "36 EXP")
+        XCTAssertEqual(ScreenOrientationMode.landscape.shortBadge, "Landscape")
+        XCTAssertEqual(FilmStock.builtInStocks[2].displayName, "Classic Street 400")
+        XCTAssertNotEqual(FilmStock.builtInStocks[2].summary, "经典立方形银盐与舒展长趾部，宽容耐拉的全天候纪实基准。")
+
+        PlataL10n.shared.language = .ja
+        XCTAssertEqual(OpticalColorFilter.y2.localizedTitle, "Y2 黄フィルター")
+        XCTAssertEqual(FilmStock.builtInStocks[0].displayName, "超微粒子銀塩 50")
+
+        PlataL10n.shared.language = .zhHans
+        XCTAssertEqual(FilmStock.builtInStocks[2].displayName, "经典街拍 400")
+        XCTAssertEqual(SuperSnapRollFormat.sessionBag.shortLabel, "暗袋 ∞")
     }
 
     private func averageLuma(of image: UIImage) throws -> Double {

@@ -75,6 +75,8 @@ import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.SelfTimerMode
 import com.plata.darkroom.model.SnapFocusMode
+import com.plata.darkroom.model.tr
+import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.components.BrushedSilverFilterRing
 import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.DiamondKnurledRoller
@@ -334,7 +336,7 @@ fun CameraScreen(
                             CameraFlashMode.OFF -> Icons.Filled.FlashOff
                         }
                         val tint = if (flashMode == CameraFlashMode.ON) PlataColors.MechanicalRedGlow else PlataColors.TextPrimary.copy(alpha = 0.85f)
-                        Icon(icon, contentDescription = "闪光灯", tint = tint, modifier = Modifier.size(13.dp))
+                        Icon(icon, contentDescription = tr("闪光灯"), tint = tint, modifier = Modifier.size(13.dp))
                         Text(flashMode.code, color = tint, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
                 }
@@ -463,7 +465,7 @@ fun CameraScreen(
                                         }
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
-                                    Text("胶卷盒与对比图", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(tr("胶卷盒与对比图"), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                             Row(
@@ -583,7 +585,7 @@ fun CameraScreen(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(effectiveAspectRatio.label, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                            Text("画幅", color = PlataColors.TextMuted, fontSize = 8.5.sp)
+                            Text(tr("画幅"), color = PlataColors.TextMuted, fontSize = 8.5.sp)
                         }
                         Row(
                             modifier = Modifier
@@ -669,7 +671,7 @@ fun CameraScreen(
                                 fontFamily = FontFamily.Monospace,
                                 maxLines = 1
                             )
-                            Text("滤镜 ${params.colorFilter.code}", color = PlataColors.TextMuted, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace)
+                            Text(trf("滤镜 %@", params.colorFilter.code), color = PlataColors.TextMuted, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace)
                         }
                         OpticalGlassLensBead(filter = params.colorFilter, diameter = 24.dp)
                     }
@@ -703,7 +705,7 @@ fun CameraScreen(
                                 if (currentNegative != null && !currentNegative.isRecycled) {
                                     Image(
                                         bitmap = currentNegative.asImageBitmap(),
-                                        contentDescription = "最新底片",
+                                        contentDescription = tr("最新底片"),
                                         contentScale = ContentScale.Crop,
                                         colorFilter = bwColorFilter,
                                         modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp))
@@ -919,7 +921,7 @@ fun CameraScreen(
                         CameraFlashMode.OFF -> Icons.Filled.FlashOff
                     }
                     val tint = if (flashMode == CameraFlashMode.ON) PlataColors.MechanicalRedGlow else PlataColors.TextPrimary.copy(alpha = 0.84f)
-                    Icon(icon, contentDescription = "闪光灯", tint = tint, modifier = Modifier.size(14.dp))
+                    Icon(icon, contentDescription = tr("闪光灯"), tint = tint, modifier = Modifier.size(14.dp))
                     Text(
                         text = flashMode.code,
                         color = tint,
@@ -941,7 +943,7 @@ fun CameraScreen(
                 ) {
                     Icon(
                         Icons.Outlined.Info,
-                        contentDescription = "诊断与联网更新",
+                        contentDescription = tr("诊断与联网更新"),
                         tint = if (hasUpdateAvailable) Color.White else PlataColors.TextSecondary,
                         modifier = Modifier.size(15.dp)
                     )
@@ -1026,7 +1028,7 @@ fun CameraScreen(
                             .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
                         Text(
-                            text = "点击授权相机实时黑白取景",
+                            text = tr("点击授权相机实时黑白取景"),
                             color = Color.White,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold
@@ -1050,7 +1052,7 @@ fun CameraScreen(
                     ) {
                         CrimsonPilotDot(size = 5.5.dp, glow = true)
                         Text(
-                            text = "发现新版 OTA · 点此一键在线升级",
+                            text = tr("发现新版 OTA · 点此一键在线升级"),
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
@@ -1085,7 +1087,7 @@ fun CameraScreen(
                                 fontFamily = FontFamily.Monospace
                             )
                             Text(
-                                text = "正色乳剂不感红光 · 轻点切至 Y2",
+                                text = tr("正色乳剂不感红光 · 轻点切至 Y2"),
                                 color = Color.White.copy(alpha = 0.90f),
                                 fontSize = 10.sp
                             )
@@ -1212,7 +1214,7 @@ fun CameraScreen(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 FilmGridVectorIcon(tint = Color.White, size = 10.5.dp)
-                                Text(text = "胶卷盒与对比图", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(text = tr("胶卷盒与对比图"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
 
@@ -1300,7 +1302,7 @@ fun CameraScreen(
                                         }
                                     }
                                     Text(
-                                        text = if (stock.isCustom) "暗房配方" else stock.displayNameZh,
+                                        text = if (stock.isCustom) tr("暗房配方") else tr(stock.displayNameZh),
                                         color = PlataMaterialColors.DimEngraving,
                                         fontSize = 10.sp,
                                         maxLines = 1
@@ -1442,7 +1444,7 @@ fun CameraScreen(
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = "画幅",
+                                    text = tr("画幅"),
                                     color = PlataMaterialColors.DimEngraving,
                                     fontSize = 9.sp,
                                     maxLines = 1
@@ -1628,7 +1630,7 @@ fun CameraScreen(
                             maxLines = 1
                         )
                         Text(
-                            text = "滤镜 ${params.colorFilter.code}",
+                            text = trf("滤镜 %@", params.colorFilter.code),
                             color = PlataMaterialColors.DimEngraving,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
@@ -1670,7 +1672,7 @@ fun CameraScreen(
                     if (currentNegative != null && !currentNegative.isRecycled) {
                         Image(
                             bitmap = currentNegative.asImageBitmap(),
-                            contentDescription = "查看最新底片与相册",
+                            contentDescription = tr("查看最新底片与相册"),
                             contentScale = ContentScale.Crop,
                             colorFilter = bwFilter,
                             modifier = Modifier

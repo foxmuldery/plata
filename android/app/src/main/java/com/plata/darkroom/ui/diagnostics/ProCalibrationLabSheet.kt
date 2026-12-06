@@ -47,8 +47,11 @@ import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.model.BuiltInFilms
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FilmRecipe
+import com.plata.darkroom.model.LocalAppLanguage
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
+import com.plata.darkroom.model.PlataL10n
+import com.plata.darkroom.model.tr
 import com.plata.darkroom.ui.components.OpticalGlassLensBead
 import com.plata.darkroom.ui.components.PlataGLViewport
 import com.plata.darkroom.ui.theme.PlataColors
@@ -72,6 +75,7 @@ fun ProCalibrationLabSheet(
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
+    val currentLanguage = LocalAppLanguage.current
 
     var selectedId by remember { mutableStateOf(BuiltInFilms.STREET_400.id) }
     var activeFilter by remember { mutableStateOf(OpticalColorFilter.OFF) }
@@ -135,7 +139,7 @@ fun ProCalibrationLabSheet(
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("关闭", color = PlataColors.BrushedSilver, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(tr("关闭"), color = PlataColors.BrushedSilver, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
 
@@ -303,7 +307,7 @@ fun ProCalibrationLabSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = label,
+                        text = tr(label),
                         color = if (isOn) Color.White else PlataColors.TextMuted,
                         fontSize = 10.5.sp,
                         fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal,
@@ -417,7 +421,7 @@ fun ProCalibrationLabSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("81-λ CONTINUOUS SPECTRAL ATLAS", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                                Text("关闭或修改 RGB 权重时切换自定义三通道", color = PlataColors.TextMuted, fontSize = 10.sp)
+                                Text(tr("关闭或修改 RGB 权重时切换自定义三通道"), color = PlataColors.TextMuted, fontSize = 10.sp)
                             }
                             Switch(
                                 checked = spectralEngineEnabled,
@@ -462,7 +466,7 @@ fun ProCalibrationLabSheet(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "${tone.code} · ${tone.labelZh}",
+                                        text = "${tone.code} · ${tr(tone.labelZh)}",
                                         color = if (isOn) Color.White else PlataColors.TextMuted,
                                         fontSize = 10.sp,
                                         fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal,
@@ -495,12 +499,12 @@ fun ProCalibrationLabSheet(
                     .clickable {
                         audio.playSwitchSnap()
                         onResetRecipe(selectedId)
-                        feedbackBanner = "已重置 ${activeRecipe.name}"
+                        feedbackBanner = PlataL10n.trf("已重置 %@", currentLanguage, activeRecipe.name)
                     }
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("重置本卷", color = PlataColors.BrushedSilver, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                Text(tr("重置本卷"), color = PlataColors.BrushedSilver, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
             }
 
             Box(
@@ -517,7 +521,7 @@ fun ProCalibrationLabSheet(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Text("导入 JSON", color = PlataColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                Text(tr("导入 JSON"), color = PlataColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
             }
 
             Box(
@@ -532,7 +536,7 @@ fun ProCalibrationLabSheet(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Text("导出校准 JSON", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text(tr("导出校准 JSON"), color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             }
         }
     }
@@ -541,10 +545,10 @@ fun ProCalibrationLabSheet(
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
             containerColor = PlataColors.ChassisPanel,
-            title = { Text("导入专业校准 JSON", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(tr("导入专业校准 JSON"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("粘贴 iOS / Android 导出的 PLATA Calibration JSON，即可一键同步 6 款胶卷参数。", color = PlataColors.TextSecondary, fontSize = 11.5.sp)
+                    Text(tr("粘贴 iOS / Android 导出的 PLATA Calibration JSON，即可一键同步 6 款胶卷参数。"), color = PlataColors.TextSecondary, fontSize = 11.5.sp)
                     OutlinedTextField(
                         value = importInput,
                         onValueChange = { importInput = it },
@@ -566,18 +570,18 @@ fun ProCalibrationLabSheet(
                         res.onSuccess { count ->
                             audio.playFilmLoad()
                             showImportDialog = false
-                            feedbackBanner = "已导入 $count 款胶卷专业校准"
+                            feedbackBanner = PlataL10n.trf("已导入 %@ 款胶卷专业校准", currentLanguage, count)
                         }.onFailure { err ->
-                            feedbackBanner = "导入失败：${err.message}"
+                            feedbackBanner = PlataL10n.trf("导入失败：%@", currentLanguage, err.message ?: "")
                         }
                     }
                 ) {
-                    Text("验证并导入", color = PlataColors.MechanicalRedGlow, fontWeight = FontWeight.Bold)
+                    Text(tr("验证并导入"), color = PlataColors.MechanicalRedGlow, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showImportDialog = false }) {
-                    Text("取消", color = PlataColors.TextSecondary)
+                    Text(tr("取消"), color = PlataColors.TextSecondary)
                 }
             }
         )
@@ -604,7 +608,7 @@ private fun CalSlider(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, color = PlataColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
-                Text(subtitle, color = PlataColors.TextMuted, fontSize = 10.sp)
+                Text(tr(subtitle), color = PlataColors.TextMuted, fontSize = 10.sp)
             }
             Text(
                 text = String.format(Locale.US, fmt, value),

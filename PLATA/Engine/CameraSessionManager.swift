@@ -23,9 +23,9 @@ enum CameraFlashMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var localizedTitle: String {
         switch self {
-        case .auto: return "自动"
-        case .on:   return "开启"
-        case .off:  return "关闭"
+        case .auto: return PlataL10n.translate("自动")
+        case .on:   return PlataL10n.translate("开启")
+        case .off:  return PlataL10n.translate("关闭")
         }
     }
 
@@ -548,7 +548,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
             }
 
             captureSession.beginConfiguration()
-            captureSession.sessionPreset = .photo
+            captureSession.sessionPreset = ProcessInfo.processInfo.isiOSAppOnMac ? .hd1280x720 : .photo
 
             guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
                   let input = try? AVCaptureDeviceInput(device: device),

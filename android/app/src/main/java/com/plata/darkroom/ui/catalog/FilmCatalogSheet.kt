@@ -53,6 +53,8 @@ import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FilmRecipe
 import com.plata.darkroom.model.OpticalColorFilter
+import com.plata.darkroom.model.tr
+import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.FilmBoxArtCard
 import com.plata.darkroom.ui.components.PlataGLViewport
@@ -139,7 +141,7 @@ fun FilmCatalogSheet(
                         letterSpacing = 1.6.sp
                     )
                     Text(
-                        text = "实体胶卷盒 · 实时 OpenGL 风格对比",
+                        text = tr("实体胶卷盒 · 实时 OpenGL 风格对比"),
                         color = PlataColors.TextSecondary,
                         fontSize = 10.5.sp
                     )
@@ -162,7 +164,7 @@ fun FilmCatalogSheet(
                         .padding(horizontal = 9.dp, vertical = 7.dp)
                 ) {
                     Text(
-                        text = "导入配方",
+                        text = tr("导入配方"),
                         color = PlataColors.WarmGoldHighlight,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold
@@ -177,7 +179,7 @@ fun FilmCatalogSheet(
                         .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(8.dp))
                         .padding(2.dp)
                 ) {
-                    listOf(false to "当前卷", true to "中性灰").forEach { (isNeutral, label) ->
+                    listOf(false to tr("当前卷"), true to tr("中性灰")).forEach { (isNeutral, label) ->
                         val active = compareAgainstNeutral == isNeutral
                         Box(
                             modifier = Modifier
@@ -345,7 +347,7 @@ fun FilmCatalogSheet(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = if (useUserPhoto) "我的底片 ⇄" else "标准样片 ⇄",
+                        text = if (useUserPhoto) tr("我的底片 ⇄") else tr("标准样片 ⇄"),
                         color = PlataColors.BrushedSilver,
                         fontSize = 9.5.sp
                     )
@@ -365,7 +367,7 @@ fun FilmCatalogSheet(
         ) {
             item {
                 Text(
-                    text = "SILVER-HALIDE EMULSIONS · 6 款经典黑白胶卷",
+                    text = tr("SILVER-HALIDE EMULSIONS · 6 款经典黑白胶卷"),
                     color = PlataColors.TextMuted,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -391,7 +393,7 @@ fun FilmCatalogSheet(
                 item {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "DARKROOM CUSTOM RECIPES · 自定义暗房配方",
+                        text = tr("DARKROOM CUSTOM RECIPES · 自定义暗房配方"),
                         color = PlataColors.TextMuted,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -436,7 +438,7 @@ fun FilmCatalogSheet(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = "取消", color = PlataColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(text = tr("取消"), color = PlataColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
 
             Row(
@@ -456,7 +458,7 @@ fun FilmCatalogSheet(
                 CrimsonPilotDot(size = 7.dp, glow = true)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "装入胶卷 · ${candidate.name}",
+                    text = trf("装入胶卷 · %@", candidate.name),
                     color = Color.White,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -521,14 +523,14 @@ private fun FilmCatalogRow(
                 }
                 if (isLoaded) {
                     Text(
-                        text = "• 已装入",
+                        text = tr("• 已装入"),
                         color = PlataColors.MechanicalRedGlow,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
                 } else if (onDelete != null) {
                     Text(
-                        text = "删除",
+                        text = tr("删除"),
                         color = PlataColors.TextMuted,
                         fontSize = 10.sp,
                         modifier = Modifier.clickable(onClick = onDelete)
@@ -537,7 +539,7 @@ private fun FilmCatalogRow(
             }
 
             Text(
-                text = "${recipe.displayNameZh} · ${recipe.subtitle}",
+                text = "${tr(recipe.displayNameZh)} · ${tr(recipe.subtitle)}",
                 color = PlataColors.TextSecondary,
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
@@ -551,7 +553,7 @@ private fun FilmCatalogRow(
             ) {
                 TonalZoneStrip(params = previewParams, modifier = Modifier.weight(1f))
                 Text(
-                    text = recipe.paperTone.labelZh,
+                    text = tr(recipe.paperTone.labelZh),
                     color = PlataColors.BrushedSilverMid,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium

@@ -5,6 +5,10 @@ enum CatalogCompareBaseline: String, CaseIterable, Identifiable {
     case neutral = "中性灰"
 
     var id: String { rawValue }
+
+    var localizedLabel: String {
+        PlataL10n.translate(rawValue)
+    }
 }
 
 enum CatalogPreviewSource: String, CaseIterable, Identifiable {
@@ -12,6 +16,10 @@ enum CatalogPreviewSource: String, CaseIterable, Identifiable {
     case myShot = "我的底片"
 
     var id: String { rawValue }
+
+    var localizedLabel: String {
+        PlataL10n.translate(rawValue)
+    }
 }
 
 /// Full Film Catalog Sheet opened by long-pressing the Film/Filter badge (or from the Film & Filter drawer).
@@ -113,7 +121,7 @@ struct FilmCatalogSheet: View {
             // Scrollable film carton catalog
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 11) {
-                    sectionLabel("SILVER-HALIDE EMULSIONS · 6 款经典黑白胶卷")
+                    sectionLabel(l10n.tr("SILVER-HALIDE EMULSIONS · 6 款经典黑白胶卷"))
                         .padding(.top, 10)
 
                     ForEach(builtInStocks) { stock in
@@ -121,7 +129,7 @@ struct FilmCatalogSheet: View {
                     }
 
                     if !customStocks.isEmpty {
-                        sectionLabel("DARKROOM LAB RECIPES · 我的暗房配方")
+                        sectionLabel(l10n.tr("DARKROOM LAB RECIPES · 我的暗房配方"))
                             .padding(.top, 10)
 
                         ForEach(customStocks) { stock in
@@ -191,7 +199,7 @@ struct FilmCatalogSheet: View {
                     .background(SculptedKeyBackground(cornerRadius: 8))
                 }
                 .buttonStyle(MachinedButtonStyle())
-                .accessibilityLabel("导入离线胶片配方卡或口令")
+                .accessibilityLabel(l10n.tr("导入配方"))
 
                 // Compare baseline toggle (VS NEUTRAL | VS CURRENT)
                 HStack(spacing: 2) {
@@ -204,7 +212,7 @@ struct FilmCatalogSheet: View {
                                 compareBaseline = mode
                             }
                         } label: {
-                            Text(mode.rawValue)
+                            Text(mode.localizedLabel)
                                 .font(.system(size: 10.5, weight: isOn ? .semibold : .regular))
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
@@ -227,7 +235,7 @@ struct FilmCatalogSheet: View {
             // Optional source switch when user has captured real negatives
             if userPreviewImage != nil {
                 HStack {
-                    Text("对比底片来源")
+                    Text("A/B SOURCE")
                         .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(PlataColors.dimEngraving)
                     Spacer()
@@ -240,7 +248,7 @@ struct FilmCatalogSheet: View {
                                 previewSourceMode = src
                                 metalRefreshToken += 1
                             } label: {
-                                Text(src.rawValue)
+                                Text(src.localizedLabel)
                                     .font(.system(size: 10.5, weight: isOn ? .semibold : .regular))
                                     .foregroundStyle(isOn ? Color.white : PlataColors.dimEngraving)
                                     .padding(.horizontal, 8)
@@ -323,7 +331,7 @@ struct FilmCatalogSheet: View {
                 .allowsHitTesting(false)
 
                 // Bottom hint badge
-                Text("左右拖动滑尺对比 · 双击复位")
+                Text(l10n.tr("左右拖动滑尺对比 · 双击复位"))
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.84))
                     .padding(.horizontal, 10)
@@ -466,7 +474,7 @@ struct FilmCatalogSheet: View {
                         if isLoaded {
                             HStack(spacing: 3.5) {
                                 CrimsonPilotDot(size: 4.5, glow: false)
-                                Text("已装入")
+                                Text(l10n.tr("已装入"))
                                     .font(.system(size: 10.5, weight: .semibold))
                                     .foregroundStyle(PlataColors.crimsonReadout)
                                     .lineLimit(1)
@@ -516,7 +524,7 @@ struct FilmCatalogSheet: View {
                 SoundEngine.shared.playFilterClick()
                 dismiss()
             } label: {
-                Text("取消")
+                Text(l10n.tr("取消"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(PlataColors.engravedLabel)
                     .frame(width: 82, height: 48)
@@ -532,7 +540,7 @@ struct FilmCatalogSheet: View {
             } label: {
                 HStack(spacing: 8) {
                     CrimsonPilotDot(size: 7)
-                    Text("装入胶卷 · \(candidateStock.code)")
+                    Text(l10n.trf("装入胶卷 · %@", candidateStock.code))
                         .font(.system(size: 14, weight: .bold, design: .monospaced))
                         .foregroundStyle(.white)
                 }

@@ -151,9 +151,9 @@ enum SuperSnapRollFormat: String, CaseIterable, Codable, Identifiable, Sendable 
 
     var shortLabel: String {
         switch self {
-        case .roll24:     return "24张卷"
-        case .roll36:     return "36张卷"
-        case .sessionBag: return "暗袋 ∞"
+        case .roll24:     return PlataL10n.translate("24张卷")
+        case .roll36:     return PlataL10n.translate("36张卷")
+        case .sessionBag: return PlataL10n.translate("暗袋 ∞")
         }
     }
 
