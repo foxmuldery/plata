@@ -545,6 +545,106 @@ final class PlataEngineTests: XCTestCase {
         }
     }
 
+    func testV145LinearDodgeBurnPreservesBlackPointAndEdgeLock() throws {
+        XCTAssertEqual(MemoryLayout<DodgeBurnUniformsSwift>.stride, 1040, "DodgeBurnUniformsSwift must stay 16-byte aligned (1040 bytes)")
+
+        guard MonochromeEngine.shared.device != nil else { return }
+        let baseParams = FilmStock.builtInStocks[2].params
+
+        // 1. Mid-gray patch: Burn darkens, Dodge brightens
+        let midGray = makeSolidImage(r: 0.46, g: 0.46, b: 0.46, size: CGSize(width: 256, height: 256))
+        let seedMid = MonochromeEngine.shared.sampleSeedLogLuma(image: midGray, uv: SIMD2<Float>(0.5, 0.5))
+        let straightMid = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: midGray, format: .square, config: MonochromeRenderConfig(params: baseParams, filter: .off), longEdge: 256)
+        )
+        let burnPrim = DodgeBurnPrimitive(strokeGroupId: 1, p0: SIMD2<Float>(0.5, 0.5), p1: SIMD2<Float>(0.5, 0.5), radius: 0.65, deltaEV: -1.0, seedLogLuma: seedMid, tool: .radialCard, edgeLock: true)
+        let dodgePrim = DodgeBurnPrimitive(strokeGroupId: 2, p0: SIMD2<Float>(0.5, 0.5), p1: SIMD2<Float>(0.5, 0.5), radius: 0.65, deltaEV: 1.0, seedLogLuma: seedMid, tool: .radialCard, edgeLock: true)
+        let burnedMid = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: midGray, format: .square, config: MonochromeRenderConfig(params: baseParams, filter: .off, dodgeBurnPrimitives: [burnPrim]), longEdge: 256)
+        )
+        let dodgedMid = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: midGray, format: .square, config: MonochromeRenderConfig(params: baseParams, filter: .off, dodgeBurnPrimitives: [dodgePrim]), longEdge: 256)
+        )
+        let lStraight = try averageLuma(of: straightMid)
+        let lBurned   = try averageLuma(of: burnedMid)
+        let lDodged   = try averageLuma(of: dodgedMid)
+        XCTAssertLessThan(lBurned, lStraight - 0.05, "Physical linear Burn (-1 EV) must darken midtones")
+        XCTAssertGreaterThan(lDodged, lStraight + 0.05, "Physical linear Dodge (+1 EV) must brighten midtones")
+
+        // 2. Pure black patch: Linear Dodge (+2.0 EV) strictly preserves black point (0 * 2^2 = 0, zero sRGB gray mud!)
+        let pureBlack = makeSolidImage(r: 0.0, g: 0.0, b: 0.0, size: CGSize(width: 256, height: 256))
+        let blackBase = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: pureBlack, format: .square, config: MonochromeRenderConfig(params: baseParams, filter: .off), longEdge: 256)
+        )
+        let strongDodge = DodgeBurnPrimitive(strokeGroupId: 3, p0: SIMD2<Float>(0.5, 0.5), p1: SIMD2<Float>(0.5, 0.5), radius: 0.70, deltaEV: 2.0, seedLogLuma: -6.0, tool: .radialCard, edgeLock: false)
+        let blackDodged = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: pureBlack, format: .square, config: MonochromeRenderConfig(params: baseParams, filter: .off, dodgeBurnPrimitives: [strongDodge]), longEdge: 256)
+        )
+        let lBlackBase = try averageLuma(of: blackBase)
+        let lBlackDodged = try averageLuma(of: blackDodged)
+        XCTAssertLessThan(abs(lBlackDodged - lBlackBase), 0.015, "Linear-domain Dodge must never lift pure black into washed-out gray mud")
+
+        // 3. Seed-Luma Gaussian Affinity Edge-Lock suppresses spillover across high-contrast boundaries
+        let brightSky = makeSolidImage(r: 0.85, g: 0.85, b: 0.85, size: CGSize(width: 256, height: 256))
+        let skyStraight = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: brightSky, format: .square, config: MonochromeRenderConfig(params: baseParams, filter: .off), longEdge: 256)
+        )
+        // Stroke seeded on dark shadow (-3.0 EV) crossing onto bright sky (+1.9 EV)
+        let lockedSpill = DodgeBurnPrimitive(strokeGroupId: 4, p0: SIMD2<Float>(0.5, 0.5), p1: SIMD2<Float>(0.5, 0.5), radius: 0.70, deltaEV: -1.5, seedLogLuma: -3.0, tool: .wand, edgeLock: true)
+        let unlockedSpill = DodgeBurnPrimitive(strokeGroupId: 5, p0: SIMD2<Float>(0.5, 0.5), p1: SIMD2<Float>(0.5, 0.5), radius: 0.70, deltaEV: -1.5, seedLogLuma: -3.0, tool: .wand, edgeLock: false)
+        let skyLocked = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: brightSky, format: .square, config: MonochromeRenderConfig(params: baseParams, filter: .off, dodgeBurnPrimitives: [lockedSpill]), longEdge: 256)
+        )
+        let skyUnlocked = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: brightSky, format: .square, config: MonochromeRenderConfig(params: baseParams, filter: .off, dodgeBurnPrimitives: [unlockedSpill]), longEdge: 256)
+        )
+        let lSkyStraight = try averageLuma(of: skyStraight)
+        let lSkyLocked   = try averageLuma(of: skyLocked)
+        let lSkyUnlocked = try averageLuma(of: skyUnlocked)
+        let spillWithLock    = abs(lSkyLocked - lSkyStraight)
+        let spillWithoutLock = abs(lSkyUnlocked - lSkyStraight)
+        XCTAssertLessThan(spillWithLock, spillWithoutLock * 0.25, "Edge-Lock must cut cross-boundary spillover by >75%")
+
+        // Optional side-by-side visual comparison sheet for director inspection
+        if let outPath = ProcessInfo.processInfo.environment["PLATA_V145_DB_COMPARE_OUT"], !outPath.isEmpty {
+            let sample = PlataStarterPhoto.create(width: 1200, height: 900)
+            let skySeed = MonochromeEngine.shared.sampleSeedLogLuma(image: sample, uv: SIMD2<Float>(0.5, 0.14))
+            let midSeed = MonochromeEngine.shared.sampleSeedLogLuma(image: sample, uv: SIMD2<Float>(0.5, 0.56))
+            let leftPrint = try XCTUnwrap(
+                MonochromeEngine.shared.renderFinalPrint(source: sample, format: .fourThree, config: MonochromeRenderConfig(params: baseParams, filter: .y2), longEdge: 800)
+            )
+            let rightPrims = [
+                DodgeBurnPrimitive(strokeGroupId: 1, p0: SIMD2<Float>(0.5, 0.05), p1: SIMD2<Float>(0.5, 0.44), radius: 0.16, deltaEV: -1.17, seedLogLuma: skySeed, tool: .linearGrad, edgeLock: true),
+                DodgeBurnPrimitive(strokeGroupId: 2, p0: SIMD2<Float>(0.50, 0.56), p1: SIMD2<Float>(0.72, 0.56), radius: 0.24, deltaEV: 0.83, seedLogLuma: midSeed, tool: .radialCard, edgeLock: true)
+            ]
+            let rightPrint = try XCTUnwrap(
+                MonochromeEngine.shared.renderFinalPrint(source: sample, format: .fourThree, config: MonochromeRenderConfig(params: baseParams, filter: .y2, dodgeBurnPrimitives: rightPrims), longEdge: 800)
+            )
+            let lw = leftPrint.size.width
+            let lh = leftPrint.size.height
+            let gap: CGFloat = 16
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: lw * 2 + gap, height: lh))
+            let combined = renderer.image { ctx in
+                UIColor(white: 0.07, alpha: 1.0).setFill()
+                ctx.fill(CGRect(x: 0, y: 0, width: lw * 2 + gap, height: lh))
+                leftPrint.draw(in: CGRect(x: 0, y: 0, width: lw, height: lh))
+                rightPrint.draw(in: CGRect(x: lw + gap, y: 0, width: lw, height: lh))
+            }
+            if let data = combined.jpegData(compressionQuality: 0.92) {
+                try data.write(to: URL(fileURLWithPath: outPath))
+            }
+        }
+    }
+
+    private func makeSolidImage(r: CGFloat, g: CGFloat, b: CGFloat, size: CGSize) -> UIImage {
+        let fmt = UIGraphicsImageRendererFormat.default()
+        fmt.scale = 1.0
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
+            UIColor(red: r, green: g, blue: b, alpha: 1.0).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
+    }
+
     private func meanAbsDiff(_ a: UIImage, _ b: UIImage) throws -> Double {
         let cgA = try XCTUnwrap(a.cgImage)
         let cgB = try XCTUnwrap(b.cgImage)

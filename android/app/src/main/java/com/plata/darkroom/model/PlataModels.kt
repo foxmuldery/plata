@@ -273,6 +273,44 @@ enum class DarkroomParameter(
     GRAIN("GRAIN", "颗粒")
 }
 
+/** Physical enlarger local exposure manipulation tool shapes. */
+enum class DodgeBurnTool(
+    val labelZh: String,
+    val shaderIndex: Float
+) {
+    WAND("遮挡棒", 0f),
+    LINEAR_GRAD("斜遮卡", 1f),
+    RADIAL_CARD("聚光卡", 2f)
+}
+
+/** Local exposure direction: Burn (-EV darker) vs Dodge (+EV brighter). */
+enum class DodgeBurnAction(
+    val labelZh: String,
+    val evSign: Float
+) {
+    BURN("加光", -1f),
+    DODGE("减光", 1f)
+}
+
+/**
+ * Resolution-independent non-destructive local linear Dodge & Burn primitive.
+ * Applied strictly BEFORE H&D / chemistry curves via L' = L * 2^(deltaEV),
+ * with optional seed-luma Gaussian affinity edge-locking.
+ */
+data class DodgeBurnPrimitive(
+    val id: Long,
+    val strokeGroupId: Int,
+    val p0x: Float,
+    val p0y: Float,
+    val p1x: Float,
+    val p1y: Float,
+    val radius: Float,
+    val deltaEV: Float,
+    val seedLogLuma: Float,
+    val tool: DodgeBurnTool,
+    val edgeLock: Boolean
+)
+
 data class FilmRecipe(
     val id: String,
     val name: String,
@@ -365,7 +403,9 @@ data class DarkroomParams(
     val chemistryMode: DarkroomChemistryMode = DarkroomChemistryMode.STANDARD,
     val matStyle: PrintMatStyle = PrintMatStyle.FULL_BLEED,
     val exportGrainScaleBoost: Float = 1.0f,
-    val isRawOpticalSource: Boolean = false
+    val isRawOpticalSource: Boolean = false,
+    val dodgeBurnPrimitives: List<DodgeBurnPrimitive> = emptyList(),
+    val showDodgeBurnMask: Boolean = false
 ) {
     val effectiveMatStyle: PrintMatStyle
         get() = if (matStyle != PrintMatStyle.FULL_BLEED) {

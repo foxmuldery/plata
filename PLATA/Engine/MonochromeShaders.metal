@@ -31,6 +31,73 @@ struct BlurUniforms {
     float  _pad;
 };
 
+/// 1040-byte strictly 16-byte aligned non-destructive parametric Linear Dodge & Burn uniform block (up to 32 primitives).
+struct DodgeBurnUniforms {
+    float4 header;               // x: count (0..32), y: showMaskOverlay (0/1), z: sigmaRangeEV (0.90), w: reserved
+    float4 d0[32];               // xy: p0 UV, zw: p1 UV (normalized photo coordinates [0..1])
+    float4 d1[32];               // x: floor(toolType 0/1/2) + clamp(radius, 0.03, 0.85), y: deltaEV, z: seedLogLuma, w: edgeLock (0/1)
+};
+
+/// Evaluates cumulative physical linear exposure deltaEV at normalized photo UV using enlarger penumbra
+/// falloff and optional seed-luma Gaussian affinity edge-locking (eliminates boundary halo spillover).
+static inline float evalDodgeBurnDeltaEV(
+    float2 photoUv,
+    float  pixelLogLuma,
+    constant DodgeBurnUniforms& db
+) {
+    int count = min(int(db.header.x + 0.5f), 32);
+    if (count <= 0) return 0.0f;
+
+    float sigmaR = max(db.header.z, 0.25f);
+    float invTwoSigma2 = 0.5f / (sigmaR * sigmaR);
+    float totalEV = 0.0f;
+
+    for (int i = 0; i < count; i++) {
+        float4 p = db.d0[i];
+        float4 m = db.d1[i];
+        float2 p0 = p.xy;
+        float2 p1 = p.zw;
+        float toolType = floor(m.x);
+        float radius = max(fract(m.x), 0.03f);
+        float deltaEV = m.y;
+        float seedLog = m.z;
+        float edgeLock = m.w;
+
+        float spatialW = 0.0f;
+        if (toolType < 0.5f) {
+            // Tool 0: Enlarger Wand soft penumbra capsule
+            float2 seg = p1 - p0;
+            float segLen2 = dot(seg, seg);
+            float t = (segLen2 > 1e-6f) ? clamp(dot(photoUv - p0, seg) / segLen2, 0.0f, 1.0f) : 0.0f;
+            float dist = length(photoUv - (p0 + seg * t));
+            float f = smoothstep(radius, 0.0f, dist);
+            spatialW = f * f;
+        } else if (toolType < 1.5f) {
+            // Tool 1: Linear Graduated Edge-Burning Card (p0 = full strength side, p1 = zero falloff line)
+            float2 v = p1 - p0;
+            float vLen2 = max(dot(v, v), 1e-4f);
+            float t = clamp(dot(photoUv - p0, v) / vLen2, 0.0f, 1.0f);
+            spatialW = smoothstep(1.0f, 0.0f, t);
+        } else {
+            // Tool 2: Radial Enlarger Spotlight / Vignette Card (center p0, radius = length(p1 - p0))
+            float rSpan = max(length(p1 - p0), radius);
+            float d = length(photoUv - p0) / max(rSpan, 0.04f);
+            float f = smoothstep(1.0f, 0.12f, d);
+            spatialW = f * f;
+        }
+
+        if (spatialW > 1e-4f) {
+            if (edgeLock > 0.5f) {
+                float diff = pixelLogLuma - seedLog;
+                float affinity = exp(-diff * diff * invTwoSigma2);
+                spatialW *= affinity;
+            }
+            totalEV += spatialW * deltaEV;
+        }
+    }
+    return clamp(totalEV, -3.0f, 3.0f);
+}
+
 vertex VertexOut plataQuadVertex(uint vid [[vertex_id]]) {
     constexpr float2 positions[4] = {
         float2(-1.0f, -1.0f),
@@ -361,7 +428,8 @@ fragment float4 plataBasePassFragment(
     VertexOut in [[stage_in]],
     texture2d<float> photoTex      [[texture(0)]],
     texture2d<float> spectralAtlas [[texture(1)]],
-    constant MonochromeUniforms& u [[buffer(0)]]
+    constant MonochromeUniforms& u [[buffer(0)]],
+    constant DodgeBurnUniforms& db [[buffer(1)]]
 ) {
     constexpr sampler linSampler(address::clamp_to_edge, filter::linear);
     float2 uv = computeCoverUv(in.uv, u.sizes.xy, u.sizes.zw, u.halationAndZoom.w, u.grainSeedAndPan.zw);
@@ -381,8 +449,14 @@ fragment float4 plataBasePassFragment(
         u.filmWeightsAndGain.w
     );
 
-    // True pre-curve radiometric EV relative to Zone V (18% middle gray) for Ansel Adams Zone 0-X overlay
+    // True pre-curve radiometric EV relative to Zone V (18% middle gray) for Ansel Adams Zone 0-X & Edge-Lock
     float rawZoneEV = log2(max(L_lin, 1e-5f) / 0.18f);
+
+    // Stage 2b: Physical Linear Pre-Curve Local Dodge & Burn (L' = L * 2^deltaEV; zero sRGB gray mud!)
+    float dbDeltaEV = evalDodgeBurnDeltaEV(uv, rawZoneEV, db);
+    if (abs(dbDeltaEV) > 1e-4f) {
+        L_lin = L_lin * exp2(dbDeltaEV);
+    }
 
     float chemMode = u.darkroomCraft.x;
     float2 hdAndSlope;
@@ -412,7 +486,7 @@ fragment float4 plataBasePassFragment(
         hdAndSlope = float2(srgbOETF1(rLin2), softPair.y * (1.0f + 0.35f * thresholdMask));
     } else if (chemMode > 0.5f) {
         // Mode 1: Compensating Two-Bath Negative Developer (C1 gelatin exhaustion above +0.5 EV; Z2-Z5 zero shift)
-        float x = rawZoneEV;
+        float x = rawZoneEV + dbDeltaEV;
         const float xKnee = 0.50f;
         const float alpha = 0.65f;
         float xComp = (x <= xKnee) ? x : (xKnee + log(1.0f + alpha * (x - xKnee)) / alpha);
@@ -463,7 +537,8 @@ fragment float4 plataCompositePassFragment(
     texture2d<float> baseTex      [[texture(0)]],
     texture2d<float> halNarrowTex [[texture(1)]],
     texture2d<float> halWideTex   [[texture(2)]],
-    constant MonochromeUniforms& u [[buffer(0)]]
+    constant MonochromeUniforms& u [[buffer(0)]],
+    constant DodgeBurnUniforms& db [[buffer(1)]]
 ) {
     constexpr sampler linSampler(address::clamp_to_edge, filter::linear);
 
@@ -673,6 +748,19 @@ fragment float4 plataCompositePassFragment(
         float stripe = fract((px.x + px.y) * 0.075f);
         if (stripe < 0.42f) {
             outSRGB = mix(outSRGB, float3(0.86f, 0.16f, 0.18f), 0.72f);
+        }
+    }
+
+    // Optional transient Darkroom Safelight Dodge & Burn coverage mask while finger is painting
+    if (db.header.y > 0.5f && db.header.x > 0.5f) {
+        float2 photoUv = computeCoverUv(in.uv, imageSize, viewSize, u.halationAndZoom.w, u.grainSeedAndPan.zw);
+        float maskEV = evalDodgeBurnDeltaEV(photoUv, baseSample.a, db);
+        float mag = clamp(abs(maskEV) / 1.5f, 0.0f, 1.0f);
+        if (mag > 0.02f) {
+            float3 veilColor = (maskEV < 0.0f)
+                ? float3(0.84f, 0.14f, 0.16f)  // Safelight Crimson (Burn / Add Exposure)
+                : float3(0.22f, 0.58f, 0.90f); // Cool Enlarger Cyan-Blue (Dodge / Hold Back Light)
+            outSRGB = mix(outSRGB, veilColor, mag * 0.42f);
         }
     }
 

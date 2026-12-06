@@ -27,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,11 +42,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.plata.darkroom.audio.PlataAudioHaptics
+import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.gl.PrintExportResult
 import com.plata.darkroom.model.DarkroomMemorySlot
 import com.plata.darkroom.model.DarkroomParameter
 import com.plata.darkroom.model.DarkroomParams
+import com.plata.darkroom.model.DodgeBurnAction
+import com.plata.darkroom.model.DodgeBurnPrimitive
+import com.plata.darkroom.model.DodgeBurnTool
 import com.plata.darkroom.model.EaselAspectRatio
+import kotlin.math.hypot
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintExportPreset
@@ -89,6 +96,7 @@ fun DarkroomScreen(
     onResetZoomPan: () -> Unit,
     onPickFromGallery: () -> Unit,
     onOriginalHoldChange: (Boolean) -> Unit,
+    onDodgeBurnChange: (List<DodgeBurnPrimitive>, Boolean) -> Unit,
     onSaveCustomRecipe: (String) -> Unit,
     onExposePrint: () -> Unit,
     onDismissExportResult: () -> Unit,
@@ -98,6 +106,46 @@ fun DarkroomScreen(
 
     var showSaveRecipeDialog by remember { mutableStateOf(false) }
     var recipeNameInput by remember { mutableStateOf("") }
+
+    // v1.4.5 Physical Linear Local Dodge & Burn Workbench state
+    var isDodgeBurnActive by remember { mutableStateOf(false) }
+    var dbAction by remember { mutableStateOf(DodgeBurnAction.BURN) }
+    var dbTool by remember { mutableStateOf(DodgeBurnTool.WAND) }
+    var dbEdgeLock by remember { mutableStateOf(true) }
+    var dbSixthStops by remember { mutableIntStateOf(4) }
+    var dbWandSizeIdx by remember { mutableIntStateOf(1) }
+    var pinDBMask by remember { mutableStateOf(false) }
+    var isPaintingDB by remember { mutableStateOf(false) }
+    var nextStrokeGroupId by remember { mutableIntStateOf(1) }
+    var nextPrimId by remember { mutableLongStateOf(1L) }
+    var activeStrokeGroupId by remember { mutableIntStateOf(0) }
+    var activeStrokeSeedLuma by remember { mutableStateOf(0f) }
+    var activeDragPrimId by remember { mutableStateOf<Long?>(null) }
+    var lastWandU by remember { mutableStateOf(-1f) }
+    var lastWandV by remember { mutableStateOf(-1f) }
+
+    val dbWandRadius = when (dbWandSizeIdx) {
+        0 -> 0.08f
+        2 -> 0.24f
+        else -> 0.14f
+    }
+    val dbWandSizeLabel = when (dbWandSizeIdx) {
+        0 -> "小笔"
+        2 -> "大笔"
+        else -> "中笔"
+    }
+    val dbEffectiveDeltaEV = dbAction.evSign * (dbSixthStops / 6f)
+    val dbStrokeGroups = params.dodgeBurnPrimitives.map { it.strokeGroupId }.toSet().size
+    val dodgeBlue = Color(0xFF47A8F5)
+    val burnRed = PlataColors.MechanicalRedGlow
+    val amberGold = Color(0xFFFFD60A)
+
+    fun pushPrimitive(list: List<DodgeBurnPrimitive>, p: DodgeBurnPrimitive): List<DodgeBurnPrimitive> {
+        val mut = list.toMutableList()
+        if (mut.size >= 32) mut.removeAt(0)
+        mut.add(p)
+        return mut
+    }
 
     // APCA zero-hue #111111 neutral darkroom surround prevents simultaneous-contrast perception drift
     Column(
@@ -138,6 +186,76 @@ fun DarkroomScreen(
                 onQuickFixOpticalBlock = {
                     audio.playFilterClick()
                     onQuickFixOpticalBlock()
+                },
+                isDodgeBurnMode = isDodgeBurnActive,
+                dbHudBadge = "${dbAction.labelZh} ${if (dbAction == DodgeBurnAction.BURN) "-" else "+"}$dbSixthStops/6 · ${dbTool.labelZh}",
+                dbHudDotColor = if (dbAction == DodgeBurnAction.BURN) burnRed else dodgeBlue,
+                onDbDragStart = { u, v ->
+                    isPaintingDB = true
+                    activeStrokeGroupId = nextStrokeGroupId++
+                    activeStrokeSeedLuma = PlataOffscreenExporter.sampleSeedLogLuma(currentNegative, u, v)
+                    audio.playDetentTick()
+                    val pid = nextPrimId++
+                    val prim = when (dbTool) {
+                        DodgeBurnTool.WAND -> {
+                            lastWandU = u
+                            lastWandV = v
+                            activeDragPrimId = null
+                            DodgeBurnPrimitive(pid, activeStrokeGroupId, u, v, u, v, dbWandRadius, dbEffectiveDeltaEV, activeStrokeSeedLuma, DodgeBurnTool.WAND, dbEdgeLock)
+                        }
+                        DodgeBurnTool.LINEAR_GRAD -> {
+                            activeDragPrimId = pid
+                            DodgeBurnPrimitive(pid, activeStrokeGroupId, u, v, u, (v + 0.04f).coerceAtMost(1f), 0.14f, dbEffectiveDeltaEV, activeStrokeSeedLuma, DodgeBurnTool.LINEAR_GRAD, dbEdgeLock)
+                        }
+                        DodgeBurnTool.RADIAL_CARD -> {
+                            activeDragPrimId = pid
+                            DodgeBurnPrimitive(pid, activeStrokeGroupId, u, v, u, v, 0.12f, dbEffectiveDeltaEV, activeStrokeSeedLuma, DodgeBurnTool.RADIAL_CARD, dbEdgeLock)
+                        }
+                    }
+                    onDodgeBurnChange(pushPrimitive(params.dodgeBurnPrimitives, prim), true)
+                },
+                onDbDragMove = { u, v ->
+                    if (!isPaintingDB) return@SteelEaselFrame
+                    when (dbTool) {
+                        DodgeBurnTool.WAND -> {
+                            val dist = hypot((u - lastWandU).toDouble(), (v - lastWandV).toDouble()).toFloat()
+                            val minStep = (dbWandRadius * 0.45f).coerceAtLeast(0.035f)
+                            if (dist >= minStep) {
+                                val seg = DodgeBurnPrimitive(
+                                    nextPrimId++, activeStrokeGroupId, lastWandU, lastWandV, u, v,
+                                    dbWandRadius, dbEffectiveDeltaEV, activeStrokeSeedLuma, DodgeBurnTool.WAND, dbEdgeLock
+                                )
+                                lastWandU = u
+                                lastWandV = v
+                                onDodgeBurnChange(pushPrimitive(params.dodgeBurnPrimitives, seg), true)
+                            }
+                        }
+                        DodgeBurnTool.LINEAR_GRAD -> {
+                            val id = activeDragPrimId ?: return@SteelEaselFrame
+                            val updated = params.dodgeBurnPrimitives.map { p ->
+                                if (p.id == id) p.copy(p1x = u, p1y = v) else p
+                            }
+                            onDodgeBurnChange(updated, true)
+                        }
+                        DodgeBurnTool.RADIAL_CARD -> {
+                            val id = activeDragPrimId ?: return@SteelEaselFrame
+                            val updated = params.dodgeBurnPrimitives.map { p ->
+                                if (p.id == id) {
+                                    val r = hypot((u - p.p0x).toDouble(), (v - p.p0y).toDouble()).toFloat().coerceIn(0.05f, 0.78f)
+                                    p.copy(p1x = u, p1y = v, radius = r)
+                                } else p
+                            }
+                            onDodgeBurnChange(updated, true)
+                        }
+                    }
+                },
+                onDbDragEnd = {
+                    if (isPaintingDB) {
+                        isPaintingDB = false
+                        activeDragPrimId = null
+                        audio.playFilterClick()
+                        onDodgeBurnChange(params.dodgeBurnPrimitives, pinDBMask && params.dodgeBurnPrimitives.isNotEmpty())
+                    }
                 }
             )
 
@@ -178,7 +296,7 @@ fun DarkroomScreen(
                                 audio.playSwitchSnap()
                                 onSelectAspectRatio(ratio)
                             }
-                            .padding(horizontal = 5.5.dp),
+                            .padding(horizontal = 4.5.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -192,6 +310,46 @@ fun DarkroomScreen(
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
+                val hasDb = params.dodgeBurnPrimitives.isNotEmpty()
+                val dbLit = isDodgeBurnActive || hasDb
+                Row(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clickable {
+                            audio.playSwitchSnap()
+                            isDodgeBurnActive = !isDodgeBurnActive
+                            if (!isDodgeBurnActive) {
+                                isPaintingDB = false
+                                pinDBMask = false
+                                onDodgeBurnChange(params.dodgeBurnPrimitives, false)
+                            }
+                        }
+                        .padding(horizontal = 4.5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    if (dbLit) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(if (isDodgeBurnActive) PlataColors.MechanicalRedGlow else amberGold)
+                        )
+                    }
+                    Text(
+                        text = "加减",
+                        color = when {
+                            isDodgeBurnActive -> PlataColors.MechanicalRedGlow
+                            hasDb -> amberGold
+                            else -> PlataColors.TextMuted
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = if (dbLit) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
                 val loupeActive = params.zoom > 1.05f
                 Box(
                     modifier = Modifier
@@ -437,91 +595,315 @@ fun DarkroomScreen(
                 }
             }
 
-            // Row 1: Full-Width 1x4 Milled Mechanical Selector Keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    DarkroomParameter.entries.forEach { key ->
-                        val isSel = selectedParameter == key
+            if (isDodgeBurnActive) {
+                // v1.4.5 Dedicated CNC Dodge & Burn Studio Bench (zero vertical easel shrinkage!)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = key.code,
-                            color = if (isSel) Color.White else PlataColors.TextMuted,
+                            text = "DODGE & BURN · 物理线性加减光",
+                            color = PlataColors.BrushedSilver,
                             fontSize = 8.5.sp,
-                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.weight(1f),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = if (dbStrokeGroups > 0) "已叠加 $dbStrokeGroups 笔 (${params.dodgeBurnPrimitives.size}/32)" else "单指在相纸上涂抹或拖拽",
+                            color = if (dbStrokeGroups > 0) amberGold else PlataColors.TextMuted,
+                            fontSize = 8.5.sp,
+                            fontFamily = FontFamily.Monospace
                         )
                     }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(PlataColors.ChassisRecessed)
-                        .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(11.dp))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    DarkroomParameter.entries.forEach { key ->
-                        val isSel = selectedParameter == key
-                        val valNum = params.valueOf(key)
-                        val isModified = abs(valNum) > 0.05f
+
+                    // Row A: Polarity + 3 Tools + Edge-Lock
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(PlataColors.ChassisRecessed)
+                            .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(11.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        DodgeBurnAction.entries.forEach { act ->
+                            val sel = dbAction == act
+                            val tint = if (act == DodgeBurnAction.BURN) burnRed else dodgeBlue
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (sel) tint.copy(alpha = 0.24f) else Color(0xFF202227))
+                                    .border(if (sel) 1.3.dp else 0.7.dp, if (sel) tint.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.1f), RoundedCornerShape(7.dp))
+                                    .clickable {
+                                        audio.playFilterClick()
+                                        dbAction = act
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(act.labelZh, color = if (sel) Color.White else PlataColors.TextMuted, fontSize = 10.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                            }
+                        }
+                        DodgeBurnTool.entries.forEach { tool ->
+                            val sel = dbTool == tool
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (sel) Color(0xFF141519) else Color(0xFF22242A))
+                                    .border(if (sel) 1.2.dp else 0.7.dp, if (sel) PlataColors.WarmGoldHighlight.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.1f), RoundedCornerShape(7.dp))
+                                    .clickable {
+                                        audio.playFilterClick()
+                                        dbTool = tool
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(tool.labelZh, color = if (sel) PlataColors.WarmGoldHighlight else PlataColors.TextMuted, fontSize = 9.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (dbEdgeLock) amberGold.copy(alpha = 0.16f) else Color(0xFF202227))
+                                .border(if (dbEdgeLock) 1.1.dp else 0.7.dp, if (dbEdgeLock) amberGold.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.1f), RoundedCornerShape(7.dp))
+                                .clickable {
+                                    audio.playSwitchSnap()
+                                    dbEdgeLock = !dbEdgeLock
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("锁边", color = if (dbEdgeLock) amberGold else PlataColors.TextMuted, fontSize = 10.sp, fontWeight = if (dbEdgeLock) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                        }
+                    }
+
+                    // Row B: 1/6 EV F-Stop Stepper + Size + Mask + Undo + Clear + Done
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(36.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSel) Color(0xFF141519) else PlataColors.ChassisElevated)
-                                .border(
-                                    width = if (isSel) 1.4.dp else 0.7.dp,
-                                    color = if (isSel) PlataColors.WarmGoldHighlight.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.14f),
-                                    shape = RoundedCornerShape(8.dp)
-                                )
+                                .background(PlataColors.ChassisElevated)
+                                .border(0.8.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(8.dp)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(26.dp)
+                                    .height(36.dp)
+                                    .clickable(enabled = dbSixthStops > 1) {
+                                        dbSixthStops -= 1
+                                        audio.playDetentTick()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("−", color = if (dbSixthStops > 1) Color.White else PlataColors.TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                text = "${if (dbAction == DodgeBurnAction.BURN) "-" else "+"}$dbSixthStops/6",
+                                color = if (dbAction == DodgeBurnAction.BURN) burnRed else dodgeBlue,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(26.dp)
+                                    .height(36.dp)
+                                    .clickable(enabled = dbSixthStops < 12) {
+                                        dbSixthStops += 1
+                                        audio.playDetentTick()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("+", color = if (dbSixthStops < 12) Color.White else PlataColors.TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(PlataColors.ChassisElevated)
+                                .border(0.8.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                                .clickable(enabled = dbTool == DodgeBurnTool.WAND) {
+                                    audio.playFilterClick()
+                                    dbWandSizeIdx = (dbWandSizeIdx + 1) % 3
+                                }
+                                .padding(horizontal = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(if (dbTool == DodgeBurnTool.WAND) dbWandSizeLabel else "拖拽", color = if (dbTool == DodgeBurnTool.WAND) Color.White else PlataColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (pinDBMask) Color(0xFF14151A) else PlataColors.ChassisElevated)
+                                .border(0.9.dp, if (pinDBMask) burnRed else Color.White.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
                                 .clickable {
                                     audio.playFilterClick()
-                                    onSelectParameter(key)
-                                }
+                                    pinDBMask = !pinDBMask
+                                    onDodgeBurnChange(params.dodgeBurnPrimitives, pinDBMask && params.dodgeBurnPrimitives.isNotEmpty())
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            if (isModified) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 5.dp, end = 6.dp)
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFFFD60A))
-                                )
-                            }
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                            Text("遮罩", color = if (pinDBMask) burnRed else PlataColors.BrushedSilver, fontSize = 10.sp, fontWeight = if (pinDBMask) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(PlataColors.ChassisElevated)
+                                .border(0.8.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                                .clickable(enabled = params.dodgeBurnPrimitives.isNotEmpty()) {
+                                    val lastGrp = params.dodgeBurnPrimitives.lastOrNull()?.strokeGroupId ?: return@clickable
+                                    audio.playFilterClick()
+                                    val next = params.dodgeBurnPrimitives.filter { it.strokeGroupId != lastGrp }
+                                    onDodgeBurnChange(next, pinDBMask && next.isNotEmpty())
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("撤销", color = if (params.dodgeBurnPrimitives.isNotEmpty()) Color.White else PlataColors.TextMuted.copy(alpha = 0.45f), fontSize = 10.sp, maxLines = 1)
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(PlataColors.ChassisElevated)
+                                .border(0.8.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                                .clickable(enabled = params.dodgeBurnPrimitives.isNotEmpty()) {
+                                    audio.playSwitchSnap()
+                                    onDodgeBurnChange(emptyList(), false)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("清空", color = if (params.dodgeBurnPrimitives.isNotEmpty()) PlataColors.BrushedSilver else PlataColors.TextMuted.copy(alpha = 0.45f), fontSize = 10.sp, maxLines = 1)
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF281214))
+                                .border(1.dp, PlataColors.MechanicalRed.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                                .clickable {
+                                    audio.playSwitchSnap()
+                                    isDodgeBurnActive = false
+                                    isPaintingDB = false
+                                    pinDBMask = false
+                                    onDodgeBurnChange(params.dodgeBurnPrimitives, false)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("完成", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                }
+            } else {
+                // Row 1: Full-Width 1x4 Milled Mechanical Selector Keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        DarkroomParameter.entries.forEach { key ->
+                            val isSel = selectedParameter == key
+                            Text(
+                                text = key.code,
+                                color = if (isSel) Color.White else PlataColors.TextMuted,
+                                fontSize = 8.5.sp,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(PlataColors.ChassisRecessed)
+                            .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(11.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DarkroomParameter.entries.forEach { key ->
+                            val isSel = selectedParameter == key
+                            val valNum = params.valueOf(key)
+                            val isModified = abs(valNum) > 0.05f
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSel) Color(0xFF141519) else PlataColors.ChassisElevated)
+                                    .border(
+                                        width = if (isSel) 1.4.dp else 0.7.dp,
+                                        color = if (isSel) PlataColors.WarmGoldHighlight.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable {
+                                        audio.playFilterClick()
+                                        onSelectParameter(key)
+                                    }
                             ) {
-                                Text(
-                                    text = key.labelZh,
-                                    color = if (isSel) Color.White else PlataColors.TextSecondary,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                                Text(
-                                    text = String.format(Locale.US, "%+.1f", valNum),
-                                    color = if (isSel) PlataColors.WarmGoldHighlight else PlataColors.BrushedSilverMid,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                )
+                                if (isModified) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 5.dp, end = 6.dp)
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFFFD60A))
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = key.labelZh,
+                                        color = if (isSel) Color.White else PlataColors.TextSecondary,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                    Text(
+                                        text = String.format(Locale.US, "%+.1f", valNum),
+                                        color = if (isSel) PlataColors.WarmGoldHighlight else PlataColors.BrushedSilverMid,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Row 2: Full-Width Engraved Diamond-Knurled Vernier (-5 .. +5)
-            KnurledVernierSlider(
-                value = params.valueOf(selectedParameter),
-                audio = audio,
-                onValueChange = onParameterValueChange
-            )
+                // Row 2: Full-Width Engraved Diamond-Knurled Vernier (-5 .. +5)
+                KnurledVernierSlider(
+                    value = params.valueOf(selectedParameter),
+                    audio = audio,
+                    onValueChange = onParameterValueChange
+                )
+            }
 
             // Row 3: 3-Way Sliding Silver Toning Switch | SAVE RECIPE Pill | Crimson-Ringed Silver EXPOSE
             Row(

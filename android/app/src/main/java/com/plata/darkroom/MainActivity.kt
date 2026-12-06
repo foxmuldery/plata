@@ -105,8 +105,8 @@ private fun PlataAppRoot() {
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.4.0"
-    val currentVersionCode = 13
+    val currentVersionName = "1.4.5"
+    val currentVersionCode = 14
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
@@ -320,7 +320,9 @@ private fun PlataAppRoot() {
                         zoom = 1.0f,
                         panX = 0f,
                         panY = 0f,
-                        grainSeed = Random.nextFloat() * 900f + 10f
+                        grainSeed = Random.nextFloat() * 900f + 10f,
+                        dodgeBurnPrimitives = emptyList(),
+                        showDodgeBurnMask = false
                     )
                     audio.playFilmLoad()
                     diagnostics.log("Darkroom", "Imported gallery negative ${imported.width}x${imported.height}")
@@ -601,7 +603,7 @@ private fun PlataAppRoot() {
                 CameraScreen(
                     recipes = recipes,
                     selectedRecipe = selectedRecipe,
-                    params = params,
+                    params = params.copy(dodgeBurnPrimitives = emptyList(), showDodgeBurnMask = false),
                     currentNegative = currentNegative,
                     negativeCount = negativeCount,
                     isLiveCameraActive = isLiveCameraActive,
@@ -851,6 +853,12 @@ private fun PlataAppRoot() {
                     },
                     onOriginalHoldChange = { hold ->
                         params = params.copy(showOriginal = hold)
+                    },
+                    onDodgeBurnChange = { prims, showMask ->
+                        params = params.copy(
+                            dodgeBurnPrimitives = prims,
+                            showDodgeBurnMask = showMask
+                        )
                     },
                     onSaveCustomRecipe = { customName ->
                         val saved = recipeRepo.saveCustomRecipe(customName, selectedRecipe.iso, params)

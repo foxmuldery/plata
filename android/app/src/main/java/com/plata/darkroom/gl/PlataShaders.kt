@@ -90,6 +90,62 @@ uniform vec4 uHdCore;              // x: blackFloor, y: whiteCeil, z: pivotEV, w
 uniform vec4 uHdCurveAndOffsets;   // x: nu, y: eps, z: gradeOffset, w: highlightsOffset
 uniform vec4 uShadowsAndHalThresh; // x: shadowsOffset, y: halationThresh
 uniform vec4 uDarkroomCraft;       // x: chemistryMode (0=STD,1=2-BATH,2=2-TRAY,3=SPLIT), y: showZoneMap, z: tpdfDither, w: reserved
+uniform vec4 uDbHeader;            // x: count (0..32), y: showMaskOverlay, z: sigmaRangeEV (0.90), w: reserved
+uniform vec4 uDb0[32];             // xy: p0, zw: p1 (normalized photo UV)
+uniform vec4 uDb1[32];             // x: floor(toolType) + clamp(radius,0.03,0.85), y: deltaEV, z: seedLogLuma, w: edgeLock
+
+float evalDodgeBurnDeltaEV(vec2 photoUv, float pixelLogLuma) {
+    int count = int(uDbHeader.x + 0.5);
+    if (count <= 0) return 0.0;
+    float sigmaRange = max(uDbHeader.z, 0.25);
+    float invTwoSigmaSq = 0.5 / (sigmaRange * sigmaRange);
+    float totalEV = 0.0;
+    for (int i = 0; i < 32; i++) {
+        if (i >= count) break;
+        vec4 d0 = uDb0[i];
+        vec4 d1 = uDb1[i];
+        vec2 p0 = d0.xy;
+        vec2 p1 = d0.zw;
+        float packedTR = d1.x;
+        float toolType = floor(packedTR);
+        float radius   = max(packedTR - toolType, 0.03);
+        float deltaEV  = d1.y;
+        float seedLuma = d1.z;
+        float edgeLock = d1.w;
+
+        float spatialW = 0.0;
+        if (toolType < 0.5) {
+            vec2 pa = photoUv - p0;
+            vec2 ba = p1 - p0;
+            float baLenSq = max(dot(ba, ba), 1e-6);
+            float h = clamp(dot(pa, ba) / baLenSq, 0.0, 1.0);
+            float dist = length(pa - ba * h);
+            float t = clamp(dist / radius, 0.0, 1.0);
+            float sm = 1.0 - (t * t * (3.0 - 2.0 * t));
+            spatialW = sm * sm;
+        } else if (toolType < 1.5) {
+            vec2 axis = p1 - p0;
+            float lenSq = max(dot(axis, axis), 1e-5);
+            float proj = clamp(dot(photoUv - p0, axis) / lenSq, 0.0, 1.0);
+            spatialW = 1.0 - (proj * proj * (3.0 - 2.0 * proj));
+        } else {
+            float dist = length(photoUv - p0);
+            float t = clamp(dist / radius, 0.0, 1.0);
+            float sm = 1.0 - (t * t * (3.0 - 2.0 * t));
+            spatialW = sm * sm;
+        }
+
+        if (spatialW > 0.001) {
+            float rangeW = 1.0;
+            if (edgeLock > 0.5) {
+                float dL = pixelLogLuma - seedLuma;
+                rangeW = exp(-(dL * dL) * invTwoSigmaSq);
+            }
+            totalEV += deltaEV * spatialW * rangeW;
+        }
+    }
+    return clamp(totalEV, -3.0, 3.0);
+}
 
 vec3 srgbEOTF3(vec3 v) {
     vec3 a = abs(v);
@@ -179,6 +235,11 @@ void main() {
 
     // Stage 3: Darkroom Chemical Process (Standard / Two-Bath / Two-Tray / 3-Emulsion Split-Grade)
     float rawZoneEV  = log2(max(L_lin, 1e-5) / 0.18);
+    // Stage 2b: Physical Linear Pre-Curve Local Dodge & Burn (L' = L * 2^deltaEV; zero sRGB gray mud!)
+    float dbDeltaEV  = evalDodgeBurnDeltaEV(vTexCoord, rawZoneEV);
+    if (abs(dbDeltaEV) > 1e-4) {
+        L_lin = L_lin * exp2(dbDeltaEV);
+    }
     float chemMode   = uDarkroomCraft.x;
     float blackFloor = uHdCore.x;
     float whiteCeil  = uHdCore.y;
@@ -224,7 +285,8 @@ void main() {
         if (chemMode > 0.5) {
             const float xKnee = 0.50;
             const float alpha = 0.65;
-            float xComp = (rawZoneEV <= xKnee) ? rawZoneEV : (xKnee + log(1.0 + alpha * (rawZoneEV - xKnee)) / alpha);
+            float xEff = rawZoneEV + dbDeltaEV;
+            float xComp = (xEff <= xKnee) ? xEff : (xKnee + log(1.0 + alpha * (xEff - xKnee)) / alpha);
             L_eff = 0.18 * exp2(xComp);
         }
         float contrast = clamp(uHdCore.w * pow(2.0, grade * 0.145), 0.30, 3.20);
@@ -296,6 +358,62 @@ uniform vec4 uToneMid;             // xyz: mid mult
 uniform vec4 uToneHigh;            // xyz: high mult
 uniform vec4 uEmulsionCraft;       // x: filmSoftness, y: callierQ, z: grainMorphology (0=tab..1=cubic), w: showZebra
 uniform vec4 uDarkroomCraft;       // x: chemistryMode, y: showZoneMap, z: tpdfDither, w: reserved
+uniform vec4 uDbHeader;            // x: count (0..32), y: showMaskOverlay, z: sigmaRangeEV (0.90), w: reserved
+uniform vec4 uDb0[32];
+uniform vec4 uDb1[32];
+
+float evalDodgeBurnDeltaEVComp(vec2 photoUv, float pixelLogLuma) {
+    int count = int(uDbHeader.x + 0.5);
+    if (count <= 0) return 0.0;
+    float sigmaRange = max(uDbHeader.z, 0.25);
+    float invTwoSigmaSq = 0.5 / (sigmaRange * sigmaRange);
+    float totalEV = 0.0;
+    for (int i = 0; i < 32; i++) {
+        if (i >= count) break;
+        vec4 d0 = uDb0[i];
+        vec4 d1 = uDb1[i];
+        vec2 p0 = d0.xy;
+        vec2 p1 = d0.zw;
+        float packedTR = d1.x;
+        float toolType = floor(packedTR);
+        float radius   = max(packedTR - toolType, 0.03);
+        float deltaEV  = d1.y;
+        float seedLuma = d1.z;
+        float edgeLock = d1.w;
+
+        float spatialW = 0.0;
+        if (toolType < 0.5) {
+            vec2 pa = photoUv - p0;
+            vec2 ba = p1 - p0;
+            float baLenSq = max(dot(ba, ba), 1e-6);
+            float h = clamp(dot(pa, ba) / baLenSq, 0.0, 1.0);
+            float dist = length(pa - ba * h);
+            float t = clamp(dist / radius, 0.0, 1.0);
+            float sm = 1.0 - (t * t * (3.0 - 2.0 * t));
+            spatialW = sm * sm;
+        } else if (toolType < 1.5) {
+            vec2 axis = p1 - p0;
+            float lenSq = max(dot(axis, axis), 1e-5);
+            float proj = clamp(dot(photoUv - p0, axis) / lenSq, 0.0, 1.0);
+            spatialW = 1.0 - (proj * proj * (3.0 - 2.0 * proj));
+        } else {
+            float dist = length(photoUv - p0);
+            float t = clamp(dist / radius, 0.0, 1.0);
+            float sm = 1.0 - (t * t * (3.0 - 2.0 * t));
+            spatialW = sm * sm;
+        }
+
+        if (spatialW > 0.001) {
+            float rangeW = 1.0;
+            if (edgeLock > 0.5) {
+                float dL = pixelLogLuma - seedLuma;
+                rangeW = exp(-(dL * dL) * invTwoSigmaSq);
+            }
+            totalEV += deltaEV * spatialW * rangeW;
+        }
+    }
+    return clamp(totalEV, -3.0, 3.0);
+}
 
 float srgbEOTF1(float v) {
     float a = abs(v);
@@ -587,6 +705,21 @@ void main() {
         float stripe = fract((px.x + px.y) * 0.075);
         if (stripe < 0.42) {
             outSRGB = mix(outSRGB, vec3(0.86, 0.16, 0.18), 0.72);
+        }
+    }
+
+    // Optional transient Darkroom Safelight Dodge & Burn coverage mask while finger is painting
+    if (uDbHeader.y > 0.5 && uDbHeader.x > 0.5) {
+        float evPixel = ((baseSample.a - 0.55) / 0.45) * 10.0 - 6.0;
+        vec2 topDownUv = vec2(vUv.x, 1.0 - vUv.y);
+        vec2 dbPhotoUv = computeNegativeUv(topDownUv, imageSize, viewSize, uGrainSeedAndZoom.z, uPanAndSizes.xy);
+        float maskEV = evalDodgeBurnDeltaEVComp(dbPhotoUv, evPixel);
+        float mag = clamp(abs(maskEV) / 1.5, 0.0, 1.0);
+        if (mag > 0.02) {
+            vec3 veilColor = (maskEV < 0.0)
+                ? vec3(0.84, 0.14, 0.16)
+                : vec3(0.22, 0.58, 0.90);
+            outSRGB = mix(outSRGB, veilColor, mag * 0.42);
         }
     }
 

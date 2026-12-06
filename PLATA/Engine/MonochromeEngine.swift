@@ -81,6 +81,59 @@ private struct BlurUniformsSwift {
     var _pad: Float = 0
 }
 
+/// Strictly 16-byte aligned 1040-byte uniform block mirroring DodgeBurnUniforms in MonochromeShaders.metal.
+struct DodgeBurnUniformsSwift {
+    var header: SIMD4<Float>
+    var d0: (
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>
+    )
+    var d1: (
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
+        SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>
+    )
+
+    static let empty = DodgeBurnUniformsSwift(
+        header: .zero,
+        d0: (.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,
+             .zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero),
+        d1: (.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,
+             .zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero,.zero)
+    )
+
+    static func make(primitives: [DodgeBurnPrimitive], showMask: Bool) -> DodgeBurnUniformsSwift {
+        var out = DodgeBurnUniformsSwift.empty
+        let count = min(primitives.count, 32)
+        out.header = SIMD4<Float>(Float(count), showMask ? 1.0 : 0.0, 0.90, 0.0)
+        if count == 0 { return out }
+        withUnsafeMutableBytes(of: &out.d0) { raw0 in
+            let ptr0 = raw0.bindMemory(to: SIMD4<Float>.self)
+            withUnsafeMutableBytes(of: &out.d1) { raw1 in
+                let ptr1 = raw1.bindMemory(to: SIMD4<Float>.self)
+                for i in 0..<count {
+                    let s = primitives[i]
+                    ptr0[i] = SIMD4<Float>(s.p0.x, s.p0.y, s.p1.x, s.p1.y)
+                    let packedToolRadius = s.tool.shaderIndex + min(max(s.radius, 0.03), 0.85)
+                    ptr1[i] = SIMD4<Float>(packedToolRadius, s.deltaEV, s.seedLogLuma, s.edgeLock ? 1.0 : 0.0)
+                }
+            }
+        }
+        return out
+    }
+}
+
 struct MonochromeRenderConfig: Equatable, Sendable {
     var params: DarkroomRecipeParams
     var filter: OpticalColorFilter
@@ -95,6 +148,8 @@ struct MonochromeRenderConfig: Equatable, Sendable {
     var exportGrainScaleBoost: Float = 1.0
     /// True when source negative was captured via zero-sharpen Bayer RAW / linear ProRAW (reduces ISP anti-sharpen strength).
     var isRawOpticalSource: Bool = false
+    var dodgeBurnPrimitives: [DodgeBurnPrimitive] = []
+    var showDodgeBurnMask: Bool = false
 }
 
 /// Real-photo EXIF / IPTC / XMP provenance metadata written into exported PLATA prints.
@@ -475,6 +530,11 @@ final class MonochromeEngine: @unchecked Sendable {
         )
 
         // PASS 1: Full-res RGBA16Float (Linearize -> 81-WL Spectral x Filter -> Log-Richards H&D + Slope + Halation Energy)
+        // PASS 1: Full-res Linearize -> Spectral x Filter -> Linear Dodge/Burn -> H&D Curve + Halation Energy
+        var dbUniforms = DodgeBurnUniformsSwift.make(
+            primitives: config.dodgeBurnPrimitives,
+            showMask: config.showDodgeBurnMask
+        )
         let baseDesc = MTLRenderPassDescriptor()
         baseDesc.colorAttachments[0].texture = baseTex
         baseDesc.colorAttachments[0].loadAction = .dontCare
@@ -484,6 +544,7 @@ final class MonochromeEngine: @unchecked Sendable {
             enc.setFragmentTexture(sourceTexture, index: 0)
             enc.setFragmentTexture(spectralAtlasTexture, index: 1)
             enc.setFragmentBytes(&uniforms, length: MemoryLayout<MonochromeUniformsSwift>.stride, index: 0)
+            enc.setFragmentBytes(&dbUniforms, length: MemoryLayout<DodgeBurnUniformsSwift>.stride, index: 1)
             enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             enc.endEncoding()
         }
@@ -525,6 +586,7 @@ final class MonochromeEngine: @unchecked Sendable {
             enc.setFragmentTexture(halNarrowTex, index: 1)
             enc.setFragmentTexture(halWideTex, index: 2)
             enc.setFragmentBytes(&uniforms, length: MemoryLayout<MonochromeUniformsSwift>.stride, index: 0)
+            enc.setFragmentBytes(&dbUniforms, length: MemoryLayout<DodgeBurnUniformsSwift>.stride, index: 1)
             enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             enc.endEncoding()
         }
@@ -555,6 +617,7 @@ final class MonochromeEngine: @unchecked Sendable {
         var exportConfig = config
         exportConfig.showHighlightZebra = false
         exportConfig.showZoneMap = false
+        exportConfig.showDodgeBurnMask = false
 
         let texDesc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .bgra8Unorm,
@@ -857,6 +920,44 @@ final class MonochromeEngine: @unchecked Sendable {
 
             image.draw(in: photoRect)
         }
+    }
+
+    /// Samples a 9x9 linear-light neighborhood around normalized UV [0..1] to produce an exact
+    /// pre-curve seed log-luma anchor (log2(L / 0.18)) for single-finger Edge-Lock Dodge & Burn.
+    func sampleSeedLogLuma(image: UIImage, uv: SIMD2<Float>) -> Float {
+        guard let cg = normalizedCGImage(image) else { return 0.0 }
+        let w = cg.width
+        let h = cg.height
+        guard w > 0, h > 0 else { return 0.0 }
+        let cx = min(max(Int((Float(w) * uv.x).rounded()), 0), w - 1)
+        let cy = min(max(Int((Float(h) * uv.y).rounded()), 0), h - 1)
+        let x0 = max(0, cx - 4)
+        let y0 = max(0, cy - 4)
+        let rw = min(9, w - x0)
+        let rh = min(9, h - y0)
+        guard let crop = cg.cropping(to: CGRect(x: x0, y: y0, width: rw, height: rh)),
+              let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return 0.0 }
+        var px = [UInt8](repeating: 0, count: rw * rh * 4)
+        guard let ctx = CGContext(
+            data: &px, width: rw, height: rh, bitsPerComponent: 8, bytesPerRow: rw * 4,
+            space: srgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return 0.0 }
+        ctx.draw(crop, in: CGRect(x: 0, y: 0, width: rw, height: rh))
+
+        func eotf(_ u: UInt8) -> Float {
+            let v = Float(u) / 255.0
+            return (v <= 0.04045) ? (v / 12.92) : pow((v + 0.055) / 1.055, 2.4)
+        }
+        var sum: Float = 0.0
+        let count = rw * rh
+        for i in stride(from: 0, to: px.count, by: 4) {
+            let r = eotf(px[i])
+            let g = eotf(px[i + 1])
+            let b = eotf(px[i + 2])
+            sum += 0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        let avgLin = max(sum / Float(max(count, 1)), 1e-5)
+        return log2(avgLin / 0.18)
     }
 
     private func normalizedCGImage(_ image: UIImage) -> CGImage? {

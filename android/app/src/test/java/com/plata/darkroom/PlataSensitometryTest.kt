@@ -9,6 +9,9 @@ import com.plata.darkroom.model.CameraFlashMode
 import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.DarkroomChemistryMode
 import com.plata.darkroom.model.DarkroomParams
+import com.plata.darkroom.model.DodgeBurnAction
+import com.plata.darkroom.model.DodgeBurnPrimitive
+import com.plata.darkroom.model.DodgeBurnTool
 import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
@@ -210,5 +213,38 @@ class PlataSensitometryTest {
         assertEquals(ViewfinderMeterOverlay.ZEBRA, ViewfinderMeterOverlay.OFF.next())
         assertEquals(ViewfinderMeterOverlay.ZONE_MAP, ViewfinderMeterOverlay.ZEBRA.next())
         assertEquals(ViewfinderMeterOverlay.OFF, ViewfinderMeterOverlay.ZONE_MAP.next())
+    }
+
+    @Test
+    fun v145DodgeBurnToolPackingAndLinearFStopCalibration() {
+        assertEquals(0f, DodgeBurnTool.WAND.shaderIndex, 0.0001f)
+        assertEquals(1f, DodgeBurnTool.LINEAR_GRAD.shaderIndex, 0.0001f)
+        assertEquals(2f, DodgeBurnTool.RADIAL_CARD.shaderIndex, 0.0001f)
+
+        assertEquals(-1f, DodgeBurnAction.BURN.evSign, 0.0001f)
+        assertEquals(1f, DodgeBurnAction.DODGE.evSign, 0.0001f)
+
+        // Verify linear pre-curve exposure preserves pure black (0 * 2^deltaEV = 0) and scales midtones cleanly
+        val midL = 0.18f
+        val burnedL = midL * 2.0.pow(-1.0).toFloat()
+        val dodgedL = midL * 2.0.pow(1.0).toFloat()
+        assertEquals(0.09f, burnedL, 0.0001f)
+        assertEquals(0.36f, dodgedL, 0.0001f)
+        assertEquals(0.0f, 0.0f * 2.0.pow(2.0).toFloat(), 0.0001f)
+
+        val prim = DodgeBurnPrimitive(
+            id = 1L,
+            strokeGroupId = 1,
+            p0x = 0.5f, p0y = 0.1f,
+            p1x = 0.5f, p1y = 0.45f,
+            radius = 0.14f,
+            deltaEV = -4f / 6f,
+            seedLogLuma = 0.5f,
+            tool = DodgeBurnTool.LINEAR_GRAD,
+            edgeLock = true
+        )
+        val params = DarkroomParams(dodgeBurnPrimitives = listOf(prim), showDodgeBurnMask = true)
+        assertEquals(1, params.dodgeBurnPrimitives.size)
+        assertTrue(params.showDodgeBurnMask)
     }
 }

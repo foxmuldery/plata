@@ -12,6 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -39,6 +40,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -458,9 +460,46 @@ fun SteelEaselFrame(
     onZoomPanChange: (Float, Float, Float) -> Unit,
     onResetZoomPan: () -> Unit,
     onQuickFixOpticalBlock: () -> Unit,
+    isDodgeBurnMode: Boolean = false,
+    dbHudBadge: String? = null,
+    dbHudDotColor: Color = PlataColors.MechanicalRedGlow,
+    onDbDragStart: (Float, Float) -> Unit = { _, _ -> },
+    onDbDragMove: (Float, Float) -> Unit = { _, _ -> },
+    onDbDragEnd: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var boxW by remember { mutableFloatStateOf(400f) }
+    var innerW by remember { mutableFloatStateOf(360f) }
+    var innerH by remember { mutableFloatStateOf(480f) }
+
+    val latestParams by rememberUpdatedState(params)
+    val latestBitmap by rememberUpdatedState(bitmap)
+    val latestDbStart by rememberUpdatedState(onDbDragStart)
+    val latestDbMove by rememberUpdatedState(onDbDragMove)
+    val latestDbEnd by rememberUpdatedState(onDbDragEnd)
+
+    fun offsetToPhotoUV(pos: Offset): Pair<Float, Float> {
+        val vw = innerW.coerceAtLeast(1f)
+        val vh = innerH.coerceAtLeast(1f)
+        val viewU = pos.x / vw
+        val viewV = pos.y / vh
+        val bmp = latestBitmap
+        val imgW = (bmp?.width ?: vw.roundToInt()).toFloat().coerceAtLeast(1f)
+        val imgH = (bmp?.height ?: vh.roundToInt()).toFloat().coerceAtLeast(1f)
+        val imgAspect = (imgW / imgH).coerceAtLeast(0.001f)
+        val viewAspect = (vw / vh).coerceAtLeast(0.001f)
+        var cx = viewU - 0.5f
+        var cy = viewV - 0.5f
+        if (viewAspect > imgAspect) {
+            cy *= imgAspect / viewAspect
+        } else {
+            cx *= viewAspect / imgAspect
+        }
+        val z = latestParams.zoom.coerceAtLeast(1f)
+        cx = cx / z - latestParams.panX
+        cy = cy / z - latestParams.panY
+        return (cx + 0.5f).coerceIn(0f, 1f) to (cy + 0.5f).coerceIn(0f, 1f)
+    }
 
     Box(
         modifier = modifier
@@ -469,40 +508,93 @@ fun SteelEaselFrame(
             .onSizeChanged { boxW = it.width.toFloat().coerceAtLeast(120f) }
     ) {
         val bladePad = 21.dp
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bladePad)
-                .pointerInput(params.zoom, params.panX, params.panY) {
-                    detectTransformGestures { _, pan, zoomChange, _ ->
-                        val nextZoom = (params.zoom * zoomChange).coerceIn(1.0f, 3.0f)
-                        val maxPan = ((nextZoom - 1.0f) / (2.0f * nextZoom)).coerceAtLeast(0f).coerceAtMost(0.45f)
-                        val nextPanX = if (nextZoom > 1.01f) {
-                            (params.panX + (pan.x / boxW) / nextZoom).coerceIn(-maxPan, maxPan)
-                        } else 0f
-                        val nextPanY = if (nextZoom > 1.01f) {
-                            (params.panY + (pan.y / boxW) / nextZoom).coerceIn(-maxPan, maxPan)
-                        } else 0f
-                        onZoomPanChange(nextZoom, nextPanX, nextPanY)
+        val photoModifier = Modifier
+            .fillMaxSize()
+            .padding(bladePad)
+            .onSizeChanged {
+                innerW = it.width.toFloat().coerceAtLeast(1f)
+                innerH = it.height.toFloat().coerceAtLeast(1f)
+            }
+            .then(
+                if (isDodgeBurnMode) {
+                    Modifier.pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { startOffset ->
+                                val (u, v) = offsetToPhotoUV(startOffset)
+                                latestDbStart(u, v)
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                val (u, v) = offsetToPhotoUV(change.position)
+                                latestDbMove(u, v)
+                            },
+                            onDragEnd = { latestDbEnd() },
+                            onDragCancel = { latestDbEnd() }
+                        )
                     }
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onDoubleTap = { onResetZoomPan() },
-                        onPress = {
-                            onOriginalHoldChange(true)
-                            tryAwaitRelease()
-                            onOriginalHoldChange(false)
+                } else {
+                    Modifier
+                        .pointerInput(params.zoom, params.panX, params.panY) {
+                            detectTransformGestures { _, pan, zoomChange, _ ->
+                                val nextZoom = (params.zoom * zoomChange).coerceIn(1.0f, 3.0f)
+                                val maxPan = ((nextZoom - 1.0f) / (2.0f * nextZoom)).coerceAtLeast(0f).coerceAtMost(0.45f)
+                                val nextPanX = if (nextZoom > 1.01f) {
+                                    (params.panX + (pan.x / boxW) / nextZoom).coerceIn(-maxPan, maxPan)
+                                } else 0f
+                                val nextPanY = if (nextZoom > 1.01f) {
+                                    (params.panY + (pan.y / boxW) / nextZoom).coerceIn(-maxPan, maxPan)
+                                } else 0f
+                                onZoomPanChange(nextZoom, nextPanX, nextPanY)
+                            }
                         }
-                    )
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onDoubleTap = { onResetZoomPan() },
+                                onPress = {
+                                    onOriginalHoldChange(true)
+                                    tryAwaitRelease()
+                                    onOriginalHoldChange(false)
+                                }
+                            )
+                        }
                 }
-        ) {
+            )
+
+        Box(modifier = photoModifier) {
             PlataGLViewport(
                 bitmap = bitmap,
                 params = params,
                 useExternalCamera = false,
                 modifier = Modifier.fillMaxSize()
             )
+
+            if (isDodgeBurnMode && !dbHudBadge.isNullOrEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.78f))
+                        .border(0.7.dp, dbHudDotColor.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(dbHudDotColor)
+                    )
+                    Text(
+                        text = dbHudBadge,
+                        color = Color.White.copy(alpha = 0.94f),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
 
             if (params.paperBorder) {
                 Box(

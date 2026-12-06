@@ -386,6 +386,60 @@ enum ViewfinderMeterOverlay: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Physical enlarger local exposure manipulation tool shapes.
+enum DodgeBurnTool: String, CaseIterable, Identifiable, Codable, Sendable {
+    case wand       = "遮挡棒"
+    case linearGrad = "斜遮卡"
+    case radialCard = "聚光卡"
+
+    var id: String { rawValue }
+
+    var shaderIndex: Float {
+        switch self {
+        case .wand:       return 0.0
+        case .linearGrad: return 1.0
+        case .radialCard: return 2.0
+        }
+    }
+
+    func next() -> DodgeBurnTool {
+        let all = Self.allCases
+        let idx = all.firstIndex(of: self) ?? 0
+        return all[(idx + 1) % all.count]
+    }
+}
+
+/// Local exposure direction: Burn (add light to paper -> darker) vs Dodge (withhold light -> brighter).
+enum DodgeBurnAction: String, CaseIterable, Identifiable, Codable, Sendable {
+    case burn  = "加光"
+    case dodge = "减光"
+
+    var id: String { rawValue }
+
+    /// Exposure EV sign in positive print radiometry (Burn = -EV darker, Dodge = +EV brighter).
+    var evSign: Float {
+        switch self {
+        case .burn:  return -1.0
+        case .dodge: return 1.0
+        }
+    }
+}
+
+/// Resolution-independent non-destructive local linear Dodge & Burn primitive.
+/// Applied strictly BEFORE the H&D / chemistry curve via L' = L * 2^(deltaEV), with optional
+/// seed-luma Gaussian affinity edge-locking to prevent single-finger boundary halo spillover.
+struct DodgeBurnPrimitive: Identifiable, Codable, Equatable, Sendable {
+    var id: UUID = UUID()
+    var strokeGroupId: Int
+    var p0: SIMD2<Float>
+    var p1: SIMD2<Float>
+    var radius: Float
+    var deltaEV: Float
+    var seedLogLuma: Float
+    var tool: DodgeBurnTool
+    var edgeLock: Bool
+}
+
 /// Complete photochemical emulsion + darkroom print recipe.
 /// Combines intrinsic emulsion sensitometry (spectral weights, Log-Richards H&D curve,
 /// pre-grain MTF adjacency acutance, linear halation, Siedentopf Beta-Bell dual-scale grain)

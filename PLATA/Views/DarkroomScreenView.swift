@@ -109,6 +109,22 @@ struct DarkroomScreenView: View {
     @State private var developingVeilOpacity: Double = 0.0
     @State private var statusBanner: String?
 
+    // v1.4.5 Physical Linear-Domain Local Dodge & Burn (局部加减光)
+    @State private var isDodgeBurnActive: Bool = false
+    @State private var dbAction: DodgeBurnAction = .burn
+    @State private var dbTool: DodgeBurnTool = .wand
+    @State private var dbEdgeLock: Bool = true
+    @State private var dbSixthStops: Int = 4          // 1..12 -> 1/6 EV .. 2.0 EV (default 4/6 EV = 0.67 stop)
+    @State private var dbWandSizeIndex: Int = 1       // 0: 小(0.08), 1: 中(0.14), 2: 大(0.24)
+    @State private var dbPrimitives: [DodgeBurnPrimitive] = []
+    @State private var nextStrokeGroupId: Int = 1
+    @State private var activeStrokeGroupId: Int = 0
+    @State private var activeStrokeSeedLogLuma: Float = 0.0
+    @State private var activeDragPrimitiveId: UUID? = nil
+    @State private var lastWandUV: SIMD2<Float>? = nil
+    @State private var isPaintingDB: Bool = false
+    @State private var pinDBMaskOverlay: Bool = false
+
     @State private var pickerItem: PhotosPickerItem?
     @State private var showFilmCatalog: Bool = false
     @State private var showSaveRecipeAlert: Bool = false
@@ -129,6 +145,34 @@ struct DarkroomScreenView: View {
         _filter = State(initialValue: filter)
         _format = State(initialValue: format)
         _params = State(initialValue: stock.params)
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PLATA_LAUNCH_DARKROOM_DB"] == "1" {
+            _isDodgeBurnActive = State(initialValue: true)
+            _pinDBMaskOverlay = State(initialValue: true)
+            _dbPrimitives = State(initialValue: [
+                DodgeBurnPrimitive(
+                    strokeGroupId: 1,
+                    p0: SIMD2<Float>(0.5, 0.08),
+                    p1: SIMD2<Float>(0.5, 0.42),
+                    radius: 0.14,
+                    deltaEV: -1.0,
+                    seedLogLuma: 0.6,
+                    tool: .linearGrad,
+                    edgeLock: true
+                ),
+                DodgeBurnPrimitive(
+                    strokeGroupId: 2,
+                    p0: SIMD2<Float>(0.48, 0.56),
+                    p1: SIMD2<Float>(0.68, 0.56),
+                    radius: 0.20,
+                    deltaEV: 0.67,
+                    seedLogLuma: -0.2,
+                    tool: .radialCard,
+                    edgeLock: true
+                )
+            ])
+        }
+        #endif
         self.onBackToCamera = onBackToCamera
     }
 
@@ -156,6 +200,10 @@ struct DarkroomScreenView: View {
                         negativeGrainSeed = Float.random(in: 1.0...999.0)
                         zoom = 1.0
                         pan = .zero
+                        dbPrimitives = []
+                        isPaintingDB = false
+                        activeDragPrimitiveId = nil
+                        lastWandUV = nil
                         HapticEngine.shared.filmLoadConfirm()
                         SoundEngine.shared.playFilmLoad()
                         LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Imported external negative into darkroom")
@@ -445,9 +493,55 @@ struct DarkroomScreenView: View {
                                     grainSeed: negativeGrainSeed,
                                     maxAutoGain: opticalPrefs.activeMaxAutoGain,
                                     useSpectralLUT: opticalPrefs.spectralEngineEnabled,
-                                    showZoneMap: showZoneMap
+                                    showZoneMap: showZoneMap,
+                                    dodgeBurnPrimitives: dbPrimitives,
+                                    showDodgeBurnMask: (isPaintingDB || pinDBMaskOverlay) && !dbPrimitives.isEmpty
                                 )
                             )
+
+                            // v1.4.5 Single-Finger Physical Linear Dodge & Burn Touch Capture Overlay
+                            if isDodgeBurnActive {
+                                GeometryReader { photoGeo in
+                                    Color.clear
+                                        .contentShape(Rectangle())
+                                        .gesture(
+                                            DragGesture(minimumDistance: 0)
+                                                .onChanged { value in
+                                                    handleDodgeBurnDragChanged(
+                                                        location: value.location,
+                                                        viewSize: photoGeo.size
+                                                    )
+                                                }
+                                                .onEnded { _ in
+                                                    handleDodgeBurnDragEnded()
+                                                }
+                                        )
+                                }
+
+                                // Subtle darkroom safelight HUD badge inside top-right corner of easel
+                                HStack(spacing: 4) {
+                                    Circle()
+                                        .fill(dbAction == .burn ? PlataColors.crimsonAccent : Color(red: 0.28, green: 0.66, blue: 0.96))
+                                        .frame(width: 5, height: 5)
+                                    Text("\(dbAction.rawValue) \(dbAction == .burn ? "-" : "+")\(dbSixthStops)/6 · \(dbTool.rawValue)")
+                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(.white.opacity(0.92))
+                                }
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3.5)
+                                .background(Color.black.opacity(0.76), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .stroke(
+                                            (dbAction == .burn ? PlataColors.crimsonAccent : Color(red: 0.28, green: 0.66, blue: 0.96)).opacity(0.55),
+                                            lineWidth: 0.7
+                                        )
+                                )
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                                .padding(.top, 8)
+                                .padding(.trailing, 8)
+                                .allowsHitTesting(false)
+                            }
 
                             // Silver-halide developing veil clearing smoothly after exposure
                             Color(red: 236.0 / 255.0, green: 234.0 / 255.0, blue: 228.0 / 255.0)
@@ -547,7 +641,7 @@ struct DarkroomScreenView: View {
                         .simultaneousGesture(
                             DragGesture(minimumDistance: 6)
                                 .onChanged { value in
-                                    guard zoom > 1.01 else { return }
+                                    guard !isDodgeBurnActive, zoom > 1.01 else { return }
                                     if dragStartPan == nil { dragStartPan = pan }
                                     let start = dragStartPan ?? .zero
                                     let easelSpan = max(min(geo.size.width, geo.size.height) - (bladeThickness + overhang) * 2, 120)
@@ -564,6 +658,7 @@ struct DarkroomScreenView: View {
                                 }
                         )
                         .onTapGesture(count: 2) {
+                            guard !isDodgeBurnActive else { return }
                             HapticEngine.shared.keyClick()
                             SoundEngine.shared.playFilterClick()
                             if zoom > 1.05 || abs(pan.x) > 0.001 || abs(pan.y) > 0.001 {
@@ -581,6 +676,7 @@ struct DarkroomScreenView: View {
                             }
                         }
                         .onLongPressGesture(minimumDuration: 0.22, pressing: { pressing in
+                            guard !isDodgeBurnActive else { return }
                             if pressing != bypassRaw {
                                 HapticEngine.shared.dialTick()
                                 bypassRaw = pressing
@@ -627,14 +723,50 @@ struct DarkroomScreenView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(isOn ? Color.white : PlataColors.dimEngraving)
-                            .padding(.horizontal, 5.5)
+                            .padding(.horizontal, 4.5)
                             .frame(minHeight: 36)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
+
+                // v1.4.5 Physical Linear Local Dodge & Burn Workbench Toggle
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        isDodgeBurnActive.toggle()
+                        if !isDodgeBurnActive {
+                            isPaintingDB = false
+                            pinDBMaskOverlay = false
+                        }
+                    }
+                    showStatus(isDodgeBurnActive ? "局部加减光 · 单指涂抹或拉遮挡卡" : "返回暗房主控制台")
+                } label: {
+                    let isDBLit = isDodgeBurnActive || !dbPrimitives.isEmpty
+                    let dbTint: Color = isDodgeBurnActive
+                        ? PlataColors.crimsonReadout
+                        : (!dbPrimitives.isEmpty ? Color(red: 1.0, green: 0.84, blue: 0.04) : PlataColors.dimEngraving)
+                    HStack(spacing: 3) {
+                        if isDBLit {
+                            Circle()
+                                .fill(isDodgeBurnActive ? PlataColors.crimsonAccent : Color(red: 1.0, green: 0.84, blue: 0.04))
+                                .frame(width: 4.5, height: 4.5)
+                        }
+                        Text("加减")
+                            .font(.system(size: 10.5, weight: isDBLit ? .bold : .medium, design: .monospaced))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .foregroundStyle(dbTint)
+                    .padding(.horizontal, 5)
+                    .frame(minHeight: 36)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("切换局部加减光工作台")
 
                 // Quick 1:1 Optical Grain Loupe toggle (matches physical darkroom grain focuser)
                 Button {
@@ -894,100 +1026,107 @@ struct DarkroomScreenView: View {
             .padding(.horizontal, 16)
             .padding(.top, 10)
 
-            // Row 1: Full-Width 1×4 Milled Soft-Touch Selector Keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
-            VStack(spacing: 5) {
-                HStack(spacing: 0) {
-                    ForEach(DarkroomDialKey.allCases) { key in
-                        let selected = activeKey == key
-                        Text(key.rawValue)
-                            .font(.system(size: 8.5, weight: selected ? .bold : .medium, design: .monospaced))
-                            .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .padding(.horizontal, 4)
-
-                HStack(spacing: 7) {
-                    ForEach(DarkroomDialKey.allCases) { key in
-                        let selected = activeKey == key
-                        let val = valueFor(key)
-                        Button {
-                            HapticEngine.shared.keyClick()
-                            SoundEngine.shared.playFilterClick()
-                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                                activeKey = key
-                            }
-                        } label: {
-                            ZStack(alignment: .topTrailing) {
-                                VStack(spacing: 1.5) {
-                                    Text(key.chineseLabel)
-                                        .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
-                                        .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
-                                    Text(String(format: "%+.1f", val))
-                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                        .monospacedDigit()
-                                        .foregroundStyle(selected ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.satinSilverMid)
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                }
+            if isDodgeBurnActive {
+                // v1.4.5 Dedicated CNC Dodge & Burn Studio Bench (zero vertical easel shrinkage!)
+                dodgeBurnStudioBench
+                    .padding(.horizontal, 16)
+                    .transition(.opacity)
+            } else {
+                // Row 1: Full-Width 1×4 Milled Soft-Touch Selector Keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
+                VStack(spacing: 5) {
+                    HStack(spacing: 0) {
+                        ForEach(DarkroomDialKey.allCases) { key in
+                            let selected = activeKey == key
+                            Text(key.rawValue)
+                                .font(.system(size: 8.5, weight: selected ? .bold : .medium, design: .monospaced))
+                                .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 44)
-
-                                // Subtle 5px amber modified-parameter dot (replaces noisy text badges)
-                                if abs(val) > 0.05 {
-                                    Circle()
-                                        .fill(Color(red: 1.0, green: 0.84, blue: 0.04))
-                                        .frame(width: 5, height: 5)
-                                        .padding(.top, 5)
-                                        .padding(.trailing, 5)
-                                }
-                            }
-                            .background {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: selected
-                                                ? [Color(white: 0.08), Color(white: 0.14)]
-                                                : [Color(white: 0.22), Color(white: 0.11)],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
-                            }
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .stroke(
-                                        selected
-                                            ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.92)
-                                            : Color.white.opacity(0.14),
-                                        lineWidth: selected ? 1.5 : 0.75
-                                    )
-                            }
-                            .shadow(
-                                color: selected
-                                    ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.32)
-                                    : Color.black.opacity(0.70),
-                                radius: selected ? 6 : 3,
-                                y: selected ? 0 : 2
-                            )
-                            .offset(y: selected ? 0.8 : 0)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(key.chineseLabel) \(key.rawValue)")
-                        .accessibilityValue(String(format: "%+.1f", val))
-                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
-                }
-                .padding(4)
-                .cncRecessedWell(cornerRadius: 11)
-            }
-            .padding(.horizontal, 16)
+                    .padding(.horizontal, 4)
 
-            // Row 2: Full-Width Engraved Scale + Millimeter Sub-Ticks + Deep Track + 3D Diamond-Knurled Silver Thumb
-            PrecisionVernierSlider(value: activeBinding, label: activeKey.chineseLabel)
+                    HStack(spacing: 7) {
+                        ForEach(DarkroomDialKey.allCases) { key in
+                            let selected = activeKey == key
+                            let val = valueFor(key)
+                            Button {
+                                HapticEngine.shared.keyClick()
+                                SoundEngine.shared.playFilterClick()
+                                withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                    activeKey = key
+                                }
+                            } label: {
+                                ZStack(alignment: .topTrailing) {
+                                    VStack(spacing: 1.5) {
+                                        Text(key.chineseLabel)
+                                            .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
+                                            .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
+                                        Text(String(format: "%+.1f", val))
+                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                            .monospacedDigit()
+                                            .foregroundStyle(selected ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.satinSilverMid)
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 44)
+
+                                    // Subtle 5px amber modified-parameter dot (replaces noisy text badges)
+                                    if abs(val) > 0.05 {
+                                        Circle()
+                                            .fill(Color(red: 1.0, green: 0.84, blue: 0.04))
+                                            .frame(width: 5, height: 5)
+                                            .padding(.top, 5)
+                                            .padding(.trailing, 5)
+                                    }
+                                }
+                                .background {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: selected
+                                                    ? [Color(white: 0.08), Color(white: 0.14)]
+                                                    : [Color(white: 0.22), Color(white: 0.11)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                }
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(
+                                            selected
+                                                ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.92)
+                                                : Color.white.opacity(0.14),
+                                            lineWidth: selected ? 1.5 : 0.75
+                                        )
+                                }
+                                .shadow(
+                                    color: selected
+                                        ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.32)
+                                        : Color.black.opacity(0.70),
+                                    radius: selected ? 6 : 3,
+                                    y: selected ? 0 : 2
+                                )
+                                .offset(y: selected ? 0.8 : 0)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(key.chineseLabel) \(key.rawValue)")
+                            .accessibilityValue(String(format: "%+.1f", val))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                    .padding(4)
+                    .cncRecessedWell(cornerRadius: 11)
+                }
                 .padding(.horizontal, 16)
+
+                // Row 2: Full-Width Engraved Scale + Millimeter Sub-Ticks + Deep Track + 3D Diamond-Knurled Silver Thumb
+                PrecisionVernierSlider(value: activeBinding, label: activeKey.chineseLabel)
+                    .padding(.horizontal, 16)
+            }
 
             // Row 3: 3-Position Physical Sliding Silver Toning Switch | Recessed SAVE RECIPE Pill | Brushed Silver Crimson-Ringed EXPOSE Plunger
             HStack(alignment: .center, spacing: 10) {
@@ -1089,6 +1228,411 @@ struct DarkroomScreenView: View {
             .padding(.bottom, 14)
         }
         .background(AnodizedDeckBackground(topHairline: true))
+    }
+
+    // MARK: - v1.4.5 CNC Physical Linear Dodge & Burn Studio Bench
+
+    private var dbWandRadius: Float {
+        switch dbWandSizeIndex {
+        case 0: return 0.08
+        case 2: return 0.24
+        default: return 0.14
+        }
+    }
+
+    private var dbWandSizeLabel: String {
+        switch dbWandSizeIndex {
+        case 0: return "小笔"
+        case 2: return "大笔"
+        default: return "中笔"
+        }
+    }
+
+    private var dbStrokeGroupCount: Int {
+        Set(dbPrimitives.map(\.strokeGroupId)).count
+    }
+
+    private var dbEffectiveDeltaEV: Float {
+        dbAction.evSign * (Float(dbSixthStops) / 6.0)
+    }
+
+    private var dodgeBurnStudioBench: some View {
+        let burnRed = PlataColors.crimsonAccent
+        let dodgeBlue = Color(red: 0.28, green: 0.66, blue: 0.96)
+        let amber = Color(red: 1.0, green: 0.84, blue: 0.04)
+
+        return VStack(spacing: 8) {
+            // Header engraved caption
+            HStack {
+                Text("DODGE & BURN · 物理线性加减光")
+                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(PlataColors.engravedLabel)
+                Spacer()
+                Text(dbStrokeGroupCount > 0 ? "已叠加 \(dbStrokeGroupCount) 笔 (\(dbPrimitives.count)/32)" : "单指在相纸上涂抹或拖拽")
+                    .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(dbStrokeGroupCount > 0 ? amber : PlataColors.dimEngraving)
+            }
+            .padding(.horizontal, 4)
+
+            // Row A: Polarity (Burn / Dodge) + 3 Physical Tools (Wand / Linear Grad / Radial Card) + Edge-Lock
+            HStack(spacing: 4) {
+                ForEach(DodgeBurnAction.allCases) { act in
+                    let selected = dbAction == act
+                    let tint = (act == .burn) ? burnRed : dodgeBlue
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        dbAction = act
+                    } label: {
+                        Text(act.rawValue)
+                            .font(.system(size: 10.5, weight: selected ? .bold : .medium))
+                            .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(selected ? tint.opacity(0.26) : Color(white: 0.14))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .stroke(selected ? tint.opacity(0.92) : Color.white.opacity(0.10), lineWidth: selected ? 1.3 : 0.7)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                ForEach(DodgeBurnTool.allCases) { tool in
+                    let selected = dbTool == tool
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        dbTool = tool
+                    } label: {
+                        Text(tool.rawValue)
+                            .font(.system(size: 10, weight: selected ? .bold : .regular))
+                            .foregroundStyle(selected ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.dimEngraving)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(selected ? Color(white: 0.08) : Color(white: 0.15))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .stroke(
+                                        selected ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.88) : Color.white.opacity(0.10),
+                                        lineWidth: selected ? 1.2 : 0.7
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // Seed-Luma Gaussian Edge-Lock Toggle
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    dbEdgeLock.toggle()
+                    showStatus(dbEdgeLock ? "锁边光晕保护 · ON (同亮度亲和)" : "锁边保护 · OFF (自由柔边)")
+                } label: {
+                    Text("锁边")
+                        .font(.system(size: 10, weight: dbEdgeLock ? .bold : .regular))
+                        .foregroundStyle(dbEdgeLock ? amber : PlataColors.dimEngraving)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(dbEdgeLock ? amber.opacity(0.16) : Color(white: 0.14))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .stroke(dbEdgeLock ? amber.opacity(0.75) : Color.white.opacity(0.10), lineWidth: dbEdgeLock ? 1.1 : 0.7)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(4)
+            .cncRecessedWell(cornerRadius: 11)
+
+            // Row B: 1/6 EV F-Stop Stepper + Brush Size + Safelight Mask + Undo / Clear / Done
+            HStack(spacing: 5) {
+                // 1/6 EV F-Stop Step Control (- / value / +)
+                HStack(spacing: 0) {
+                    Button {
+                        if dbSixthStops > 1 {
+                            dbSixthStops -= 1
+                            HapticEngine.shared.dialTick()
+                            SoundEngine.shared.playFilterClick()
+                        }
+                    } label: {
+                        Text("−")
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundStyle(dbSixthStops > 1 ? .white : PlataColors.dimEngraving.opacity(0.4))
+                            .frame(width: 28, height: 34)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("\(dbAction == .burn ? "-" : "+")\(dbSixthStops)/6")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(dbAction == .burn ? PlataColors.crimsonReadout : dodgeBlue)
+                        .frame(width: 40, height: 34)
+                        .lineLimit(1)
+
+                    Button {
+                        if dbSixthStops < 12 {
+                            dbSixthStops += 1
+                            HapticEngine.shared.dialTick()
+                            SoundEngine.shared.playFilterClick()
+                        }
+                    } label: {
+                        Text("+")
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundStyle(dbSixthStops < 12 ? .white : PlataColors.dimEngraving.opacity(0.4))
+                            .frame(width: 28, height: 34)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .background(SculptedKeyBackground(cornerRadius: 8))
+
+                // Brush Size cycler (relevant for Wand; shows 拖拽 for Grad/Radial)
+                Button {
+                    guard dbTool == .wand else { return }
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    dbWandSizeIndex = (dbWandSizeIndex + 1) % 3
+                } label: {
+                    Text(dbTool == .wand ? dbWandSizeLabel : "拖拽")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(dbTool == .wand ? .white : PlataColors.dimEngraving)
+                        .lineLimit(1)
+                        .frame(height: 34)
+                        .padding(.horizontal, 7)
+                        .background(SculptedKeyBackground(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .disabled(dbTool != .wand)
+
+                // Toggle Safelight Coverage Mask Preview
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    pinDBMaskOverlay.toggle()
+                } label: {
+                    Text("遮罩")
+                        .font(.system(size: 10, weight: pinDBMaskOverlay ? .bold : .medium))
+                        .foregroundStyle(pinDBMaskOverlay ? PlataColors.crimsonReadout : PlataColors.engravedLabel)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: pinDBMaskOverlay))
+                }
+                .buttonStyle(.plain)
+
+                // Undo Last Stroke Group
+                Button {
+                    undoLastDodgeBurnStroke()
+                } label: {
+                    Text("撤销")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(dbPrimitives.isEmpty ? PlataColors.dimEngraving.opacity(0.45) : .white)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background(SculptedKeyBackground(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .disabled(dbPrimitives.isEmpty)
+
+                // Clear All
+                Button {
+                    clearAllDodgeBurnStrokes()
+                } label: {
+                    Text("清空")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(dbPrimitives.isEmpty ? PlataColors.dimEngraving.opacity(0.45) : PlataColors.engravedLabel)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background(SculptedKeyBackground(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .disabled(dbPrimitives.isEmpty)
+
+                // Done -> Return to Main Console
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        isDodgeBurnActive = false
+                        isPaintingDB = false
+                        pinDBMaskOverlay = false
+                    }
+                } label: {
+                    Text("完成")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: true, isCrimsonAccented: true))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(minHeight: 122)
+    }
+
+    private func viewPointToPhotoUV(_ point: CGPoint, viewSize: CGSize) -> SIMD2<Float> {
+        let vw = max(Float(viewSize.width), 1.0)
+        let vh = max(Float(viewSize.height), 1.0)
+        let viewUV = SIMD2<Float>(Float(point.x) / vw, Float(point.y) / vh)
+        let imgW = max(Float(sourceImage.size.width * sourceImage.scale), 1.0)
+        let imgH = max(Float(sourceImage.size.height * sourceImage.scale), 1.0)
+        let imgAspect = max(imgW / imgH, 0.001)
+        let viewAspect = max(vw / vh, 0.001)
+        var c = viewUV - SIMD2<Float>(repeating: 0.5)
+        if viewAspect > imgAspect {
+            c.y *= imgAspect / viewAspect
+        } else {
+            c.x *= viewAspect / imgAspect
+        }
+        c /= max(zoom, 1.0)
+        c -= pan
+        return SIMD2<Float>(
+            min(max(c.x + 0.5, 0.0), 1.0),
+            min(max(c.y + 0.5, 0.0), 1.0)
+        )
+    }
+
+    private func appendDodgeBurnPrimitive(_ primitive: DodgeBurnPrimitive) {
+        if dbPrimitives.count >= 32 {
+            dbPrimitives.removeFirst()
+        }
+        dbPrimitives.append(primitive)
+    }
+
+    private func handleDodgeBurnDragChanged(location: CGPoint, viewSize: CGSize) {
+        let uv = viewPointToPhotoUV(location, viewSize: viewSize)
+        if !isPaintingDB {
+            isPaintingDB = true
+            activeStrokeGroupId = nextStrokeGroupId
+            nextStrokeGroupId += 1
+            activeStrokeSeedLogLuma = MonochromeEngine.shared.sampleSeedLogLuma(image: sourceImage, uv: uv)
+            HapticEngine.shared.dialTick()
+
+            switch dbTool {
+            case .wand:
+                let dot = DodgeBurnPrimitive(
+                    strokeGroupId: activeStrokeGroupId,
+                    p0: uv,
+                    p1: uv,
+                    radius: dbWandRadius,
+                    deltaEV: dbEffectiveDeltaEV,
+                    seedLogLuma: activeStrokeSeedLogLuma,
+                    tool: .wand,
+                    edgeLock: dbEdgeLock
+                )
+                appendDodgeBurnPrimitive(dot)
+                lastWandUV = uv
+                activeDragPrimitiveId = nil
+            case .linearGrad:
+                let grad = DodgeBurnPrimitive(
+                    strokeGroupId: activeStrokeGroupId,
+                    p0: uv,
+                    p1: SIMD2<Float>(uv.x, min(uv.y + 0.04, 1.0)),
+                    radius: 0.14,
+                    deltaEV: dbEffectiveDeltaEV,
+                    seedLogLuma: activeStrokeSeedLogLuma,
+                    tool: .linearGrad,
+                    edgeLock: dbEdgeLock
+                )
+                appendDodgeBurnPrimitive(grad)
+                activeDragPrimitiveId = grad.id
+            case .radialCard:
+                let radial = DodgeBurnPrimitive(
+                    strokeGroupId: activeStrokeGroupId,
+                    p0: uv,
+                    p1: uv,
+                    radius: 0.12,
+                    deltaEV: dbEffectiveDeltaEV,
+                    seedLogLuma: activeStrokeSeedLogLuma,
+                    tool: .radialCard,
+                    edgeLock: dbEdgeLock
+                )
+                appendDodgeBurnPrimitive(radial)
+                activeDragPrimitiveId = radial.id
+            }
+            return
+        }
+
+        // Ongoing drag update
+        switch dbTool {
+        case .wand:
+            guard let prev = lastWandUV else {
+                lastWandUV = uv
+                return
+            }
+            let dist = hypot(uv.x - prev.x, uv.y - prev.y)
+            let minStep = max(dbWandRadius * 0.45, 0.035)
+            if dist >= minStep {
+                let seg = DodgeBurnPrimitive(
+                    strokeGroupId: activeStrokeGroupId,
+                    p0: prev,
+                    p1: uv,
+                    radius: dbWandRadius,
+                    deltaEV: dbEffectiveDeltaEV,
+                    seedLogLuma: activeStrokeSeedLogLuma,
+                    tool: .wand,
+                    edgeLock: dbEdgeLock
+                )
+                appendDodgeBurnPrimitive(seg)
+                lastWandUV = uv
+            }
+        case .linearGrad:
+            if let id = activeDragPrimitiveId, let idx = dbPrimitives.firstIndex(where: { $0.id == id }) {
+                dbPrimitives[idx].p1 = uv
+            }
+        case .radialCard:
+            if let id = activeDragPrimitiveId, let idx = dbPrimitives.firstIndex(where: { $0.id == id }) {
+                let p0 = dbPrimitives[idx].p0
+                let r = min(max(hypot(uv.x - p0.x, uv.y - p0.y), 0.05), 0.78)
+                dbPrimitives[idx].p1 = uv
+                dbPrimitives[idx].radius = r
+            }
+        }
+    }
+
+    private func handleDodgeBurnDragEnded() {
+        guard isPaintingDB else { return }
+        isPaintingDB = false
+        lastWandUV = nil
+        activeDragPrimitiveId = nil
+        HapticEngine.shared.keyClick()
+    }
+
+    private func undoLastDodgeBurnStroke() {
+        guard let lastGroup = dbPrimitives.last?.strokeGroupId else { return }
+        HapticEngine.shared.keyClick()
+        SoundEngine.shared.playFilterClick()
+        dbPrimitives.removeAll { $0.strokeGroupId == lastGroup }
+        showStatus("已撤销上一笔加减光")
+    }
+
+    private func clearAllDodgeBurnStrokes() {
+        guard !dbPrimitives.isEmpty else { return }
+        HapticEngine.shared.switchSnap()
+        SoundEngine.shared.playSwitchSnap()
+        dbPrimitives.removeAll()
+        showStatus("已清空全部局部加减光")
     }
 
     // MARK: - 3-Position Physical Sliding Brushed-Silver Mechanical Toning Switch
@@ -1253,6 +1797,7 @@ struct DarkroomScreenView: View {
         let snapshotSpectral = opticalPrefs.spectralEngineEnabled
         let snapshotPreset = exportPreset
         let snapshotStockCode = baseStock.code
+        let snapshotDodgeBurn = dbPrimitives
         let started = CFAbsoluteTimeGetCurrent()
 
         Task {
@@ -1278,7 +1823,9 @@ struct DarkroomScreenView: View {
                 maxAutoGain: snapshotMaxGain,
                 useSpectralLUT: snapshotSpectral,
                 showHighlightZebra: false,
-                exportGrainScaleBoost: snapshotPreset.grainScaleBoost
+                exportGrainScaleBoost: snapshotPreset.grainScaleBoost,
+                dodgeBurnPrimitives: snapshotDodgeBurn,
+                showDodgeBurnMask: false
             )
             let printImg = await Task.detached(priority: .userInitiated) {
                 MonochromeEngine.shared.renderFinalPrint(

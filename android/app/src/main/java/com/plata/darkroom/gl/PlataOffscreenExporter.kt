@@ -25,6 +25,8 @@ import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.PrintMatStyle
 import kotlin.math.cos
+import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.sin
 import java.io.File
 import java.io.FileOutputStream
@@ -52,6 +54,36 @@ object PlataOffscreenExporter {
     /** Snaps any pixel dimension to an exact 16 px JPEG MCU multiple to eliminate social-CDN macroblock padding ringing. */
     fun snap16(value: Int): Int = ((value + 8) / 16).coerceAtLeast(1) * 16
 
+    /**
+     * Samples a 9x9 linear-light neighborhood around normalized photo UV [0..1]x[0..1]
+     * and returns log2(L / 0.18) as the Seed-Luma anchor for Edge-Locked Dodge & Burn.
+     */
+    fun sampleSeedLogLuma(bitmap: Bitmap?, u: Float, v: Float): Float {
+        if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) return 0f
+        val w = bitmap.width
+        val h = bitmap.height
+        val cx = (u.coerceIn(0f, 1f) * (w - 1)).roundToInt()
+        val cy = (v.coerceIn(0f, 1f) * (h - 1)).roundToInt()
+        fun srgbToLin(c: Float): Float =
+            if (c <= 0.04045f) c / 12.92f else ((c + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
+        var sum = 0.0
+        var count = 0
+        for (dy in -4..4 step 2) {
+            val py = (cy + dy).coerceIn(0, h - 1)
+            for (dx in -4..4 step 2) {
+                val px = (cx + dx).coerceIn(0, w - 1)
+                val pixel = bitmap.getPixel(px, py)
+                val r = srgbToLin(Color.red(pixel) / 255f)
+                val g = srgbToLin(Color.green(pixel) / 255f)
+                val b = srgbToLin(Color.blue(pixel) / 255f)
+                sum += 0.2126 * r + 0.7152 * g + 0.0722 * b
+                count++
+            }
+        }
+        val avgLin = (sum / count.coerceAtLeast(1)).coerceAtLeast(1e-5)
+        return (ln(avgLin / 0.18) / ln(2.0)).toFloat().coerceIn(-6f, 4f)
+    }
+
     fun renderAndExportPrint(
         context: Context,
         sourceBitmap: Bitmap,
@@ -76,6 +108,7 @@ object PlataOffscreenExporter {
             showOriginal = false,
             showHighlightZebra = false,
             showZoneMap = false,
+            showDodgeBurnMask = false,
             exportGrainScaleBoost = exportPreset.grainScaleBoost
         )
         val rendered = renderOffscreenGLES30(context, sourceBitmap, renderParams, renderW, renderH)

@@ -54,6 +54,40 @@ class PlataGLPipeline(private val supportOes: Boolean) {
     private val fbos = IntArray(5)
     private val texs = IntArray(5)
 
+    // Pre-allocated zero-GC uniform staging buffers for up to 32 parametric Dodge & Burn primitives
+    private val db0Buf = FloatArray(32 * 4)
+    private val db1Buf = FloatArray(32 * 4)
+
+    private fun uploadDodgeBurnUniforms(prog: Int, params: DarkroomParams, showMask: Boolean) {
+        val prims = params.dodgeBurnPrimitives
+        val count = min(prims.size, 32)
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(prog, "uDbHeader"),
+            count.toFloat(),
+            if (showMask && count > 0) 1f else 0f,
+            0.90f,
+            0f
+        )
+        if (count > 0) {
+            for (i in 0 until count) {
+                val p = prims[i]
+                val base = i * 4
+                db0Buf[base] = p.p0x
+                db0Buf[base + 1] = p.p0y
+                db0Buf[base + 2] = p.p1x
+                db0Buf[base + 3] = p.p1y
+
+                val rClamped = p.radius.coerceIn(0.03f, 0.85f)
+                db1Buf[base] = p.tool.shaderIndex + rClamped
+                db1Buf[base + 1] = p.deltaEV
+                db1Buf[base + 2] = p.seedLogLuma
+                db1Buf[base + 3] = if (p.edgeLock) 1f else 0f
+            }
+            GLES30.glUniform4fv(GLES30.glGetUniformLocation(prog, "uDb0"), count, db0Buf, 0)
+            GLES30.glUniform4fv(GLES30.glGetUniformLocation(prog, "uDb1"), count, db1Buf, 0)
+        }
+    }
+
     private val screenQuad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4)
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
@@ -304,6 +338,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             1f,
             0f
         )
+        uploadDodgeBurnUniforms(baseProg, params, showMask = false)
         drawQuad(quadBuffer)
 
         // PASS 2: Dual-Radius Separable 9-Tap Gaussian Halation Pyramid (1/4 narrow + 1/8 wide)
@@ -411,6 +446,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             1f,
             0f
         )
+        uploadDodgeBurnUniforms(compositeProgram, params, showMask = params.showDodgeBurnMask)
         drawQuad(screenQuad)
     }
 
