@@ -13,34 +13,40 @@ private struct RetainedCVTextureBox: @unchecked Sendable {
     let value: CVMetalTexture
 }
 
+private final class WeakMTKViewBox {
+    weak var view: MTKView?
+    init(_ view: MTKView) { self.view = view }
+}
+
 /// Lock-protected live camera frame handoff from AVFoundation sample queue directly to MTKView,
 /// avoiding 30–60 Hz SwiftUI view-tree diffing on physical devices.
+/// Maintains a weak list of attached views so sheets, fullScreenCovers (Super-Snap), and orientation
+/// swaps NEVER orphan the underlying Camera viewfinder MTKView!
 final class LiveFrameBridge: @unchecked Sendable {
     private let lock = NSLock()
     private var latestBuffer: CVPixelBuffer?
     private var frameCounter: UInt32 = 0
     private var isDisplayScheduled: Bool = false
     private var lastScheduleTime: CFTimeInterval = 0
-    private weak var targetView: MTKView?
+    private var attachedViews: [WeakMTKViewBox] = []
     private let minFrameInterval: CFTimeInterval = ProcessInfo.processInfo.isiOSAppOnMac ? (1.0 / 24.0) : 0.0
 
     func attach(_ view: MTKView?) {
+        guard let view else { return }
         lock.lock()
-        targetView = view
+        attachedViews.removeAll { $0.view == nil || $0.view === view }
+        attachedViews.append(WeakMTKViewBox(view))
         let hasFrame = latestBuffer != nil
         lock.unlock()
-        if hasFrame, let view {
-            scheduleDisplay(on: view)
+        if hasFrame {
+            scheduleDisplay()
         }
     }
 
-    /// Identity-checked detach so an outgoing MTKView's dismantleUIView during orientation rotation
-    /// NEVER wipes out a newly attached MTKView in the new orientation!
+    /// Identity-checked detach: removes ONLY the dismantled view, keeping any active viewfinder alive!
     func detach(_ view: MTKView) {
         lock.lock()
-        if targetView === view {
-            targetView = nil
-        }
+        attachedViews.removeAll { $0.view == nil || $0.view === view }
         lock.unlock()
     }
 
@@ -49,28 +55,21 @@ final class LiveFrameBridge: @unchecked Sendable {
         lock.lock()
         latestBuffer = buffer
         frameCounter &+= 1
-        let view = targetView
+        attachedViews.removeAll { $0.view == nil }
+        let hasView = !attachedViews.isEmpty
         let intervalOK = (minFrameInterval <= 0.0) || (now - lastScheduleTime >= minFrameInterval)
-        let shouldSchedule = (view != nil && !isDisplayScheduled && intervalOK)
+        let shouldSchedule = (hasView && !isDisplayScheduled && intervalOK)
         if shouldSchedule {
             isDisplayScheduled = true
             lastScheduleTime = now
         }
         lock.unlock()
-        if shouldSchedule, let view {
-            DispatchQueue.main.async { [weak self, weak view] in
-                self?.lock.lock()
-                self?.isDisplayScheduled = false
-                let currentTarget = self?.targetView
-                self?.lock.unlock()
-                if let view, view === currentTarget, view.window != nil, !view.isHidden {
-                    view.setNeedsDisplay()
-                }
-            }
+        if shouldSchedule {
+            scheduleDisplayOnMain()
         }
     }
 
-    private func scheduleDisplay(on view: MTKView) {
+    private func scheduleDisplay() {
         lock.lock()
         if isDisplayScheduled {
             lock.unlock()
@@ -78,12 +77,23 @@ final class LiveFrameBridge: @unchecked Sendable {
         }
         isDisplayScheduled = true
         lock.unlock()
-        DispatchQueue.main.async { [weak self, weak view] in
-            self?.lock.lock()
-            self?.isDisplayScheduled = false
-            self?.lock.unlock()
-            if let view, view.window != nil, !view.isHidden {
-                view.setNeedsDisplay()
+        scheduleDisplayOnMain()
+    }
+
+    private func scheduleDisplayOnMain() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.isDisplayScheduled = false
+            self.attachedViews.removeAll { $0.view == nil }
+            let candidates = self.attachedViews.compactMap { $0.view }
+            self.lock.unlock()
+            // Redraw the topmost visible attached view (e.g. Peek view when peeking, else Camera viewfinder)
+            for view in candidates.reversed() {
+                if view.window != nil && !view.isHidden && view.drawableSize.width >= 2 && view.drawableSize.height >= 2 {
+                    view.setNeedsDisplay()
+                    break
+                }
             }
         }
     }
@@ -268,7 +278,6 @@ final class MonochromeEngine: @unchecked Sendable {
     private(set) var isSpectralAtlasLoaded: Bool = false
     private let textureLoader: MTKTextureLoader?
     private var textureCache: CVMetalTextureCache?
-    private var cvFrameUploadCount: UInt64 = 0
 
     private init() {
         let dev = MTLCreateSystemDefaultDevice()
@@ -440,11 +449,9 @@ final class MonochromeEngine: @unchecked Sendable {
 
     func makeTexture(from pixelBuffer: CVPixelBuffer) -> (MTLTexture, CVMetalTexture, Bool)? {
         guard let cache = textureCache else { return nil }
-        // Flush periodically (every 120 frames) instead of every frame; per-frame flush stalls Metal on Apple Silicon Mac!
-        cvFrameUploadCount &+= 1
-        if cvFrameUploadCount % 120 == 0 {
-            CVMetalTextureCacheFlush(cache, 0)
-        }
+        // CRITICAL: Must flush CVMetalTextureCache every frame so recycled CVPixelBuffers are returned
+        // immediately to AVCaptureVideoDataOutput's ~15-frame hardware pool (otherwise camera freezes after 0.5s!).
+        CVMetalTextureCacheFlush(cache, 0)
         let width = CVPixelBufferGetWidth(pixelBuffer)
         let height = CVPixelBufferGetHeight(pixelBuffer)
         var cvTex: CVMetalTexture?
@@ -1155,7 +1162,8 @@ struct MonochromeMetalView: UIViewRepresentable {
             if let retainedCVTex {
                 let box = RetainedCVTextureBox(value: retainedCVTex)
                 cmdBuf.addCompletedHandler { _ in
-                    _ = box.value
+                    // Keep CVMetalTexture alive until GPU finishes reading it; next frame flushes cache cleanly
+                    withExtendedLifetime(box) {}
                 }
             }
             cmdBuf.present(drawable)

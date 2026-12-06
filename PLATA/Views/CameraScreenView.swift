@@ -143,6 +143,18 @@ struct CameraScreenView: View {
             .onChange(of: shouldRunHorizonMonitor) { _, _ in
                 syncHorizonMonitorState()
             }
+            .onChange(of: showDiagnosticsSheet) { _, isOpen in
+                if !isOpen { camera.ensureRunning() }
+            }
+            .onChange(of: showFilmCatalog) { _, isOpen in
+                if !isOpen { camera.ensureRunning() }
+            }
+            .onChange(of: showSuperSnap) { _, isOpen in
+                if !isOpen { camera.ensureRunning() }
+            }
+            .onChange(of: isCameraFrontmost) { _, front in
+                if front { camera.ensureRunning() }
+            }
             .onChange(of: rootGeo.size) { _, newSize in
                 let nextLandscape = newSize.width > newSize.height
                 if nextLandscape != isLandscapeLayout {

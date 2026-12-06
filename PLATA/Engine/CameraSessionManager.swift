@@ -300,6 +300,25 @@ final class CameraSessionManager: NSObject, ObservableObject {
         #endif
     }
 
+    func ensureRunning() {
+        #if targetEnvironment(simulator)
+        return
+        #else
+        guard isAuthorized else { return }
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            if self.isConfigured && !self.session.isRunning {
+                self.session.startRunning()
+                LaunchDiagnosticsLogger.shared.log(
+                    category: "Camera",
+                    level: .info,
+                    "AVCaptureSession auto-resumed on view return"
+                )
+            }
+        }
+        #endif
+    }
+
     func stop() {
         sessionQueue.async { [weak self] in
             guard let self else { return }
