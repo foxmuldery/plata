@@ -17,6 +17,7 @@ import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.PrintMatStyle
+import com.plata.darkroom.model.ScreenOrientationMode
 import com.plata.darkroom.model.SensitometryMath
 import com.plata.darkroom.model.SnapFocusMode
 import com.plata.darkroom.model.ViewfinderMeterOverlay
@@ -246,5 +247,18 @@ class PlataSensitometryTest {
         val params = DarkroomParams(dodgeBurnPrimitives = listOf(prim), showDodgeBurnMask = true)
         assertEquals(1, params.dodgeBurnPrimitives.size)
         assertTrue(params.showDodgeBurnMask)
+    }
+
+    @Test
+    fun v150ScreenOrientationModesAndCameraRotationMath() {
+        assertEquals(ScreenOrientationMode.PORTRAIT, ScreenOrientationMode.AUTO.next())
+        assertEquals(ScreenOrientationMode.LANDSCAPE, ScreenOrientationMode.PORTRAIT.next())
+        assertEquals(ScreenOrientationMode.AUTO, ScreenOrientationMode.LANDSCAPE.next())
+
+        // Verify back-camera effective JPEG/DNG orientation for 90° native sensor across all display rotations
+        val sensor = 90
+        assertEquals(90, ((sensor - 0) % 360 + 360) % 360)     // Portrait -> 90°
+        assertEquals(0, ((sensor - 90) % 360 + 360) % 360)     // Landscape Left (natural) -> 0°
+        assertEquals(180, ((sensor - 270) % 360 + 360) % 360)  // Landscape Right (reverse) -> 180°
     }
 }

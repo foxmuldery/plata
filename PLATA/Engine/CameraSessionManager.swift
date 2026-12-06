@@ -96,6 +96,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
     private nonisolated(unsafe) let photoOutput = AVCapturePhotoOutput()
     private nonisolated(unsafe) var videoDevice: AVCaptureDevice?
     private nonisolated(unsafe) var isConfigured: Bool = false
+    private nonisolated(unsafe) var activeRotationAngle: CGFloat = 90
     private nonisolated(unsafe) var lastTelemetryTimestamp: CFTimeInterval = 0
     private nonisolated(unsafe) var pendingCaptureIsRaw: Bool = false
     private nonisolated(unsafe) var pendingCaptureIsProRaw: Bool = false
@@ -147,6 +148,30 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
     func cycleSnapFocusMode() {
         setSnapFocus(snapFocusMode.next())
+    }
+
+    /// Synchronizes both live Metal video feed and still photo output rotation with the active UI orientation
+    /// so Portrait (90°), Landscape Right (0° — natural right-hand shutter), and Landscape Left (180°) stay 100% upright.
+    func updateInterfaceOrientation(_ orientation: UIInterfaceOrientation) {
+        let targetAngle: CGFloat
+        switch orientation {
+        case .landscapeRight:     targetAngle = 0
+        case .landscapeLeft:      targetAngle = 180
+        case .portraitUpsideDown: targetAngle = 270
+        default:                  targetAngle = 90
+        }
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            self.activeRotationAngle = targetAngle
+            if let vConn = self.videoOutput.connection(with: .video),
+               vConn.isVideoRotationAngleSupported(targetAngle) {
+                vConn.videoRotationAngle = targetAngle
+            }
+            if let pConn = self.photoOutput.connection(with: .video),
+               pConn.isVideoRotationAngleSupported(targetAngle) {
+                pConn.videoRotationAngle = targetAngle
+            }
+        }
     }
 
     /// Street-photography Snap Focus (AF / 1.5m / 3m / ∞): locks hardware lensPosition on the physical
@@ -422,8 +447,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     }
                 }
 
-                if let conn = output.connection(with: .video), conn.isVideoRotationAngleSupported(90) {
-                    conn.videoRotationAngle = 90
+                let captureAngle = self.activeRotationAngle
+                if let conn = output.connection(with: .video), conn.isVideoRotationAngleSupported(captureAngle) {
+                    conn.videoRotationAngle = captureAngle
                 }
 
                 Task { @MainActor [weak self] in
@@ -497,8 +523,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
             vOut.setSampleBufferDelegate(self, queue: fQueue)
             if captureSession.canAddOutput(vOut) {
                 captureSession.addOutput(vOut)
-                if let conn = vOut.connection(with: .video), conn.isVideoRotationAngleSupported(90) {
-                    conn.videoRotationAngle = 90
+                let angle = self.activeRotationAngle
+                if let conn = vOut.connection(with: .video), conn.isVideoRotationAngleSupported(angle) {
+                    conn.videoRotationAngle = angle
                 }
             } else {
                 LaunchDiagnosticsLogger.shared.log(
@@ -510,32 +537,17 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
             if captureSession.canAddOutput(pOut) {
                 captureSession.addOutput(pOut)
-                // Pre-startRunning() format negotiation: select highestPhotoQuality format so ProRAW & Bayer RAW
-                // pixel formats are cleanly exposed alongside live video preview without runtime pipeline stalls.
-                if let bestFormat = device.formats
-                    .filter({ $0.isHighestPhotoQualitySupported })
-                    .max(by: { lhs, rhs in
-                        let lDim = CMVideoFormatDescriptionGetDimensions(lhs.formatDescription)
-                        let rDim = CMVideoFormatDescriptionGetDimensions(rhs.formatDescription)
-                        return Int(lDim.width) * Int(lDim.height) < Int(rDim.width) * Int(rDim.height)
-                    }) {
-                    do {
-                        try device.lockForConfiguration()
-                        device.activeFormat = bestFormat
-                        device.unlockForConfiguration()
-                    } catch {
-                        LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "HighestPhotoQuality format lock skipped: \(error.localizedDescription)")
-                    }
-                }
-
+                // Preserve native .photo 4:3 full-sensor format (do NOT overwrite device.activeFormat with
+                // 16:9 video formats, which strips Bayer RAW support on iPhone XS/11/12/13/14/15/16!).
                 // Must enable Apple ProRAW BEFORE captureSession.startRunning()
                 if pOut.isAppleProRAWSupported {
                     pOut.isAppleProRAWEnabled = true
                 }
 
-                // Enable iOS 17+ Zero-Shutter-Lag & Responsive Capture for instant street photography
+                // Enable Zero-Shutter-Lag only on >4.5 GB RAM devices to prevent iOS memory warnings on 4 GB A12/A13 iPhones
+                let hasHighRAM = ProcessInfo.processInfo.physicalMemory > 4_500_000_000
                 pOut.maxPhotoQualityPrioritization = .balanced
-                if pOut.isZeroShutterLagSupported {
+                if hasHighRAM && pOut.isZeroShutterLagSupported {
                     pOut.isZeroShutterLagEnabled = true
                 }
                 if pOut.isResponsiveCaptureSupported {
@@ -544,8 +556,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 if pOut.isFastCapturePrioritizationSupported {
                     pOut.isFastCapturePrioritizationEnabled = true
                 }
-                if let conn = pOut.connection(with: .video), conn.isVideoRotationAngleSupported(90) {
-                    conn.videoRotationAngle = 90
+                let angle = self.activeRotationAngle
+                if let conn = pOut.connection(with: .video), conn.isVideoRotationAngleSupported(angle) {
+                    conn.videoRotationAngle = angle
                 }
             } else {
                 LaunchDiagnosticsLogger.shared.log(

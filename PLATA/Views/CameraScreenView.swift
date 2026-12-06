@@ -25,8 +25,15 @@ struct CameraScreenView: View {
     @State private var shutterVeilOpacity: Double = 0
     @State private var filterEdgeFlashOpacity: Double = 0
     @State private var statusBanner: String?
-    @State private var starterPreview = PlataStarterPhoto.create()
+    @State private var starterPreview: UIImage? = {
+        #if targetEnvironment(simulator)
+        return PlataStarterPhoto.create()
+        #else
+        return nil
+        #endif
+    }()
     @State private var latestThumb: UIImage?
+    @State private var isLandscapeLayout: Bool = false
 
     // Reversed Exposure Compensation (EV) physical diamond-knurled roller states
     @State private var evDragStartBias: Float?
@@ -44,7 +51,90 @@ struct CameraScreenView: View {
 
     let onOpenDarkroom: (UIImage?, FilmStock, OpticalColorFilter, EaselFormat) -> Void
 
+    private var effectiveFormat: EaselFormat {
+        (isLandscapeLayout && activeFormat == .threeFour) ? .fourThree : activeFormat
+    }
+
+    private func resolvedFallbackImage() -> UIImage {
+        if let existing = starterPreview { return existing }
+        let created = PlataStarterPhoto.create()
+        starterPreview = created
+        return created
+    }
+
+    private func syncCameraOrientation() {
+        let iface = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first?.interfaceOrientation ?? .portrait
+        camera.updateInterfaceOrientation(iface)
+    }
+
     var body: some View {
+        GeometryReader { rootGeo in
+            let isLandscape = rootGeo.size.width > rootGeo.size.height
+
+            Group {
+                if isLandscape {
+                    landscapeCameraBody
+                } else {
+                    portraitCameraBody
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black.ignoresSafeArea())
+            .onAppear {
+                isLandscapeLayout = isLandscape
+                syncCameraOrientation()
+                camera.start()
+                if let latest = negativeVault.latestNegative {
+                    latestThumb = negativeVault.loadImage(for: latest)
+                }
+                #if DEBUG
+                let args = ProcessInfo.processInfo.arguments
+                if args.contains("-PLATA_PREVIEW_CATALOG") {
+                    showFilmCatalog = true
+                } else if args.contains("-PLATA_PREVIEW_DRAWER") {
+                    isFilmFilterDrawerOpen = true
+                } else if args.contains("-PLATA_PREVIEW_DARKROOM") {
+                    onOpenDarkroom(latestThumb ?? resolvedFallbackImage(), recipeStore.selectedStock, activeFilter, effectiveFormat)
+                }
+                #endif
+            }
+            .onChange(of: rootGeo.size) { _, newSize in
+                let nextLandscape = newSize.width > newSize.height
+                if nextLandscape != isLandscapeLayout {
+                    isLandscapeLayout = nextLandscape
+                }
+                syncCameraOrientation()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+                syncCameraOrientation()
+            }
+            .onDisappear {
+                cancelCatalogCharge()
+                camera.stop()
+            }
+        }
+        .sheet(isPresented: $showFilmCatalog) {
+            FilmCatalogSheet(
+                userLatestPhoto: latestThumb,
+                initialStockId: recipeStore.selectedStockId,
+                activeFilter: activeFilter,
+                onSelectStock: { chosen in
+                    recipeStore.selectStock(chosen.id)
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Loaded film stock from catalog: \(chosen.code)")
+                    showStatus("已装入 · \(chosen.code)")
+                }
+            )
+            .environmentObject(recipeStore)
+        }
+        .sheet(isPresented: $showDiagnosticsSheet) {
+            DiagnosticsAboutSheet()
+                .environmentObject(recipeStore)
+        }
+    }
+
+    private var portraitCameraBody: some View {
         VStack(spacing: 0) {
             // Pure pitch-black frameless rangefinder telemetry bar (zero clunky boxes)
             pureTopTelemetryBar
@@ -79,43 +169,349 @@ struct CameraScreenView: View {
             // Photo-realistic sculpted matte-black anodized aluminum camera deck
             cameraControlDeck
         }
-        .background(Color.black.ignoresSafeArea())
-        .onAppear {
-            camera.start()
-            if let latest = negativeVault.latestNegative {
-                latestThumb = negativeVault.loadImage(for: latest)
-            }
-            #if DEBUG
-            let args = ProcessInfo.processInfo.arguments
-            if args.contains("-PLATA_PREVIEW_CATALOG") {
-                showFilmCatalog = true
-            } else if args.contains("-PLATA_PREVIEW_DRAWER") {
-                isFilmFilterDrawerOpen = true
-            } else if args.contains("-PLATA_PREVIEW_DARKROOM") {
-                onOpenDarkroom(latestThumb ?? starterPreview, recipeStore.selectedStock, activeFilter, activeFormat)
-            }
-            #endif
-        }
-        .onDisappear {
-            cancelCatalogCharge()
-            camera.stop()
-        }
-        .sheet(isPresented: $showFilmCatalog) {
-            FilmCatalogSheet(
-                userLatestPhoto: latestThumb,
-                initialStockId: recipeStore.selectedStockId,
-                activeFilter: activeFilter,
-                onSelectStock: { chosen in
-                    recipeStore.selectStock(chosen.id)
-                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Loaded film stock from catalog: \(chosen.code)")
-                    showStatus("已装入 · \(chosen.code)")
+    }
+
+    // MARK: - Bespoke Landscape Rangefinder Camera Layout (Two-Handed Horizontal Instrument)
+
+    private var landscapeCameraBody: some View {
+        HStack(spacing: 0) {
+            // Left Vertical Optical Telemetry Rail (ISO / Shutter / AE / Zebra-Zone / Flash)
+            landscapeLeftTelemetryRail
+
+            // Center Massive Horizontal Monochrome Rangefinder Viewfinder
+            ZStack(alignment: .bottom) {
+                viewfinderSection
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if isFilmFilterDrawerOpen {
+                            closeFilmFilterDrawer()
+                        }
+                    }
+
+                if isFilmFilterDrawerOpen {
+                    collapsibleFilmFilterDrawer
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 8)
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .asymmetric(
+                                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                                    removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .bottom))
+                                )
+                        )
                 }
-            )
-            .environmentObject(recipeStore)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // Right Sculpted Anodized Aluminum Thumb-Grip Control Deck
+            landscapeRightGripDeck
         }
-        .sheet(isPresented: $showDiagnosticsSheet) {
-            DiagnosticsAboutSheet()
-                .environmentObject(recipeStore)
+    }
+
+    private var landscapeLeftTelemetryRail: some View {
+        VStack(spacing: 6) {
+            // ISO & Diagnostics / Settings
+            Button {
+                HapticEngine.shared.keyClick()
+                SoundEngine.shared.playFilterClick()
+                showDiagnosticsSheet = true
+            } label: {
+                VStack(spacing: 1) {
+                    Text("ISO")
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                    Text("\(recipeStore.selectedStock.iso)")
+                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(PlataColors.engravedLabel)
+                }
+                .frame(width: 58, height: 42)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("感光度 ISO \(recipeStore.selectedStock.iso)，点按打开设置与横屏开关")
+
+            Text(camera.shutterLabel)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(PlataColors.engravedLabel.opacity(0.86))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: 58)
+
+            Spacer(minLength: 4)
+
+            // AE Lock
+            Button {
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playSwitchSnap()
+                camera.toggleAELock()
+                showStatus(camera.isAELocked ? "曝光已锁定 · AE-L" : "已恢复自动测光")
+            } label: {
+                Text("AE")
+                    .font(.system(size: 10.5, weight: camera.isAELocked ? .bold : .medium, design: .monospaced))
+                    .foregroundStyle(camera.isAELocked ? Color(red: 1.0, green: 0.84, blue: 0.04) : PlataColors.dimEngraving)
+                    .frame(width: 44, height: 38)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(camera.isAELocked ? Color(red: 1.0, green: 0.84, blue: 0.04).opacity(0.14) : Color.white.opacity(0.04))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(camera.isAELocked ? Color(red: 1.0, green: 0.84, blue: 0.04).opacity(0.6) : Color.white.opacity(0.08), lineWidth: 0.8)
+                    )
+            }
+            .buttonStyle(.plain)
+
+            // Zebra / Zone Map Meter Overlay
+            Button {
+                HapticEngine.shared.keyClick()
+                SoundEngine.shared.playFilterClick()
+                meterOverlay = meterOverlay.next()
+                showStatus(meterOverlay.localizedTitle)
+            } label: {
+                Group {
+                    if meterOverlay == .zoneMap {
+                        Text("Z·M")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.04))
+                    } else {
+                        Image(systemName: "sun.max.trianglebadge.exclamationmark")
+                            .font(.system(size: 12.5, weight: meterOverlay == .zebra ? .bold : .regular))
+                            .foregroundStyle(meterOverlay == .zebra ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
+                    }
+                }
+                .frame(width: 44, height: 38)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.8))
+            }
+            .buttonStyle(.plain)
+
+            // Flash Cycler
+            Button {
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playSwitchSnap()
+                camera.cycleFlashMode()
+                showStatus("闪光灯 · \(camera.flashMode.localizedTitle)")
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: camera.flashMode.sfSymbolName)
+                        .font(.system(size: 11.5, weight: .medium))
+                    Text(camera.flashMode.rawValue)
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                }
+                .foregroundStyle(camera.flashMode == .on ? PlataColors.crimsonReadout : PlataColors.engravedLabel.opacity(0.84))
+                .frame(width: 44, height: 40)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.8))
+            }
+            .buttonStyle(.plain)
+            .disabled(!camera.isFlashSupported && !camera.isUsingSimulatorFallback)
+            .opacity((camera.isFlashSupported || camera.isUsingSimulatorFallback) ? 1.0 : 0.40)
+        }
+        .padding(.vertical, 10)
+        .frame(width: 66)
+        .frame(maxHeight: .infinity)
+        .background(Color.black)
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(Color.white.opacity(0.08)).frame(width: 0.8)
+        }
+    }
+
+    private var landscapeRightGripDeck: some View {
+        VStack(spacing: 8) {
+            // Top: 3-position CNC Focal Length Selector (28 / 35 / 50mm)
+            machinedFocalSelector
+
+            // Row 2: Aspect Format Rocker + Compact Diamond-Knurled EV Control
+            HStack(spacing: 6) {
+                landscapeCompactFormatKey
+                landscapeCompactEVControl
+            }
+
+            // Row 3: Sculpted Film Emulsion & Optical Glass Filter Plaque
+            filmFilterCollapsibleCapsule
+
+            Spacer(minLength: 2)
+
+            // Row 4: Right-Hand Ergonomic Golden Triangle (Negative Pocket | Hero 76pt Silver Shutter | Crimson Safelight Darkroom)
+            HStack(alignment: .center, spacing: 8) {
+                // Negative Pocket
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    let img = latestThumb ?? resolvedFallbackImage()
+                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                } label: {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(PlataColors.recessedWell)
+                            .frame(width: 44, height: 44)
+                        if let thumb = latestThumb ?? starterPreview {
+                            Image(uiImage: thumb)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 38, height: 38)
+                                .clipShape(RoundedRectangle(cornerRadius: 5.5, style: .continuous))
+                                .saturation(0)
+                                .opacity(latestThumb == nil ? 0.55 : 1.0)
+                        }
+                    }
+                    .cncRecessedWell(cornerRadius: 9)
+                }
+                .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
+
+                // Hero Concentric Lathe-Turned Brushed Silver Shutter
+                Button {
+                    triggerShutter()
+                } label: {
+                    LatheTurnedShutterAssembly(outerDiameter: 76)
+                }
+                .buttonStyle(MachinedShutterButtonStyle())
+
+                // Crimson Safelight Darkroom Entry
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    let img = latestThumb ?? resolvedFallbackImage()
+                    LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from landscape camera")
+                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(Color(white: 0.04))
+                            .frame(width: 48, height: 48)
+                            .overlay(Circle().stroke(Color.white.opacity(0.20), lineWidth: 1.1))
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [Color(white: 0.21), Color(white: 0.11), Color(white: 0.06)],
+                                    center: UnitPoint(x: 0.38, y: 0.30),
+                                    startRadius: 2,
+                                    endRadius: 22
+                                )
+                            )
+                            .frame(width: 42, height: 42)
+                        Image(systemName: "light.beacon.max.fill")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(Color(red: 236.0 / 255.0, green: 56.0 / 255.0, blue: 52.0 / 255.0))
+                            .shadow(color: PlataColors.crimsonAccent.opacity(0.85), radius: 6)
+                    }
+                }
+                .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 1.5))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(width: 216)
+        .frame(maxHeight: .infinity)
+        .background(
+            AnodizedDeckBackground(topHairline: false)
+                .ignoresSafeArea(edges: [.trailing, .top, .bottom])
+        )
+        .overlay(alignment: .leading) {
+            Rectangle().fill(Color.white.opacity(0.14)).frame(width: 0.8)
+        }
+    }
+
+    private var landscapeCompactFormatKey: some View {
+        let fmt = effectiveFormat
+        return Button {
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playSwitchSnap()
+            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                var next = activeFormat.next()
+                if isLandscapeLayout && next == .threeFour {
+                    next = next.next()
+                }
+                activeFormat = next
+            }
+            LaunchDiagnosticsLogger.shared.log(category: "Camera", "Aspect format changed to \(activeFormat.rawValue)")
+            showStatus("画幅 · \(effectiveFormat.rawValue)")
+        } label: {
+            VStack(spacing: 2) {
+                Text(fmt.rawValue)
+                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text("画幅")
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(PlataColors.dimEngraving)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 36)
+            .background(SculptedKeyBackground(cornerRadius: 7))
+            .padding(3)
+            .frame(height: 42)
+            .cncRecessedWell(cornerRadius: 9)
+        }
+        .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 0.6))
+    }
+
+    private var landscapeCompactEVControl: some View {
+        let isOffset = abs(camera.evBias) > 0.05
+        return HStack(spacing: 4) {
+            DiamondKnurledRoller(scrollOffset: evWheelOffset)
+                .frame(width: 18, height: 34)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.24), lineWidth: 0.7))
+
+            VStack(spacing: 1) {
+                Text("EV")
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .foregroundStyle(PlataColors.dimEngraving)
+                Text(String(format: "%+.1f", camera.evBias))
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(isOffset ? PlataColors.crimsonReadout : .white)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 5)
+        .frame(maxWidth: .infinity)
+        .frame(height: 42)
+        .cncRecessedWell(cornerRadius: 9)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 3)
+                .onChanged { val in
+                    if evDragStartBias == nil {
+                        evDragStartBias = camera.evBias
+                        evLastDetentIndex = Int((camera.evBias / 0.3).rounded())
+                    }
+                    let delta = Float(-val.translation.height + val.translation.width) / 48.0
+                    var next = min(max((evDragStartBias ?? 0) + delta, -2.0), 2.0)
+                    evWheelOffset = CGFloat(-val.translation.height + val.translation.width) * 0.6
+                    if abs(next) < 0.14 {
+                        next = 0.0
+                        if !evWasAtZero {
+                            evWasAtZero = true
+                            evLastDetentIndex = 0
+                            setEV(0.0, isZeroSnap: true)
+                        }
+                    } else {
+                        evWasAtZero = false
+                        let snapped = (next / 0.3).rounded() * 0.3
+                        let detent = Int((snapped / 0.3).rounded())
+                        if detent != evLastDetentIndex {
+                            evLastDetentIndex = detent
+                            setEV(min(max(snapped, -2.0), 2.0), isZeroSnap: false)
+                        }
+                    }
+                }
+                .onEnded { _ in
+                    evDragStartBias = nil
+                }
+        )
+        .onTapGesture(count: 2) {
+            evWasAtZero = true
+            evLastDetentIndex = 0
+            setEV(0.0, isZeroSnap: true)
+            showStatus("曝光补偿归零 · 0.0 EV")
         }
     }
 
@@ -367,7 +763,7 @@ struct CameraScreenView: View {
                         .background(Color.black.opacity(0.84), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                 }
-                .aspectRatio(activeFormat.ratio, contentMode: .fit)
+                .aspectRatio(effectiveFormat.ratio, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .frame(maxWidth: geo.size.width - 14, maxHeight: geo.size.height - 10)
 
@@ -599,8 +995,8 @@ struct CameraScreenView: View {
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
-                    let img = latestThumb ?? starterPreview
-                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, activeFormat)
+                    let img = latestThumb ?? resolvedFallbackImage()
+                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
                 } label: {
                     ZStack {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -614,14 +1010,18 @@ struct CameraScreenView: View {
                                 .frame(width: 48, height: 48)
                                 .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
                                 .saturation(0)
-                        } else {
-                            Image(uiImage: starterPreview)
+                        } else if let preview = starterPreview {
+                            Image(uiImage: preview)
                                 .resizable()
                                 .scaledToFill()
                                 .frame(width: 48, height: 48)
                                 .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
                                 .saturation(0)
                                 .opacity(0.55)
+                        } else {
+                            Image(systemName: "photo")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(PlataColors.dimEngraving)
                         }
                     }
                     .cncRecessedWell(cornerRadius: 10)
@@ -647,9 +1047,9 @@ struct CameraScreenView: View {
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
-                    let img = latestThumb ?? starterPreview
+                    let img = latestThumb ?? resolvedFallbackImage()
                     LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from camera")
-                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, activeFormat)
+                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
                 } label: {
                     ZStack {
                         // Deep circular milled pocket
@@ -1125,7 +1525,7 @@ struct CameraScreenView: View {
 
         let stock = recipeStore.selectedStock
         let filter = activeFilter
-        let format = activeFormat
+        let format = effectiveFormat
         let maxAutoGain = opticalPrefs.activeMaxAutoGain
         let useSpectral = opticalPrefs.spectralEngineEnabled
         let captureMode = opticalPrefs.captureSourceMode

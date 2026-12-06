@@ -636,6 +636,19 @@ final class PlataEngineTests: XCTestCase {
         }
     }
 
+    func testV150ScreenOrientationModesAndMasks() {
+        XCTAssertEqual(ScreenOrientationMode.auto.next(), .portrait)
+        XCTAssertEqual(ScreenOrientationMode.portrait.next(), .landscape)
+        XCTAssertEqual(ScreenOrientationMode.landscape.next(), .auto)
+
+        XCTAssertTrue(ScreenOrientationMode.auto.interfaceOrientationMask.contains(.portrait))
+        XCTAssertTrue(ScreenOrientationMode.auto.interfaceOrientationMask.contains(.landscapeLeft))
+        XCTAssertTrue(ScreenOrientationMode.auto.interfaceOrientationMask.contains(.landscapeRight))
+        XCTAssertEqual(ScreenOrientationMode.portrait.interfaceOrientationMask, .portrait)
+        XCTAssertFalse(ScreenOrientationMode.landscape.interfaceOrientationMask.contains(.portrait))
+        XCTAssertTrue(ScreenOrientationMode.landscape.interfaceOrientationMask.contains(.landscapeRight))
+    }
+
     private func makeSolidImage(r: CGFloat, g: CGFloat, b: CGFloat, size: CGSize) -> UIImage {
         let fmt = UIGraphicsImageRendererFormat.default()
         fmt.scale = 1.0

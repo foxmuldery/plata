@@ -389,6 +389,12 @@ final class MonochromeEngine: @unchecked Sendable {
         return tex
     }
 
+    func flushMemoryCaches() {
+        if let cache = textureCache {
+            CVMetalTextureCacheFlush(cache, 0)
+        }
+    }
+
     func makeTexture(from pixelBuffer: CVPixelBuffer) -> (MTLTexture, CVMetalTexture, Bool)? {
         guard let cache = textureCache else { return nil }
         CVMetalTextureCacheFlush(cache, 0)

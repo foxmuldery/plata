@@ -66,6 +66,13 @@ class PlataGLRenderer(
             position(0)
         }
 
+    @Volatile
+    private var displayRotationDegrees: Int = 0
+
+    fun setDisplayRotationDegrees(degrees: Int) {
+        displayRotationDegrees = ((degrees % 360) + 360) % 360
+    }
+
     fun updateParams(params: DarkroomParams) {
         paramsRef.set(params)
     }
@@ -143,17 +150,37 @@ class PlataGLRenderer(
                 runCatching { st.updateTexImage() }
             }
             st.getTransformMatrix(texMatrix)
+            val rotDeg = displayRotationDegrees
+            val isLandscapeRot = (rotDeg % 180) == 90
+            val srcAspect = if (isLandscapeRot) {
+                cameraWidth.toFloat() / cameraHeight.coerceAtLeast(1).toFloat()
+            } else {
+                cameraHeight.toFloat() / cameraWidth.coerceAtLeast(1).toFloat()
+            }
             computeCoverTransformMatrix(
-                sourceAspect = cameraHeight.toFloat() / cameraWidth.coerceAtLeast(1).toFloat(),
+                sourceAspect = srcAspect,
                 targetAspect = surfaceWidth.toFloat() / surfaceHeight.coerceAtLeast(1).toFloat(),
                 zoom = 1.0f,
                 panX = 0f,
                 panY = 0f,
                 outMatrix = cropMatrix
             )
-            val combined = FloatArray(16)
-            Matrix.multiplyMM(combined, 0, texMatrix, 0, cropMatrix, 0)
-            System.arraycopy(combined, 0, texMatrix, 0, 16)
+            if (rotDeg != 0) {
+                val rotMat = FloatArray(16)
+                Matrix.setIdentityM(rotMat, 0)
+                Matrix.translateM(rotMat, 0, 0.5f, 0.5f, 0f)
+                Matrix.rotateM(rotMat, 0, rotDeg.toFloat(), 0f, 0f, 1f)
+                Matrix.translateM(rotMat, 0, -0.5f, -0.5f, 0f)
+                val rotCrop = FloatArray(16)
+                Matrix.multiplyMM(rotCrop, 0, rotMat, 0, cropMatrix, 0)
+                val combined = FloatArray(16)
+                Matrix.multiplyMM(combined, 0, texMatrix, 0, rotCrop, 0)
+                System.arraycopy(combined, 0, texMatrix, 0, 16)
+            } else {
+                val combined = FloatArray(16)
+                Matrix.multiplyMM(combined, 0, texMatrix, 0, cropMatrix, 0)
+                System.arraycopy(combined, 0, texMatrix, 0, 16)
+            }
         } else {
             computeCoverTransformMatrix(
                 sourceAspect = bitmapWidth.toFloat() / bitmapHeight.coerceAtLeast(1).toFloat(),

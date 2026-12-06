@@ -16,10 +16,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
@@ -140,11 +143,538 @@ fun CameraScreen(
         label = "shutterCurtain"
     )
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
     ) {
+        val isLandscape = maxWidth > maxHeight
+        val effectiveAspectRatio = if (isLandscape && params.aspectRatio == com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4) {
+            com.plata.darkroom.model.EaselAspectRatio.RATIO_4_3
+        } else {
+            params.aspectRatio
+        }
+
+        if (isLandscape) {
+            // Bespoke 3-Column Landscape Rangefinder Camera Layout (Left Optical Rail | Center Huge Viewfinder | Right Thumb-Grip Deck)
+            Row(modifier = Modifier.fillMaxSize()) {
+                // Left Vertical Telemetry & Optical Rail
+                Column(
+                    modifier = Modifier
+                        .width(66.dp)
+                        .fillMaxHeight()
+                        .background(Color.Black)
+                        .border(0.6.dp, Color.White.copy(alpha = 0.08f))
+                        .padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .clickable {
+                                audio.playFilterClick()
+                                onOpenDiagnostics()
+                            }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("ISO", color = PlataColors.TextMuted, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                        Text("$liveIso", color = PlataColors.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+                    Text(liveShutterLabel, color = PlataColors.TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    // AE Lock
+                    Box(
+                        modifier = Modifier
+                            .size(width = 44.dp, height = 38.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(if (isAeLocked) Color(0x24FFD60A) else Color.White.copy(alpha = 0.04f))
+                            .border(0.8.dp, if (isAeLocked) Color(0x99FFD60A) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(7.dp))
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onToggleAeLock()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "AE",
+                            color = if (isAeLocked) Color(0xFFFFD60A) else PlataColors.TextMuted,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+
+                    // Zebra / Zone Map Overlay
+                    Box(
+                        modifier = Modifier
+                            .size(width = 44.dp, height = 38.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color.White.copy(alpha = 0.04f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(7.dp))
+                            .clickable {
+                                audio.playFilterClick()
+                                onToggleZebra()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = when {
+                                params.showZoneMap -> "Z·M"
+                                params.showHighlightZebra -> "ZEB"
+                                else -> "ZEB"
+                            },
+                            color = when {
+                                params.showZoneMap -> Color(0xFFFFD60A)
+                                params.showHighlightZebra -> PlataColors.MechanicalRedGlow
+                                else -> PlataColors.TextMuted
+                            },
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+
+                    // Flash Cycler
+                    Column(
+                        modifier = Modifier
+                            .size(width = 44.dp, height = 40.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color.White.copy(alpha = 0.04f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(7.dp))
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onCycleFlash()
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        val icon = when (flashMode) {
+                            CameraFlashMode.AUTO -> Icons.Filled.FlashAuto
+                            CameraFlashMode.ON -> Icons.Filled.FlashOn
+                            CameraFlashMode.OFF -> Icons.Filled.FlashOff
+                        }
+                        val tint = if (flashMode == CameraFlashMode.ON) PlataColors.MechanicalRedGlow else PlataColors.TextPrimary.copy(alpha = 0.85f)
+                        Icon(icon, contentDescription = "闪光灯", tint = tint, modifier = Modifier.size(13.dp))
+                        Text(flashMode.code, color = tint, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+                }
+
+                // Center Massive Horizontal Monochrome Rangefinder Viewfinder
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .aspectRatio(effectiveAspectRatio.ratio)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(PlataColors.ChassisRecessed)
+                            .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        onOriginalHoldChange(true)
+                                        tryAwaitRelease()
+                                        onOriginalHoldChange(false)
+                                    }
+                                )
+                            }
+                    ) {
+                        PlataGLViewport(
+                            bitmap = currentNegative,
+                            params = params.copy(aspectRatio = effectiveAspectRatio),
+                            useExternalCamera = isLiveCameraActive && hasCameraPermission,
+                            modifier = Modifier.fillMaxSize(),
+                            onSurfaceTextureReady = onSurfaceTextureReady,
+                            onSurfaceTextureDestroyed = onSurfaceTextureDestroyed,
+                            onRendererCreated = onRendererCreated,
+                            onGpuRendererDetected = onGpuRendererDetected
+                        )
+                        ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
+                        RangefinderBrightlineOverlay(focal = framelineFocal, modifier = Modifier.fillMaxSize())
+
+                        // Bottom corner Snap Focus & RAW badges
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(horizontal = 22.dp, vertical = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.Black.copy(alpha = 0.65f))
+                                    .border(0.8.dp, if (snapFocusMode == SnapFocusMode.AF) Color.White.copy(alpha = 0.18f) else Color(0xAAFFD60A), RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        audio.playSwitchSnap()
+                                        onCycleSnapFocus()
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Text(snapFocusMode.shortLabel, color = if (snapFocusMode == SnapFocusMode.AF) Color.White else Color(0xFFFFD60A), fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.Black.copy(alpha = 0.65f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        audio.playFilterClick()
+                                        onCycleCaptureSource()
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Text(captureSourceMode.shortBadge, color = PlataColors.BrushedSilver, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+
+                        if (curtainAlpha > 0.01f) {
+                            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = curtainAlpha)))
+                        }
+                    }
+
+                    if (!statusBanner.isNullOrEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 10.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xDD141518))
+                                .border(0.8.dp, PlataColors.MechanicalRed.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        ) {
+                            Text(statusBanner, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+
+                    // Floating Film & Optical Filter Drawer inside center viewfinder in landscape
+                    if (isDrawerOpen) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xF016171C))
+                                .border(0.9.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("FILTER & EMULSION", color = PlataColors.BrushedSilver, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF28181A))
+                                        .border(0.8.dp, PlataColors.MechanicalRed, RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            audio.playFilterClick()
+                                            isDrawerOpen = false
+                                            onOpenFilmCatalog()
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text("胶卷盒与对比图", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                OpticalColorFilter.entries.forEach { f ->
+                                    val active = params.colorFilter == f
+                                    Column(
+                                        modifier = Modifier
+                                            .clickable {
+                                                audio.playFilterClick()
+                                                onSelectFilter(f)
+                                            }
+                                            .padding(horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .border(if (active) 2.dp else 0.dp, if (active) PlataColors.BrushedSilver else Color.Transparent, CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            OpticalGlassLensBead(filter = f, diameter = 20.dp)
+                                        }
+                                        Text(f.code, color = if (active) Color.White else PlataColors.TextMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                                    }
+                                }
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(recipes, key = { it.id }) { stock ->
+                                    val active = stock.id == selectedRecipe.id
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (active) PlataColors.ChassisElevated else PlataColors.ChassisRecessed)
+                                            .border(0.8.dp, if (active) Color.White.copy(alpha = 0.7f) else PlataColors.EtchedLine, RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                audio.playFilmLoad()
+                                                onSelectRecipe(stock)
+                                            }
+                                            .padding(horizontal = 9.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(stock.name, color = if (active) Color.White else PlataColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Right Sculpted Anodized Aluminum Thumb-Grip Control Deck (216dp)
+                Column(
+                    modifier = Modifier
+                        .width(216.dp)
+                        .fillMaxHeight()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF1F2025), PlataColors.ChassisBlack)))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.12f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Top: 28 / 35 / 50mm CNC Focal Block
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(PlataColors.ChassisRecessed)
+                            .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(10.dp))
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FramelineFocal.entries.forEach { focal ->
+                            val isSel = framelineFocal == focal
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (isSel) Color(0xFF141519) else PlataColors.ChassisElevated)
+                                    .border(if (isSel) 1.dp else 0.6.dp, if (isSel) Color.White.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(7.dp))
+                                    .clickable {
+                                        audio.playSwitchSnap()
+                                        onSelectFrameline(focal)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = focal.code,
+                                    color = if (isSel) Color.White else PlataColors.TextMuted,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+
+                    // Row 2: Compact Aspect Format + EV Roller
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(PlataColors.ChassisRecessed)
+                                .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(9.dp))
+                                .clickable {
+                                    audio.playSwitchSnap()
+                                    onCycleFormat()
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(effectiveAspectRatio.label, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            Text("画幅", color = PlataColors.TextMuted, fontSize = 8.5.sp)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(PlataColors.ChassisRecessed)
+                                .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(9.dp))
+                                .pointerInput(evBias) {
+                                    detectTapGestures(onDoubleTap = {
+                                        audio.playVernierZero()
+                                        onEvChange(0f)
+                                    })
+                                }
+                                .pointerInput(evBias) {
+                                    detectVerticalDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        evWheelOffset += dragAmount
+                                        val next = (evBias - dragAmount / 100f).coerceIn(-2.0f, 2.0f)
+                                        val snapped = (next * 3f).roundToInt() / 3f
+                                        val tick = (snapped * 3f).roundToInt()
+                                        if (tick != evLastDetent) {
+                                            evLastDetent = tick
+                                            if (tick == 0) audio.playVernierZero() else audio.playDetentTick()
+                                        }
+                                        onEvChange(snapped)
+                                    }
+                                }
+                                .padding(horizontal = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            DiamondKnurledRoller(
+                                scrollOffset = evWheelOffset,
+                                modifier = Modifier
+                                    .width(16.dp)
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
+                            )
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("EV", color = PlataColors.TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                Text(
+                                    text = String.format(Locale.US, "%+.1f", evBias),
+                                    color = if (abs(evBias) > 0.05f) PlataColors.MechanicalRedGlow else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+
+                    // Row 3: Film + Optical Filter Capsule
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(25.dp))
+                            .background(PlataColors.ChassisRecessed)
+                            .border(0.9.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(25.dp))
+                            .combinedClickable(
+                                onClick = {
+                                    audio.playFilterClick()
+                                    isDrawerOpen = !isDrawerOpen
+                                },
+                                onLongClick = {
+                                    audio.playFilmLoad()
+                                    isDrawerOpen = false
+                                    onOpenFilmCatalog()
+                                }
+                            )
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${selectedRecipe.name} ${if (isDrawerOpen) "▾" else "▴"}",
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
+                            Text("滤镜 ${params.colorFilter.code}", color = PlataColors.TextMuted, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace)
+                        }
+                        OpticalGlassLensBead(filter = params.colorFilter, diameter = 24.dp)
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    // Row 4: Right-Thumb Golden Triangle (Negative Pocket | Hero 74dp Silver Shutter | Crimson Darkroom)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(PlataColors.ChassisRecessed)
+                                .border(0.9.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
+                                .clickable {
+                                    audio.playFilterClick()
+                                    onOpenDarkroom()
+                                }
+                                .padding(3.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (currentNegative != null) {
+                                Image(
+                                    bitmap = currentNegative.asImageBitmap(),
+                                    contentDescription = "最新底片",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp))
+                                )
+                            } else {
+                                Text("$negativeCount", color = PlataColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier.size(76.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LatheTurnedShutterButton(
+                                onClick = onShutterPressed,
+                                modifier = Modifier.graphicsLayer(scaleX = 0.84f, scaleY = 0.84f)
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF0A0A0D))
+                                .border(1.2.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                                .clickable {
+                                    audio.playFilterClick()
+                                    onOpenDarkroom()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1A1B20)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(PlataColors.MechanicalRedGlow)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
         // Pure pitch-black frameless top telemetry bar (48dp touch height)
         Row(
             modifier = Modifier
@@ -962,6 +1492,8 @@ fun CameraScreen(
                 }
             }
         }
+        }
+    }
     }
 }
 

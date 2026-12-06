@@ -292,6 +292,22 @@ enum class DodgeBurnAction(
     DODGE("减光", 1f)
 }
 
+/** User-selectable interface orientation mode for both Camera and Darkroom screens. */
+enum class ScreenOrientationMode(
+    val code: String,
+    val shortBadge: String,
+    val labelZh: String
+) {
+    AUTO("AUTO", "自动旋转", "自动适配横屏/竖屏（相机与暗房均带专属横屏版面）"),
+    PORTRAIT("PORTRAIT", "仅竖屏", "锁定竖屏操作（经典单手竖持）"),
+    LANDSCAPE("LANDSCAPE", "仅横屏", "锁定横屏操作（横持旁轴相机与宽幅暗房台）");
+
+    fun next(): ScreenOrientationMode {
+        val all = entries
+        return all[(all.indexOf(this) + 1) % all.size]
+    }
+}
+
 /**
  * Resolution-independent non-destructive local linear Dodge & Burn primitive.
  * Applied strictly BEFORE H&D / chemistry curves via L' = L * 2^(deltaEV),

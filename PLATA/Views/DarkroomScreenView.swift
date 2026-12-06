@@ -177,19 +177,30 @@ struct DarkroomScreenView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Top section: Sculpted Column Enlarger Head + quiet frameless corner controls
-            columnEnlargerHeadSection
+        GeometryReader { rootGeo in
+            let isLandscape = rootGeo.size.width > rootGeo.size.height
 
-            // Middle section: Cross-lapped 4-blade brushed-steel darkroom easel with 8 slotted screws
-            fourBladeSteelEaselSection
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Group {
+                if isLandscape {
+                    landscapeDarkroomBody(totalWidth: rootGeo.size.width, totalHeight: rootGeo.size.height)
+                } else {
+                    VStack(spacing: 0) {
+                        // Top section: Sculpted Column Enlarger Head + quiet frameless corner controls
+                        columnEnlargerHeadSection
 
-            // Bottom section: Sculpted top-lit matte-black anodized aluminum darkroom bench console
-            mechanicalControlDeck
+                        // Middle section: Cross-lapped 4-blade brushed-steel darkroom easel with 8 slotted screws
+                        fourBladeSteelEaselSection
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        // Bottom section: Sculpted top-lit matte-black anodized aluminum darkroom bench console
+                        mechanicalControlDeck(isLandscape: false)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // APCA zero-hue deep charcoal (#111111) prevents astigmatism halation & simultaneous-contrast shadow crush
+            .background(Color(white: 0.067).ignoresSafeArea())
         }
-        // APCA zero-hue deep charcoal (#111111) prevents astigmatism halation & simultaneous-contrast shadow crush
-        .background(Color(white: 0.067).ignoresSafeArea())
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             Task {
@@ -252,6 +263,96 @@ struct DarkroomScreenView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
+    }
+
+    // MARK: - Bespoke Landscape Silver-Gelatin Darkroom Workbench (Left Huge Easel | Right Anodized Bench)
+
+    private func landscapeDarkroomBody(totalWidth: CGFloat, totalHeight: CGFloat) -> some View {
+        let rightConsoleWidth = min(max(totalWidth * 0.49, 368), 400)
+        return HStack(spacing: 0) {
+            // Left Stage: Compact Enlarger Lamp Halo Header + Huge 4-Blade Steel Easel + Single-Line Format/D&B Strip
+            VStack(spacing: 0) {
+                landscapeCompactEnlargerHeader
+
+                fourBladeSteelEaselSection
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // Right Stage: Sculpted Anodized Aluminum Mechanical Bench Console (vertical-centered, edge-to-edge aluminum bleed)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    mechanicalControlDeck(isLandscape: true)
+                        .frame(maxWidth: .infinity)
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: totalHeight)
+            }
+            .frame(width: rightConsoleWidth)
+            .frame(maxHeight: .infinity)
+            .background(
+                AnodizedDeckBackground(topHairline: false)
+                    .ignoresSafeArea(edges: [.trailing, .top, .bottom])
+            )
+            .overlay(alignment: .leading) {
+                Rectangle().fill(Color.white.opacity(0.14)).frame(width: 0.8)
+            }
+        }
+    }
+
+    private var landscapeCompactEnlargerHeader: some View {
+        HStack {
+            Button {
+                HapticEngine.shared.keyClick()
+                SoundEngine.shared.playFilterClick()
+                onBackToCamera()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11.5, weight: .semibold))
+                    Text("相机")
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
+                .frame(minWidth: 52, minHeight: 36, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            // Compact machined enlarger aperture & glowing warm-white ring
+            HStack(spacing: 8) {
+                Capsule()
+                    .stroke(
+                        Color(red: 252.0 / 255.0, green: 248.0 / 255.0, blue: 238.0 / 255.0),
+                        lineWidth: isExposing ? 2.6 : 1.8
+                    )
+                    .frame(width: 48, height: 7)
+                    .shadow(color: Color.white.opacity(isExposing ? 0.95 : 0.55), radius: isExposing ? 9 : 4)
+
+                Text("35mm · B&W")
+                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(PlataColors.satinSilverMid)
+            }
+
+            Spacer()
+
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                HStack(spacing: 4) {
+                    Image(systemName: "photo.badge.plus")
+                        .font(.system(size: 11.5))
+                    Text("导入")
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
+                .frame(minWidth: 52, minHeight: 36, alignment: .trailing)
+                .contentShape(Rectangle())
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 36)
     }
 
     // MARK: - Top Sculpted Column Enlarger Head (1:1 Reference Architecture)
@@ -862,17 +963,19 @@ struct DarkroomScreenView: View {
 
     // MARK: - Bottom Pure Mechanical Sculpted Anodized Aluminum Bench Console
 
-    private var mechanicalControlDeck: some View {
-        VStack(spacing: 11) {
+    private func mechanicalControlDeck(isLandscape: Bool) -> some View {
+        let hPad: CGFloat = isLandscape ? 12 : 16
+        let memSlotW: CGFloat = isLandscape ? 34 : 40
+        return VStack(spacing: 11) {
             // Row 0: Machined Film Emulsion Selector + Optical Contrast Filter Cycler + 3 Custom Memory Presets (M1 / M2 / M3)
-            HStack(spacing: 8) {
+            HStack(spacing: isLandscape ? 5 : 8) {
                 // Film Stock Re-Develop Cartridge Slot
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
                     showFilmCatalog = true
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Image(systemName: "film")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(PlataColors.satinSilverMid)
@@ -880,12 +983,12 @@ struct DarkroomScreenView: View {
                             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.78)
+                            .fixedSize(horizontal: true, vertical: false)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.system(size: 8.5, weight: .semibold))
                             .foregroundStyle(PlataColors.dimEngraving)
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, isLandscape ? 8 : 10)
                     .frame(height: 34)
                     .background(SculptedKeyBackground(cornerRadius: 8))
                     .frame(minHeight: 40)
@@ -983,7 +1086,7 @@ struct DarkroomScreenView: View {
                                         : (saved != nil ? .white : PlataColors.dimEngraving)
                                 )
                         }
-                        .frame(width: 40, height: 32)
+                        .frame(width: memSlotW, height: 32)
                         .background(
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
                                 .fill(
@@ -1023,7 +1126,7 @@ struct DarkroomScreenView: View {
                 .padding(.horizontal, 4)
                 .cncRecessedWell(cornerRadius: 10)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, hPad)
             .padding(.top, 10)
 
             if isDodgeBurnActive {
@@ -1227,7 +1330,11 @@ struct DarkroomScreenView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 14)
         }
-        .background(AnodizedDeckBackground(topHairline: true))
+        .background {
+            if !isLandscape {
+                AnodizedDeckBackground(topHairline: true)
+            }
+        }
     }
 
     // MARK: - v1.4.5 CNC Physical Linear Dodge & Burn Studio Bench

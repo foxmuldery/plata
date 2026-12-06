@@ -425,6 +425,45 @@ enum DodgeBurnAction: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+/// User-selectable interface orientation mode for both Camera (Screen A) and Darkroom (Screen B).
+enum ScreenOrientationMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case auto      = "AUTO"
+    case portrait  = "PORTRAIT"
+    case landscape = "LANDSCAPE"
+
+    var id: String { rawValue }
+
+    var shortBadge: String {
+        switch self {
+        case .auto:      return "自动旋转"
+        case .portrait:  return "仅竖屏"
+        case .landscape: return "仅横屏"
+        }
+    }
+
+    var localizedTitle: String {
+        switch self {
+        case .auto:      return "自动适配横屏/竖屏（相机与暗房均带专属横屏版面）"
+        case .portrait:  return "锁定竖屏操作（经典单手竖持）"
+        case .landscape: return "锁定横屏操作（横持旁轴相机与宽幅暗房台）"
+        }
+    }
+
+    var interfaceOrientationMask: UIInterfaceOrientationMask {
+        switch self {
+        case .auto:      return [.portrait, .landscapeLeft, .landscapeRight]
+        case .portrait:  return [.portrait]
+        case .landscape: return [.landscapeLeft, .landscapeRight]
+        }
+    }
+
+    func next() -> ScreenOrientationMode {
+        let all = Self.allCases
+        let idx = all.firstIndex(of: self) ?? 0
+        return all[(idx + 1) % all.count]
+    }
+}
+
 /// Resolution-independent non-destructive local linear Dodge & Burn primitive.
 /// Applied strictly BEFORE the H&D / chemistry curve via L' = L * 2^(deltaEV), with optional
 /// seed-luma Gaussian affinity edge-locking to prevent single-finger boundary halo spillover.
@@ -755,6 +794,7 @@ final class OpticalPreferences: ObservableObject {
     private let spectralEngineKey = "plata_spectral_81wl_enabled_v1"
     private let captureSourceModeKey = "plata_capture_source_mode_v1"
     private let saveRawDNGKey = "plata_save_raw_dng_to_photos_v1"
+    private let orientationModeKey = "plata_screen_orientation_mode_v1"
 
     /// Default ON: caps auto-metering gain at 12.0× (+3.58 EV) so ORTHO 100 × R25 yields
     /// an authentic darkened silhouette instead of digital noise explosion.
@@ -788,6 +828,16 @@ final class OpticalPreferences: ObservableObject {
         }
     }
 
+    /// Interface orientation preference governing both Camera and Darkroom layouts (default AUTO).
+    @Published var screenOrientationMode: ScreenOrientationMode {
+        didSet {
+            UserDefaults.standard.set(screenOrientationMode.rawValue, forKey: orientationModeKey)
+            NotificationCenter.default.post(name: Self.orientationModeDidChangeNotification, object: screenOrientationMode)
+        }
+    }
+
+    static let orientationModeDidChangeNotification = Notification.Name("PLATAOrientationModeDidChange")
+
     var activeMaxAutoGain: Float {
         orthoSoftProtectionEnabled ? 12.0 : 1.0
     }
@@ -813,6 +863,12 @@ final class OpticalPreferences: ObservableObject {
             self.saveRawDNGToPhotos = true
         } else {
             self.saveRawDNGToPhotos = UserDefaults.standard.bool(forKey: saveRawDNGKey)
+        }
+        if let rawOri = UserDefaults.standard.string(forKey: orientationModeKey),
+           let parsedOri = ScreenOrientationMode(rawValue: rawOri) {
+            self.screenOrientationMode = parsedOri
+        } else {
+            self.screenOrientationMode = .auto
         }
     }
 }

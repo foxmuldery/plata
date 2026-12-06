@@ -41,6 +41,7 @@ import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.data.FirstLaunchSnapshot
 import com.plata.darkroom.data.LaunchSessionRecord
 import com.plata.darkroom.model.CaptureSourceMode
+import com.plata.darkroom.model.ScreenOrientationMode
 import com.plata.darkroom.ui.theme.PlataColors
 import com.plata.darkroom.updater.UpdateReleaseInfo
 
@@ -57,6 +58,7 @@ fun DiagnosticsSheet(
     captureSourceMode: CaptureSourceMode,
     saveRawDngEnabled: Boolean,
     isRawSensorSupported: Boolean,
+    screenOrientationMode: ScreenOrientationMode,
     hasCalibrationOverrides: Boolean,
     sessions: List<LaunchSessionRecord>,
     isCheckingUpdate: Boolean,
@@ -72,6 +74,7 @@ fun DiagnosticsSheet(
     onToggleOrthoSoftProtection: (Boolean) -> Unit,
     onCycleCaptureSourceMode: () -> Unit,
     onToggleSaveRawDng: (Boolean) -> Unit,
+    onCycleScreenOrientationMode: () -> Unit,
     onExportFullReport: () -> Unit,
     onExportErrorReport: () -> Unit,
     onDismiss: () -> Unit
@@ -350,6 +353,47 @@ fun DiagnosticsSheet(
                         checked = orthoSoftProtection,
                         onCheckedChange = onToggleOrthoSoftProtection
                     )
+                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onCycleScreenOrientationMode()
+                            }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "横屏操作界面模式",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = screenOrientationMode.labelZh,
+                                color = PlataColors.TextSecondary,
+                                fontSize = 10.5.sp
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .border(0.8.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = screenOrientationMode.shortBadge,
+                                color = if (screenOrientationMode == ScreenOrientationMode.PORTRAIT) PlataColors.BrushedSilver else Color(0xFFFFD60A),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
                     Row(
                         modifier = Modifier

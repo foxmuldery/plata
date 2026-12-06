@@ -169,7 +169,7 @@ struct DiagnosticsAboutSheet: View {
                 hairlineDivider
                 specRow(
                     label: "CAPTURE",
-                    value: "\(opticalPrefs.captureSourceMode.rawValue) · DNG \(opticalPrefs.saveRawDNGToPhotos ? "PAIRED" : "OFF")"
+                    value: "\(opticalPrefs.captureSourceMode.rawValue) · DNG \(opticalPrefs.saveRawDNGToPhotos ? "PAIRED" : "OFF") · \(opticalPrefs.screenOrientationMode.rawValue)"
                 )
             }
             .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -287,6 +287,58 @@ struct DiagnosticsAboutSheet: View {
                         }
                     )
                 )
+
+                hairlineDivider
+
+                Button {
+                    opticalPrefs.screenOrientationMode = opticalPrefs.screenOrientationMode.next()
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "Settings",
+                        level: .info,
+                        "Screen orientation mode cycled: \(opticalPrefs.screenOrientationMode.rawValue)"
+                    )
+                    reloadSessions()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "rectangle.portrait.rotate")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(PlataColors.satinSilverLight)
+                            .frame(width: 24)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("横屏操作界面模式")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(PlataColors.engravedLabel)
+                            Text(opticalPrefs.screenOrientationMode.localizedTitle)
+                                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                                .foregroundStyle(PlataColors.dimEngraving)
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        Text(opticalPrefs.screenOrientationMode.shortBadge)
+                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(
+                                opticalPrefs.screenOrientationMode == .portrait
+                                    ? PlataColors.satinSilverLight
+                                    : Color(red: 1.0, green: 0.84, blue: 0.04)
+                            )
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .stroke(PlataColors.satinSilverDark, lineWidth: 0.8)
+                            )
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
 
                 hairlineDivider
 

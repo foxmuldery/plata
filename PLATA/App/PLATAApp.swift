@@ -1,4 +1,53 @@
 import SwiftUI
+import UIKit
+
+@MainActor
+final class OrientationController {
+    static let shared = OrientationController()
+
+    private(set) var supportedMask: UIInterfaceOrientationMask = OpticalPreferences.shared.screenOrientationMode.interfaceOrientationMask
+
+    func apply(_ mode: ScreenOrientationMode) {
+        supportedMask = mode.interfaceOrientationMask
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                var vc = window.rootViewController
+                while let current = vc {
+                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    vc = current.presentedViewController
+                }
+            }
+            // When explicitly locking to portrait or landscape, pass a concrete orientation so iOS rotates immediately.
+            let targetMask: UIInterfaceOrientationMask = {
+                switch mode {
+                case .portrait:  return .portrait
+                case .landscape: return .landscapeRight
+                case .auto:      return [.portrait, .landscapeLeft, .landscapeRight]
+                }
+            }()
+            let targetPrefs = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: targetMask)
+            windowScene.requestGeometryUpdate(targetPrefs) { error in
+                LaunchDiagnosticsLogger.shared.log(
+                    category: "UI",
+                    level: .warning,
+                    "Orientation geometry update note: \(error.localizedDescription)"
+                )
+            }
+        }
+    }
+}
+
+final class PLATAAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        MainActor.assumeIsolated {
+            OrientationController.shared.supportedMask
+        }
+    }
+}
 
 struct DarkroomSessionPayload: Identifiable {
     let id = UUID()
@@ -10,6 +59,7 @@ struct DarkroomSessionPayload: Identifiable {
 
 @main
 struct PLATAApp: App {
+    @UIApplicationDelegateAdaptor(PLATAAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var recipeStore = RecipeStore()
     @StateObject private var negativeVault = NegativeVault()
@@ -21,7 +71,7 @@ struct PLATAApp: App {
         LaunchDiagnosticsLogger.shared.startNewLaunchSession(
             metalDeviceName: MonochromeEngine.shared.device?.name
         )
-        LaunchDiagnosticsLogger.shared.log(category: "App", "PLATAApp initialized")
+        LaunchDiagnosticsLogger.shared.log(category: "App", "PLATAApp initialized (orientation=\(OpticalPreferences.shared.screenOrientationMode.rawValue))")
     }
 
     var body: some Scene {
@@ -52,6 +102,15 @@ struct PLATAApp: App {
             .onChange(of: scenePhase) { _, newPhase in
                 switch newPhase {
                 case .active:
+                    #if DEBUG
+                    if ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1" {
+                        OrientationController.shared.apply(.landscape)
+                    } else {
+                        OrientationController.shared.apply(OpticalPreferences.shared.screenOrientationMode)
+                    }
+                    #else
+                    OrientationController.shared.apply(OpticalPreferences.shared.screenOrientationMode)
+                    #endif
                     LaunchDiagnosticsLogger.shared.log(category: "Lifecycle", "Scene became active")
                 case .inactive:
                     LaunchDiagnosticsLogger.shared.log(category: "Lifecycle", "Scene became inactive")
@@ -61,17 +120,25 @@ struct PLATAApp: App {
                     break
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: OpticalPreferences.orientationModeDidChangeNotification)) { _ in
+                OrientationController.shared.apply(OpticalPreferences.shared.screenOrientationMode)
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
-                LaunchDiagnosticsLogger.shared.log(category: "System", level: .warning, "Received iOS memory warning")
+                MonochromeEngine.shared.flushMemoryCaches()
+                LaunchDiagnosticsLogger.shared.log(category: "System", level: .warning, "Received iOS memory warning (flushed Metal texture cache)")
             }
             #if DEBUG
             .onAppear {
+                if ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1" {
+                    OrientationController.shared.apply(.landscape)
+                }
                 if ProcessInfo.processInfo.environment["PLATA_LAUNCH_DARKROOM"] == "1", activeDarkroomSession == nil {
+                    let darkFormat: EaselFormat = (ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1") ? .threeTwo : .threeFour
                     activeDarkroomSession = DarkroomSessionPayload(
                         image: PlataStarterPhoto.create(),
                         stock: recipeStore.selectedStock,
                         filter: .off,
-                        format: .threeFour
+                        format: darkFormat
                     )
                 }
             }

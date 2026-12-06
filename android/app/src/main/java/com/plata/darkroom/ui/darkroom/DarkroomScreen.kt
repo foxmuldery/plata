@@ -9,15 +9,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -148,32 +152,23 @@ fun DarkroomScreen(
     }
 
     // APCA zero-hue #111111 neutral darkroom surround prevents simultaneous-contrast perception drift
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF111111))
     ) {
-        // 1. Top Sculpted Column Enlarger Head (with right-side dual focus knobs + glowing halo lens)
-        EnlargerHeadAssembly(
-            isExposing = isExposing,
-            zoom = params.zoom,
-            onBackToCamera = {
-                audio.playFilterClick()
-                onBackToCamera()
-            },
-            onPickFromGallery = {
-                audio.playFilterClick()
-                onPickFromGallery()
-            }
-        )
+        val isLandscape = maxWidth > maxHeight
+        val landscapeConsoleW = (maxWidth * 0.485f).coerceIn(356.dp, 400.dp)
 
-        // 2. Central Cross-Lapped 4-Blade Brushed-Steel Easel (pinch-zoom, pan, double-tap reset, long-press RAW)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentAlignment = Alignment.Center
-        ) {
+        val easelAndStrip: @Composable (Modifier) -> Unit = { stageMod ->
+            Column(modifier = stageMod) {
+                // Central Cross-Lapped 4-Blade Brushed-Steel Easel (pinch-zoom, pan, double-tap reset, long-press RAW, single-finger D&B)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
             SteelEaselFrame(
                 bitmap = currentNegative,
                 params = params,
@@ -435,20 +430,23 @@ fun DarkroomScreen(
                     )
                 }
             }
+        }
+        }
 
-        // 4. Bottom Sculpted Clock-Free Anodized Aluminum Darkroom Bench
+        val controlBench: @Composable (Boolean) -> Unit = { compact ->
+        // 4. Sculpted Clock-Free Anodized Aluminum Darkroom Bench
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color(0xFF1F2025), PlataColors.ChassisBlack)))
                 .border(0.8.dp, Color.White.copy(alpha = 0.08f))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Row 0: Film Stock Cartridge Slot + Optical Filter Bead Cycler + 3 Custom Memory Presets (M1/M2/M3)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Film Re-Develop Cartridge Slot
@@ -550,7 +548,7 @@ fun DarkroomScreen(
                         val selected = activeMemorySlot == slotIdx && saved != null
                         Row(
                             modifier = Modifier
-                                .width(39.dp)
+                                .width(if (compact) 34.dp else 39.dp)
                                 .height(32.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(if (selected) Color(0xFF14151A) else PlataColors.ChassisElevated)
@@ -953,6 +951,100 @@ fun DarkroomScreen(
                     isExposing = isExposing,
                     onClick = onExposePrint
                 )
+            }
+        }
+        }
+
+        if (isLandscape) {
+            // Bespoke Landscape Silver-Gelatin Darkroom Workbench (Left Huge Easel | Right Anodized Aluminum Bench)
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
+                    // Compact Landscape Enlarger Halo Header
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "‹ 相机",
+                            color = PlataColors.TextPrimary.copy(alpha = 0.88f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clickable {
+                                audio.playFilterClick()
+                                onBackToCamera()
+                            }
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(46.dp)
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .border(if (isExposing) 2.2.dp else 1.5.dp, Color(0xFFFCF8EE), RoundedCornerShape(4.dp))
+                            )
+                            Text(
+                                text = "35mm · B&W",
+                                color = PlataColors.BrushedSilverMid,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        Text(
+                            text = "导入",
+                            color = PlataColors.TextPrimary.copy(alpha = 0.88f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clickable {
+                                audio.playFilterClick()
+                                onPickFromGallery()
+                            }
+                        )
+                    }
+
+                    easelAndStrip(Modifier.fillMaxWidth().weight(1f))
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(landscapeConsoleW)
+                        .fillMaxHeight()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF1F2025), PlataColors.ChassisBlack)))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.12f))
+                        .verticalScroll(rememberScrollState()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    controlBench(true)
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // 1. Top Sculpted Column Enlarger Head (with right-side dual focus knobs + glowing halo lens)
+                EnlargerHeadAssembly(
+                    isExposing = isExposing,
+                    zoom = params.zoom,
+                    onBackToCamera = {
+                        audio.playFilterClick()
+                        onBackToCamera()
+                    },
+                    onPickFromGallery = {
+                        audio.playFilterClick()
+                        onPickFromGallery()
+                    }
+                )
+                easelAndStrip(Modifier.fillMaxWidth().weight(1f))
+                controlBench(false)
             }
         }
     }

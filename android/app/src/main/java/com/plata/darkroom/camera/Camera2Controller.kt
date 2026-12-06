@@ -71,6 +71,12 @@ class Camera2Controller(
     var snapFocusMode: SnapFocusMode = SnapFocusMode.AF
 
     @Volatile
+    var displayRotationDegrees: Int = 0
+
+    fun effectiveCaptureOrientationDegrees(): Int =
+        ((sensorOrientation - displayRotationDegrees) % 360 + 360) % 360
+
+    @Volatile
     var captureSourceMode: CaptureSourceMode = CaptureSourceMode.AUTO_RAW
 
     @Volatile
@@ -400,7 +406,7 @@ class Camera2Controller(
                 }
                 configureAeAndFlash(this, forStillCapture = true)
                 set(CaptureRequest.JPEG_QUALITY, 96.toByte())
-                set(CaptureRequest.JPEG_ORIENTATION, sensorOrientation)
+                set(CaptureRequest.JPEG_ORIENTATION, effectiveCaptureOrientationDegrees())
             }.build()
             session.capture(
                 request,
@@ -488,8 +494,8 @@ class Camera2Controller(
             }
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
             DngCreator(chars, captureResult).use { dngCreator ->
-                // Explicitly tag sensor orientation so desktop RAW editors never rotate DNG sideways
-                dngCreator.setOrientation(exifOrientationFromSensor(sensorOrientation))
+                // Explicitly tag effective display-compensated orientation so desktop RAW editors stay upright
+                dngCreator.setOrientation(exifOrientationFromSensor(effectiveCaptureOrientationDegrees()))
                 dngCreator.setDescription("PLATA Native RAW_SENSOR Negative (Zero-Sharpen)")
                 resolver.openOutputStream(uri)?.use { out ->
                     dngCreator.writeImage(out, rawImage)

@@ -208,6 +208,17 @@ class RecipeRepository(context: Context) {
         prefs.edit().putBoolean(KEY_SAVE_RAW_DNG, enabled).apply()
     }
 
+    fun loadScreenOrientationMode(): com.plata.darkroom.model.ScreenOrientationMode {
+        val raw = prefs.getString(KEY_SCREEN_ORIENTATION, com.plata.darkroom.model.ScreenOrientationMode.AUTO.name)
+            ?: com.plata.darkroom.model.ScreenOrientationMode.AUTO.name
+        return runCatching { com.plata.darkroom.model.ScreenOrientationMode.valueOf(raw) }
+            .getOrDefault(com.plata.darkroom.model.ScreenOrientationMode.AUTO)
+    }
+
+    fun saveScreenOrientationMode(mode: com.plata.darkroom.model.ScreenOrientationMode) {
+        prefs.edit().putString(KEY_SCREEN_ORIENTATION, mode.name).apply()
+    }
+
     fun loadCustomRecipes(): List<FilmRecipe> {
         val raw = prefs.getString(KEY_CUSTOM_RECIPES, null) ?: return emptyList()
         return try {
@@ -486,6 +497,7 @@ class RecipeRepository(context: Context) {
         private const val KEY_ORTHO_SOFT_PROTECTION = "ortho_soft_protection_v1"
         private const val KEY_CAPTURE_SOURCE_MODE = "capture_source_mode_v1"
         private const val KEY_SAVE_RAW_DNG = "save_raw_dng_v1"
+        private const val KEY_SCREEN_ORIENTATION = "screen_orientation_mode_v1"
         private const val KEY_SPECTRAL_81WL = "spectral_81wl_enabled_v1"
         private const val KEY_PRO_CALIBRATIONS = "pro_calibration_overrides_v1"
         private const val KEY_MEMORY_SLOTS = "darkroom_memory_slots_v1"

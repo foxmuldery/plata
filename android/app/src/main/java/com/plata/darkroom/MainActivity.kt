@@ -1,11 +1,16 @@
 package com.plata.darkroom
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
+import android.os.Build
 import android.os.Bundle
+import android.view.Surface
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.plata.darkroom.audio.PlataAudioHaptics
@@ -48,6 +54,7 @@ import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.PrintMatStyle
+import com.plata.darkroom.model.ScreenOrientationMode
 import com.plata.darkroom.model.SnapFocusMode
 import com.plata.darkroom.model.ViewfinderMeterOverlay
 import com.plata.darkroom.ui.camera.CameraScreen
@@ -105,8 +112,19 @@ private fun PlataAppRoot() {
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.4.5"
-    val currentVersionCode = 14
+    val currentVersionName = "1.5.0"
+    val currentVersionCode = 15
+    var screenOrientationMode by remember { mutableStateOf(recipeRepo.loadScreenOrientationMode()) }
+    val configuration = LocalConfiguration.current
+
+    LaunchedEffect(screenOrientationMode) {
+        val activity = context as? Activity ?: return@LaunchedEffect
+        activity.requestedOrientation = when (screenOrientationMode) {
+            ScreenOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            ScreenOrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            ScreenOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
@@ -287,6 +305,23 @@ private fun PlataAppRoot() {
         } else {
             cameraController.stop()
         }
+    }
+
+    LaunchedEffect(configuration.orientation, glRendererRef) {
+        val rot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            context.display?.rotation ?: Surface.ROTATION_0
+        } else {
+            @Suppress("DEPRECATION")
+            (context.getSystemService(android.content.Context.WINDOW_SERVICE) as? WindowManager)?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+        }
+        val deg = when (rot) {
+            Surface.ROTATION_90 -> 90
+            Surface.ROTATION_180 -> 180
+            Surface.ROTATION_270 -> 270
+            else -> 0
+        }
+        cameraController.displayRotationDegrees = deg
+        glRendererRef?.setDisplayRotationDegrees(deg)
     }
 
     DisposableEffect(Unit) {
@@ -475,6 +510,7 @@ private fun PlataAppRoot() {
                     captureSourceMode = captureSourceMode,
                     saveRawDngEnabled = saveRawDngEnabled,
                     isRawSensorSupported = isRawSensorSupported,
+                    screenOrientationMode = screenOrientationMode,
                     hasCalibrationOverrides = calibrationOverrides.isNotEmpty(),
                     sessions = diagnostics.recentSessions(),
                     isCheckingUpdate = isCheckingUpdate,
@@ -568,6 +604,13 @@ private fun PlataAppRoot() {
                         cameraController.updateCaptureSourceMode(captureSourceMode, enabled)
                         audio.playSwitchSnap()
                         diagnostics.log("Settings", "Save native DNG to gallery: $enabled")
+                    },
+                    onCycleScreenOrientationMode = {
+                        val next = screenOrientationMode.next()
+                        screenOrientationMode = next
+                        recipeRepo.saveScreenOrientationMode(next)
+                        diagnostics.log("Settings", "Screen orientation mode: ${next.code}")
+                        postBanner("界面方向 · ${next.shortBadge}")
                     },
                     onExportFullReport = {
                         runCatching {
