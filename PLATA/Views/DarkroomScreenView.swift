@@ -87,6 +87,7 @@ struct DarkroomScreenView: View {
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var storeManager: StoreManager
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
+    @ObservedObject private var l10n = PlataL10n.shared
     @ObservedObject private var memoryStore = DarkroomMemoryStore.shared
 
     @State var sourceImage: UIImage
@@ -314,7 +315,7 @@ struct DarkroomScreenView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 11.5, weight: .semibold))
-                    Text("相机")
+                    Text(l10n.t(.cameraBack))
                         .font(.system(size: 11.5, weight: .medium))
                 }
                 .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
@@ -346,7 +347,7 @@ struct DarkroomScreenView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "photo.badge.plus")
                         .font(.system(size: 11.5))
-                    Text("导入")
+                    Text(l10n.t(.importPhoto))
                         .font(.system(size: 11.5, weight: .medium))
                 }
                 .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
@@ -948,7 +949,7 @@ struct DarkroomScreenView: View {
                             : "纯单图模式 · 仅导出零水印洁净成片"
                     )
                 } label: {
-                    Text(opticalPrefs.dualCardExportEnabled ? "双图●" : "双图")
+                    Text(opticalPrefs.dualCardExportEnabled ? "\(l10n.t(.dualCard))●" : l10n.t(.dualCard))
                         .font(.system(size: 10, weight: opticalPrefs.dualCardExportEnabled ? .bold : .medium, design: .monospaced))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -1292,7 +1293,7 @@ struct DarkroomScreenView: View {
                 } label: {
                     VStack(spacing: 1) {
                         Text("RECIPE")
-                        Text("配方卡")
+                        Text(l10n.t(.recipeCard))
                     }
                     .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                     .tracking(0.6)

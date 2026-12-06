@@ -346,13 +346,13 @@ fun CameraScreen(
                             )
                         }
 
-                        // Bottom corner Snap Focus & RAW badges
+                        // Bottom-left Snap Focus pill ONLY (RAW pipeline moved to Settings + Guide)
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .padding(horizontal = 22.dp, vertical = 16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.Start
                         ) {
                             Box(
                                 modifier = Modifier
@@ -366,19 +366,6 @@ fun CameraScreen(
                                     .padding(horizontal = 9.dp, vertical = 4.dp)
                             ) {
                                 Text(snapFocusMode.shortLabel, color = if (snapFocusMode == SnapFocusMode.AF) Color.White else Color(0xFFFFD60A), fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.Black.copy(alpha = 0.65f))
-                                    .border(0.8.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        audio.playFilterClick()
-                                        onCycleCaptureSource()
-                                    }
-                                    .padding(horizontal = 9.dp, vertical = 4.dp)
-                            ) {
-                                Text(captureSourceMode.shortBadge, color = PlataColors.BrushedSilver, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                             }
                         }
 
@@ -1028,13 +1015,13 @@ fun CameraScreen(
                     )
                 }
 
-                // Street-shooting thumb-zone bottom viewfinder HUD: Snap Focus (AF/1.5m/3m/∞) & RAW pipeline cycler
+                // Street-shooting thumb-zone bottom viewfinder HUD: Snap Focus (AF/1.5m/3m/∞) ONLY (RAW moved to Settings + Guide)
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .padding(horizontal = 22.dp, vertical = 18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.Bottom
                 ) {
                     Box(
@@ -1057,32 +1044,6 @@ fun CameraScreen(
                             text = snapFocusMode.shortLabel,
                             color = if (snapFocusMode == SnapFocusMode.AF) PlataColors.TextPrimary.copy(alpha = 0.86f) else Color(0xFFFFD60A),
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.Black.copy(alpha = 0.62f))
-                            .border(
-                                width = 0.8.dp,
-                                color = Color.White.copy(alpha = 0.18f),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .clickable {
-                                audio.playFilterClick()
-                                onCycleCaptureSource()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = captureSourceMode.shortBadge,
-                            color = if (captureSourceMode == CaptureSourceMode.PROCESSED) PlataColors.TextMuted else PlataColors.BrushedSilver,
-                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1

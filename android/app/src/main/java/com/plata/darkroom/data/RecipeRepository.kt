@@ -234,6 +234,17 @@ class RecipeRepository(context: Context) {
         prefs.edit().putBoolean(KEY_DUAL_CARD_EXPORT, enabled).apply()
     }
 
+    fun loadAppLanguage(): com.plata.darkroom.model.AppLanguage {
+        val raw = prefs.getString(KEY_APP_LANGUAGE, com.plata.darkroom.model.AppLanguage.SYSTEM.name)
+            ?: com.plata.darkroom.model.AppLanguage.SYSTEM.name
+        return runCatching { com.plata.darkroom.model.AppLanguage.valueOf(raw) }
+            .getOrDefault(com.plata.darkroom.model.AppLanguage.SYSTEM)
+    }
+
+    fun saveAppLanguage(lang: com.plata.darkroom.model.AppLanguage) {
+        prefs.edit().putString(KEY_APP_LANGUAGE, lang.name).apply()
+    }
+
     fun getTotalSuccessfulPrints(): Int = prefs.getInt(KEY_TOTAL_PRINTS, 0)
 
     fun importSharedRecipe(payload: PlataRecipePayload): FilmRecipe {
@@ -569,6 +580,7 @@ class RecipeRepository(context: Context) {
         private const val KEY_VOLUME_SHUTTER = "volume_shutter_enabled_v1"
         private const val KEY_HORIZON_LEVEL = "horizon_level_enabled_v1"
         private const val KEY_DUAL_CARD_EXPORT = "dual_card_export_enabled_v1"
+        private const val KEY_APP_LANGUAGE = "app_language_v1"
         private const val KEY_TOTAL_PRINTS = "total_successful_prints_v1"
         private const val KEY_SPECTRAL_81WL = "spectral_81wl_enabled_v1"
         private const val KEY_PRO_CALIBRATIONS = "pro_calibration_overrides_v1"

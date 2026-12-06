@@ -300,4 +300,27 @@ class PlataSensitometryTest {
         assertEquals(SelfTimerMode.SEC_30, SelfTimerMode.SEC_10.next())
         assertEquals(SelfTimerMode.OFF, SelfTimerMode.SEC_30.next())
     }
+
+    @Test
+    fun v170NineLanguagePhotographyTerminology() {
+        val locales = listOf(
+            com.plata.darkroom.model.AppLanguage.ZH_HANS,
+            com.plata.darkroom.model.AppLanguage.ZH_HANT,
+            com.plata.darkroom.model.AppLanguage.EN,
+            com.plata.darkroom.model.AppLanguage.JA,
+            com.plata.darkroom.model.AppLanguage.KO,
+            com.plata.darkroom.model.AppLanguage.DE,
+            com.plata.darkroom.model.AppLanguage.FR,
+            com.plata.darkroom.model.AppLanguage.ES,
+            com.plata.darkroom.model.AppLanguage.IT
+        )
+        assertEquals(9, locales.size)
+        for (lang in locales) {
+            assertTrue(com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.DARKROOM_TITLE, lang).isNotBlank())
+            assertTrue(com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.RAW_PIPELINE_TITLE, lang).isNotBlank())
+        }
+        assertEquals("銀塩暗室", com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.DARKROOM_TITLE, com.plata.darkroom.model.AppLanguage.JA))
+        assertEquals("Dunkelkammer", com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.DARKROOM_TITLE, com.plata.darkroom.model.AppLanguage.DE))
+        assertEquals("号数", com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.GRADE, com.plata.darkroom.model.AppLanguage.JA))
+    }
 }

@@ -70,6 +70,7 @@ import com.plata.darkroom.ui.catalog.RecipeShareSheet
 import com.plata.darkroom.ui.darkroom.DarkroomScreen
 import com.plata.darkroom.ui.diagnostics.DiagnosticsSheet
 import com.plata.darkroom.ui.diagnostics.ProCalibrationLabSheet
+import com.plata.darkroom.ui.diagnostics.RawPipelineGuideSheet
 import com.plata.darkroom.ui.theme.PlataTheme
 import androidx.core.content.FileProvider
 import java.io.File
@@ -153,9 +154,10 @@ private fun PlataAppRoot(
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.6.0"
-    val currentVersionCode = 17
+    val currentVersionName = "1.7.0"
+    val currentVersionCode = 18
     var screenOrientationMode by remember { mutableStateOf(recipeRepo.loadScreenOrientationMode()) }
+    var appLanguage by remember { mutableStateOf(recipeRepo.loadAppLanguage()) }
     var volumeShutterEnabled by remember { mutableStateOf(recipeRepo.isVolumeShutterEnabled()) }
     var horizonLevelEnabled by remember { mutableStateOf(recipeRepo.isHorizonLevelEnabled()) }
     var dualCardExportEnabled by remember { mutableStateOf(recipeRepo.isDualCardExportEnabled()) }
@@ -241,6 +243,7 @@ private fun PlataAppRoot(
     var showFilmCatalog by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
     var showCalibrationLab by remember { mutableStateOf(false) }
+    var showRawPipelineGuide by remember { mutableStateOf(false) }
     var showRecipeShareSheet by remember { mutableStateOf(false) }
     var showRecipeImportSheet by remember { mutableStateOf(false) }
     var pendingImportPayload by remember { mutableStateOf<PlataRecipePayload?>(null) }
@@ -638,6 +641,28 @@ private fun PlataAppRoot(
                 )
             }
 
+            showRawPipelineGuide -> {
+                RawPipelineGuideSheet(
+                    currentMode = captureSourceMode,
+                    saveRawDngEnabled = saveRawDngEnabled,
+                    isRawSensorSupported = isRawSensorSupported,
+                    audio = audio,
+                    onSelectMode = { mode ->
+                        captureSourceMode = mode
+                        recipeRepo.saveCaptureSourceMode(mode)
+                        cameraController.updateCaptureSourceMode(mode, saveRawDngEnabled)
+                        diagnostics.log("Settings", "Capture source mode selected from guide: ${mode.code}")
+                    },
+                    onToggleSaveRawDng = { enabled ->
+                        saveRawDngEnabled = enabled
+                        recipeRepo.setSaveRawDngEnabled(enabled)
+                        cameraController.updateCaptureSourceMode(captureSourceMode, enabled)
+                        diagnostics.log("Settings", "Save native DNG to gallery: $enabled")
+                    },
+                    onDismiss = { showRawPipelineGuide = false }
+                )
+            }
+
             showCalibrationLab -> {
                 ProCalibrationLabSheet(
                     recipes = recipes,
@@ -785,6 +810,7 @@ private fun PlataAppRoot(
                     saveRawDngEnabled = saveRawDngEnabled,
                     isRawSensorSupported = isRawSensorSupported,
                     screenOrientationMode = screenOrientationMode,
+                    appLanguage = appLanguage,
                     hasCalibrationOverrides = calibrationOverrides.isNotEmpty(),
                     sessions = diagnostics.recentSessions(),
                     isCheckingUpdate = isCheckingUpdate,
@@ -883,6 +909,16 @@ private fun PlataAppRoot(
                         recipeRepo.saveCaptureSourceMode(next)
                         cameraController.updateCaptureSourceMode(next, saveRawDngEnabled)
                         diagnostics.log("Settings", "Capture source mode: ${next.code}")
+                    },
+                    onOpenRawPipelineGuide = {
+                        showRawPipelineGuide = true
+                    },
+                    onCycleAppLanguage = {
+                        val next = appLanguage.next()
+                        appLanguage = next
+                        recipeRepo.saveAppLanguage(next)
+                        diagnostics.log("Settings", "Interface language: ${next.code}")
+                        postBanner("语言 · ${next.nativeLabel}")
                     },
                     onToggleSaveRawDng = { enabled ->
                         saveRawDngEnabled = enabled

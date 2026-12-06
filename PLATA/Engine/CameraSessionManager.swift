@@ -76,6 +76,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
     @Published var isBayerRAWSupported: Bool = false
     @Published var isProRAWSupported: Bool = false
     @Published var activePipelineLabel: String = "OPTICAL"
+    @Published var isCameraControlsFullscreen: Bool = false
+    /// Invoked on MainActor when the iPhone 16+ hardware Camera Control dial picks a built-in film stock index (0..5).
+    var onHardwareFilmIndexSelected: ((Int) -> Void)?
     @Published var flashMode: CameraFlashMode = .auto {
         didSet {
             guard flashMode != oldValue else { return }
@@ -570,6 +573,10 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
             captureSession.commitConfiguration()
 
+            if #available(iOS 18.0, *) {
+                self.configureHardwareCameraControlsIfSupported(session: captureSession, device: device)
+            }
+
             let rawTypes = pOut.availableRawPhotoPixelFormatTypes
             let bayerAvail = rawTypes.contains { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }
             let proRawAvail = pOut.isAppleProRAWEnabled && rawTypes.contains { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) }
@@ -628,12 +635,81 @@ final class CameraSessionManager: NSObject, ObservableObject {
         return UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
     }
 
+    // MARK: - iOS 18+ Hardware Camera Control (Side Capacitive Dial for Film Stock & EV Bias)
+
+    @available(iOS 18.0, *)
+    private nonisolated func configureHardwareCameraControlsIfSupported(
+        session captureSession: AVCaptureSession,
+        device: AVCaptureDevice
+    ) {
+        guard captureSession.supportsControls else { return }
+        captureSession.beginConfiguration()
+        for existing in captureSession.controls {
+            captureSession.removeControl(existing)
+        }
+
+        let stockTitles = ["PAN 50", "ORTHO 100", "STREET 400", "CINE 250", "NOIR 1600", "GRIT 3200"]
+        let filmPicker = AVCaptureIndexPicker("Film Stock", symbolName: "film", localizedIndexTitles: stockTitles)
+        filmPicker.setActionQueue(DispatchQueue.main) { [weak self] index in
+            Task { @MainActor [weak self] in
+                HapticEngine.shared.filmLoadConfirm()
+                SoundEngine.shared.playFilmLoad()
+                self?.onHardwareFilmIndexSelected?(index)
+            }
+        }
+        if captureSession.canAddControl(filmPicker) {
+            captureSession.addControl(filmPicker)
+        }
+
+        let minEV = max(device.minExposureTargetBias, -2.0)
+        let maxEV = min(device.maxExposureTargetBias, 2.0)
+        if maxEV > minEV {
+            let evSlider = AVCaptureSlider("Exposure EV", symbolName: "plusminus", in: minEV...maxEV)
+            evSlider.setActionQueue(DispatchQueue.main) { [weak self] value in
+                Task { @MainActor [weak self] in
+                    let snapped = ((value * 3.0).rounded() / 3.0)
+                    self?.setExposureBias(snapped)
+                }
+            }
+            if captureSession.canAddControl(evSlider) {
+                captureSession.addControl(evSlider)
+            }
+        }
+
+        captureSession.setControlsDelegate(self, queue: DispatchQueue.main)
+        captureSession.commitConfiguration()
+        LaunchDiagnosticsLogger.shared.log(category: "Camera", "Attached iOS 18+ hardware Camera Control (Film Picker + EV Slider)")
+    }
+
     private nonisolated static func avFlashModeLabel(_ mode: AVCaptureDevice.FlashMode) -> String {
         switch mode {
         case .auto: return "AUTO"
         case .on:   return "ON"
         case .off:  return "OFF"
         @unknown default: return "UNKNOWN"
+        }
+    }
+}
+
+@available(iOS 18.0, *)
+extension CameraSessionManager: AVCaptureSessionControlsDelegate {
+    nonisolated func sessionControlsDidBecomeActive(_ session: AVCaptureSession) {}
+
+    nonisolated func sessionControlsWillEnterFullscreenAppearance(_ session: AVCaptureSession) {
+        Task { @MainActor [weak self] in
+            self?.isCameraControlsFullscreen = true
+        }
+    }
+
+    nonisolated func sessionControlsWillExitFullscreenAppearance(_ session: AVCaptureSession) {
+        Task { @MainActor [weak self] in
+            self?.isCameraControlsFullscreen = false
+        }
+    }
+
+    nonisolated func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) {
+        Task { @MainActor [weak self] in
+            self?.isCameraControlsFullscreen = false
         }
     }
 }

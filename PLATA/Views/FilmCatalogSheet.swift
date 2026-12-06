@@ -21,6 +21,7 @@ struct FilmCatalogSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var recipeStore: RecipeStore
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
+    @ObservedObject private var l10n = PlataL10n.shared
 
     let userLatestPhoto: UIImage?
     let activeFilter: OpticalColorFilter
@@ -165,7 +166,7 @@ struct FilmCatalogSheet: View {
                             .font(.system(size: 13, weight: .bold, design: .monospaced))
                             .tracking(2.2)
                             .foregroundStyle(PlataColors.engravedLabel)
-                        Text("实体胶卷盒 · 实时风格对比")
+                        Text(l10n.t(.filmCatalogSub))
                             .font(.system(size: 11))
                             .foregroundStyle(PlataColors.dimEngraving)
                     }
@@ -181,7 +182,7 @@ struct FilmCatalogSheet: View {
                     HStack(spacing: 4) {
                         Image(systemName: "qrcode.viewfinder")
                             .font(.system(size: 11.5, weight: .semibold))
-                        Text("导入")
+                        Text(l10n.t(.importRecipe))
                             .font(.system(size: 11, weight: .semibold))
                     }
                     .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))

@@ -756,6 +756,20 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(SelfTimerMode.sec30.next(), .off)
     }
 
+    func testV170NineLanguagePhotographyTerminology() {
+        let concreteLocales: [AppLanguage] = [.zhHans, .zhHant, .en, .ja, .ko, .de, .fr, .es, .it]
+        XCTAssertEqual(concreteLocales.count, 9)
+        for lang in concreteLocales {
+            XCTAssertFalse(PlataL10n.string(for: .darkroomTitle, in: lang).isEmpty)
+            XCTAssertFalse(PlataL10n.string(for: .rawPipelineTitle, in: lang).isEmpty)
+            XCTAssertFalse(PlataL10n.string(for: .paperBoxLabel, in: lang).isEmpty)
+        }
+        XCTAssertEqual(PlataL10n.string(for: .darkroomTitle, in: .ja), "銀塩暗室")
+        XCTAssertEqual(PlataL10n.string(for: .darkroomTitle, in: .de), "Dunkelkammer")
+        XCTAssertEqual(PlataL10n.string(for: .grade, in: .ja), "号数")
+        XCTAssertEqual(PlataL10n.string(for: .toningSelenium, in: .ja), "セレン")
+    }
+
     private func averageLuma(of image: UIImage) throws -> Double {
         let cg = try XCTUnwrap(image.cgImage)
         let w = 64

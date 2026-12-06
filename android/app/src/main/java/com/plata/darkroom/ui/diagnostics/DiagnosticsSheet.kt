@@ -61,6 +61,7 @@ fun DiagnosticsSheet(
     saveRawDngEnabled: Boolean,
     isRawSensorSupported: Boolean,
     screenOrientationMode: ScreenOrientationMode,
+    appLanguage: com.plata.darkroom.model.AppLanguage,
     hasCalibrationOverrides: Boolean,
     sessions: List<LaunchSessionRecord>,
     isCheckingUpdate: Boolean,
@@ -77,6 +78,8 @@ fun DiagnosticsSheet(
     onToggleHorizonLevel: (Boolean) -> Unit,
     onToggleOrthoSoftProtection: (Boolean) -> Unit,
     onCycleCaptureSourceMode: () -> Unit,
+    onOpenRawPipelineGuide: () -> Unit,
+    onCycleAppLanguage: () -> Unit,
     onToggleSaveRawDng: (Boolean) -> Unit,
     onCycleScreenOrientationMode: () -> Unit,
     onExportFullReport: () -> Unit,
@@ -197,6 +200,10 @@ fun DiagnosticsSheet(
                     SpecLine(
                         "CAPTURE",
                         "${captureSourceMode.code} · RAW_SENSOR ${if (isRawSensorSupported) "READY" else "FALLBACK"} · DNG ${if (saveRawDngEnabled) "ON" else "OFF"}"
+                    )
+                    SpecLine(
+                        "PAPER BOX",
+                        com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.PAPER_BOX_LABEL, appLanguage)
                     )
 
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
@@ -404,7 +411,7 @@ fun DiagnosticsSheet(
                             .fillMaxWidth()
                             .clickable {
                                 audio.playFilterClick()
-                                onCycleCaptureSourceMode()
+                                onOpenRawPipelineGuide()
                             }
                             .padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -412,7 +419,7 @@ fun DiagnosticsSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "原生 RAW 采集管线",
+                                text = com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.RAW_PIPELINE_TITLE, appLanguage),
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -431,8 +438,49 @@ fun DiagnosticsSheet(
                                 .padding(horizontal = 9.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                text = captureSourceMode.shortBadge,
+                                text = "${captureSourceMode.shortBadge} · ${com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.RAW_PIPELINE_GUIDE_LINK, appLanguage)} ›",
                                 color = Color(0xFFFFD60A),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onCycleAppLanguage()
+                            }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.LANGUAGE_TITLE, appLanguage),
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = appLanguage.nativeLabel,
+                                color = PlataColors.TextSecondary,
+                                fontSize = 10.5.sp
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(PlataColors.ChassisRecessed)
+                                .border(0.8.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = appLanguage.shortBadge,
+                                color = PlataColors.WarmGoldHighlight,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace

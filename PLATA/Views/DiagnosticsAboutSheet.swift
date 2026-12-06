@@ -12,6 +12,7 @@ struct DiagnosticsAboutSheet: View {
     @ObservedObject private var soundEngine = SoundEngine.shared
     @ObservedObject private var hapticEngine = HapticEngine.shared
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
+    @ObservedObject private var l10n = PlataL10n.shared
 
     @State private var sessions: [LaunchSessionRecord] = []
     @State private var activeSessionId: String?
@@ -20,6 +21,7 @@ struct DiagnosticsAboutSheet: View {
     @State private var exportErrorMessage: String?
     @State private var versionTapCount: Int = 0
     @State private var showCalibrationLab: Bool = false
+    @State private var showRawPipelineGuide: Bool = false
 
     private var appVersion: String { LaunchDiagnosticsLogger.appVersion }
     private var buildNumber: String { LaunchDiagnosticsLogger.buildNumber }
@@ -58,6 +60,11 @@ struct DiagnosticsAboutSheet: View {
         .sheet(isPresented: $showCalibrationLab) {
             ProCalibrationLabSheet()
                 .environmentObject(recipeStore)
+        }
+        .sheet(isPresented: $showRawPipelineGuide) {
+            RawPipelineGuideSheet {
+                reloadSessions()
+            }
         }
     }
 
@@ -170,6 +177,11 @@ struct DiagnosticsAboutSheet: View {
                 specRow(
                     label: "CAPTURE",
                     value: "\(opticalPrefs.captureSourceMode.rawValue) · DNG \(opticalPrefs.saveRawDNGToPhotos ? "PAIRED" : "OFF") · \(opticalPrefs.screenOrientationMode.rawValue)"
+                )
+                hairlineDivider
+                specRow(
+                    label: "PAPER BOX",
+                    value: l10n.t(.paperBoxLabel)
                 )
             }
             .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -387,15 +399,9 @@ struct DiagnosticsAboutSheet: View {
                 hairlineDivider
 
                 Button {
-                    opticalPrefs.captureSourceMode = opticalPrefs.captureSourceMode.next()
-                    HapticEngine.shared.switchSnap()
+                    HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
-                    LaunchDiagnosticsLogger.shared.log(
-                        category: "Settings",
-                        level: .info,
-                        "Capture source mode cycled: \(opticalPrefs.captureSourceMode.rawValue)"
-                    )
-                    reloadSessions()
+                    showRawPipelineGuide = true
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "camera.aperture")
@@ -404,7 +410,7 @@ struct DiagnosticsAboutSheet: View {
                             .frame(width: 24)
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("原生 RAW 采集管线")
+                            Text(l10n.t(.rawPipelineTitle))
                                 .font(.system(size: 13.5, weight: .semibold))
                                 .foregroundStyle(PlataColors.engravedLabel)
                             Text(opticalPrefs.captureSourceMode.localizedTitle)
@@ -415,9 +421,59 @@ struct DiagnosticsAboutSheet: View {
 
                         Spacer(minLength: 8)
 
-                        Text(opticalPrefs.captureSourceMode.shortBadge)
+                        HStack(spacing: 4) {
+                            Text(opticalPrefs.captureSourceMode.shortBadge)
+                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.04))
+                            Text("· \(l10n.t(.rawPipelineGuideLink)) ›")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(PlataColors.satinSilverMid)
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(PlataColors.satinSilverDark, lineWidth: 0.8)
+                        )
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("原生 RAW 采集管线设置与原理详解")
+
+                hairlineDivider
+
+                Button {
+                    l10n.language = l10n.language.next()
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    LaunchDiagnosticsLogger.shared.log(category: "Settings", "Interface language changed to \(l10n.language.rawValue)")
+                    reloadSessions()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "globe")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(PlataColors.satinSilverLight)
+                            .frame(width: 24)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(l10n.t(.languageTitle))
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(PlataColors.engravedLabel)
+                            Text(l10n.language.nativeLabel)
+                                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                                .foregroundStyle(PlataColors.dimEngraving)
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        Text(l10n.language.shortBadge)
                             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.04))
+                            .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
                             .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -431,6 +487,7 @@ struct DiagnosticsAboutSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("切换界面语言，当前 \(l10n.language.nativeLabel)")
 
                 hairlineDivider
 

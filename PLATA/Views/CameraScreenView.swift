@@ -13,6 +13,7 @@ struct CameraScreenView: View {
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var negativeVault: NegativeVault
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
+    @ObservedObject private var l10n = PlataL10n.shared
 
     @StateObject private var camera = CameraSessionManager()
     @StateObject private var horizonMonitor = HorizonLevelMonitor()
@@ -89,6 +90,13 @@ struct CameraScreenView: View {
             .onAppear {
                 isLandscapeLayout = isLandscape
                 syncCameraOrientation()
+                camera.onHardwareFilmIndexSelected = { idx in
+                    let builtIns = FilmStock.builtInStocks
+                    guard idx >= 0, idx < builtIns.count else { return }
+                    let chosen = builtIns[idx]
+                    recipeStore.selectStock(chosen.id)
+                    showStatus("胶卷 · \(chosen.code)")
+                }
                 camera.start()
                 if opticalPrefs.horizonLevelEnabled {
                     horizonMonitor.start()
@@ -160,8 +168,10 @@ struct CameraScreenView: View {
 
     private var portraitCameraBody: some View {
         VStack(spacing: 0) {
-            // Pure pitch-black frameless rangefinder telemetry bar (zero clunky boxes)
+            // Pure pitch-black frameless rangefinder telemetry bar (hides smoothly during iOS 18+ Camera Control fullscreen slide)
             pureTopTelemetryBar
+                .opacity(camera.isCameraControlsFullscreen ? 0.0 : 1.0)
+                .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
 
             // Massive edge-to-edge monochrome live viewfinder + optional floating Film/Filter drawer
             ZStack(alignment: .bottom) {
@@ -192,6 +202,8 @@ struct CameraScreenView: View {
 
             // Photo-realistic sculpted matte-black anodized aluminum camera deck
             cameraControlDeck
+                .opacity(camera.isCameraControlsFullscreen ? 0.12 : 1.0)
+                .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
         }
     }
 
@@ -794,7 +806,7 @@ struct CameraScreenView: View {
                             .allowsHitTesting(false)
                     }
 
-                    // Street-shooting thumb-zone bottom viewfinder HUD: Snap Focus (AF/1.5m/3m/∞) & RAW pipeline cycler
+                    // Street-shooting thumb-zone bottom viewfinder HUD: Snap Focus (AF/1.5m/3m/∞) ONLY (RAW pipeline moved to Settings + Guide)
                     VStack {
                         Spacer(minLength: 0)
                         HStack {
@@ -831,35 +843,10 @@ struct CameraScreenView: View {
                             .accessibilityValue(camera.snapFocusMode.localizedTitle)
 
                             Spacer(minLength: 0)
-
-                            Button {
-                                HapticEngine.shared.keyClick()
-                                SoundEngine.shared.playFilterClick()
-                                opticalPrefs.captureSourceMode = opticalPrefs.captureSourceMode.next()
-                                showStatus(opticalPrefs.captureSourceMode.localizedTitle)
-                            } label: {
-                                Text(opticalPrefs.captureSourceMode.shortBadge)
-                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(
-                                        opticalPrefs.captureSourceMode == .processed
-                                            ? PlataColors.dimEngraving
-                                            : PlataColors.satinSilverLight
-                                    )
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.black.opacity(0.62), in: Capsule())
-                                    .overlay(
-                                        Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.8)
-                                    )
-                                    .frame(minWidth: 44, minHeight: 44, alignment: .bottomTrailing)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("RAW 采集模式切换")
-                            .accessibilityValue(opticalPrefs.captureSourceMode.localizedTitle)
                         }
                         .padding(.horizontal, 24)
                         .padding(.bottom, 20)
+                        .opacity(camera.isCameraControlsFullscreen ? 0.0 : 1.0)
                     }
 
                     // Camera authorization denied prompt
