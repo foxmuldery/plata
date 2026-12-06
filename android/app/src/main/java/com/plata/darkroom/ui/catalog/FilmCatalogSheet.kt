@@ -78,6 +78,7 @@ fun FilmCatalogSheet(
     audio: PlataAudioHaptics,
     onSelectRecipe: (FilmRecipe) -> Unit,
     onDeleteCustomRecipe: (String) -> Unit,
+    onOpenRecipeImport: () -> Unit,
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
@@ -141,32 +142,56 @@ fun FilmCatalogSheet(
                 }
             }
 
-            // Baseline toggle: Neutral B&W vs Current Stock
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(PlataColors.ChassisRecessed)
-                    .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(8.dp))
-                    .padding(2.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf(false to "对比当前卷", true to "对比中性灰").forEach { (isNeutral, label) ->
-                    val active = compareAgainstNeutral == isNeutral
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (active) PlataColors.ChassisElevated else Color.Transparent)
-                            .clickable {
-                                audio.playSwitchSnap()
-                                compareAgainstNeutral = isNeutral
-                            }
-                            .padding(horizontal = 9.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (active) Color.White else PlataColors.TextMuted,
-                            fontSize = 10.5.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
-                        )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PlataColors.ChassisElevated)
+                        .border(0.8.dp, PlataColors.WarmGoldHighlight.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        .clickable {
+                            audio.playFilterClick()
+                            onOpenRecipeImport()
+                        }
+                        .padding(horizontal = 9.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = "导入配方",
+                        color = PlataColors.WarmGoldHighlight,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                // Baseline toggle: Neutral B&W vs Current Stock
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PlataColors.ChassisRecessed)
+                        .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(8.dp))
+                        .padding(2.dp)
+                ) {
+                    listOf(false to "当前卷", true to "中性灰").forEach { (isNeutral, label) ->
+                        val active = compareAgainstNeutral == isNeutral
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (active) PlataColors.ChassisElevated else Color.Transparent)
+                                .clickable {
+                                    audio.playSwitchSnap()
+                                    compareAgainstNeutral = isNeutral
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) Color.White else PlataColors.TextMuted,
+                                fontSize = 10.5.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
                     }
                 }
             }

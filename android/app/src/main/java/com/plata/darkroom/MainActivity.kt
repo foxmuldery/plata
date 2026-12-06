@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -39,9 +40,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.camera.Camera2Controller
+import com.plata.darkroom.camera.HorizonLevelMonitor
+import com.plata.darkroom.data.DarkroomRecipeCardRenderer
 import com.plata.darkroom.data.LaunchDiagnosticsLogger
 import com.plata.darkroom.data.NegativeStorage
+import com.plata.darkroom.data.PlataRecipePayload
 import com.plata.darkroom.data.RecipeRepository
+import com.plata.darkroom.data.RecipeShareCodec
 import com.plata.darkroom.data.SampleNegativeGenerator
 import com.plata.darkroom.gl.PlataGLRenderer
 import com.plata.darkroom.gl.PlataOffscreenExporter
@@ -55,10 +60,13 @@ import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.PrintMatStyle
 import com.plata.darkroom.model.ScreenOrientationMode
+import com.plata.darkroom.model.SelfTimerMode
 import com.plata.darkroom.model.SnapFocusMode
 import com.plata.darkroom.model.ViewfinderMeterOverlay
 import com.plata.darkroom.ui.camera.CameraScreen
 import com.plata.darkroom.ui.catalog.FilmCatalogSheet
+import com.plata.darkroom.ui.catalog.RecipeImportSheet
+import com.plata.darkroom.ui.catalog.RecipeShareSheet
 import com.plata.darkroom.ui.darkroom.DarkroomScreen
 import com.plata.darkroom.ui.diagnostics.DiagnosticsSheet
 import com.plata.darkroom.ui.diagnostics.ProCalibrationLabSheet
@@ -69,6 +77,7 @@ import com.plata.darkroom.updater.PlataAppUpdater
 import com.plata.darkroom.updater.UpdateCheckResult
 import com.plata.darkroom.updater.UpdateReleaseInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,8 +85,12 @@ import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
 
+    internal var onVolumeShutterKey: (() -> Boolean)? = null
+    private var deepLinkRecipeState = mutableStateOf<PlataRecipePayload?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK)
@@ -91,15 +104,43 @@ class MainActivity : ComponentActivity() {
                         .systemBarsPadding(),
                     color = Color.Black
                 ) {
-                    PlataAppRoot()
+                    PlataAppRoot(
+                        activity = this,
+                        incomingDeepLinkPayload = deepLinkRecipeState.value,
+                        onConsumeDeepLinkPayload = { deepLinkRecipeState.value = null }
+                    )
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        val uriStr = intent?.dataString ?: return
+        runCatching { RecipeShareCodec.decode(uriStr) }
+            .onSuccess { deepLinkRecipeState.value = it }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (event?.repeatCount == 0 && onVolumeShutterKey?.invoke() == true) {
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
 }
 
 @Composable
-private fun PlataAppRoot() {
+private fun PlataAppRoot(
+    activity: MainActivity,
+    incomingDeepLinkPayload: PlataRecipePayload?,
+    onConsumeDeepLinkPayload: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -112,9 +153,18 @@ private fun PlataAppRoot() {
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.5.1"
-    val currentVersionCode = 16
+    val currentVersionName = "1.6.0"
+    val currentVersionCode = 17
     var screenOrientationMode by remember { mutableStateOf(recipeRepo.loadScreenOrientationMode()) }
+    var volumeShutterEnabled by remember { mutableStateOf(recipeRepo.isVolumeShutterEnabled()) }
+    var horizonLevelEnabled by remember { mutableStateOf(recipeRepo.isHorizonLevelEnabled()) }
+    var dualCardExportEnabled by remember { mutableStateOf(recipeRepo.isDualCardExportEnabled()) }
+    var selfTimerMode by remember { mutableStateOf(SelfTimerMode.OFF) }
+    var selfTimerRemaining by remember { mutableIntStateOf(0) }
+    var selfTimerJob by remember { mutableStateOf<Job?>(null) }
+    var horizonRollDegrees by remember { mutableFloatStateOf(0f) }
+    var horizonIsLevel by remember { mutableStateOf(false) }
+    var horizonIsFlat by remember { mutableStateOf(true) }
     val configuration = LocalConfiguration.current
 
     LaunchedEffect(screenOrientationMode) {
@@ -191,6 +241,17 @@ private fun PlataAppRoot() {
     var showFilmCatalog by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
     var showCalibrationLab by remember { mutableStateOf(false) }
+    var showRecipeShareSheet by remember { mutableStateOf(false) }
+    var showRecipeImportSheet by remember { mutableStateOf(false) }
+    var pendingImportPayload by remember { mutableStateOf<PlataRecipePayload?>(null) }
+
+    LaunchedEffect(incomingDeepLinkPayload) {
+        if (incomingDeepLinkPayload != null) {
+            pendingImportPayload = incomingDeepLinkPayload
+            showRecipeImportSheet = true
+            onConsumeDeepLinkPayload()
+        }
+    }
 
     var shutterFlashCounter by remember { mutableIntStateOf(0) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
@@ -324,10 +385,55 @@ private fun PlataAppRoot() {
         glRendererRef?.setDisplayRotationDegrees(deg)
     }
 
+    DisposableEffect(surfaceMode, horizonLevelEnabled, showFilmCatalog, showDiagnostics) {
+        val monitor = HorizonLevelMonitor(
+            context = context,
+            onStateUpdate = { deg, lvl, flat ->
+                horizonRollDegrees = deg
+                horizonIsLevel = lvl
+                horizonIsFlat = flat
+            },
+            onLevelLockDetent = {
+                audio.playVernierZero()
+            }
+        )
+        val shouldMonitor = surfaceMode == AppSurfaceMode.CAMERA &&
+            horizonLevelEnabled &&
+            !showFilmCatalog &&
+            !showDiagnostics &&
+            !showRecipeImportSheet
+        if (shouldMonitor) monitor.start()
+        onDispose { monitor.stop() }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
+            selfTimerJob?.cancel()
             cameraController.stop()
             audio.release()
+        }
+    }
+
+    val qrImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val decoded = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val bmp = negativeStorage.importFromGalleryUri(uri)
+                            ?: error("图片读取失败")
+                        RecipeShareCodec.decodeFromBitmap(bmp)
+                    }
+                }
+                decoded.onSuccess { payload ->
+                    pendingImportPayload = payload
+                    audio.playSwitchSnap()
+                    postBanner("已识别配方二维码 · ${payload.displayTitle()}")
+                }.onFailure { err ->
+                    postBanner(err.message ?: "未检测到 PLATA 配方二维码")
+                }
+            }
         }
     }
 
@@ -369,8 +475,169 @@ private fun PlataAppRoot() {
         }
     }
 
+    fun fireImmediateShutter() {
+        audio.playShutterRelease(isSlowShutter = cameraController.isSlowShutter)
+        shutterFlashCounter += 1
+        if (isLiveCameraActive && hasCameraPermission) {
+            if (!cameraController.captureStillNegative()) {
+                postBanner("快门就绪中，请稍候")
+            }
+        } else {
+            val bmp = currentNegative
+            if (bmp != null) {
+                scope.launch {
+                    val freshSeed = Random.nextFloat() * 900f + 10f
+                    withContext(Dispatchers.IO) {
+                        negativeStorage.saveSilentNegative(bmp)
+                        runCatching {
+                            PlataOffscreenExporter.renderAndExportPrint(
+                                context = context,
+                                sourceBitmap = bmp,
+                                params = params.copy(grainSeed = freshSeed, showOriginal = false),
+                                exportPreset = exportPreset
+                            )
+                        }
+                    }
+                    negativeCount = negativeStorage.loadNegativeCount()
+                    postBanner("已保存 · ${params.baseRecipeName}")
+                }
+            }
+        }
+    }
+
+    fun handleShutterTrigger() {
+        if (selfTimerRemaining > 0) {
+            selfTimerJob?.cancel()
+            selfTimerJob = null
+            selfTimerRemaining = 0
+            audio.playFilterClick()
+            postBanner("已取消自拍倒计时")
+            return
+        }
+        if (selfTimerMode == SelfTimerMode.OFF) {
+            fireImmediateShutter()
+            return
+        }
+        val secs = selfTimerMode.seconds
+        selfTimerRemaining = secs
+        audio.playSwitchSnap()
+        selfTimerJob?.cancel()
+        selfTimerJob = scope.launch {
+            var rem = secs
+            while (rem > 0) {
+                delay(1000)
+                rem -= 1
+                selfTimerRemaining = rem
+                if (rem > 0) audio.playDetentTick()
+            }
+            selfTimerRemaining = 0
+            selfTimerJob = null
+            fireImmediateShutter()
+        }
+    }
+
+    DisposableEffect(surfaceMode, volumeShutterEnabled, showFilmCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab) {
+        activity.onVolumeShutterKey = {
+            val canShoot = surfaceMode == AppSurfaceMode.CAMERA &&
+                volumeShutterEnabled &&
+                !showFilmCatalog &&
+                !showDiagnostics &&
+                !showRecipeImportSheet &&
+                !showRecipeShareSheet &&
+                !showCalibrationLab
+            if (canShoot) {
+                handleShutterTrigger()
+                true
+            } else {
+                false
+            }
+        }
+        onDispose { activity.onVolumeShutterKey = null }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         when {
+            showRecipeImportSheet -> {
+                RecipeImportSheet(
+                    initialPayload = pendingImportPayload,
+                    audio = audio,
+                    onPickQrImage = {
+                        qrImagePickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onConfirmImport = { payload ->
+                        val imported = recipeRepo.importSharedRecipe(payload)
+                        recipes = recipeRepo.loadAllRecipes()
+                        selectedRecipe = imported
+                        params = DarkroomParams.fromRecipe(
+                            recipe = imported,
+                            activeFilter = imported.defaultFilter,
+                            aspectRatio = params.aspectRatio,
+                            paperBorder = params.paperBorder,
+                            grainSeed = params.grainSeed,
+                            maxAutoGain = maxAutoGain,
+                            useSpectralLUT = spectralEngineEnabled
+                        ).copy(
+                            chemistryMode = payload.resolvedChemistry(),
+                            matStyle = payload.resolvedMatStyle(),
+                            paperBorder = (payload.resolvedMatStyle() != PrintMatStyle.FULL_BLEED)
+                        )
+                        pendingImportPayload = null
+                        diagnostics.log("Recipe", "Imported shared recipe ${imported.name} (base=${payload.b})")
+                        postBanner("已导入并装卷 · ${imported.name}")
+                    },
+                    onDismiss = {
+                        pendingImportPayload = null
+                        showRecipeImportSheet = false
+                    }
+                )
+            }
+
+            showRecipeShareSheet -> {
+                RecipeShareSheet(
+                    baseRecipe = selectedRecipe,
+                    params = params,
+                    previewPrint = currentNegative,
+                    audio = audio,
+                    onSaveToCamera = { customName ->
+                        val saved = recipeRepo.saveCustomRecipe(customName, selectedRecipe.iso, params)
+                        recipes = recipeRepo.loadAllRecipes()
+                        selectedRecipe = saved
+                        params = params.copy(baseRecipeId = saved.id, baseRecipeName = saved.name)
+                        diagnostics.log("Darkroom", "Saved custom recipe ${saved.name}")
+                        postBanner("已存为默认配方「${saved.name}」")
+                    },
+                    onSaveCardToGallery = { payload ->
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
+                                PlataOffscreenExporter.saveStandaloneBitmapToGallery(context, card, "PLATA_CARD_${payload.displayTitle()}")
+                                card.recycle()
+                            }
+                            diagnostics.log("Darkroom", "Saved archival recipe card (${payload.displayTitle()})")
+                        }
+                    },
+                    onShareCard = { payload ->
+                        scope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
+                                val out = PlataOffscreenExporter.saveStandaloneBitmapToGallery(context, card, "PLATA_CARD_${payload.displayTitle()}")
+                                card.recycle()
+                                out
+                            }
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/jpeg"
+                                putExtra(Intent.EXTRA_STREAM, res.shareUri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "分享 PLATA 暗房配方卡"))
+                        }
+                    },
+                    onDismiss = { showRecipeShareSheet = false }
+                )
+            }
+
             showCalibrationLab -> {
                 ProCalibrationLabSheet(
                     recipes = recipes,
@@ -493,6 +760,11 @@ private fun PlataAppRoot() {
                             selectedRecipe = recipes[2]
                         }
                     },
+                    onOpenRecipeImport = {
+                        showFilmCatalog = false
+                        pendingImportPayload = null
+                        showRecipeImportSheet = true
+                    },
                     onDismiss = { showFilmCatalog = false }
                 )
             }
@@ -505,6 +777,8 @@ private fun PlataAppRoot() {
                     firstLaunchSnapshot = diagnostics.loadFirstLaunchSnapshot(),
                     soundEnabled = soundEnabled,
                     hapticsEnabled = hapticsEnabled,
+                    volumeShutterEnabled = volumeShutterEnabled,
+                    horizonLevelEnabled = horizonLevelEnabled,
                     orthoSoftProtection = orthoSoftProtection,
                     spectralEngineEnabled = spectralEngineEnabled,
                     captureSourceMode = captureSourceMode,
@@ -584,6 +858,18 @@ private fun PlataAppRoot() {
                         if (enabled) audio.playSwitchSnap()
                         diagnostics.log("Settings", "Haptics: $enabled")
                     },
+                    onToggleVolumeShutter = { enabled ->
+                        volumeShutterEnabled = enabled
+                        recipeRepo.setVolumeShutterEnabled(enabled)
+                        audio.playSwitchSnap()
+                        diagnostics.log("Settings", "Volume shutter: $enabled")
+                    },
+                    onToggleHorizonLevel = { enabled ->
+                        horizonLevelEnabled = enabled
+                        recipeRepo.setHorizonLevelEnabled(enabled)
+                        audio.playSwitchSnap()
+                        diagnostics.log("Settings", "Horizon level: $enabled")
+                    },
                     onToggleOrthoSoftProtection = { enabled ->
                         orthoSoftProtection = enabled
                         recipeRepo.setOrthoSoftProtectionEnabled(enabled)
@@ -652,6 +938,12 @@ private fun PlataAppRoot() {
                     isLiveCameraActive = isLiveCameraActive,
                     hasCameraPermission = hasCameraPermission,
                     flashMode = flashMode,
+                    selfTimerMode = selfTimerMode,
+                    selfTimerRemaining = selfTimerRemaining,
+                    horizonLevelEnabled = horizonLevelEnabled,
+                    horizonRollDegrees = horizonRollDegrees,
+                    horizonIsLevel = horizonIsLevel,
+                    horizonIsFlat = horizonIsFlat,
                     framelineFocal = framelineFocal,
                     snapFocusMode = snapFocusMode,
                     captureSourceMode = captureSourceMode,
@@ -724,6 +1016,14 @@ private fun PlataAppRoot() {
                         cameraController.updateFlashMode(next)
                         postBanner("闪光灯 · ${next.labelZh}")
                     },
+                    onCycleSelfTimer = {
+                        selfTimerJob?.cancel()
+                        selfTimerJob = null
+                        selfTimerRemaining = 0
+                        val next = selfTimerMode.next()
+                        selfTimerMode = next
+                        postBanner(next.labelZh)
+                    },
                     onEvChange = { ev ->
                         evBias = ev
                         cameraController.updateExposureBias(ev)
@@ -734,33 +1034,7 @@ private fun PlataAppRoot() {
                         cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                     },
                     onShutterPressed = {
-                        audio.playShutterRelease(isSlowShutter = cameraController.isSlowShutter)
-                        shutterFlashCounter += 1
-                        if (isLiveCameraActive && hasCameraPermission) {
-                            if (!cameraController.captureStillNegative()) {
-                                postBanner("快门就绪中，请稍候")
-                            }
-                        } else {
-                            val bmp = currentNegative
-                            if (bmp != null) {
-                                scope.launch {
-                                    val freshSeed = Random.nextFloat() * 900f + 10f
-                                    withContext(Dispatchers.IO) {
-                                        negativeStorage.saveSilentNegative(bmp)
-                                        runCatching {
-                                            PlataOffscreenExporter.renderAndExportPrint(
-                                                context = context,
-                                                sourceBitmap = bmp,
-                                                params = params.copy(grainSeed = freshSeed, showOriginal = false),
-                                                exportPreset = exportPreset
-                                            )
-                                        }
-                                    }
-                                    negativeCount = negativeStorage.loadNegativeCount()
-                                    postBanner("已保存 · ${params.baseRecipeName}")
-                                }
-                            }
-                        }
+                        handleShutterTrigger()
                     },
                     onOriginalHoldChange = { hold ->
                         params = params.copy(showOriginal = hold)
@@ -791,6 +1065,7 @@ private fun PlataAppRoot() {
                     params = params,
                     selectedParameter = selectedDarkroomParam,
                     exportPreset = exportPreset,
+                    dualCardExportEnabled = dualCardExportEnabled,
                     memorySlots = memorySlots,
                     activeMemorySlot = activeMemorySlot,
                     isExposing = isExposing,
@@ -837,6 +1112,15 @@ private fun PlataAppRoot() {
                         val next = exportPreset.next()
                         exportPreset = next
                         postBanner("冲印预设 · ${next.labelZh} (${next.longEdge}px Q${next.jpegQuality})")
+                    },
+                    onToggleDualCardExport = {
+                        val next = !dualCardExportEnabled
+                        dualCardExportEnabled = next
+                        recipeRepo.setDualCardExportEnabled(next)
+                        postBanner(if (next) "双图流已开启 · 冲印将附带离线暗房配方卡" else "纯单图模式 · 仅导出零水印洁净成片")
+                    },
+                    onOpenRecipeShareSheet = {
+                        showRecipeShareSheet = true
                     },
                     onOpenFilmCatalog = {
                         showFilmCatalog = true
@@ -919,18 +1203,43 @@ private fun PlataAppRoot() {
                             delay(420)
                             val result = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    PlataOffscreenExporter.renderAndExportPrint(
+                                    val res = PlataOffscreenExporter.renderAndExportPrint(
                                         context = context,
                                         sourceBitmap = source,
                                         params = params,
                                         exportPreset = exportPreset
                                     )
+                                    if (dualCardExportEnabled) {
+                                        val payload = PlataRecipePayload.fromParams(
+                                            name = selectedRecipe.displayNameZh,
+                                            baseStockId = if (selectedRecipe.isCustom) "" else selectedRecipe.id,
+                                            params = params
+                                        )
+                                        val exposedThumb = runCatching {
+                                            android.graphics.BitmapFactory.decodeFile(
+                                                File(File(context.cacheDir, "prints"), res.fileName).absolutePath
+                                            )
+                                        }.getOrNull()
+                                        val cardBmp = DarkroomRecipeCardRenderer.renderCard(payload, exposedThumb ?: source)
+                                        exposedThumb?.recycle()
+                                        PlataOffscreenExporter.saveStandaloneBitmapToGallery(
+                                            context = context,
+                                            bitmap = cardBmp,
+                                            fileNamePrefix = "PLATA_CARD_${selectedRecipe.name}"
+                                        )
+                                        cardBmp.recycle()
+                                    }
+                                    res
                                 }.getOrNull()
                             }
                             isExposing = false
                             if (result != null) {
+                                recipeRepo.consumeFreePrintIfNeeded()
                                 audio.playDarkroomDone()
-                                diagnostics.log("Darkroom", "Exposed print ${result.fileName} (${result.width}x${result.height})")
+                                diagnostics.log("Darkroom", "Exposed print ${result.fileName} (${result.width}x${result.height}, dualCard=$dualCardExportEnabled)")
+                                if (dualCardExportEnabled) {
+                                    postBanner("双图流已存相册（洁净成片 + 离线配方卡）")
+                                }
                                 exportResult = result
                             } else {
                                 diagnostics.log("Darkroom", "Offscreen print export failed", level = "ERROR")

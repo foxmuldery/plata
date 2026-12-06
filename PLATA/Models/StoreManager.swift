@@ -3,23 +3,26 @@ import StoreKit
 
 /// Manages the clean, subscription-free one-time Darkroom unlock via StoreKit 2.
 /// Camera shooting + all 6 built-in B&W stocks + optical filters are 100% FREE forever.
-/// Standalone Darkroom allows 3 free full trial prints; 4th print or saving custom recipes
-/// triggers the single one-time unlock (no subscription, no dark patterns).
+/// Standalone Darkroom includes a complimentary 24-sheet trial paper box (24 full-resolution
+/// zero-watermark prints); unlocking permanently refills the paper box with zero subscription.
 @MainActor
 final class StoreManager: ObservableObject {
     /// Temporarily false during active feature & sensitometry tuning so all Darkroom tools are open.
-    /// Flip back to `true` before App Store release to enable 3-print trial + one-time StoreKit 2 unlock.
+    /// Flip back to `true` before App Store release to enable 24-sheet trial paper box + one-time StoreKit 2 unlock.
     static let paywallEnabled = false
     static let darkroomProProductId = "com.plata.darkroom.pro"
-    static let freeDarkroomTrialLimit = 3
+    static let freeDarkroomTrialLimit = 24
 
     @Published private(set) var isDarkroomUnlocked: Bool = !StoreManager.paywallEnabled
     @Published private(set) var product: Product?
     @Published private(set) var freePrintsUsed: Int = 0
+    @Published private(set) var totalSuccessfulPrints: Int = 0
     @Published var isPurchasing: Bool = false
     @Published var errorMessage: String?
 
     private let printsUsedKey = "plata_free_darkroom_prints_used_v1"
+    private let totalPrintsKey = "plata_total_darkroom_prints_v1"
+    private let lastReviewVersionKey = "plata_last_review_prompt_version_v1"
     private var updatesTask: Task<Void, Never>?
 
     var remainingFreePrints: Int {
@@ -32,6 +35,7 @@ final class StoreManager: ObservableObject {
 
     init() {
         freePrintsUsed = UserDefaults.standard.integer(forKey: printsUsedKey)
+        totalSuccessfulPrints = UserDefaults.standard.integer(forKey: totalPrintsKey)
         if !Self.paywallEnabled {
             isDarkroomUnlocked = true
             return
@@ -48,9 +52,30 @@ final class StoreManager: ObservableObject {
     }
 
     func recordDarkroomPrintUsed() {
-        guard Self.paywallEnabled, !isDarkroomUnlocked else { return }
-        freePrintsUsed += 1
-        UserDefaults.standard.set(freePrintsUsed, forKey: printsUsedKey)
+        totalSuccessfulPrints += 1
+        UserDefaults.standard.set(totalSuccessfulPrints, forKey: totalPrintsKey)
+        if Self.paywallEnabled, !isDarkroomUnlocked {
+            freePrintsUsed += 1
+            UserDefaults.standard.set(freePrintsUsed, forKey: printsUsedKey)
+        }
+    }
+
+    /// Pure gentle review gate: only fires once per version after the user has completed
+    /// at least 3 darkroom prints (or saved a custom recipe after at least 1 print).
+    /// Never fires on launch, camera cold start, or paywall sheets.
+    func shouldRequestGentleReview(isCustomRecipeSave: Bool = false) -> Bool {
+        let currentVersion = LaunchDiagnosticsLogger.appVersion
+        if UserDefaults.standard.string(forKey: lastReviewVersionKey) == currentVersion {
+            return false
+        }
+        if isCustomRecipeSave {
+            return totalSuccessfulPrints >= 1
+        }
+        return totalSuccessfulPrints >= 3
+    }
+
+    func markGentleReviewRequested() {
+        UserDefaults.standard.set(LaunchDiagnosticsLogger.appVersion, forKey: lastReviewVersionKey)
     }
 
     func loadProducts() async {

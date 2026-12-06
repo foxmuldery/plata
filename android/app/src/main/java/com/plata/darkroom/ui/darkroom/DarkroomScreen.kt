@@ -76,6 +76,7 @@ fun DarkroomScreen(
     params: DarkroomParams,
     selectedParameter: DarkroomParameter,
     exportPreset: PrintExportPreset,
+    dualCardExportEnabled: Boolean,
     memorySlots: Map<Int, DarkroomMemorySlot>,
     activeMemorySlot: Int?,
     isExposing: Boolean,
@@ -91,6 +92,8 @@ fun DarkroomScreen(
     onToggleZoneMap: () -> Unit,
     onCycleChemistryMode: () -> Unit,
     onCycleExportPreset: () -> Unit,
+    onToggleDualCardExport: () -> Unit,
+    onOpenRecipeShareSheet: () -> Unit,
     onOpenFilmCatalog: () -> Unit,
     onCycleColorFilter: () -> Unit,
     onQuickFixOpticalBlock: () -> Unit,
@@ -394,6 +397,26 @@ fun DarkroomScreen(
                         .height(36.dp)
                         .clickable {
                             audio.playSwitchSnap()
+                            onToggleDualCardExport()
+                        }
+                        .padding(horizontal = 4.5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (dualCardExportEnabled) "双图●" else "双图",
+                        color = if (dualCardExportEnabled) PlataColors.WarmGoldHighlight else PlataColors.TextMuted,
+                        fontSize = 10.sp,
+                        fontWeight = if (dualCardExportEnabled) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clickable {
+                            audio.playSwitchSnap()
                             onTogglePaperBorder()
                         }
                         .padding(horizontal = 4.5.dp),
@@ -420,7 +443,7 @@ fun DarkroomScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = exportPreset.labelZh,
+                        text = if (exportPreset == PrintExportPreset.SOCIAL_1440) "1440" else exportPreset.labelZh,
                         color = if (exportPreset == PrintExportPreset.ARCHIVE_FULL) PlataColors.TextMuted else Color(0xFFFFD60A),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -924,23 +947,22 @@ fun DarkroomScreen(
                         .border(0.9.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(23.dp))
                         .clickable {
                             audio.playFilterClick()
-                            recipeNameInput = "${params.baseRecipeName} LAB"
-                            showSaveRecipeDialog = true
+                            onOpenRecipeShareSheet()
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "SAVE",
+                            text = "RECIPE",
                             color = PlataColors.BrushedSilver,
-                            fontSize = 10.sp,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                         Text(
-                            text = "RECIPE",
+                            text = "配方卡",
                             color = PlataColors.BrushedSilver,
-                            fontSize = 10.sp,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )

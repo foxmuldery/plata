@@ -308,6 +308,23 @@ enum class ScreenOrientationMode(
     }
 }
 
+/** Mechanical self-timer delay modes including 30s accessibility & tripod long self-timer. */
+enum class SelfTimerMode(
+    val seconds: Int,
+    val shortLabel: String,
+    val labelZh: String
+) {
+    OFF(0, "OFF", "自拍倒计时 · 关闭"),
+    SEC_3(3, "3s", "自拍倒计时 · 3 秒"),
+    SEC_10(10, "10s", "自拍倒计时 · 10 秒"),
+    SEC_30(30, "30s", "自拍倒计时 · 30 秒（三脚架 / 无障碍长延时）");
+
+    fun next(): SelfTimerMode {
+        val all = entries
+        return all[(all.indexOf(this) + 1) % all.size]
+    }
+}
+
 /**
  * Resolution-independent non-destructive local linear Dodge & Burn primitive.
  * Applied strictly BEFORE H&D / chemistry curves via L' = L * 2^(deltaEV),

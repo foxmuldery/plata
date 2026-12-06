@@ -69,6 +69,7 @@ import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FilmRecipe
 import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
+import com.plata.darkroom.model.SelfTimerMode
 import com.plata.darkroom.model.SnapFocusMode
 import com.plata.darkroom.ui.components.DiamondKnurledRoller
 import com.plata.darkroom.ui.components.LatheTurnedShutterButton
@@ -91,6 +92,12 @@ fun CameraScreen(
     isLiveCameraActive: Boolean,
     hasCameraPermission: Boolean,
     flashMode: CameraFlashMode,
+    selfTimerMode: SelfTimerMode,
+    selfTimerRemaining: Int,
+    horizonLevelEnabled: Boolean,
+    horizonRollDegrees: Float,
+    horizonIsLevel: Boolean,
+    horizonIsFlat: Boolean,
     framelineFocal: FramelineFocal,
     snapFocusMode: SnapFocusMode,
     captureSourceMode: CaptureSourceMode,
@@ -111,6 +118,7 @@ fun CameraScreen(
     onToggleAeLock: () -> Unit,
     onToggleZebra: () -> Unit,
     onCycleFlash: () -> Unit,
+    onCycleSelfTimer: () -> Unit,
     onEvChange: (Float) -> Unit,
     onOpenFilmCatalog: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -198,9 +206,35 @@ fun CameraScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "AE",
+                            text = if (isAeLocked) "AE·L" else "AE",
                             color = if (isAeLocked) Color(0xFFFFD60A) else PlataColors.TextMuted,
-                            fontSize = 10.5.sp,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+
+                    // Self-Timer Cycler (OFF / 3s / 10s / 30s)
+                    Box(
+                        modifier = Modifier
+                            .size(width = 44.dp, height = 34.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color.White.copy(alpha = 0.04f))
+                            .border(
+                                0.8.dp,
+                                if (selfTimerMode == SelfTimerMode.OFF) Color.White.copy(alpha = 0.08f) else PlataColors.WarmGoldHighlight.copy(alpha = 0.55f),
+                                RoundedCornerShape(7.dp)
+                            )
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onCycleSelfTimer()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (selfTimerMode == SelfTimerMode.OFF) "⏱" else selfTimerMode.shortLabel,
+                            color = if (selfTimerMode == SelfTimerMode.OFF) PlataColors.TextMuted else PlataColors.WarmGoldHighlight,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
@@ -298,6 +332,19 @@ fun CameraScreen(
                         )
                         ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
                         RangefinderBrightlineOverlay(focal = framelineFocal, modifier = Modifier.fillMaxSize())
+                        if (horizonLevelEnabled && !horizonIsFlat) {
+                            OpticalHorizonReticleOverlay(
+                                rollDegrees = horizonRollDegrees,
+                                isLevel = horizonIsLevel,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        }
+                        if (selfTimerRemaining > 0) {
+                            SelfTimerCountdownBadge(
+                                remaining = selfTimerRemaining,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        }
 
                         // Bottom corner Snap Focus & RAW badges
                         Row(
@@ -714,10 +761,29 @@ fun CameraScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (isAeLocked) "AE●" else "AE",
+                        text = if (isAeLocked) "AE·L" else "AE",
                         color = if (isAeLocked) Color(0xFFFFD60A) else PlataColors.TextMuted,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         fontWeight = if (isAeLocked) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clickable {
+                            audio.playSwitchSnap()
+                            onCycleSelfTimer()
+                        }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (selfTimerMode == SelfTimerMode.OFF) "⏱" else "⏱${selfTimerMode.shortLabel}",
+                        color = if (selfTimerMode == SelfTimerMode.OFF) PlataColors.TextMuted else PlataColors.WarmGoldHighlight,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1
                     )
@@ -864,6 +930,19 @@ fun CameraScreen(
                     focal = framelineFocal,
                     modifier = Modifier.fillMaxSize()
                 )
+                if (horizonLevelEnabled && !horizonIsFlat) {
+                    OpticalHorizonReticleOverlay(
+                        rollDegrees = horizonRollDegrees,
+                        isLevel = horizonIsLevel,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+                if (selfTimerRemaining > 0) {
+                    SelfTimerCountdownBadge(
+                        remaining = selfTimerRemaining,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
 
                 if (!hasCameraPermission) {
                     Box(
@@ -1570,5 +1649,74 @@ private fun RangefinderBrightlineOverlay(
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 14.dp)
         )
+    }
+}
+
+@Composable
+private fun OpticalHorizonReticleOverlay(
+    rollDegrees: Float,
+    isLevel: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier.size(width = 96.dp, height = 36.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val refAlpha = if (isLevel) 0.85f else 0.42f
+            drawLine(Color.White.copy(alpha = refAlpha), Offset(cx - 38.dp.toPx(), cy), Offset(cx - 24.dp.toPx(), cy), 1.dp.toPx())
+            drawLine(Color.White.copy(alpha = refAlpha), Offset(cx + 24.dp.toPx(), cy), Offset(cx + 38.dp.toPx(), cy), 1.dp.toPx())
+        }
+        Box(
+            modifier = Modifier
+                .graphicsLayer { rotationZ = if (isLevel) 0f else -rollDegrees },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(34.dp)
+                    .height(if (isLevel) 1.6.dp else 1.1.dp)
+                    .background(if (isLevel) PlataColors.WarmGoldHighlight else Color.White.copy(alpha = 0.78f))
+            )
+            if (isLevel) {
+                Box(
+                    modifier = Modifier
+                        .size(5.5.dp)
+                        .graphicsLayer { rotationZ = 45f }
+                        .background(PlataColors.WarmGoldHighlight)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelfTimerCountdownBadge(
+    remaining: Int,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(92.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.64f))
+            .border(2.dp, PlataColors.MechanicalRed, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "$remaining",
+                color = Color.White,
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+            Text(
+                text = "TAP TO CANCEL",
+                color = PlataColors.BrushedSilverMid,
+                fontSize = 7.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+        }
     }
 }

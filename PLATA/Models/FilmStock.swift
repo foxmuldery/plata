@@ -464,6 +464,40 @@ enum ScreenOrientationMode: String, CaseIterable, Identifiable, Codable, Sendabl
     }
 }
 
+/// Mechanical self-timer delay modes including 30s accessibility & tripod long self-timer.
+enum SelfTimerMode: Int, CaseIterable, Identifiable, Codable, Sendable {
+    case off   = 0
+    case sec3  = 3
+    case sec10 = 10
+    case sec30 = 30
+
+    var id: Int { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .off:   return "OFF"
+        case .sec3:  return "3s"
+        case .sec10: return "10s"
+        case .sec30: return "30s"
+        }
+    }
+
+    var localizedTitle: String {
+        switch self {
+        case .off:   return "自拍倒计时 · 关闭"
+        case .sec3:  return "自拍倒计时 · 3 秒"
+        case .sec10: return "自拍倒计时 · 10 秒"
+        case .sec30: return "自拍倒计时 · 30 秒（三脚架 / 无障碍长延时）"
+        }
+    }
+
+    func next() -> SelfTimerMode {
+        let all = Self.allCases
+        let idx = all.firstIndex(of: self) ?? 0
+        return all[(idx + 1) % all.count]
+    }
+}
+
 /// Resolution-independent non-destructive local linear Dodge & Burn primitive.
 /// Applied strictly BEFORE the H&D / chemistry curve via L' = L * 2^(deltaEV), with optional
 /// seed-luma Gaussian affinity edge-locking to prevent single-finger boundary halo spillover.
@@ -795,6 +829,9 @@ final class OpticalPreferences: ObservableObject {
     private let captureSourceModeKey = "plata_capture_source_mode_v1"
     private let saveRawDNGKey = "plata_save_raw_dng_to_photos_v1"
     private let orientationModeKey = "plata_screen_orientation_mode_v1"
+    private let volumeShutterKey = "plata_volume_shutter_enabled_v1"
+    private let horizonLevelKey = "plata_horizon_level_enabled_v1"
+    private let dualCardExportKey = "plata_dual_card_export_enabled_v1"
 
     /// Default ON: caps auto-metering gain at 12.0× (+3.58 EV) so ORTHO 100 × R25 yields
     /// an authentic darkened silhouette instead of digital noise explosion.
@@ -836,6 +873,28 @@ final class OpticalPreferences: ObservableObject {
         }
     }
 
+    /// Hardware Volume Up/Down blind shutter trigger (default ON for street photography).
+    @Published var volumeShutterEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(volumeShutterEnabled, forKey: volumeShutterKey)
+        }
+    }
+
+    /// Gyroscope optical horizon level reticle with ±1° haptic center detent (default ON).
+    @Published var horizonLevelEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(horizonLevelEnabled, forKey: horizonLevelKey)
+        }
+    }
+
+    /// Xiaohongshu Dual-Image Flow: when ON, Darkroom EXPOSE saves Image 1 (clean zero-watermark print)
+    /// AND Image 2 (archival Darkroom Recipe Card with H&D curve & offline QR). Default OFF for pure single-print export.
+    @Published var dualCardExportEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(dualCardExportEnabled, forKey: dualCardExportKey)
+        }
+    }
+
     static let orientationModeDidChangeNotification = Notification.Name("PLATAOrientationModeDidChange")
 
     var activeMaxAutoGain: Float {
@@ -869,6 +928,21 @@ final class OpticalPreferences: ObservableObject {
             self.screenOrientationMode = parsedOri
         } else {
             self.screenOrientationMode = .auto
+        }
+        if UserDefaults.standard.object(forKey: volumeShutterKey) == nil {
+            self.volumeShutterEnabled = true
+        } else {
+            self.volumeShutterEnabled = UserDefaults.standard.bool(forKey: volumeShutterKey)
+        }
+        if UserDefaults.standard.object(forKey: horizonLevelKey) == nil {
+            self.horizonLevelEnabled = true
+        } else {
+            self.horizonLevelEnabled = UserDefaults.standard.bool(forKey: horizonLevelKey)
+        }
+        if UserDefaults.standard.object(forKey: dualCardExportKey) == nil {
+            self.dualCardExportEnabled = false
+        } else {
+            self.dualCardExportEnabled = UserDefaults.standard.bool(forKey: dualCardExportKey)
         }
     }
 }
@@ -1160,6 +1234,28 @@ final class RecipeStore: ObservableObject {
             displayName: trimmed.isEmpty ? "自定义配方 \(customRecipes().count + 1)" : trimmed,
             iso: stock.iso,
             summary: "保存自独立银盐暗房的个人默认配方。",
+            isCustom: true,
+            params: params
+        )
+        var customs = customRecipes()
+        customs.insert(newStock, at: 0)
+        persistCustomRecipes(customs)
+        load()
+        selectStock(newStock.id)
+        return newStock
+    }
+
+    func importSharedRecipe(_ payload: PlataRecipePayload) -> FilmStock {
+        let base = payload.resolvedBaseStock
+        let params = payload.toDarkroomParams()
+        let displayTitle = payload.displayTitle
+        let code = String(displayTitle.prefix(12)).uppercased()
+        let newStock = FilmStock(
+            id: "custom_\(UUID().uuidString.prefix(8))",
+            code: code,
+            displayName: displayTitle,
+            iso: base.iso,
+            summary: "导入自离线暗房配方卡（基于 \(base.code) · \(payload.resolvedFilter.rawValue) · \(payload.resolvedChemistry.shortZh)显影）。",
             isCustom: true,
             params: params
         )

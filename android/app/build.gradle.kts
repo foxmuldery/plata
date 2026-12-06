@@ -13,8 +13,8 @@ android {
         applicationId = "com.plata.darkroom"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.5.1"
+        versionCode = 17
+        versionName = "1.6.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -69,6 +69,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation(files("libs/zxing-core-3.5.3.jar"))
 
     testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")

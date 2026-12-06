@@ -1,4 +1,5 @@
 import PhotosUI
+import StoreKit
 import SwiftUI
 
 enum DarkroomDialKey: String, CaseIterable, Identifiable {
@@ -82,6 +83,7 @@ final class DarkroomMemoryStore: ObservableObject {
 ///   * 3-position physical sliding silver toning toggle (SILVER / SELENIUM / WARM), recessed SAVE RECIPE pill, and glowing crimson-ringed silver EXPOSE plunger.
 struct DarkroomScreenView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.requestReview) private var requestReview
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var storeManager: StoreManager
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
@@ -127,8 +129,8 @@ struct DarkroomScreenView: View {
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var showFilmCatalog: Bool = false
-    @State private var showSaveRecipeAlert: Bool = false
-    @State private var newRecipeName: String = ""
+    @State private var showRecipeShareSheet: Bool = false
+    @State private var recipeCardPreviewImage: UIImage?
     @State private var showPaywall: Bool = false
 
     let onBackToCamera: () -> Void
@@ -223,21 +225,22 @@ struct DarkroomScreenView: View {
                 }
             }
         }
-        .alert("保存为默认胶卷配方", isPresented: $showSaveRecipeAlert) {
-            TextField("例如：午后高反差 / 东京雨夜", text: $newRecipeName)
-            Button("取消", role: .cancel) { newRecipeName = "" }
-            Button("保存并同步至相机") {
-                var savedParams = params
-                savedParams.defaultFilter = .off
-                let created = recipeStore.saveCustomRecipe(name: newRecipeName, basedOn: baseStock, params: savedParams)
-                newRecipeName = ""
-                HapticEngine.shared.filmLoadConfirm()
-                SoundEngine.shared.playFilmLoad()
-                LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Saved custom darkroom recipe: \(created.code)")
-                showStatus("已存为默认配方「\(created.code)」")
-            }
-        } message: {
-            Text("保存后将直接出现在主相机胶卷抽屉与胶卷清单中，出门即可一键快拍。")
+        .sheet(isPresented: $showRecipeShareSheet) {
+            RecipeShareSheet(
+                baseStock: baseStock,
+                activeFilter: filter,
+                params: params,
+                previewPrint: recipeCardPreviewImage,
+                onRecipeSaved: { created in
+                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Saved custom darkroom recipe: \(created.code)")
+                    showStatus("已存为默认配方「\(created.code)」")
+                    if storeManager.shouldRequestGentleReview(isCustomRecipeSave: true) {
+                        storeManager.markGentleReviewRequested()
+                        requestReview()
+                    }
+                }
+            )
+            .environmentObject(recipeStore)
         }
         .sheet(isPresented: $showPaywall) {
             DarkroomPaywallSheet()
@@ -923,17 +926,40 @@ struct DarkroomScreenView: View {
                     exportPreset = exportPreset.next()
                     showStatus("冲印规格 · \(exportPreset.rawValue) (\(exportPreset.longEdge)px)")
                 } label: {
-                    Text(exportPreset.rawValue)
+                    Text(exportPreset == .social1440 ? "1440" : exportPreset.rawValue)
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(exportPreset == .archiveFull ? PlataColors.satinSilverLight : Color(red: 1.0, green: 0.84, blue: 0.04))
-                        .padding(.horizontal, 4.5)
+                        .padding(.horizontal, 3.5)
                         .frame(minHeight: 36)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("切换冲印导出规格")
+
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    opticalPrefs.dualCardExportEnabled.toggle()
+                    showStatus(
+                        opticalPrefs.dualCardExportEnabled
+                            ? "双图流已开启 · 冲印将附带离线暗房配方卡"
+                            : "纯单图模式 · 仅导出零水印洁净成片"
+                    )
+                } label: {
+                    Text(opticalPrefs.dualCardExportEnabled ? "双图●" : "双图")
+                        .font(.system(size: 10, weight: opticalPrefs.dualCardExportEnabled ? .bold : .medium, design: .monospaced))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(opticalPrefs.dualCardExportEnabled ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0) : PlataColors.dimEngraving)
+                        .padding(.horizontal, 4.5)
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("小红书一键双图流开关")
+                .accessibilityValue(opticalPrefs.dualCardExportEnabled ? "开启，附带暗房配方卡" : "关闭，仅导洁净单图")
 
                 Button {
                     HapticEngine.shared.switchSnap()
@@ -1237,22 +1263,39 @@ struct DarkroomScreenView: View {
 
                 Spacer(minLength: 4)
 
-                // Recessed Matte-Black Pill SAVE RECIPE Button
+                // Recessed Matte-Black Pill SAVE / SHARE RECIPE Button
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
                     if storeManager.isDarkroomUnlocked {
-                        showSaveRecipeAlert = true
+                        let previewCfg = MonochromeRenderConfig(
+                            params: params,
+                            filter: filter,
+                            bypassRaw: false,
+                            zoom: zoom,
+                            pan: pan,
+                            grainSeed: negativeGrainSeed,
+                            maxAutoGain: opticalPrefs.activeMaxAutoGain,
+                            useSpectralLUT: opticalPrefs.spectralEngineEnabled,
+                            dodgeBurnPrimitives: dbPrimitives
+                        )
+                        recipeCardPreviewImage = MonochromeEngine.shared.renderFinalPrint(
+                            source: sourceImage,
+                            format: format,
+                            config: previewCfg,
+                            longEdge: 640
+                        )
+                        showRecipeShareSheet = true
                     } else {
                         showPaywall = true
                     }
                 } label: {
                     VStack(spacing: 1) {
-                        Text("SAVE")
                         Text("RECIPE")
+                        Text("配方卡")
                     }
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .tracking(0.8)
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .tracking(0.6)
                     .foregroundStyle(PlataColors.satinSilverLight)
                     .frame(width: 82, height: 42)
                     .background(SculptedKeyBackground(cornerRadius: 21))
@@ -1260,6 +1303,7 @@ struct DarkroomScreenView: View {
                     .cncRecessedWell(cornerRadius: 24)
                 }
                 .buttonStyle(MachinedButtonStyle())
+                .accessibilityLabel("保存默认胶卷配方或生成暗房配方卡分享")
 
                 Spacer(minLength: 4)
 
@@ -1903,7 +1947,9 @@ struct DarkroomScreenView: View {
         let snapshotMaxGain = opticalPrefs.activeMaxAutoGain
         let snapshotSpectral = opticalPrefs.spectralEngineEnabled
         let snapshotPreset = exportPreset
+        let snapshotStock = baseStock
         let snapshotStockCode = baseStock.code
+        let snapshotDualCard = opticalPrefs.dualCardExportEnabled
         let snapshotDodgeBurn = dbPrimitives
         let started = CFAbsoluteTimeGetCurrent()
 
@@ -1952,15 +1998,44 @@ struct DarkroomScreenView: View {
                         preset: snapshotPreset
                     )
                     try await MonochromeEngine.shared.saveToPhotoLibrary(printImg, metadata: meta)
+                    if snapshotDualCard {
+                        let cardPayload = PlataRecipePayload(
+                            name: snapshotStock.displayName,
+                            baseStockId: snapshotStock.isCustom ? PlataRecipePayload.inferBaseStockId(from: snapshotParams) : snapshotStock.id,
+                            filter: snapshotFilter,
+                            params: snapshotParams
+                        )
+                        let cardImg = DarkroomRecipeCardRenderer.renderCard(
+                            payload: cardPayload,
+                            previewPrint: printImg,
+                            cardWidth: 1440,
+                            cardHeight: 1920
+                        )
+                        let cardMeta = PrintExportMetadata(
+                            stockCode: "\(snapshotStockCode) RECIPE",
+                            filterCode: snapshotFilter.rawValue,
+                            toningCode: snapshotParams.toning.rawValue,
+                            preset: .social1440
+                        )
+                        try await MonochromeEngine.shared.saveToPhotoLibrary(cardImg, metadata: cardMeta)
+                    }
                     storeManager.recordDarkroomPrintUsed()
                     HapticEngine.shared.darkroomExposeComplete()
                     SoundEngine.shared.playDarkroomComplete()
                     let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
-                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Exposed and saved print (\(snapshotPreset.rawValue) \(snapshotFormat.rawValue), \(snapshotParams.toning.rawValue)) in \(ms)ms")
+                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Exposed and saved print (\(snapshotPreset.rawValue) \(snapshotFormat.rawValue), \(snapshotParams.toning.rawValue), dualCard=\(snapshotDualCard)) in \(ms)ms")
+                    let baseMsg = snapshotDualCard
+                        ? "双图流已存相册（成片 + 配方卡）"
+                        : "已冲印至相册 · \(snapshotPreset.rawValue)"
                     let suffix = storeManager.isDarkroomUnlocked
-                        ? "已冲印至相册 · \(snapshotPreset.rawValue)"
-                        : "已冲印至相册（剩余免费试印 \(storeManager.remainingFreePrints) 次）"
+                        ? baseMsg
+                        : "\(baseMsg) · 相纸盒剩余 \(storeManager.remainingFreePrints)/\(StoreManager.freeDarkroomTrialLimit) 张"
                     showStatus(suffix)
+                    if storeManager.shouldRequestGentleReview(isCustomRecipeSave: false) {
+                        storeManager.markGentleReviewRequested()
+                        try? await Task.sleep(nanoseconds: 900_000_000)
+                        requestReview()
+                    }
                 } catch {
                     LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom photo library save failed: \(error.localizedDescription)")
                     showStatus("保存失败：请在系统设置允许相册权限")

@@ -53,6 +53,8 @@ fun DiagnosticsSheet(
     firstLaunchSnapshot: FirstLaunchSnapshot?,
     soundEnabled: Boolean,
     hapticsEnabled: Boolean,
+    volumeShutterEnabled: Boolean,
+    horizonLevelEnabled: Boolean,
     orthoSoftProtection: Boolean,
     spectralEngineEnabled: Boolean,
     captureSourceMode: CaptureSourceMode,
@@ -71,6 +73,8 @@ fun DiagnosticsSheet(
     onInstallUpdate: (UpdateReleaseInfo) -> Unit,
     onToggleSound: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
+    onToggleVolumeShutter: (Boolean) -> Unit,
+    onToggleHorizonLevel: (Boolean) -> Unit,
     onToggleOrthoSoftProtection: (Boolean) -> Unit,
     onCycleCaptureSourceMode: () -> Unit,
     onToggleSaveRawDng: (Boolean) -> Unit,
@@ -441,6 +445,20 @@ fun DiagnosticsSheet(
                         subtitle = "支持 Camera2 RAW_SENSOR 时同步写入带方向原生 DNG",
                         checked = saveRawDngEnabled,
                         onCheckedChange = onToggleSaveRawDng
+                    )
+                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+                    ToggleRow(
+                        title = "实体音量键盲拍快门",
+                        subtitle = "街头按音量加/减键零延迟击发快门，不弹出音量条",
+                        checked = volumeShutterEnabled,
+                        onCheckedChange = onToggleVolumeShutter
+                    )
+                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+                    ToggleRow(
+                        title = "陀螺仪电子水平仪",
+                        subtitle = "取景器中线 ±1° 归零触发精密微震动提示",
+                        checked = horizonLevelEnabled,
+                        onCheckedChange = onToggleHorizonLevel
                     )
                 }
             }

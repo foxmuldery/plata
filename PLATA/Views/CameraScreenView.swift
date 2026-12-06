@@ -15,12 +15,16 @@ struct CameraScreenView: View {
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
 
     @StateObject private var camera = CameraSessionManager()
+    @StateObject private var horizonMonitor = HorizonLevelMonitor()
     @Namespace private var filterRingNS
 
     @State private var activeFilter: OpticalColorFilter = .off
     @State private var activeFormat: EaselFormat = .threeFour
     @State private var framelineFocal: FramelineFocal = .mm28
     @State private var meterOverlay: ViewfinderMeterOverlay = .off
+    @State private var selfTimerMode: SelfTimerMode = .off
+    @State private var selfTimerRemaining: Int = 0
+    @State private var selfTimerTask: Task<Void, Never>?
     @State private var shutterCurtainProgress: CGFloat = 0
     @State private var shutterVeilOpacity: Double = 0
     @State private var filterEdgeFlashOpacity: Double = 0
@@ -86,6 +90,9 @@ struct CameraScreenView: View {
                 isLandscapeLayout = isLandscape
                 syncCameraOrientation()
                 camera.start()
+                if opticalPrefs.horizonLevelEnabled {
+                    horizonMonitor.start()
+                }
                 if let latest = negativeVault.latestNegative {
                     latestThumb = negativeVault.loadImage(for: latest)
                 }
@@ -100,6 +107,13 @@ struct CameraScreenView: View {
                 }
                 #endif
             }
+            .onChange(of: opticalPrefs.horizonLevelEnabled) { _, enabled in
+                if enabled {
+                    horizonMonitor.start()
+                } else {
+                    horizonMonitor.stop()
+                }
+            }
             .onChange(of: rootGeo.size) { _, newSize in
                 let nextLandscape = newSize.width > newSize.height
                 if nextLandscape != isLandscapeLayout {
@@ -112,7 +126,17 @@ struct CameraScreenView: View {
             }
             .onDisappear {
                 cancelCatalogCharge()
+                cancelSelfTimer(silent: true)
+                horizonMonitor.stop()
                 camera.stop()
+            }
+            .background {
+                VolumeShutterBridgeView(
+                    isEnabled: opticalPrefs.volumeShutterEnabled && !showFilmCatalog && !showDiagnosticsSheet
+                ) {
+                    handleShutterTap()
+                }
+                .allowsHitTesting(false)
             }
         }
         .sheet(isPresented: $showFilmCatalog) {
@@ -243,17 +267,17 @@ struct CameraScreenView: View {
 
             Spacer(minLength: 4)
 
-            // AE Lock
+            // AE Lock (shape + text dual-coded for Differentiate Without Color Alone)
             Button {
                 HapticEngine.shared.switchSnap()
                 SoundEngine.shared.playSwitchSnap()
                 camera.toggleAELock()
                 showStatus(camera.isAELocked ? "曝光已锁定 · AE-L" : "已恢复自动测光")
             } label: {
-                Text("AE")
-                    .font(.system(size: 10.5, weight: camera.isAELocked ? .bold : .medium, design: .monospaced))
+                Text(camera.isAELocked ? "AE·L" : "AE")
+                    .font(.system(size: 10, weight: camera.isAELocked ? .bold : .medium, design: .monospaced))
                     .foregroundStyle(camera.isAELocked ? Color(red: 1.0, green: 0.84, blue: 0.04) : PlataColors.dimEngraving)
-                    .frame(width: 44, height: 38)
+                    .frame(width: 44, height: 36)
                     .background(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .fill(camera.isAELocked ? Color(red: 1.0, green: 0.84, blue: 0.04).opacity(0.14) : Color.white.opacity(0.04))
@@ -264,6 +288,31 @@ struct CameraScreenView: View {
                     )
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("自动曝光锁定")
+            .accessibilityValue(camera.isAELocked ? "已锁定" : "自动测光")
+
+            // Self-Timer (OFF / 3s / 10s / 30s Accessibility Long Timer)
+            Button {
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playSwitchSnap()
+                cancelSelfTimer(silent: true)
+                selfTimerMode = selfTimerMode.next()
+                showStatus(selfTimerMode.localizedTitle)
+            } label: {
+                VStack(spacing: 1) {
+                    Image(systemName: selfTimerMode == .off ? "timer" : "timer.circle.fill")
+                        .font(.system(size: 11, weight: .medium))
+                    Text(selfTimerMode.shortLabel)
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                }
+                .foregroundStyle(selfTimerMode == .off ? PlataColors.dimEngraving : Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                .frame(width: 44, height: 36)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(selfTimerMode == .off ? Color.white.opacity(0.08) : Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.45), lineWidth: 0.8))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("自拍倒计时")
+            .accessibilityValue(selfTimerMode.localizedTitle)
 
             // Zebra / Zone Map Meter Overlay
             Button {
@@ -405,12 +454,12 @@ struct CameraScreenView: View {
 
                 // Hero 102pt Concentric Lathe-Turned Brushed Silver Shutter pushed toward right thumb edge
                 Button {
-                    triggerShutter()
+                    handleShutterTap()
                 } label: {
                     LatheTurnedShutterAssembly(outerDiameter: 102)
                 }
                 .buttonStyle(MachinedShutterButtonStyle())
-                .accessibilityLabel("拍摄黑白照片")
+                .accessibilityLabel(selfTimerRemaining > 0 ? "取消自拍倒计时" : "拍摄黑白照片")
             }
             .padding(.leading, 4)
         }
@@ -561,22 +610,46 @@ struct CameraScreenView: View {
 
             Spacer()
 
-            // Right: AE-L lock + Highlight Zebra + Flash (AUTO/ON/OFF)
-            HStack(spacing: 8) {
+            // Right: Self-Timer + AE-L lock + Highlight Zebra/Zone + Flash (AUTO/ON/OFF)
+            HStack(spacing: 5) {
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    cancelSelfTimer(silent: true)
+                    selfTimerMode = selfTimerMode.next()
+                    showStatus(selfTimerMode.localizedTitle)
+                } label: {
+                    HStack(spacing: 2) {
+                        Image(systemName: selfTimerMode == .off ? "timer" : "timer.circle.fill")
+                            .font(.system(size: 11, weight: .medium))
+                        if selfTimerMode != .off {
+                            Text(selfTimerMode.shortLabel)
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        }
+                    }
+                    .foregroundStyle(selfTimerMode == .off ? PlataColors.dimEngraving : Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                    .frame(minWidth: 26, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("自拍倒计时")
+                .accessibilityValue(selfTimerMode.localizedTitle)
+
                 Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
                     camera.toggleAELock()
                     showStatus(camera.isAELocked ? "曝光已锁定 · AE-L" : "已恢复自动测光")
                 } label: {
-                    Text("AE")
-                        .font(.system(size: 10.5, weight: camera.isAELocked ? .bold : .medium, design: .monospaced))
+                    Text(camera.isAELocked ? "AE·L" : "AE")
+                        .font(.system(size: 10, weight: camera.isAELocked ? .bold : .medium, design: .monospaced))
                         .foregroundStyle(camera.isAELocked ? Color(red: 1.0, green: 0.84, blue: 0.04) : PlataColors.dimEngraving)
                         .frame(minWidth: 26, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("锁定或解锁自动曝光")
+                .accessibilityLabel("自动曝光锁定")
+                .accessibilityValue(camera.isAELocked ? "已锁定" : "自动测光")
 
                 Button {
                     HapticEngine.shared.keyClick()
@@ -589,17 +662,22 @@ struct CameraScreenView: View {
                             Text("Z·M")
                                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                                 .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.04))
+                        } else if meterOverlay == .zebra {
+                            Text("ZEB")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(PlataColors.crimsonReadout)
                         } else {
                             Image(systemName: "sun.max.trianglebadge.exclamationmark")
-                                .font(.system(size: 11.5, weight: meterOverlay == .zebra ? .bold : .regular))
-                                .foregroundStyle(meterOverlay == .zebra ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
+                                .font(.system(size: 11.5, weight: .regular))
+                                .foregroundStyle(PlataColors.dimEngraving)
                         }
                     }
                     .frame(minWidth: 28, minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("测光叠层切换：关闭、高光斑马纹或亚当斯区域图")
+                .accessibilityLabel("测光叠层切换")
+                .accessibilityValue(meterOverlay.localizedTitle)
 
                 Button {
                     HapticEngine.shared.switchSnap()
@@ -607,11 +685,13 @@ struct CameraScreenView: View {
                     camera.cycleFlashMode()
                     showStatus("闪光灯 · \(camera.flashMode.localizedTitle)")
                 } label: {
-                    HStack(spacing: 2.5) {
+                    HStack(spacing: 2) {
                         Image(systemName: camera.flashMode.sfSymbolName)
                             .font(.system(size: 11, weight: .medium))
                         Text(camera.flashMode.rawValue)
-                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundStyle(camera.flashMode == .on ? PlataColors.crimsonReadout : PlataColors.engravedLabel.opacity(0.84))
                     .frame(minHeight: 44)
@@ -624,7 +704,7 @@ struct CameraScreenView: View {
                 .accessibilityValue(camera.flashMode.localizedTitle)
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 14)
         .padding(.top, 2)
         .padding(.bottom, 2)
         .background(Color.black)
@@ -659,6 +739,39 @@ struct CameraScreenView: View {
                     if framelineFocal != .mm28 {
                         RangefinderBrightlineOverlay(focal: framelineFocal)
                             .allowsHitTesting(false)
+                    }
+
+                    // Precision Gyroscope Optical Horizon Level Reticle (hides cleanly when pointing flat down)
+                    if opticalPrefs.horizonLevelEnabled && !horizonMonitor.isFlatOrInactive {
+                        OpticalHorizonReticle(
+                            rollDegrees: horizonMonitor.rollDegrees,
+                            isLevel: horizonMonitor.isLevel
+                        )
+                        .allowsHitTesting(false)
+                    }
+
+                    // Active Self-Timer Countdown Overlay (tap shutter again to cancel)
+                    if selfTimerRemaining > 0 {
+                        ZStack {
+                            Circle()
+                                .fill(Color.black.opacity(0.62))
+                                .frame(width: 94, height: 94)
+                                .overlay(
+                                    Circle()
+                                        .stroke(PlataColors.crimsonAccent, lineWidth: 2.0)
+                                )
+                            VStack(spacing: 2) {
+                                Text("\(selfTimerRemaining)")
+                                    .font(.system(size: 38, weight: .bold, design: .monospaced))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.white)
+                                Text("TAP TO CANCEL")
+                                    .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(PlataColors.satinSilverMid)
+                            }
+                        }
+                        .allowsHitTesting(false)
+                        .transition(.scale(scale: 0.85).combined(with: .opacity))
                     }
 
                     // 1px low-contrast neutral gray viewfinder border so dark gray shadows never vanish into black bezel
@@ -1046,12 +1159,12 @@ struct CameraScreenView: View {
 
                 // CENTER: Massive 90pt Concentric Lathe-Turned Brushed Silver Shutter Button
                 Button {
-                    triggerShutter()
+                    handleShutterTap()
                 } label: {
                     LatheTurnedShutterAssembly(outerDiameter: 90)
                 }
                 .buttonStyle(MachinedShutterButtonStyle())
-                .accessibilityLabel("拍摄黑白照片")
+                .accessibilityLabel(selfTimerRemaining > 0 ? "取消自拍倒计时" : "拍摄黑白照片")
 
                 Spacer()
 
@@ -1507,6 +1620,60 @@ struct CameraScreenView: View {
         }
     }
 
+    private func handleShutterTap() {
+        if selfTimerRemaining > 0 {
+            cancelSelfTimer(silent: false)
+            return
+        }
+        guard selfTimerMode != .off else {
+            triggerShutter()
+            return
+        }
+        startSelfTimer(seconds: selfTimerMode.rawValue)
+    }
+
+    private func startSelfTimer(seconds: Int) {
+        cancelSelfTimer(silent: true)
+        selfTimerRemaining = seconds
+        HapticEngine.shared.switchSnap()
+        SoundEngine.shared.playDetentTick()
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .announcement, argument: "开始 \(seconds) 秒自拍倒计时")
+        }
+        selfTimerTask = Task { @MainActor in
+            var remaining = seconds
+            while remaining > 0 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                remaining -= 1
+                selfTimerRemaining = remaining
+                if remaining > 0 {
+                    HapticEngine.shared.dialTick()
+                    SoundEngine.shared.playDetentTick()
+                    if UIAccessibility.isVoiceOverRunning && (remaining <= 5 || remaining == 10 || remaining == 20) {
+                        UIAccessibility.post(notification: .announcement, argument: "\(remaining)")
+                    }
+                }
+            }
+            guard !Task.isCancelled else { return }
+            selfTimerRemaining = 0
+            selfTimerTask = nil
+            triggerShutter()
+        }
+    }
+
+    private func cancelSelfTimer(silent: Bool) {
+        let wasActive = selfTimerRemaining > 0 || selfTimerTask != nil
+        selfTimerTask?.cancel()
+        selfTimerTask = nil
+        selfTimerRemaining = 0
+        if wasActive && !silent {
+            HapticEngine.shared.keyClick()
+            SoundEngine.shared.playFilterClick()
+            showStatus("已取消自拍倒计时")
+        }
+    }
+
     private func triggerShutter() {
         if isFilmFilterDrawerOpen {
             withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
@@ -1681,5 +1848,43 @@ private struct RangefinderBrightlineOverlay: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Ultra-minimal German optical rangefinder horizon level reticle.
+/// Fixed left/right reference hairlines + rotating center bar; locks warm-gold with center diamond within ±1.0°.
+private struct OpticalHorizonReticle: View {
+    let rollDegrees: Double
+    let isLevel: Bool
+
+    var body: some View {
+        ZStack {
+            // Fixed left & right horizon reference ticks
+            HStack(spacing: 48) {
+                Rectangle()
+                    .fill(Color.white.opacity(isLevel ? 0.85 : 0.42))
+                    .frame(width: 14, height: 1.0)
+                Rectangle()
+                    .fill(Color.white.opacity(isLevel ? 0.85 : 0.42))
+                    .frame(width: 14, height: 1.0)
+            }
+            .shadow(color: .black.opacity(0.75), radius: 1.5)
+
+            // Rotating live tilt bar (snaps warm-gold + diamond when level for Differentiate Without Color Alone)
+            ZStack {
+                Rectangle()
+                    .fill(isLevel ? Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0) : Color.white.opacity(0.78))
+                    .frame(width: 34, height: isLevel ? 1.6 : 1.1)
+                if isLevel {
+                    Rectangle()
+                        .fill(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                        .frame(width: 5.5, height: 5.5)
+                        .rotationEffect(.degrees(45))
+                }
+            }
+            .rotationEffect(.degrees(isLevel ? 0 : -rollDegrees))
+            .shadow(color: .black.opacity(0.80), radius: 2)
+        }
+        .accessibilityHidden(true)
     }
 }

@@ -18,6 +18,7 @@ import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.PrintMatStyle
 import com.plata.darkroom.model.ScreenOrientationMode
+import com.plata.darkroom.model.SelfTimerMode
 import com.plata.darkroom.model.SensitometryMath
 import com.plata.darkroom.model.SnapFocusMode
 import com.plata.darkroom.model.ViewfinderMeterOverlay
@@ -260,5 +261,43 @@ class PlataSensitometryTest {
         assertEquals(90, ((sensor - 0) % 360 + 360) % 360)     // Portrait -> 90°
         assertEquals(0, ((sensor - 90) % 360 + 360) % 360)     // Landscape Left (natural) -> 0°
         assertEquals(180, ((sensor - 270) % 360 + 360) % 360)  // Landscape Right (reverse) -> 180°
+    }
+
+    @Test
+    fun v160RecipeCodecCrossPlatformRoundTripAndPaperBox24() {
+        val params = DarkroomParams.fromRecipe(
+            recipe = BuiltInFilms.NOIR_1600,
+            activeFilter = OpticalColorFilter.O2
+        ).copy(
+            highlights = -1.2f,
+            shadows = 0.8f,
+            grade = 2.4f,
+            grain = 1.6f,
+            paperTone = PaperTone.SELENIUM,
+            chemistryMode = DarkroomChemistryMode.TWO_BATH_COMP,
+            matStyle = PrintMatStyle.FILED_CARRIER,
+            paperBorder = true
+        )
+        val payload = com.plata.darkroom.data.PlataRecipePayload.fromParams(
+            name = "TOKYO RAIN",
+            baseStockId = "noir_1600",
+            params = params
+        )
+        val shortCode = com.plata.darkroom.data.RecipeShareCodec.encodeShortCode(payload)
+        assertTrue(shortCode.startsWith("PLATA-R1:"))
+        val noisyCaption = "雨夜街头黑白配方分享：$shortCode #黑白摄影"
+        val decodedFromCaption = com.plata.darkroom.data.RecipeShareCodec.decode(noisyCaption)
+        assertEquals(payload, decodedFromCaption)
+
+        val deepLink = com.plata.darkroom.data.RecipeShareCodec.encodeDeepLink(payload)
+        assertTrue(deepLink.startsWith("plata://recipe?d="))
+        assertEquals(payload, com.plata.darkroom.data.RecipeShareCodec.decode(deepLink))
+
+        // Verify Paper Box 24 & Self-Timer cycle
+        assertEquals(24, com.plata.darkroom.data.RecipeRepository.MAX_FREE_PRINTS)
+        assertEquals(SelfTimerMode.SEC_3, SelfTimerMode.OFF.next())
+        assertEquals(SelfTimerMode.SEC_10, SelfTimerMode.SEC_3.next())
+        assertEquals(SelfTimerMode.SEC_30, SelfTimerMode.SEC_10.next())
+        assertEquals(SelfTimerMode.OFF, SelfTimerMode.SEC_30.next())
     }
 }

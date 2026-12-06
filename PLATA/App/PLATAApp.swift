@@ -66,6 +66,7 @@ struct PLATAApp: App {
     @StateObject private var storeManager = StoreManager()
 
     @State private var activeDarkroomSession: DarkroomSessionPayload?
+    @State private var incomingRecipePayload: PlataRecipePayload?
 
     init() {
         LaunchDiagnosticsLogger.shared.startNewLaunchSession(
@@ -97,6 +98,18 @@ struct PLATAApp: App {
                 )
                 .environmentObject(recipeStore)
                 .environmentObject(storeManager)
+            }
+            .sheet(item: $incomingRecipePayload) { payload in
+                RecipeImportSheet(initialPayload: payload) { imported in
+                    LaunchDiagnosticsLogger.shared.log(category: "Recipe", "Loaded deep-linked recipe: \(imported.code)")
+                }
+                .environmentObject(recipeStore)
+            }
+            .onOpenURL { url in
+                if let payload = try? RecipeShareCodec.decode(from: url.absoluteString) {
+                    incomingRecipePayload = payload
+                    LaunchDiagnosticsLogger.shared.log(category: "Recipe", "Opened plata:// recipe link (\(payload.displayTitle))")
+                }
             }
             .preferredColorScheme(.dark)
             .onChange(of: scenePhase) { _, newPhase in

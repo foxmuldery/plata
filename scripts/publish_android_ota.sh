@@ -24,7 +24,7 @@ MANIFEST_OUT="$ANDROID_DIR/plata-android-latest.json"
 
 echo "==> Building & testing PLATA Android v${VER_NAME} (Build ${VER_CODE})..."
 cd "$ANDROID_DIR"
-"$HOME/.gradle/tools/gradle-8.7/bin/gradle" testDebugUnitTest assembleDebug --no-daemon
+"$HOME/.gradle/tools/gradle-8.7/bin/gradle" testDebugUnitTest assembleDebug --no-daemon --offline
 
 cp "$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk" "$APK_OUT"
 

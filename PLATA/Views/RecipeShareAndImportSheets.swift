@@ -1,0 +1,543 @@
+import Photos
+import PhotosUI
+import SwiftUI
+import UIKit
+
+/// Darkroom Recipe Save & Offline Share Sheet.
+/// Lets the photographer:
+/// 1) Save the current darkroom look back into the Camera film drawer as a reusable stock,
+/// 2) Preview & export the high-craft 3:4 Archival Darkroom Recipe Card (H&D curve + offline QR),
+/// 3) Copy the compact `PLATA-R1:...` short code for Xiaohongshu / WeChat / IG captions (0 server cost).
+struct RecipeShareSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var recipeStore: RecipeStore
+
+    let baseStock: FilmStock
+    let activeFilter: OpticalColorFilter
+    let params: DarkroomRecipeParams
+    let previewPrint: UIImage?
+    let onRecipeSaved: (FilmStock) -> Void
+
+    @State private var recipeName: String
+    @State private var renderedCard: UIImage?
+    @State private var toastMessage: String?
+    @State private var shareItem: ShareableImage?
+
+    init(
+        baseStock: FilmStock,
+        activeFilter: OpticalColorFilter,
+        params: DarkroomRecipeParams,
+        previewPrint: UIImage?,
+        onRecipeSaved: @escaping (FilmStock) -> Void
+    ) {
+        self.baseStock = baseStock
+        self.activeFilter = activeFilter
+        self.params = params
+        self.previewPrint = previewPrint
+        self.onRecipeSaved = onRecipeSaved
+        _recipeName = State(initialValue: "\(baseStock.code) LAB")
+    }
+
+    private var currentPayload: PlataRecipePayload {
+        PlataRecipePayload(
+            name: recipeName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "\(baseStock.code) LAB" : recipeName,
+            baseStockId: baseStock.isCustom ? PlataRecipePayload.inferBaseStockId(from: params) : baseStock.id,
+            filter: activeFilter,
+            params: params
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 16) {
+                    // Name input in CNC recessed aluminum trough
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("RECIPE TITLE · 配方名称")
+                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                            .tracking(1.2)
+                            .foregroundStyle(PlataColors.dimEngraving)
+
+                        TextField("例如：东京雨夜 / 午后高反差", text: $recipeName)
+                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(PlataColors.engravedLabel)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .cncRecessedWell(cornerRadius: 10)
+                            .onChange(of: recipeName) { _, _ in
+                                rebuildCardPreview()
+                            }
+                    }
+
+                    // Live rendered archival recipe card preview
+                    if let card = renderedCard {
+                        Image(uiImage: card)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxHeight: 340)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(Color.white.opacity(0.16), lineWidth: 1.0)
+                            )
+                            .shadow(color: .black.opacity(0.6), radius: 12, y: 6)
+                            .accessibilityLabel("暗房配方卡预览，含 H&D 特性曲线与离线二维码")
+                    }
+
+                    // Primary action: Save to Camera Roll Drawer
+                    Button {
+                        var savedParams = params
+                        savedParams.defaultFilter = activeFilter
+                        let created = recipeStore.saveCustomRecipe(
+                            name: recipeName,
+                            basedOn: baseStock,
+                            params: savedParams
+                        )
+                        HapticEngine.shared.filmLoadConfirm()
+                        SoundEngine.shared.playFilmLoad()
+                        onRecipeSaved(created)
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "film.stack")
+                            Text("存为相机默认胶卷并启用")
+                                .font(.system(size: 14.5, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 48)
+                        .background(PlataColors.crimsonAccent, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    }
+                    .buttonStyle(MachinedButtonStyle())
+
+                    // Offline Viral Sharing Row: Save Recipe Card PNG + Copy PLATA-R1 Short Code
+                    HStack(spacing: 10) {
+                        Button {
+                            saveCardToPhotos()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "qrcode")
+                                Text("保存配方卡")
+                            }
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(PlataColors.engravedLabel)
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 46)
+                            .background(SculptedKeyBackground(cornerRadius: 10))
+                        }
+                        .buttonStyle(MachinedButtonStyle())
+
+                        Button {
+                            let code = RecipeShareCodec.encodeShortCode(currentPayload)
+                            UIPasteboard.general.string = code
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playSwitchSnap()
+                            showToast("已复制离线配方口令（可贴入小红书正文）")
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "doc.on.doc")
+                                Text("复制口令")
+                            }
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(PlataColors.engravedLabel)
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 46)
+                            .background(SculptedKeyBackground(cornerRadius: 10))
+                        }
+                        .buttonStyle(MachinedButtonStyle())
+                    }
+
+                    // Native system share sheet for direct AirDrop / WeChat / Xiaohongshu card sharing
+                    Button {
+                        let card = DarkroomRecipeCardRenderer.renderCard(
+                            payload: currentPayload,
+                            previewPrint: previewPrint
+                        )
+                        HapticEngine.shared.keyClick()
+                        shareItem = ShareableImage(image: card)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.and.arrow.up")
+                            Text("分享高清暗房配方卡（1440×1920）")
+                        }
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(PlataColors.satinSilverLight)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 44)
+                        .cncRecessedWell(cornerRadius: 10)
+                    }
+                    .buttonStyle(.plain)
+
+                    if let toastMessage {
+                        Text(toastMessage)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 2)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+            }
+            .background(PlataColors.anodizedChassis.ignoresSafeArea())
+            .navigationTitle("暗房配方与分享")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { dismiss() }
+                        .foregroundStyle(PlataColors.satinSilverLight)
+                }
+            }
+            .onAppear {
+                rebuildCardPreview()
+            }
+            .sheet(item: $shareItem) { item in
+                ActivityShareController(items: [item.image])
+                    .ignoresSafeArea()
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func rebuildCardPreview() {
+        let payload = currentPayload
+        let thumb = previewPrint
+        renderedCard = DarkroomRecipeCardRenderer.renderCard(
+            payload: payload,
+            previewPrint: thumb,
+            cardWidth: 720,
+            cardHeight: 960
+        )
+    }
+
+    private func saveCardToPhotos() {
+        let card = DarkroomRecipeCardRenderer.renderCard(
+            payload: currentPayload,
+            previewPrint: previewPrint,
+            cardWidth: 1440,
+            cardHeight: 1920
+        )
+        Task {
+            do {
+                let meta = PrintExportMetadata(
+                    stockCode: currentPayload.displayTitle,
+                    filterCode: activeFilter.rawValue,
+                    toningCode: params.toning.rawValue,
+                    preset: .social1440
+                )
+                try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
+                HapticEngine.shared.darkroomExposeComplete()
+                SoundEngine.shared.playDarkroomComplete()
+                showToast("暗房配方卡已保存至相册（可配成片发双图流）")
+            } catch {
+                showToast("保存失败：请检查系统相册写入权限")
+            }
+        }
+    }
+
+    private func showToast(_ msg: String) {
+        withAnimation(.easeOut(duration: 0.2)) {
+            toastMessage = msg
+        }
+    }
+}
+
+/// Zero-Server Offline Recipe Import Sheet (opened from Film Catalog or `plata://recipe?d=...`).
+/// Supports:
+/// 1) Importing a QR PNG / Xiaohongshu recipe card screenshot directly from Photos (solves single-phone scanning),
+/// 2) Pasting `PLATA-R1:...` or `plata://recipe?d=...` (even embedded inside a full social post caption),
+/// 3) Inspecting a transparent parameter + H&D curve breakdown card BEFORE saving into user custom stocks.
+struct RecipeImportSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var recipeStore: RecipeStore
+
+    let initialPayload: PlataRecipePayload?
+    let onImported: (FilmStock) -> Void
+
+    @State private var codeInput: String = ""
+    @State private var decodedPayload: PlataRecipePayload?
+    @State private var errorMessage: String?
+    @State private var qrPickerItem: PhotosPickerItem?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 16) {
+                    // Header note
+                    HStack(spacing: 10) {
+                        CrimsonPilotDot(size: 7)
+                        Text("100% 离线导入 · 支持相册配方卡识码或粘贴口令")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(PlataColors.satinSilverLight)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .cncRecessedWell(cornerRadius: 9)
+
+                    // Method 1: Import QR PNG directly from Photos library (solves single-phone Xiaohongshu screenshot!)
+                    PhotosPicker(selection: $qrPickerItem, matching: .images) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "qrcode.viewfinder")
+                                .font(.system(size: 18, weight: .semibold))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("从相册识码导入配方卡 / 截图")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("直接选择小红书保存的 PLATA 配方卡图片，离线解析二维码")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(PlataColors.dimEngraving)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(PlataColors.dimEngraving)
+                        }
+                        .foregroundStyle(PlataColors.engravedLabel)
+                        .padding(14)
+                        .background(SculptedKeyBackground(cornerRadius: 11))
+                    }
+                    .buttonStyle(.plain)
+
+                    // Method 2: Paste PLATA-R1 short code or social caption
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("RECIPE CODE · 配方口令 / 链接")
+                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                .tracking(1.0)
+                                .foregroundStyle(PlataColors.dimEngraving)
+                            Spacer()
+                            Button {
+                                if let clip = UIPasteboard.general.string {
+                                    codeInput = clip
+                                    parseTextInput(clip)
+                                } else {
+                                    errorMessage = "剪贴板为空"
+                                }
+                            } label: {
+                                Label("粘贴剪贴板", systemImage: "doc.on.clipboard")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        TextField("粘贴 PLATA-R1:... 或整段小红书配文", text: $codeInput, axis: .vertical)
+                            .lineLimit(2...4)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .foregroundStyle(PlataColors.engravedLabel)
+                            .padding(12)
+                            .cncRecessedWell(cornerRadius: 10)
+                            .onChange(of: codeInput) { _, next in
+                                if !next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    parseTextInput(next)
+                                }
+                            }
+                    }
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(PlataColors.crimsonReadout)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    // Transparent Parameter Breakdown Preview Card before saving!
+                    if let payload = decodedPayload {
+                        transparentBreakdownCard(payload)
+
+                        Button {
+                            let imported = recipeStore.importSharedRecipe(payload)
+                            HapticEngine.shared.filmLoadConfirm()
+                            SoundEngine.shared.playFilmLoad()
+                            LaunchDiagnosticsLogger.shared.log(category: "Recipe", "Imported shared recipe: \(imported.code) (base=\(payload.b))")
+                            onImported(imported)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.seal.fill")
+                                Text("装入自定义胶卷槽并立即启用")
+                                    .font(.system(size: 15, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 50)
+                            .background(PlataColors.crimsonAccent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(MachinedButtonStyle())
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+            }
+            .background(PlataColors.anodizedChassis.ignoresSafeArea())
+            .navigationTitle("导入胶片配方")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") { dismiss() }
+                        .foregroundStyle(PlataColors.satinSilverLight)
+                }
+            }
+            .onAppear {
+                if let initialPayload {
+                    decodedPayload = initialPayload
+                    codeInput = RecipeShareCodec.encodeShortCode(initialPayload)
+                }
+            }
+            .onChange(of: qrPickerItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let img = UIImage(data: data) {
+                        await MainActor.run {
+                            do {
+                                let payload = try RecipeShareCodec.decodeFromImage(img)
+                                decodedPayload = payload
+                                codeInput = RecipeShareCodec.encodeShortCode(payload)
+                                errorMessage = nil
+                                HapticEngine.shared.switchSnap()
+                                SoundEngine.shared.playSwitchSnap()
+                            } catch {
+                                decodedPayload = nil
+                                errorMessage = error.localizedDescription
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func parseTextInput(_ text: String) {
+        do {
+            let payload = try RecipeShareCodec.decode(from: text)
+            decodedPayload = payload
+            errorMessage = nil
+            HapticEngine.shared.keyClick()
+        } catch {
+            decodedPayload = nil
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func transparentBreakdownCard(_ payload: PlataRecipePayload) -> some View {
+        let base = payload.resolvedBaseStock
+        let params = payload.toDarkroomParams()
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(payload.displayTitle)
+                        .font(.system(size: 16, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white)
+                    Text("基底乳剂：\(base.code)（\(base.displayName) · ISO \(base.iso)）")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(PlataColors.satinSilverMid)
+                }
+                Spacer()
+                Text("参数透明拆解")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+            }
+
+            // Live SwiftUI H&D Curve preview
+            MiniHDCurveView(params: params)
+                .frame(height: 92)
+                .cncRecessedWell(cornerRadius: 8)
+
+            // 4-tile Optical & Chemistry breakdown
+            HStack(spacing: 8) {
+                breakdownPill(title: "滤镜", value: payload.resolvedFilter.rawValue)
+                breakdownPill(title: "显影", value: payload.resolvedChemistry.shortZh)
+                breakdownPill(title: "相纸", value: payload.resolvedToning.localizedTitle)
+                breakdownPill(title: "装裱", value: payload.resolvedMatStyle.rawValue)
+            }
+
+            // 4-parameter vernier summary
+            HStack(spacing: 8) {
+                breakdownPill(title: "高光", value: String(format: "%+.1f", payload.h))
+                breakdownPill(title: "低光", value: String(format: "%+.1f", payload.s))
+                breakdownPill(title: "反差", value: String(format: "%+.1f", payload.g))
+                breakdownPill(title: "颗粒", value: String(format: "%+.1f", payload.r))
+            }
+        }
+        .padding(14)
+        .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0).opacity(0.45), lineWidth: 1.0)
+        )
+    }
+
+    private func breakdownPill(title: String, value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(title)
+                .font(.system(size: 10))
+                .foregroundStyle(PlataColors.dimEngraving)
+            Text(value)
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(PlataColors.engravedLabel)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 7)
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}
+
+private struct MiniHDCurveView: View {
+    let params: DarkroomRecipeParams
+
+    var body: some View {
+        Canvas { ctx, size in
+            let inset: CGFloat = 10
+            let plot = CGRect(x: inset, y: inset, width: size.width - inset * 2, height: size.height - inset * 2)
+
+            // Reference linear curve
+            var refPath = Path()
+            let refParams = DarkroomRecipeParams.neutralDigitalReference
+            let steps = 40
+            for i in 0...steps {
+                let t = Float(i) / Float(steps)
+                let ev = -4.0 + t * 8.0
+                let yVal = SensitometryMath.evalHDCurve(linearExposure: 0.18 * pow(2.0, ev), params: refParams)
+                let pt = CGPoint(x: plot.minX + CGFloat(t) * plot.width, y: plot.maxY - CGFloat(yVal) * plot.height)
+                if i == 0 { refPath.move(to: pt) } else { refPath.addLine(to: pt) }
+            }
+            ctx.stroke(refPath, with: .color(.white.opacity(0.22)), style: StrokeStyle(lineWidth: 1.0, dash: [4, 4]))
+
+            // Active curve
+            var activePath = Path()
+            for i in 0...steps {
+                let t = Float(i) / Float(steps)
+                let ev = -4.0 + t * 8.0
+                let yVal = SensitometryMath.evalHDCurve(linearExposure: 0.18 * pow(2.0, ev), params: params)
+                let pt = CGPoint(x: plot.minX + CGFloat(t) * plot.width, y: plot.maxY - CGFloat(yVal) * plot.height)
+                if i == 0 { activePath.move(to: pt) } else { activePath.addLine(to: pt) }
+            }
+            ctx.stroke(
+                activePath,
+                with: .color(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0)),
+                style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round)
+            )
+        }
+    }
+}
+
+private struct ShareableImage: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+private struct ActivityShareController: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}

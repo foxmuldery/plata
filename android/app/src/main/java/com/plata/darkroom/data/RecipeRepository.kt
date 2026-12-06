@@ -219,6 +219,72 @@ class RecipeRepository(context: Context) {
         prefs.edit().putString(KEY_SCREEN_ORIENTATION, mode.name).apply()
     }
 
+    fun isVolumeShutterEnabled(): Boolean = prefs.getBoolean(KEY_VOLUME_SHUTTER, true)
+    fun setVolumeShutterEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_VOLUME_SHUTTER, enabled).apply()
+    }
+
+    fun isHorizonLevelEnabled(): Boolean = prefs.getBoolean(KEY_HORIZON_LEVEL, true)
+    fun setHorizonLevelEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HORIZON_LEVEL, enabled).apply()
+    }
+
+    fun isDualCardExportEnabled(): Boolean = prefs.getBoolean(KEY_DUAL_CARD_EXPORT, false)
+    fun setDualCardExportEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DUAL_CARD_EXPORT, enabled).apply()
+    }
+
+    fun getTotalSuccessfulPrints(): Int = prefs.getInt(KEY_TOTAL_PRINTS, 0)
+
+    fun importSharedRecipe(payload: PlataRecipePayload): FilmRecipe {
+        val base = payload.resolvedBaseStock()
+        val params = payload.toDarkroomParams()
+        val title = payload.displayTitle()
+        val code = title.take(12).uppercase()
+        val recipe = FilmRecipe(
+            id = "custom_${UUID.randomUUID().toString().take(8)}",
+            name = code,
+            displayNameZh = title,
+            iso = base.iso,
+            isoLabel = "IMPORTED · ISO ${base.iso}",
+            subtitle = "导入自离线暗房配方卡（基于 ${base.name} · ${payload.resolvedFilter().code} · ${payload.resolvedChemistry().shortZh}显影）。",
+            isCustom = true,
+            filmWeightR = params.filmWeightR,
+            filmWeightG = params.filmWeightG,
+            filmWeightB = params.filmWeightB,
+            blackFloor = params.blackFloor,
+            whiteCeil = params.whiteCeil,
+            pivotEV = params.pivotEV,
+            baseContrast = params.baseContrast,
+            nu = params.nu,
+            eps = params.eps,
+            filmSoftness = params.filmSoftness,
+            callierQ = params.callierQ,
+            acutanceAmount = params.acutanceAmount,
+            acutanceRadius = params.acutanceRadius,
+            halationThresh = params.halationThresh,
+            halationGlow = params.halationGlow,
+            halationRadiusFrac = params.halationRadiusFrac,
+            grainStrength = params.grainStrength,
+            grainSize = params.grainSize,
+            grainClumpMix = params.grainClumpMix,
+            grainShadowFloor = params.grainShadowFloor,
+            grainMorphology = params.grainMorphology,
+            spectralProfileIndex = params.spectralProfileIndex,
+            highlights = params.highlights,
+            shadows = params.shadows,
+            grade = params.grade,
+            grain = params.grain,
+            paperTone = params.paperTone,
+            defaultFilter = params.colorFilter
+        )
+        val existing = loadCustomRecipes().toMutableList()
+        existing.add(0, recipe)
+        persistCustomRecipes(existing)
+        saveSelectedRecipeId(recipe.id)
+        return recipe
+    }
+
     fun loadCustomRecipes(): List<FilmRecipe> {
         val raw = prefs.getString(KEY_CUSTOM_RECIPES, null) ?: return emptyList()
         return try {
@@ -483,6 +549,8 @@ class RecipeRepository(context: Context) {
     }
 
     fun consumeFreePrintIfNeeded() {
+        val total = prefs.getInt(KEY_TOTAL_PRINTS, 0) + 1
+        prefs.edit().putInt(KEY_TOTAL_PRINTS, total).apply()
         if (!PAYWALL_ENABLED || isDarkroomProUnlocked()) return
         val used = prefs.getInt(KEY_FREE_PRINTS_USED, 0)
         prefs.edit().putInt(KEY_FREE_PRINTS_USED, used + 1).apply()
@@ -498,12 +566,16 @@ class RecipeRepository(context: Context) {
         private const val KEY_CAPTURE_SOURCE_MODE = "capture_source_mode_v1"
         private const val KEY_SAVE_RAW_DNG = "save_raw_dng_v1"
         private const val KEY_SCREEN_ORIENTATION = "screen_orientation_mode_v1"
+        private const val KEY_VOLUME_SHUTTER = "volume_shutter_enabled_v1"
+        private const val KEY_HORIZON_LEVEL = "horizon_level_enabled_v1"
+        private const val KEY_DUAL_CARD_EXPORT = "dual_card_export_enabled_v1"
+        private const val KEY_TOTAL_PRINTS = "total_successful_prints_v1"
         private const val KEY_SPECTRAL_81WL = "spectral_81wl_enabled_v1"
         private const val KEY_PRO_CALIBRATIONS = "pro_calibration_overrides_v1"
         private const val KEY_MEMORY_SLOTS = "darkroom_memory_slots_v1"
         private const val KEY_PRO_UNLOCKED = "pro_unlocked_com_plata_darkroom_pro"
         private const val KEY_FREE_PRINTS_USED = "free_prints_used"
-        const val MAX_FREE_PRINTS = 3
+        const val MAX_FREE_PRINTS = 24
         const val PRO_PRODUCT_ID = "com.plata.darkroom.pro"
     }
 }

@@ -451,4 +451,33 @@ object PlataOffscreenExporter {
             uri
         }.getOrNull()
     }
+
+    /** Saves a standalone rendered bitmap (e.g. 1440x1920 Darkroom Recipe Card) to MediaStore & share cache. */
+    fun saveStandaloneBitmapToGallery(
+        context: Context,
+        bitmap: Bitmap,
+        fileNamePrefix: String = "PLATA_RECIPE"
+    ): PrintExportResult {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val safePrefix = fileNamePrefix.replace(Regex("[^A-Za-z0-9_\\-]"), "_").take(24)
+        val fileName = "${safePrefix}_$stamp.jpg"
+        val printsDir = File(context.cacheDir, "prints").apply { if (!exists()) mkdirs() }
+        val shareFile = File(printsDir, fileName)
+        FileOutputStream(shareFile).use { fos ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+        }
+        val galleryUri = saveToMediaStore(context, shareFile, fileName)
+        val shareUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            shareFile
+        )
+        return PrintExportResult(
+            galleryUri = galleryUri,
+            shareUri = shareUri,
+            fileName = fileName,
+            width = bitmap.width,
+            height = bitmap.height
+        )
+    }
 }

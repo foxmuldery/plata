@@ -683,6 +683,79 @@ final class PlataEngineTests: XCTestCase {
         return sum / Double(w * h)
     }
 
+    func testRecipeShareCodecAndRenderedRecipeCardQRRoundTrip() throws {
+        var customParams = FilmStock.builtInStocks[4].params // NOIR 1600
+        customParams.highlights = -1.2
+        customParams.shadows = 0.8
+        customParams.grade = 2.4
+        customParams.grain = 1.6
+        customParams.toning = .selenium
+        customParams.chemistryMode = .twoBathComp
+        customParams.matStyle = .filedCarrier
+        customParams.addDarkroomBorder = true
+
+        let payload = PlataRecipePayload(
+            name: "TOKYO RAIN",
+            baseStockId: "noir_1600",
+            filter: .o2,
+            params: customParams
+        )
+
+        // 1. Short code round-trip inside a noisy Xiaohongshu social caption
+        let shortCode = RecipeShareCodec.encodeShortCode(payload)
+        XCTAssertTrue(shortCode.hasPrefix("PLATA-R1:"))
+        let socialCaption = "今天雨夜街头用 PLATA 扫街冲出来的黑白！配方口令放这里：\(shortCode) #黑白摄影 #胶片配方"
+        let decodedFromCaption = try RecipeShareCodec.decode(from: socialCaption)
+        XCTAssertEqual(decodedFromCaption, payload)
+
+        // 2. plata:// deep link round-trip
+        let deepLink = RecipeShareCodec.encodeDeepLink(payload)
+        XCTAssertTrue(deepLink.hasPrefix("plata://recipe?d="))
+        let decodedFromLink = try RecipeShareCodec.decode(from: deepLink)
+        XCTAssertEqual(decodedFromLink, payload)
+
+        // 3. Render full 1440x1920 Darkroom Recipe Card with real monochrome print preview and decode its embedded QR via Vision/CoreImage!
+        let sample = PlataStarterPhoto.create(width: 900, height: 1200)
+        let previewPrint: UIImage = {
+            if MonochromeEngine.shared.device != nil,
+               let bw = MonochromeEngine.shared.renderFinalPrint(
+                source: sample,
+                format: .threeFour,
+                config: MonochromeRenderConfig(params: customParams, filter: .o2, maxAutoGain: 12.0),
+                longEdge: 720
+               ) {
+                return bw
+            }
+            return sample
+        }()
+        let cardImg = DarkroomRecipeCardRenderer.renderCard(
+            payload: payload,
+            previewPrint: previewPrint,
+            cardWidth: 1440,
+            cardHeight: 1920
+        )
+        XCTAssertEqual(Int(cardImg.size.width), 1440)
+        XCTAssertEqual(Int(cardImg.size.height), 1920)
+
+        let decodedFromCard = try RecipeShareCodec.decodeFromImage(cardImg)
+        XCTAssertEqual(decodedFromCard, payload, "Embedded QR code on rendered 1440x1920 Recipe Card must decode losslessly")
+
+        if let outPath = ProcessInfo.processInfo.environment["PLATA_RECIPE_CARD_OUT"], !outPath.isEmpty {
+            if let png = cardImg.pngData() {
+                try png.write(to: URL(fileURLWithPath: outPath))
+            }
+        }
+    }
+
+    @MainActor
+    func testPaperBox24AndSelfTimerCycle() {
+        XCTAssertEqual(StoreManager.freeDarkroomTrialLimit, 24, "Trial paper box must be locked to 24 sheets (24 EXP)")
+        XCTAssertEqual(SelfTimerMode.off.next(), .sec3)
+        XCTAssertEqual(SelfTimerMode.sec3.next(), .sec10)
+        XCTAssertEqual(SelfTimerMode.sec10.next(), .sec30)
+        XCTAssertEqual(SelfTimerMode.sec30.next(), .off)
+    }
+
     private func averageLuma(of image: UIImage) throws -> Double {
         let cg = try XCTUnwrap(image.cgImage)
         let w = 64

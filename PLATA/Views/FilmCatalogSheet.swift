@@ -1,8 +1,8 @@
 import SwiftUI
 
 enum CatalogCompareBaseline: String, CaseIterable, Identifiable {
-    case current = "对比当前卷"
-    case neutral = "对比中性灰"
+    case current = "当前卷"
+    case neutral = "中性灰"
 
     var id: String { rawValue }
 }
@@ -35,6 +35,7 @@ struct FilmCatalogSheet: View {
     @State private var samplePreviewImage: UIImage
     @State private var userPreviewImage: UIImage?
     @State private var metalRefreshToken: Int = 0
+    @State private var showRecipeImportSheet: Bool = false
 
     init(
         userLatestPhoto: UIImage?,
@@ -145,6 +146,13 @@ struct FilmCatalogSheet: View {
                 metalRefreshToken += 1
             }
         }
+        .sheet(isPresented: $showRecipeImportSheet) {
+            RecipeImportSheet(initialPayload: nil) { imported in
+                candidateStockId = imported.id
+                onSelectStock(imported)
+            }
+            .environmentObject(recipeStore)
+        }
     }
 
     private var sheetHeader: some View {
@@ -164,6 +172,26 @@ struct FilmCatalogSheet: View {
                 }
                 Spacer()
 
+                // Offline Recipe Import trigger (QR PNG from Photos / PLATA-R1 short code)
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    showRecipeImportSheet = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "qrcode.viewfinder")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text("导入")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                    .padding(.horizontal, 9)
+                    .frame(minHeight: 34)
+                    .background(SculptedKeyBackground(cornerRadius: 8))
+                }
+                .buttonStyle(MachinedButtonStyle())
+                .accessibilityLabel("导入离线胶片配方卡或口令")
+
                 // Compare baseline toggle (VS NEUTRAL | VS CURRENT)
                 HStack(spacing: 2) {
                     ForEach(CatalogCompareBaseline.allCases) { mode in
@@ -176,9 +204,11 @@ struct FilmCatalogSheet: View {
                             }
                         } label: {
                             Text(mode.rawValue)
-                                .font(.system(size: 11, weight: isOn ? .semibold : .regular))
+                                .font(.system(size: 10.5, weight: isOn ? .semibold : .regular))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .foregroundStyle(isOn ? Color.white : PlataColors.dimEngraving)
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, 7)
                                 .frame(minHeight: 30)
                                 .background {
                                     if isOn {

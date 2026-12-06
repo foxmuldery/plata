@@ -267,6 +267,50 @@ struct DiagnosticsAboutSheet: View {
                 hairlineDivider
 
                 toggleRow(
+                    icon: "speaker.plus.fill",
+                    title: "实体音量键盲拍快门",
+                    subtitle: "Volume Shutter · 街头按音量加/减键零延迟击发快门",
+                    isOn: Binding(
+                        get: { opticalPrefs.volumeShutterEnabled },
+                        set: { newValue in
+                            opticalPrefs.volumeShutterEnabled = newValue
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playSwitchSnap()
+                            LaunchDiagnosticsLogger.shared.log(
+                                category: "Settings",
+                                level: .info,
+                                "Volume shutter toggled: \(newValue ? "ON" : "OFF")"
+                            )
+                            reloadSessions()
+                        }
+                    )
+                )
+
+                hairlineDivider
+
+                toggleRow(
+                    icon: "level",
+                    title: "陀螺仪电子水平仪",
+                    subtitle: "Optical Horizon · 取景器中线 ±1° 归零微震动与语音提示",
+                    isOn: Binding(
+                        get: { opticalPrefs.horizonLevelEnabled },
+                        set: { newValue in
+                            opticalPrefs.horizonLevelEnabled = newValue
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playSwitchSnap()
+                            LaunchDiagnosticsLogger.shared.log(
+                                category: "Settings",
+                                level: .info,
+                                "Horizon level toggled: \(newValue ? "ON" : "OFF")"
+                            )
+                            reloadSessions()
+                        }
+                    )
+                )
+
+                hairlineDivider
+
+                toggleRow(
                     icon: opticalPrefs.orthoSoftProtectionEnabled ? "eye.trianglebadge.exclamationmark" : "moon.fill",
                     title: "正色红镜物理保护",
                     subtitle: opticalPrefs.orthoSoftProtectionEnabled
