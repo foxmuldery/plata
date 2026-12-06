@@ -355,9 +355,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
             pipelineTag: "SIM"
         )
         #else
-        pendingLock.lock()
-        let activeCount = pendingCaptures.count
-        pendingLock.unlock()
+        let activeCount = pendingLock.withLock { pendingCaptures.count }
         guard activeCount < 4 else {
             LaunchDiagnosticsLogger.shared.log(
                 category: "Camera",
