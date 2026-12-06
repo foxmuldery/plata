@@ -450,9 +450,9 @@ struct FilmCatalogSheet: View {
             }
         } label: {
             HStack(spacing: 13) {
-                // 3D Sculpted Physical 35mm Film Carton
+                // Studio-Lit 3D 35mm Film Box & ANSI DX-Coded Metal Canister
                 FilmBoxArtView(stock: stock, compact: true)
-                    .frame(width: 114, height: 74)
+                    .frame(width: 120, height: 90)
 
                 // Specifications + 7-zone tonal strip
                 VStack(alignment: .leading, spacing: 5) {
