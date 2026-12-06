@@ -538,9 +538,17 @@ struct ProCalibrationLabSheet: View {
                         .foregroundStyle(PlataColors.dimEngraving)
                 }
                 Spacer()
-                Toggle("", isOn: $opticalPrefs.spectralEngineEnabled)
-                    .labelsHidden()
-                    .tint(PlataColors.crimsonAccent)
+                MechanicalCameraLeverSwitch(
+                    isOn: Binding(
+                        get: { opticalPrefs.spectralEngineEnabled },
+                        set: { next in
+                            opticalPrefs.spectralEngineEnabled = next
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playSwitchSnap()
+                        }
+                    ),
+                    label: "81-λ CONTINUOUS SPECTRAL ATLAS"
+                )
             }
             .padding(11)
             .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 9))

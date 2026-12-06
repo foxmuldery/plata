@@ -759,15 +759,9 @@ private fun ToggleRow(
             Text(text = title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(text = subtitle, color = PlataColors.TextSecondary, fontSize = 10.5.sp)
         }
-        Switch(
+        com.plata.darkroom.ui.components.MechanicalCameraLeverSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = PlataColors.MechanicalRed,
-                uncheckedThumbColor = PlataColors.BrushedSilverMid,
-                uncheckedTrackColor = PlataColors.ChassisRecessed
-            )
+            onCheckedChange = onCheckedChange
         )
     }
 }

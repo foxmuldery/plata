@@ -51,6 +51,7 @@ struct DarkroomSessionPayload: Identifiable {
     let stock: FilmStock
     let filter: OpticalColorFilter
     let format: EaselFormat
+    var openInPrintRoom: Bool = false
 }
 
 @main
@@ -74,15 +75,26 @@ struct PLATAApp: App {
     var body: some Scene {
         WindowGroup {
             CameraScreenView(
-                isCameraFrontmost: activeDarkroomSession == nil && incomingRecipePayload == nil
-            ) { image, stock, filter, format in
-                activeDarkroomSession = DarkroomSessionPayload(
-                    image: image ?? PlataStarterPhoto.create(),
-                    stock: stock,
-                    filter: filter,
-                    format: format
-                )
-            }
+                isCameraFrontmost: activeDarkroomSession == nil && incomingRecipePayload == nil,
+                onOpenDarkroom: { image, stock, filter, format in
+                    activeDarkroomSession = DarkroomSessionPayload(
+                        image: image ?? PlataStarterPhoto.create(),
+                        stock: stock,
+                        filter: filter,
+                        format: format,
+                        openInPrintRoom: false
+                    )
+                },
+                onOpenPrintRoom: { image, stock, filter, format in
+                    activeDarkroomSession = DarkroomSessionPayload(
+                        image: image ?? PlataStarterPhoto.create(),
+                        stock: stock,
+                        filter: filter,
+                        format: format,
+                        openInPrintRoom: true
+                    )
+                }
+            )
             .environmentObject(recipeStore)
             .environmentObject(negativeVault)
             .environmentObject(storeManager)
@@ -92,6 +104,7 @@ struct PLATAApp: App {
                     stock: session.stock,
                     filter: session.filter,
                     format: session.format,
+                    initialOpenPrintRoom: session.openInPrintRoom,
                     onBackToCamera: { activeDarkroomSession = nil }
                 )
                 .environmentObject(recipeStore)

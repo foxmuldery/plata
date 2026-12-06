@@ -3368,5 +3368,35 @@
     "fr": "AF continu centré rétabli",
     "es": "AF continuo central restaurado",
     "it": "AF continuo centrale ripristinato"
+  },
+  "已切至纯净底片 · 再点一次恢复原滤镜胶卷": {
+    "zh-Hant": "已切至純淨底片 · 再點一次恢復原濾鏡底片",
+    "en": "Pure neutral negative · tap again to restore film & filter",
+    "ja": "ニュートラル原板 · もう一度タップで元に戻す",
+    "ko": "순수 네거티브 · 다시 탭하여 이전 필름/필터 복원",
+    "de": "Neutrales Negativ · erneut tippen zum Wiederherstellen",
+    "fr": "Négatif neutre · toucher encore pour restaurer",
+    "es": "Negativo neutro · toca de nuevo para restaurar",
+    "it": "Negativo neutro · tocca di nuovo per ripristinare"
+  },
+  "已恢复 · %@ (%@)": {
+    "zh-Hant": "已恢復 · %@ (%@)",
+    "en": "Restored · %@ (%@)",
+    "ja": "復元 · %@ (%@)",
+    "ko": "복원됨 · %@ (%@)",
+    "de": "Wiederhergestellt · %@ (%@)",
+    "fr": "Restauré · %@ (%@)",
+    "es": "Restaurado · %@ (%@)",
+    "it": "Ripristinato · %@ (%@)"
+  },
+  "一键进入出片台装裱与分享": {
+    "zh-Hant": "一鍵進入出片台裝裱與分享",
+    "en": "Open Print Room to mount & share",
+    "ja": "プリント室で装丁・共有",
+    "ko": "프린트 룸으로 이동",
+    "de": "Druckraum zum Rahmen & Teilen öffnen",
+    "fr": "Ouvrir l'atelier de tirage",
+    "es": "Abrir taller de impresión",
+    "it": "Apri sala stampa"
   }
 }

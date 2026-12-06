@@ -423,10 +423,12 @@ fun ProCalibrationLabSheet(
                                 Text("81-λ CONTINUOUS SPECTRAL ATLAS", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                                 Text(tr("关闭或修改 RGB 权重时切换自定义三通道"), color = PlataColors.TextMuted, fontSize = 10.sp)
                             }
-                            Switch(
+                            com.plata.darkroom.ui.components.MechanicalCameraLeverSwitch(
                                 checked = spectralEngineEnabled,
-                                onCheckedChange = onToggleSpectralEngine,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PlataColors.MechanicalRed)
+                                onCheckedChange = {
+                                    audio.playSwitchSnap()
+                                    onToggleSpectralEngine(it)
+                                }
                             )
                         }
                     }

@@ -365,6 +365,9 @@ RAW = {
     "导入专业校准 JSON": ("匯入專業校準 JSON", "Import Pro Calibration JSON", "校正 JSON を読み込む", "프로 캘리브레이션 JSON 가져오기", "Kalibrierungs-JSON importieren", "Importer JSON de calibration", "Importar JSON de calibración", "Importa JSON di calibrazione"),
     "SILVER PRESETS · 10 款银盐黑白预设": ("SILVER PRESETS · 10 款銀鹽黑白預設", "SILVER PRESETS · 10 MONOCHROME STYLES", "SILVER PRESETS · 10種の銀塩プリセット", "SILVER PRESETS · 10종 은염 프리셋", "SILVER PRESETS · 10 SILBER-STILE", "SILVER PRESETS · 10 STYLES ARGENTIQUES", "SILVER PRESETS · 10 ESTILOS A LA PLATA", "SILVER PRESETS · 10 STILI ARGENTICI"),
     "已恢复中心连续对焦": ("已恢復中心連續對焦", "Center continuous AF restored", "中央コンティニュアスAFを復元", "중앙 연속 AF 복원", "Zentraler Dauer-AF aktiv", "AF continu centré rétabli", "AF continuo central restaurado", "AF continuo centrale ripristinato"),
+    "已切至纯净底片 · 再点一次恢复原滤镜胶卷": ("已切至純淨底片 · 再點一次恢復原濾鏡底片", "Pure neutral negative · tap again to restore film & filter", "ニュートラル原板 · もう一度タップで元に戻す", "순수 네거티브 · 다시 탭하여 이전 필름/필터 복원", "Neutrales Negativ · erneut tippen zum Wiederherstellen", "Négatif neutre · toucher encore pour restaurer", "Negativo neutro · toca de nuevo para restaurar", "Negativo neutro · tocca di nuovo per ripristinare"),
+    "已恢复 · %@ (%@)": ("已恢復 · %@ (%@)", "Restored · %@ (%@)", "復元 · %@ (%@)", "복원됨 · %@ (%@)", "Wiederhergestellt · %@ (%@)", "Restauré · %@ (%@)", "Restaurado · %@ (%@)", "Ripristinato · %@ (%@)"),
+    "一键进入出片台装裱与分享": ("一鍵進入出片台裝裱與分享", "Open Print Room to mount & share", "プリント室で装丁・共有", "프린트 룸으로 이동", "Druckraum zum Rahmen & Teilen öffnen", "Ouvrir l'atelier de tirage", "Abrir taller de impresión", "Apri sala stampa"),
 }
 
 LANGS = ["zh-Hant", "en", "ja", "ko", "de", "fr", "es", "it"]

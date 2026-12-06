@@ -104,6 +104,7 @@ struct DarkroomScreenView: View {
     @State private var activeKey: DarkroomDialKey = .shadows
     @State private var activeMemorySlot: Int? = nil
     @State private var inspectingMemorySlot: Int? = nil
+    @State private var savedLookBeforePure: (stock: FilmStock, filter: OpticalColorFilter, params: DarkroomRecipeParams)? = nil
     @State private var negativeGrainSeed: Float = Float.random(in: 1.0...999.0)
     @State private var zoom: Float = 1.0
     @State private var pinchStartZoom: Float?
@@ -137,6 +138,7 @@ struct DarkroomScreenView: View {
         stock: FilmStock,
         filter: OpticalColorFilter,
         format: EaselFormat,
+        initialOpenPrintRoom: Bool = false,
         onBackToCamera: @escaping () -> Void
     ) {
         var cleanParams = stock.params
@@ -146,6 +148,7 @@ struct DarkroomScreenView: View {
         _filter = State(initialValue: filter)
         _format = State(initialValue: format)
         _params = State(initialValue: cleanParams)
+        _isPrintRoomActive = State(initialValue: initialOpenPrintRoom)
         #if DEBUG
         if ProcessInfo.processInfo.environment["PLATA_LAUNCH_PRINTROOM"] == "1" {
             _isPrintRoomActive = State(initialValue: true)
@@ -848,21 +851,47 @@ struct DarkroomScreenView: View {
                 .buttonStyle(MachinedButtonStyle())
                 .accessibilityLabel("切换银盐预设 \(baseStock.code)")
 
-                // Pure Neutral Negative Reset (craft custom look from scratch)
+                // Pure Neutral Negative Toggle (1st tap -> Pure Neutral base; 2nd tap -> restore previous film & filter module!)
                 Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
                     let keepBorder = params.addDarkroomBorder
                     let keepMat = params.effectiveMatStyle
-                    var pure = DarkroomRecipeParams.neutralDigitalReference
-                    pure.matStyle = keepMat
-                    pure.addDarkroomBorder = keepBorder
-                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                        params = pure
-                        filter = .off
+                    if isPureNegative {
+                        if let prev = savedLookBeforePure {
+                            var restored = prev.params
+                            restored.matStyle = keepMat
+                            restored.addDarkroomBorder = keepBorder
+                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                baseStock = prev.stock
+                                params = restored
+                                filter = prev.filter
+                            }
+                            savedLookBeforePure = nil
+                            LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Restored previous film/filter module from pure negative (\(prev.stock.code), \(prev.filter.rawValue))")
+                            showStatus(l10n.trf("已恢复 · %@ (%@)", prev.stock.code, prev.filter.rawValue))
+                        } else {
+                            var restored = baseStock.params
+                            restored.matStyle = keepMat
+                            restored.addDarkroomBorder = keepBorder
+                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                params = restored
+                                filter = baseStock.params.defaultFilter
+                            }
+                            showStatus(l10n.trf("已恢复 · %@", baseStock.code))
+                        }
+                    } else {
+                        savedLookBeforePure = (stock: baseStock, filter: filter, params: params)
+                        var pure = DarkroomRecipeParams.neutralDigitalReference
+                        pure.matStyle = keepMat
+                        pure.addDarkroomBorder = keepBorder
+                        withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                            params = pure
+                            filter = .off
+                        }
+                        LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Loaded pure neutral negative base")
+                        showStatus(l10n.tr("已切至纯净底片 · 再点一次恢复原滤镜胶卷"))
                     }
-                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Loaded pure neutral negative base")
-                    showStatus(l10n.tr("已切至纯净中性底片 · 可从零自由调配"))
                 } label: {
                     Text(l10n.tr("纯净底片"))
                         .font(.system(size: 10.5, weight: .semibold))

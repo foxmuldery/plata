@@ -18,6 +18,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -69,6 +70,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -155,6 +157,7 @@ fun CameraScreen(
     onTapFocusAndMeter: (Float, Float) -> Unit = { _, _ -> },
     onResetCenterFocus: () -> Unit = {},
     onOpenDarkroom: () -> Unit,
+    onOpenPrintRoom: () -> Unit = onOpenDarkroom,
     onSurfaceTextureReady: (SurfaceTexture) -> Unit,
     onSurfaceTextureDestroyed: (SurfaceTexture?) -> Unit,
     onRendererCreated: (PlataGLRenderer) -> Unit,
@@ -162,9 +165,25 @@ fun CameraScreen(
 ) {
     var showShutterCurtain by remember { mutableStateOf(false) }
     var isDrawerOpen by remember { mutableStateOf(false) }
+    var isEvVernierOpen by remember { mutableStateOf(false) }
+    var printQuickPulseActive by remember { mutableStateOf(false) }
     var evWheelOffset by remember { mutableFloatStateOf(0f) }
     var evLastDetent by remember { mutableIntStateOf(0f.toInt()) }
     var isHoldingOriginal by remember { mutableStateOf(false) }
+
+    fun stepEv(delta: Float) {
+        val raw = (evBias + delta).coerceIn(-2.0f, 2.0f)
+        val quantized = (raw * 10f).roundToInt() / 10f
+        val snapped = if (abs(quantized) < 0.15f) 0f else quantized
+        if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
+        onEvChange(snapped)
+    }
+
+    fun toggleEvVernier() {
+        audio.playFilterClick()
+        if (!isEvVernierOpen) isDrawerOpen = false
+        isEvVernierOpen = !isEvVernierOpen
+    }
 
     // Tap-to-Focus & Spot Exposure Metering rangefinder reticle state
     var focusReticleNorm by remember { mutableStateOf<Offset?>(null) }
@@ -202,12 +221,15 @@ fun CameraScreen(
         focusReticleSeq += 1
     }
 
-    // Asymmetric 58ms viewfinder blackout curtain (8ms snap black + 34ms hold + 24ms recovery)
+    // Asymmetric 58ms viewfinder blackout curtain + 4s subtle crimson glow on 1-tap PRINT thumbnail
     LaunchedEffect(shutterFlashCounter) {
         if (shutterFlashCounter > 0) {
             showShutterCurtain = true
+            printQuickPulseActive = true
             delay(42)
             showShutterCurtain = false
+            delay(4000)
+            printQuickPulseActive = false
         }
     }
 
@@ -449,11 +471,12 @@ fun CameraScreen(
                             .clip(RoundedCornerShape(8.dp))
                             .background(PlataColors.ChassisRecessed)
                             .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                            .pointerInput(isDrawerOpen) {
+                            .pointerInput(isDrawerOpen, isEvVernierOpen) {
                                 detectTapGestures(
                                     onTap = { tapOffset ->
-                                        if (isDrawerOpen) {
+                                        if (isDrawerOpen || isEvVernierOpen) {
                                             isDrawerOpen = false
+                                            isEvVernierOpen = false
                                         } else {
                                             val nx = (tapOffset.x / size.width.coerceAtLeast(1)).coerceIn(0.04f, 0.96f)
                                             val ny = (tapOffset.y / size.height.coerceAtLeast(1)).coerceIn(0.04f, 0.96f)
@@ -461,8 +484,9 @@ fun CameraScreen(
                                         }
                                     },
                                     onDoubleTap = {
-                                        if (isDrawerOpen) {
+                                        if (isDrawerOpen || isEvVernierOpen) {
                                             isDrawerOpen = false
+                                            isEvVernierOpen = false
                                         } else {
                                             triggerCenterFocusReset()
                                         }
@@ -564,8 +588,19 @@ fun CameraScreen(
                         }
                     }
 
-                    // Floating Film & Optical Filter Drawer inside center viewfinder in landscape
-                    if (isDrawerOpen) {
+                    // Floating Film & Optical Filter Drawer or Horizontal EV Vernier inside center viewfinder
+                    if (isEvVernierOpen) {
+                        HorizontalEvVernierDrawer(
+                            evBias = evBias,
+                            audio = audio,
+                            onEvChange = onEvChange,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .widthIn(max = 460.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    } else if (isDrawerOpen) {
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -717,54 +752,67 @@ fun CameraScreen(
                             Text(effectiveAspectRatio.label, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                             Text(tr("画幅"), color = PlataColors.TextMuted, fontSize = 8.5.sp)
                         }
+                        // Precision Stepped EV Control ([ - ] | EV +0.0 | [ + ])
+                        val isEvOff2 = abs(evBias) > 0.05f
                         Row(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(1.18f)
                                 .height(42.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(PlataColors.ChassisRecessed)
-                                .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(9.dp))
-                                .pointerInput(evBias) {
-                                    detectTapGestures(onDoubleTap = {
-                                        audio.playVernierZero()
-                                        onEvChange(0f)
-                                    })
-                                }
-                                .pointerInput(evBias) {
-                                    detectVerticalDragGestures { change, dragAmount ->
-                                        change.consume()
-                                        evWheelOffset += dragAmount
-                                        val next = (evBias - dragAmount / 100f).coerceIn(-2.0f, 2.0f)
-                                        val snapped = (next * 3f).roundToInt() / 3f
-                                        val tick = (snapped * 3f).roundToInt()
-                                        if (tick != evLastDetent) {
-                                            evLastDetent = tick
-                                            if (tick == 0) audio.playVernierZero() else audio.playDetentTick()
-                                        }
-                                        onEvChange(snapped)
-                                    }
-                                }
-                                .padding(horizontal = 5.dp),
+                                .cncRecessedWell(
+                                    cornerRadius = 9.dp,
+                                    strokeColor = if (isEvVernierOpen) PlataMaterialColors.SatinSilverLight.copy(alpha = 0.55f) else if (isEvOff2) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f)
+                                )
+                                .padding(3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            DiamondKnurledRoller(
-                                scrollOffset = evWheelOffset,
+                            Box(
                                 modifier = Modifier
-                                    .width(16.dp)
-                                    .height(32.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .border(0.6.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
-                            )
-                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("EV", color = PlataColors.TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                    .width(24.dp)
+                                    .fillMaxHeight()
+                                    .sculptedKeyBackground(cornerRadius = 6.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { stepEv(-0.3f) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("−", color = if (evBias <= -1.95f) PlataMaterialColors.DimEngraving.copy(alpha = 0.4f) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .pointerInput(evBias, isEvVernierOpen) {
+                                        detectTapGestures(
+                                            onDoubleTap = {
+                                                audio.playVernierZero()
+                                                onEvChange(0f)
+                                            },
+                                            onTap = { toggleEvVernier() }
+                                        )
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text("EV", color = if (isEvVernierOpen) PlataMaterialColors.CrimsonReadout else PlataColors.TextMuted, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                                 Text(
                                     text = String.format(Locale.US, "%+.1f", evBias),
-                                    color = if (abs(evBias) > 0.05f) PlataColors.MechanicalRedGlow else Color.White,
-                                    fontSize = 11.sp,
+                                    color = if (isEvOff2) PlataColors.MechanicalRedGlow else Color.White,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
                                 )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .fillMaxHeight()
+                                    .sculptedKeyBackground(cornerRadius = 6.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { stepEv(0.3f) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("+", color = if (evBias >= 1.95f) PlataMaterialColors.DimEngraving.copy(alpha = 0.4f) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                             }
                         }
                     }
@@ -780,11 +828,13 @@ fun CameraScreen(
                             .combinedClickable(
                                 onClick = {
                                     audio.playFilterClick()
+                                    if (!isDrawerOpen) isEvVernierOpen = false
                                     isDrawerOpen = !isDrawerOpen
                                 },
                                 onLongClick = {
                                     audio.playFilmLoad()
                                     isDrawerOpen = false
+                                    isEvVernierOpen = false
                                     onOpenFilmCatalog()
                                 }
                             )
@@ -965,11 +1015,14 @@ fun CameraScreen(
                             val bwColorFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
                             Box(
                                 modifier = Modifier
-                                    .size(50.dp)
-                                    .cncRecessedWell(cornerRadius = 9.dp)
+                                    .size(52.dp)
+                                    .cncRecessedWell(
+                                        cornerRadius = 9.dp,
+                                        strokeColor = if (printQuickPulseActive) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.10f)
+                                    )
                                     .clickable {
                                         audio.playFilterClick()
-                                        onOpenDarkroom()
+                                        onOpenPrintRoom()
                                     }
                                     .padding(3.dp),
                                 contentAlignment = Alignment.Center
@@ -977,13 +1030,32 @@ fun CameraScreen(
                                 if (currentNegative != null && !currentNegative.isRecycled) {
                                     Image(
                                         bitmap = currentNegative.asImageBitmap(),
-                                        contentDescription = tr("最新底片"),
+                                        contentDescription = tr("一键进入出片台装裱与分享"),
                                         contentScale = ContentScale.Crop,
                                         colorFilter = bwColorFilter,
                                         modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp))
                                     )
                                 } else {
                                     Text("$negativeCount", color = PlataColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 1.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (printQuickPulseActive) PlataMaterialColors.CrimsonAccent else Color.Black.copy(alpha = 0.80f))
+                                        .border(0.5.dp, Color.White.copy(alpha = if (printQuickPulseActive) 0.45f else 0.22f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 4.dp, vertical = 0.5.dp)
+                                ) {
+                                    Text(
+                                        text = "PRINT",
+                                        color = Color.White,
+                                        fontSize = 6.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 0.5.sp,
+                                        maxLines = 1
+                                    )
                                 }
                             }
 
@@ -1274,11 +1346,12 @@ fun CameraScreen(
                     .clip(RoundedCornerShape(8.dp))
                     .background(PlataColors.ChassisRecessed)
                     .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                    .pointerInput(isDrawerOpen) {
+                    .pointerInput(isDrawerOpen, isEvVernierOpen) {
                         detectTapGestures(
                             onTap = { tapOffset ->
-                                if (isDrawerOpen) {
+                                if (isDrawerOpen || isEvVernierOpen) {
                                     isDrawerOpen = false
+                                    isEvVernierOpen = false
                                 } else {
                                     val nx = (tapOffset.x / size.width.coerceAtLeast(1)).coerceIn(0.04f, 0.96f)
                                     val ny = (tapOffset.y / size.height.coerceAtLeast(1)).coerceIn(0.04f, 0.96f)
@@ -1286,8 +1359,9 @@ fun CameraScreen(
                                 }
                             },
                             onDoubleTap = {
-                                if (isDrawerOpen) {
+                                if (isDrawerOpen || isEvVernierOpen) {
                                     isDrawerOpen = false
+                                    isEvVernierOpen = false
                                 } else {
                                     triggerCenterFocusReset()
                                 }
@@ -1494,6 +1568,31 @@ fun CameraScreen(
                         )
                     }
                 }
+            }
+
+            // Expandable Full-Width Horizontal Knurled EV Vernier Ruler (-2.0 .. +2.0 EV)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isEvVernierOpen,
+                enter = slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+                    initialOffsetY = { it / 4 }
+                ) + fadeIn(animationSpec = tween(durationMillis = 150)),
+                exit = slideOutVertically(
+                    animationSpec = tween(durationMillis = 140),
+                    targetOffsetY = { it / 6 }
+                ) + fadeOut(animationSpec = tween(durationMillis = 120)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+            ) {
+                HorizontalEvVernierDrawer(
+                    evBias = evBias,
+                    audio = audio,
+                    onEvChange = onEvChange,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             // 1:1 iOS Floating Sculpted Anodized Aluminum Collapsible Drawer anchored over the full viewfinder stage
@@ -1825,69 +1924,46 @@ fun CameraScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Precision Stepped EV Control ([ - ] | EV +0.0 Window | [ + ]) + Tap center for Full-Width Horizontal Vernier
                 val isEvOffset = abs(evBias) > 0.05f
+                val minusInteraction = remember { MutableInteractionSource() }
+                val plusInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
-                        .width(146.dp)
+                        .width(152.dp)
                         .height(56.dp)
                         .cncRecessedWell(
                             cornerRadius = 10.dp,
-                            strokeColor = if (isEvOffset) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f)
+                            strokeColor = if (isEvVernierOpen) PlataMaterialColors.SatinSilverLight.copy(alpha = 0.55f) else if (isEvOffset) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f)
                         )
-                        .pointerInput(evBias) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    audio.playVernierZero()
-                                    onEvChange(0f)
-                                },
-                                onTap = {
-                                    val stepped = if (evBias >= 1.8f) -1.8f else ((evBias + 0.3f) * 10f).roundToInt() / 10f
-                                    val snapped = if (abs(stepped) < 0.15f) 0f else stepped
-                                    if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
-                                    onEvChange(snapped)
-                                }
-                            )
-                        }
-                        .pointerInput(evBias) {
-                            detectVerticalDragGestures { change, dragAmount ->
-                                change.consume()
-                                evWheelOffset += dragAmount
-                                val next = (evBias - dragAmount / 120f).coerceIn(-2.0f, 2.0f)
-                                val snapped = (next * 3f).roundToInt() / 3f
-                                val tick = (snapped * 3f).roundToInt()
-                                if (tick != evLastDetent) {
-                                    evLastDetent = tick
-                                    if (tick == 0) audio.playVernierZero() else audio.playDetentTick()
-                                }
-                                onEvChange(snapped)
-                            }
-                        }
-                        .padding(start = 3.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    DiamondKnurledRoller(
-                        scrollOffset = evWheelOffset,
+                    Box(
                         modifier = Modifier
-                            .width(28.dp)
-                            .height(50.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .border(
-                                0.9.dp,
-                                Brush.linearGradient(listOf(Color.White.copy(alpha = 0.32f), Color.Black.copy(alpha = 0.85f))),
-                                RoundedCornerShape(5.dp)
-                            )
-                    )
-                    Box(modifier = Modifier.padding(horizontal = 4.dp)) {
-                        MachinedPointerTriangle(
-                            tint = if (isEvOffset) PlataMaterialColors.CrimsonReadout else Color.White.copy(alpha = 0.75f),
-                            size = 6.5.dp
+                            .width(34.dp)
+                            .fillMaxHeight()
+                            .machinedPressFeedback(minusInteraction, pressedScale = 0.93f, pressTravelDp = 0.8.dp)
+                            .sculptedKeyBackground(cornerRadius = 7.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .clickable(interactionSource = minusInteraction, indication = null) { stepEv(-0.3f) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "−",
+                            color = if (evBias <= -1.95f) PlataMaterialColors.DimEngraving.copy(alpha = 0.38f) else PlataMaterialColors.SatinSilverLight,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
                         )
                     }
-                    // Deeply milled independent EV numeric window with 5-stop engraved scale
+
+                    // Center deeply milled EV numeric readout window (Tap -> horizontal vernier; Double-tap -> 0.0 EV)
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .fillMaxHeight()
                             .clip(RoundedCornerShape(6.dp))
                             .background(Color(0xFF17181B))
                             .border(
@@ -1895,36 +1971,45 @@ fun CameraScreen(
                                 Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.95f), Color.White.copy(alpha = 0.18f))),
                                 RoundedCornerShape(6.dp)
                             )
+                            .pointerInput(evBias, isEvVernierOpen) {
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        audio.playVernierZero()
+                                        onEvChange(0f)
+                                    },
+                                    onTap = { toggleEvVernier() }
+                                )
+                            }
                             .padding(vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceEvenly
                     ) {
                         Text(
-                            text = "EV",
-                            color = PlataMaterialColors.DimEngraving,
-                            fontSize = 8.5.sp,
+                            text = if (isEvVernierOpen) "EV ▾" else "EV ▴",
+                            color = if (isEvVernierOpen) PlataMaterialColors.CrimsonReadout else PlataMaterialColors.DimEngraving,
+                            fontSize = 8.sp,
                             lineHeight = 9.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.2.sp
+                            letterSpacing = 0.8.sp
                         )
                         Text(
                             text = String.format(Locale.US, "%+.1f", evBias),
                             color = if (isEvOffset) PlataMaterialColors.CrimsonReadout else PlataMaterialColors.EngravedLabel,
-                            fontSize = 13.5.sp,
+                            fontSize = 13.sp,
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.5.dp),
                             verticalAlignment = Alignment.Bottom
                         ) {
                             (-2..2).forEach { stop ->
                                 val active = evBias.roundToInt() == stop
                                 Box(
                                     modifier = Modifier
-                                        .width(if (stop == 0) 2.dp else 1.3.dp)
+                                        .width(if (stop == 0) 2.dp else 1.2.dp)
                                         .height(if (stop == 0) 5.dp else 3.2.dp)
                                         .clip(RoundedCornerShape(0.6.dp))
                                         .background(
@@ -1937,6 +2022,25 @@ fun CameraScreen(
                                 )
                             }
                         }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .width(34.dp)
+                            .fillMaxHeight()
+                            .machinedPressFeedback(plusInteraction, pressedScale = 0.93f, pressTravelDp = 0.8.dp)
+                            .sculptedKeyBackground(cornerRadius = 7.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .clickable(interactionSource = plusInteraction, indication = null) { stepEv(0.3f) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "+",
+                            color = if (evBias >= 1.95f) PlataMaterialColors.DimEngraving.copy(alpha = 0.38f) else PlataMaterialColors.SatinSilverLight,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
                     }
                 }
 
@@ -1957,11 +2061,13 @@ fun CameraScreen(
                             indication = null,
                             onClick = {
                                 audio.playFilterClick()
+                                if (!isDrawerOpen) isEvVernierOpen = false
                                 isDrawerOpen = !isDrawerOpen
                             },
                             onLongClick = {
                                 audio.playFilmLoad()
                                 isDrawerOpen = false
+                                isEvVernierOpen = false
                                 onOpenFilmCatalog()
                             }
                         )
@@ -2007,16 +2113,19 @@ fun CameraScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // LEFT: Deeply milled square recessed monochrome negative pocket
+                // LEFT: Deeply milled square recessed thumbnail pocket -> 1-Tap Direct Jump to Print Room (出片台)
                 Box(
                     modifier = Modifier
                         .size(56.dp)
                         .machinedPressFeedback(pocketInteraction, pressedScale = 0.95f, pressTravelDp = 1.dp)
-                        .shadow(3.dp, RoundedCornerShape(10.dp))
-                        .cncRecessedWell(cornerRadius = 10.dp)
+                        .shadow(if (printQuickPulseActive) 6.dp else 3.dp, RoundedCornerShape(10.dp))
+                        .cncRecessedWell(
+                            cornerRadius = 10.dp,
+                            strokeColor = if (printQuickPulseActive) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.10f)
+                        )
                         .clickable(interactionSource = pocketInteraction, indication = null) {
                             audio.playFilterClick()
-                            onOpenDarkroom()
+                            onOpenPrintRoom()
                         }
                         .padding(3.5.dp),
                     contentAlignment = Alignment.Center
@@ -2024,7 +2133,7 @@ fun CameraScreen(
                     if (currentNegative != null && !currentNegative.isRecycled) {
                         Image(
                             bitmap = currentNegative.asImageBitmap(),
-                            contentDescription = tr("查看最新底片与相册"),
+                            contentDescription = tr("一键进入出片台装裱与分享"),
                             contentScale = ContentScale.Crop,
                             colorFilter = bwFilter,
                             modifier = Modifier
@@ -2039,6 +2148,25 @@ fun CameraScreen(
                             fontFamily = FontFamily.Monospace
                         )
                     }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 1.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (printQuickPulseActive) PlataMaterialColors.CrimsonAccent else Color.Black.copy(alpha = 0.80f))
+                            .border(0.5.dp, Color.White.copy(alpha = if (printQuickPulseActive) 0.45f else 0.22f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "PRINT",
+                            color = Color.White,
+                            fontSize = 6.8.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 0.5.sp,
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 // CENTER: Massive 90dp Concentric Lathe-Turned Brushed Silver Shutter with Concave Crimson Dimple
@@ -2046,6 +2174,7 @@ fun CameraScreen(
                     outerDiameter = 90.dp,
                     onClick = {
                         isDrawerOpen = false
+                        isEvVernierOpen = false
                         onShutterPressed()
                     }
                 )
@@ -2165,6 +2294,211 @@ private fun RangefinderBrightlineOverlay(
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 14.dp)
         )
+    }
+}
+
+@Composable
+private fun HorizontalEvVernierDrawer(
+    evBias: Float,
+    audio: PlataAudioHaptics,
+    onEvChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isOffset = abs(evBias) > 0.05f
+    var trackWidthPx by remember { mutableFloatStateOf(300f) }
+    val latestEv by androidx.compose.runtime.rememberUpdatedState(evBias)
+
+    Column(
+        modifier = modifier
+            .shadow(18.dp, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .anodizedDeckBackground(topHairline = true)
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.85f))
+                ),
+                shape = RoundedCornerShape(16.dp)
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CrimsonPilotDot(size = 5.5.dp, glow = isOffset)
+                Text(
+                    text = "EXPOSURE COMPENSATION · EV",
+                    color = PlataMaterialColors.SatinSilverLight,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 0.9.sp
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = String.format(Locale.US, "%+.1f EV", evBias),
+                    color = if (isOffset) PlataMaterialColors.CrimsonReadout else Color.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+                Box(
+                    modifier = Modifier
+                        .height(24.dp)
+                        .sculptedKeyBackground(cornerRadius = 6.dp, isCrimsonAccented = isOffset)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            audio.playVernierZero()
+                            onEvChange(0f)
+                        }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "0.0",
+                        color = if (isOffset) Color.White else PlataMaterialColors.DimEngraving,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+            ) {
+                listOf("-2", "-1", "0", "+1", "+2").forEach { lbl ->
+                    val isZero = lbl == "0"
+                    Text(
+                        text = lbl,
+                        color = if (isZero) PlataMaterialColors.CrimsonReadout else PlataMaterialColors.DimEngraving,
+                        fontSize = 10.sp,
+                        fontWeight = if (isZero) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+
+            val thumbW = 44.dp
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                audio.playVernierZero()
+                                onEvChange(0f)
+                            },
+                            onTap = { tap ->
+                                val thumbPx = thumbW.toPx()
+                                val usable = (trackWidthPx - thumbPx).coerceAtLeast(1f)
+                                val raw = (((tap.x - thumbPx * 0.5f) / usable).coerceIn(0f, 1f)) * 4f - 2f
+                                val snapped = if (abs(raw) < 0.14f) 0f else (((raw * 3f).roundToInt() / 3f) * 10f).roundToInt() / 10f
+                                if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
+                                onEvChange(snapped.coerceIn(-2.0f, 2.0f))
+                            }
+                        )
+                    }
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            change.consume()
+                            val usable = (trackWidthPx - thumbW.toPx()).coerceAtLeast(1f)
+                            val nextRaw = (latestEv + (dragAmount / usable) * 4f).coerceIn(-2.0f, 2.0f)
+                            val snapped = if (abs(nextRaw) < 0.14f) {
+                                0f
+                            } else {
+                                (((nextRaw * 3f).roundToInt() / 3f) * 10f).roundToInt() / 10f
+                            }
+                            if (abs(snapped - latestEv) >= 0.05f) {
+                                if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
+                                onEvChange(snapped.coerceIn(-2.0f, 2.0f))
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(11.dp)
+                        .align(Alignment.TopCenter)
+                ) {
+                    val thumbPx = thumbW.toPx()
+                    val usable = (size.width - thumbPx).coerceAtLeast(1f)
+                    for (i in 0..12) {
+                        val x = thumbPx * 0.5f + (i / 12f) * usable
+                        val isMajor = i % 3 == 0
+                        val isZero = i == 6
+                        val h = if (isZero) 11.dp.toPx() else if (isMajor) 8.dp.toPx() else 5.dp.toPx()
+                        drawLine(
+                            color = if (isZero) PlataMaterialColors.CrimsonAccent else Color.White.copy(alpha = if (isMajor) 0.55f else 0.24f),
+                            start = Offset(x, 0f),
+                            end = Offset(x, h),
+                            strokeWidth = if (isZero) 1.5.dp.toPx() else if (isMajor) 1.dp.toPx() else 0.7.dp.toPx()
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .offset(y = 6.dp)
+                        .cncRecessedWell(cornerRadius = 5.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = 6.dp)
+                        .width(2.dp)
+                        .height(10.dp)
+                        .background(PlataMaterialColors.CrimsonAccent)
+                )
+
+                val frac = ((evBias + 2.0f) / 4.0f).coerceIn(0f, 1f)
+                val thumbPx = with(androidx.compose.ui.platform.LocalDensity.current) { thumbW.toPx() }
+                val usable = (trackWidthPx - thumbPx).coerceAtLeast(1f)
+                val offX = (frac * usable).roundToInt()
+
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(offX, 6.dp.roundToPx()) }
+                        .size(width = thumbW, height = 26.dp)
+                        .shadow(4.dp, RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(6.dp))
+                        .border(
+                            1.dp,
+                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.60f), Color.Black.copy(alpha = 0.85f))),
+                            RoundedCornerShape(6.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    DiamondKnurledRoller(
+                        scrollOffset = offX * 0.8f,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(1.8.dp)
+                            .height(14.dp)
+                            .background(if (!isOffset) PlataMaterialColors.CrimsonAccent else Color.White)
+                    )
+                }
+            }
+        }
     }
 }
 

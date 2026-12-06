@@ -119,17 +119,18 @@ struct RawPipelineGuideSheet: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
 
-                            Toggle("", isOn: Binding(
-                                get: { opticalPrefs.saveRawDNGToPhotos },
-                                set: { next in
-                                    opticalPrefs.saveRawDNGToPhotos = next
-                                    HapticEngine.shared.switchSnap()
-                                    SoundEngine.shared.playSwitchSnap()
-                                    onModeChanged?()
-                                }
-                            ))
-                            .labelsHidden()
-                            .tint(PlataColors.crimsonAccent)
+                            MechanicalCameraLeverSwitch(
+                                isOn: Binding(
+                                    get: { opticalPrefs.saveRawDNGToPhotos },
+                                    set: { next in
+                                        opticalPrefs.saveRawDNGToPhotos = next
+                                        HapticEngine.shared.switchSnap()
+                                        SoundEngine.shared.playSwitchSnap()
+                                        onModeChanged?()
+                                    }
+                                ),
+                                label: l10n.tr("相册同步保留 DNG 底片")
+                            )
                         }
                         .padding(14)
                         .cncRecessedWell(cornerRadius: 11)

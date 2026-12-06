@@ -249,16 +249,12 @@ fun RawPipelineGuideSheet(
                         lineHeight = 15.sp
                     )
                 }
-                Switch(
+                com.plata.darkroom.ui.components.MechanicalCameraLeverSwitch(
                     checked = saveRawDngEnabled,
                     onCheckedChange = {
                         audio.playSwitchSnap()
                         onToggleSaveRawDng(it)
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = PlataColors.MechanicalRed
-                    )
+                    }
                 )
             }
 

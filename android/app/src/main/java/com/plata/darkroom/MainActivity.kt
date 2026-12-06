@@ -7,8 +7,11 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.Surface
 import android.view.WindowManager
@@ -164,8 +167,8 @@ private fun PlataAppRoot(
     val negativeStorage = remember { NegativeStorage(context) }
     val superSnapRollStore = remember { SuperSnapRollStore(context) }
     val audio = remember { PlataAudioHaptics(context) }
-    val currentVersionName = "2.3.1"
-    val currentVersionCode = 31
+    val currentVersionName = "2.4.0"
+    val currentVersionCode = 32
     val diagnostics = remember {
         LaunchDiagnosticsLogger.default(context, currentVersionName, "$currentVersionCode").also {
             it.startNewLaunchSession(context = context)
@@ -240,6 +243,7 @@ private fun PlataAppRoot(
     var selectedDarkroomParam by remember { mutableStateOf(DarkroomParameter.SHADOWS) }
     var memorySlots by remember { mutableStateOf(recipeRepo.loadMemorySlots()) }
     var activeMemorySlot by remember { mutableStateOf<Int?>(null) }
+    var savedLookBeforePure by remember { mutableStateOf<Pair<com.plata.darkroom.model.FilmRecipe, DarkroomParams>?>(null) }
 
     var flashMode by remember { mutableStateOf(recipeRepo.loadFlashMode()) }
     var captureSourceMode by remember { mutableStateOf(recipeRepo.loadCaptureSourceMode()) }
@@ -511,12 +515,7 @@ private fun PlataAppRoot(
         }
     }
 
-    LaunchedEffect(
-        configuration.orientation,
-        configuration.screenWidthDp,
-        configuration.screenHeightDp,
-        glRendererRef
-    ) {
+    fun syncDisplayRotationNow() {
         val rot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             context.display?.rotation ?: Surface.ROTATION_0
         } else {
@@ -531,6 +530,32 @@ private fun PlataAppRoot(
         }
         cameraController.displayRotationDegrees = deg
         glRendererRef?.setDisplayRotationDegrees(deg)
+    }
+
+    LaunchedEffect(
+        configuration.orientation,
+        configuration.screenWidthDp,
+        configuration.screenHeightDp,
+        glRendererRef
+    ) {
+        syncDisplayRotationNow()
+    }
+
+    // Native DisplayManager listener catches 100% of 90° <-> 270° landscape flips & Fold 8 fold/unfold transitions!
+    DisposableEffect(glRendererRef) {
+        val dm = context.getSystemService(android.content.Context.DISPLAY_SERVICE) as? DisplayManager
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                syncDisplayRotationNow()
+            }
+        }
+        dm?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        syncDisplayRotationNow()
+        onDispose {
+            dm?.unregisterDisplayListener(listener)
+        }
     }
 
     DisposableEffect(
@@ -1443,6 +1468,9 @@ private fun PlataAppRoot(
                     onOpenDarkroom = {
                         surfaceMode = AppSurfaceMode.DARKROOM
                     },
+                    onOpenPrintRoom = {
+                        surfaceMode = AppSurfaceMode.PRINT_ROOM
+                    },
                     onSurfaceTextureReady = { st ->
                         cameraSurfaceTexture = st
                     },
@@ -1530,15 +1558,45 @@ private fun PlataAppRoot(
                     },
                     onResetToPureNegative = {
                         activeMemorySlot = null
-                        params = DarkroomParams.NEUTRAL_DIGITAL_REFERENCE.copy(
-                            aspectRatio = params.aspectRatio,
-                            matStyle = params.effectiveMatStyle,
-                            paperBorder = params.paperBorder,
-                            grainSeed = params.grainSeed,
-                            maxAutoGain = maxAutoGain
-                        )
-                        diagnostics.log("Darkroom", "Loaded pure neutral negative base")
-                        postBanner(PlataL10n.tr("已切至纯净中性底片 · 可从零自由调配", appLanguage))
+                        val isPureNow = params.baseRecipeId == "neutral_ref"
+                        if (isPureNow) {
+                            val prev = savedLookBeforePure
+                            if (prev != null) {
+                                selectedRecipe = prev.first
+                                params = prev.second.copy(
+                                    aspectRatio = params.aspectRatio,
+                                    matStyle = params.effectiveMatStyle,
+                                    paperBorder = params.paperBorder,
+                                    grainSeed = params.grainSeed,
+                                    maxAutoGain = maxAutoGain
+                                )
+                                savedLookBeforePure = null
+                                diagnostics.log("Darkroom", "Restored previous film/filter module from pure negative (${prev.first.name}, ${prev.second.colorFilter.code})")
+                                postBanner(PlataL10n.trf("已恢复 · %@ (%@)", appLanguage, prev.first.name, prev.second.colorFilter.code))
+                            } else {
+                                params = DarkroomParams.fromRecipe(
+                                    recipe = selectedRecipe,
+                                    activeFilter = selectedRecipe.defaultFilter,
+                                    aspectRatio = params.aspectRatio,
+                                    paperBorder = params.paperBorder,
+                                    grainSeed = params.grainSeed,
+                                    maxAutoGain = maxAutoGain,
+                                    useSpectralLUT = spectralEngineEnabled
+                                ).copy(matStyle = params.effectiveMatStyle)
+                                postBanner(PlataL10n.trf("已恢复 · %@ (%@)", appLanguage, selectedRecipe.name, selectedRecipe.defaultFilter.code))
+                            }
+                        } else {
+                            savedLookBeforePure = selectedRecipe to params
+                            params = DarkroomParams.NEUTRAL_DIGITAL_REFERENCE.copy(
+                                aspectRatio = params.aspectRatio,
+                                matStyle = params.effectiveMatStyle,
+                                paperBorder = params.paperBorder,
+                                grainSeed = params.grainSeed,
+                                maxAutoGain = maxAutoGain
+                            )
+                            diagnostics.log("Darkroom", "Loaded pure neutral negative base")
+                            postBanner(PlataL10n.tr("已切至纯净底片 · 再点一次恢复原滤镜胶卷", appLanguage))
+                        }
                     },
                     onCycleColorFilter = {
                         val next = params.colorFilter.next()

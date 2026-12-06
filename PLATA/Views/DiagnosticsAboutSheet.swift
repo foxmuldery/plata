@@ -576,7 +576,7 @@ struct DiagnosticsAboutSheet: View {
 
             Spacer(minLength: 8)
 
-            MechanicalInstrumentToggle(isOn: isOn, reduceMotion: reduceMotion, label: title)
+            MechanicalCameraLeverSwitch(isOn: isOn, reduceMotion: reduceMotion, label: title)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
@@ -960,12 +960,12 @@ struct DiagnosticsAboutSheet: View {
     }
 }
 
-// MARK: - Precision Mechanical Instrument Toggle
+// MARK: - Classical Mechanical Camera Slide-Lever Switch (Leica M / Hasselblad Escutcheon + Crimson Enamel Dot)
 
-private struct MechanicalInstrumentToggle: View {
+struct MechanicalCameraLeverSwitch: View {
     @ObservedObject private var l10n = PlataL10n.shared
     @Binding var isOn: Bool
-    let reduceMotion: Bool
+    var reduceMotion: Bool = false
     let label: String
 
     var body: some View {
@@ -973,62 +973,118 @@ private struct MechanicalInstrumentToggle: View {
             if reduceMotion {
                 isOn.toggle()
             } else {
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+                withAnimation(.spring(response: 0.18, dampingFraction: 0.78)) {
                     isOn.toggle()
                 }
             }
         } label: {
-            ZStack(alignment: isOn ? .trailing : .leading) {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(PlataColors.pitchBlack)
-                    .frame(width: 52, height: 28)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(
-                                isOn ? PlataColors.crimsonAccent.opacity(0.75) : PlataColors.satinSilverDark,
-                                lineWidth: 1.0
-                            )
-                    )
-
-                // Subtle engraved status pip on the open side of the recessed channel
-                HStack {
-                    Circle()
-                        .fill(PlataColors.crimsonAccent)
-                        .frame(width: 4.5, height: 4.5)
-                        .opacity(isOn ? 1.0 : 0.0)
-                        .padding(.leading, 8)
-                    Spacer()
-                }
-                .frame(width: 52, height: 28)
-
-                // Machined satin aluminum sliding actuator cap
+            ZStack {
+                // Outer CNC chamfered anodized gunmetal escutcheon plate
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: isOn
-                                ? [PlataColors.satinSilverLight, PlataColors.satinSilverMid]
-                                : [PlataColors.keyFaceTop, PlataColors.keyFaceBot],
+                            colors: [Color(white: 0.16), Color(white: 0.09)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
-                    .frame(width: 24, height: 22)
-                    .overlay {
-                        HStack(spacing: 2.5) {
-                            ForEach(0..<3, id: \.self) { _ in
-                                Rectangle()
-                                    .fill(Color.black.opacity(isOn ? 0.32 : 0.45))
-                                    .frame(width: 1, height: 10)
-                            }
-                        }
-                    }
+                    .frame(width: 64, height: 30)
                     .overlay(
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .stroke(Color.white.opacity(isOn ? 0.35 : 0.14), lineWidth: 0.7)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.22), Color.black.opacity(0.90)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 0.9
+                            )
                     )
-                    .padding(.horizontal, 3)
+
+                // Deeply milled rectangular mechanical track slot (Leica / Braun recessed trough)
+                ZStack(alignment: isOn ? .trailing : .leading) {
+                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                        .fill(Color(white: 0.035))
+                        .frame(width: 56, height: 22)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [Color.black.opacity(0.95), Color.white.opacity(0.14)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ),
+                                    lineWidth: 0.8
+                                )
+                        )
+
+                    // Left recessed crimson enamel index dot (exposed when armed/ON) & Right hollow steel ring (exposed when OFF)
+                    HStack {
+                        ZStack {
+                            Circle()
+                                .fill(PlataColors.crimsonAccent)
+                                .frame(width: 6.5, height: 6.5)
+                                .shadow(color: PlataColors.crimsonAccent.opacity(0.65), radius: 2.5)
+                            Circle()
+                                .fill(Color.white.opacity(0.35))
+                                .frame(width: 2.0, height: 2.0)
+                                .offset(x: -1.1, y: -1.1)
+                        }
+                        .opacity(isOn ? 1.0 : 0.0)
+                        .padding(.leading, 9)
+
+                        Spacer()
+
+                        Circle()
+                            .stroke(Color.white.opacity(0.28), lineWidth: 1.0)
+                            .frame(width: 6.0, height: 6.0)
+                            .opacity(isOn ? 0.0 : 1.0)
+                            .padding(.trailing, 9)
+                    }
+                    .frame(width: 56, height: 22)
+
+                    // Machined brushed-silver 4-rib vertical grip sliding lever block
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: isOn
+                                    ? [Color(white: 0.88), Color(white: 0.72), Color(white: 0.56)]
+                                    : [Color(white: 0.34), Color(white: 0.24), Color(white: 0.16)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(width: 26, height: 18)
+                        .overlay {
+                            HStack(spacing: 2.2) {
+                                ForEach(0..<4, id: \.self) { _ in
+                                    HStack(spacing: 0) {
+                                        Rectangle()
+                                            .fill(Color.black.opacity(isOn ? 0.42 : 0.58))
+                                            .frame(width: 1.0, height: 11)
+                                        Rectangle()
+                                            .fill(Color.white.opacity(isOn ? 0.45 : 0.14))
+                                            .frame(width: 0.7, height: 11)
+                                    }
+                                }
+                            }
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [Color.white.opacity(isOn ? 0.65 : 0.22), Color.black.opacity(0.80)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ),
+                                    lineWidth: 0.75
+                                )
+                        )
+                        .shadow(color: .black.opacity(0.85), radius: 2.2, x: isOn ? -1.5 : 1.5, y: 1.2)
+                        .padding(.horizontal, 2)
+                }
             }
-            .frame(minWidth: 52, minHeight: 44)
+            .frame(minWidth: 64, minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

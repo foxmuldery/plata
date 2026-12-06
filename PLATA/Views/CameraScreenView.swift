@@ -50,8 +50,11 @@ struct CameraScreenView: View {
     @State private var evLastDetentIndex: Int = 0
     @State private var evWasAtZero: Bool = true
 
-    // Collapsible Film & Optical Filter drawer + Long-press Film Catalog states
+    // Collapsible Film & Optical Filter drawer + Expandable Horizontal EV Vernier + Long-press Film Catalog states
     @State private var isFilmFilterDrawerOpen: Bool = false
+    @State private var isEVVernierOpen: Bool = false
+    @State private var printQuickPulseActive: Bool = false
+    @State private var printPulseTask: Task<Void, Never>?
     @State private var isChargingCatalog: Bool = false
     @State private var catalogChargeProgress: CGFloat = 0
     @State private var catalogChargeTask: Task<Void, Never>?
@@ -70,6 +73,7 @@ struct CameraScreenView: View {
     @State private var focusReticleDismissTask: Task<Void, Never>?
 
     let onOpenDarkroom: (UIImage?, FilmStock, OpticalColorFilter, EaselFormat) -> Void
+    var onOpenPrintRoom: ((UIImage?, FilmStock, OpticalColorFilter, EaselFormat) -> Void)? = nil
 
     private var effectiveFormat: EaselFormat {
         (isLandscapeLayout && activeFormat == .threeFour) ? .fourThree : activeFormat
@@ -103,10 +107,19 @@ struct CameraScreenView: View {
     }
 
     private func syncCameraOrientation() {
-        let iface = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first?.interfaceOrientation ?? .portrait
-        camera.updateInterfaceOrientation(iface)
+        let applyNow = {
+            let iface = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .first?.interfaceOrientation ?? .portrait
+            camera.updateInterfaceOrientation(iface)
+            if iface.isLandscape != isLandscapeLayout {
+                isLandscapeLayout = iface.isLandscape
+            }
+        }
+        applyNow()
+        // Re-check after UIKit's rotation animation commits (fixes 90° <-> 270° & AUTO rotation race!)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { applyNow() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { applyNow() }
     }
 
     var body: some View {
@@ -123,6 +136,7 @@ struct CameraScreenView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.black.ignoresSafeArea())
             .onAppear {
+                UIDevice.current.beginGeneratingDeviceOrientationNotifications()
                 isLandscapeLayout = isLandscape
                 syncCameraOrientation()
                 camera.onHardwareFilmIndexSelected = { idx in
@@ -163,6 +177,11 @@ struct CameraScreenView: View {
             }
             .onChange(of: isCameraFrontmost) { _, front in
                 if front { camera.ensureRunning() }
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    syncCameraOrientation()
+                }
             }
             .onChange(of: rootGeo.size) { _, newSize in
                 let nextLandscape = newSize.width > newSize.height
@@ -307,6 +326,18 @@ struct CameraScreenView: View {
                                     removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .bottom))
                                 )
                         )
+                } else if isEVVernierOpen {
+                    collapsibleEVVernierDrawer
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 10)
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .asymmetric(
+                                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                                    removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .bottom))
+                                )
+                        )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -332,6 +363,18 @@ struct CameraScreenView: View {
 
                 if isFilmFilterDrawerOpen {
                     collapsibleFilmFilterDrawer
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 8)
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .asymmetric(
+                                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                                    removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .bottom))
+                                )
+                        )
+                } else if isEVVernierOpen {
+                    collapsibleEVVernierDrawer
                         .padding(.horizontal, 12)
                         .padding(.bottom, 8)
                         .transition(
@@ -504,15 +547,20 @@ struct CameraScreenView: View {
 
             // Row 4: Right-Hand Ergonomic Thumb Zone — LEFT vertical column (Gallery + Darkroom) | RIGHT massive 102pt Silver Shutter pushed toward thumb edge
             HStack(alignment: .center, spacing: 0) {
-                // Vertical Column: Negative Pocket (Top) + Crimson Safelight Darkroom (Bottom)
+                // Vertical Column: 1-Tap Print Room Thumbnail (Top) + Crimson Safelight Darkroom (Bottom)
                 VStack(spacing: 12) {
                     Button {
                         HapticEngine.shared.keyClick()
                         SoundEngine.shared.playFilterClick()
                         let img = latestThumb ?? resolvedFallbackImage()
-                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room directly from landscape camera")
+                        if let onOpenPrintRoom {
+                            onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                        } else {
+                            onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                        }
                     } label: {
-                        ZStack {
+                        ZStack(alignment: .bottom) {
                             RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .fill(PlataColors.recessedWell)
                                 .frame(width: 50, height: 50)
@@ -524,16 +572,32 @@ struct CameraScreenView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                                     .saturation(0)
                                     .opacity(latestThumb == nil ? 0.55 : 1.0)
+                                    .padding(.bottom, 3)
                             } else {
                                 Image(systemName: "photo")
                                     .font(.system(size: 15, weight: .medium))
                                     .foregroundStyle(PlataColors.dimEngraving)
+                                    .frame(width: 50, height: 50)
                             }
+                            Text("PRINT")
+                                .font(.system(size: 6.5, weight: .bold, design: .monospaced))
+                                .tracking(0.6)
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(
+                                    (printQuickPulseActive ? PlataColors.crimsonAccent : Color.black.opacity(0.78)),
+                                    in: Capsule()
+                                )
+                                .padding(.bottom, 2)
                         }
-                        .cncRecessedWell(cornerRadius: 10)
+                        .cncRecessedWell(
+                            cornerRadius: 10,
+                            strokeColor: printQuickPulseActive ? PlataColors.crimsonAccent.opacity(0.90) : Color.white.opacity(0.10)
+                        )
                     }
                     .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
-                    .accessibilityLabel(l10n.tr("查看最新底片与相册"))
+                    .accessibilityLabel(l10n.tr("一键进入出片台装裱与分享"))
 
                     Button {
                         HapticEngine.shared.keyClick()
@@ -630,67 +694,60 @@ struct CameraScreenView: View {
 
     private var landscapeCompactEVControl: some View {
         let isOffset = abs(camera.evBias) > 0.05
-        return HStack(spacing: 4) {
-            DiamondKnurledRoller(scrollOffset: evWheelOffset)
-                .frame(width: 18, height: 34)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.24), lineWidth: 0.7))
+        return HStack(spacing: 2) {
+            Button {
+                stepEV(by: -0.3)
+            } label: {
+                Text("−")
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .foregroundStyle(camera.evBias <= -1.95 ? PlataColors.dimEngraving.opacity(0.4) : PlataColors.satinSilverLight)
+                    .frame(width: 24, height: 34)
+                    .background(SculptedKeyBackground(cornerRadius: 6))
+            }
+            .buttonStyle(MachinedButtonStyle(pressedScale: 0.92, pressTravelY: 0.6))
 
-            VStack(spacing: 1) {
+            VStack(spacing: 0.5) {
                 Text("EV")
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .foregroundStyle(PlataColors.dimEngraving)
+                    .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(isEVVernierOpen ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
                 Text(String(format: "%+.1f", camera.evBias))
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(isOffset ? PlataColors.crimsonReadout : .white)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
             .frame(maxWidth: .infinity)
+            .frame(height: 34)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                setEV(0.0, isZeroSnap: true)
+                showStatus(l10n.tr("曝光补偿归零 · 0.0 EV"))
+            }
+            .onTapGesture(count: 1) {
+                toggleEVVernierDrawer()
+            }
+
+            Button {
+                stepEV(by: 0.3)
+            } label: {
+                Text("+")
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .foregroundStyle(camera.evBias >= 1.95 ? PlataColors.dimEngraving.opacity(0.4) : PlataColors.satinSilverLight)
+                    .frame(width: 24, height: 34)
+                    .background(SculptedKeyBackground(cornerRadius: 6))
+            }
+            .buttonStyle(MachinedButtonStyle(pressedScale: 0.92, pressTravelY: 0.6))
         }
-        .padding(.horizontal, 5)
+        .padding(.horizontal, 3)
         .frame(maxWidth: .infinity)
         .frame(height: 42)
-        .cncRecessedWell(cornerRadius: 9)
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 3)
-                .onChanged { val in
-                    if evDragStartBias == nil {
-                        evDragStartBias = camera.evBias
-                        evLastDetentIndex = Int((camera.evBias / 0.3).rounded())
-                    }
-                    let delta = Float(-val.translation.height + val.translation.width) / 48.0
-                    var next = min(max((evDragStartBias ?? 0) + delta, -2.0), 2.0)
-                    evWheelOffset = CGFloat(-val.translation.height + val.translation.width) * 0.6
-                    if abs(next) < 0.14 {
-                        next = 0.0
-                        if !evWasAtZero {
-                            evWasAtZero = true
-                            evLastDetentIndex = 0
-                            setEV(0.0, isZeroSnap: true)
-                        }
-                    } else {
-                        evWasAtZero = false
-                        let snapped = (next / 0.3).rounded() * 0.3
-                        let detent = Int((snapped / 0.3).rounded())
-                        if detent != evLastDetentIndex {
-                            evLastDetentIndex = detent
-                            setEV(min(max(snapped, -2.0), 2.0), isZeroSnap: false)
-                        }
-                    }
-                }
-                .onEnded { _ in
-                    evDragStartBias = nil
-                }
+        .cncRecessedWell(
+            cornerRadius: 9,
+            strokeColor: isEVVernierOpen
+                ? PlataColors.satinSilverLight.opacity(0.55)
+                : (isOffset ? PlataColors.crimsonAccent.opacity(0.55) : Color.white.opacity(0.08))
         )
-        .onTapGesture(count: 2) {
-            evWasAtZero = true
-            evLastDetentIndex = 0
-            setEV(0.0, isZeroSnap: true)
-            showStatus(l10n.tr("曝光补偿归零 · 0.0 EV"))
-        }
     }
 
     // MARK: - Pure Pitch-Black Frameless Rangefinder Telemetry Strip
@@ -916,8 +973,8 @@ struct CameraScreenView: View {
                             .gesture(
                                 SpatialTapGesture(count: 2)
                                     .onEnded { _ in
-                                        if isFilmFilterDrawerOpen {
-                                            closeFilmFilterDrawer()
+                                        if isFilmFilterDrawerOpen || isEVVernierOpen {
+                                            closeAllDrawers()
                                             return
                                         }
                                         triggerCenterFocusReset()
@@ -925,8 +982,8 @@ struct CameraScreenView: View {
                                     .exclusively(
                                         before: SpatialTapGesture(count: 1)
                                             .onEnded { value in
-                                                if isFilmFilterDrawerOpen {
-                                                    closeFilmFilterDrawer()
+                                                if isFilmFilterDrawerOpen || isEVVernierOpen {
+                                                    closeAllDrawers()
                                                     return
                                                 }
                                                 let nx = min(max(value.location.x / max(vfGeo.size.width, 1), 0.04), 0.96)
@@ -1296,14 +1353,19 @@ struct CameraScreenView: View {
             // Row 3 (Swapped Ergonomic Golden Triangle):
             // LEFT: Deeply Milled Square Negative Pocket (Gallery) | CENTER: 90pt Lathe-Turned Silver Shutter | RIGHT: Glowing Crimson Safelight Darkroom Key
             HStack(alignment: .center) {
-                // LEFT: Deeply milled square recessed negative thumbnail pocket (Gallery / Latest Negative)
+                // LEFT: Deeply milled square recessed thumbnail pocket -> 1-Tap Direct Jump to Print Room (出片台)
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
                     let img = latestThumb ?? resolvedFallbackImage()
-                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                    LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room directly from camera thumbnail")
+                    if let onOpenPrintRoom {
+                        onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                    } else {
+                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                    }
                 } label: {
-                    ZStack {
+                    ZStack(alignment: .bottom) {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .fill(PlataColors.recessedWell)
                             .frame(width: 54, height: 54)
@@ -1315,6 +1377,7 @@ struct CameraScreenView: View {
                                 .frame(width: 48, height: 48)
                                 .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
                                 .saturation(0)
+                                .padding(.bottom, 3)
                         } else if let preview = starterPreview {
                             Image(uiImage: preview)
                                 .resizable()
@@ -1323,17 +1386,41 @@ struct CameraScreenView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
                                 .saturation(0)
                                 .opacity(0.55)
+                                .padding(.bottom, 3)
                         } else {
                             Image(systemName: "photo")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(PlataColors.dimEngraving)
+                                .frame(width: 54, height: 54)
                         }
+
+                        // Subtle engraved PRINT plaque distinguishing 1-tap Print Room from right-side Darkroom
+                        Text("PRINT")
+                            .font(.system(size: 6.8, weight: .bold, design: .monospaced))
+                            .tracking(0.6)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                (printQuickPulseActive ? PlataColors.crimsonAccent : Color.black.opacity(0.80)),
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule().stroke(
+                                    printQuickPulseActive ? Color.white.opacity(0.45) : Color.white.opacity(0.20),
+                                    lineWidth: 0.6
+                                )
+                            )
+                            .padding(.bottom, 2.5)
                     }
-                    .cncRecessedWell(cornerRadius: 10)
-                    .shadow(color: .black.opacity(0.55), radius: 3, y: 1.5)
+                    .cncRecessedWell(
+                        cornerRadius: 10,
+                        strokeColor: printQuickPulseActive ? PlataColors.crimsonAccent.opacity(0.90) : Color.white.opacity(0.10)
+                    )
+                    .shadow(color: printQuickPulseActive ? PlataColors.crimsonAccent.opacity(0.45) : .black.opacity(0.55), radius: printQuickPulseActive ? 6 : 3, y: 1.5)
                 }
                 .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
-                .accessibilityLabel(l10n.tr("查看最新底片与相册"))
+                .accessibilityLabel(l10n.tr("一键进入出片台装裱与分享"))
 
                 Spacer()
 
@@ -1540,49 +1627,42 @@ struct CameraScreenView: View {
         .accessibilityHint("轻点在 3:4、4:3、3:2、1:1、16:9 画幅间循环切换")
     }
 
-    // MARK: - Reversed 3D Diamond-Knurled Exposure Compensation Control (Roller LEFT, Window RIGHT)
+    // MARK: - Precision Stepped EV Control ([ - ] | EV Window | [ + ]) + Expandable Horizontal Vernier
 
     private var reversedExposureCompensationControl: some View {
         let isOffset = abs(camera.evBias) > 0.05
-        return HStack(spacing: 0) {
-            // LEFT SIDE: Protruding 3D Diamond-Crosshatch Machined Steel Roller (left thumb never covers EV window!)
-            DiamondKnurledRoller(scrollOffset: evWheelOffset)
-                .frame(width: 28, height: 50)
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.32), Color.black.opacity(0.85)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.9
-                        )
-                }
-                .padding(.leading, 3)
+        return HStack(spacing: 3) {
+            Button {
+                stepEV(by: -0.3)
+            } label: {
+                Text("−")
+                    .font(.system(size: 16, weight: .bold, design: .monospaced))
+                    .foregroundStyle(camera.evBias <= -1.95 ? PlataColors.dimEngraving.opacity(0.38) : PlataColors.satinSilverLight)
+                    .frame(width: 34, height: 48)
+                    .background(SculptedKeyBackground(cornerRadius: 7))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(MachinedButtonStyle(pressedScale: 0.93, pressTravelY: 0.8))
+            .accessibilityLabel("降低曝光补偿 -0.3 EV")
 
-            // Center machined pointer triangle pointing right into EV window
-            Image(systemName: "arrowtriangle.right.fill")
-                .font(.system(size: 7))
-                .foregroundStyle(isOffset ? PlataColors.crimsonReadout : Color.white.opacity(0.75))
-                .padding(.horizontal, 4)
-
-            // RIGHT SIDE: Deeply milled EV numeric readout window (always unobstructed!)
             VStack(alignment: .center, spacing: 2) {
-                Text("EV")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .tracking(1.4)
-                    .foregroundStyle(PlataColors.dimEngraving)
+                HStack(spacing: 3) {
+                    Text("EV")
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .tracking(1.1)
+                        .foregroundStyle(isEVVernierOpen ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
+                    Image(systemName: isEVVernierOpen ? "chevron.down" : "chevron.up")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(isEVVernierOpen ? PlataColors.crimsonReadout : PlataColors.dimEngraving.opacity(0.7))
+                }
 
                 Text(String(format: "%+.1f", camera.evBias))
-                    .font(.system(size: 14.5, weight: .bold, design: .monospaced))
+                    .font(.system(size: 13.5, weight: .bold, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(isOffset ? PlataColors.crimsonReadout : PlataColors.engravedLabel)
                     .contentTransition(.numericText())
 
-                // Subtle 5-step engraved micro-indicator under value
-                HStack(spacing: 4) {
+                HStack(spacing: 3.5) {
                     ForEach(-2...2, id: \.self) { stop in
                         let active = Int((camera.evBias).rounded()) == stop
                         RoundedRectangle(cornerRadius: 0.6)
@@ -1591,12 +1671,12 @@ struct CameraScreenView: View {
                                     ? PlataColors.crimsonAccent
                                     : (active ? PlataColors.satinSilverLight : Color.white.opacity(0.24))
                             )
-                            .frame(width: stop == 0 ? 2.0 : 1.3, height: stop == 0 ? 5.5 : 3.5)
+                            .frame(width: stop == 0 ? 2.0 : 1.2, height: stop == 0 ? 5.0 : 3.2)
                     }
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 46)
+            .frame(height: 48)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(Color(white: 0.09))
@@ -1612,61 +1692,183 @@ struct CameraScreenView: View {
                             )
                     )
             )
-            .padding(.trailing, 4)
-        }
-        .frame(width: 146, height: 56)
-        .cncRecessedWell(cornerRadius: 10, strokeColor: isOffset ? PlataColors.crimsonAccent.opacity(0.55) : Color.white.opacity(0.08))
-        .onTapGesture(count: 2) {
-            setEV(0.0, isZeroSnap: true)
-            showStatus(l10n.tr("曝光补偿归零 · 0.0 EV"))
-        }
-        .onTapGesture(count: 1) {
-            let stepped = camera.evBias >= 1.8 ? -1.8 : ((camera.evBias + 0.3) * 10).rounded() / 10
-            let snapped = abs(stepped) < 0.15 ? 0.0 : stepped
-            setEV(snapped, isZeroSnap: snapped == 0.0)
-        }
-        .gesture(
-            DragGesture(minimumDistance: 4)
-                .onChanged { value in
-                    if evDragStartBias == nil {
-                        evDragStartBias = camera.evBias
-                        evLastDetentIndex = Int((camera.evBias / 0.3).rounded())
-                        evWasAtZero = abs(camera.evBias) < 0.05
-                    }
-                    evWheelOffset = value.translation.height
-                    let deltaEV = Float(-value.translation.height / 54.0)
-                    var next = min(max((evDragStartBias ?? 0) + deltaEV, -2.0), 2.0)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                setEV(0.0, isZeroSnap: true)
+                showStatus(l10n.tr("曝光补偿归零 · 0.0 EV"))
+            }
+            .onTapGesture(count: 1) {
+                toggleEVVernierDrawer()
+            }
 
-                    if abs(next) <= 0.12 {
-                        next = 0.0
-                        if !evWasAtZero {
-                            evWasAtZero = true
-                            evLastDetentIndex = 0
-                            setEV(0.0, isZeroSnap: true)
-                        }
-                    } else {
-                        evWasAtZero = false
-                        let detent = Int((next / 0.3).rounded())
-                        let quantized = min(max(Float(detent) * 0.3, -2.0), 2.0)
-                        if detent != evLastDetentIndex {
-                            evLastDetentIndex = detent
-                            setEV(quantized, isZeroSnap: false)
-                        }
+            Button {
+                stepEV(by: 0.3)
+            } label: {
+                Text("+")
+                    .font(.system(size: 16, weight: .bold, design: .monospaced))
+                    .foregroundStyle(camera.evBias >= 1.95 ? PlataColors.dimEngraving.opacity(0.38) : PlataColors.satinSilverLight)
+                    .frame(width: 34, height: 48)
+                    .background(SculptedKeyBackground(cornerRadius: 7))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(MachinedButtonStyle(pressedScale: 0.93, pressTravelY: 0.8))
+            .accessibilityLabel("增加曝光补偿 +0.3 EV")
+        }
+        .padding(4)
+        .frame(width: 152, height: 56)
+        .cncRecessedWell(
+            cornerRadius: 10,
+            strokeColor: isEVVernierOpen
+                ? PlataColors.satinSilverLight.opacity(0.55)
+                : (isOffset ? PlataColors.crimsonAccent.opacity(0.55) : Color.white.opacity(0.08))
+        )
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: - Expandable Full-Width Horizontal Knurled EV Vernier Ruler (-2.0 .. +2.0 EV)
+
+    private var collapsibleEVVernierDrawer: some View {
+        let isOffset = abs(camera.evBias) > 0.05
+        return VStack(spacing: 10) {
+            HStack {
+                HStack(spacing: 6) {
+                    CrimsonPilotDot(size: 5.5, glow: isOffset)
+                    Text("EXPOSURE COMPENSATION · EV")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .tracking(1.0)
+                        .foregroundStyle(PlataColors.satinSilverLight)
+                }
+                Spacer()
+                Text(String(format: "%+.1f EV", camera.evBias))
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(isOffset ? PlataColors.crimsonReadout : .white)
+                Button {
+                    setEV(0.0, isZeroSnap: true)
+                    showStatus(l10n.tr("曝光补偿归零 · 0.0 EV"))
+                } label: {
+                    Text("0.0")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(isOffset ? .white : PlataColors.dimEngraving)
+                        .padding(.horizontal, 8)
+                        .frame(height: 24)
+                        .background(SculptedKeyBackground(cornerRadius: 6, isCrimsonAccented: isOffset))
+                }
+                .buttonStyle(MachinedButtonStyle())
+            }
+
+            VStack(spacing: 4) {
+                HStack {
+                    ForEach(["-2", "-1", "0", "+1", "+2"], id: \.self) { lbl in
+                        let isZero = lbl == "0"
+                        Text(lbl)
+                            .font(.system(size: 10, weight: isZero ? .bold : .medium, design: .monospaced))
+                            .foregroundStyle(isZero ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
+                            .frame(maxWidth: .infinity)
                     }
                 }
-                .onEnded { _ in
-                    evDragStartBias = nil
+                .padding(.horizontal, 8)
+
+                GeometryReader { trackGeo in
+                    let thumbW: CGFloat = 44
+                    let usableW = max(trackGeo.size.width - thumbW, 1)
+                    let frac = CGFloat((camera.evBias + 2.0) / 4.0)
+                    let thumbX = frac * usableW
+
+                    ZStack(alignment: .leading) {
+                        Canvas { ctx, _ in
+                            let steps = 12
+                            for i in 0...steps {
+                                let x = (thumbW * 0.5) + (CGFloat(i) / CGFloat(steps)) * usableW
+                                let isMajor = i % 3 == 0
+                                let isZero = i == 6
+                                let h: CGFloat = isZero ? 11 : (isMajor ? 8 : 5)
+                                var p = Path()
+                                p.move(to: CGPoint(x: x, y: 0))
+                                p.addLine(to: CGPoint(x: x, y: h))
+                                ctx.stroke(
+                                    p,
+                                    with: .color(isZero ? PlataColors.crimsonAccent : Color.white.opacity(isMajor ? 0.55 : 0.24)),
+                                    lineWidth: isZero ? 1.5 : (isMajor ? 1.0 : 0.7)
+                                )
+                            }
+                        }
+                        .frame(height: 12)
+                        .frame(maxHeight: .infinity, alignment: .top)
+
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(Color.black)
+                            .frame(height: 10)
+                            .cncRecessedWell(cornerRadius: 5)
+                            .offset(y: 6)
+
+                        Rectangle()
+                            .fill(PlataColors.crimsonAccent)
+                            .frame(width: 2, height: 10)
+                            .offset(x: trackGeo.size.width * 0.5 - 1, y: 6)
+
+                        DiamondKnurledRoller(scrollOffset: thumbX * 0.8)
+                            .frame(width: thumbW, height: 26)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .stroke(
+                                        LinearGradient(
+                                            colors: [Color.white.opacity(0.60), Color.black.opacity(0.85)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ),
+                                        lineWidth: 1.0
+                                    )
+                            )
+                            .overlay(
+                                Rectangle()
+                                    .fill(abs(camera.evBias) < 0.05 ? PlataColors.crimsonAccent : Color.white)
+                                    .frame(width: 1.8, height: 14)
+                            )
+                            .shadow(color: .black.opacity(0.75), radius: 4, y: 2)
+                            .offset(x: thumbX, y: 6)
+                    }
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { val in
+                                let clampedX = min(max(val.location.x - thumbW * 0.5, 0), usableW)
+                                let rawEV = Float((clampedX / usableW) * 4.0 - 2.0)
+                                let snapped: Float
+                                if abs(rawEV) < 0.14 {
+                                    snapped = 0.0
+                                } else {
+                                    let idx = (rawEV / (1.0 / 3.0)).rounded()
+                                    let candidate = Float(idx) / 3.0
+                                    snapped = min(max((candidate * 10.0).rounded() / 10.0, -2.0), 2.0)
+                                }
+                                if abs(snapped - camera.evBias) >= 0.05 {
+                                    setEV(snapped, isZeroSnap: snapped == 0.0)
+                                }
+                            }
+                    )
                 }
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("曝光补偿滚轮")
-        .accessibilityValue(String(format: "EV %+.1f", camera.evBias))
-        .accessibilityHint("左侧滚花轮上下滑动调节曝光补偿，双击归零")
-        .accessibilityAdjustableAction { direction in
-            let step: Float = direction == .increment ? 0.3 : -0.3
-            let next = min(max(((camera.evBias + step) * 10).rounded() / 10, -2.0), 2.0)
-            setEV(abs(next) < 0.1 ? 0.0 : next, isZeroSnap: abs(next) < 0.1)
+                .frame(height: 44)
+            }
         }
+        .padding(14)
+        .background(
+            AnodizedDeckBackground(topHairline: true)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.28), Color.white.opacity(0.06), Color.black.opacity(0.85)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.0
+                )
+        }
+        .shadow(color: .black.opacity(0.88), radius: 20, y: 8)
     }
 
     // MARK: - Right Collapsible Sculpted Film + Optical Filter Recessed Capsule
@@ -1752,6 +1954,44 @@ struct CameraScreenView: View {
         } else {
             HapticEngine.shared.dialTick()
             SoundEngine.shared.playDetentTick()
+        }
+    }
+
+    private func stepEV(by delta: Float) {
+        let raw = min(max(camera.evBias + delta, -2.0), 2.0)
+        let quantized = (raw * 10).rounded() / 10
+        let snapped: Float = abs(quantized) < 0.15 ? 0.0 : quantized
+        setEV(snapped, isZeroSnap: snapped == 0.0)
+    }
+
+    private func toggleEVVernierDrawer() {
+        HapticEngine.shared.keyClick()
+        SoundEngine.shared.playFilterClick()
+        withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+            if !isEVVernierOpen { isFilmFilterDrawerOpen = false }
+            isEVVernierOpen.toggle()
+        }
+    }
+
+    private func closeAllDrawers() {
+        HapticEngine.shared.keyClick()
+        withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+            isFilmFilterDrawerOpen = false
+            isEVVernierOpen = false
+        }
+    }
+
+    private func triggerPrintQuickPulse() {
+        printPulseTask?.cancel()
+        withAnimation(.easeOut(duration: 0.20)) {
+            printQuickPulseActive = true
+        }
+        printPulseTask = Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.45)) {
+                printQuickPulseActive = false
+            }
         }
     }
 
@@ -1942,6 +2182,7 @@ struct CameraScreenView: View {
             guard let bundle = await camera.captureFullResolutionNegative(mode: captureMode) else { return }
             let rawNegative = bundle.negativeImage
             latestThumb = rawNegative
+            triggerPrintQuickPulse()
 
             let config = MonochromeRenderConfig(
                 params: stock.params,

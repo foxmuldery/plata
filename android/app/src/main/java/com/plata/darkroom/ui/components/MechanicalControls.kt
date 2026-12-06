@@ -1476,3 +1476,131 @@ fun TonalZoneStrip(
         }
     }
 }
+
+/**
+ * Classical Mechanical Camera Slide-Lever Switch (Leica M / Hasselblad Escutcheon + Crimson Enamel Index Dot).
+ * - Deeply milled CNC rectangular metal track (zero modern rounded capsule).
+ * - ON: brushed satin-silver 4-rib sliding lever pushed RIGHT, exposing a glossy crimson enamel dot in the left cavity.
+ * - OFF: anodized gunmetal 4-rib sliding lever pushed LEFT, covering the red dot and revealing an engraved dim steel ring.
+ */
+@Composable
+fun MechanicalCameraLeverSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val thumbOffsetX by animateDpAsState(
+        targetValue = if (checked) 28.dp else 2.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 620f),
+        label = "cameraLeverSlide"
+    )
+    Box(
+        modifier = modifier
+            .size(width = 64.dp, height = 30.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(
+                Brush.verticalGradient(listOf(Color(0xFF282A30), Color(0xFF16181C)))
+            )
+            .border(
+                width = 0.9.dp,
+                brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Black.copy(alpha = 0.90f))),
+                shape = RoundedCornerShape(5.dp)
+            )
+            .clickable { onCheckedChange(!checked) },
+        contentAlignment = Alignment.Center
+    ) {
+        // Inner CNC rectangular slot
+        Box(
+            modifier = Modifier
+                .size(width = 56.dp, height = 22.dp)
+                .clip(RoundedCornerShape(3.5.dp))
+                .background(Color(0xFF090A0C))
+                .border(
+                    width = 0.8.dp,
+                    brush = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.95f), Color.White.copy(alpha = 0.14f))),
+                    shape = RoundedCornerShape(3.5.dp)
+                ),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            // Left exposed German crimson enamel dot (ON) & Right hollow engraved ring (OFF)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.5.dp)
+                        .clip(CircleShape)
+                        .background(if (checked) PlataMaterialColors.CrimsonAccent else Color.Transparent)
+                ) {
+                    if (checked) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 1.3.dp, y = 1.2.dp)
+                                .size(2.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.38f))
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .border(
+                            width = 1.dp,
+                            color = if (!checked) Color.White.copy(alpha = 0.28f) else Color.Transparent,
+                            shape = CircleShape
+                        )
+                )
+            }
+
+            // Machined brushed-silver 4-rib vertical grip sliding lever block
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffsetX)
+                    .size(width = 26.dp, height = 18.dp)
+                    .shadow(2.5.dp, RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            if (checked) {
+                                listOf(Color(0xFFE2E4E9), Color(0xFFB8BBC2), Color(0xFF8F939B))
+                            } else {
+                                listOf(Color(0xFF565A62), Color(0xFF3C3F46), Color(0xFF282A30))
+                            }
+                        )
+                    )
+                    .border(
+                        width = 0.75.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = if (checked) 0.65f else 0.22f), Color.Black.copy(alpha = 0.80f))
+                        ),
+                        shape = RoundedCornerShape(3.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    repeat(4) {
+                        Row {
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(11.dp)
+                                    .background(Color.Black.copy(alpha = if (checked) 0.42f else 0.58f))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(0.7.dp)
+                                    .height(11.dp)
+                                    .background(Color.White.copy(alpha = if (checked) 0.45f else 0.14f))
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
