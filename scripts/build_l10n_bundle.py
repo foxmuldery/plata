@@ -336,7 +336,7 @@ RAW = {
     "暗房配方卡已保存至相册（可配成片发双图流）": ("暗房配方卡已保存至相簿", "Recipe card saved to Photos", "処方箋カードを写真に保存しました", "레시피 카드가 사진에 저장되었습니다", "Rezeptkarte in Fotos gesichert", "Fiche enregistrée dans Photos", "Ficha guardada en Fotos", "Scheda salvata in Foto"),
     "暗房配方卡（1440×1920）已保存至相册": ("暗房配方卡（1440×1920）已保存至相簿", "HD Recipe card saved to Gallery", "HD処方箋カードを保存しました", "HD 레시피 카드 저장 완료", "HD-Rezeptkarte gesichert", "Fiche HD enregistrée", "Ficha HD guardada", "Scheda HD salvata"),
     "未识别到有效的 PLATA 胶片配方": ("未識別到有效的 PLATA 底片配方", "No valid PLATA recipe detected", "有効な PLATA レシピが見つかりません", "유효한 PLATA 레시피가 없습니다", "Kein gültiges PLATA-Rezept erkannt", "Aucune recette PLATA valide", "No se detectó receta PLATA válida", "Nessuna ricetta PLATA valida"),
-    "AG47 · 47号银独立暗房": ("AG47 · 47號銀獨立暗房", "AG47 · Silver Darkroom", "AG47 · 銀塩暗室", "AG47 · 은염 암실", "AG47 · Silber-Dunkelkammer", "AG47 · Chambre noire", "AG47 · Cuarto oscuro", "AG47 · Camera oscura"),
+    "AG47 · 独立银盐暗房": ("AG47 · 獨立銀鹽暗房", "AG47 · Silver Darkroom", "AG47 · 銀塩暗室", "AG47 · 은염 암실", "AG47 · Silber-Dunkelkammer", "AG47 · Chambre noire", "AG47 · Cuarto oscuro", "AG47 · Camera oscura"),
     "恢复购买": ("恢復購買", "Restore Purchases", "購入を復元", "구매 복원", "Käufe wiederherstellen", "Restaurer achats", "Restaurar compras", "Ripristina acquisti"),
     "无限量银盐相纸冲印": ("無限量銀鹽相紙沖印", "Unlimited Silver-Gelatin Prints", "無制限の銀塩プリント", "무제한 은염 인화", "Unbegrenzte Silberabzüge", "Tirages argentiques illimités", "Copias a la plata ilimitadas", "Stampe illimitate"),
     "纯银 / 硒调 / 暖调装裱": ("純銀 / 硒調 / 暖調裝裱", "Silver / Selenium / Warm Mounting", "純銀・セレン・温黒調と装丁", "순은 / 셀레늄 / 온흑조 및 액자", "Silber / Selen / Warmton-Rahmung", "Virages Argent / Sélénium / Chaud", "Virados Plata / Selenio / Cálido", "Viraggi Argento / Selenio / Caldo"),

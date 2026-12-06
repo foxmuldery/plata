@@ -170,7 +170,7 @@ fun DiagnosticsSheet(
                                     letterSpacing = 4.sp
                                 )
                                 Text(
-                                    text = "47号银 · SILVER GELATIN",
+                                    text = "SILVER GELATIN · MONOCHROME",
                                     color = PlataColors.TextMuted,
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Medium,

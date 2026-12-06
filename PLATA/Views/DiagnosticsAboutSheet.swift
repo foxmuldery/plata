@@ -130,7 +130,7 @@ struct DiagnosticsAboutSheet: View {
                         .font(.system(size: 22, weight: .semibold, design: .monospaced))
                         .tracking(5.0)
                         .foregroundStyle(PlataColors.engravedLabel)
-                    Text("47号银 · SILVER GELATIN")
+                    Text("SILVER GELATIN · MONOCHROME")
                         .font(.system(size: 9, weight: .medium, design: .monospaced))
                         .tracking(1.6)
                         .foregroundStyle(PlataColors.dimEngraving)
