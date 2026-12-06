@@ -20,7 +20,7 @@ struct CameraScreenView: View {
     @State private var activeFilter: OpticalColorFilter = .off
     @State private var activeFormat: EaselFormat = .threeFour
     @State private var framelineFocal: FramelineFocal = .mm28
-    @State private var showZebra: Bool = false
+    @State private var meterOverlay: ViewfinderMeterOverlay = .off
     @State private var shutterCurtainProgress: CGFloat = 0
     @State private var shutterVeilOpacity: Double = 0
     @State private var filterEdgeFlashOpacity: Double = 0
@@ -173,17 +173,25 @@ struct CameraScreenView: View {
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
-                    showZebra.toggle()
-                    showStatus(showZebra ? "高光过曝斑马纹 · ON" : "高光斑马纹 · OFF")
+                    meterOverlay = meterOverlay.next()
+                    showStatus(meterOverlay.localizedTitle)
                 } label: {
-                    Image(systemName: "sun.max.trianglebadge.exclamationmark")
-                        .font(.system(size: 11.5, weight: showZebra ? .bold : .regular))
-                        .foregroundStyle(showZebra ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
-                        .frame(minWidth: 26, minHeight: 44)
-                        .contentShape(Rectangle())
+                    Group {
+                        if meterOverlay == .zoneMap {
+                            Text("Z·M")
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.04))
+                        } else {
+                            Image(systemName: "sun.max.trianglebadge.exclamationmark")
+                                .font(.system(size: 11.5, weight: meterOverlay == .zebra ? .bold : .regular))
+                                .foregroundStyle(meterOverlay == .zebra ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
+                        }
+                    }
+                    .frame(minWidth: 28, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("高光过曝斑马纹开关")
+                .accessibilityLabel("测光叠层切换：关闭、高光斑马纹或亚当斯区域图")
 
                 Button {
                     HapticEngine.shared.switchSnap()
@@ -231,7 +239,8 @@ struct CameraScreenView: View {
                             pan: .zero,
                             maxAutoGain: opticalPrefs.activeMaxAutoGain,
                             useSpectralLUT: opticalPrefs.spectralEngineEnabled,
-                            showHighlightZebra: showZebra
+                            showHighlightZebra: meterOverlay == .zebra,
+                            showZoneMap: meterOverlay == .zoneMap
                         )
                     )
 

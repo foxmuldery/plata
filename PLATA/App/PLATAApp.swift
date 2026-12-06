@@ -64,6 +64,18 @@ struct PLATAApp: App {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 LaunchDiagnosticsLogger.shared.log(category: "System", level: .warning, "Received iOS memory warning")
             }
+            #if DEBUG
+            .onAppear {
+                if ProcessInfo.processInfo.environment["PLATA_LAUNCH_DARKROOM"] == "1", activeDarkroomSession == nil {
+                    activeDarkroomSession = DarkroomSessionPayload(
+                        image: PlataStarterPhoto.create(),
+                        stock: recipeStore.selectedStock,
+                        filter: .off,
+                        format: .threeFour
+                    )
+                }
+            }
+            #endif
         }
     }
 }

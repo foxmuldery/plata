@@ -218,6 +218,51 @@ enum class SnapFocusMode(
     }
 }
 
+enum class DarkroomChemistryMode(
+    val code: String,
+    val shortZh: String,
+    val labelZh: String,
+    val shaderIndex: Float
+) {
+    STANDARD("STD", "标准", "标准银盐显影（经典 H&D 曲线）", 0.0f),
+    TWO_BATH_COMP("2-BATH", "双浴", "双浴补偿显影（大光比高光耗尽刹车）", 1.0f),
+    TWO_TRAY_DEEP("2-TRAY", "双盘", "双盘压黑显影（软高光 + 满额 Dmax）", 2.0f),
+    SPLIT_GRADE("SPLIT", "分级", "三乳剂分级曝光（00# 软光 × 5# 硬光）", 3.0f);
+
+    fun next(): DarkroomChemistryMode {
+        val all = entries
+        return all[(all.indexOf(this) + 1) % all.size]
+    }
+}
+
+enum class PrintMatStyle(
+    val shortZh: String,
+    val labelZh: String
+) {
+    FULL_BLEED("满幅", "满幅无边框"),
+    MUSEUM_MAT("卡纸", "博物馆卡纸（光学中心底部加重）"),
+    FILED_CARRIER("黑框", "手工锉边黑框 + 博物馆卡纸");
+
+    fun next(): PrintMatStyle {
+        val all = entries
+        return all[(all.indexOf(this) + 1) % all.size]
+    }
+}
+
+enum class ViewfinderMeterOverlay(
+    val code: String,
+    val labelZh: String
+) {
+    OFF("OFF", "测光叠层 · 关闭"),
+    ZEBRA("ZEBRA", "Zone IX–X 高光过曝斑马纹"),
+    ZONE_MAP("ZONE", "亚当斯 Zone 0–X 六阶区域透视");
+
+    fun next(): ViewfinderMeterOverlay {
+        val all = entries
+        return all[(all.indexOf(this) + 1) % all.size]
+    }
+}
+
 enum class DarkroomParameter(
     val code: String,
     val labelZh: String
@@ -316,9 +361,20 @@ data class DarkroomParams(
     val grainSeed: Float = 17.3f,
     val maxAutoGain: Float = 12.0f,
     val showHighlightZebra: Boolean = false,
+    val showZoneMap: Boolean = false,
+    val chemistryMode: DarkroomChemistryMode = DarkroomChemistryMode.STANDARD,
+    val matStyle: PrintMatStyle = PrintMatStyle.FULL_BLEED,
     val exportGrainScaleBoost: Float = 1.0f,
     val isRawOpticalSource: Boolean = false
 ) {
+    val effectiveMatStyle: PrintMatStyle
+        get() = if (matStyle != PrintMatStyle.FULL_BLEED) {
+            matStyle
+        } else if (paperBorder) {
+            PrintMatStyle.MUSEUM_MAT
+        } else {
+            PrintMatStyle.FULL_BLEED
+        }
     fun valueOf(param: DarkroomParameter): Float = when (param) {
         DarkroomParameter.HIGHLIGHTS -> highlights
         DarkroomParameter.SHADOWS -> shadows

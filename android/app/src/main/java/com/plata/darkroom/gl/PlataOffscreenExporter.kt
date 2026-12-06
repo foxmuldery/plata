@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.Paint
+import android.graphics.Path
 import android.net.Uri
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -19,8 +20,12 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import com.plata.darkroom.model.DarkroomParams
+import com.plata.darkroom.model.EaselAspectRatio
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintExportPreset
+import com.plata.darkroom.model.PrintMatStyle
+import kotlin.math.cos
+import kotlin.math.sin
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -70,11 +75,13 @@ object PlataOffscreenExporter {
         val renderParams = params.copy(
             showOriginal = false,
             showHighlightZebra = false,
+            showZoneMap = false,
             exportGrainScaleBoost = exportPreset.grainScaleBoost
         )
         val rendered = renderOffscreenGLES30(context, sourceBitmap, renderParams, renderW, renderH)
-        val finalBitmap = if (params.paperBorder) {
-            applyBarytaPaperBorder(rendered, params.paperTone).also {
+        val matStyle = params.effectiveMatStyle
+        val finalBitmap = if (matStyle != PrintMatStyle.FULL_BLEED) {
+            applyExhibitionMount(rendered, params.aspectRatio, params.paperTone, matStyle).also {
                 if (it !== rendered) rendered.recycle()
             }
         } else {
@@ -236,14 +243,24 @@ object PlataOffscreenExporter {
         }
     }
 
-    private fun applyBarytaPaperBorder(image: Bitmap, tone: PaperTone): Bitmap {
-        // Snap border padding to 16 px MCU multiples so bordered output remains exact 16 px aligned
-        val rawMargin = (minOf(image.width, image.height) * 0.055f).roundToInt().coerceAtLeast(48)
-        val margin = snap16(rawMargin)
-        val totalW = snap16(image.width + margin * 2)
-        val totalH = snap16(image.height + margin * 2)
+    private fun applyExhibitionMount(
+        image: Bitmap,
+        aspect: EaselAspectRatio,
+        tone: PaperTone,
+        matStyle: PrintMatStyle
+    ): Bitmap {
+        val shortEdge = minOf(image.width, image.height).toFloat()
+        val sideFrac = if (aspect == EaselAspectRatio.RATIO_1_1) 0.145f else 0.125f
+        val bottomWeight = if (aspect == EaselAspectRatio.RATIO_3_2 || aspect == EaselAspectRatio.RATIO_1_1) 1.38f else 1.35f
+        val sidePad = snap16((shortEdge * sideFrac).roundToInt().coerceAtLeast(48))
+        val topPad = sidePad
+        val bottomPad = snap16((topPad * bottomWeight).roundToInt().coerceAtLeast(sidePad + 16))
+
+        val totalW = snap16(image.width + sidePad * 2)
+        val totalH = snap16(image.height + topPad + bottomPad)
         val offsetX = (totalW - image.width) / 2
-        val offsetY = (totalH - image.height) / 2
+        val offsetY = topPad
+
         val bordered = Bitmap.createBitmap(
             totalW,
             totalH,
@@ -253,26 +270,83 @@ object PlataOffscreenExporter {
         )
         val canvas = Canvas(bordered)
 
+        // Spectrophotometric OLED anti-glare baryta / 4-ply museum cotton paper whites (L* 95.0-95.5, never #FFFFFF)
         val paperColor = when (tone) {
-            PaperTone.SILVER -> Color.rgb(245, 245, 245) // Strict neutral pure baryta (R=G=B)
-            PaperTone.SELENIUM -> Color.rgb(241, 242, 244)
-            PaperTone.WARM -> Color.rgb(246, 241, 230)
+            PaperTone.SILVER -> Color.rgb(242, 242, 244)    // #F2F2F4 Classic Baryta
+            PaperTone.SELENIUM -> Color.rgb(242, 240, 239)  // #F2F0EF 4-Ply Museum Cotton
+            PaperTone.WARM -> Color.rgb(245, 241, 236)      // #F5F1EC Warmtone FB
         }
         canvas.drawColor(paperColor)
 
-        val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(175, 24, 24, 26)
-            style = Paint.Style.STROKE
-            strokeWidth = 2.5f
+        // Subtle 1.2% museum cotton fiber micro-texture
+        val grainPaint = Paint().apply { style = Paint.Style.FILL }
+        var seed = 0x51A7A140L
+        for (i in 0 until 2400) {
+            seed = seed * 6364136223846793005L + 1442695040888963407L
+            val rx = ((seed ushr 33) % totalW.toLong()).toFloat()
+            seed = seed * 6364136223846793005L + 1442695040888963407L
+            val ry = ((seed ushr 33) % totalH.toLong()).toFloat()
+            grainPaint.color = if ((seed and 1L) == 0L) Color.argb(4, 0, 0, 0) else Color.argb(4, 255, 255, 255)
+            canvas.drawRect(rx, ry, rx + 2f, ry + 1.5f, grainPaint)
         }
+
+        if (matStyle == PrintMatStyle.FILED_CARRIER) {
+            // Restrained 1.3% hand-filed negative carrier frame anchored to authentic silver Dmax (sRGB ~12)
+            val carrierW = (shortEdge * 0.013f).coerceAtLeast(6f)
+            val left = offsetX - carrierW
+            val top = offsetY - carrierW
+            val right = offsetX + image.width + carrierW
+            val bottom = offsetY + image.height + carrierW
+            val dmaxColor = when (tone) {
+                PaperTone.SILVER -> Color.rgb(12, 12, 13)
+                PaperTone.SELENIUM -> Color.rgb(13, 11, 15)
+                PaperTone.WARM -> Color.rgb(16, 13, 10)
+            }
+            val amp = (shortEdge * 0.0011f).coerceAtLeast(0.8f)
+            fun jitter(idx: Int, salt: Int): Float =
+                (sin(idx * 1.73 + salt * 4.19) * 0.6 + cos(idx * 3.11 + salt.toDouble()) * 0.4).toFloat() * amp
+            val steps = 48
+            val path = Path().apply {
+                moveTo(left, top)
+                for (i in 1..steps) {
+                    val t = i.toFloat() / steps
+                    lineTo(left + (right - left) * t, top + jitter(i, 1))
+                }
+                for (i in 1..steps) {
+                    val t = i.toFloat() / steps
+                    lineTo(right + jitter(i, 2), top + (bottom - top) * t)
+                }
+                for (i in 1..steps) {
+                    val t = i.toFloat() / steps
+                    lineTo(right - (right - left) * t, bottom + jitter(i, 3))
+                }
+                for (i in 1..steps) {
+                    val t = i.toFloat() / steps
+                    lineTo(left + jitter(i, 4), bottom - (bottom - top) * t)
+                }
+                close()
+            }
+            val carrierPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = dmaxColor
+                style = Paint.Style.FILL
+            }
+            canvas.drawPath(path, carrierPaint)
+        } else {
+            val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(115, 28, 28, 30)
+                style = Paint.Style.STROKE
+                strokeWidth = 1.6f
+            }
+            canvas.drawRect(
+                offsetX.toFloat() - 0.8f,
+                offsetY.toFloat() - 0.8f,
+                (offsetX + image.width).toFloat() + 0.8f,
+                (offsetY + image.height).toFloat() + 0.8f,
+                hairlinePaint
+            )
+        }
+
         canvas.drawBitmap(image, offsetX.toFloat(), offsetY.toFloat(), null)
-        canvas.drawRect(
-            offsetX.toFloat() - 1f,
-            offsetY.toFloat() - 1f,
-            (offsetX + image.width).toFloat() + 1f,
-            (offsetY + image.height).toFloat() + 1f,
-            hairlinePaint
-        )
         return bordered
     }
 

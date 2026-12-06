@@ -103,6 +103,7 @@ struct DarkroomScreenView: View {
     @State private var bypassRaw: Bool = false
 
     @State private var isExposing: Bool = false
+    @State private var showZoneMap: Bool = false
     @State private var exportPreset: PrintExportPreset = .social1440
     @State private var enlargerLampFlare: Double = 0.28
     @State private var developingVeilOpacity: Double = 0.0
@@ -443,7 +444,8 @@ struct DarkroomScreenView: View {
                                     pan: pan,
                                     grainSeed: negativeGrainSeed,
                                     maxAutoGain: opticalPrefs.activeMaxAutoGain,
-                                    useSpectralLUT: opticalPrefs.spectralEngineEnabled
+                                    useSpectralLUT: opticalPrefs.spectralEngineEnabled,
+                                    showZoneMap: showZoneMap
                                 )
                             )
 
@@ -665,6 +667,24 @@ struct DarkroomScreenView: View {
                 .accessibilityLabel("切换 1 比 1 颗粒微距放大镜")
 
                 Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    showZoneMap.toggle()
+                    showStatus(showZoneMap ? "亚当斯 Zone 0–X 六阶区域透视 · ON" : "区域透视 · OFF")
+                } label: {
+                    Text("Z")
+                        .font(.system(size: 10.5, weight: showZoneMap ? .bold : .medium, design: .monospaced))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(showZoneMap ? Color(red: 1.0, green: 0.84, blue: 0.04) : PlataColors.dimEngraving)
+                        .padding(.horizontal, 5)
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("切换亚当斯区域曝光透视")
+
+                Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
                     exportPreset = exportPreset.next()
@@ -675,7 +695,7 @@ struct DarkroomScreenView: View {
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(exportPreset == .archiveFull ? PlataColors.satinSilverLight : Color(red: 1.0, green: 0.84, blue: 0.04))
-                        .padding(.horizontal, 5)
+                        .padding(.horizontal, 4.5)
                         .frame(minHeight: 36)
                         .contentShape(Rectangle())
                 }
@@ -686,19 +706,23 @@ struct DarkroomScreenView: View {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                        params.addDarkroomBorder.toggle()
+                        let nextMat = params.effectiveMatStyle.next()
+                        params.matStyle = nextMat
+                        params.addDarkroomBorder = (nextMat != .fullBleed)
                     }
+                    showStatus("装裱 · \(params.effectiveMatStyle.localizedTitle)")
                 } label: {
-                    Text(params.addDarkroomBorder ? "白边" : "满幅")
+                    Text(params.effectiveMatStyle.rawValue)
                         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(params.addDarkroomBorder ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
-                        .padding(.horizontal, 6)
+                        .foregroundStyle(params.effectiveMatStyle != .fullBleed ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
+                        .padding(.horizontal, 5)
                         .frame(minHeight: 36)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("切换装裱方式：满幅、博物馆卡纸或手工锉边黑框")
             }
             .padding(.horizontal, 16)
         }
@@ -759,7 +783,7 @@ struct DarkroomScreenView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, 8)
                     .frame(height: 34)
                     .background(SculptedKeyBackground(cornerRadius: 8))
                     .frame(minHeight: 40)
@@ -767,6 +791,40 @@ struct DarkroomScreenView: View {
                 }
                 .buttonStyle(MachinedButtonStyle())
                 .accessibilityLabel("切换光学滤色镜，当前 \(filter.localizedTitle)")
+
+                // Darkroom Chemical Process Cycler (STD / 2-BATH / 2-TRAY / SPLIT)
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        params.chemistryMode = params.chemistryMode.next()
+                        activeMemorySlot = nil
+                    }
+                    showStatus(params.chemistryMode.localizedTitle)
+                } label: {
+                    Text(params.chemistryMode.shortZh)
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(
+                            params.chemistryMode == .standard
+                                ? PlataColors.engravedLabel
+                                : Color(red: 1.0, green: 0.84, blue: 0.04)
+                        )
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 8)
+                        .frame(height: 34)
+                        .background(
+                            SculptedKeyBackground(
+                                cornerRadius: 8,
+                                isDepressed: params.chemistryMode != .standard,
+                                isCrimsonAccented: false
+                            )
+                        )
+                        .frame(minHeight: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(MachinedButtonStyle())
+                .accessibilityLabel("切换暗房化学工艺，当前 \(params.chemistryMode.localizedTitle)")
 
                 Spacer(minLength: 2)
 

@@ -77,6 +77,8 @@ fun DarkroomScreen(
     onSelectPaperTone: (PaperTone) -> Unit,
     onSelectAspectRatio: (EaselAspectRatio) -> Unit,
     onTogglePaperBorder: () -> Unit,
+    onToggleZoneMap: () -> Unit,
+    onCycleChemistryMode: () -> Unit,
     onCycleExportPreset: () -> Unit,
     onOpenFilmCatalog: () -> Unit,
     onCycleColorFilter: () -> Unit,
@@ -218,15 +220,35 @@ fun DarkroomScreen(
                     modifier = Modifier
                         .height(36.dp)
                         .clickable {
-                            audio.playSwitchSnap()
-                            onTogglePaperBorder()
+                            audio.playFilterClick()
+                            onToggleZoneMap()
                         }
-                        .padding(horizontal = 5.dp),
+                        .padding(horizontal = 4.5.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (params.paperBorder) "白边" else "满幅",
-                        color = if (params.paperBorder) PlataColors.MechanicalRedGlow else PlataColors.TextMuted,
+                        text = "Z",
+                        color = if (params.showZoneMap) Color(0xFFFFD60A) else PlataColors.TextMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clickable {
+                            audio.playSwitchSnap()
+                            onTogglePaperBorder()
+                        }
+                        .padding(horizontal = 4.5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = params.effectiveMatStyle.shortZh,
+                        color = if (params.effectiveMatStyle != com.plata.darkroom.model.PrintMatStyle.FULL_BLEED) PlataColors.MechanicalRedGlow else PlataColors.TextMuted,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Monospace,
@@ -318,6 +340,39 @@ fun DarkroomScreen(
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                // Darkroom Chemistry Mode Cycler (STD / 2-BATH / 2-TRAY / SPLIT)
+                Box(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (params.chemistryMode == com.plata.darkroom.model.DarkroomChemistryMode.STANDARD)
+                                PlataColors.ChassisElevated else Color(0xFF14151A)
+                        )
+                        .border(
+                            width = if (params.chemistryMode == com.plata.darkroom.model.DarkroomChemistryMode.STANDARD) 0.8.dp else 1.2.dp,
+                            color = if (params.chemistryMode == com.plata.darkroom.model.DarkroomChemistryMode.STANDARD)
+                                Color.White.copy(alpha = 0.16f) else Color(0xFFFFD60A),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .clickable {
+                            audio.playSwitchSnap()
+                            onCycleChemistryMode()
+                        }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = params.chemistryMode.shortZh,
+                        color = if (params.chemistryMode == com.plata.darkroom.model.DarkroomChemistryMode.STANDARD)
+                            PlataColors.BrushedSilver else Color(0xFFFFD60A),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
                     )
                 }
 

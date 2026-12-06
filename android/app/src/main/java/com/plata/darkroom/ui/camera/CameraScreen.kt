@@ -201,25 +201,33 @@ fun CameraScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clickable {
-                            audio.playFilterClick()
-                            onToggleZebra()
-                        }
-                        .padding(horizontal = 5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Z",
-                        color = if (params.showHighlightZebra) Color(0xFFFFD60A) else PlataColors.TextMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
-                    )
-                }
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clickable {
+                                audio.playFilterClick()
+                                onToggleZebra()
+                            }
+                            .padding(horizontal = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = when {
+                                params.showZoneMap -> "Z·M"
+                                params.showHighlightZebra -> "Z"
+                                else -> "Z"
+                            },
+                            color = when {
+                                params.showZoneMap -> Color(0xFFFFD60A)
+                                params.showHighlightZebra -> PlataColors.MechanicalRedGlow
+                                else -> PlataColors.TextMuted
+                            },
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                    }
 
                 Row(
                     modifier = Modifier

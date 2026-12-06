@@ -56,7 +56,7 @@ final class LiveFrameBridge: @unchecked Sendable {
     }
 }
 
-/// Strictly 16-byte aligned 224-byte uniform block mirroring MonochromeUniforms in MonochromeShaders.metal.
+/// Strictly 16-byte aligned 240-byte uniform block mirroring MonochromeUniforms in MonochromeShaders.metal.
 struct MonochromeUniformsSwift {
     var filmWeightsAndGain: SIMD4<Float>
     var filterTransAndP3: SIMD4<Float>
@@ -72,6 +72,7 @@ struct MonochromeUniformsSwift {
     var toneHighAndReserved: SIMD4<Float>
     var spectralTileAndTau: SIMD4<Float>
     var emulsionCraft: SIMD4<Float>
+    var darkroomCraft: SIMD4<Float>
 }
 
 private struct BlurUniformsSwift {
@@ -90,6 +91,7 @@ struct MonochromeRenderConfig: Equatable, Sendable {
     var maxAutoGain: Float = 12.0
     var useSpectralLUT: Bool = true
     var showHighlightZebra: Bool = false
+    var showZoneMap: Bool = false
     var exportGrainScaleBoost: Float = 1.0
     /// True when source negative was captured via zero-sharpen Bayer RAW / linear ProRAW (reduces ISP anti-sharpen strength).
     var isRawOpticalSource: Bool = false
@@ -409,6 +411,12 @@ final class MonochromeEngine: @unchecked Sendable {
                 p.callierQ,
                 p.grainMorphology,
                 config.showHighlightZebra ? 1.0 : 0.0
+            ),
+            darkroomCraft: SIMD4<Float>(
+                p.chemistryMode.shaderIndex,
+                config.showZoneMap ? 1.0 : 0.0,
+                1.0,
+                0.0
             )
         )
     }
@@ -546,6 +554,7 @@ final class MonochromeEngine: @unchecked Sendable {
 
         var exportConfig = config
         exportConfig.showHighlightZebra = false
+        exportConfig.showZoneMap = false
 
         let texDesc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .bgra8Unorm,
@@ -595,7 +604,10 @@ final class MonochromeEngine: @unchecked Sendable {
         ), let cgImg = ctx.makeImage() else { return nil }
 
         let rendered = UIImage(cgImage: cgImg, scale: 1.0, orientation: .up)
-        return config.params.addDarkroomBorder ? applyMuseumPrintBorder(rendered) : rendered
+        let matStyle = config.params.effectiveMatStyle
+        return matStyle == .fullBleed
+            ? rendered
+            : applyExhibitionMount(rendered, format: format, toning: config.params.toning, matStyle: matStyle)
     }
 
     /// Encodes a UIImage into a color-managed sRGB JPEG with explicit sRGB ICC profile,
@@ -733,27 +745,117 @@ final class MonochromeEngine: @unchecked Sendable {
         }
     }
 
-    /// 16px MCU-aligned Museum White Fiber Border: both inner photo and outer border width/height
-    /// are exact multiples of 16px, eliminating YCbCr 4:2:0 DCT ringing along the photo boundary
-    /// and concentrating up to 2.5x social bitrate onto the monochrome print.
-    private func applyMuseumPrintBorder(_ image: UIImage) -> UIImage {
-        let innerW = max(16, (Int(image.size.width.rounded()) / 16) * 16)
-        let innerH = max(16, (Int(image.size.height.rounded()) / 16) * 16)
-        let rawPad = Int((Double(min(innerW, innerH)) * 0.055).rounded())
-        let pad = max(32, ((rawPad + 8) / 16) * 16)
-        let canvasSize = CGSize(width: innerW + pad * 2, height: innerH + pad * 2)
+    /// 16px MCU-aligned Exhibition Silver-Gelatin Mounting:
+    /// - Optical-center bottom-weighted margins (1.35x-1.38x) countering visual gravity
+    /// - Spectrophotometric OLED anti-glare paper whites (#F2F2F4 / #F2F0EF / #F5F1EC, never harsh #FFFFFF)
+    /// - Optional restrained 1.3% hand-filed negative carrier black frame anchored to real silver Dmax (sRGB ~12)
+    /// - Exact 16px MCU multiples on inner photo, margins, and outer canvas for artifact-free social compression.
+    private func applyExhibitionMount(
+        _ image: UIImage,
+        format: EaselFormat,
+        toning: PaperToning,
+        matStyle: PrintMatStyle
+    ) -> UIImage {
+        func snap16(_ v: Int, minVal: Int = 16) -> Int {
+            max(minVal, ((v + 8) / 16) * 16)
+        }
+        let innerW = snap16(Int(image.size.width.rounded()))
+        let innerH = snap16(Int(image.size.height.rounded()))
+        let shortEdge = Double(min(innerW, innerH))
+
+        // Aspect-calibrated optical-center bottom weighting (1.35x-1.38x)
+        let sideFrac: Double = (format == .square) ? 0.145 : 0.125
+        let bottomWeightMult: Double = (format == .threeTwo || format == .square) ? 1.38 : 1.35
+        let sidePad = snap16(Int((shortEdge * sideFrac).rounded()), minVal: 48)
+        let topPad = sidePad
+        let bottomPad = snap16(Int((Double(topPad) * bottomWeightMult).rounded()), minVal: sidePad + 16)
+
+        let canvasW = snap16(innerW + sidePad * 2)
+        let canvasH = snap16(innerH + topPad + bottomPad)
+        let canvasSize = CGSize(width: canvasW, height: canvasH)
+        let photoX = (canvasW - innerW) / 2
+        let photoY = topPad
+
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1.0
-        fmt.preferredRange = .standard // Strict sRGB gamut parity for gallery & social export
+        fmt.preferredRange = .standard
         let renderer = UIGraphicsImageRenderer(size: canvasSize, format: fmt)
         return renderer.image { ctx in
-            // Clean soft-white #F4F4F2 prevents nighttime OLED glare while maintaining zero DCT ringing
-            UIColor(red: 0.957, green: 0.957, blue: 0.949, alpha: 1.0).setFill()
-            ctx.fill(CGRect(origin: .zero, size: canvasSize))
-            image.draw(in: CGRect(x: pad, y: pad, width: innerW, height: innerH))
-            UIColor(white: 0.08, alpha: 0.80).setStroke()
-            ctx.cgContext.setLineWidth(2.0)
-            ctx.stroke(CGRect(x: pad, y: pad, width: innerW, height: innerH))
+            let cg = ctx.cgContext
+            // OLED anti-glare spectrophotometric baryta / 4-ply museum cotton paper whites (L* 95.0-95.5)
+            let paperColor: UIColor = switch toning {
+            case .silver:   UIColor(red: 242.0 / 255.0, green: 242.0 / 255.0, blue: 244.0 / 255.0, alpha: 1.0) // #F2F2F4 Classic Baryta
+            case .selenium: UIColor(red: 242.0 / 255.0, green: 240.0 / 255.0, blue: 239.0 / 255.0, alpha: 1.0) // #F2F0EF 4-Ply Museum Cotton
+            case .warm:     UIColor(red: 245.0 / 255.0, green: 241.0 / 255.0, blue: 236.0 / 255.0, alpha: 1.0) // #F5F1EC Warmtone FB
+            }
+            paperColor.setFill()
+            cg.fill(CGRect(origin: .zero, size: canvasSize))
+
+            // Subtle 1.2% museum cotton fiber surface grain (horizontal & vertical micro-weave)
+            cg.saveGState()
+            var seed: UInt64 = 0x51A7A140
+            for _ in 0..<2400 {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                let rx = CGFloat((seed >> 33) % UInt64(canvasW))
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                let ry = CGFloat((seed >> 33) % UInt64(canvasH))
+                let shade: CGFloat = ((seed & 1) == 0) ? 0.0 : 1.0
+                cg.setFillColor(UIColor(white: shade, alpha: 0.014).cgColor)
+                cg.fill(CGRect(x: rx, y: ry, width: 2.0, height: 1.5))
+            }
+            cg.restoreGState()
+
+            let photoRect = CGRect(x: photoX, y: photoY, width: innerW, height: innerH)
+
+            if matStyle == .filedCarrier {
+                // Restrained 1.3% hand-filed negative carrier border anchored to real silver paper Dmax (L* ~ 9.2 -> sRGB 12)
+                let carrierW = max(6.0, CGFloat((shortEdge * 0.013).rounded()))
+                let outerCarrierRect = photoRect.insetBy(dx: -carrierW, dy: -carrierW)
+                let dmaxColor: UIColor = switch toning {
+                case .silver:   UIColor(red: 12.0 / 255.0, green: 12.0 / 255.0, blue: 13.0 / 255.0, alpha: 1.0)
+                case .selenium: UIColor(red: 13.0 / 255.0, green: 11.0 / 255.0, blue: 15.0 / 255.0, alpha: 1.0)
+                case .warm:     UIColor(red: 16.0 / 255.0, green: 13.0 / 255.0, blue: 10.0 / 255.0, alpha: 1.0)
+                }
+                // Subtle organic hand-filed 1D ripple + 1px optical lens edge softness
+                cg.saveGState()
+                let path = CGMutablePath()
+                let steps = 48
+                let amp = max(0.8, CGFloat(shortEdge * 0.0011))
+                func jitter(_ idx: Int, _ salt: Int) -> CGFloat {
+                    let v = sin(Double(idx) * 1.73 + Double(salt) * 4.19) * 0.6 + cos(Double(idx) * 3.11 + Double(salt)) * 0.4
+                    return CGFloat(v) * amp
+                }
+                path.move(to: CGPoint(x: outerCarrierRect.minX, y: outerCarrierRect.minY))
+                for i in 1...steps {
+                    let t = CGFloat(i) / CGFloat(steps)
+                    path.addLine(to: CGPoint(x: outerCarrierRect.minX + outerCarrierRect.width * t, y: outerCarrierRect.minY + jitter(i, 1)))
+                }
+                for i in 1...steps {
+                    let t = CGFloat(i) / CGFloat(steps)
+                    path.addLine(to: CGPoint(x: outerCarrierRect.maxX + jitter(i, 2), y: outerCarrierRect.minY + outerCarrierRect.height * t))
+                }
+                for i in 1...steps {
+                    let t = CGFloat(i) / CGFloat(steps)
+                    path.addLine(to: CGPoint(x: outerCarrierRect.maxX - outerCarrierRect.width * t, y: outerCarrierRect.maxY + jitter(i, 3)))
+                }
+                for i in 1...steps {
+                    let t = CGFloat(i) / CGFloat(steps)
+                    path.addLine(to: CGPoint(x: outerCarrierRect.minX + jitter(i, 4), y: outerCarrierRect.maxY - outerCarrierRect.height * t))
+                }
+                path.closeSubpath()
+                cg.setShadow(offset: .zero, blur: 1.4, color: dmaxColor.withAlphaComponent(0.55).cgColor)
+                cg.setFillColor(dmaxColor.cgColor)
+                cg.addPath(path)
+                cg.fillPath()
+                cg.restoreGState()
+            } else {
+                // Crisp museum matte window hairline
+                UIColor(white: 0.12, alpha: 0.45).setStroke()
+                cg.setLineWidth(1.5)
+                cg.stroke(photoRect.insetBy(dx: -0.75, dy: -0.75))
+            }
+
+            image.draw(in: photoRect)
         }
     }
 

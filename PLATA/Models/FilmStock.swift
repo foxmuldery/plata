@@ -296,6 +296,96 @@ enum SnapFocusMode: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+/// Classical silver-gelatin darkroom chemical development & paper exposure processes modeled in linear light.
+enum DarkroomChemistryMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case standard    = "STD"
+    case twoBathComp = "2-BATH"
+    case twoTrayDeep = "2-TRAY"
+    case splitGrade  = "SPLIT"
+
+    var id: String { rawValue }
+
+    var shaderIndex: Float {
+        switch self {
+        case .standard:    return 0.0
+        case .twoBathComp: return 1.0
+        case .twoTrayDeep: return 2.0
+        case .splitGrade:  return 3.0
+        }
+    }
+
+    var shortZh: String {
+        switch self {
+        case .standard:    return "标准"
+        case .twoBathComp: return "双浴"
+        case .twoTrayDeep: return "双盘"
+        case .splitGrade:  return "分级"
+        }
+    }
+
+    var localizedTitle: String {
+        switch self {
+        case .standard:    return "标准银盐显影（经典 H&D 曲线）"
+        case .twoBathComp: return "双浴补偿显影（大光比高光耗尽刹车）"
+        case .twoTrayDeep: return "双盘压黑显影（软高光 + 满额 Dmax）"
+        case .splitGrade:  return "三乳剂分级曝光（00# 软光 × 5# 硬光）"
+        }
+    }
+
+    func next() -> DarkroomChemistryMode {
+        let all = Self.allCases
+        let idx = all.firstIndex(of: self) ?? 0
+        return all[(idx + 1) % all.count]
+    }
+}
+
+/// Exhibition silver-gelatin mounting styles with OLED anti-glare paper whites (never #FFFFFF)
+/// and optical-center 1.35x-1.38x bottom-weighted margins.
+enum PrintMatStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+    case fullBleed    = "满幅"
+    case museumMat    = "卡纸"
+    case filedCarrier = "黑框"
+
+    var id: String { rawValue }
+
+    var localizedTitle: String {
+        switch self {
+        case .fullBleed:    return "满幅无边框"
+        case .museumMat:    return "博物馆卡纸（光学中心底部加重）"
+        case .filedCarrier: return "手工锉边黑框 + 博物馆卡纸"
+        }
+    }
+
+    func next() -> PrintMatStyle {
+        let all = Self.allCases
+        let idx = all.firstIndex(of: self) ?? 0
+        return all[(idx + 1) % all.count]
+    }
+}
+
+/// Viewfinder metering overlay mode: Off -> Highlight Zebra (Zone IX-X) -> 6-Tier Ansel Adams Zone Map.
+enum ViewfinderMeterOverlay: String, CaseIterable, Identifiable, Sendable {
+    case off     = "OFF"
+    case zebra   = "ZEBRA"
+    case zoneMap = "ZONE"
+
+    var id: String { rawValue }
+
+    var localizedTitle: String {
+        switch self {
+        case .off:     return "测光叠层 · 关闭"
+        case .zebra:   return "Zone IX–X 高光过曝斑马纹"
+        case .zoneMap: return "亚当斯 Zone 0–X 六阶区域透视"
+        }
+    }
+
+    func next() -> ViewfinderMeterOverlay {
+        let all = Self.allCases
+        let idx = all.firstIndex(of: self) ?? 0
+        return all[(idx + 1) % all.count]
+    }
+}
+
 /// Complete photochemical emulsion + darkroom print recipe.
 /// Combines intrinsic emulsion sensitometry (spectral weights, Log-Richards H&D curve,
 /// pre-grain MTF adjacency acutance, linear halation, Siedentopf Beta-Bell dual-scale grain)
@@ -347,10 +437,17 @@ struct DarkroomRecipeParams: Codable, Equatable, Sendable {
     // MARK: 81-Wavelength Spectral Chromaticity Atlas Profile (-1 = 3-channel fallback, 0..5 = built-in emulsion)
     var spectralProfileIndex: Int = 2
 
-    // MARK: Stage 6 Paper Toning & Framing
+    // MARK: Stage 6 Paper Toning, Darkroom Chemistry & Exhibition Mounting
     var toning: PaperToning = .silver
     var defaultFilter: OpticalColorFilter = .off
     var addDarkroomBorder: Bool = false
+    var chemistryMode: DarkroomChemistryMode = .standard
+    var matStyle: PrintMatStyle = .fullBleed
+
+    var effectiveMatStyle: PrintMatStyle {
+        if matStyle != .fullBleed { return matStyle }
+        return addDarkroomBorder ? .museumMat : .fullBleed
+    }
 
     var filmWeights: SIMD3<Float> {
         SIMD3<Float>(filmWeightR, filmWeightG, filmWeightB)
@@ -397,7 +494,9 @@ struct DarkroomRecipeParams: Codable, Equatable, Sendable {
         spectralProfileIndex: Int = 2,
         toning: PaperToning = .silver,
         defaultFilter: OpticalColorFilter = .off,
-        addDarkroomBorder: Bool = false
+        addDarkroomBorder: Bool = false,
+        chemistryMode: DarkroomChemistryMode = .standard,
+        matStyle: PrintMatStyle = .fullBleed
     ) {
         self.highlights = highlights
         self.shadows = shadows
@@ -428,6 +527,8 @@ struct DarkroomRecipeParams: Codable, Equatable, Sendable {
         self.toning = toning
         self.defaultFilter = defaultFilter
         self.addDarkroomBorder = addDarkroomBorder
+        self.chemistryMode = chemistryMode
+        self.matStyle = matStyle
     }
 
     /// Backward-compatible Codable decoding so saved custom recipes from earlier versions load cleanly.
@@ -462,6 +563,8 @@ struct DarkroomRecipeParams: Codable, Equatable, Sendable {
         toning             = try c.decodeIfPresent(PaperToning.self, forKey: .toning) ?? .silver
         defaultFilter      = try c.decodeIfPresent(OpticalColorFilter.self, forKey: .defaultFilter) ?? .off
         addDarkroomBorder  = try c.decodeIfPresent(Bool.self, forKey: .addDarkroomBorder) ?? false
+        chemistryMode      = try c.decodeIfPresent(DarkroomChemistryMode.self, forKey: .chemistryMode) ?? .standard
+        matStyle           = try c.decodeIfPresent(PrintMatStyle.self, forKey: .matStyle) ?? (addDarkroomBorder ? .museumMat : .fullBleed)
     }
 
     /// Clean neutral digital Rec.709 grayscale reference used for A/B film comparison.

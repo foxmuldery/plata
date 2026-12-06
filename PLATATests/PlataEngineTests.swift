@@ -135,7 +135,7 @@ final class PlataEngineTests: XCTestCase {
 
     func testMetalUniformsMemoryLayoutMatchesShader() {
         // 14 x float4 = 224 bytes exact, 16-byte aligned
-        XCTAssertEqual(MemoryLayout<MonochromeUniformsSwift>.stride, 224)
+        XCTAssertEqual(MemoryLayout<MonochromeUniformsSwift>.stride, 240)
         XCTAssertEqual(MemoryLayout<MonochromeUniformsSwift>.alignment, 16)
     }
 
@@ -471,6 +471,78 @@ final class PlataEngineTests: XCTestCase {
         )
         XCTAssertEqual(Int(rendered.size.width) % 16, 0)
         XCTAssertEqual(Int(rendered.size.height) % 16, 0)
+    }
+
+    func testV140DarkroomChemistryZoneMapAndExhibitionMounting() throws {
+        XCTAssertEqual(DarkroomChemistryMode.standard.next(), .twoBathComp)
+        XCTAssertEqual(DarkroomChemistryMode.twoBathComp.next(), .twoTrayDeep)
+        XCTAssertEqual(DarkroomChemistryMode.twoTrayDeep.next(), .splitGrade)
+        XCTAssertEqual(DarkroomChemistryMode.splitGrade.next(), .standard)
+
+        XCTAssertEqual(PrintMatStyle.fullBleed.next(), .museumMat)
+        XCTAssertEqual(PrintMatStyle.museumMat.next(), .filedCarrier)
+        XCTAssertEqual(PrintMatStyle.filedCarrier.next(), .fullBleed)
+
+        guard MonochromeEngine.shared.device != nil else { return }
+        let sample = PlataStarterPhoto.create(width: 640, height: 480)
+        let baseParams = FilmStock.builtInStocks[2].params
+
+        // Verify all 4 darkroom chemistry processes render cleanly and yield distinct tonal signatures
+        var avgs: [DarkroomChemistryMode: Double] = [:]
+        for mode in DarkroomChemistryMode.allCases {
+            var p = baseParams
+            p.chemistryMode = mode
+            let img = try XCTUnwrap(
+                MonochromeEngine.shared.renderFinalPrint(source: sample, format: .fourThree, config: MonochromeRenderConfig(params: p, filter: .off), longEdge: 320)
+            )
+            avgs[mode] = try averageLuma(of: img)
+        }
+        // Compensating Two-Bath pulls high-EV highlights gently lower than standard single-bath
+        XCTAssertLessThan(avgs[.twoBathComp]!, avgs[.standard]! + 0.01)
+        // Two-Tray Deep Blacks anchors shadow Dmax distinctly
+        XCTAssertNotEqual(avgs[.twoTrayDeep]!, avgs[.standard]!, accuracy: 0.002)
+        // Split-Grade 3-emulsion produces valid distinct silver paper curve
+        XCTAssertGreaterThan(avgs[.splitGrade]!, 0.10)
+        XCTAssertLessThan(avgs[.splitGrade]!, 0.90)
+
+        // Verify Filed Negative Carrier + Optical-Center Bottom-Weighted OLED Anti-Glare Museum Mat
+        var mountParams = baseParams
+        mountParams.matStyle = .filedCarrier
+        mountParams.addDarkroomBorder = true
+        let mounted = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: sample, format: .square, config: MonochromeRenderConfig(params: mountParams, filter: .off), longEdge: 480)
+        )
+        let mw = Int(mounted.size.width.rounded())
+        let mh = Int(mounted.size.height.rounded())
+        XCTAssertEqual(mw % 16, 0, "Exhibition mounted width must be 16px MCU aligned")
+        XCTAssertEqual(mh % 16, 0, "Exhibition mounted height must be 16px MCU aligned")
+        // Optical-center 1.38x bottom weighting makes 1:1 mounted canvas taller than wide
+        XCTAssertGreaterThan(mh, mw, "1:1 optical-center bottom-weighted museum mat must have bottom pad > top pad")
+
+        // Verify top-left paper white is OLED anti-glare (< 250, strictly NOT #FFFFFF 255)
+        let cg = try XCTUnwrap(mounted.cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        XCTAssertLessThan(Int(pixel[0]), 250, "Museum paper white must avoid harsh #FFFFFF OLED glare")
+        XCTAssertGreaterThan(Int(pixel[0]), 230, "Museum paper white must remain bright archival baryta")
+
+        if let outPath = ProcessInfo.processInfo.environment["PLATA_V140_EXHIBIT_OUT"], !outPath.isEmpty {
+            var hiResParams = baseParams
+            hiResParams.chemistryMode = .twoTrayDeep
+            hiResParams.matStyle = .filedCarrier
+            hiResParams.addDarkroomBorder = true
+            hiResParams.toning = .selenium
+            if let exhibit = MonochromeEngine.shared.renderFinalPrint(
+                source: PlataStarterPhoto.create(width: 1440, height: 1080),
+                format: .threeFour,
+                config: MonochromeRenderConfig(params: hiResParams, filter: .y2),
+                longEdge: 1200
+            ), let data = exhibit.jpegData(compressionQuality: 0.92) {
+                try data.write(to: URL(fileURLWithPath: outPath))
+            }
+        }
     }
 
     private func meanAbsDiff(_ a: UIImage, _ b: UIImage) throws -> Double {

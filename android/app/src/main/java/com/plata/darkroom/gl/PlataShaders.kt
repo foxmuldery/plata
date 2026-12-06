@@ -89,6 +89,7 @@ uniform vec4 uSpectralTileAndTau;  // x: stockIdx (0..5 or -1), y: filterIdx (0.
 uniform vec4 uHdCore;              // x: blackFloor, y: whiteCeil, z: pivotEV, w: baseContrast
 uniform vec4 uHdCurveAndOffsets;   // x: nu, y: eps, z: gradeOffset, w: highlightsOffset
 uniform vec4 uShadowsAndHalThresh; // x: shadowsOffset, y: halationThresh
+uniform vec4 uDarkroomCraft;       // x: chemistryMode (0=STD,1=2-BATH,2=2-TRAY,3=SPLIT), y: showZoneMap, z: tpdfDither, w: reserved
 
 vec3 srgbEOTF3(vec3 v) {
     vec3 a = abs(v);
@@ -96,6 +97,34 @@ vec3 srgbEOTF3(vec3 v) {
     vec3 hi = pow((a + 0.055) / 1.055, vec3(2.4));
     vec3 lin = mix(hi, lo, lessThanEqual(a, vec3(0.04045)));
     return sign(v) * lin;
+}
+
+float srgbEOTF1Base(float v) {
+    float a = abs(v);
+    float lin = (a <= 0.04045) ? (a / 12.92) : pow((a + 0.055) / 1.055, 2.4);
+    return sign(v) * lin;
+}
+
+float srgbOETF1Base(float lin) {
+    float x = max(lin, 0.0);
+    return (x <= 0.0031308) ? (12.92 * x) : (1.055 * pow(x, 1.0 / 2.4) - 0.055);
+}
+
+float evalSplitGradePaper(float lVal, float t00, float t5) {
+    float tNeg = pow(max(lVal, 1e-5) / 0.18, -0.65);
+    float e0 = 0.392 * tNeg;
+    const float b0 = 0.8709636;
+    const float invLn10 = 0.43429448;
+    float e1 = max(e0 * (t00 * 5.4954087 + t5 * b0), 1e-6);
+    float e2 = max(e0 * (t00 * 1.0471285 + t5 * b0), 1e-6);
+    float e3 = max(e0 * (t00 * 0.1995262 + t5 * b0), 1e-6);
+    float d1 = 0.31 / (1.0 + exp(-12.1 * log(e1) * invLn10));
+    float d2 = 0.36 / (1.0 + exp(-12.1 * log(e2) * invLn10));
+    float d3 = 0.33 / (1.0 + exp(-12.1 * log(e3) * invLn10));
+    float dPaper = 2.07 * (d1 + d2 + d3);
+    const float dMaxFloor = 0.00851138;
+    float rLin = clamp((pow(10.0, -dPaper) - dMaxFloor) / (1.0 - dMaxFloor), 0.0, 1.0);
+    return srgbOETF1Base(rLin);
 }
 
 float evalHDCurveRaw(float L_lin, float blackFloor, float whiteCeil, float pivotEV, float contrast, float nu, float eps) {
@@ -148,33 +177,75 @@ void main() {
         L_lin = max(dot(rgbLin, wRaw) * gain, 0.0);
     }
 
-    // Stage 3: Generalized Asymmetric Log-Richards H&D Curve + local derivative dY/dEV
+    // Stage 3: Darkroom Chemical Process (Standard / Two-Bath / Two-Tray / 3-Emulsion Split-Grade)
+    float rawZoneEV  = log2(max(L_lin, 1e-5) / 0.18);
+    float chemMode   = uDarkroomCraft.x;
     float blackFloor = uHdCore.x;
     float whiteCeil  = uHdCore.y;
     float pivotEV    = uHdCore.z;
     float grade      = uHdCurveAndOffsets.z;
-    float contrast   = clamp(uHdCore.w * pow(2.0, grade * 0.145), 0.30, 3.20);
-    float nu         = clamp(uHdCurveAndOffsets.x * (1.0 - grade * 0.035), 0.38, 2.20);
     float eps        = uHdCurveAndOffsets.y;
-
-    float y   = evalHDCurveRaw(L_lin, blackFloor, whiteCeil, pivotEV, contrast, nu, eps);
-    float yHi = evalHDCurveRaw(L_lin * 1.1892071, blackFloor, whiteCeil, pivotEV, contrast, nu, eps);
-    float yLo = evalHDCurveRaw(L_lin * 0.8408964, blackFloor, whiteCeil, pivotEV, contrast, nu, eps);
-    float dYdEV = clamp((yHi - yLo) * 2.0, 0.0, 1.0);
-
     float shadows    = uShadowsAndHalThresh.x;
     float highlights = uHdCurveAndOffsets.w;
-    if (abs(shadows) > 1e-4 || abs(highlights) > 1e-4) {
-        float shadowMask    = pow(1.0 - y, 2.15);
-        float highlightMask = pow(y, 1.95);
-        y = clamp(y + (shadows * 0.034) * shadowMask + (highlights * 0.032) * highlightMask, 0.0, 1.0);
+
+    float y;
+    float dYdEV;
+
+    if (chemMode > 2.5) {
+        // Mode 3: 3-Emulsion Variable-Contrast Split-Grade (ISO R172 -> R50)
+        float t00 = exp2(clamp(highlights * 0.28 - grade * 0.22, -2.5, 2.5));
+        float t5  = exp2(clamp(-shadows * 0.26 + grade * 0.36, -2.5, 2.5));
+        y = evalSplitGradePaper(L_lin, t00, t5);
+        float yUp = evalSplitGradePaper(L_lin * 1.0717735, t00, t5);
+        float yDn = evalSplitGradePaper(L_lin * 0.9330330, t00, t5);
+        dYdEV = clamp(abs(yUp - yDn) * 5.0, 0.0, 1.0);
+    } else if (chemMode > 1.5) {
+        // Mode 2: Two-Tray Paper Developer (Soft First Tray + High-Density Hydroquinone Deep Blacks)
+        float softGrade = grade - 1.35;
+        float cSoft  = clamp(uHdCore.w * pow(2.0, softGrade * 0.145), 0.30, 3.20);
+        float nuSoft = clamp(uHdCurveAndOffsets.x * (1.0 - softGrade * 0.035), 0.38, 2.20);
+        float ySoft  = evalHDCurveRaw(L_lin, blackFloor, whiteCeil, pivotEV, cSoft, nuSoft, eps);
+        float yHi    = evalHDCurveRaw(L_lin * 1.1892071, blackFloor, whiteCeil, pivotEV, cSoft, nuSoft, eps);
+        float yLo    = evalHDCurveRaw(L_lin * 0.8408964, blackFloor, whiteCeil, pivotEV, cSoft, nuSoft, eps);
+        if (abs(shadows) > 1e-4 || abs(highlights) > 1e-4) {
+            ySoft = clamp(ySoft + (shadows * 0.034) * pow(1.0 - ySoft, 2.15) + (highlights * 0.032) * pow(ySoft, 1.95), 0.0, 1.0);
+        }
+        float rLinSoft = max(srgbEOTF1Base(ySoft), 0.00851138);
+        float dSoft = clamp(-log(rLinSoft) * 0.43429448, 0.0, 2.07);
+        float tMask = pow(smoothstep(0.65, 1.55, dSoft), 1.4);
+        float d2Bath = dSoft + 0.72 * max(2.07 - dSoft, 0.0) * tMask;
+        const float dMaxFloor = 0.00851138;
+        float rLin2 = clamp((pow(10.0, -d2Bath) - dMaxFloor) / (1.0 - dMaxFloor), 0.0, 1.0);
+        y = srgbOETF1Base(rLin2);
+        dYdEV = clamp((yHi - yLo) * 2.0 * (1.0 + 0.35 * tMask), 0.0, 1.0);
+    } else {
+        // Mode 0 (Standard) & Mode 1 (Compensating Two-Bath C1 log-exhaustion above +0.5 EV)
+        float L_eff = L_lin;
+        if (chemMode > 0.5) {
+            const float xKnee = 0.50;
+            const float alpha = 0.65;
+            float xComp = (rawZoneEV <= xKnee) ? rawZoneEV : (xKnee + log(1.0 + alpha * (rawZoneEV - xKnee)) / alpha);
+            L_eff = 0.18 * exp2(xComp);
+        }
+        float contrast = clamp(uHdCore.w * pow(2.0, grade * 0.145), 0.30, 3.20);
+        float nu       = clamp(uHdCurveAndOffsets.x * (1.0 - grade * 0.035), 0.38, 2.20);
+        y = evalHDCurveRaw(L_eff, blackFloor, whiteCeil, pivotEV, contrast, nu, eps);
+        float yHi = evalHDCurveRaw(L_eff * 1.1892071, blackFloor, whiteCeil, pivotEV, contrast, nu, eps);
+        float yLo = evalHDCurveRaw(L_eff * 0.8408964, blackFloor, whiteCeil, pivotEV, contrast, nu, eps);
+        dYdEV = clamp((yHi - yLo) * 2.0, 0.0, 1.0);
+        if (abs(shadows) > 1e-4 || abs(highlights) > 1e-4) {
+            float shadowMask    = pow(1.0 - y, 2.15);
+            float highlightMask = pow(y, 1.95);
+            y = clamp(y + (shadows * 0.034) * shadowMask + (highlights * 0.032) * highlightMask, 0.0, 1.0);
+        }
     }
 
     float halThresh = uShadowsAndHalThresh.y;
     float halEnergy = smoothstep(halThresh, halThresh + 0.35, L_lin);
 
-    // .r = y_hd, .g = halation energy, .b = local dY/dEV slope, .a = 1.0 (in-frame)
-    fragColor = vec4(y, halEnergy, dYdEV, 1.0);
+    // Pack radiometric rawZoneEV [-6..+4] into alpha [0.55..1.0] (safe on BOTH RGBA16F & RGBA8 GPUs; 0.0 stays out-of-frame!)
+    float packedZoneAlpha = 0.55 + 0.45 * clamp((rawZoneEV + 6.0) / 10.0, 0.0, 1.0);
+    fragColor = vec4(y, halEnergy, dYdEV, packedZoneAlpha);
 }
 """
     }
@@ -223,7 +294,8 @@ uniform vec2 uViewSize;
 uniform vec4 uToneShadowAndDmax;   // xyz: shadow mult, w: seleniumDmaxBoost
 uniform vec4 uToneMid;             // xyz: mid mult
 uniform vec4 uToneHigh;            // xyz: high mult
-uniform vec4 uEmulsionCraft;       // x: filmSoftness, y: callierQ, z: grainMorphology (0=tab..1=cubic), w: reserved
+uniform vec4 uEmulsionCraft;       // x: filmSoftness, y: callierQ, z: grainMorphology (0=tab..1=cubic), w: showZebra
+uniform vec4 uDarkroomCraft;       // x: chemistryMode, y: showZoneMap, z: tpdfDither, w: reserved
 
 float srgbEOTF1(float v) {
     float a = abs(v);
@@ -408,6 +480,9 @@ void main() {
         float midMask = 0.45 + 0.55 * (4.0 * y * (1.0 - y));
         float callierBell = exp(-pow((y - 0.42) / 0.26, 2.0));
         float totalMicroContrast = acutance * midMask + callierQ * 0.55 * callierBell;
+        if (uDarkroomCraft.x > 0.5 && uDarkroomCraft.x < 1.5) {
+            totalMicroContrast += 0.10 * midMask;
+        }
         y = clamp(y + dog * totalMicroContrast, 0.0, 1.0);
     }
 
@@ -479,7 +554,35 @@ void main() {
     outLin *= vig;
 
     vec3 outSRGB = srgbOETF3(outLin);
-    if (uEmulsionCraft.w > 0.5 && y >= 0.962) {
+
+    // TPDF anti-banding dithering eliminates 8-bit dark-shadow contours
+    if (uDarkroomCraft.z > 0.5) {
+        vec2 pxCoord = vUv * viewSize;
+        float r1 = fract(sin(dot(pxCoord, vec2(12.9898, 78.233)) + uGrainSeedAndZoom.y) * 43758.5453);
+        float r2 = fract(sin(dot(pxCoord + vec2(17.3, 29.1), vec2(39.346, 11.135)) + uGrainSeedAndZoom.y) * 23421.631);
+        float tpdf = (r1 + r2 - 1.0) * (0.5 / 255.0);
+        outSRGB = clamp(outSRGB + vec3(tpdf), 0.0, 1.0);
+    }
+
+    // Optional live Ansel Adams Zone System 0-X 6-Tier Semantic False-Color Overlay
+    if (uDarkroomCraft.y > 0.5) {
+        float ev = ((baseSample.a - 0.55) / 0.45) * 10.0 - 6.0;
+        vec3 zoneColor;
+        if (ev <= -4.5) {
+            zoneColor = vec3(0.03, 0.03, 0.04);
+        } else if (ev <= -1.5) {
+            zoneColor = vec3(0.14, 0.25, 0.58);
+        } else if (ev <= 0.5) {
+            zoneColor = vec3(0.47, 0.48, 0.49);
+        } else if (ev <= 2.2) {
+            zoneColor = vec3(0.84, 0.64, 0.26);
+        } else if (ev <= 3.1) {
+            zoneColor = vec3(0.84, 0.16, 0.19);
+        } else {
+            zoneColor = vec3(0.97, 0.97, 0.97);
+        }
+        outSRGB = mix(outSRGB, zoneColor, 0.72);
+    } else if (uEmulsionCraft.w > 0.5 && y >= 0.962) {
         vec2 px = vUv * viewSize;
         float stripe = fract((px.x + px.y) * 0.075);
         if (stripe < 0.42) {

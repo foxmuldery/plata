@@ -6,7 +6,7 @@ struct VertexOut {
     float2 uv;
 };
 
-/// 224-byte strictly 16-byte aligned uniform block shared identically between Swift and MSL.
+/// 240-byte strictly 16-byte aligned uniform block shared identically between Swift and MSL.
 struct MonochromeUniforms {
     float4 filmWeightsAndGain;   // xyz: emulsion linear sRGB weights, w: maxAutoGain (12.0 soft / 1.0 raw)
     float4 filterTransAndP3;     // xyz: optical filter linear transmission, w: isDisplayP3 (0 or 1)
@@ -22,6 +22,7 @@ struct MonochromeUniforms {
     float4 toneHighAndReserved;  // xyz: highlight linear mult (L* ~ 96), w: halationActive (0 or 1)
     float4 spectralTileAndTau;   // x: stockTileIdx (0..5 or -1), y: filterTileIdx (0..4), z: tau81, w: useSpectralLUT (0/1)
     float4 emulsionCraft;        // x: filmSoftness (0..0.45), y: callierQ (0..0.38), z: grainMorphology (0=tab..1=cubic), w: showZebra (0/1)
+    float4 darkroomCraft;        // x: chemistryMode (0=STD,1=2-BATH,2=2-TRAY,3=SPLIT), y: showZoneMap (0/1), z: tpdfDither (0/1), w: reserved
 };
 
 struct BlurUniforms {
@@ -163,11 +164,11 @@ static inline float evalHDCurveRaw(
     return blackFloor + (whiteCeil - blackFloor) * yNorm;
 }
 
-static inline float2 evalHDCurveAndSlope(float L_lin, constant MonochromeUniforms& u) {
+static inline float2 evalHDCurveAndSlopeWithBias(float L_lin, constant MonochromeUniforms& u, float gradeBias) {
     float blackFloor = u.hdCore.x;
     float whiteCeil  = u.hdCore.y;
     float pivotEV    = u.hdCore.z;
-    float grade      = u.hdCurveAndOffsets.z;
+    float grade      = u.hdCurveAndOffsets.z + gradeBias;
     float contrast   = clamp(u.hdCore.w * pow(2.0f, grade * 0.145f), 0.30f, 3.20f);
     float nu         = clamp(u.hdCurveAndOffsets.x * (1.0f - grade * 0.035f), 0.38f, 2.20f);
     float eps        = u.hdCurveAndOffsets.y;
@@ -189,6 +190,23 @@ static inline float2 evalHDCurveAndSlope(float L_lin, constant MonochromeUniform
         y = clamp(y + (shadows * 0.034f) * shadowMask + (highlights * 0.032f) * highlightMask, 0.0f, 1.0f);
     }
     return float2(y, dYdEV);
+}
+
+static inline float evalSplitGradePaper(float lVal, float t00, float t5) {
+    float tNeg = pow(max(lVal, 1e-5f) / 0.18f, -0.65f);
+    float e0 = 0.392f * tNeg;
+    // Calibrated 3-emulsion green log-speeds (+0.74, +0.02, -0.70), unified blue log-speed (-0.06)
+    const float b0 = 0.8709636f; // 10^-0.06
+    float e1 = max(e0 * (t00 * 5.4954087f + t5 * b0), 1e-6f);
+    float e2 = max(e0 * (t00 * 1.0471285f + t5 * b0), 1e-6f);
+    float e3 = max(e0 * (t00 * 0.1995262f + t5 * b0), 1e-6f);
+    float d1 = 0.31f / (1.0f + exp(-12.1f * log10(e1)));
+    float d2 = 0.36f / (1.0f + exp(-12.1f * log10(e2)));
+    float d3 = 0.33f / (1.0f + exp(-12.1f * log10(e3)));
+    float dPaper = 2.07f * (d1 + d2 + d3);
+    const float dMaxFloor = 0.00851138f; // 10^-2.07
+    float rLin = clamp((pow(10.0f, -dPaper) - dMaxFloor) / (1.0f - dMaxFloor), 0.0f, 1.0f);
+    return srgbOETF1(rLin);
 }
 
 // MARK: - Geometry Cover UV Helper
@@ -363,14 +381,54 @@ fragment float4 plataBasePassFragment(
         u.filmWeightsAndGain.w
     );
 
-    float2 hdAndSlope = evalHDCurveAndSlope(L_lin, u);
+    // True pre-curve radiometric EV relative to Zone V (18% middle gray) for Ansel Adams Zone 0-X overlay
+    float rawZoneEV = log2(max(L_lin, 1e-5f) / 0.18f);
+
+    float chemMode = u.darkroomCraft.x;
+    float2 hdAndSlope;
+
+    if (chemMode > 2.5f) {
+        // Mode 3: 3-Emulsion Variable-Contrast Split-Grade Analytical Paper Model (ISO R172 -> R50)
+        // Highlights vernier governs 00# Soft Green Exposure; Shadows/Grade govern 5# Hard Blue Exposure.
+        float gradeOff = u.hdCurveAndOffsets.z;
+        float hiOff    = u.hdCurveAndOffsets.w;
+        float shOff    = u.acutanceAndBypass.x;
+        float t00 = exp2(clamp(hiOff * 0.28f - gradeOff * 0.22f, -2.5f, 2.5f));
+        float t5  = exp2(clamp(-shOff * 0.26f + gradeOff * 0.36f, -2.5f, 2.5f));
+
+        float ySplit = evalSplitGradePaper(L_lin, t00, t5);
+        float yUp    = evalSplitGradePaper(L_lin * 1.0717735f, t00, t5); // +0.1 EV
+        float yDn    = evalSplitGradePaper(L_lin * 0.9330330f, t00, t5); // -0.1 EV
+        hdAndSlope = float2(ySplit, abs(yUp - yDn) * 5.0f);
+    } else if (chemMode > 1.5f) {
+        // Mode 2: Two-Tray Paper Developer (Soft First Tray Highlights + High-Density Hydroquinone Deep Blacks)
+        float2 softPair = evalHDCurveAndSlopeWithBias(L_lin, u, -1.35f);
+        float rLinSoft = max(srgbEOTF1(softPair.x), 0.00851138f);
+        float dSoft = clamp(-log10(rLinSoft), 0.0f, 2.07f);
+        float thresholdMask = pow(smoothstep(0.65f, 1.55f, dSoft), 1.4f);
+        float d2Bath = dSoft + 0.72f * max(2.07f - dSoft, 0.0f) * thresholdMask;
+        const float dMaxFloor = 0.00851138f;
+        float rLin2 = clamp((pow(10.0f, -d2Bath) - dMaxFloor) / (1.0f - dMaxFloor), 0.0f, 1.0f);
+        hdAndSlope = float2(srgbOETF1(rLin2), softPair.y * (1.0f + 0.35f * thresholdMask));
+    } else if (chemMode > 0.5f) {
+        // Mode 1: Compensating Two-Bath Negative Developer (C1 gelatin exhaustion above +0.5 EV; Z2-Z5 zero shift)
+        float x = rawZoneEV;
+        const float xKnee = 0.50f;
+        const float alpha = 0.65f;
+        float xComp = (x <= xKnee) ? x : (xKnee + log(1.0f + alpha * (x - xKnee)) / alpha);
+        float L_2bath = 0.18f * exp2(xComp);
+        hdAndSlope = evalHDCurveAndSlopeWithBias(L_2bath, u, 0.0f);
+    } else {
+        // Mode 0: Classic Standard Silver-Gelatin H&D Curve
+        hdAndSlope = evalHDCurveAndSlopeWithBias(L_lin, u, 0.0f);
+    }
 
     // Extract highlight energy from Stage 2 linear exposure L_lin BEFORE H&D shoulder compression
     float halThresh = u.halationAndZoom.x;
     float halEnergy = smoothstep(halThresh, halThresh + 0.35f, L_lin);
 
-    // .r = y_hd, .g = halation energy, .b = local H&D transfer slope dY/dEV, .a = 1.0
-    return float4(hdAndSlope.x, halEnergy, hdAndSlope.y, 1.0f);
+    // .r = y_hd, .g = halation energy, .b = local H&D transfer slope dY/dEV, .a = true pre-curve Zone EV
+    return float4(hdAndSlope.x, halEnergy, hdAndSlope.y, rawZoneEV);
 }
 
 // MARK: - Pass 2: Separable 9-Tap Gaussian Blur (Dual-Radius Exponential Halation Pyramid)
@@ -492,6 +550,10 @@ fragment float4 plataCompositePassFragment(
         // Callier Q bell peaks at medium silver density (D ~ 1.2-1.5 -> print y ~ 0.42), tapering to 0 at Dmin/Dmax
         float callierBell = exp(-pow((y - 0.42f) / 0.26f, 2.0f));
         float totalMicroContrast = acutance * midMask + callierQ * 0.55f * callierBell;
+        // Compensating Two-Bath surface development adds subtle Eberhard adjacency crispness
+        if (u.darkroomCraft.x > 0.5f && u.darkroomCraft.x < 1.5f) {
+            totalMicroContrast += 0.10f * midMask;
+        }
         y = clamp(y + dog * totalMicroContrast, 0.0f, 1.0f);
     }
 
@@ -578,8 +640,35 @@ fragment float4 plataCompositePassFragment(
 
     float3 outSRGB = srgbOETF3(outLin);
 
-    // Optional live viewfinder Zone IX-X Highlight Clipping Zebra (ETTR street metering aid)
-    if (u.emulsionCraft.w > 0.5f && y >= 0.962f) {
+    // TPDF (Triangular Probability Density Function) anti-banding dithering eliminates 8-bit dark-shadow contours
+    if (u.darkroomCraft.z > 0.5f) {
+        float2 pxCoord = in.uv * viewSize;
+        float r1 = fract(sin(dot(pxCoord, float2(12.9898f, 78.233f)) + u.grainSeedAndPan.y) * 43758.5453f);
+        float r2 = fract(sin(dot(pxCoord + float2(17.3f, 29.1f), float2(39.346f, 11.135f)) + u.grainSeedAndPan.y) * 23421.631f);
+        float tpdf = (r1 + r2 - 1.0f) * (0.5f / 255.0f);
+        outSRGB = clamp(outSRGB + float3(tpdf), 0.0f, 1.0f);
+    }
+
+    // Optional live Ansel Adams Zone System 0-X 6-Tier Semantic False-Color Overlay (on-demand metering view)
+    if (u.darkroomCraft.y > 0.5f) {
+        float ev = baseSample.a; // Exact pre-curve radiometric stops relative to 18% Zone V
+        float3 zoneColor;
+        if (ev <= -4.5f) {
+            zoneColor = float3(0.03f, 0.03f, 0.04f);       // Zone 0: Pure Black
+        } else if (ev <= -1.5f) {
+            zoneColor = float3(0.14f, 0.25f, 0.58f);       // Zone I-III: Cool Indigo (Shadow Texture Anchor)
+        } else if (ev <= 0.5f) {
+            zoneColor = float3(0.47f, 0.48f, 0.49f);       // Zone IV-V: Neutral Middle Gray
+        } else if (ev <= 2.2f) {
+            zoneColor = float3(0.84f, 0.64f, 0.26f);       // Zone VI-VII: Warm Amber (Skin & Highlight Texture)
+        } else if (ev <= 3.1f) {
+            zoneColor = float3(0.84f, 0.16f, 0.19f);       // Zone VIII-IX: Crimson Alert (Highlight Ceiling)
+        } else {
+            zoneColor = float3(0.97f, 0.97f, 0.97f);       // Zone X: Sensor Saturation Pure White
+        }
+        outSRGB = mix(outSRGB, zoneColor, 0.72f);
+    } else if (u.emulsionCraft.w > 0.5f && y >= 0.962f) {
+        // Optional live viewfinder Zone IX-X Highlight Clipping Zebra (ETTR street metering aid)
         float2 px = in.uv * viewSize;
         float stripe = fract((px.x + px.y) * 0.075f);
         if (stripe < 0.42f) {

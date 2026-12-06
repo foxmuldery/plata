@@ -7,13 +7,16 @@ import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.model.BuiltInFilms
 import com.plata.darkroom.model.CameraFlashMode
 import com.plata.darkroom.model.CaptureSourceMode
+import com.plata.darkroom.model.DarkroomChemistryMode
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintExportPreset
+import com.plata.darkroom.model.PrintMatStyle
 import com.plata.darkroom.model.SensitometryMath
 import com.plata.darkroom.model.SnapFocusMode
+import com.plata.darkroom.model.ViewfinderMeterOverlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -191,5 +194,21 @@ class PlataSensitometryTest {
         assertEquals(ExifInterface.ORIENTATION_ROTATE_90, Camera2Controller.exifOrientationFromSensor(90))
         assertEquals(ExifInterface.ORIENTATION_ROTATE_180, Camera2Controller.exifOrientationFromSensor(180))
         assertEquals(ExifInterface.ORIENTATION_ROTATE_270, Camera2Controller.exifOrientationFromSensor(270))
+    }
+
+    @Test
+    fun v140DarkroomChemistryMountingAndZoneOverlayCycleCleanly() {
+        assertEquals(DarkroomChemistryMode.TWO_BATH_COMP, DarkroomChemistryMode.STANDARD.next())
+        assertEquals(DarkroomChemistryMode.TWO_TRAY_DEEP, DarkroomChemistryMode.TWO_BATH_COMP.next())
+        assertEquals(DarkroomChemistryMode.SPLIT_GRADE, DarkroomChemistryMode.TWO_TRAY_DEEP.next())
+        assertEquals(DarkroomChemistryMode.STANDARD, DarkroomChemistryMode.SPLIT_GRADE.next())
+
+        assertEquals(PrintMatStyle.MUSEUM_MAT, PrintMatStyle.FULL_BLEED.next())
+        assertEquals(PrintMatStyle.FILED_CARRIER, PrintMatStyle.MUSEUM_MAT.next())
+        assertEquals(PrintMatStyle.FULL_BLEED, PrintMatStyle.FILED_CARRIER.next())
+
+        assertEquals(ViewfinderMeterOverlay.ZEBRA, ViewfinderMeterOverlay.OFF.next())
+        assertEquals(ViewfinderMeterOverlay.ZONE_MAP, ViewfinderMeterOverlay.ZEBRA.next())
+        assertEquals(ViewfinderMeterOverlay.OFF, ViewfinderMeterOverlay.ZONE_MAP.next())
     }
 }

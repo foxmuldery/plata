@@ -47,7 +47,9 @@ import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PrintExportPreset
+import com.plata.darkroom.model.PrintMatStyle
 import com.plata.darkroom.model.SnapFocusMode
+import com.plata.darkroom.model.ViewfinderMeterOverlay
 import com.plata.darkroom.ui.camera.CameraScreen
 import com.plata.darkroom.ui.catalog.FilmCatalogSheet
 import com.plata.darkroom.ui.darkroom.DarkroomScreen
@@ -103,8 +105,8 @@ private fun PlataAppRoot() {
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.3.1"
-    val currentVersionCode = 12
+    val currentVersionName = "1.4.0"
+    val currentVersionCode = 13
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
@@ -143,6 +145,7 @@ private fun PlataAppRoot() {
     var isRawSensorSupported by remember { mutableStateOf(false) }
     var snapFocusMode by remember { mutableStateOf(SnapFocusMode.AF) }
     var framelineFocal by remember { mutableStateOf(FramelineFocal.MM28) }
+    var meterOverlay by remember { mutableStateOf(ViewfinderMeterOverlay.OFF) }
     var isAeLocked by remember { mutableStateOf(false) }
     var exportPreset by remember { mutableStateOf(PrintExportPreset.SOCIAL_1440) }
     var evBias by remember { mutableFloatStateOf(0.0f) }
@@ -661,9 +664,13 @@ private fun PlataAppRoot() {
                         postBanner(if (locked) "AE 已锁定测光" else "AE 自动测光")
                     },
                     onToggleZebra = {
-                        val next = !params.showHighlightZebra
-                        params = params.copy(showHighlightZebra = next)
-                        postBanner(if (next) "Zone IX 高光斑马纹 · 开启" else "高光斑马纹 · 关闭")
+                        val next = meterOverlay.next()
+                        meterOverlay = next
+                        params = params.copy(
+                            showHighlightZebra = (next == ViewfinderMeterOverlay.ZEBRA),
+                            showZoneMap = (next == ViewfinderMeterOverlay.ZONE_MAP)
+                        )
+                        postBanner(next.labelZh)
                     },
                     onCycleFlash = {
                         val next = flashMode.next()
@@ -763,7 +770,23 @@ private fun PlataAppRoot() {
                         params = params.copy(aspectRatio = ratio)
                     },
                     onTogglePaperBorder = {
-                        params = params.copy(paperBorder = !params.paperBorder)
+                        val nextMat = params.effectiveMatStyle.next()
+                        params = params.copy(
+                            matStyle = nextMat,
+                            paperBorder = (nextMat != PrintMatStyle.FULL_BLEED)
+                        )
+                        postBanner("装裱 · ${nextMat.labelZh}")
+                    },
+                    onToggleZoneMap = {
+                        val next = !params.showZoneMap
+                        params = params.copy(showZoneMap = next)
+                        postBanner(if (next) "亚当斯 Zone 0–X 六阶区域透视 · ON" else "区域透视 · OFF")
+                    },
+                    onCycleChemistryMode = {
+                        val next = params.chemistryMode.next()
+                        activeMemorySlot = null
+                        params = params.copy(chemistryMode = next)
+                        postBanner(next.labelZh)
                     },
                     onCycleExportPreset = {
                         val next = exportPreset.next()

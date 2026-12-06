@@ -297,6 +297,13 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             GLES30.glGetUniformLocation(baseProg, "uShadowsAndHalThresh"),
             params.shadows, params.halationThresh, 0f, 0f
         )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(baseProg, "uDarkroomCraft"),
+            params.chemistryMode.shaderIndex,
+            if (params.showZoneMap) 1f else 0f,
+            1f,
+            0f
+        )
         drawQuad(quadBuffer)
 
         // PASS 2: Dual-Radius Separable 9-Tap Gaussian Halation Pyramid (1/4 narrow + 1/8 wide)
@@ -396,6 +403,13 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             params.callierQ,
             params.grainMorphology,
             if (params.showHighlightZebra) 1f else 0f
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(compositeProgram, "uDarkroomCraft"),
+            params.chemistryMode.shaderIndex,
+            if (params.showZoneMap) 1f else 0f,
+            1f,
+            0f
         )
         drawQuad(screenQuad)
     }
