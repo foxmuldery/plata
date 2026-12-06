@@ -364,6 +364,7 @@ RAW = {
     "导出校准 JSON": ("匯出校準 JSON", "Export JSON", "JSON 書出", "JSON 내보내기", "JSON export.", "Exporter JSON", "Exportar JSON", "Esporta JSON"),
     "导入专业校准 JSON": ("匯入專業校準 JSON", "Import Pro Calibration JSON", "校正 JSON を読み込む", "프로 캘리브레이션 JSON 가져오기", "Kalibrierungs-JSON importieren", "Importer JSON de calibration", "Importar JSON de calibración", "Importa JSON di calibrazione"),
     "SILVER PRESETS · 10 款银盐黑白预设": ("SILVER PRESETS · 10 款銀鹽黑白預設", "SILVER PRESETS · 10 MONOCHROME STYLES", "SILVER PRESETS · 10種の銀塩プリセット", "SILVER PRESETS · 10종 은염 프리셋", "SILVER PRESETS · 10 SILBER-STILE", "SILVER PRESETS · 10 STYLES ARGENTIQUES", "SILVER PRESETS · 10 ESTILOS A LA PLATA", "SILVER PRESETS · 10 STILI ARGENTICI"),
+    "已恢复中心连续对焦": ("已恢復中心連續對焦", "Center continuous AF restored", "中央コンティニュアスAFを復元", "중앙 연속 AF 복원", "Zentraler Dauer-AF aktiv", "AF continu centré rétabli", "AF continuo central restaurado", "AF continuo centrale ripristinato"),
 }
 
 LANGS = ["zh-Hant", "en", "ja", "ko", "de", "fr", "es", "it"]

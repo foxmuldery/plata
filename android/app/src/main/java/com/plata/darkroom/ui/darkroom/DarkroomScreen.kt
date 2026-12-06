@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -221,11 +222,16 @@ fun DarkroomScreen(
         }
 
         val controlBench: @Composable (Boolean) -> Unit = { compact ->
-        // 4. 1:1 iOS Sculpted Clock-Free Anodized Aluminum Darkroom Bench
-        Column(
+        // 4. 1:1 iOS Sculpted Clock-Free Anodized Aluminum Darkroom Bench (ergonomically centered on wide foldables)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .anodizedDeckBackground(topHairline = !compact)
+                .anodizedDeckBackground(topHairline = !compact),
+            contentAlignment = Alignment.Center
+        ) {
+        Column(
+            modifier = Modifier
+                .then(if (compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 560.dp).fillMaxWidth())
                 .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -464,6 +470,7 @@ fun DarkroomScreen(
                     }
                 )
             }
+        }
         }
         }
 

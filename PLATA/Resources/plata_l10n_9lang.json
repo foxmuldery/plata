@@ -3358,5 +3358,15 @@
     "fr": "SILVER PRESETS · 10 STYLES ARGENTIQUES",
     "es": "SILVER PRESETS · 10 ESTILOS A LA PLATA",
     "it": "SILVER PRESETS · 10 STILI ARGENTICI"
+  },
+  "已恢复中心连续对焦": {
+    "zh-Hant": "已恢復中心連續對焦",
+    "en": "Center continuous AF restored",
+    "ja": "中央コンティニュアスAFを復元",
+    "ko": "중앙 연속 AF 복원",
+    "de": "Zentraler Dauer-AF aktiv",
+    "fr": "AF continu centré rétabli",
+    "es": "AF continuo central restaurado",
+    "it": "AF continuo centrale ripristinato"
   }
 }

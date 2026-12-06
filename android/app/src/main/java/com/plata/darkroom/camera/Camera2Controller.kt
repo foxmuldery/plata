@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.ImageFormat
+import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -12,6 +13,7 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.DngCreator
 import android.hardware.camera2.TotalCaptureResult
+import android.hardware.camera2.params.MeteringRectangle
 import android.media.Image
 import android.media.ImageReader
 import android.os.Build
@@ -42,6 +44,7 @@ class Camera2Controller(
     private val onTelemetryUpdate: (iso: Int, shutterLabel: String) -> Unit,
     private val onJpegCaptured: (ByteArray) -> Unit,
     private val onCameraError: (String) -> Unit,
+    private val onCameraSuspended: (String) -> Unit = {},
     private val onRawDngSaved: (String) -> Unit = {},
     private val onCapabilitiesDetected: (rawSupported: Boolean, minFocusDiopters: Float) -> Unit = { _, _ -> }
 ) {
@@ -62,6 +65,11 @@ class Camera2Controller(
     private var isFlashAvailable: Boolean = false
     private var sensorOrientation: Int = 90
     private var minFocusDistanceDiopters: Float = 0f
+    private var sensorActiveArray: Rect? = null
+    private var maxAfRegions: Int = 0
+    private var maxAeRegions: Int = 0
+    @Volatile
+    private var activeMeteringRect: MeteringRectangle? = null
 
     @Volatile
     var isRawSupported: Boolean = false
@@ -151,6 +159,9 @@ class Camera2Controller(
         isFlashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
         sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
         minFocusDistanceDiopters = characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
+        sensorActiveArray = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+        maxAfRegions = characteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0
+        maxAeRegions = characteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
 
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val capabilities = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
@@ -228,7 +239,15 @@ class Camera2Controller(
                         isStarting = false
                         camera.close()
                         cameraDevice = null
-                        onCameraError("相机硬件初始化失败 ($error)")
+                        // Transient OS/fold/screen-lock revocations should NOT pollute error diagnostics or kill recovery
+                        if (error == ERROR_CAMERA_DISABLED ||
+                            error == ERROR_CAMERA_IN_USE ||
+                            error == ERROR_MAX_CAMERAS_IN_USE
+                        ) {
+                            onCameraSuspended("系统锁屏/切后台或折叠切换暂挂相机 ($error)")
+                        } else {
+                            onCameraError("相机硬件初始化失败 ($error)")
+                        }
                     }
                 },
                 cameraHandler
@@ -257,7 +276,65 @@ class Camera2Controller(
 
     fun updateSnapFocusMode(mode: SnapFocusMode) {
         snapFocusMode = mode
+        if (mode != SnapFocusMode.AF) {
+            activeMeteringRect = null
+        }
         applyRepeatingPreviewRequest()
+    }
+
+    /**
+     * Triggers hardware Camera2 spot AF + AE metering at normalized viewfinder coordinates (nx, ny in 0..1).
+     * Automatically returns fixed zone focus back to AF while respecting AE-Lock if engaged.
+     */
+    fun focusAndMeterAt(normX: Float, normY: Float) {
+        val array = sensorActiveArray ?: return
+        if (array.width() <= 0 || array.height() <= 0) return
+        snapFocusMode = SnapFocusMode.AF
+        val (sx, sy) = mapNormalizedViewToSensor(normX, normY, effectiveCaptureOrientationDegrees())
+        val cx = (sx * array.width()).roundToInt().coerceIn(0, array.width() - 1)
+        val cy = (sy * array.height()).roundToInt().coerceIn(0, array.height() - 1)
+        val half = (minOf(array.width(), array.height()) * 0.08f).roundToInt().coerceAtLeast(32)
+        val left = (cx - half).coerceIn(0, (array.width() - 2).coerceAtLeast(0))
+        val top = (cy - half).coerceIn(0, (array.height() - 2).coerceAtLeast(0))
+        val right = (cx + half).coerceIn(left + 1, array.width())
+        val bottom = (cy + half).coerceIn(top + 1, array.height())
+        activeMeteringRect = MeteringRectangle(left, top, right - left, bottom - top, 900)
+
+        val camera = cameraDevice ?: return
+        val session = captureSession ?: return
+        val pSurface = previewSurface ?: return
+        runCatching {
+            // 1. Fire one-shot AF trigger (+ AE precapture if not AE-locked) for snappy mechanical focus lock
+            val triggerReq = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                addTarget(pSurface)
+                configureAeAndFlash(this, forStillCapture = false)
+                set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+                if (!isAeLocked) {
+                    set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_START)
+                }
+            }.build()
+            session.capture(triggerReq, previewCaptureCallback, cameraHandler)
+            // 2. Maintain repeating preview with the new spot metering region active
+            applyRepeatingPreviewRequest()
+        }
+    }
+
+    /** Resets spot AF/AE regions back to centered continuous auto focus & metering. */
+    fun resetCenterFocusAndMeter() {
+        snapFocusMode = SnapFocusMode.AF
+        activeMeteringRect = null
+        val camera = cameraDevice ?: return
+        val session = captureSession ?: return
+        val pSurface = previewSurface ?: return
+        runCatching {
+            val cancelReq = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                addTarget(pSurface)
+                configureAeAndFlash(this, forStillCapture = false)
+                set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL)
+            }.build()
+            session.capture(cancelReq, previewCaptureCallback, cameraHandler)
+            applyRepeatingPreviewRequest()
+        }
     }
 
     fun setSuperSnapFocusDiopters(diopters: Float?) {
@@ -296,6 +373,16 @@ class Camera2Controller(
             builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, targetDiopters.coerceIn(0f, minFocusDistanceDiopters))
         } else {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+            activeMeteringRect?.let { region ->
+                if (maxAfRegions > 0) {
+                    builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(region))
+                }
+            }
+        }
+        if (!isAeLocked && maxAeRegions > 0) {
+            activeMeteringRect?.let { region ->
+                builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(region))
+            }
         }
         builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, computeAeCompSteps())
         builder.set(CaptureRequest.CONTROL_AE_LOCK, isAeLocked)
@@ -606,6 +693,25 @@ class Camera2Controller(
     }
 
     companion object {
+        /**
+         * Maps normalized viewfinder coordinates (nx, ny in 0..1) into Camera2 sensor-array coordinates
+         * respecting the effective clockwise capture orientation degrees (0, 90, 180, 270).
+         */
+        fun mapNormalizedViewToSensor(
+            nx: Float,
+            ny: Float,
+            effectiveOrientationDeg: Int
+        ): Pair<Float, Float> {
+            val u = nx.coerceIn(0f, 1f)
+            val v = ny.coerceIn(0f, 1f)
+            return when (((effectiveOrientationDeg % 360) + 360) % 360) {
+                90 -> v to (1f - u)
+                180 -> (1f - u) to (1f - v)
+                270 -> (1f - v) to u
+                else -> u to v
+            }
+        }
+
         /** Maps Android CameraCharacteristics.SENSOR_ORIENTATION degrees to standard EXIF/DNG orientation tags. */
         fun exifOrientationFromSensor(sensorOrientationDegrees: Int): Int = when ((sensorOrientationDegrees % 360 + 360) % 360) {
             90 -> ExifInterface.ORIENTATION_ROTATE_90

@@ -61,6 +61,14 @@ struct CameraScreenView: View {
     @State private var activeContactSheetRoll: SuperSnapRoll? = nil
     @State private var runContactDevelopingRitual: Bool = true
 
+    // Tap-to-Focus & Spot Exposure Metering rangefinder reticle state
+    @State private var focusReticleNormPoint: CGPoint? = nil
+    @State private var focusReticleId: Int = 0
+    @State private var focusReticleIsCenterReset: Bool = false
+    @State private var focusReticleScale: CGFloat = 1.0
+    @State private var focusReticleOpacity: Double = 0.0
+    @State private var focusReticleDismissTask: Task<Void, Never>?
+
     let onOpenDarkroom: (UIImage?, FilmStock, OpticalColorFilter, EaselFormat) -> Void
 
     private var effectiveFormat: EaselFormat {
@@ -286,12 +294,6 @@ struct CameraScreenView: View {
             ZStack(alignment: .bottom) {
                 viewfinderSection
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if isFilmFilterDrawerOpen {
-                            closeFilmFilterDrawer()
-                        }
-                    }
 
                 if isFilmFilterDrawerOpen {
                     collapsibleFilmFilterDrawer
@@ -327,12 +329,6 @@ struct CameraScreenView: View {
             ZStack(alignment: .bottom) {
                 viewfinderSection
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if isFilmFilterDrawerOpen {
-                            closeFilmFilterDrawer()
-                        }
-                    }
 
                 if isFilmFilterDrawerOpen {
                     collapsibleFilmFilterDrawer
@@ -911,6 +907,51 @@ struct CameraScreenView: View {
                             isLevel: horizonMonitor.isLevel
                         )
                         .allowsHitTesting(false)
+                    }
+
+                    // Tap-to-Focus & Spot Exposure Metering Rangefinder Split-Bracket Reticle
+                    GeometryReader { vfGeo in
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .gesture(
+                                SpatialTapGesture(count: 2)
+                                    .onEnded { _ in
+                                        if isFilmFilterDrawerOpen {
+                                            closeFilmFilterDrawer()
+                                            return
+                                        }
+                                        triggerCenterFocusReset()
+                                    }
+                                    .exclusively(
+                                        before: SpatialTapGesture(count: 1)
+                                            .onEnded { value in
+                                                if isFilmFilterDrawerOpen {
+                                                    closeFilmFilterDrawer()
+                                                    return
+                                                }
+                                                let nx = min(max(value.location.x / max(vfGeo.size.width, 1), 0.04), 0.96)
+                                                let ny = min(max(value.location.y / max(vfGeo.size.height, 1), 0.04), 0.96)
+                                                triggerSpotFocusAndMeter(at: CGPoint(x: nx, y: ny))
+                                            }
+                                    )
+                            )
+
+                        if let normPt = focusReticleNormPoint, focusReticleOpacity > 0.01 {
+                            RangefinderFocusReticle(
+                                label: focusReticleIsCenterReset
+                                    ? "AF · CENTER"
+                                    : (camera.isAELocked ? "AF · AE-L" : "AF · SPOT"),
+                                isAELocked: camera.isAELocked,
+                                isCenterReset: focusReticleIsCenterReset
+                            )
+                            .scaleEffect(focusReticleScale)
+                            .opacity(focusReticleOpacity)
+                            .position(
+                                x: normPt.x * vfGeo.size.width,
+                                y: normPt.y * vfGeo.size.height
+                            )
+                            .allowsHitTesting(false)
+                        }
                     }
 
                     // Active Self-Timer Countdown Overlay (tap shutter again to cancel)
@@ -1759,6 +1800,53 @@ struct CameraScreenView: View {
         }
     }
 
+    private func triggerSpotFocusAndMeter(at normPoint: CGPoint) {
+        HapticEngine.shared.dialTick()
+        SoundEngine.shared.playDetentTick()
+        camera.focusAndMeter(at: normPoint)
+        focusReticleDismissTask?.cancel()
+        focusReticleId += 1
+        let activeId = focusReticleId
+        focusReticleNormPoint = normPoint
+        focusReticleIsCenterReset = false
+        focusReticleScale = reduceMotion ? 1.0 : 1.34
+        focusReticleOpacity = 1.0
+        withAnimation(reduceMotion ? .easeOut(duration: 0.14) : .spring(response: 0.28, dampingFraction: 0.80)) {
+            focusReticleScale = 1.0
+        }
+        focusReticleDismissTask = Task {
+            try? await Task.sleep(for: .milliseconds(1750))
+            guard !Task.isCancelled, focusReticleId == activeId else { return }
+            withAnimation(.easeOut(duration: 0.35)) {
+                focusReticleOpacity = 0.0
+            }
+        }
+    }
+
+    private func triggerCenterFocusReset() {
+        HapticEngine.shared.vernierZeroDetent()
+        SoundEngine.shared.playVernierZero()
+        camera.resetCenterAutoFocusAndMeter()
+        focusReticleDismissTask?.cancel()
+        focusReticleId += 1
+        let activeId = focusReticleId
+        focusReticleNormPoint = CGPoint(x: 0.5, y: 0.5)
+        focusReticleIsCenterReset = true
+        focusReticleScale = reduceMotion ? 1.0 : 1.24
+        focusReticleOpacity = 1.0
+        withAnimation(reduceMotion ? .easeOut(duration: 0.14) : .spring(response: 0.26, dampingFraction: 0.84)) {
+            focusReticleScale = 1.0
+        }
+        showStatus(l10n.tr("已恢复中心连续对焦"))
+        focusReticleDismissTask = Task {
+            try? await Task.sleep(for: .milliseconds(1350))
+            guard !Task.isCancelled, focusReticleId == activeId else { return }
+            withAnimation(.easeOut(duration: 0.30)) {
+                focusReticleOpacity = 0.0
+            }
+        }
+    }
+
     private func handleShutterTap() {
         if selfTimerRemaining > 0 {
             cancelSelfTimer(silent: false)
@@ -1987,6 +2075,63 @@ private struct RangefinderBrightlineOverlay: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Classical German rangefinder spot focus & metering split-bracket reticle.
+/// Cold satin-silver corner brackets with a 2.5pt crimson center dot and micro monospace badge.
+private struct RangefinderFocusReticle: View {
+    let label: String
+    let isAELocked: Bool
+    let isCenterReset: Bool
+
+    var body: some View {
+        let accent: Color = isAELocked
+            ? Color(red: 1.0, green: 0.84, blue: 0.04)
+            : Color(white: 0.94)
+        VStack(spacing: 5) {
+            ZStack {
+                Path { p in
+                    let s: CGFloat = 56
+                    let arm: CGFloat = 11
+                    // Top-Left
+                    p.move(to: CGPoint(x: 0, y: arm)); p.addLine(to: .zero); p.addLine(to: CGPoint(x: arm, y: 0))
+                    // Top-Right
+                    p.move(to: CGPoint(x: s - arm, y: 0)); p.addLine(to: CGPoint(x: s, y: 0)); p.addLine(to: CGPoint(x: s, y: arm))
+                    // Bottom-Left
+                    p.move(to: CGPoint(x: 0, y: s - arm)); p.addLine(to: CGPoint(x: 0, y: s)); p.addLine(to: CGPoint(x: arm, y: s))
+                    // Bottom-Right
+                    p.move(to: CGPoint(x: s - arm, y: s)); p.addLine(to: CGPoint(x: s, y: s)); p.addLine(to: CGPoint(x: s, y: s - arm))
+                    // Mid-edge precision ticks
+                    let mid = s * 0.5
+                    let tick: CGFloat = 4
+                    p.move(to: CGPoint(x: mid, y: 0)); p.addLine(to: CGPoint(x: mid, y: tick))
+                    p.move(to: CGPoint(x: mid, y: s - tick)); p.addLine(to: CGPoint(x: mid, y: s))
+                    p.move(to: CGPoint(x: 0, y: mid)); p.addLine(to: CGPoint(x: tick, y: mid))
+                    p.move(to: CGPoint(x: s - tick, y: mid)); p.addLine(to: CGPoint(x: s, y: mid))
+                }
+                .stroke(accent.opacity(0.92), lineWidth: 1.15)
+                .frame(width: 56, height: 56)
+                .shadow(color: .black.opacity(0.82), radius: 2, y: 0.5)
+
+                Circle()
+                    .fill(isCenterReset ? accent : PlataColors.crimsonAccent)
+                    .frame(width: 3.5, height: 3.5)
+                    .shadow(color: .black.opacity(0.85), radius: 1.5)
+            }
+
+            Text(label)
+                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                .tracking(0.8)
+                .foregroundStyle(accent)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Color.black.opacity(0.68), in: Capsule())
+                .overlay(
+                    Capsule().stroke(accent.opacity(0.28), lineWidth: 0.6)
+                )
+        }
+        .accessibilityHidden(true)
     }
 }
 

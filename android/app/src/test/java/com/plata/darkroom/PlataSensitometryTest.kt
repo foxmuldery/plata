@@ -484,4 +484,42 @@ class PlataSensitometryTest {
         assertEquals("AG47 Mark", com.plata.darkroom.model.PlataL10n.tr("AG47 落款", com.plata.darkroom.model.AppLanguage.EN))
         assertEquals("Print Room", com.plata.darkroom.model.PlataL10n.tr("出片台", com.plata.darkroom.model.AppLanguage.EN))
     }
+
+    @Test
+    fun tapToFocusSensorCoordinateMappingAllOrientations() {
+        // Portrait (effective orientation 90 deg)
+        val (pTlX, pTlY) = com.plata.darkroom.camera.Camera2Controller.mapNormalizedViewToSensor(0f, 0f, 90)
+        assertEquals(0f, pTlX, 0.001f)
+        assertEquals(1f, pTlY, 0.001f)
+
+        val (pTrX, pTrY) = com.plata.darkroom.camera.Camera2Controller.mapNormalizedViewToSensor(1f, 0f, 90)
+        assertEquals(0f, pTrX, 0.001f)
+        assertEquals(0f, pTrY, 0.001f)
+
+        // Landscape Right (0 deg): identity
+        val (l0X, l0Y) = com.plata.darkroom.camera.Camera2Controller.mapNormalizedViewToSensor(0.25f, 0.75f, 0)
+        assertEquals(0.25f, l0X, 0.001f)
+        assertEquals(0.75f, l0Y, 0.001f)
+
+        // Landscape Left (180 deg)
+        val (l180X, l180Y) = com.plata.darkroom.camera.Camera2Controller.mapNormalizedViewToSensor(0.25f, 0.75f, 180)
+        assertEquals(0.75f, l180X, 0.001f)
+        assertEquals(0.25f, l180Y, 0.001f)
+
+        // Upside down (270 deg)
+        val (l270X, l270Y) = com.plata.darkroom.camera.Camera2Controller.mapNormalizedViewToSensor(0.2f, 0.8f, 270)
+        assertEquals(0.2f, l270X, 0.001f)
+        assertEquals(0.2f, l270Y, 0.001f)
+    }
+
+    @Test
+    fun chinaDirectOtaCandidatesPrioritizeCustomDomain() {
+        val gh = "https://github.com/foxmuldery/plata/releases/download/android-v2.3.0-b30/PLATA-Android-v2.3.0-Build30.apk"
+        val candidates = com.plata.darkroom.updater.PlataAppUpdater.buildDownloadCandidates(gh)
+        assertEquals(
+            "https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.3.0-b30/PLATA-Android-v2.3.0-Build30.apk",
+            candidates.first()
+        )
+        assertTrue(candidates.contains(gh))
+    }
 }

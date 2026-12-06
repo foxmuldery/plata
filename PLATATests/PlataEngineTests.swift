@@ -1009,4 +1009,34 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(Int(out.size.height) % 16, 0)
         XCTAssertGreaterThan(out.size.height, 800)
     }
+
+    func testTapToFocusViewToDeviceCoordinateMappingAllOrientations() {
+        // Portrait (90 deg clockwise): visual top-left (0,0) -> sensor bottom-left (0,1); visual top-right (1,0) -> sensor top-left (0,0)
+        let pTL = CameraSessionManager.mapViewPointToDevicePoint(CGPoint(x: 0.0, y: 0.0), rotationAngle: 90)
+        XCTAssertEqual(pTL.x, 0.0, accuracy: 0.001)
+        XCTAssertEqual(pTL.y, 1.0, accuracy: 0.001)
+
+        let pTR = CameraSessionManager.mapViewPointToDevicePoint(CGPoint(x: 1.0, y: 0.0), rotationAngle: 90)
+        XCTAssertEqual(pTR.x, 0.0, accuracy: 0.001)
+        XCTAssertEqual(pTR.y, 0.0, accuracy: 0.001)
+
+        let pCenter = CameraSessionManager.mapViewPointToDevicePoint(CGPoint(x: 0.5, y: 0.5), rotationAngle: 90)
+        XCTAssertEqual(pCenter.x, 0.5, accuracy: 0.001)
+        XCTAssertEqual(pCenter.y, 0.5, accuracy: 0.001)
+
+        // Landscape Right (0 deg): identity
+        let l0 = CameraSessionManager.mapViewPointToDevicePoint(CGPoint(x: 0.25, y: 0.75), rotationAngle: 0)
+        XCTAssertEqual(l0.x, 0.25, accuracy: 0.001)
+        XCTAssertEqual(l0.y, 0.75, accuracy: 0.001)
+
+        // Landscape Left (180 deg): inverted both axes
+        let l180 = CameraSessionManager.mapViewPointToDevicePoint(CGPoint(x: 0.25, y: 0.75), rotationAngle: 180)
+        XCTAssertEqual(l180.x, 0.75, accuracy: 0.001)
+        XCTAssertEqual(l180.y, 0.25, accuracy: 0.001)
+
+        // Upside Down (270 deg)
+        let l270 = CameraSessionManager.mapViewPointToDevicePoint(CGPoint(x: 0.2, y: 0.8), rotationAngle: 270)
+        XCTAssertEqual(l270.x, 0.2, accuracy: 0.001)
+        XCTAssertEqual(l270.y, 0.2, accuracy: 0.001)
+    }
 }

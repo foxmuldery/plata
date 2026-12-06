@@ -39,6 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.camera.Camera2Controller
 import com.plata.darkroom.camera.HorizonLevelMonitor
@@ -161,8 +164,8 @@ private fun PlataAppRoot(
     val negativeStorage = remember { NegativeStorage(context) }
     val superSnapRollStore = remember { SuperSnapRollStore(context) }
     val audio = remember { PlataAudioHaptics(context) }
-    val currentVersionName = "2.2.3"
-    val currentVersionCode = 29
+    val currentVersionName = "2.3.0"
+    val currentVersionCode = 30
     val diagnostics = remember {
         LaunchDiagnosticsLogger.default(context, currentVersionName, "$currentVersionCode").also {
             it.startNewLaunchSession(context = context)
@@ -416,6 +419,11 @@ private fun PlataAppRoot(
                     postBanner(err)
                 }
             },
+            onCameraSuspended = { note ->
+                scope.launch {
+                    diagnostics.log("Camera2", note, level = "INFO")
+                }
+            },
             onRawDngSaved = { dngName ->
                 scope.launch {
                     diagnostics.log("Capture", "Saved native Camera2 RAW_SENSOR DNG: $dngName")
@@ -433,9 +441,42 @@ private fun PlataAppRoot(
         }
     }
 
-    LaunchedEffect(surfaceMode, showSuperSnap, activeContactSheetRoll, isLiveCameraActive, hasCameraPermission, cameraSurfaceTexture, showFilmCatalog, showDiagnostics) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isActivityResumed by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isActivityResumed = true
+                    if (hasCameraPermission) {
+                        isLiveCameraActive = true
+                    }
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    isActivityResumed = false
+                    cameraController.stop()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(
+        isActivityResumed,
+        surfaceMode,
+        showSuperSnap,
+        activeContactSheetRoll,
+        isLiveCameraActive,
+        hasCameraPermission,
+        cameraSurfaceTexture,
+        showFilmCatalog,
+        showDiagnostics
+    ) {
         val st = cameraSurfaceTexture
-        val shouldRun = (surfaceMode == AppSurfaceMode.CAMERA || showSuperSnap) &&
+        val shouldRun = isActivityResumed &&
+            (surfaceMode == AppSurfaceMode.CAMERA || showSuperSnap) &&
             activeContactSheetRoll == null &&
             !showFilmCatalog &&
             !showDiagnostics &&
@@ -1385,6 +1426,19 @@ private fun PlataAppRoot(
                     },
                     onOriginalHoldChange = { hold ->
                         params = params.copy(showOriginal = hold)
+                    },
+                    onTapFocusAndMeter = { nx, ny ->
+                        if (snapFocusMode != SnapFocusMode.AF) {
+                            snapFocusMode = SnapFocusMode.AF
+                        }
+                        cameraController.focusAndMeterAt(nx, ny)
+                    },
+                    onResetCenterFocus = {
+                        if (snapFocusMode != SnapFocusMode.AF) {
+                            snapFocusMode = SnapFocusMode.AF
+                        }
+                        cameraController.resetCenterFocusAndMeter()
+                        postBanner(PlataL10n.tr("已恢复中心连续对焦", appLanguage))
                     },
                     onOpenDarkroom = {
                         surfaceMode = AppSurfaceMode.DARKROOM

@@ -3,8 +3,14 @@ package com.plata.darkroom.ui.camera
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.plata.darkroom.audio.PlataAudioHaptics
@@ -144,6 +152,8 @@ fun CameraScreen(
     onRequestCameraPermission: () -> Unit,
     onShutterPressed: () -> Unit,
     onOriginalHoldChange: (Boolean) -> Unit,
+    onTapFocusAndMeter: (Float, Float) -> Unit = { _, _ -> },
+    onResetCenterFocus: () -> Unit = {},
     onOpenDarkroom: () -> Unit,
     onSurfaceTextureReady: (SurfaceTexture) -> Unit,
     onSurfaceTextureDestroyed: (SurfaceTexture?) -> Unit,
@@ -153,7 +163,44 @@ fun CameraScreen(
     var showShutterCurtain by remember { mutableStateOf(false) }
     var isDrawerOpen by remember { mutableStateOf(false) }
     var evWheelOffset by remember { mutableFloatStateOf(0f) }
-    var evLastDetent by remember { mutableIntStateOf(0) }
+    var evLastDetent by remember { mutableIntStateOf(0f.toInt()) }
+    var isHoldingOriginal by remember { mutableStateOf(false) }
+
+    // Tap-to-Focus & Spot Exposure Metering rangefinder reticle state
+    var focusReticleNorm by remember { mutableStateOf<Offset?>(null) }
+    var focusReticleIsCenterReset by remember { mutableStateOf(false) }
+    var focusReticleSeq by remember { mutableIntStateOf(0) }
+    val focusReticleScale = remember { Animatable(1.0f) }
+    val focusReticleAlpha = remember { Animatable(0.0f) }
+
+    LaunchedEffect(focusReticleSeq) {
+        if (focusReticleSeq > 0) {
+            focusReticleScale.snapTo(if (focusReticleIsCenterReset) 1.24f else 1.34f)
+            focusReticleAlpha.snapTo(1.0f)
+            focusReticleScale.animateTo(
+                targetValue = 1.0f,
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = 480f)
+            )
+            delay(if (focusReticleIsCenterReset) 1250L else 1650L)
+            focusReticleAlpha.animateTo(0.0f, animationSpec = tween(durationMillis = 320))
+        }
+    }
+
+    fun triggerSpotFocus(nx: Float, ny: Float) {
+        audio.playDetentTick()
+        onTapFocusAndMeter(nx, ny)
+        focusReticleNorm = Offset(nx, ny)
+        focusReticleIsCenterReset = false
+        focusReticleSeq += 1
+    }
+
+    fun triggerCenterFocusReset() {
+        audio.playVernierZero()
+        onResetCenterFocus()
+        focusReticleNorm = Offset(0.5f, 0.5f)
+        focusReticleIsCenterReset = true
+        focusReticleSeq += 1
+    }
 
     // Asymmetric 58ms viewfinder blackout curtain (8ms snap black + 34ms hold + 24ms recovery)
     LaunchedEffect(shutterFlashCounter) {
@@ -367,12 +414,36 @@ fun CameraScreen(
                             .clip(RoundedCornerShape(8.dp))
                             .background(PlataColors.ChassisRecessed)
                             .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                            .pointerInput(Unit) {
+                            .pointerInput(isDrawerOpen) {
                                 detectTapGestures(
+                                    onTap = { tapOffset ->
+                                        if (isDrawerOpen) {
+                                            isDrawerOpen = false
+                                        } else {
+                                            val nx = (tapOffset.x / size.width.coerceAtLeast(1)).coerceIn(0.04f, 0.96f)
+                                            val ny = (tapOffset.y / size.height.coerceAtLeast(1)).coerceIn(0.04f, 0.96f)
+                                            triggerSpotFocus(nx, ny)
+                                        }
+                                    },
+                                    onDoubleTap = {
+                                        if (isDrawerOpen) {
+                                            isDrawerOpen = false
+                                        } else {
+                                            triggerCenterFocusReset()
+                                        }
+                                    },
+                                    onLongPress = {
+                                        if (!isDrawerOpen) {
+                                            isHoldingOriginal = true
+                                            onOriginalHoldChange(true)
+                                        }
+                                    },
                                     onPress = {
-                                        onOriginalHoldChange(true)
                                         tryAwaitRelease()
-                                        onOriginalHoldChange(false)
+                                        if (isHoldingOriginal) {
+                                            isHoldingOriginal = false
+                                            onOriginalHoldChange(false)
+                                        }
                                     }
                                 )
                             }
@@ -395,6 +466,19 @@ fun CameraScreen(
                                 isLevel = horizonIsLevel,
                                 modifier = Modifier.align(Alignment.Center)
                             )
+                        }
+                        focusReticleNorm?.let { norm ->
+                            if (focusReticleAlpha.value > 0.01f) {
+                                RangefinderFocusReticleOverlay(
+                                    normPoint = norm,
+                                    label = if (focusReticleIsCenterReset) "AF · CENTER" else if (isAeLocked) "AF · AE-L" else "AF · SPOT",
+                                    isAeLocked = isAeLocked,
+                                    isCenterReset = focusReticleIsCenterReset,
+                                    scale = focusReticleScale.value,
+                                    alpha = focusReticleAlpha.value,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
                         if (selfTimerRemaining > 0) {
                             SelfTimerCountdownBadge(
@@ -1013,12 +1097,36 @@ fun CameraScreen(
                     .clip(RoundedCornerShape(8.dp))
                     .background(PlataColors.ChassisRecessed)
                     .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                    .pointerInput(Unit) {
+                    .pointerInput(isDrawerOpen) {
                         detectTapGestures(
+                            onTap = { tapOffset ->
+                                if (isDrawerOpen) {
+                                    isDrawerOpen = false
+                                } else {
+                                    val nx = (tapOffset.x / size.width.coerceAtLeast(1)).coerceIn(0.04f, 0.96f)
+                                    val ny = (tapOffset.y / size.height.coerceAtLeast(1)).coerceIn(0.04f, 0.96f)
+                                    triggerSpotFocus(nx, ny)
+                                }
+                            },
+                            onDoubleTap = {
+                                if (isDrawerOpen) {
+                                    isDrawerOpen = false
+                                } else {
+                                    triggerCenterFocusReset()
+                                }
+                            },
+                            onLongPress = {
+                                if (!isDrawerOpen) {
+                                    isHoldingOriginal = true
+                                    onOriginalHoldChange(true)
+                                }
+                            },
                             onPress = {
-                                onOriginalHoldChange(true)
                                 tryAwaitRelease()
-                                onOriginalHoldChange(false)
+                                if (isHoldingOriginal) {
+                                    isHoldingOriginal = false
+                                    onOriginalHoldChange(false)
+                                }
                             }
                         )
                     }
@@ -1045,6 +1153,19 @@ fun CameraScreen(
                         isLevel = horizonIsLevel,
                         modifier = Modifier.align(Alignment.Center)
                     )
+                }
+                focusReticleNorm?.let { norm ->
+                    if (focusReticleAlpha.value > 0.01f) {
+                        RangefinderFocusReticleOverlay(
+                            normPoint = norm,
+                            label = if (focusReticleIsCenterReset) "AF · CENTER" else if (isAeLocked) "AF · AE-L" else "AF · SPOT",
+                            isAeLocked = isAeLocked,
+                            isCenterReset = focusReticleIsCenterReset,
+                            scale = focusReticleScale.value,
+                            alpha = focusReticleAlpha.value,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
                 if (selfTimerRemaining > 0) {
                     SelfTimerCountdownBadge(
@@ -1202,6 +1323,14 @@ fun CameraScreen(
             // (hoisted outside the aspect-fitted SurfaceView Box so it NEVER clips on square foldables!)
             androidx.compose.animation.AnimatedVisibility(
                 visible = isDrawerOpen,
+                enter = slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+                    initialOffsetY = { it / 4 }
+                ) + fadeIn(animationSpec = tween(durationMillis = 150)),
+                exit = slideOutVertically(
+                    animationSpec = tween(durationMillis = 140),
+                    targetOffsetY = { it / 6 }
+                ) + fadeOut(animationSpec = tween(durationMillis = 120)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .widthIn(max = 520.dp)
@@ -1859,6 +1988,93 @@ private fun RangefinderBrightlineOverlay(
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 14.dp)
         )
+    }
+}
+
+@Composable
+private fun RangefinderFocusReticleOverlay(
+    normPoint: Offset,
+    label: String,
+    isAeLocked: Boolean,
+    isCenterReset: Boolean,
+    scale: Float,
+    alpha: Float,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (isAeLocked) Color(0xFFFFD60A) else Color(0xFFF0F0F2)
+    BoxWithConstraints(modifier = modifier) {
+        val pxW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val pxH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val reticleW = 86.dp
+        val reticleH = 74.dp
+        val halfW = with(androidx.compose.ui.platform.LocalDensity.current) { (reticleW / 2).toPx() }
+        val halfH = with(androidx.compose.ui.platform.LocalDensity.current) { (28.dp).toPx() }
+        val offX = (normPoint.x * pxW - halfW).roundToInt()
+        val offY = (normPoint.y * pxH - halfH).roundToInt()
+
+        Column(
+            modifier = Modifier
+                .offset { IntOffset(offX, offY) }
+                .width(reticleW)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(56.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val s = size.width
+                    val arm = 11.dp.toPx()
+                    val stroke = 1.15.dp.toPx()
+                    val tick = 4.dp.toPx()
+                    val mid = s * 0.5f
+                    val col = accent.copy(alpha = 0.92f)
+                    // 4 corners
+                    drawLine(col, Offset(0f, arm), Offset(0f, 0f), stroke)
+                    drawLine(col, Offset(0f, 0f), Offset(arm, 0f), stroke)
+                    drawLine(col, Offset(s - arm, 0f), Offset(s, 0f), stroke)
+                    drawLine(col, Offset(s, 0f), Offset(s, arm), stroke)
+                    drawLine(col, Offset(0f, s - arm), Offset(0f, s), stroke)
+                    drawLine(col, Offset(0f, s), Offset(arm, s), stroke)
+                    drawLine(col, Offset(s - arm, s), Offset(s, s), stroke)
+                    drawLine(col, Offset(s, s), Offset(s, s - arm), stroke)
+                    // 4 precision mid-edge ticks
+                    drawLine(col, Offset(mid, 0f), Offset(mid, tick), stroke)
+                    drawLine(col, Offset(mid, s - tick), Offset(mid, s), stroke)
+                    drawLine(col, Offset(0f, mid), Offset(tick, mid), stroke)
+                    drawLine(col, Offset(s - tick, mid), Offset(s, mid), stroke)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(3.5.dp)
+                        .clip(CircleShape)
+                        .background(if (isCenterReset) accent else PlataColors.MechanicalRed)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.Black.copy(alpha = 0.68f))
+                    .border(0.6.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = label,
+                    color = accent,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 

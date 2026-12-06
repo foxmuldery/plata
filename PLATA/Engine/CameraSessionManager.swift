@@ -247,6 +247,103 @@ final class CameraSessionManager: NSObject, ObservableObject {
         }
     }
 
+    /// Maps normalized viewfinder coordinates `(u, v) in [0, 1] x [0, 1]` to AVFoundation
+    /// sensor-oriented device coordinates respecting the active `videoRotationAngle`.
+    nonisolated static func mapViewPointToDevicePoint(_ viewPoint: CGPoint, rotationAngle: CGFloat) -> CGPoint {
+        let u = min(max(viewPoint.x, 0.0), 1.0)
+        let v = min(max(viewPoint.y, 0.0), 1.0)
+        let normalizedAngle = ((Int(rotationAngle.rounded()) % 360) + 360) % 360
+        switch normalizedAngle {
+        case 90:
+            return CGPoint(x: v, y: 1.0 - u)
+        case 180:
+            return CGPoint(x: 1.0 - u, y: 1.0 - v)
+        case 270:
+            return CGPoint(x: 1.0 - v, y: u)
+        default:
+            return CGPoint(x: u, y: v)
+        }
+    }
+
+    /// Hardware spot focus & exposure metering at a normalized viewfinder point `(0...1, 0...1)`.
+    /// Automatically switches fixed Snap Focus back to AF while respecting AE-Lock if engaged.
+    func focusAndMeter(at normalizedViewPoint: CGPoint) {
+        if snapFocusMode != .af {
+            snapFocusMode = .af
+        }
+        let preserveAELock = isAELocked
+        sessionQueue.async { [weak self] in
+            guard let self, let dev = self.videoDevice else { return }
+            let devicePt = Self.mapViewPointToDevicePoint(normalizedViewPoint, rotationAngle: self.activeRotationAngle)
+            do {
+                try dev.lockForConfiguration()
+                if dev.isFocusPointOfInterestSupported {
+                    dev.focusPointOfInterest = devicePt
+                }
+                if dev.isFocusModeSupported(.autoFocus) {
+                    dev.focusMode = .autoFocus
+                } else if dev.isFocusModeSupported(.continuousAutoFocus) {
+                    dev.focusMode = .continuousAutoFocus
+                }
+                if !preserveAELock {
+                    if dev.isExposurePointOfInterestSupported {
+                        dev.exposurePointOfInterest = devicePt
+                    }
+                    if dev.isExposureModeSupported(.continuousAutoExposure) {
+                        dev.exposureMode = .continuousAutoExposure
+                    } else if dev.isExposureModeSupported(.autoExpose) {
+                        dev.exposureMode = .autoExpose
+                    }
+                }
+                dev.isSubjectAreaChangeMonitoringEnabled = true
+                dev.unlockForConfiguration()
+            } catch {
+                LaunchDiagnosticsLogger.shared.log(
+                    category: "Camera",
+                    level: .warning,
+                    "Spot focus/meter failed: \(error.localizedDescription)"
+                )
+            }
+        }
+    }
+
+    /// Resets focus & exposure metering back to centered continuous AF/AE.
+    func resetCenterAutoFocusAndMeter() {
+        if snapFocusMode != .af {
+            snapFocusMode = .af
+        }
+        let preserveAELock = isAELocked
+        sessionQueue.async { [weak self] in
+            guard let dev = self?.videoDevice else { return }
+            let center = CGPoint(x: 0.5, y: 0.5)
+            do {
+                try dev.lockForConfiguration()
+                if dev.isFocusPointOfInterestSupported {
+                    dev.focusPointOfInterest = center
+                }
+                if dev.isFocusModeSupported(.continuousAutoFocus) {
+                    dev.focusMode = .continuousAutoFocus
+                }
+                if !preserveAELock {
+                    if dev.isExposurePointOfInterestSupported {
+                        dev.exposurePointOfInterest = center
+                    }
+                    if dev.isExposureModeSupported(.continuousAutoExposure) {
+                        dev.exposureMode = .continuousAutoExposure
+                    }
+                }
+                dev.isSubjectAreaChangeMonitoringEnabled = false
+                dev.unlockForConfiguration()
+            } catch {
+                LaunchDiagnosticsLogger.shared.log(
+                    category: "Camera",
+                    level: .warning,
+                    "Center AF/AE reset failed: \(error.localizedDescription)"
+                )
+            }
+        }
+    }
+
     func start() {
         #if targetEnvironment(simulator)
         isUsingSimulatorFallback = true

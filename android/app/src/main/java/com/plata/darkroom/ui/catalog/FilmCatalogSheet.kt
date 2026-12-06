@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -121,10 +122,16 @@ fun FilmCatalogSheet(
         )
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(PlataColors.ChassisBlack)
+            .background(PlataColors.ChassisBlack),
+        contentAlignment = Alignment.TopCenter
+    ) {
+    Column(
+        modifier = Modifier
+            .widthIn(max = 600.dp)
+            .fillMaxSize()
     ) {
         // Header
         Row(
@@ -471,6 +478,7 @@ fun FilmCatalogSheet(
                 )
             }
         }
+    }
     }
 }
 
