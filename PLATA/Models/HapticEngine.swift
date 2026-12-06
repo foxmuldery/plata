@@ -23,6 +23,14 @@ final class HapticEngine: ObservableObject {
         case shutterReleaseSlow
         case darkroomExposeStart
         case darkroomExposeComplete
+        case superSnapLevelLock
+        case superSnapFocusStep
+        case superSnapFocusHome
+        case superSnapFocusInf
+        case superSnapFrontCurtain
+        case superSnapDiskConfirm
+        case superSnapBlurWarning
+        case superSnapRollRewind
     }
 
     @Published var isHapticsEnabled: Bool {
@@ -159,6 +167,60 @@ final class HapticEngine: ObservableObject {
         if !playPattern(.darkroomExposeComplete) {
             notificationGen.notificationOccurred(.success)
             notificationGen.prepare()
+        }
+    }
+
+    // MARK: - Super-Snap Blind Haptic Language Dictionary (80–90ms inter-pulse > 61ms human threshold)
+
+    func superSnapLevelLock() {
+        guard isHapticsEnabled else { return }
+        if !playPattern(.superSnapLevelLock) {
+            lightImpact.impactOccurred(intensity: 0.45)
+        }
+    }
+
+    func superSnapFocusStep(stop: SuperSnapFocusStop) {
+        guard isHapticsEnabled else { return }
+        let patternId: PatternID
+        switch stop {
+        case .m2_5: patternId = .superSnapFocusHome
+        case .inf:  patternId = .superSnapFocusInf
+        default:    patternId = .superSnapFocusStep
+        }
+        if !playPattern(patternId) {
+            if stop == .m2_5 {
+                rigidImpact.impactOccurred(intensity: 0.78)
+            } else {
+                selectionGen.selectionChanged()
+            }
+        }
+    }
+
+    func superSnapShutterFrontCurtain() {
+        guard isHapticsEnabled else { return }
+        if !playPattern(.superSnapFrontCurtain) {
+            rigidImpact.impactOccurred(intensity: 0.90)
+        }
+    }
+
+    func superSnapShutterDiskConfirm() {
+        guard isHapticsEnabled else { return }
+        if !playPattern(.superSnapDiskConfirm) {
+            lightImpact.impactOccurred(intensity: 0.55)
+        }
+    }
+
+    func superSnapBlurWarning() {
+        guard isHapticsEnabled else { return }
+        if !playPattern(.superSnapBlurWarning) {
+            notificationGen.notificationOccurred(.warning)
+        }
+    }
+
+    func superSnapRollRewindComplete() {
+        guard isHapticsEnabled else { return }
+        if !playPattern(.superSnapRollRewind) {
+            notificationGen.notificationOccurred(.success)
         }
     }
 
@@ -357,6 +419,36 @@ final class HapticEngine: ObservableObject {
         patterns[.darkroomExposeComplete] = makePattern([
             transient(at: 0.0, intensity: 0.78, sharpness: 0.86),
             transient(at: 0.095, intensity: 0.92, sharpness: 0.92)
+        ])
+
+        // 10. Super-Snap Blind Haptic Dictionary (strict 80–90ms spacing > 61ms human temporal threshold)
+        patterns[.superSnapLevelLock] = makePattern([
+            transient(at: 0.0, intensity: 0.35, sharpness: 0.80)
+        ])
+        patterns[.superSnapFocusStep] = makePattern([
+            transient(at: 0.0, intensity: 0.45, sharpness: 0.80)
+        ])
+        patterns[.superSnapFocusHome] = makePattern([
+            transient(at: 0.0, intensity: 0.50, sharpness: 0.85),
+            transient(at: 0.082, intensity: 0.68, sharpness: 0.90)
+        ])
+        patterns[.superSnapFocusInf] = makePattern([
+            transient(at: 0.0, intensity: 0.72, sharpness: 0.25)
+        ])
+        patterns[.superSnapFrontCurtain] = makePattern([
+            transient(at: 0.0, intensity: 0.85, sharpness: 0.90)
+        ])
+        patterns[.superSnapDiskConfirm] = makePattern([
+            transient(at: 0.0, intensity: 0.55, sharpness: 0.35)
+        ])
+        patterns[.superSnapBlurWarning] = makePattern([
+            transient(at: 0.0, intensity: 0.75, sharpness: 0.20),
+            transient(at: 0.090, intensity: 0.75, sharpness: 0.20),
+            transient(at: 0.180, intensity: 0.82, sharpness: 0.15)
+        ])
+        patterns[.superSnapRollRewind] = makePattern([
+            continuous(at: 0.0, duration: 0.180, intensity: 0.65, sharpness: 0.30),
+            transient(at: 0.260, intensity: 0.95, sharpness: 0.25)
         ])
     }
 

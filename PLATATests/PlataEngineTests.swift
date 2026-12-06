@@ -770,6 +770,60 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(PlataL10n.string(for: .toningSelenium, in: .ja), "セレン")
     }
 
+    func testV190ThinLensDOFSolverAndSuperSnapLadder() {
+        // iPhone Pro 1/1.28" 24mm f/1.78 at recommended 2.5m home default
+        let dof = ThinLensDOFSolver.compute(distanceMeters: 2.5)
+        XCTAssertEqual(dof.hyperfocalStdM, 3.16, accuracy: 0.04)
+        XCTAssertEqual(dof.nearStdM, 1.40, accuracy: 0.03)
+        XCTAssertEqual(dof.farStdM ?? 0, 12.02, accuracy: 0.35)
+        XCTAssertEqual(dof.nearStrictM, 1.69, accuracy: 0.03)
+        XCTAssertEqual(dof.farStrictM ?? 0, 4.76, accuracy: 0.15)
+
+        let infDof = ThinLensDOFSolver.compute(distanceMeters: nil)
+        XCTAssertNil(infDof.farStdM)
+        XCTAssertEqual(SuperSnapFocusStop.defaultStop, .m2_5)
+
+        XCTAssertEqual(SuperSnapExposurePolicy.evaluate(ev100: 10.0).minShutterHz, 500)
+        XCTAssertEqual(SuperSnapExposurePolicy.evaluate(ev100: 5.0).minShutterHz, 250)
+        XCTAssertEqual(SuperSnapExposurePolicy.evaluate(ev100: 3.0).minShutterHz, 125)
+        XCTAssertTrue(SuperSnapExposurePolicy.evaluate(ev100: 3.0).tier.isBlurRisk)
+    }
+
+    func testV190ContactSheetPosterRendererOutputsHighResProof() {
+        let sample = PlataStarterPhoto.create()
+        let frames = (1...5).map { idx in
+            SuperSnapFrame(
+                id: UUID(),
+                frameIndex: idx,
+                capturedAt: Date(),
+                focusDistanceLabel: "2.5m",
+                shutterLabel: "1/500s",
+                iso: 400,
+                evBias: -0.5,
+                rollDegrees: 0.2,
+                isBlurWarning: false,
+                imageFileName: "f\(idx).jpg",
+                thumbFileName: "t\(idx).jpg",
+                mark: idx == 1 ? .keeper : (idx == 2 ? .print : (idx == 3 ? .reject : .none))
+            )
+        }
+        let roll = SuperSnapRoll(
+            id: UUID(),
+            createdAt: Date(),
+            developedAt: Date(),
+            format: .roll24,
+            stockId: "street_400",
+            stockCode: "STREET 400",
+            filterRawValue: "OFF",
+            frames: frames
+        )
+        XCTAssertEqual(roll.frames[0].frameCode, "1A")
+        XCTAssertEqual(roll.counterLabel, "005 / 024")
+        let poster = ContactSheetPosterRenderer.render(roll: roll) { _ in sample }
+        XCTAssertEqual(Int(poster.size.width), 1680)
+        XCTAssertGreaterThan(poster.size.height, 900)
+    }
+
     private func averageLuma(of image: UIImage) throws -> Double {
         let cg = try XCTUnwrap(image.cgImage)
         let w = 64

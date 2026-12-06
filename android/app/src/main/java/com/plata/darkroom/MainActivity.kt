@@ -48,6 +48,7 @@ import com.plata.darkroom.data.PlataRecipePayload
 import com.plata.darkroom.data.RecipeRepository
 import com.plata.darkroom.data.RecipeShareCodec
 import com.plata.darkroom.data.SampleNegativeGenerator
+import com.plata.darkroom.data.SuperSnapRollStore
 import com.plata.darkroom.gl.PlataGLRenderer
 import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.gl.PrintExportResult
@@ -62,6 +63,8 @@ import com.plata.darkroom.model.PrintMatStyle
 import com.plata.darkroom.model.ScreenOrientationMode
 import com.plata.darkroom.model.SelfTimerMode
 import com.plata.darkroom.model.SnapFocusMode
+import com.plata.darkroom.model.SuperSnapFocusStop
+import com.plata.darkroom.model.SuperSnapRoll
 import com.plata.darkroom.model.ViewfinderMeterOverlay
 import com.plata.darkroom.ui.camera.CameraScreen
 import com.plata.darkroom.ui.catalog.FilmCatalogSheet
@@ -71,6 +74,8 @@ import com.plata.darkroom.ui.darkroom.DarkroomScreen
 import com.plata.darkroom.ui.diagnostics.DiagnosticsSheet
 import com.plata.darkroom.ui.diagnostics.ProCalibrationLabSheet
 import com.plata.darkroom.ui.diagnostics.RawPipelineGuideSheet
+import com.plata.darkroom.ui.supersnap.ContactSheetScreen
+import com.plata.darkroom.ui.supersnap.SuperSnapScreen
 import com.plata.darkroom.ui.theme.PlataTheme
 import androidx.core.content.FileProvider
 import java.io.File
@@ -147,6 +152,7 @@ private fun PlataAppRoot(
 
     val recipeRepo = remember { RecipeRepository(context) }
     val negativeStorage = remember { NegativeStorage(context) }
+    val superSnapRollStore = remember { SuperSnapRollStore(context) }
     val audio = remember { PlataAudioHaptics(context) }
     val diagnostics = remember {
         LaunchDiagnosticsLogger.default(context).also {
@@ -154,8 +160,8 @@ private fun PlataAppRoot(
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.7.0"
-    val currentVersionCode = 18
+    val currentVersionName = "1.9.0"
+    val currentVersionCode = 20
     var screenOrientationMode by remember { mutableStateOf(recipeRepo.loadScreenOrientationMode()) }
     var appLanguage by remember { mutableStateOf(recipeRepo.loadAppLanguage()) }
     var volumeShutterEnabled by remember { mutableStateOf(recipeRepo.isVolumeShutterEnabled()) }
@@ -241,6 +247,14 @@ private fun PlataAppRoot(
     var glRendererRef by remember { mutableStateOf<PlataGLRenderer?>(null) }
 
     var showFilmCatalog by remember { mutableStateOf(false) }
+    var showSuperSnap by remember { mutableStateOf(false) }
+    var activeSuperSnapRoll by remember { mutableStateOf(superSnapRollStore.activeRoll) }
+    var latestDevelopedRoll by remember { mutableStateOf(superSnapRollStore.developedRolls.firstOrNull()) }
+    var activeContactSheetRoll by remember { mutableStateOf<SuperSnapRoll?>(null) }
+    var runContactSheetRitual by remember { mutableStateOf(false) }
+    var superSnapFocusStop by remember { mutableStateOf(SuperSnapFocusStop.DEFAULT) }
+    var savedEvBeforeSuperSnap by remember { mutableStateOf<Float?>(null) }
+    var pendingSuperSnapShot by remember { mutableStateOf<Pair<SuperSnapFocusStop, Boolean>?>(null) }
     var showDiagnostics by remember { mutableStateOf(false) }
     var showCalibrationLab by remember { mutableStateOf(false) }
     var showRawPipelineGuide by remember { mutableStateOf(false) }
@@ -314,6 +328,46 @@ private fun PlataAppRoot(
                     val savedBmp = withContext(Dispatchers.IO) {
                         negativeStorage.saveRawJpegNegative(bytes)
                     }
+                    val snapPending = pendingSuperSnapShot
+                    if (snapPending != null && savedBmp != null) {
+                        pendingSuperSnapShot = null
+                        currentNegative = savedBmp
+                        negativeCount = negativeStorage.loadNegativeCount()
+                        val (stop, blurWarn) = snapPending
+                        val autoDeveloped = withContext(Dispatchers.IO) {
+                            superSnapRollStore.appendShot(
+                                bitmap = savedBmp,
+                                recipe = selectedRecipe,
+                                filter = params.colorFilter,
+                                focusStop = stop,
+                                shutterLabel = liveShutterLabel,
+                                iso = liveIso,
+                                evBias = evBias,
+                                rollDegrees = horizonRollDegrees,
+                                isBlurWarning = blurWarn
+                            )
+                            if (superSnapRollStore.activeRoll.isAtCapacity) {
+                                superSnapRollStore.developActiveRoll(selectedRecipe, params.colorFilter)
+                            } else {
+                                null
+                            }
+                        }
+                        activeSuperSnapRoll = superSnapRollStore.activeRoll
+                        latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
+                        delay(85)
+                        if (blurWarn) {
+                            audio.playSuperSnapBlurWarning()
+                        } else {
+                            audio.playSuperSnapDiskConfirm()
+                        }
+                        diagnostics.log("SuperSnap", "Recorded blind frame ${stop.label} ${liveShutterLabel} ISO $liveIso")
+                        if (autoDeveloped != null) {
+                            audio.playSuperSnapRollRewind()
+                            activeContactSheetRoll = autoDeveloped
+                            runContactSheetRitual = true
+                        }
+                        return@launch
+                    }
                     if (savedBmp != null) {
                         currentNegative = savedBmp
                         negativeCount = negativeStorage.loadNegativeCount()
@@ -356,9 +410,10 @@ private fun PlataAppRoot(
         }
     }
 
-    LaunchedEffect(surfaceMode, isLiveCameraActive, hasCameraPermission, cameraSurfaceTexture, showFilmCatalog, showDiagnostics) {
+    LaunchedEffect(surfaceMode, showSuperSnap, activeContactSheetRoll, isLiveCameraActive, hasCameraPermission, cameraSurfaceTexture, showFilmCatalog, showDiagnostics) {
         val st = cameraSurfaceTexture
-        val shouldRun = surfaceMode == AppSurfaceMode.CAMERA &&
+        val shouldRun = (surfaceMode == AppSurfaceMode.CAMERA || showSuperSnap) &&
+            activeContactSheetRoll == null &&
             !showFilmCatalog &&
             !showDiagnostics &&
             isLiveCameraActive &&
@@ -368,6 +423,27 @@ private fun PlataAppRoot(
             cameraController.start(st!!)
         } else {
             cameraController.stop()
+        }
+    }
+
+    LaunchedEffect(showSuperSnap) {
+        if (showSuperSnap) {
+            activeSuperSnapRoll = superSnapRollStore.syncEmptyRollStock(selectedRecipe, params.colorFilter)
+            latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
+            savedEvBeforeSuperSnap = evBias
+            if (evBias > -0.5f) {
+                evBias = -0.5f
+                cameraController.updateExposureBias(-0.5f)
+            }
+            cameraController.setSuperSnapFocusDiopters(superSnapFocusStop.diopters)
+            diagnostics.log("SuperSnap", "Entered Super-Snap dark-field console (${superSnapFocusStop.label}, -0.5 EV highlight protection)")
+        } else {
+            cameraController.setSuperSnapFocusDiopters(null)
+            savedEvBeforeSuperSnap?.let { prev ->
+                evBias = prev
+                cameraController.updateExposureBias(prev)
+                savedEvBeforeSuperSnap = null
+            }
         }
     }
 
@@ -400,8 +476,9 @@ private fun PlataAppRoot(
                 audio.playVernierZero()
             }
         )
-        val shouldMonitor = surfaceMode == AppSurfaceMode.CAMERA &&
-            horizonLevelEnabled &&
+        val shouldMonitor = (surfaceMode == AppSurfaceMode.CAMERA || showSuperSnap) &&
+            (horizonLevelEnabled || showSuperSnap) &&
+            activeContactSheetRoll == null &&
             !showFilmCatalog &&
             !showDiagnostics &&
             !showRecipeImportSheet
@@ -539,20 +616,72 @@ private fun PlataAppRoot(
         }
     }
 
-    DisposableEffect(surfaceMode, volumeShutterEnabled, showFilmCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab) {
+    fun fireSuperSnapShot(stop: SuperSnapFocusStop, isBlurWarning: Boolean) {
+        if (isLiveCameraActive && hasCameraPermission) {
+            pendingSuperSnapShot = stop to isBlurWarning
+            if (!cameraController.captureStillNegative()) {
+                pendingSuperSnapShot = null
+            }
+        } else {
+            val bmp = currentNegative ?: samplePhoto ?: return
+            scope.launch {
+                val autoDeveloped = withContext(Dispatchers.IO) {
+                    superSnapRollStore.appendShot(
+                        bitmap = bmp,
+                        recipe = selectedRecipe,
+                        filter = params.colorFilter,
+                        focusStop = stop,
+                        shutterLabel = liveShutterLabel,
+                        iso = liveIso,
+                        evBias = evBias,
+                        rollDegrees = horizonRollDegrees,
+                        isBlurWarning = isBlurWarning
+                    )
+                    if (superSnapRollStore.activeRoll.isAtCapacity) {
+                        superSnapRollStore.developActiveRoll(selectedRecipe, params.colorFilter)
+                    } else {
+                        null
+                    }
+                }
+                activeSuperSnapRoll = superSnapRollStore.activeRoll
+                latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
+                delay(85)
+                if (isBlurWarning) {
+                    audio.playSuperSnapBlurWarning()
+                } else {
+                    audio.playSuperSnapDiskConfirm()
+                }
+                if (autoDeveloped != null) {
+                    audio.playSuperSnapRollRewind()
+                    activeContactSheetRoll = autoDeveloped
+                    runContactSheetRitual = true
+                }
+            }
+        }
+    }
+
+    DisposableEffect(surfaceMode, showSuperSnap, activeContactSheetRoll, volumeShutterEnabled, showFilmCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab) {
         activity.onVolumeShutterKey = {
-            val canShoot = surfaceMode == AppSurfaceMode.CAMERA &&
+            val inSuperSnap = showSuperSnap && activeContactSheetRoll == null
+            val canShootNormal = surfaceMode == AppSurfaceMode.CAMERA &&
                 volumeShutterEnabled &&
                 !showFilmCatalog &&
                 !showDiagnostics &&
                 !showRecipeImportSheet &&
                 !showRecipeShareSheet &&
                 !showCalibrationLab
-            if (canShoot) {
-                handleShutterTrigger()
-                true
-            } else {
-                false
+            when {
+                inSuperSnap && volumeShutterEnabled -> {
+                    val isBlur = cameraController.lastExposureTimeNs > 16_666_666L
+                    audio.playSuperSnapFrontCurtain()
+                    fireSuperSnapShot(superSnapFocusStop, isBlur)
+                    true
+                }
+                canShootNormal -> {
+                    handleShutterTrigger()
+                    true
+                }
+                else -> false
             }
         }
         onDispose { activity.onVolumeShutterKey = null }
@@ -750,6 +879,105 @@ private fun PlataAppRoot(
                         }
                     },
                     onDismiss = { showCalibrationLab = false }
+                )
+            }
+
+            activeContactSheetRoll != null -> {
+                val sheetRoll = activeContactSheetRoll!!
+                ContactSheetScreen(
+                    roll = sheetRoll,
+                    rollStore = superSnapRollStore,
+                    runDevelopingRitual = runContactSheetRitual,
+                    audio = audio,
+                    onUpdateMark = { frameId, mark ->
+                        val updated = superSnapRollStore.updateMark(sheetRoll.id, frameId, mark)
+                        if (updated != null) {
+                            activeContactSheetRoll = updated
+                            latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
+                        }
+                    },
+                    onSendFrameToDarkroom = { frame, bitmap ->
+                        currentNegative = bitmap
+                        recipes.firstOrNull { it.id == sheetRoll.stockId }?.let { rec ->
+                            selectedRecipe = rec
+                        }
+                        val sheetFilter = OpticalColorFilter.entries.firstOrNull { it.code == sheetRoll.filterCode } ?: params.colorFilter
+                        params = DarkroomParams.fromRecipe(
+                            recipe = selectedRecipe,
+                            activeFilter = sheetFilter,
+                            aspectRatio = params.aspectRatio,
+                            paperBorder = params.paperBorder,
+                            grainSeed = Random.nextFloat() * 900f + 10f,
+                            maxAutoGain = maxAutoGain,
+                            useSpectralLUT = spectralEngineEnabled
+                        )
+                        activeContactSheetRoll = null
+                        runContactSheetRitual = false
+                        showSuperSnap = false
+                        surfaceMode = AppSurfaceMode.DARKROOM
+                        diagnostics.log("ContactSheet", "Sent ${frame.frameCode} to Darkroom")
+                        postBanner("已将 ${frame.frameCode} 送入银盐暗房")
+                    },
+                    onDismiss = {
+                        activeContactSheetRoll = null
+                        runContactSheetRitual = false
+                    }
+                )
+            }
+
+            showSuperSnap -> {
+                SuperSnapScreen(
+                    selectedRecipe = selectedRecipe,
+                    params = params.copy(dodgeBurnPrimitives = emptyList(), showDodgeBurnMask = false),
+                    activeRoll = activeSuperSnapRoll,
+                    latestDevelopedRoll = latestDevelopedRoll,
+                    currentNegative = currentNegative,
+                    isLiveCameraActive = isLiveCameraActive,
+                    hasCameraPermission = hasCameraPermission,
+                    liveIso = liveIso,
+                    liveShutterLabel = liveShutterLabel,
+                    evBias = evBias,
+                    horizonRollDegrees = horizonRollDegrees,
+                    horizonIsLevel = horizonIsLevel,
+                    audio = audio,
+                    onFocusStopChanged = { stop ->
+                        superSnapFocusStop = stop
+                        cameraController.setSuperSnapFocusDiopters(stop.diopters)
+                    },
+                    onCycleRollFormat = {
+                        activeSuperSnapRoll = superSnapRollStore.updateActiveFormat(activeSuperSnapRoll.format.next())
+                    },
+                    onBlindShutterTriggered = { stop, isBlur ->
+                        superSnapFocusStop = stop
+                        fireSuperSnapShot(stop, isBlur)
+                    },
+                    onRewindAndDevelop = {
+                        val developed = superSnapRollStore.developActiveRoll(selectedRecipe, params.colorFilter)
+                        activeSuperSnapRoll = superSnapRollStore.activeRoll
+                        latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
+                        if (developed != null) {
+                            activeContactSheetRoll = developed
+                            runContactSheetRitual = true
+                            diagnostics.log("SuperSnap", "Developed roll (${developed.frames.size} frames)")
+                        }
+                    },
+                    onOpenLatestContactSheet = { roll ->
+                        activeContactSheetRoll = roll
+                        runContactSheetRitual = false
+                    },
+                    onExit = {
+                        showSuperSnap = false
+                    },
+                    onSurfaceTextureReady = { st ->
+                        cameraSurfaceTexture = st
+                    },
+                    onSurfaceTextureDestroyed = {
+                        cameraController.stop()
+                        cameraSurfaceTexture = null
+                    },
+                    onRendererCreated = { renderer ->
+                        glRendererRef = renderer
+                    }
                 )
             }
 
@@ -1065,6 +1293,7 @@ private fun PlataAppRoot(
                         cameraController.updateExposureBias(ev)
                     },
                     onOpenFilmCatalog = { showFilmCatalog = true },
+                    onOpenSuperSnap = { showSuperSnap = true },
                     onOpenDiagnostics = { showDiagnostics = true },
                     onRequestCameraPermission = {
                         cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
@@ -1199,8 +1428,15 @@ private fun PlataAppRoot(
                         audio.playFilmLoad()
                         memorySlots = recipeRepo.saveMemorySlot(slotIdx, params)
                         activeMemorySlot = slotIdx
-                        diagnostics.log("Darkroom", "Overwrote M$slotIdx (${params.baseRecipeName})")
-                        postBanner("已覆盖更新 M$slotIdx · ${params.baseRecipeName}")
+                        diagnostics.log("Darkroom", "Saved M$slotIdx (${params.baseRecipeName})")
+                        postBanner("已存入 M$slotIdx · ${params.baseRecipeName}")
+                    },
+                    onMemorySlotClear = { slotIdx ->
+                        audio.playSwitchSnap()
+                        memorySlots = recipeRepo.clearMemorySlot(slotIdx)
+                        if (activeMemorySlot == slotIdx) activeMemorySlot = null
+                        diagnostics.log("Darkroom", "Cleared M$slotIdx")
+                        postBanner("已清空 M$slotIdx 记忆槽")
                     },
                     onZoomPanChange = { z, px, py ->
                         params = params.copy(zoom = z, panX = px, panY = py)

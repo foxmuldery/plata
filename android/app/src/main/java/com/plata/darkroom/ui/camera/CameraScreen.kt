@@ -136,6 +136,7 @@ fun CameraScreen(
     onCycleSelfTimer: () -> Unit,
     onEvChange: (Float) -> Unit,
     onOpenFilmCatalog: () -> Unit,
+    onOpenSuperSnap: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onRequestCameraPermission: () -> Unit,
     onShutterPressed: () -> Unit,
@@ -205,6 +206,28 @@ fun CameraScreen(
                         Text("$liveIso", color = PlataColors.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
                     Text(liveShutterLabel, color = PlataColors.TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                    // Explicit Super-Snap Optical Dark-Field Console Toggle (App compliance)
+                    Row(
+                        modifier = Modifier
+                            .size(width = 48.dp, height = 28.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onOpenSuperSnap()
+                            },
+                        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFD93025))
+                        )
+                        Text("SNAP", color = PlataColors.TextPrimary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
                     Spacer(modifier = Modifier.weight(1f))
 
                     // AE Lock
@@ -762,6 +785,36 @@ fun CameraScreen(
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1
                 )
+                // Explicit Super-Snap Dark-Field Console toggle (Zero hidden features)
+                Row(
+                    modifier = Modifier
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                        .clickable {
+                            audio.playSwitchSnap()
+                            onOpenSuperSnap()
+                        }
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFD93025))
+                    )
+                    Text(
+                        text = "SNAP",
+                        color = PlataColors.TextPrimary.copy(alpha = 0.92f),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .height(48.dp)

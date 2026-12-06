@@ -778,7 +778,10 @@ final class MonochromeEngine: @unchecked Sendable {
         guard status == .authorized || status == .limited else {
             throw NSError(domain: "PLATA.Photos", code: 1, userInfo: [NSLocalizedDescriptionKey: "请在系统设置中允许「PLATA」保存照片到相册。"])
         }
-        if let jpegData = encodeColorManagedSRGBJPEG(image, quality: metadata.preset.jpegQuality, metadata: metadata) {
+        let jpegData: Data? = await Task.detached(priority: .utility) { [self] in
+            self.encodeColorManagedSRGBJPEG(image, quality: metadata.preset.jpegQuality, metadata: metadata)
+        }.value
+        if let jpegData {
             if let dngData = pairedRawDNG, !dngData.isEmpty {
                 // Attempt native paired RAW+JPEG single asset so social apps see PLATA monochrome
                 // while desktop RAW editors access the untouched DNG negative.

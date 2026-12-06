@@ -56,6 +56,11 @@ final class DarkroomMemoryStore: ObservableObject {
         persist()
     }
 
+    func clear(_ slotIndex: Int) {
+        slots.removeValue(forKey: slotIndex)
+        persist()
+    }
+
     private func load() {
         guard let data = UserDefaults.standard.data(forKey: storageKey),
               let decoded = try? JSONDecoder().decode([DarkroomMemorySlot].self, from: data) else {
@@ -98,6 +103,7 @@ struct DarkroomScreenView: View {
 
     @State private var activeKey: DarkroomDialKey = .shadows
     @State private var activeMemorySlot: Int? = nil
+    @State private var inspectingMemorySlot: Int? = nil
     @State private var negativeGrainSeed: Float = Float.random(in: 1.0...999.0)
     @State private var zoom: Float = 1.0
     @State private var pinchStartZoom: Float?
@@ -203,6 +209,11 @@ struct DarkroomScreenView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // APCA zero-hue deep charcoal (#111111) prevents astigmatism halation & simultaneous-contrast shadow crush
             .background(Color(white: 0.067).ignoresSafeArea())
+            .overlay {
+                if let slotIdx = inspectingMemorySlot {
+                    memorySlotModalOverlay(slotIdx: slotIdx)
+                }
+            }
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
@@ -1138,15 +1149,16 @@ struct DarkroomScreenView: View {
                         .frame(minHeight: 40)
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            handleMemorySlotTap(slotIdx)
-                        }
-                        .onLongPressGesture(minimumDuration: 0.42) {
-                            handleMemorySlotOverwrite(slotIdx)
+                            HapticEngine.shared.keyClick()
+                            SoundEngine.shared.playFilterClick()
+                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                inspectingMemorySlot = slotIdx
+                            }
                         }
                         .accessibilityLabel(
                             saved != nil
-                                ? "暗房预设 M\(slotIdx) \(saved!.stockCode)，轻点套用，长按覆盖"
-                                : "空暗房预设槽 M\(slotIdx)，轻点存入当前参数"
+                                ? "暗房预设 M\(slotIdx) \(saved!.stockCode)，轻点查看并选择套用、覆盖或清空"
+                                : "空暗房预设槽 M\(slotIdx)，轻点查看并存入当前参数"
                         )
                     }
                 }
@@ -1899,6 +1911,146 @@ struct DarkroomScreenView: View {
         activeMemorySlot = slotIdx
         LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Saved memory preset M\(slotIdx) (\(baseStock.code), \(filter.rawValue))")
         showStatus("已存入 M\(slotIdx) · \(baseStock.code) · \(filter.rawValue)")
+    }
+
+    private func handleMemorySlotClear(_ slotIdx: Int) {
+        HapticEngine.shared.switchSnap()
+        SoundEngine.shared.playSwitchSnap()
+        memoryStore.clear(slotIdx)
+        if activeMemorySlot == slotIdx { activeMemorySlot = nil }
+        LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Cleared memory preset M\(slotIdx)")
+        showStatus("已清空 M\(slotIdx) 记忆槽")
+    }
+
+    @ViewBuilder
+    private func memorySlotModalOverlay(slotIdx: Int) -> some View {
+        let saved = memoryStore.slot(slotIdx)
+        ZStack {
+            Color.black.opacity(0.68)
+                .ignoresSafeArea()
+                .onTapGesture {
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        inspectingMemorySlot = nil
+                    }
+                }
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    HStack(spacing: 6) {
+                        CrimsonPilotDot(size: 6, glow: saved != nil)
+                        Text("MEMORY · M\(slotIdx)")
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .tracking(1.2)
+                            .foregroundStyle(.white)
+                    }
+                    Spacer()
+                    Text(saved != nil ? "已存预设" : "空槽")
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(saved != nil ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.dimEngraving)
+                }
+
+                if let saved {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("\(saved.stockCode) · 滤镜 \(saved.filter.rawValue)")
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundStyle(.white)
+                            Spacer()
+                            Text(saved.params.toning.localizedTitle)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(PlataColors.satinSilverMid)
+                        }
+                        Text(String(format: "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f", saved.params.highlights, saved.params.shadows, saved.params.grade, saved.params.grain))
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(PlataColors.dimEngraving)
+                        TonalZoneStrip(params: saved.params)
+                    }
+                    .padding(11)
+                    .cncRecessedWell(cornerRadius: 9)
+
+                    VStack(spacing: 8) {
+                        Button {
+                            handleMemorySlotTap(slotIdx)
+                            inspectingMemorySlot = nil
+                        } label: {
+                            Text("套用 M\(slotIdx) 预设参数")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 44)
+                                .background(SculptedKeyBackground(cornerRadius: 9, isCrimsonAccented: true))
+                        }
+                        .buttonStyle(MachinedButtonStyle())
+
+                        HStack(spacing: 8) {
+                            Button {
+                                handleMemorySlotOverwrite(slotIdx)
+                                inspectingMemorySlot = nil
+                            } label: {
+                                Text("用当前参数覆盖")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 40)
+                                    .background(SculptedKeyBackground(cornerRadius: 9))
+                            }
+                            .buttonStyle(MachinedButtonStyle())
+
+                            Button {
+                                handleMemorySlotClear(slotIdx)
+                                inspectingMemorySlot = nil
+                            } label: {
+                                Text("清空")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(PlataColors.dimEngraving)
+                                    .frame(width: 78, height: 40)
+                                    .background(SculptedKeyBackground(cornerRadius: 9))
+                            }
+                            .buttonStyle(MachinedButtonStyle())
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("当前暗房参数将存入 M\(slotIdx)：")
+                            .font(.system(size: 11))
+                            .foregroundStyle(PlataColors.dimEngraving)
+                        Text("\(baseStock.code) · 滤镜 \(filter.rawValue) · \(params.toning.localizedTitle)")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.white)
+                        Text(String(format: "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f", params.highlights, params.shadows, params.grade, params.grain))
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(PlataColors.satinSilverMid)
+                    }
+                    .padding(11)
+                    .cncRecessedWell(cornerRadius: 9)
+
+                    Button {
+                        handleMemorySlotOverwrite(slotIdx)
+                        inspectingMemorySlot = nil
+                    } label: {
+                        Text("存入当前参数到 M\(slotIdx)")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(SculptedKeyBackground(cornerRadius: 9, isCrimsonAccented: true))
+                    }
+                    .buttonStyle(MachinedButtonStyle())
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: 332)
+            .background(
+                AnodizedDeckBackground(topHairline: true)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.white.opacity(0.18), lineWidth: 1.0)
+            }
+            .shadow(color: .black.opacity(0.92), radius: 24, y: 12)
+        }
+        .transition(.opacity)
     }
 
     private func valueFor(_ key: DarkroomDialKey) -> Float {

@@ -17,6 +17,7 @@ struct CameraScreenView: View {
 
     @StateObject private var camera = CameraSessionManager()
     @StateObject private var horizonMonitor = HorizonLevelMonitor()
+    @ObservedObject private var rollStore = SuperSnapRollStore.shared
     @Namespace private var filterRingNS
 
     @State private var activeFilter: OpticalColorFilter = .off
@@ -53,6 +54,9 @@ struct CameraScreenView: View {
     @State private var catalogChargeTask: Task<Void, Never>?
     @State private var showFilmCatalog: Bool = false
     @State private var showDiagnosticsSheet: Bool = false
+    @State private var showSuperSnap: Bool = false
+    @State private var activeContactSheetRoll: SuperSnapRoll? = nil
+    @State private var runContactDevelopingRitual: Bool = true
 
     let onOpenDarkroom: (UIImage?, FilmStock, OpticalColorFilter, EaselFormat) -> Void
 
@@ -164,6 +168,78 @@ struct CameraScreenView: View {
             DiagnosticsAboutSheet()
                 .environmentObject(recipeStore)
         }
+        .fullScreenCover(isPresented: $showSuperSnap) {
+            SuperSnapScreenView(
+                camera: camera,
+                horizonMonitor: horizonMonitor,
+                rollStore: rollStore,
+                activeFilter: activeFilter,
+                onExit: {
+                    showSuperSnap = false
+                },
+                onOpenContactSheet: { developedRoll in
+                    showSuperSnap = false
+                    runContactDevelopingRitual = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        activeContactSheetRoll = developedRoll
+                    }
+                }
+            )
+            .environmentObject(recipeStore)
+        }
+        .fullScreenCover(item: $activeContactSheetRoll) { roll in
+            ContactSheetView(
+                rollStore: rollStore,
+                rollId: roll.id,
+                runDevelopingRitual: runContactDevelopingRitual,
+                onSendToDarkroom: { img, stock, filter in
+                    activeContactSheetRoll = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                        onOpenDarkroom(img, stock, filter, effectiveFormat)
+                    }
+                },
+                onDismiss: {
+                    activeContactSheetRoll = nil
+                }
+            )
+            .environmentObject(recipeStore)
+        }
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.environment["PLATA_LAUNCH_SUPERSNAP"] == "1" {
+                showSuperSnap = true
+            } else if ProcessInfo.processInfo.environment["PLATA_LAUNCH_CONTACTSHEET"] == "1" {
+                if rollStore.developedRolls.isEmpty {
+                    let sample = PlataStarterPhoto.create()
+                    for idx in 0..<6 {
+                        _ = rollStore.appendShot(
+                            image: sample,
+                            stock: recipeStore.selectedStock,
+                            filter: .off,
+                            focusStop: SuperSnapFocusStop.allCases[idx % SuperSnapFocusStop.allCases.count],
+                            shutterLabel: "1/500s",
+                            iso: 400,
+                            evBias: -0.5,
+                            rollDegrees: 0.3,
+                            isBlurWarning: false
+                        )
+                    }
+                    if let dev = rollStore.developActiveRoll(nextStock: recipeStore.selectedStock, nextFilter: .off) {
+                        if dev.frames.count >= 3 {
+                            rollStore.updateMark(rollId: dev.id, frameId: dev.frames[0].id, mark: .keeper)
+                            rollStore.updateMark(rollId: dev.id, frameId: dev.frames[1].id, mark: .print)
+                            rollStore.updateMark(rollId: dev.id, frameId: dev.frames[2].id, mark: .reject)
+                        }
+                        runContactDevelopingRitual = false
+                        activeContactSheetRoll = dev
+                    }
+                } else if let first = rollStore.developedRolls.first {
+                    runContactDevelopingRitual = false
+                    activeContactSheetRoll = first
+                }
+            }
+        }
+        #endif
     }
 
     private var portraitCameraBody: some View {
@@ -592,23 +668,55 @@ struct CameraScreenView: View {
 
     private var pureTopTelemetryBar: some View {
         HStack(spacing: 0) {
-            // Left: ISO readout (tapping opens Diagnostics / Version / Logs)
-            Button {
-                HapticEngine.shared.keyClick()
-                SoundEngine.shared.playFilterClick()
-                showDiagnosticsSheet = true
-            } label: {
-                HStack(spacing: 5) {
+            // Left: ISO readout (tapping opens Diagnostics / Version / Logs) + explicit SNAP toggle (App Store 2.5.19 compliant)
+            HStack(spacing: 6) {
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    showDiagnosticsSheet = true
+                } label: {
                     Text("ISO \(recipeStore.selectedStock.iso)")
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(PlataColors.engravedLabel.opacity(0.90))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-                .frame(minWidth: 72, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("感光度 ISO \(recipeStore.selectedStock.iso)，点按打开版本与近10次启动诊断")
+
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    isFilmFilterDrawerOpen = false
+                    showSuperSnap = true
+                } label: {
+                    HStack(spacing: 3.5) {
+                        Circle()
+                            .fill(Color(red: 217.0 / 255.0, green: 48.0 / 255.0, blue: 37.0 / 255.0))
+                            .frame(width: 4.5, height: 4.5)
+                        Text("SNAP")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .tracking(0.6)
+                            .foregroundStyle(PlataColors.engravedLabel)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .padding(.horizontal, 6.5)
+                    .padding(.vertical, 4)
+                    .background(Color(white: 0.11), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .stroke(Color.white.opacity(0.18), lineWidth: 0.7)
+                    )
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("进入 Super-Snap 光学暗场街头快拍模式")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("感光度 ISO \(recipeStore.selectedStock.iso)，点按打开版本与近10次启动诊断")
 
             Spacer()
 
@@ -1715,7 +1823,7 @@ struct CameraScreenView: View {
                 MonochromeEngine.shared.renderFinalPrint(source: rawNegative, format: format, config: config)
             }.value
 
-            _ = negativeVault.saveNegative(image: rawNegative, stockId: stock.id, filter: filter, format: format)
+            _ = await negativeVault.saveNegativeAsync(image: rawNegative, stockId: stock.id, filter: filter, format: format)
 
             if let printImage {
                 do {

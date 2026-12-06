@@ -323,4 +323,42 @@ class PlataSensitometryTest {
         assertEquals("Dunkelkammer", com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.DARKROOM_TITLE, com.plata.darkroom.model.AppLanguage.DE))
         assertEquals("号数", com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.GRADE, com.plata.darkroom.model.AppLanguage.JA))
     }
+
+    @Test
+    fun v190SuperSnapThinLensDofAndExposurePolicyAreCalibrated() {
+        val stops = com.plata.darkroom.model.SuperSnapFocusStop.entries
+        assertEquals(6, stops.size)
+        assertEquals(com.plata.darkroom.model.SuperSnapFocusStop.M2_5, com.plata.darkroom.model.SuperSnapFocusStop.DEFAULT)
+        assertEquals(0.4f, com.plata.darkroom.model.SuperSnapFocusStop.M2_5.diopters, 0.001f)
+        assertEquals(0.0f, com.plata.darkroom.model.SuperSnapFocusStop.INF.diopters, 0.001f)
+
+        // Thin-lens DOF for 24mm equiv main sensor (f=6.76mm, N=1.78, diag=12.255mm) at 2.5m
+        val dof = com.plata.darkroom.model.ThinLensDOFSolver.compute(2.5)
+        assertTrue("Near bound should be ~1.39m, got ${dof.nearStdM}", dof.nearStdM in 1.25..1.55)
+        assertTrue("Far bound should be >9m, got ${dof.farStdM}", (dof.farStdM ?: 99.0) > 9.0)
+        assertTrue("Strict 4K near bound should be > standard near", dof.nearStrictM > dof.nearStdM)
+        assertTrue("Strict 4K far bound should be tighter than standard", (dof.farStrictM ?: 99.0) < (dof.farStdM ?: 99.0))
+
+        // Exposure ladder safety checks
+        assertEquals(
+            com.plata.darkroom.model.SuperSnapShutterTier.CRISP_DAYLIGHT,
+            com.plata.darkroom.model.SuperSnapExposurePolicy.tierForShutterLabel("1/500s")
+        )
+        assertEquals(
+            com.plata.darkroom.model.SuperSnapShutterTier.LOW_LIGHT_WARN,
+            com.plata.darkroom.model.SuperSnapExposurePolicy.tierForShutterLabel("1/60s")
+        )
+        assertEquals(
+            com.plata.darkroom.model.SuperSnapRollFormat.ROLL_36,
+            com.plata.darkroom.model.SuperSnapRollFormat.ROLL_24.next()
+        )
+        assertEquals(
+            com.plata.darkroom.model.SuperSnapRollFormat.SESSION_BAG,
+            com.plata.darkroom.model.SuperSnapRollFormat.ROLL_36.next()
+        )
+        assertEquals(
+            com.plata.darkroom.model.SuperSnapRollFormat.ROLL_24,
+            com.plata.darkroom.model.SuperSnapRollFormat.SESSION_BAG.next()
+        )
+    }
 }

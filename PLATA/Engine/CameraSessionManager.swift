@@ -92,24 +92,30 @@ final class CameraSessionManager: NSObject, ObservableObject {
     }
     @Published var isFlashSupported: Bool = true
 
+    private struct PendingPhotoCapture {
+        let isRaw: Bool
+        let isProRaw: Bool
+        let iso: Int
+        let pipelineTag: String
+        let continuation: CheckedContinuation<CapturedNegativeBundle?, Never>
+    }
+
     private nonisolated(unsafe) let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "com.plata.camera.session")
     private let framesQueue = DispatchQueue(label: "com.plata.camera.frames")
+    private let rawDecodeQueue = DispatchQueue(label: "com.plata.camera.rawdecode", qos: .userInitiated)
     private nonisolated(unsafe) let videoOutput = AVCaptureVideoDataOutput()
     private nonisolated(unsafe) let photoOutput = AVCapturePhotoOutput()
     private nonisolated(unsafe) var videoDevice: AVCaptureDevice?
     private nonisolated(unsafe) var isConfigured: Bool = false
     private nonisolated(unsafe) var activeRotationAngle: CGFloat = 90
     private nonisolated(unsafe) var lastTelemetryTimestamp: CFTimeInterval = 0
-    private nonisolated(unsafe) var pendingCaptureIsRaw: Bool = false
-    private nonisolated(unsafe) var pendingCaptureIsProRaw: Bool = false
-    private nonisolated(unsafe) var pendingCaptureISO: Int = 400
-    private nonisolated(unsafe) var pendingPipelineTag: String = "OPTICAL"
+    private let pendingLock = NSLock()
+    private nonisolated(unsafe) var pendingCaptures: [Int64: PendingPhotoCapture] = [:]
     private let rawDecodeContext = CIContext(options: [
         .workingFormat: CIFormat.RGBAh,
         .useSoftwareRenderer: false
     ])
-    private var captureContinuation: CheckedContinuation<CapturedNegativeBundle?, Never>?
 
     override init() {
         if let savedRaw = UserDefaults.standard.string(forKey: Self.flashModeDefaultsKey),
@@ -179,6 +185,33 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
     /// Street-photography Snap Focus (AF / 1.5m / 3m / ∞): locks hardware lensPosition on the physical
     /// primary wide lens so shutter release skips AF hunting latency completely.
+    /// Super-Snap precision zone-focus lock with single-direction VCM anti-hysteresis sweep (-2% near-side preload).
+    func setCustomLensPositionWithAntiHysteresis(_ targetPos: Float) {
+        let clamped = min(max(targetPos, 0.0), 1.0)
+        sessionQueue.async { [weak self] in
+            guard let dev = self?.videoDevice else { return }
+            do {
+                try dev.lockForConfiguration()
+                if dev.isLockingFocusWithCustomLensPositionSupported {
+                    let prePos = max(0.0, clamped - 0.02)
+                    if abs(prePos - clamped) > 0.005 {
+                        dev.setFocusModeLocked(lensPosition: prePos, completionHandler: nil)
+                    }
+                    dev.setFocusModeLocked(lensPosition: clamped, completionHandler: nil)
+                } else if dev.isFocusModeSupported(.locked) {
+                    dev.focusMode = .locked
+                }
+                dev.unlockForConfiguration()
+            } catch {
+                LaunchDiagnosticsLogger.shared.log(
+                    category: "SuperSnap",
+                    level: .warning,
+                    "Custom lensPosition lock failed: \(error.localizedDescription)"
+                )
+            }
+        }
+    }
+
     func setSnapFocus(_ mode: SnapFocusMode) {
         snapFocusMode = mode
         LaunchDiagnosticsLogger.shared.log(category: "Camera", "Snap Focus set to \(mode.rawValue)")
@@ -300,7 +333,10 @@ final class CameraSessionManager: NSObject, ObservableObject {
         }
     }
 
-    func captureFullResolutionNegative(mode: CaptureSourceMode = .autoRAW) async -> CapturedNegativeBundle? {
+    func captureFullResolutionNegative(
+        mode: CaptureSourceMode = .autoRAW,
+        suppressSystemSound: Bool = false
+    ) async -> CapturedNegativeBundle? {
         let requestedFlash = flashMode
         let desiredAVFlashMode = requestedFlash.avFlashMode
         let currentEV = evBias
@@ -319,16 +355,18 @@ final class CameraSessionManager: NSObject, ObservableObject {
             pipelineTag: "SIM"
         )
         #else
-        guard captureContinuation == nil else {
+        pendingLock.lock()
+        let activeCount = pendingCaptures.count
+        pendingLock.unlock()
+        guard activeCount < 4 else {
             LaunchDiagnosticsLogger.shared.log(
                 category: "Camera",
                 level: .warning,
-                "Photo capture ignored: previous capture still in progress"
+                "Photo capture throttled: 4 captures already in flight"
             )
             return nil
         }
         return await withCheckedContinuation { continuation in
-            self.captureContinuation = continuation
             sessionQueue.async { [weak self] in
                 guard let self, self.session.isRunning else {
                     LaunchDiagnosticsLogger.shared.log(
@@ -336,10 +374,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                         level: .warning,
                         "Photo capture aborted: AVCaptureSession is not running"
                     )
-                    Task { @MainActor [weak self] in
-                        self?.captureContinuation?.resume(returning: nil)
-                        self?.captureContinuation = nil
-                    }
+                    continuation.resume(returning: nil)
                     return
                 }
 
@@ -406,29 +441,14 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     }
                 }
 
-                self.pendingCaptureIsRaw = (selectedRawFormat != nil)
-                self.pendingCaptureIsProRaw = selectedIsProRaw
-                self.pendingCaptureISO = liveISO
-                self.pendingPipelineTag = pipelineTag
-
                 let settings: AVCapturePhotoSettings
                 if let rawFormat = selectedRawFormat {
                     settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat)
-                    // Bayer RAW single-frame capture uses .speed for ~50ms street responsiveness
-                    if !selectedIsProRaw {
-                        settings.photoQualityPrioritization = .speed
-                    } else if output.maxPhotoQualityPrioritization == .speed {
-                        settings.photoQualityPrioritization = .speed
-                    } else {
-                        settings.photoQualityPrioritization = .balanced
-                    }
+                    // Prioritize snappy ~50-100ms street capture responsiveness (avoid 1.5s multi-frame stalls)
+                    settings.photoQualityPrioritization = .speed
                 } else {
                     settings = AVCapturePhotoSettings()
-                    if output.maxPhotoQualityPrioritization == .speed {
-                        settings.photoQualityPrioritization = .speed
-                    } else {
-                        settings.photoQualityPrioritization = .balanced
-                    }
+                    settings.photoQualityPrioritization = .speed
                 }
 
                 let supportedModes = output.supportedFlashModes
@@ -450,10 +470,33 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     }
                 }
 
+                // iOS 18+ Official JP/KR Regional Shutter Sound Compliance:
+                // Only suppress system shutter sound when Apple's output explicitly permits suppression.
+                if #available(iOS 18.0, *) {
+                    let suppressionAllowed = output.isShutterSoundSuppressionSupported
+                    if suppressSystemSound && suppressionAllowed {
+                        settings.isShutterSoundSuppressionEnabled = true
+                    }
+                    Task { @MainActor [weak self] in
+                        self?.systemEnforcesShutterSound = !suppressionAllowed
+                    }
+                }
+
                 let captureAngle = self.activeRotationAngle
                 if let conn = output.connection(with: .video), conn.isVideoRotationAngleSupported(captureAngle) {
                     conn.videoRotationAngle = captureAngle
                 }
+
+                let pending = PendingPhotoCapture(
+                    isRaw: (selectedRawFormat != nil),
+                    isProRaw: selectedIsProRaw,
+                    iso: liveISO,
+                    pipelineTag: pipelineTag,
+                    continuation: continuation
+                )
+                self.pendingLock.lock()
+                self.pendingCaptures[settings.uniqueID] = pending
+                self.pendingLock.unlock()
 
                 Task { @MainActor [weak self] in
                     self?.activePipelineLabel = pipelineTag
@@ -463,7 +506,8 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     category: "Camera",
                     level: .info,
                     String(
-                        format: "Photo capture started (pipeline=%@, requestedMode=%@, iso=%d, flash=%@, ev=%+.1f)",
+                        format: "Photo capture started #%lld (pipeline=%@, requestedMode=%@, iso=%d, flash=%@, ev=%+.1f)",
+                        settings.uniqueID,
                         pipelineTag,
                         mode.rawValue,
                         liveISO,
@@ -763,58 +807,70 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
         didFinishProcessingPhoto photo: AVCapturePhoto,
         error: Error?
     ) {
+        let captureID = photo.resolvedSettings.uniqueID
+        pendingLock.lock()
+        let pending = pendingCaptures.removeValue(forKey: captureID)
+        pendingLock.unlock()
+
         if let error {
             LaunchDiagnosticsLogger.shared.log(
                 category: "Camera",
                 level: .error,
-                "Photo capture error: \(error.localizedDescription)"
+                "Photo capture error #\(captureID): \(error.localizedDescription)"
             )
+            pending?.continuation.resume(returning: nil)
+            return
         }
-        let data = (error == nil) ? photo.fileDataRepresentation() : nil
+
+        // Extract raw bytes immediately on AVFoundation callback queue (<2ms),
+        // then offload heavy CIRAWFilter demosaic + UIImage decoding to rawDecodeQueue
+        // so the camera hardware can immediately accept the next shot with zero stall!
+        let data = photo.fileDataRepresentation()
         let byteCount = data?.count ?? 0
-        let wasRaw = self.pendingCaptureIsRaw || photo.isRawPhoto
-        let wasProRaw = self.pendingCaptureIsProRaw
-        let capturedISO = self.pendingCaptureISO
-        let tag = self.pendingPipelineTag
+        let wasRaw = (pending?.isRaw ?? false) || photo.isRawPhoto
+        let wasProRaw = pending?.isProRaw ?? false
+        let capturedISO = pending?.iso ?? 400
+        let tag = pending?.pipelineTag ?? "OPTICAL"
 
-        let decodedImage: UIImage?
-        if let data, error == nil {
-            if wasRaw {
-                decodedImage = self.decodeZeroSharpenRAW(dngData: data, isProRAW: wasProRaw, iso: capturedISO)
-            } else {
-                decodedImage = UIImage(data: data)
+        rawDecodeQueue.async { [weak self] in
+            guard let self else {
+                pending?.continuation.resume(returning: nil)
+                return
             }
-        } else {
-            decodedImage = nil
-        }
-
-        let bundle: CapturedNegativeBundle? = decodedImage.map { img in
-            CapturedNegativeBundle(
-                negativeImage: img,
-                rawDNGData: wasRaw ? data : nil,
-                usedRawPipeline: wasRaw,
-                pipelineTag: tag
-            )
-        }
-
-        Task { @MainActor [weak self] in
-            if error == nil {
-                if let bundle {
-                    LaunchDiagnosticsLogger.shared.log(
-                        category: "Camera",
-                        level: .info,
-                        "Photo capture completed [\(bundle.pipelineTag)] (\(byteCount) bytes, \(Int(bundle.negativeImage.size.width))x\(Int(bundle.negativeImage.size.height)), rawDNG=\(bundle.rawDNGData != nil))"
-                    )
+            let decodedImage: UIImage?
+            if let data {
+                if wasRaw {
+                    decodedImage = self.decodeZeroSharpenRAW(dngData: data, isProRAW: wasProRaw, iso: capturedISO)
                 } else {
-                    LaunchDiagnosticsLogger.shared.log(
-                        category: "Camera",
-                        level: .error,
-                        "Photo capture completed with unreadable image data (\(byteCount) bytes)"
-                    )
+                    decodedImage = UIImage(data: data)
                 }
+            } else {
+                decodedImage = nil
             }
-            self?.captureContinuation?.resume(returning: bundle)
-            self?.captureContinuation = nil
+
+            let bundle: CapturedNegativeBundle? = decodedImage.map { img in
+                CapturedNegativeBundle(
+                    negativeImage: img,
+                    rawDNGData: wasRaw ? data : nil,
+                    usedRawPipeline: wasRaw,
+                    pipelineTag: tag
+                )
+            }
+
+            if let bundle {
+                LaunchDiagnosticsLogger.shared.log(
+                    category: "Camera",
+                    level: .info,
+                    "Photo capture completed #\(captureID) [\(bundle.pipelineTag)] (\(byteCount) bytes, \(Int(bundle.negativeImage.size.width))x\(Int(bundle.negativeImage.size.height)), rawDNG=\(bundle.rawDNGData != nil))"
+                )
+            } else {
+                LaunchDiagnosticsLogger.shared.log(
+                    category: "Camera",
+                    level: .error,
+                    "Photo capture #\(captureID) completed with unreadable image data (\(byteCount) bytes)"
+                )
+            }
+            pending?.continuation.resume(returning: bundle)
         }
     }
 }

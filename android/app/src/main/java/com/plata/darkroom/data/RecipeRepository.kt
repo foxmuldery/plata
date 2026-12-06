@@ -546,6 +546,50 @@ class RecipeRepository(context: Context) {
         return map
     }
 
+    fun clearMemorySlot(slotIndex: Int): Map<Int, DarkroomMemorySlot> {
+        val map = loadMemorySlots().toMutableMap()
+        map.remove(slotIndex)
+        val arr = JSONArray()
+        map.values.sortedBy { it.slotIndex }.forEach { s ->
+            val p = s.params
+            arr.put(JSONObject().apply {
+                put("slotIndex", s.slotIndex)
+                put("recipeId", s.recipeId)
+                put("recipeName", s.recipeName)
+                put("params", JSONObject().apply {
+                    put("filmWeightR", p.filmWeightR.toDouble())
+                    put("filmWeightG", p.filmWeightG.toDouble())
+                    put("filmWeightB", p.filmWeightB.toDouble())
+                    put("blackFloor", p.blackFloor.toDouble())
+                    put("whiteCeil", p.whiteCeil.toDouble())
+                    put("pivotEV", p.pivotEV.toDouble())
+                    put("baseContrast", p.baseContrast.toDouble())
+                    put("nu", p.nu.toDouble())
+                    put("eps", p.eps.toDouble())
+                    put("acutanceAmount", p.acutanceAmount.toDouble())
+                    put("acutanceRadius", p.acutanceRadius.toDouble())
+                    put("halationThresh", p.halationThresh.toDouble())
+                    put("halationGlow", p.halationGlow.toDouble())
+                    put("halationRadiusFrac", p.halationRadiusFrac.toDouble())
+                    put("grainStrength", p.grainStrength.toDouble())
+                    put("grainSize", p.grainSize.toDouble())
+                    put("grainClumpMix", p.grainClumpMix.toDouble())
+                    put("grainShadowFloor", p.grainShadowFloor.toDouble())
+                    put("highlights", p.highlights.toDouble())
+                    put("shadows", p.shadows.toDouble())
+                    put("grade", p.grade.toDouble())
+                    put("grain", p.grain.toDouble())
+                    put("colorFilter", p.colorFilter.name)
+                    put("paperTone", p.paperTone.name)
+                    put("aspectRatio", p.aspectRatio.name)
+                    put("paperBorder", p.paperBorder)
+                })
+            })
+        }
+        prefs.edit().putString(KEY_MEMORY_SLOTS, arr.toString()).apply()
+        return map
+    }
+
     // Paywall temporarily disabled during active feature tuning (flip PAYWALL_ENABLED = true for release)
     fun isDarkroomProUnlocked(): Boolean = !PAYWALL_ENABLED || prefs.getBoolean(KEY_PRO_UNLOCKED, false)
 

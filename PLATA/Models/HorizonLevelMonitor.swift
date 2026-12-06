@@ -13,6 +13,8 @@ final class HorizonLevelMonitor: ObservableObject {
     @Published private(set) var rollDegrees: Double = 0.0
     @Published private(set) var isLevel: Bool = true
     @Published private(set) var isFlatOrInactive: Bool = true
+    /// IMU downward-pitch pocket guard (top edge pointing >70° down -> prevents pocket touch-down misfire without hijacking proximity blackout).
+    @Published private(set) var isPocketInverted: Bool = false
 
     private let motionManager = CMMotionManager()
     private var isRunning = false
@@ -45,6 +47,12 @@ final class HorizonLevelMonitor: ObservableObject {
     }
 
     private func processGravity(x: Double, y: Double, z: Double) {
+        // Upside-down in pocket: top of phone pointing strongly downward (gravity +y > 0.94 => >70° inverted)
+        let inverted = y > 0.94 && abs(x) < 0.34
+        if inverted != isPocketInverted {
+            isPocketInverted = inverted
+        }
+
         // Hide horizon reticle when pointing nearly straight down (flat-lay) or straight up
         if abs(z) > 0.86 {
             isFlatOrInactive = true

@@ -61,6 +61,7 @@ import kotlin.math.hypot
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintExportPreset
+import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.EnlargerHeadAssembly
 import com.plata.darkroom.ui.components.ExposeShutterButton
 import com.plata.darkroom.ui.components.KnurledVernierSlider
@@ -69,6 +70,7 @@ import com.plata.darkroom.ui.components.OpticalGlassLensBead
 import com.plata.darkroom.ui.components.PaperToningSwitch
 import com.plata.darkroom.ui.components.PlataMaterialColors
 import com.plata.darkroom.ui.components.SteelEaselFrame
+import com.plata.darkroom.ui.components.TonalZoneStrip
 import com.plata.darkroom.ui.components.anodizedDeckBackground
 import com.plata.darkroom.ui.components.cncRecessedWell
 import com.plata.darkroom.ui.components.machinedPressFeedback
@@ -107,6 +109,7 @@ fun DarkroomScreen(
     onQuickFixOpticalBlock: () -> Unit,
     onMemorySlotTap: (Int) -> Unit,
     onMemorySlotOverwrite: (Int) -> Unit,
+    onMemorySlotClear: (Int) -> Unit = {},
     onZoomPanChange: (Float, Float, Float) -> Unit,
     onResetZoomPan: () -> Unit,
     onPickFromGallery: () -> Unit,
@@ -121,6 +124,7 @@ fun DarkroomScreen(
 
     var showSaveRecipeDialog by remember { mutableStateOf(false) }
     var recipeNameInput by remember { mutableStateOf("") }
+    var inspectingMemorySlot by remember { mutableStateOf<Int?>(null) }
 
     // v1.4.5 Physical Linear Local Dodge & Burn Workbench state
     var isDodgeBurnActive by remember { mutableStateOf(false) }
@@ -588,10 +592,10 @@ fun DarkroomScreen(
                                     accentBorderColor = if (selected) PlataColors.WarmGoldHighlight.copy(alpha = 0.90f) else null
                                 )
                                 .clip(RoundedCornerShape(7.dp))
-                                .combinedClickable(
-                                    onClick = { onMemorySlotTap(slotIdx) },
-                                    onLongClick = { onMemorySlotOverwrite(slotIdx) }
-                                ),
+                                .clickable {
+                                    audio.playFilterClick()
+                                    inspectingMemorySlot = slotIdx
+                                },
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1081,6 +1085,193 @@ fun DarkroomScreen(
                 )
                 easelAndStrip(Modifier.fillMaxWidth().weight(1f))
                 controlBench(false)
+            }
+        }
+    }
+
+    inspectingMemorySlot?.let { slotIdx ->
+        val saved = memorySlots[slotIdx]
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .clickable { inspectingMemorySlot = null },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .anodizedDeckBackground(topHairline = true)
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                    .clickable(enabled = false) {}
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CrimsonPilotDot(size = 6.dp, glow = saved != null)
+                        Text(
+                            text = "MEMORY · M$slotIdx",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.2.sp
+                        )
+                    }
+                    Text(
+                        text = if (saved != null) "已存预设" else "空槽",
+                        color = if (saved != null) PlataColors.WarmGoldHighlight else PlataMaterialColors.DimEngraving,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                if (saved != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .cncRecessedWell(cornerRadius = 9.dp)
+                            .padding(11.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${saved.recipeName} · 滤镜 ${saved.params.colorFilter.code}",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            Text(
+                                text = saved.params.paperTone.labelZh,
+                                color = PlataMaterialColors.SatinSilverMid,
+                                fontSize = 10.5.sp
+                            )
+                        }
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f",
+                                saved.params.highlights,
+                                saved.params.shadows,
+                                saved.params.grade,
+                                saved.params.grain
+                            ),
+                            color = PlataMaterialColors.DimEngraving,
+                            fontSize = 10.5.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        TonalZoneStrip(params = saved.params, modifier = Modifier.fillMaxWidth())
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .sculptedKeyBackground(cornerRadius = 9.dp, isCrimsonAccented = true)
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable {
+                                onMemorySlotTap(slotIdx)
+                                inspectingMemorySlot = null
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("套用 M$slotIdx 预设参数", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .sculptedKeyBackground(cornerRadius = 9.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .clickable {
+                                    onMemorySlotOverwrite(slotIdx)
+                                    inspectingMemorySlot = null
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("用当前参数覆盖", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(78.dp)
+                                .height(40.dp)
+                                .sculptedKeyBackground(cornerRadius = 9.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .clickable {
+                                    onMemorySlotClear(slotIdx)
+                                    inspectingMemorySlot = null
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("清空", color = PlataMaterialColors.DimEngraving, fontSize = 12.sp)
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .cncRecessedWell(cornerRadius = 9.dp)
+                            .padding(11.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text("当前暗房参数将存入 M$slotIdx：", color = PlataMaterialColors.DimEngraving, fontSize = 11.sp)
+                        Text(
+                            text = "${params.baseRecipeName} · 滤镜 ${params.colorFilter.code} · ${params.paperTone.labelZh}",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f",
+                                params.highlights,
+                                params.shadows,
+                                params.grade,
+                                params.grain
+                            ),
+                            color = PlataMaterialColors.SatinSilverMid,
+                            fontSize = 10.5.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .sculptedKeyBackground(cornerRadius = 9.dp, isCrimsonAccented = true)
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable {
+                                onMemorySlotOverwrite(slotIdx)
+                                inspectingMemorySlot = null
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("存入当前参数到 M$slotIdx", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }

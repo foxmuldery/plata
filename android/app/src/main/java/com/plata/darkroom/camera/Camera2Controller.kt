@@ -31,7 +31,9 @@ import com.plata.darkroom.model.SnapFocusMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 class Camera2Controller(
@@ -70,6 +72,14 @@ class Camera2Controller(
     @Volatile
     var snapFocusMode: SnapFocusMode = SnapFocusMode.AF
 
+    /** Optional diopter override (1/m) used while Super-Snap dark-field console is active. */
+    @Volatile
+    var superSnapFocusDiopters: Float? = null
+        private set
+
+    @Volatile
+    var lastExposureTimeNs: Long = 2_000_000L
+
     @Volatile
     var displayRotationDegrees: Int = 0
 
@@ -100,6 +110,10 @@ class Camera2Controller(
     var latestThermalHeadroom: Float = Float.NaN
 
     private val isCapturing = AtomicBoolean(false)
+    private val inFlightDngWrites = AtomicInteger(0)
+    private val dngWriteExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "PlataDngWriter").apply { isDaemon = true }
+    }
     private var lastTelemetryMs: Long = 0L
     private var lastThermalPollMs: Long = 0L
 
@@ -246,6 +260,11 @@ class Camera2Controller(
         applyRepeatingPreviewRequest()
     }
 
+    fun setSuperSnapFocusDiopters(diopters: Float?) {
+        superSnapFocusDiopters = diopters
+        applyRepeatingPreviewRequest()
+    }
+
     fun updateCaptureSourceMode(mode: CaptureSourceMode, saveDng: Boolean) {
         captureSourceMode = mode
         saveRawDngToGallery = saveDng
@@ -271,7 +290,7 @@ class Camera2Controller(
     }
 
     private fun configureAeAndFlash(builder: CaptureRequest.Builder, forStillCapture: Boolean) {
-        val targetDiopters = snapFocusMode.diopters
+        val targetDiopters = superSnapFocusDiopters ?: snapFocusMode.diopters
         if (targetDiopters != null && minFocusDistanceDiopters > 0.01f) {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
             builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, targetDiopters.coerceIn(0f, minFocusDistanceDiopters))
@@ -329,6 +348,7 @@ class Camera2Controller(
             val iso = result.get(TotalCaptureResult.SENSOR_SENSITIVITY) ?: 400
             lastLiveIso = iso
             val expNs = result.get(TotalCaptureResult.SENSOR_EXPOSURE_TIME) ?: 2_000_000L
+            lastExposureTimeNs = expNs
             isSlowShutter = expNs > 33_333_333L
             val secs = expNs.toDouble() / 1_000_000_000.0
             val shutterLabel = if (secs >= 0.5) {
@@ -411,6 +431,16 @@ class Camera2Controller(
             session.capture(
                 request,
                 object : CameraCaptureSession.CaptureCallback() {
+                    override fun onCaptureStarted(
+                        s: CameraCaptureSession,
+                        req: CaptureRequest,
+                        timestamp: Long,
+                        frameNumber: Long
+                    ) {
+                        // Release shutter lock as soon as sensor exposure starts (~40–80ms) for instant street cadence
+                        isCapturing.set(false)
+                    }
+
                     override fun onCaptureCompleted(
                         s: CameraCaptureSession,
                         req: CaptureRequest,
@@ -479,37 +509,51 @@ class Camera2Controller(
     }
 
     private fun writeDngAndCloseImage(rawImage: Image, captureResult: TotalCaptureResult) {
-        try {
-            val chars = activeCharacteristics ?: return
-            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val dngName = "PLATA_RAW_$stamp.dng"
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, dngName)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PLATA")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
-            }
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
-            DngCreator(chars, captureResult).use { dngCreator ->
-                // Explicitly tag effective display-compensated orientation so desktop RAW editors stay upright
-                dngCreator.setOrientation(exifOrientationFromSensor(effectiveCaptureOrientationDegrees()))
-                dngCreator.setDescription("PLATA Native RAW_SENSOR Negative (Zero-Sharpen)")
-                resolver.openOutputStream(uri)?.use { out ->
-                    dngCreator.writeImage(out, rawImage)
-                }
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val complete = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                resolver.update(uri, complete, null, null)
-            }
-            onRawDngSaved(dngName)
-        } catch (_: Throwable) {
-            // Self-healing: never fail the primary monochrome capture if OEM DngCreator throws
-        } finally {
+        val chars = activeCharacteristics
+        if (chars == null) {
             runCatching { rawImage.close() }
+            return
+        }
+        // Guard maxImages=3 buffer pool under rapid burst shooting so Camera2 preview never stalls
+        if (inFlightDngWrites.get() >= 2) {
+            runCatching { rawImage.close() }
+            return
+        }
+        val captureOrient = effectiveCaptureOrientationDegrees()
+        inFlightDngWrites.incrementAndGet()
+        dngWriteExecutor.execute {
+            try {
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val dngName = "PLATA_RAW_$stamp.dng"
+                val resolver = context.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, dngName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PLATA")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                }
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@execute
+                DngCreator(chars, captureResult).use { dngCreator ->
+                    // Explicitly tag effective display-compensated orientation so desktop RAW editors stay upright
+                    dngCreator.setOrientation(exifOrientationFromSensor(captureOrient))
+                    dngCreator.setDescription("PLATA Native RAW_SENSOR Negative (Zero-Sharpen)")
+                    resolver.openOutputStream(uri)?.use { out ->
+                        dngCreator.writeImage(out, rawImage)
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val complete = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                    resolver.update(uri, complete, null, null)
+                }
+                onRawDngSaved(dngName)
+            } catch (_: Throwable) {
+                // Self-healing: never fail the primary monochrome capture if OEM DngCreator throws
+            } finally {
+                runCatching { rawImage.close() }
+                inFlightDngWrites.decrementAndGet()
+            }
         }
     }
 

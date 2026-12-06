@@ -3,6 +3,7 @@ package com.plata.darkroom.audio
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaActionSound
 import android.media.SoundPool
 import android.os.Build
 import android.os.SystemClock
@@ -10,6 +11,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import com.plata.darkroom.R
+import com.plata.darkroom.model.SuperSnapFocusStop
 import kotlin.random.Random
 
 /**
@@ -199,8 +201,136 @@ class PlataAudioHaptics(private val context: Context) {
         }
     }
 
+    private val mediaActionSound: MediaActionSound by lazy { MediaActionSound() }
+
+    /** API 33+ JP/KR statutory shutter sound compliance check. */
+    fun mustPlaySystemShutterSound(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { MediaActionSound.mustPlayShutterSound() }.getOrDefault(false)
+        } else {
+            false
+        }
+    }
+
+    /** Super-Snap: subtle horizon ±1.5° level lock detent (no sound to preserve acoustic discretion). */
+    fun playSuperSnapLevelLock() {
+        vibratePrimitives(
+            intArrayOf(VibrationEffect.Composition.PRIMITIVE_TICK),
+            VibrationEffect.EFFECT_TICK
+        ) { comp ->
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.38f, 0)
+        }
+    }
+
+    /**
+     * Super-Snap: 6-stop blind zone-focus haptic language (>80ms pulse spacing, >61ms human threshold).
+     * - 2.5m (home street default): crisp double-click anchor
+     * - ∞ (infinity stop): solid low-frequency thud
+     * - other stops: single calibrated mechanical tick
+     */
+    fun playSuperSnapFocusStep(stop: SuperSnapFocusStop) {
+        when (stop) {
+            SuperSnapFocusStop.M2_5 -> {
+                vibratePrimitives(
+                    intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK),
+                    VibrationEffect.EFFECT_DOUBLE_CLICK
+                ) { comp ->
+                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.72f, 0)
+                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.92f, 85)
+                }
+            }
+            SuperSnapFocusStop.INF -> {
+                val thud = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    VibrationEffect.Composition.PRIMITIVE_THUD
+                } else {
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                }
+                vibratePrimitives(
+                    intArrayOf(thud),
+                    VibrationEffect.EFFECT_HEAVY_CLICK
+                ) { comp ->
+                    comp.addPrimitive(thud, 0.95f, 0)
+                }
+            }
+            else -> {
+                vibratePrimitives(
+                    intArrayOf(VibrationEffect.Composition.PRIMITIVE_TICK),
+                    VibrationEffect.EFFECT_TICK
+                ) { comp ->
+                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f, 0)
+                }
+            }
+        }
+    }
+
+    /** Super-Snap Stage 1 (t=0ms): crisp front-curtain trigger; plays statutory shutter click in JP/KR regions. */
+    fun playSuperSnapFrontCurtain() {
+        if (mustPlaySystemShutterSound()) {
+            runCatching { mediaActionSound.play(MediaActionSound.SHUTTER_CLICK) }
+        } else {
+            playSample(sShutter, 0.62f, microPitchVariance = true)
+        }
+        vibratePrimitives(
+            intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK),
+            VibrationEffect.EFFECT_CLICK
+        ) { comp ->
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.92f, 0)
+        }
+    }
+
+    /** Super-Snap Stage 2 (~85ms post-write): closed-loop disk confirmation pulse. */
+    fun playSuperSnapDiskConfirm() {
+        val low = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibrationEffect.Composition.PRIMITIVE_THUD
+        } else {
+            VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+        }
+        vibratePrimitives(
+            intArrayOf(low),
+            VibrationEffect.EFFECT_TICK
+        ) { comp ->
+            comp.addPrimitive(low, 0.55f, 0)
+        }
+    }
+
+    /** Super-Snap motion-blur warning (<1/60s): 3-pulse dull cadence (85ms spacing, <=3 primitives). */
+    fun playSuperSnapBlurWarning() {
+        val low = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibrationEffect.Composition.PRIMITIVE_THUD
+        } else {
+            VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+        }
+        vibratePrimitives(
+            intArrayOf(low),
+            VibrationEffect.EFFECT_HEAVY_CLICK
+        ) { comp ->
+            comp.addPrimitive(low, 0.72f, 0)
+            comp.addPrimitive(low, 0.62f, 85)
+            comp.addPrimitive(low, 0.52f, 85)
+        }
+    }
+
+    /** Super-Snap film roll rewind into canister (3 decaying primitives + mechanical stop). */
+    fun playSuperSnapRollRewind() {
+        playSample(sFilmLoad, 0.76f)
+        val thud = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibrationEffect.Composition.PRIMITIVE_THUD
+        } else {
+            VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+        }
+        vibratePrimitives(
+            intArrayOf(VibrationEffect.Composition.PRIMITIVE_TICK, thud),
+            VibrationEffect.EFFECT_DOUBLE_CLICK
+        ) { comp ->
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f, 0)
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.45f, 90)
+            comp.addPrimitive(thud, 0.95f, 95)
+        }
+    }
+
     fun release() {
         runCatching { soundPool.release() }
+        runCatching { mediaActionSound.release() }
     }
 
     companion object {

@@ -21,6 +21,9 @@
 		A10000110000000000000011 /* RecipeShareAndImportSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000110000000000000011 /* RecipeShareAndImportSheets.swift */; };
 		A10000140000000000000014 /* PlataL10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000140000000000000014 /* PlataL10n.swift */; };
 		A10000150000000000000015 /* RawPipelineGuideSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000150000000000000015 /* RawPipelineGuideSheet.swift */; };
+		A10000160000000000000016 /* SuperSnapModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000160000000000000016 /* SuperSnapModels.swift */; };
+		A10000170000000000000017 /* SuperSnapScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000170000000000000017 /* SuperSnapScreenView.swift */; };
+		A10000180000000000000018 /* ContactSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000180000000000000018 /* ContactSheetView.swift */; };
 		A10000120000000000000012 /* CoreMotion.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B10000120000000000000012 /* CoreMotion.framework */; };
 		A10000130000000000000013 /* Vision.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B10000130000000000000013 /* Vision.framework */; };
 		0B6A6B4525A9962E5863D433 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92CA069EFD1FCDA577C6E8E1 /* MetalKit.framework */; };
@@ -100,6 +103,9 @@
 		B10000110000000000000011 /* RecipeShareAndImportSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeShareAndImportSheets.swift; sourceTree = "<group>"; };
 		B10000140000000000000014 /* PlataL10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlataL10n.swift; sourceTree = "<group>"; };
 		B10000150000000000000015 /* RawPipelineGuideSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RawPipelineGuideSheet.swift; sourceTree = "<group>"; };
+		B10000160000000000000016 /* SuperSnapModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuperSnapModels.swift; sourceTree = "<group>"; };
+		B10000170000000000000017 /* SuperSnapScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuperSnapScreenView.swift; sourceTree = "<group>"; };
+		B10000180000000000000018 /* ContactSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSheetView.swift; sourceTree = "<group>"; };
 		B10000120000000000000012 /* CoreMotion.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMotion.framework; path = System/Library/Frameworks/CoreMotion.framework; sourceTree = SDKROOT; };
 		B10000130000000000000013 /* Vision.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Vision.framework; path = System/Library/Frameworks/Vision.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
@@ -208,6 +214,7 @@
 				B10000090000000000000009 /* RecipeShareCodec.swift */,
 				B10000100000000000000010 /* HorizonLevelMonitor.swift */,
 				B10000140000000000000014 /* PlataL10n.swift */,
+				B10000160000000000000016 /* SuperSnapModels.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -233,6 +240,8 @@
 				B10000070000000000000007 /* ProCalibrationLabSheet.swift */,
 				B10000110000000000000011 /* RecipeShareAndImportSheets.swift */,
 				B10000150000000000000015 /* RawPipelineGuideSheet.swift */,
+				B10000170000000000000017 /* SuperSnapScreenView.swift */,
+				B10000180000000000000018 /* ContactSheetView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -376,6 +385,9 @@
 				A10000110000000000000011 /* RecipeShareAndImportSheets.swift in Sources */,
 				A10000140000000000000014 /* PlataL10n.swift in Sources */,
 				A10000150000000000000015 /* RawPipelineGuideSheet.swift in Sources */,
+				A10000160000000000000016 /* SuperSnapModels.swift in Sources */,
+				A10000170000000000000017 /* SuperSnapScreenView.swift in Sources */,
+				A10000180000000000000018 /* ContactSheetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -475,7 +487,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 17;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 4V3S2T3VFY;
@@ -498,7 +510,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				INFOPLIST_FILE = PLATA/Resources/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.7.0;
+				MARKETING_VERSION = 1.9.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -546,7 +558,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 17;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 4V3S2T3VFY;
@@ -563,7 +575,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				INFOPLIST_FILE = PLATA/Resources/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.7.0;
+				MARKETING_VERSION = 1.9.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.plata.darkroom;
