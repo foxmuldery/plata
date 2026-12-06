@@ -8,6 +8,7 @@ import android.os.Looper
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -19,6 +20,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +44,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +62,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontFamily
@@ -71,6 +79,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.gl.PlataGLRenderer
 import com.plata.darkroom.model.DarkroomParams
+import com.plata.darkroom.model.EaselAspectRatio
+import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.SensitometryMath
@@ -1600,6 +1610,780 @@ fun MechanicalCameraLeverSwitch(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// MARK: - v2.5.0 Classical Mechanical Film Camera Components (Vulcanite, Memo Window, Lens Barrel, Twin Half-Moon Dials)
+
+/** Subtle procedural matte-black vulcanite camera leatherette surface with organic micro-pebble grain. */
+@Composable
+fun VulcaniteLeatheretteBackground(
+    topSeam: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.background(
+            Brush.verticalGradient(
+                listOf(Color(0xFF131417), Color(0xFF0D0E10), Color(0xFF090A0C))
+            )
+        )
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val step = 5.5.dp.toPx()
+            val cols = (size.width / step).toInt() + 1
+            val rows = (size.height / step).toInt() + 1
+            for (r in 0 until rows) {
+                val rowShift = if (r % 2 == 0) 0f else step * 0.5f
+                for (c in 0 until cols) {
+                    val hash = ((c * 73856093) xor (r * 19349663)) and 0xFF
+                    val jx = ((hash and 0x0F) - 8) * 0.16f * density
+                    val jy = (((hash shr 4) and 0x0F) - 8) * 0.16f * density
+                    val px = c * step + rowShift + jx
+                    val py = r * step + jy
+                    val rad = (1.45f + (hash % 5) * 0.16f) * density
+                    val hiAlpha = 0.022f + (hash % 7) * 0.004f
+                    drawCircle(
+                        color = Color.White.copy(alpha = hiAlpha),
+                        radius = rad,
+                        center = Offset(px, py)
+                    )
+                    drawCircle(
+                        color = Color.Black.copy(alpha = 0.32f),
+                        radius = rad,
+                        center = Offset(px + 0.6f * density, py + 0.8f * density)
+                    )
+                }
+            }
+        }
+        if (topSeam) {
+            Column(modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.92f)))
+                Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color.White.copy(alpha = 0.14f)))
+            }
+        }
+    }
+}
+
+/** Proposal D's authentic vintage recessed glass Film Memo Holder window (top camera plate). */
+@Composable
+fun VintageFilmMemoWindow(
+    stockCode: String,
+    iso: Int,
+    filter: OpticalColorFilter,
+    isDrawerOpen: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val filterChipColor = when (filter) {
+        OpticalColorFilter.OFF -> Color.Transparent
+        OpticalColorFilter.Y2  -> Color(0xFFE0B81A)
+        OpticalColorFilter.O2  -> Color(0xFFE67014)
+        OpticalColorFilter.R25 -> PlataMaterialColors.CrimsonAccent
+        OpticalColorFilter.G11 -> Color(0xFF2E9947)
+    }
+    Box(
+        modifier = modifier
+            .size(width = 122.dp, height = 29.dp)
+            .shadow(3.dp, RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(6.dp))
+            .background(
+                Brush.verticalGradient(listOf(Color(0xFF383A40), Color(0xFF1A1B1F), Color(0xFF26282E)))
+            )
+            .border(
+                width = if (isDrawerOpen) 1.dp else 0.75.dp,
+                color = if (isDrawerOpen) PlataMaterialColors.SatinSilverLight.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.24f),
+                shape = RoundedCornerShape(6.dp)
+            )
+            .padding(3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(3.5.dp))
+                .background(
+                    Brush.verticalGradient(listOf(Color(0xFFE6E3DC), Color(0xFFCCC8C0)))
+                )
+                .border(0.8.dp, Color.Black.copy(alpha = 0.75f), RoundedCornerShape(3.5.dp))
+        ) {
+            // Top-right miniature optical filter swatch square
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.5.dp, end = 3.5.dp)
+                    .size(6.5.dp)
+                    .clip(RoundedCornerShape(1.2.dp))
+                    .background(filterChipColor)
+                    .border(
+                        width = 0.6.dp,
+                        color = if (filter == OpticalColorFilter.OFF) Color.Black.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(1.2.dp)
+                    )
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(top = 2.dp, start = 5.dp, end = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = stockCode,
+                    color = Color(0xFF141518),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
+                Text(
+                    text = "· $iso",
+                    color = Color(0xFF3D3F44),
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
+            }
+            // Subtle glass cover sheen
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color.White.copy(alpha = 0.28f), Color.Transparent, Color.Black.copy(alpha = 0.12f))
+                        )
+                    )
+            )
+        }
+    }
+}
+
+/** Proposal A's wider, slimmer rotatable cylindrical fluted-silver Metal Lens Barrel Focal Ring (28 · 35 · 50mm). */
+@Composable
+fun LensBarrelFocalWheel(
+    selectedFocal: FramelineFocal,
+    audio: PlataAudioHaptics,
+    onSelectFocal: (FramelineFocal) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val focals = FramelineFocal.entries
+    val targetIdx = focals.indexOf(selectedFocal).coerceAtLeast(0)
+    val animPos = remember { Animatable(targetIdx.toFloat()) }
+    val scope = rememberCoroutineScope()
+    var isDragging by remember { mutableStateOf(false) }
+    var lastDetentIdx by remember { mutableIntStateOf(targetIdx) }
+    var barrelWidthPx by remember { mutableFloatStateOf(300f) }
+    val latestOnSelect by rememberUpdatedState(onSelectFocal)
+
+    LaunchedEffect(targetIdx) {
+        if (!isDragging) {
+            lastDetentIdx = targetIdx
+            animPos.animateTo(targetIdx.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
+        }
+    }
+
+    val textPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        // Fixed crimson triangle index pointer at dead center
+        Canvas(modifier = Modifier.size(width = 14.dp, height = 5.5.dp)) {
+            val tri = Path().apply {
+                moveTo(size.width * 0.5f, size.height)
+                lineTo(size.width * 0.5f - 4.2.dp.toPx(), 0f)
+                lineTo(size.width * 0.5f + 4.2.dp.toPx(), 0f)
+                close()
+            }
+            drawPath(tri, PlataMaterialColors.CrimsonAccent)
+        }
+
+        // Recessed CNC housing containing the cylindrical rotatable metal lens barrel
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .clip(RoundedCornerShape(10.5.dp))
+                .background(Color(0xFF0A0B0D))
+                .border(
+                    width = 0.9.dp,
+                    brush = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.95f), Color.White.copy(alpha = 0.22f))),
+                    shape = RoundedCornerShape(10.5.dp)
+                )
+                .padding(3.dp)
+                .onSizeChanged { barrelWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .pointerInput(Unit) {
+                    detectTapGestures { tap ->
+                        val w = barrelWidthPx.coerceAtLeast(1f)
+                        val idx = when {
+                            tap.x < w * 0.34f -> 0
+                            tap.x > w * 0.66f -> 2
+                            else -> 1
+                        }
+                        if (idx != lastDetentIdx) {
+                            lastDetentIdx = idx
+                            audio.playFilterClick()
+                            latestOnSelect(focals[idx])
+                        }
+                        scope.launch {
+                            animPos.animateTo(idx.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { isDragging = true },
+                        onDragEnd = {
+                            isDragging = false
+                            val nearest = animPos.value.roundToInt().coerceIn(0, focals.lastIndex)
+                            if (nearest != lastDetentIdx) {
+                                lastDetentIdx = nearest
+                                latestOnSelect(focals[nearest])
+                            }
+                            scope.launch {
+                                animPos.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            val nearest = animPos.value.roundToInt().coerceIn(0, focals.lastIndex)
+                            scope.launch {
+                                animPos.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
+                            }
+                        }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val deltaStops = -dragAmount / (barrelWidthPx * 0.26f).coerceAtLeast(60f * density)
+                        val nextRaw = (animPos.value + deltaStops).coerceIn(-0.15f, 2.15f)
+                        scope.launch { animPos.snapTo(nextRaw) }
+                        val nearest = nextRaw.roundToInt().coerceIn(0, focals.lastIndex)
+                        if (nearest != lastDetentIdx) {
+                            lastDetentIdx = nearest
+                            audio.playFilterClick()
+                            latestOnSelect(focals[nearest])
+                        }
+                    }
+                }
+        ) {
+            val continuousPos = animPos.value
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, Color.Black.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+            ) {
+                val cx = size.width * 0.5f
+                val radius = size.width * 0.52f
+                val knurlH = size.height * 0.46f
+                val scaleH = size.height - knurlH
+
+                // 1) Upper brushed-silver vertical fluted ribs (cosine cylindrical foreshortening)
+                drawRect(Color(0xFF6B6E74), topLeft = Offset.Zero, size = Size(size.width, knurlH))
+                val ribCount = 42
+                val phaseOffset = (continuousPos * 9f) % 1f
+                for (i in -2..(ribCount + 2)) {
+                    val u = (i - phaseOffset) / ribCount.toFloat()
+                    val theta = ((u - 0.5f) * PI).toFloat()
+                    if (abs(theta) >= (PI * 0.49).toFloat()) continue
+                    val x = cx + sin(theta) * radius
+                    val nextTheta = (((u + 1f / ribCount) - 0.5f) * PI).toFloat()
+                    val ribW = (abs(sin(nextTheta) - sin(theta)) * radius).coerceAtLeast(1f)
+                    val cosShade = cos(theta).coerceAtLeast(0f)
+                    val light = 0.22f + 0.68f * cosShade.pow(0.72f)
+                    val hiGray = (light + 0.06f).coerceIn(0f, 0.92f)
+                    val loGray = (light * 0.58f).coerceIn(0.18f, 0.92f)
+                    drawRect(
+                        color = Color(hiGray, hiGray, hiGray, 1f),
+                        topLeft = Offset(x - ribW * 0.48f, 0f),
+                        size = Size(ribW * 0.56f, knurlH)
+                    )
+                    drawRect(
+                        color = Color(loGray, loGray, loGray, 1f),
+                        topLeft = Offset(x + ribW * 0.08f, 0f),
+                        size = Size(ribW * 0.44f, knurlH)
+                    )
+                }
+                // Subtle vertical metallic sheen over fluted ribs
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.28f)),
+                        startY = 0f,
+                        endY = knurlH
+                    ),
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, knurlH)
+                )
+
+                // 2) Lower brushed satin-silver engraved focal scale band
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color(0xFF292B30), Color(0xFFA8ACB2), Color(0xFFE0E2E6), Color(0xFFBCBEC4), Color(0xFF292B30))
+                    ),
+                    topLeft = Offset(0f, knurlH),
+                    size = Size(size.width, scaleH)
+                )
+
+                // Machined horizontal groove divider
+                drawRect(Color.Black.copy(alpha = 0.75f), topLeft = Offset(0f, knurlH - 0.7.dp.toPx()), size = Size(size.width, 1.3.dp.toPx()))
+                drawRect(Color.White.copy(alpha = 0.45f), topLeft = Offset(0f, knurlH + 0.6.dp.toPx()), size = Size(size.width, 0.6.dp.toPx()))
+
+                // Fine millimeter sub-ticks
+                val radPerStop = 0.52f
+                for (tIdx in -12..22) {
+                    val tPos = tIdx * 0.2f
+                    val dTheta = (tPos - continuousPos) * radPerStop
+                    if (abs(dTheta) >= (PI * 0.46).toFloat()) continue
+                    val x = cx + sin(dTheta) * radius
+                    val isMajor = (tIdx % 5 == 0)
+                    val tickH = (if (isMajor) 5.5.dp else 3.2.dp).toPx()
+                    val alpha = cos(dTheta).coerceAtLeast(0f).pow(1.1f) * (if (isMajor) 0.82f else 0.42f)
+                    drawLine(
+                        color = Color.Black.copy(alpha = alpha),
+                        start = Offset(x, knurlH + 1.2.dp.toPx()),
+                        end = Offset(x, knurlH + 1.2.dp.toPx() + tickH),
+                        strokeWidth = (if (isMajor) 1.3.dp else 0.75.dp).toPx()
+                    )
+                }
+
+                // Laser-engraved black numerals along rotating silver drum
+                val stops = listOf(
+                    Triple(-1f, "24", false),
+                    Triple(0f, "28", true),
+                    Triple(1f, "35", true),
+                    Triple(2f, "50", true),
+                    Triple(3f, "75", false)
+                )
+                drawIntoCanvas { canvas ->
+                    for ((pos, lbl, isReal) in stops) {
+                        val dTheta = (pos - continuousPos) * radPerStop
+                        if (abs(dTheta) >= (PI * 0.44).toFloat()) continue
+                        val x = cx + sin(dTheta) * radius
+                        val cosA = cos(dTheta).coerceAtLeast(0f)
+                        val isActive = isReal && abs(pos - continuousPos) < 0.35f
+                        val str = if (isActive) "${lbl}mm" else lbl
+                        val alpha = (cosA.pow(1.25f) * (if (isReal) (if (isActive) 0.96f else 0.72f) else 0.36f)).coerceIn(0f, 1f)
+                        textPaint.textSize = (if (isActive) 12.5.sp else 10.8.sp).toPx()
+                        textPaint.isFakeBoldText = isActive
+                        textPaint.color = Color.Black.copy(alpha = alpha).toArgb()
+                        val baseline = knurlH + scaleH * 0.64f - (textPaint.ascent() + textPaint.descent()) * 0.5f
+                        canvas.nativeCanvas.drawText(str, x, baseline, textPaint)
+                    }
+                }
+
+                // Cylindrical ambient shadow vignette at left & right pocket walls
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.82f),
+                        0.14f to Color.Black.copy(alpha = 0.18f),
+                        0.34f to Color.Transparent,
+                        0.66f to Color.Transparent,
+                        0.86f to Color.Black.copy(alpha = 0.18f),
+                        1.0f to Color.Black.copy(alpha = 0.82f)
+                    )
+                )
+            }
+        }
+    }
+}
+
+/** Symmetrical Left-Edge Exposed Half-Moon Aspect Format Dial (Mirror Twin of Right EV Dial). */
+@Composable
+fun HalfMoonFormatDial(
+    activeFormat: EaselAspectRatio,
+    audio: PlataAudioHaptics,
+    onSelectFormat: (EaselAspectRatio) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val formats = remember {
+        listOf(
+            EaselAspectRatio.RATIO_16_9,
+            EaselAspectRatio.RATIO_1_1,
+            EaselAspectRatio.RATIO_3_4,
+            EaselAspectRatio.RATIO_4_3,
+            EaselAspectRatio.RATIO_3_2
+        )
+    }
+    val targetIdx = formats.indexOf(activeFormat).coerceAtLeast(0)
+    val animIdx = remember { Animatable(targetIdx.toFloat()) }
+    val scope = rememberCoroutineScope()
+    var isDragging by remember { mutableStateOf(false) }
+    var lastDetent by remember { mutableIntStateOf(targetIdx) }
+    val latestOnSelect by rememberUpdatedState(onSelectFormat)
+
+    LaunchedEffect(targetIdx) {
+        if (!isDragging) {
+            lastDetent = targetIdx
+            animIdx.animateTo(targetIdx.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
+        }
+    }
+
+    val textPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .size(width = 68.dp, height = 118.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { tap ->
+                    val next = if (tap.y < size.height * 0.5f) (lastDetent - 1).coerceAtLeast(0) else (lastDetent + 1).coerceAtMost(formats.lastIndex)
+                    if (next != lastDetent) {
+                        lastDetent = next
+                        audio.playSwitchSnap()
+                        latestOnSelect(formats[next])
+                    }
+                    scope.launch {
+                        animIdx.animateTo(next.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { isDragging = true },
+                    onDragEnd = {
+                        isDragging = false
+                        val nearest = animIdx.value.roundToInt().coerceIn(0, formats.lastIndex)
+                        if (nearest != lastDetent) {
+                            lastDetent = nearest
+                            latestOnSelect(formats[nearest])
+                        }
+                        scope.launch {
+                            animIdx.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
+                        }
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        val nearest = animIdx.value.roundToInt().coerceIn(0, formats.lastIndex)
+                        scope.launch {
+                            animIdx.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f))
+                        }
+                    }
+                ) { change, dragAmount ->
+                    change.consume()
+                    val delta = -dragAmount / (28.dp.toPx())
+                    val nextRaw = (animIdx.value + delta).coerceIn(-0.2f, formats.lastIndex + 0.2f)
+                    scope.launch { animIdx.snapTo(nextRaw) }
+                    val nearest = nextRaw.roundToInt().coerceIn(0, formats.lastIndex)
+                    if (nearest != lastDetent) {
+                        lastDetent = nearest
+                        audio.playSwitchSnap()
+                        latestOnSelect(formats[nearest])
+                    }
+                }
+            }
+    ) {
+        val continuousIdx = animIdx.value
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val pivot = Offset(-size.width * 0.08f, size.height * 0.5f)
+            val outerR = size.height * 0.49f
+            val gearR = outerR - 4.dp.toPx()
+            val faceR = gearR - 6.5.dp.toPx()
+
+            // 1) Deep CNC dark-chrome semicircular housing cutout
+            drawCircle(Color(0xFF0A0B0D), radius = outerR, center = pivot)
+            drawCircle(
+                brush = Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.28f), Color.Black.copy(alpha = 0.90f)),
+                    start = Offset(size.width, 0f),
+                    end = Offset(0f, size.height)
+                ),
+                radius = outerR,
+                center = pivot,
+                style = Stroke(width = 1.4.dp.toPx())
+            )
+
+            // 2) Rotating brushed-silver gear-knurled outer rim
+            drawCircle(
+                brush = Brush.linearGradient(
+                    listOf(Color(0xFFDBDDE2), Color(0xFF858990), Color(0xFF474A50), Color(0xFFB8BCC4)),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
+                ),
+                radius = gearR,
+                center = pivot
+            )
+            val toothCount = 56
+            val rotRad = continuousIdx * 0.46f
+            for (i in 0 until toothCount) {
+                val a = (i.toFloat() / toothCount) * (2f * PI.toFloat()) + rotRad
+                if (cos(a) <= -0.2f) continue
+                val p0 = Offset(pivot.x + cos(a) * (faceR + 0.5.dp.toPx()), pivot.y + sin(a) * (faceR + 0.5.dp.toPx()))
+                val p1 = Offset(pivot.x + cos(a) * gearR, pivot.y + sin(a) * gearR)
+                drawLine(Color.Black.copy(alpha = 0.58f), p0, p1, strokeWidth = 1.15.dp.toPx())
+            }
+
+            // 3) Matte-black anodized inner dial face
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFF282A30), Color(0xFF141518)),
+                    center = Offset(pivot.x + faceR * 0.35f, pivot.y - faceR * 0.2f),
+                    radius = faceR
+                ),
+                radius = faceR,
+                center = pivot
+            )
+            drawCircle(Color.White.copy(alpha = 0.16f), radius = faceR, center = pivot, style = Stroke(width = 0.7.dp.toPx()))
+
+            // 4) Engraved aspect ratio markings along curve
+            val radPerItem = 0.46f
+            val labelR = faceR * 0.66f
+            drawIntoCanvas { canvas ->
+                formats.forEachIndexed { i, fmt ->
+                    val delta = i - continuousIdx
+                    val angle = delta * radPerItem
+                    if (abs(angle) >= 1.25f) return@forEachIndexed
+                    val lx = pivot.x + cos(angle) * labelR
+                    val ly = pivot.y + sin(angle) * labelR
+                    val isActive = abs(delta) < 0.42f
+                    val alpha = cos(angle * 1.05f).coerceIn(0.22f, 1f)
+                    textPaint.textSize = (if (isActive) 11.sp else 9.2.sp).toPx()
+                    textPaint.isFakeBoldText = isActive
+                    textPaint.color = (if (isActive) Color.White else Color(0xFFC8CCD2).copy(alpha = alpha)).toArgb()
+                    val baseline = ly - (textPaint.ascent() + textPaint.descent()) * 0.5f
+                    canvas.nativeCanvas.drawText(fmt.label, lx, baseline, textPaint)
+                }
+            }
+
+            // 5) Fixed 3 o'clock index tick on outer right rim
+            drawLine(
+                color = Color.White.copy(alpha = 0.92f),
+                start = Offset(pivot.x + outerR + 1.5.dp.toPx(), pivot.y),
+                end = Offset(pivot.x + outerR + 6.5.dp.toPx(), pivot.y),
+                strokeWidth = 1.6.dp.toPx()
+            )
+        }
+    }
+}
+
+/** Proposal D's signature Right-Edge Exposed Half-Moon Mechanical EV Exposure Dial (+2 .. -2 EV, 1/3-stop detents). */
+@Composable
+fun HalfMoonEVDial(
+    evBias: Float,
+    audio: PlataAudioHaptics,
+    onEvChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isOffset = abs(evBias) > 0.05f
+    val animEV = remember { Animatable(evBias) }
+    val scope = rememberCoroutineScope()
+    var isDragging by remember { mutableStateOf(false) }
+    var lastEmittedEV by remember { mutableFloatStateOf(evBias) }
+    val latestEv by rememberUpdatedState(evBias)
+    val latestOnChange by rememberUpdatedState(onEvChange)
+
+    LaunchedEffect(evBias) {
+        if (!isDragging) {
+            lastEmittedEV = evBias
+            animEV.animateTo(evBias, spring(dampingRatio = 0.78f, stiffness = 520f))
+        }
+    }
+
+    val textPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+    }
+
+    Box(
+        modifier = modifier.size(width = 68.dp, height = 118.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            lastEmittedEV = 0f
+                            audio.playVernierZero()
+                            latestOnChange(0f)
+                            scope.launch { animEV.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 520f)) }
+                        },
+                        onTap = { tap ->
+                            val step = if (tap.y < size.height * 0.5f) 0.3f else -0.3f
+                            val nextRaw = (latestEv + step).coerceIn(-2.0f, 2.0f)
+                            val rounded = (nextRaw * 10f).roundToInt() / 10f
+                            val snapped = if (abs(rounded) < 0.06f) 0f else rounded
+                            lastEmittedEV = snapped
+                            if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
+                            latestOnChange(snapped)
+                            scope.launch { animEV.animateTo(snapped, spring(dampingRatio = 0.78f, stiffness = 520f)) }
+                        }
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragStart = { isDragging = true },
+                        onDragEnd = {
+                            isDragging = false
+                            scope.launch {
+                                animEV.animateTo(lastEmittedEV, spring(dampingRatio = 0.78f, stiffness = 520f))
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            scope.launch {
+                                animEV.animateTo(lastEmittedEV, spring(dampingRatio = 0.78f, stiffness = 520f))
+                            }
+                        }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        // Dragging down rolls +1/+2 down into 9 o'clock (+EV); dragging up rolls -1/-2 up into 9 o'clock (-EV)
+                        val raw = (animEV.value + dragAmount / 36.dp.toPx()).coerceIn(-2.0f, 2.0f)
+                        scope.launch { animEV.snapTo(raw) }
+                        val snapped = if (abs(raw) < 0.14f) {
+                            0f
+                        } else {
+                            (((raw * 3f).roundToInt() / 3f) * 10f).roundToInt() / 10f
+                        }.coerceIn(-2.0f, 2.0f)
+                        if (abs(snapped - lastEmittedEV) >= 0.05f) {
+                            lastEmittedEV = snapped
+                            if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
+                            latestOnChange(snapped)
+                        }
+                    }
+                }
+        ) {
+            val continuousEV = animEV.value
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val pivot = Offset(size.width * 1.08f, size.height * 0.5f)
+                val outerR = size.height * 0.49f
+                val gearR = outerR - 4.dp.toPx()
+                val faceR = gearR - 6.5.dp.toPx()
+
+                // 1) Deep CNC dark-chrome semicircular housing cutout
+                drawCircle(Color(0xFF0A0B0D), radius = outerR, center = pivot)
+                drawCircle(
+                    brush = Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.28f), Color.Black.copy(alpha = 0.90f)),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height)
+                    ),
+                    radius = outerR,
+                    center = pivot,
+                    style = Stroke(width = 1.4.dp.toPx())
+                )
+
+                // 2) Rotating brushed-silver gear-knurled outer rim
+                drawCircle(
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFFDBDDE2), Color(0xFF858990), Color(0xFF474A50), Color(0xFFB8BCC4)),
+                        start = Offset(size.width, 0f),
+                        end = Offset(0f, size.height)
+                    ),
+                    radius = gearR,
+                    center = pivot
+                )
+                val toothCount = 56
+                val rotRad = continuousEV * 0.46f
+                for (i in 0 until toothCount) {
+                    val a = (i.toFloat() / toothCount) * (2f * PI.toFloat()) + rotRad
+                    if (cos(a) >= 0.2f) continue
+                    val p0 = Offset(pivot.x + cos(a) * (faceR + 0.5.dp.toPx()), pivot.y + sin(a) * (faceR + 0.5.dp.toPx()))
+                    val p1 = Offset(pivot.x + cos(a) * gearR, pivot.y + sin(a) * gearR)
+                    drawLine(Color.Black.copy(alpha = 0.58f), p0, p1, strokeWidth = 1.15.dp.toPx())
+                }
+
+                // 3) Matte-black anodized inner dial face
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFF282A30), Color(0xFF141518)),
+                        center = Offset(pivot.x - faceR * 0.35f, pivot.y - faceR * 0.2f),
+                        radius = faceR
+                    ),
+                    radius = faceR,
+                    center = pivot
+                )
+                drawCircle(Color.White.copy(alpha = 0.16f), radius = faceR, center = pivot, style = Stroke(width = 0.7.dp.toPx()))
+
+                // 4) Fine 1/3-EV radial ticks + engraved +2, +1, 0, -1, -2 stops (crimson negatives!)
+                val radPerEV = 0.44f
+                for (t in -6..6) {
+                    val stopEV = t / 3f
+                    val deltaEV = stopEV - continuousEV
+                    val angle = PI.toFloat() + deltaEV * radPerEV
+                    if (abs(deltaEV * radPerEV) >= 1.28f) continue
+                    val isMajor = (t % 3 == 0)
+                    val rIn = faceR * (if (isMajor) 0.85f else 0.90f)
+                    val rOut = faceR * 0.98f
+                    val col = if (stopEV < -0.05f) {
+                        PlataMaterialColors.CrimsonReadout.copy(alpha = if (isMajor) 0.90f else 0.45f)
+                    } else {
+                        Color.White.copy(alpha = if (isMajor) 0.82f else 0.36f)
+                    }
+                    drawLine(
+                        color = col,
+                        start = Offset(pivot.x + cos(angle) * rIn, pivot.y + sin(angle) * rIn),
+                        end = Offset(pivot.x + cos(angle) * rOut, pivot.y + sin(angle) * rOut),
+                        strokeWidth = (if (isMajor) 1.2.dp else 0.7.dp).toPx()
+                    )
+                }
+
+                val labelR = faceR * 0.64f
+                drawIntoCanvas { canvas ->
+                    for (stop in listOf(-2, -1, 0, 1, 2)) {
+                        val deltaEV = stop - continuousEV
+                        val angle = PI.toFloat() + deltaEV * radPerEV
+                        if (abs(deltaEV * radPerEV) >= 1.25f) continue
+                        val lx = pivot.x + cos(angle) * labelR
+                        val ly = pivot.y + sin(angle) * labelR
+                        val isActive = abs(deltaEV) < 0.35f
+                        val alpha = cos(deltaEV * radPerEV * 1.05f).coerceIn(0.24f, 1f)
+                        val str = if (stop > 0) "+$stop" else "$stop"
+                        val fg = if (stop < 0) {
+                            PlataMaterialColors.CrimsonReadout.copy(alpha = if (isActive) 1f else alpha)
+                        } else {
+                            if (isActive) Color.White else Color(0xFFD2D5DC).copy(alpha = alpha)
+                        }
+                        textPaint.textSize = (if (isActive) 11.5.sp else 9.8.sp).toPx()
+                        textPaint.isFakeBoldText = isActive
+                        textPaint.color = fg.toArgb()
+                        val baseline = ly - (textPaint.ascent() + textPaint.descent()) * 0.5f
+                        canvas.nativeCanvas.drawText(str, lx, baseline, textPaint)
+                    }
+                }
+
+                // 5) Fixed 9 o'clock index tick on left outer rim (glows crimson when EV != 0)
+                drawLine(
+                    color = if (isOffset) PlataMaterialColors.CrimsonReadout else Color.White.copy(alpha = 0.92f),
+                    start = Offset(pivot.x - outerR - 6.5.dp.toPx(), pivot.y),
+                    end = Offset(pivot.x - outerR - 1.5.dp.toPx(), pivot.y),
+                    strokeWidth = 1.6.dp.toPx()
+                )
+            }
+        }
+
+        // Whisper-quiet numeric micro-readout just left of 9 o'clock index ONLY when offset
+        if (isOffset) {
+            Box(
+                modifier = Modifier
+                    .offset(x = (-34).dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = String.format(Locale.US, "%+.1f", evBias),
+                    color = PlataMaterialColors.CrimsonReadout,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
             }
         }
     }

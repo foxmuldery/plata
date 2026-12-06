@@ -757,8 +757,7 @@ struct CameraScreenView: View {
     // MARK: - Pure Pitch-Black Minimalist Leica Top Plate (3 Calm Anchors)
 
     private var hasActiveProToolOverride: Bool {
-        abs(camera.evBias) > 0.05
-            || camera.isAELocked
+        camera.isAELocked
             || camera.flashMode == .on
             || selfTimerMode != .off
             || camera.snapFocusMode != .af
@@ -767,7 +766,6 @@ struct CameraScreenView: View {
 
     private var activeProToolSummary: String? {
         var parts: [String] = []
-        if abs(camera.evBias) > 0.05 { parts.append(String(format: "EV %+.1f", camera.evBias)) }
         if camera.flashMode == .on { parts.append("FLASH ON") }
         if selfTimerMode != .off { parts.append("TIMER \(selfTimerMode.shortLabel)") }
         if camera.snapFocusMode != .af { parts.append(camera.snapFocusMode.shortLabel) }
@@ -803,26 +801,12 @@ struct CameraScreenView: View {
 
             Spacer(minLength: 4)
 
-            // Center: Understated low-frequency Film & Filter capsule (Tap: Drawer | Long-press: 3D Film Catalog)
-            HStack(spacing: 6) {
-                Text(recipeStore.selectedStock.code)
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(PlataColors.engravedLabel)
-                    .lineLimit(1)
-                    .contentTransition(.numericText())
-                OpticalGlassLensBead(filter: activeFilter, diameter: 12)
-                Image(systemName: isFilmFilterDrawerOpen ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 7.5, weight: .bold))
-                    .foregroundStyle(PlataColors.dimEngraving)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Color(white: 0.09), in: Capsule())
-            .overlay(
-                Capsule().stroke(
-                    isFilmFilterDrawerOpen ? PlataColors.satinSilverLight.opacity(0.50) : Color.white.opacity(0.14),
-                    lineWidth: 0.8
-                )
+            // Center: Proposal D's authentic vintage recessed glass Film Memo Window (Tap: Drawer | Long-press: 3D Catalog)
+            VintageFilmMemoWindow(
+                stockCode: recipeStore.selectedStock.code,
+                iso: recipeStore.selectedStock.iso,
+                filter: activeFilter,
+                isDrawerOpen: isFilmFilterDrawerOpen
             )
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -841,7 +825,7 @@ struct CameraScreenView: View {
                 isEVVernierOpen = false
                 showFilmCatalog = true
             }
-            .accessibilityLabel("\(recipeStore.selectedStock.code)，滤镜 \(activeFilter.rawValue)，轻点换卷，长按进胶卷陈列室")
+            .accessibilityLabel("\(recipeStore.selectedStock.code)，ISO \(recipeStore.selectedStock.iso)，滤镜 \(activeFilter.rawValue)，轻点换卷，长按进胶卷陈列室")
 
             Spacer(minLength: 4)
 
@@ -1283,168 +1267,202 @@ struct CameraScreenView: View {
         .shadow(color: .black.opacity(0.90), radius: 22, y: 10)
     }
 
-    // MARK: - Minimalist Leica Sculpted Anodized Aluminum Control Deck (Generous Whitespace, High-Freq Only)
+    // MARK: - v2.5.0 Classical Mechanical Film Camera Deck (Lens Barrel Focal Ring + Vulcanite + Twin Half-Moon Dials)
 
     private var cameraControlDeck: some View {
-        VStack(spacing: 22) {
-            // Row 1 (High-Frequency Essentials ONLY):
-            // LEFT: 3-position CNC Milled Focal Length Switch (28 / 35 / 50mm)
-            // RIGHT: Clean Optical Aspect Format Key (3:4 / 4:3 / 3:2 / 1:1 / 16:9)
-            HStack(alignment: .center, spacing: 12) {
-                machinedFocalSelector
-                machinedFormatSelector
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
-
-            // Row 2 (Ergonomic Golden Triangle with luxury matte aluminum whitespace):
-            // LEFT: 1-Tap Print Room Pocket | CENTER: 90pt Lathe-Turned Silver Shutter | RIGHT: Crimson Safelight Darkroom Key
-            HStack(alignment: .center) {
-                // LEFT: Deeply milled square recessed thumbnail pocket -> 1-Tap Direct Jump to Print Room (出片台)
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    let img = latestThumb ?? resolvedFallbackImage()
-                    LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room directly from camera thumbnail")
-                    if let onOpenPrintRoom {
-                        onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                    } else {
-                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+        VStack(spacing: 0) {
+            // Upper Machined Black-Anodized Metal Lens Strip: Wider, Slimmer Rotatable Fluted Lens Barrel (28 · 35 · 50mm)
+            LensBarrelFocalWheel(
+                selectedFocal: framelineFocal,
+                onSelectFocal: { nextFocal in
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        framelineFocal = nextFocal
                     }
-                } label: {
-                    ZStack(alignment: .bottom) {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(PlataColors.recessedWell)
-                            .frame(width: 54, height: 54)
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Focal lens barrel set to \(nextFocal.rawValue)")
+                    showStatus(l10n.trf("焦段 · %@", nextFocal.rawValue))
+                }
+            )
+            .padding(.horizontal, 22)
+            .padding(.top, 7)
+            .padding(.bottom, 10)
+            .background(AnodizedDeckBackground(topHairline: true))
 
-                        if let thumb = latestThumb {
-                            Image(uiImage: thumb)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 48, height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-                                .saturation(0)
-                                .padding(.bottom, 3)
-                        } else if let preview = starterPreview {
-                            Image(uiImage: preview)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 48, height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-                                .saturation(0)
-                                .opacity(0.55)
-                                .padding(.bottom, 3)
-                        } else {
-                            Image(systemName: "photo")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(PlataColors.dimEngraving)
-                                .frame(width: 54, height: 54)
+            // Lower Matte-Black Vulcanite Leatherette Body:
+            // Symmetrical Left Half-Moon Format Dial & Right Half-Moon EV Dial flanking open vulcanite + Golden Triangle!
+            ZStack(alignment: .top) {
+                VulcaniteLeatheretteBackground(topSeam: true)
+
+                // Twin Symmetrical Half-Moon Shoulder Dials flush to left & right camera edges
+                HStack(alignment: .top) {
+                    HalfMoonFormatDial(
+                        activeFormat: activeFormat,
+                        onSelectFormat: { nextFormat in
+                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                activeFormat = nextFormat
+                            }
+                            LaunchDiagnosticsLogger.shared.log(category: "Camera", "Format half-moon dial set to \(nextFormat.rawValue)")
+                            showStatus(l10n.trf("画幅 · %@", nextFormat.rawValue))
                         }
-
-                        // Subtle engraved PRINT plaque distinguishing 1-tap Print Room from right-side Darkroom
-                        Text("PRINT")
-                            .font(.system(size: 6.8, weight: .bold, design: .monospaced))
-                            .tracking(0.6)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .background(
-                                (printQuickPulseActive ? PlataColors.crimsonAccent : Color.black.opacity(0.80)),
-                                in: Capsule()
-                            )
-                            .overlay(
-                                Capsule().stroke(
-                                    printQuickPulseActive ? Color.white.opacity(0.45) : Color.white.opacity(0.20),
-                                    lineWidth: 0.6
-                                )
-                            )
-                            .padding(.bottom, 2.5)
-                    }
-                    .cncRecessedWell(
-                        cornerRadius: 10,
-                        strokeColor: printQuickPulseActive ? PlataColors.crimsonAccent.opacity(0.90) : Color.white.opacity(0.10)
                     )
-                    .shadow(color: printQuickPulseActive ? PlataColors.crimsonAccent.opacity(0.45) : .black.opacity(0.55), radius: printQuickPulseActive ? 6 : 3, y: 1.5)
+                    Spacer(minLength: 0)
+                    HalfMoonEVDial(
+                        evBias: camera.evBias,
+                        onEVChange: { nextEV, isZero in
+                            setEV(nextEV, isZeroSnap: isZero)
+                            if isZero {
+                                showStatus(l10n.tr("曝光补偿归零 · 0.0 EV"))
+                            }
+                        }
+                    )
                 }
-                .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
-                .accessibilityLabel(l10n.tr("一键进入出片台装裱与分享"))
+                .padding(.top, 6)
 
-                Spacer()
+                // Bottom Golden Triangle nestled cleanly below/between the twin half-moon shoulder dials
+                HStack(alignment: .bottom) {
+                    // LEFT: Deeply milled square recessed thumbnail pocket -> 1-Tap Direct Jump to Print Room (出片台)
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        let img = latestThumb ?? resolvedFallbackImage()
+                        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room directly from camera thumbnail")
+                        if let onOpenPrintRoom {
+                            onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                        } else {
+                            onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                        }
+                    } label: {
+                        ZStack(alignment: .bottom) {
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(PlataColors.recessedWell)
+                                .frame(width: 54, height: 54)
 
-                // CENTER: Massive 90pt Concentric Lathe-Turned Brushed Silver Shutter Button
-                Button {
-                    handleShutterTap()
-                } label: {
-                    LatheTurnedShutterAssembly(outerDiameter: 90)
-                }
-                .buttonStyle(MachinedShutterButtonStyle())
-                .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
-
-                Spacer()
-
-                // RIGHT: Pure circular sculpted crimson safelight Darkroom entry button
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    let img = latestThumb ?? resolvedFallbackImage()
-                    LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from camera")
-                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                } label: {
-                    ZStack {
-                        // Deep circular milled pocket
-                        Circle()
-                            .fill(Color(white: 0.04))
-                            .frame(width: 58, height: 58)
-                            .overlay {
-                                Circle()
-                                    .stroke(
-                                        LinearGradient(
-                                            colors: [Color.black.opacity(0.95), Color.white.opacity(0.26)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        ),
-                                        lineWidth: 1.4
-                                    )
+                            if let thumb = latestThumb {
+                                Image(uiImage: thumb)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 48, height: 48)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                                    .saturation(0)
+                                    .padding(.bottom, 3)
+                            } else if let preview = starterPreview {
+                                Image(uiImage: preview)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 48, height: 48)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                                    .saturation(0)
+                                    .opacity(0.55)
+                                    .padding(.bottom, 3)
+                            } else {
+                                Image(systemName: "photo")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(PlataColors.dimEngraving)
+                                    .frame(width: 54, height: 54)
                             }
 
-                        // Domed matte-black machined cap
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    colors: [Color(white: 0.21), Color(white: 0.11), Color(white: 0.06)],
-                                    center: UnitPoint(x: 0.38, y: 0.30),
-                                    startRadius: 2,
-                                    endRadius: 28
+                            Text("PRINT")
+                                .font(.system(size: 6.8, weight: .bold, design: .monospaced))
+                                .tracking(0.6)
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(
+                                    (printQuickPulseActive ? PlataColors.crimsonAccent : Color.black.opacity(0.80)),
+                                    in: Capsule()
                                 )
-                            )
-                            .frame(width: 50, height: 50)
-                            .overlay {
-                                Circle()
-                                    .stroke(
-                                        LinearGradient(
-                                            colors: [Color.white.opacity(0.22), Color.black.opacity(0.75)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        ),
-                                        lineWidth: 0.9
+                                .overlay(
+                                    Capsule().stroke(
+                                        printQuickPulseActive ? Color.white.opacity(0.45) : Color.white.opacity(0.20),
+                                        lineWidth: 0.6
                                     )
-                            }
-                            .shadow(color: .black.opacity(0.75), radius: 3, y: 2)
-
-                        // Glowing crimson darkroom safelight beacon icon
-                        Image(systemName: "light.beacon.max.fill")
-                            .font(.system(size: 19, weight: .medium))
-                            .foregroundStyle(Color(red: 236.0 / 255.0, green: 56.0 / 255.0, blue: 52.0 / 255.0))
-                            .shadow(color: PlataColors.crimsonAccent.opacity(0.85), radius: 7)
+                                )
+                                .padding(.bottom, 2.5)
+                        }
+                        .cncRecessedWell(
+                            cornerRadius: 10,
+                            strokeColor: printQuickPulseActive ? PlataColors.crimsonAccent.opacity(0.90) : Color.white.opacity(0.10)
+                        )
+                        .shadow(color: printQuickPulseActive ? PlataColors.crimsonAccent.opacity(0.45) : .black.opacity(0.55), radius: printQuickPulseActive ? 6 : 3, y: 1.5)
                     }
+                    .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
+                    .accessibilityLabel(l10n.tr("一键进入出片台装裱与分享"))
+
+                    Spacer()
+
+                    // CENTER: Massive 92pt Concentric Lathe-Turned Brushed Silver Shutter Release Button
+                    Button {
+                        handleShutterTap()
+                    } label: {
+                        LatheTurnedShutterAssembly(outerDiameter: 92)
+                    }
+                    .buttonStyle(MachinedShutterButtonStyle())
+                    .padding(.bottom, 2)
+                    .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
+
+                    Spacer()
+
+                    // RIGHT: Pure circular sculpted crimson safelight Darkroom entry button
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        let img = latestThumb ?? resolvedFallbackImage()
+                        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from camera")
+                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .fill(Color(white: 0.04))
+                                .frame(width: 56, height: 56)
+                                .overlay {
+                                    Circle()
+                                        .stroke(
+                                            LinearGradient(
+                                                colors: [Color.black.opacity(0.95), Color.white.opacity(0.26)],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            ),
+                                            lineWidth: 1.4
+                                        )
+                                }
+
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [Color(white: 0.21), Color(white: 0.11), Color(white: 0.06)],
+                                        center: UnitPoint(x: 0.38, y: 0.30),
+                                        startRadius: 2,
+                                        endRadius: 27
+                                    )
+                                )
+                                .frame(width: 48, height: 48)
+                                .overlay {
+                                    Circle()
+                                        .stroke(
+                                            LinearGradient(
+                                                colors: [Color.white.opacity(0.22), Color.black.opacity(0.75)],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            ),
+                                            lineWidth: 0.9
+                                        )
+                                }
+                                .shadow(color: .black.opacity(0.75), radius: 3, y: 2)
+
+                            Image(systemName: "light.beacon.max.fill")
+                                .font(.system(size: 18.5, weight: .medium))
+                                .foregroundStyle(Color(red: 236.0 / 255.0, green: 56.0 / 255.0, blue: 52.0 / 255.0))
+                                .shadow(color: PlataColors.crimsonAccent.opacity(0.85), radius: 7)
+                        }
+                    }
+                    .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 1.5))
+                    .accessibilityLabel(l10n.tr("进入独立银盐放大机暗房"))
                 }
-                .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 1.5))
-                .accessibilityLabel(l10n.tr("进入独立银盐放大机暗房"))
+                .padding(.horizontal, 26)
+                .padding(.top, 114)
+                .padding(.bottom, 14)
             }
-                .padding(.horizontal, 28)
-                .padding(.bottom, 18)
+            .frame(height: 222)
         }
-        .background(AnodizedDeckBackground(topHairline: true))
     }
 
     // MARK: - Machined CNC Focal Length Switch (28 / 35 / 50mm)

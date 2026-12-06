@@ -167,8 +167,8 @@ private fun PlataAppRoot(
     val negativeStorage = remember { NegativeStorage(context) }
     val superSnapRollStore = remember { SuperSnapRollStore(context) }
     val audio = remember { PlataAudioHaptics(context) }
-    val currentVersionName = "2.4.2"
-    val currentVersionCode = 34
+    val currentVersionName = "2.5.0"
+    val currentVersionCode = 35
     val diagnostics = remember {
         LaunchDiagnosticsLogger.default(context, currentVersionName, "$currentVersionCode").also {
             it.startNewLaunchSession(context = context)
@@ -1390,6 +1390,12 @@ private fun PlataAppRoot(
                         val next = params.aspectRatio.next()
                         params = params.copy(aspectRatio = next)
                         postBanner(PlataL10n.trf("画幅 · %@", appLanguage, next.label))
+                    },
+                    onSelectFormat = { chosen ->
+                        if (params.aspectRatio != chosen) {
+                            params = params.copy(aspectRatio = chosen)
+                            postBanner(PlataL10n.trf("画幅 · %@", appLanguage, chosen.label))
+                        }
                     },
                     onSelectFrameline = { focal ->
                         framelineFocal = focal
