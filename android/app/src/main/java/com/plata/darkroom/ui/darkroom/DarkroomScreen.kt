@@ -47,6 +47,7 @@ import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.EaselAspectRatio
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
+import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.ui.components.EnlargerHeadAssembly
 import com.plata.darkroom.ui.components.ExposeShutterButton
 import com.plata.darkroom.ui.components.KnurledVernierSlider
@@ -55,6 +56,7 @@ import com.plata.darkroom.ui.components.PaperToningSwitch
 import com.plata.darkroom.ui.components.SteelEaselFrame
 import com.plata.darkroom.ui.theme.PlataColors
 import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -62,6 +64,7 @@ fun DarkroomScreen(
     currentNegative: Bitmap?,
     params: DarkroomParams,
     selectedParameter: DarkroomParameter,
+    exportPreset: PrintExportPreset,
     memorySlots: Map<Int, DarkroomMemorySlot>,
     activeMemorySlot: Int?,
     isExposing: Boolean,
@@ -74,6 +77,7 @@ fun DarkroomScreen(
     onSelectPaperTone: (PaperTone) -> Unit,
     onSelectAspectRatio: (EaselAspectRatio) -> Unit,
     onTogglePaperBorder: () -> Unit,
+    onCycleExportPreset: () -> Unit,
     onOpenFilmCatalog: () -> Unit,
     onCycleColorFilter: () -> Unit,
     onQuickFixOpticalBlock: () -> Unit,
@@ -93,10 +97,11 @@ fun DarkroomScreen(
     var showSaveRecipeDialog by remember { mutableStateOf(false) }
     var recipeNameInput by remember { mutableStateOf("") }
 
+    // APCA zero-hue #111111 neutral darkroom surround prevents simultaneous-contrast perception drift
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Color(0xFF111111))
     ) {
         // 1. Top Sculpted Column Enlarger Head (with right-side dual focus knobs + glowing halo lens)
         EnlargerHeadAssembly(
@@ -216,16 +221,37 @@ fun DarkroomScreen(
                             audio.playSwitchSnap()
                             onTogglePaperBorder()
                         }
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (params.paperBorder) "白边" else "满幅",
                         color = if (params.paperBorder) PlataColors.MechanicalRedGlow else PlataColors.TextMuted,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Monospace,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clickable {
+                            audio.playFilterClick()
+                            onCycleExportPreset()
+                        }
+                        .padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = exportPreset.labelZh,
+                        color = if (exportPreset == PrintExportPreset.ARCHIVE_FULL) PlataColors.TextMuted else Color(0xFFFFD60A),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -384,7 +410,8 @@ fun DarkroomScreen(
                     DarkroomParameter.entries.forEach { key ->
                         val isSel = selectedParameter == key
                         val valNum = params.valueOf(key)
-                        Column(
+                        val isModified = abs(valNum) > 0.05f
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(46.dp)
@@ -398,23 +425,37 @@ fun DarkroomScreen(
                                 .clickable {
                                     audio.playFilterClick()
                                     onSelectParameter(key)
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                }
                         ) {
-                            Text(
-                                text = key.labelZh,
-                                color = if (isSel) Color.White else PlataColors.TextSecondary,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                            Text(
-                                text = String.format(Locale.US, "%+.1f", valNum),
-                                color = if (isSel) PlataColors.WarmGoldHighlight else PlataColors.BrushedSilverMid,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            )
+                            if (isModified) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 5.dp, end = 6.dp)
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFFFD60A))
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = key.labelZh,
+                                    color = if (isSel) Color.White else PlataColors.TextSecondary,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "%+.1f", valNum),
+                                    color = if (isSel) PlataColors.WarmGoldHighlight else PlataColors.BrushedSilverMid,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
                         }
                     }
                 }

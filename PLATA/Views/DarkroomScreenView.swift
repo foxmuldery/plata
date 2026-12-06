@@ -103,6 +103,7 @@ struct DarkroomScreenView: View {
     @State private var bypassRaw: Bool = false
 
     @State private var isExposing: Bool = false
+    @State private var exportPreset: PrintExportPreset = .social1440
     @State private var enlargerLampFlare: Double = 0.28
     @State private var developingVeilOpacity: Double = 0.0
     @State private var statusBanner: String?
@@ -142,7 +143,8 @@ struct DarkroomScreenView: View {
             // Bottom section: Sculpted top-lit matte-black anodized aluminum darkroom bench console
             mechanicalControlDeck
         }
-        .background(Color.black.ignoresSafeArea())
+        // APCA zero-hue deep charcoal (#111111) prevents astigmatism halation & simultaneous-contrast shadow crush
+        .background(Color(white: 0.067).ignoresSafeArea())
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             Task {
@@ -665,6 +667,24 @@ struct DarkroomScreenView: View {
                 Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
+                    exportPreset = exportPreset.next()
+                    showStatus("冲印规格 · \(exportPreset.rawValue) (\(exportPreset.longEdge)px)")
+                } label: {
+                    Text(exportPreset.rawValue)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(exportPreset == .archiveFull ? PlataColors.satinSilverLight : Color(red: 1.0, green: 0.84, blue: 0.04))
+                        .padding(.horizontal, 5)
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("切换冲印导出规格")
+
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                         params.addDarkroomBorder.toggle()
                     }
@@ -842,19 +862,30 @@ struct DarkroomScreenView: View {
                                 activeKey = key
                             }
                         } label: {
-                            VStack(spacing: 1.5) {
-                                Text(key.chineseLabel)
-                                    .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
-                                    .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
-                                Text(String(format: "%+.1f", val))
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .monospacedDigit()
-                                    .foregroundStyle(selected ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.satinSilverMid)
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
+                            ZStack(alignment: .topTrailing) {
+                                VStack(spacing: 1.5) {
+                                    Text(key.chineseLabel)
+                                        .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
+                                        .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
+                                    Text(String(format: "%+.1f", val))
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundStyle(selected ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.satinSilverMid)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 44)
+
+                                // Subtle 5px amber modified-parameter dot (replaces noisy text badges)
+                                if abs(val) > 0.05 {
+                                    Circle()
+                                        .fill(Color(red: 1.0, green: 0.84, blue: 0.04))
+                                        .frame(width: 5, height: 5)
+                                        .padding(.top, 5)
+                                        .padding(.trailing, 5)
+                                }
                             }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 44)
                             .background {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .fill(
@@ -1162,6 +1193,8 @@ struct DarkroomScreenView: View {
         let snapshotSeed = negativeGrainSeed
         let snapshotMaxGain = opticalPrefs.activeMaxAutoGain
         let snapshotSpectral = opticalPrefs.spectralEngineEnabled
+        let snapshotPreset = exportPreset
+        let snapshotStockCode = baseStock.code
         let started = CFAbsoluteTimeGetCurrent()
 
         Task {
@@ -1185,26 +1218,35 @@ struct DarkroomScreenView: View {
                 pan: snapshotPan,
                 grainSeed: snapshotSeed,
                 maxAutoGain: snapshotMaxGain,
-                useSpectralLUT: snapshotSpectral
+                useSpectralLUT: snapshotSpectral,
+                showHighlightZebra: false,
+                exportGrainScaleBoost: snapshotPreset.grainScaleBoost
             )
             let printImg = await Task.detached(priority: .userInitiated) {
                 MonochromeEngine.shared.renderFinalPrint(
                     source: snapshotImg,
                     format: snapshotFormat,
-                    config: config
+                    config: config,
+                    longEdge: snapshotPreset.longEdge
                 )
             }.value
 
             if let printImg {
                 do {
-                    try await MonochromeEngine.shared.saveToPhotoLibrary(printImg)
+                    let meta = PrintExportMetadata(
+                        stockCode: snapshotStockCode,
+                        filterCode: snapshotFilter.rawValue,
+                        toningCode: snapshotParams.toning.rawValue,
+                        preset: snapshotPreset
+                    )
+                    try await MonochromeEngine.shared.saveToPhotoLibrary(printImg, metadata: meta)
                     storeManager.recordDarkroomPrintUsed()
                     HapticEngine.shared.darkroomExposeComplete()
                     SoundEngine.shared.playDarkroomComplete()
                     let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
-                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Exposed and saved print (\(snapshotFormat.rawValue), \(snapshotParams.toning.rawValue)) in \(ms)ms")
+                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Exposed and saved print (\(snapshotPreset.rawValue) \(snapshotFormat.rawValue), \(snapshotParams.toning.rawValue)) in \(ms)ms")
                     let suffix = storeManager.isDarkroomUnlocked
-                        ? "已冲印至相册"
+                        ? "已冲印至相册 · \(snapshotPreset.rawValue)"
                         : "已冲印至相册（剩余免费试印 \(storeManager.remainingFreePrints) 次）"
                     showStatus(suffix)
                 } catch {

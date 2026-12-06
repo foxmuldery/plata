@@ -155,6 +155,38 @@ enum class EaselAspectRatio(
     }
 }
 
+enum class FramelineFocal(
+    val code: String,
+    val shortLabel: String,
+    val frameScale: Float
+) {
+    MM28("28mm", "28", 1.00f),
+    MM35("35mm", "35", 0.80f),
+    MM50("50mm", "50", 0.56f);
+
+    fun next(): FramelineFocal {
+        val all = entries
+        return all[(all.indexOf(this) + 1) % all.size]
+    }
+}
+
+enum class PrintExportPreset(
+    val labelZh: String,
+    val longEdge: Int,
+    val jpegQuality: Int,
+    val grainScaleBoost: Float,
+    val stripGps: Boolean
+) {
+    SOCIAL_1440("社媒1440", 1920, 89, 1.28f, true),
+    MOMENTS_2K("2K", 2560, 89, 1.16f, true),
+    ARCHIVE_FULL("归档", 2400, 95, 1.00f, false);
+
+    fun next(): PrintExportPreset {
+        val all = entries
+        return all[(all.indexOf(this) + 1) % all.size]
+    }
+}
+
 enum class DarkroomParameter(
     val code: String,
     val labelZh: String
@@ -251,7 +283,9 @@ data class DarkroomParams(
     val panX: Float = 0.0f,
     val panY: Float = 0.0f,
     val grainSeed: Float = 17.3f,
-    val maxAutoGain: Float = 12.0f
+    val maxAutoGain: Float = 12.0f,
+    val showHighlightZebra: Boolean = false,
+    val exportGrainScaleBoost: Float = 1.0f
 ) {
     fun valueOf(param: DarkroomParameter): Float = when (param) {
         DarkroomParameter.HIGHLIGHTS -> highlights

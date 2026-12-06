@@ -43,7 +43,9 @@ import com.plata.darkroom.gl.PrintExportResult
 import com.plata.darkroom.model.AppSurfaceMode
 import com.plata.darkroom.model.DarkroomParameter
 import com.plata.darkroom.model.DarkroomParams
+import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
+import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.ui.camera.CameraScreen
 import com.plata.darkroom.ui.catalog.FilmCatalogSheet
 import com.plata.darkroom.ui.darkroom.DarkroomScreen
@@ -99,8 +101,8 @@ private fun PlataAppRoot() {
             it.installUncaughtCrashHandler()
         }
     }
-    val currentVersionName = "1.1.0"
-    val currentVersionCode = 9
+    val currentVersionName = "1.2.0"
+    val currentVersionCode = 10
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
@@ -134,6 +136,9 @@ private fun PlataAppRoot() {
     var activeMemorySlot by remember { mutableStateOf<Int?>(null) }
 
     var flashMode by remember { mutableStateOf(recipeRepo.loadFlashMode()) }
+    var framelineFocal by remember { mutableStateOf(FramelineFocal.MM28) }
+    var isAeLocked by remember { mutableStateOf(false) }
+    var exportPreset by remember { mutableStateOf(PrintExportPreset.SOCIAL_1440) }
     var evBias by remember { mutableFloatStateOf(0.0f) }
     var liveIso by remember { mutableIntStateOf(400) }
     var liveShutterLabel by remember { mutableStateOf("1/500s") }
@@ -416,8 +421,9 @@ private fun PlataAppRoot() {
                             aspectRatio = params.aspectRatio,
                             paperBorder = params.paperBorder,
                             grainSeed = params.grainSeed,
-                            maxAutoGain = maxAutoGain
-                        )
+                            maxAutoGain = maxAutoGain,
+                            useSpectralLUT = spectralEngineEnabled
+                        ).copy(showHighlightZebra = params.showHighlightZebra)
                         activeMemorySlot = null
                         diagnostics.log("Emulsion", "Loaded film stock ${chosen.name}")
                         postBanner("已装入 · ${chosen.name}")
@@ -563,6 +569,8 @@ private fun PlataAppRoot() {
                     isLiveCameraActive = isLiveCameraActive,
                     hasCameraPermission = hasCameraPermission,
                     flashMode = flashMode,
+                    framelineFocal = framelineFocal,
+                    isAeLocked = isAeLocked,
                     evBias = evBias,
                     liveIso = liveIso,
                     liveShutterLabel = liveShutterLabel,
@@ -579,8 +587,9 @@ private fun PlataAppRoot() {
                             aspectRatio = params.aspectRatio,
                             paperBorder = params.paperBorder,
                             grainSeed = params.grainSeed,
-                            maxAutoGain = maxAutoGain
-                        )
+                            maxAutoGain = maxAutoGain,
+                            useSpectralLUT = spectralEngineEnabled
+                        ).copy(showHighlightZebra = params.showHighlightZebra)
                         postBanner("${recipe.name} · ${recipe.displayNameZh}")
                     },
                     onSelectFilter = { filter ->
@@ -591,6 +600,21 @@ private fun PlataAppRoot() {
                         val next = params.aspectRatio.next()
                         params = params.copy(aspectRatio = next)
                         postBanner("画幅 · ${next.label}")
+                    },
+                    onCycleFrameline = {
+                        val next = framelineFocal.next()
+                        framelineFocal = next
+                        postBanner("旁轴亮线框 · ${next.code}")
+                    },
+                    onToggleAeLock = {
+                        val locked = cameraController.toggleAeLock()
+                        isAeLocked = locked
+                        postBanner(if (locked) "AE 已锁定测光" else "AE 自动测光")
+                    },
+                    onToggleZebra = {
+                        val next = !params.showHighlightZebra
+                        params = params.copy(showHighlightZebra = next)
+                        postBanner(if (next) "Zone IX 高光斑马纹 · 开启" else "高光斑马纹 · 关闭")
                     },
                     onCycleFlash = {
                         val next = flashMode.next()
@@ -609,7 +633,7 @@ private fun PlataAppRoot() {
                         cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                     },
                     onShutterPressed = {
-                        audio.playShutterRelease()
+                        audio.playShutterRelease(isSlowShutter = cameraController.isSlowShutter)
                         shutterFlashCounter += 1
                         if (isLiveCameraActive && hasCameraPermission) {
                             if (!cameraController.captureStillNegative()) {
@@ -626,7 +650,8 @@ private fun PlataAppRoot() {
                                             PlataOffscreenExporter.renderAndExportPrint(
                                                 context = context,
                                                 sourceBitmap = bmp,
-                                                params = params.copy(grainSeed = freshSeed, showOriginal = false)
+                                                params = params.copy(grainSeed = freshSeed, showOriginal = false),
+                                                exportPreset = exportPreset
                                             )
                                         }
                                     }
@@ -664,6 +689,7 @@ private fun PlataAppRoot() {
                     currentNegative = currentNegative,
                     params = params,
                     selectedParameter = selectedDarkroomParam,
+                    exportPreset = exportPreset,
                     memorySlots = memorySlots,
                     activeMemorySlot = activeMemorySlot,
                     isExposing = isExposing,
@@ -689,6 +715,11 @@ private fun PlataAppRoot() {
                     },
                     onTogglePaperBorder = {
                         params = params.copy(paperBorder = !params.paperBorder)
+                    },
+                    onCycleExportPreset = {
+                        val next = exportPreset.next()
+                        exportPreset = next
+                        postBanner("冲印预设 · ${next.labelZh} (${next.longEdge}px Q${next.jpegQuality})")
                     },
                     onOpenFilmCatalog = {
                         showFilmCatalog = true
@@ -768,7 +799,8 @@ private fun PlataAppRoot() {
                                     PlataOffscreenExporter.renderAndExportPrint(
                                         context = context,
                                         sourceBitmap = source,
-                                        params = params
+                                        params = params,
+                                        exportPreset = exportPreset
                                     )
                                 }.getOrNull()
                             }

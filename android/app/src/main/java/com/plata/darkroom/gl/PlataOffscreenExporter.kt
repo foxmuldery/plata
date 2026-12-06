@@ -20,6 +20,7 @@ import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.PaperTone
+import com.plata.darkroom.model.PrintExportPreset
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -43,14 +44,18 @@ data class PrintExportResult(
  */
 object PlataOffscreenExporter {
 
+    /** Snaps any pixel dimension to an exact 16 px JPEG MCU multiple to eliminate social-CDN macroblock padding ringing. */
+    fun snap16(value: Int): Int = ((value + 8) / 16).coerceAtLeast(1) * 16
+
     fun renderAndExportPrint(
         context: Context,
         sourceBitmap: Bitmap,
         params: DarkroomParams,
-        maxLongEdge: Int = 2400
+        exportPreset: PrintExportPreset = PrintExportPreset.ARCHIVE_FULL,
+        maxLongEdge: Int = exportPreset.longEdge
     ): PrintExportResult {
         val targetAspect = params.aspectRatio.ratio
-        val (renderW, renderH) = if (targetAspect >= 1f) {
+        val (rawW, rawH) = if (targetAspect >= 1f) {
             val w = maxLongEdge.coerceAtMost(maxOf(sourceBitmap.width, 1600))
             val h = (w / targetAspect).roundToInt().coerceAtLeast(320)
             w to h
@@ -59,8 +64,15 @@ object PlataOffscreenExporter {
             val w = (h * targetAspect).roundToInt().coerceAtLeast(320)
             w to h
         }
+        val renderW = snap16(rawW)
+        val renderH = snap16(rawH)
 
-        val rendered = renderOffscreenGLES30(context, sourceBitmap, params.copy(showOriginal = false), renderW, renderH)
+        val renderParams = params.copy(
+            showOriginal = false,
+            showHighlightZebra = false,
+            exportGrainScaleBoost = exportPreset.grainScaleBoost
+        )
+        val rendered = renderOffscreenGLES30(context, sourceBitmap, renderParams, renderW, renderH)
         val finalBitmap = if (params.paperBorder) {
             applyBarytaPaperBorder(rendered, params.paperTone).also {
                 if (it !== rendered) rendered.recycle()
@@ -75,9 +87,9 @@ object PlataOffscreenExporter {
         val printsDir = File(context.cacheDir, "prints").apply { if (!exists()) mkdirs() }
         val shareFile = File(printsDir, fileName)
         FileOutputStream(shareFile).use { fos ->
-            finalBitmap.compress(Bitmap.CompressFormat.JPEG, 96, fos)
+            finalBitmap.compress(Bitmap.CompressFormat.JPEG, exportPreset.jpegQuality, fos)
         }
-        writeDarkroomExif(shareFile, params)
+        writeDarkroomExif(shareFile, renderParams, exportPreset)
 
         val galleryUri = saveToMediaStore(context, shareFile, fileName)
         val shareUri = FileProvider.getUriForFile(
@@ -225,9 +237,13 @@ object PlataOffscreenExporter {
     }
 
     private fun applyBarytaPaperBorder(image: Bitmap, tone: PaperTone): Bitmap {
-        val margin = (minOf(image.width, image.height) * 0.055f).roundToInt().coerceAtLeast(36)
-        val totalW = image.width + margin * 2
-        val totalH = image.height + margin * 2
+        // Snap border padding to 16 px MCU multiples so bordered output remains exact 16 px aligned
+        val rawMargin = (minOf(image.width, image.height) * 0.055f).roundToInt().coerceAtLeast(48)
+        val margin = snap16(rawMargin)
+        val totalW = snap16(image.width + margin * 2)
+        val totalH = snap16(image.height + margin * 2)
+        val offsetX = (totalW - image.width) / 2
+        val offsetY = (totalH - image.height) / 2
         val bordered = Bitmap.createBitmap(
             totalW,
             totalH,
@@ -238,7 +254,7 @@ object PlataOffscreenExporter {
         val canvas = Canvas(bordered)
 
         val paperColor = when (tone) {
-            PaperTone.SILVER -> Color.rgb(245, 245, 243)
+            PaperTone.SILVER -> Color.rgb(245, 245, 245) // Strict neutral pure baryta (R=G=B)
             PaperTone.SELENIUM -> Color.rgb(241, 242, 244)
             PaperTone.WARM -> Color.rgb(246, 241, 230)
         }
@@ -249,28 +265,57 @@ object PlataOffscreenExporter {
             style = Paint.Style.STROKE
             strokeWidth = 2.5f
         }
-        canvas.drawBitmap(image, margin.toFloat(), margin.toFloat(), null)
+        canvas.drawBitmap(image, offsetX.toFloat(), offsetY.toFloat(), null)
         canvas.drawRect(
-            margin.toFloat() - 1f,
-            margin.toFloat() - 1f,
-            (margin + image.width).toFloat() + 1f,
-            (margin + image.height).toFloat() + 1f,
+            offsetX.toFloat() - 1f,
+            offsetY.toFloat() - 1f,
+            (offsetX + image.width).toFloat() + 1f,
+            (offsetY + image.height).toFloat() + 1f,
             hairlinePaint
         )
         return bordered
     }
 
-    private fun writeDarkroomExif(file: File, params: DarkroomParams) {
+    private fun writeDarkroomExif(file: File, params: DarkroomParams, preset: PrintExportPreset) {
         runCatching {
             val exif = ExifInterface(file.absolutePath)
-            exif.setAttribute(ExifInterface.TAG_SOFTWARE, "PLATA Silver Darkroom 1.0.5")
-            exif.setAttribute(
-                ExifInterface.TAG_IMAGE_DESCRIPTION,
-                "Film=${params.baseRecipeName}; Filter=${params.colorFilter.code}; " +
-                    "Tone=${params.paperTone.code}; H=${"%.1f".format(Locale.US, params.highlights)}; " +
-                    "S=${"%.1f".format(Locale.US, params.shadows)}; G=${"%.1f".format(Locale.US, params.grade)}; " +
-                    "Grain=${"%.1f".format(Locale.US, params.grain)}"
-            )
+            val recipeSummary = "PLATA Film=${params.baseRecipeName}; Filter=${params.colorFilter.code}; " +
+                "Tone=${params.paperTone.code}; Preset=${preset.labelZh}; " +
+                "H=${"%.1f".format(Locale.US, params.highlights)}; " +
+                "S=${"%.1f".format(Locale.US, params.shadows)}; G=${"%.1f".format(Locale.US, params.grade)}; " +
+                "Grain=${"%.1f".format(Locale.US, params.grain)}"
+            val escapedSummary = recipeSummary
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+            val xmpPacket = """<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"
+    Iptc4xmpExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture">
+   <dc:description><rdf:Alt><rdf:li xml:lang="x-default">$escapedSummary</rdf:li></rdf:Alt></dc:description>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>"""
+
+            exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+            exif.setAttribute(ExifInterface.TAG_SOFTWARE, "PLATA Darkroom 1.2.0")
+            exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, recipeSummary)
+            exif.setAttribute(ExifInterface.TAG_USER_COMMENT, recipeSummary)
+            exif.setAttribute(ExifInterface.TAG_XMP, xmpPacket)
+            if (preset.stripGps) {
+                exif.setAttribute(ExifInterface.TAG_GPS_LATITUDE, null)
+                exif.setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, null)
+                exif.setAttribute(ExifInterface.TAG_GPS_LONGITUDE, null)
+                exif.setAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF, null)
+                exif.setAttribute(ExifInterface.TAG_GPS_ALTITUDE, null)
+                exif.setAttribute(ExifInterface.TAG_GPS_ALTITUDE_REF, null)
+                exif.setAttribute(ExifInterface.TAG_GPS_TIMESTAMP, null)
+                exif.setAttribute(ExifInterface.TAG_GPS_DATESTAMP, null)
+            }
             exif.saveAttributes()
         }
     }

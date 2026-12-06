@@ -355,7 +355,10 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         )
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uGrainParams"),
-            params.grainStrength, params.grainSize, params.grainClumpMix, params.grainShadowFloor
+            params.grainStrength,
+            params.grainSize * max(params.exportGrainScaleBoost, 0.5f),
+            params.grainClumpMix,
+            params.grainShadowFloor
         )
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uGrainSeedAndZoom"),
@@ -384,7 +387,10 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         )
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uEmulsionCraft"),
-            params.filmSoftness, params.callierQ, params.grainMorphology, 0f
+            params.filmSoftness,
+            params.callierQ,
+            params.grainMorphology,
+            if (params.showHighlightZebra) 1f else 0f
         )
         drawQuad(screenQuad)
     }

@@ -62,10 +62,14 @@ final class SoundEngine: ObservableObject {
         let players: [AVAudioPlayer]
         var nextIndex: Int = 0
 
-        mutating func playNext() {
+        mutating func playNext(microPitchVariance: Bool = false) {
             guard !players.isEmpty else { return }
             let player = players[nextIndex]
             nextIndex = (nextIndex + 1) % players.count
+            if microPitchVariance {
+                player.enableRate = true
+                player.rate = Float.random(in: 0.985...1.015)
+            }
             player.currentTime = 0
             player.play()
         }
@@ -107,14 +111,15 @@ final class SoundEngine: ObservableObject {
 
     // MARK: - Public Mechanical Cue Triggers
 
-    /// Crisp mechanical shutter release click.
-    func playShutter() {
-        play(.shutterRelease)
+    /// Crisp mechanical shutter release click (skips custom audio if system enforces regional shutter sound).
+    func playShutter(systemEnforcesShutterSound: Bool = false) {
+        guard !systemEnforcesShutterSound else { return }
+        play(.shutterRelease, microPitchVariance: true)
     }
 
     /// Ultra-short precision mechanical knurl / vernier step tick.
     func playDetentTick() {
-        play(.detentTick)
+        play(.detentTick, microPitchVariance: true)
     }
 
     /// Slightly firmer metallic click when crossing the 0.0 center detent.
@@ -149,12 +154,12 @@ final class SoundEngine: ObservableObject {
 
     // MARK: - Private Audio Session & Preloaded Pools
 
-    private func play(_ cue: Cue) {
+    private func play(_ cue: Cue, microPitchVariance: Bool = false) {
         guard isSoundEnabled else { return }
         if pools[cue] == nil {
             loadPool(for: cue)
         }
-        pools[cue]?.playNext()
+        pools[cue]?.playNext(microPitchVariance: microPitchVariance)
     }
 
     private func configureAudioSession() {

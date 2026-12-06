@@ -147,6 +147,83 @@ enum EaselFormat: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+/// Rangefinder optical bright-line frameline focal lengths (full-frame negative always stored).
+enum FramelineFocal: String, CaseIterable, Identifiable, Codable, Sendable {
+    case mm28 = "28mm"
+    case mm35 = "35mm"
+    case mm50 = "50mm"
+
+    var id: String { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .mm28: return "28"
+        case .mm35: return "35"
+        case .mm50: return "50"
+        }
+    }
+
+    /// Relative linear frame size inside the native 28mm wide-angle sensor field.
+    var frameScale: CGFloat {
+        switch self {
+        case .mm28: return 1.00
+        case .mm35: return 0.80
+        case .mm50: return 0.56
+        }
+    }
+
+    func next() -> FramelineFocal {
+        let all = Self.allCases
+        let idx = all.firstIndex(of: self) ?? 0
+        return all[(idx + 1) % all.count]
+    }
+}
+
+/// Anti-crush delivery presets calibrated for social platforms (WeChat / Xiaohongshu / IG / Threads)
+/// and full-resolution exhibition archiving.
+enum PrintExportPreset: String, CaseIterable, Identifiable, Codable, Sendable {
+    case social1440  = "社媒1440"
+    case moments2K   = "2K"
+    case archiveFull = "归档"
+
+    var id: String { rawValue }
+
+    var longEdge: Int {
+        switch self {
+        case .social1440:  return 1920 // 3:4 -> 1440x1920 exact 16px MCU match for Xiaohongshu / IG / Threads
+        case .moments2K:   return 2560 // WeChat Moments 2K HD threshold
+        case .archiveFull: return 2400 // Full-fidelity darkroom print master
+        }
+    }
+
+    var jpegQuality: CGFloat {
+        switch self {
+        case .social1440:  return 0.89 // Sweet spot: avoids Q100 bloat recompression while keeping crisp grain
+        case .moments2K:   return 0.89
+        case .archiveFull: return 0.95
+        }
+    }
+
+    /// Output-resolution grain scale compensation so fine grain survives ~0.5 bpp social transcoding (67.5% -> 95.8% energy).
+    var grainScaleBoost: Float {
+        switch self {
+        case .social1440:  return 1.28
+        case .moments2K:   return 1.16
+        case .archiveFull: return 1.00
+        }
+    }
+
+    var stripGPS: Bool {
+        self != .archiveFull
+    }
+
+    func next() -> PrintExportPreset {
+        let all = Self.allCases
+        let idx = all.firstIndex(of: self) ?? 0
+        return all[(idx + 1) % all.count]
+    }
+}
+
 /// Complete photochemical emulsion + darkroom print recipe.
 /// Combines intrinsic emulsion sensitometry (spectral weights, Log-Richards H&D curve,
 /// pre-grain MTF adjacency acutance, linear halation, Siedentopf Beta-Bell dual-scale grain)

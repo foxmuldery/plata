@@ -11,13 +11,16 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.TotalCaptureResult
 import android.media.ImageReader
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
 import android.util.Range
 import android.util.Rational
 import android.util.Size
 import android.view.Surface
 import com.plata.darkroom.model.CameraFlashMode
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 class Camera2Controller(
@@ -48,7 +51,20 @@ class Camera2Controller(
     @Volatile
     var exposureBiasEV: Float = 0.0f
 
+    @Volatile
+    var isAeLocked: Boolean = false
+
+    /** True when live shutter speed is slower than 1/30s (used to omit rear-curtain haptic pulse for OIS safety). */
+    @Volatile
+    var isSlowShutter: Boolean = false
+
+    /** Latest valid ADPF thermal headroom [0.0..1.0+] polled safely at >=10s intervals. */
+    @Volatile
+    var latestThermalHeadroom: Float = Float.NaN
+
+    private val isCapturing = AtomicBoolean(false)
     private var lastTelemetryMs: Long = 0L
+    private var lastThermalPollMs: Long = 0L
 
     @SuppressLint("MissingPermission")
     fun start(surfaceTexture: SurfaceTexture) {
@@ -155,6 +171,25 @@ class Camera2Controller(
         applyRepeatingPreviewRequest()
     }
 
+    fun toggleAeLock(): Boolean {
+        isAeLocked = !isAeLocked
+        applyRepeatingPreviewRequest()
+        return isAeLocked
+    }
+
+    private fun pollThermalHeadroomIfDue(nowMs: Long) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (nowMs - lastThermalPollMs < 10_000L) return
+        lastThermalPollMs = nowMs
+        runCatching {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val headroom = pm?.getThermalHeadroom(10) ?: Float.NaN
+            if (!headroom.isNaN()) {
+                latestThermalHeadroom = headroom
+            }
+        }
+    }
+
     private fun computeAeCompSteps(): Int {
         val step = aeCompStep.toFloat().takeIf { it > 0.001f } ?: (1f / 3f)
         val steps = (exposureBiasEV / step).roundToInt()
@@ -164,6 +199,7 @@ class Camera2Controller(
     private fun configureAeAndFlash(builder: CaptureRequest.Builder, forStillCapture: Boolean) {
         builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
         builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, computeAeCompSteps())
+        builder.set(CaptureRequest.CONTROL_AE_LOCK, isAeLocked)
         if (isFlashAvailable) {
             when (flashMode) {
                 CameraFlashMode.AUTO -> {
@@ -208,9 +244,11 @@ class Camera2Controller(
             val now = System.currentTimeMillis()
             if (now - lastTelemetryMs < 260L) return
             lastTelemetryMs = now
+            pollThermalHeadroomIfDue(now)
 
             val iso = result.get(TotalCaptureResult.SENSOR_SENSITIVITY) ?: 400
             val expNs = result.get(TotalCaptureResult.SENSOR_EXPOSURE_TIME) ?: 2_000_000L
+            isSlowShutter = expNs > 33_333_333L
             val secs = expNs.toDouble() / 1_000_000_000.0
             val shutterLabel = if (secs >= 0.5) {
                 String.format(java.util.Locale.US, "%.1fs", secs)
@@ -248,6 +286,7 @@ class Camera2Controller(
         val camera = cameraDevice ?: return false
         val session = captureSession ?: return false
         val rSurface = imageReader?.surface ?: return false
+        if (!isCapturing.compareAndSet(false, true)) return false
         return runCatching {
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(rSurface)
@@ -263,18 +302,32 @@ class Camera2Controller(
                         req: CaptureRequest,
                         result: TotalCaptureResult
                     ) {
+                        isCapturing.set(false)
                         // Re-assert repeating preview stream so Camera2 HAL never stalls after capture
+                        applyRepeatingPreviewRequest()
+                    }
+
+                    override fun onCaptureFailed(
+                        s: CameraCaptureSession,
+                        req: CaptureRequest,
+                        failure: android.hardware.camera2.CaptureFailure
+                    ) {
+                        isCapturing.set(false)
                         applyRepeatingPreviewRequest()
                     }
                 },
                 cameraHandler
             )
             true
-        }.getOrDefault(false)
+        }.getOrElse {
+            isCapturing.set(false)
+            false
+        }
     }
 
     fun stop() {
         isStarting = false
+        isCapturing.set(false)
         activeSurfaceTexture = null
         runCatching { captureSession?.close() }
         captureSession = null

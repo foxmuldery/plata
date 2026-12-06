@@ -1,11 +1,14 @@
 package com.plata.darkroom
 
 import com.plata.darkroom.data.LaunchDiagnosticsLogger
+import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.model.BuiltInFilms
 import com.plata.darkroom.model.CameraFlashMode
 import com.plata.darkroom.model.DarkroomParams
+import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
+import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.SensitometryMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -135,6 +138,30 @@ class PlataSensitometryTest {
             assertFalse(errTxt.contains("Launch #12 configured"))
         } finally {
             tmpDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun v120FramelinesExportPresetsAndMcu16AlignmentAreCalibrated() {
+        assertEquals(FramelineFocal.MM35, FramelineFocal.MM28.next())
+        assertEquals(FramelineFocal.MM50, FramelineFocal.MM35.next())
+        assertEquals(FramelineFocal.MM28, FramelineFocal.MM50.next())
+        assertTrue(FramelineFocal.MM50.frameScale < FramelineFocal.MM35.frameScale)
+
+        assertEquals(1920, PrintExportPreset.SOCIAL_1440.longEdge)
+        assertEquals(89, PrintExportPreset.SOCIAL_1440.jpegQuality)
+        assertTrue(PrintExportPreset.SOCIAL_1440.grainScaleBoost > 1.20f)
+        assertTrue(PrintExportPreset.SOCIAL_1440.stripGps)
+        assertEquals(2560, PrintExportPreset.MOMENTS_2K.longEdge)
+        assertEquals(2400, PrintExportPreset.ARCHIVE_FULL.longEdge)
+        assertEquals(95, PrintExportPreset.ARCHIVE_FULL.jpegQuality)
+        assertFalse(PrintExportPreset.ARCHIVE_FULL.stripGps)
+
+        // Exact 16 px MCU alignment guarantees 0 macroblock padding ringing on social CDNs
+        listOf(1080, 1440, 1920, 2160, 2405, 2557, 73).forEach { dim ->
+            val snapped = PlataOffscreenExporter.snap16(dim)
+            assertEquals("Dimension $dim -> $snapped must be a multiple of 16", 0, snapped % 16)
+            assertTrue(snapped >= 16)
         }
     }
 }

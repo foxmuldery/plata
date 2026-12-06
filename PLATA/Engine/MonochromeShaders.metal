@@ -21,7 +21,7 @@ struct MonochromeUniforms {
     float4 toneMidAndVignette;   // xyz: midtone linear mult (L* ~ 50), w: vignetteStrength
     float4 toneHighAndReserved;  // xyz: highlight linear mult (L* ~ 96), w: halationActive (0 or 1)
     float4 spectralTileAndTau;   // x: stockTileIdx (0..5 or -1), y: filterTileIdx (0..4), z: tau81, w: useSpectralLUT (0/1)
-    float4 emulsionCraft;        // x: filmSoftness (0..0.45), y: callierQ (0..0.35), z: grainMorphology (0=tab..1=cubic), w: reserved
+    float4 emulsionCraft;        // x: filmSoftness (0..0.45), y: callierQ (0..0.38), z: grainMorphology (0=tab..1=cubic), w: showZebra (0/1)
 };
 
 struct BlurUniforms {
@@ -420,8 +420,8 @@ fragment float4 plataCompositePassFragment(
     float2 viewSize  = max(u.sizes.zw, float2(1.0f));
     float  shortEdge = min(viewSize.x, viewSize.y);
 
-    // Stage 3a & 3b: Pre-Grain Film Resolution Linear MTF Defocus (anti-smartphone sharpening)
-    // + Adjacency DoG + Callier Q-Factor Metallic Silver Mid-Density Bite (12-tap isotropic 2-ring).
+    // Stage 3a & 3b: Pre-Grain Bidirectional Overshoot Clamping (anti-smartphone sharpening halo removal)
+    // + 1-2px Edge-Preserving MTF Roll-Off + Adjacency DoG + Callier Q-Factor Mid-Density Bite.
     // Must strictly precede grain synthesis so synthetic grain is never digitally sharpened.
     float dog = 0.0f;
     float acutance = u.acutanceAndBypass.y;
@@ -430,8 +430,8 @@ fragment float4 plataCompositePassFragment(
     if (abs(acutance) > 0.005f || filmSoftness > 0.005f || callierQ > 0.005f) {
         float radiusPx = max(u.acutanceAndBypass.z * (shortEdge / 3000.0f), 0.75f);
         float2 texel = radiusPx / viewSize;
-        // Dedicated tight MTF kernel scaled to physical silver grain diameter (dissolves digital edge ringing)
-        float mtfRadiusPx = max(u.grainParams.y * (shortEdge / 2600.0f), 0.65f);
+        // Tight 1-2 px kernel scaled to physical silver grain diameter for bidirectional halo clamping
+        float mtfRadiusPx = max(u.grainParams.y * (shortEdge / 2600.0f), 0.85f);
         float2 mtfTexel = mtfRadiusPx / viewSize;
 
         constexpr float2 innerDirs[4] = {
@@ -447,23 +447,42 @@ fragment float4 plataCompositePassFragment(
 
         float blurSum = y * 0.22f;
         float wTotal  = 0.22f;
-        float mtfLinSum = srgbEOTF1(y) * 0.36f;
-        float mtfWTotal = 0.36f;
+        float yLin0   = srgbEOTF1(y);
+        float mtfLinSum = yLin0 * 0.32f;
+        float mtfWTotal = 0.32f;
+        float nMinLin = 1.0f;
+        float nMaxLin = 0.0f;
+        float nCount  = 0.0f;
+
         for (int i = 0; i < 4; i++) {
             float s = baseTex.sample(linSampler, clamp(in.uv + innerDirs[i] * texel, 0.0f, 1.0f)).r;
             if (s >= 0.0f) { blurSum += s * 0.11f; wTotal += 0.11f; }
-            float sm = baseTex.sample(linSampler, clamp(in.uv + innerDirs[i] * mtfTexel, 0.0f, 1.0f)).r;
-            if (sm >= 0.0f) { mtfLinSum += srgbEOTF1(sm) * 0.16f; mtfWTotal += 0.16f; }
+            float sm = baseTex.sample(linSampler, clamp(in.uv + outerDirs[i] * mtfTexel, 0.0f, 1.0f)).r;
+            if (sm >= 0.0f) {
+                float smLin = srgbEOTF1(sm);
+                nMinLin = min(nMinLin, smLin);
+                nMaxLin = max(nMaxLin, smLin);
+                nCount += 1.0f;
+                // Bilateral edge-preserving weight: attenuates 1-2px ringing while sparing real high-contrast texture
+                float bw = exp(-abs(smLin - yLin0) * 6.5f) * 0.17f;
+                mtfLinSum += smLin * bw;
+                mtfWTotal += bw;
+            }
         }
         for (int i = 0; i < 8; i++) {
             float s = baseTex.sample(linSampler, clamp(in.uv + outerDirs[i] * texel, 0.0f, 1.0f)).r;
             if (s >= 0.0f) { blurSum += s * 0.0425f; wTotal += 0.0425f; }
         }
-        // Stage 3a: Linear-reflectance Film Resolution MTF roll-off (melts over-sharpened smartphone edges)
-        if (filmSoftness > 0.005f) {
-            float yLin = srgbEOTF1(y);
+
+        // Stage 3a: Bidirectional Overshoot Halo Clamping + Edge-Preserving MTF Roll-Off in linear light
+        if (filmSoftness > 0.005f && nCount >= 2.0f) {
+            // Softly clamp white/dark digital sharpening overshoot back inside local neighbor envelope [nMinLin, nMaxLin]
+            float clampedLin = clamp(yLin0, nMinLin, nMaxLin);
+            float haloStrength = clamp(filmSoftness * 1.45f, 0.0f, 0.65f);
+            float deHaloLin = mix(yLin0, clampedLin, haloStrength);
+            // Edge-preserving 1-2px high-frequency ringing attenuation (preserves 3-6px stone/skin micro-detail)
             float mtfLin = mtfLinSum / max(mtfWTotal, 1e-4f);
-            y = srgbOETF1(mix(yLin, mtfLin, filmSoftness));
+            y = srgbOETF1(mix(deHaloLin, mtfLin, filmSoftness * 0.85f));
         }
 
         // Stage 3b: Adjacency DoG + Callier Q-Factor mid-density scattering micro-contrast
@@ -546,12 +565,27 @@ fragment float4 plataCompositePassFragment(
     float3 mult = mix(u.toneShadowAndDmax.xyz, u.toneMidAndVignette.xyz, tLow);
     mult = mix(mult, u.toneHighAndReserved.xyz, tHigh);
 
-    float3 outLin = clamp(float3(yLin) * mult, 0.0f, 1.0f);
+    // Enforce exact R == G == B purity on neutral silver mode (YCbCr Cb=Cr=0 -> 100% bitrate to luminance grain, zero shadow tint blotches)
+    float chromaSpread = max(abs(mult.r - mult.g), abs(mult.b - mult.g));
+    float3 outLin = (chromaSpread < 0.03f)
+        ? float3(clamp(yLin, 0.0f, 1.0f))
+        : clamp(float3(yLin) * mult, 0.0f, 1.0f);
 
     // Subtle optical lens vignette in linear light space
     float2 vUv = in.uv - 0.5f;
     float vig = clamp(1.0f - dot(vUv, vUv) * u.toneMidAndVignette.w, 0.78f, 1.0f);
     outLin *= vig;
 
-    return float4(srgbOETF3(outLin), 1.0f);
+    float3 outSRGB = srgbOETF3(outLin);
+
+    // Optional live viewfinder Zone IX-X Highlight Clipping Zebra (ETTR street metering aid)
+    if (u.emulsionCraft.w > 0.5f && y >= 0.962f) {
+        float2 px = in.uv * viewSize;
+        float stripe = fract((px.x + px.y) * 0.075f);
+        if (stripe < 0.42f) {
+            outSRGB = mix(outSRGB, float3(0.86f, 0.16f, 0.18f), 0.72f);
+        }
+    }
+
+    return float4(outSRGB, 1.0f);
 }

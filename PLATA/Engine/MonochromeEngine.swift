@@ -89,6 +89,16 @@ struct MonochromeRenderConfig: Equatable, Sendable {
     var grainSeed: Float = 1.0
     var maxAutoGain: Float = 12.0
     var useSpectralLUT: Bool = true
+    var showHighlightZebra: Bool = false
+    var exportGrainScaleBoost: Float = 1.0
+}
+
+/// Real-photo EXIF / IPTC / XMP provenance metadata written into exported PLATA prints.
+struct PrintExportMetadata: Sendable {
+    var stockCode: String = "STREET 400"
+    var filterCode: String = "OFF"
+    var toningCode: String = "SILVER"
+    var preset: PrintExportPreset = .archiveFull
 }
 
 /// Per-view reusable RGBA16Float / RG16Float / R16Float scratch textures for the 3-pass photochemical pipeline.
@@ -370,7 +380,12 @@ final class MonochromeEngine: @unchecked Sendable {
             hdCurveAndOffsets: SIMD4<Float>(p.nu, p.eps, p.grade, p.highlights),
             acutanceAndBypass: SIMD4<Float>(p.shadows, p.acutanceAmount, p.acutanceRadius, config.bypassRaw ? 1.0 : 0.0),
             halationAndZoom: SIMD4<Float>(p.halationThresh, p.halationGlow, p.halationRadiusFrac, config.zoom),
-            grainParams: SIMD4<Float>(p.grainStrength, p.grainSize, p.grainClumpMix, p.grainShadowFloor),
+            grainParams: SIMD4<Float>(
+                p.grainStrength,
+                p.grainSize * max(config.exportGrainScaleBoost, 0.5),
+                p.grainClumpMix,
+                p.grainShadowFloor
+            ),
             grainSeedAndPan: SIMD4<Float>(p.grain, config.grainSeed, config.pan.x, config.pan.y),
             sizes: SIMD4<Float>(
                 Float(sourceTexture.width),
@@ -387,7 +402,12 @@ final class MonochromeEngine: @unchecked Sendable {
                 tau81,
                 use81WL ? 1.0 : 0.0
             ),
-            emulsionCraft: SIMD4<Float>(p.filmSoftness, p.callierQ, p.grainMorphology, 0.0)
+            emulsionCraft: SIMD4<Float>(
+                p.filmSoftness,
+                p.callierQ,
+                p.grainMorphology,
+                config.showHighlightZebra ? 1.0 : 0.0
+            )
         )
     }
 
@@ -500,8 +520,8 @@ final class MonochromeEngine: @unchecked Sendable {
         }
     }
 
-    /// Full-resolution offscreen Metal print renderer with exact easel aspect crop
-    /// and optional darkroom fiber-paper border.
+    /// Full-resolution offscreen Metal print renderer with exact 16px MCU-aligned easel crop
+    /// and optional 16px MCU-aligned museum fiber-paper border (eliminates 4:2:0 DCT ringing).
     func renderFinalPrint(
         source: UIImage,
         format: EaselFormat,
@@ -514,9 +534,16 @@ final class MonochromeEngine: @unchecked Sendable {
             return nil
         }
 
+        // Snap render dimensions to exact 16px MCU multiples for artifact-free YCbCr 4:2:0 JPEG encoding
+        func snap16(_ value: Int) -> Int {
+            max(16, (value / 16) * 16)
+        }
         let ratio = format.ratio
-        let outW = ratio >= 1.0 ? longEdge : Int((CGFloat(longEdge) * ratio).rounded())
-        let outH = ratio >= 1.0 ? Int((CGFloat(longEdge) / ratio).rounded()) : longEdge
+        let outW = snap16(ratio >= 1.0 ? longEdge : Int((CGFloat(longEdge) * ratio).rounded()))
+        let outH = snap16(ratio >= 1.0 ? Int((CGFloat(longEdge) / ratio).rounded()) : longEdge)
+
+        var exportConfig = config
+        exportConfig.showHighlightZebra = false
 
         let texDesc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .bgra8Unorm,
@@ -542,7 +569,7 @@ final class MonochromeEngine: @unchecked Sendable {
             sourceTexture: srcTex,
             isDisplayP3: isP3,
             viewSize: CGSize(width: outW, height: outH),
-            config: config,
+            config: exportConfig,
             scratch: scratch
         )
 
@@ -569,10 +596,14 @@ final class MonochromeEngine: @unchecked Sendable {
         return config.params.addDarkroomBorder ? applyMuseumPrintBorder(rendered) : rendered
     }
 
-    /// Encodes a UIImage into a color-managed sRGB JPEG with explicit sRGB ICC profile embedded,
-    /// preventing social platforms (WeChat / Xiaohongshu / Instagram) from stripping or misinterpreting
-    /// Display P3 pixels and washing out silver-gelatin contrast.
-    func encodeColorManagedSRGBJPEG(_ image: UIImage, quality: CGFloat = 0.94) -> Data? {
+    /// Encodes a UIImage into a color-managed sRGB JPEG with explicit sRGB ICC profile,
+    /// upright Orientation=1, PLATA recipe EXIF/IPTC metadata, and XMP DigitalSourceType=digitalCapture
+    /// (anti-AI-mislabeling provenance compliant with GB 45438-2025 & social platform checks).
+    func encodeColorManagedSRGBJPEG(
+        _ image: UIImage,
+        quality: CGFloat = 0.94,
+        metadata: PrintExportMetadata = PrintExportMetadata()
+    ) -> Data? {
         guard let cg = normalizedSRGBCGImage(image) else {
             return image.jpegData(compressionQuality: quality)
         }
@@ -580,11 +611,51 @@ final class MonochromeEngine: @unchecked Sendable {
         guard let dest = CGImageDestinationCreateWithData(mutableData, UTType.jpeg.identifier as CFString, 1, nil) else {
             return image.jpegData(compressionQuality: quality)
         }
-        let options: [CFString: Any] = [
+
+        let recipeDesc = "Stock: PLATA \(metadata.stockCode) | Filter: \(metadata.filterCode) | Toning: \(metadata.toningCode) | Export: \(metadata.preset.rawValue)"
+        let softwareTag = "PLATA Darkroom \(LaunchDiagnosticsLogger.appVersion)"
+
+        var props: [CFString: Any] = [
             kCGImageDestinationLossyCompressionQuality: quality,
-            kCGImageDestinationOptimizeColorForSharing: true
+            kCGImageDestinationOptimizeColorForSharing: true,
+            kCGImagePropertyOrientation: 1,
+            kCGImagePropertyTIFFDictionary: [
+                kCGImagePropertyTIFFSoftware: softwareTag,
+                kCGImagePropertyTIFFOrientation: 1
+            ],
+            kCGImagePropertyExifDictionary: [
+                kCGImagePropertyExifUserComment: recipeDesc
+            ],
+            kCGImagePropertyIPTCDictionary: [
+                kCGImagePropertyIPTCCaptionAbstract: recipeDesc,
+                kCGImagePropertyIPTCKeywords: ["PLATA", "Monochrome", metadata.stockCode, metadata.filterCode, metadata.toningCode]
+            ]
         ]
-        CGImageDestinationAddImage(dest, cg, options as CFDictionary)
+
+        // Note: Rendered CGImages contain zero GPS data by construction (privacy clean for social exports).
+
+        // Attach XMP iptcExt:DigitalSourceType = digitalCapture provenance via CGImageMetadata
+        let xmpMeta = CGImageMetadataCreateMutable()
+        _ = CGImageMetadataRegisterNamespaceForPrefix(
+            xmpMeta,
+            "http://iptc.org/std/Iptc4xmpExt/2008-02-29/" as CFString,
+            "Iptc4xmpExt" as CFString,
+            nil
+        )
+        _ = CGImageMetadataSetValueWithPath(
+            xmpMeta,
+            nil,
+            "Iptc4xmpExt:DigitalSourceType" as CFString,
+            "http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture" as CFString
+        )
+        _ = CGImageMetadataSetValueWithPath(
+            xmpMeta,
+            nil,
+            "dc:description" as CFString,
+            recipeDesc as CFString
+        )
+
+        CGImageDestinationAddImageAndMetadata(dest, cg, xmpMeta, props as CFDictionary)
         guard CGImageDestinationFinalize(dest) else {
             return image.jpegData(compressionQuality: quality)
         }
@@ -615,12 +686,12 @@ final class MonochromeEngine: @unchecked Sendable {
         return ctx.makeImage()
     }
 
-    func saveToPhotoLibrary(_ image: UIImage) async throws {
+    func saveToPhotoLibrary(_ image: UIImage, metadata: PrintExportMetadata = PrintExportMetadata()) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             throw NSError(domain: "PLATA.Photos", code: 1, userInfo: [NSLocalizedDescriptionKey: "请在系统设置中允许「PLATA」保存照片到相册。"])
         }
-        if let jpegData = encodeColorManagedSRGBJPEG(image, quality: 0.94) {
+        if let jpegData = encodeColorManagedSRGBJPEG(image, quality: metadata.preset.jpegQuality, metadata: metadata) {
             try await PHPhotoLibrary.shared().performChanges {
                 let req = PHAssetCreationRequest.forAsset()
                 req.addResource(with: .photo, data: jpegData, options: nil)
@@ -632,20 +703,27 @@ final class MonochromeEngine: @unchecked Sendable {
         }
     }
 
+    /// 16px MCU-aligned Museum White Fiber Border: both inner photo and outer border width/height
+    /// are exact multiples of 16px, eliminating YCbCr 4:2:0 DCT ringing along the photo boundary
+    /// and concentrating up to 2.5x social bitrate onto the monochrome print.
     private func applyMuseumPrintBorder(_ image: UIImage) -> UIImage {
-        let pad = round(min(image.size.width, image.size.height) * 0.055)
-        let canvasSize = CGSize(width: image.size.width + pad * 2, height: image.size.height + pad * 2)
+        let innerW = max(16, (Int(image.size.width.rounded()) / 16) * 16)
+        let innerH = max(16, (Int(image.size.height.rounded()) / 16) * 16)
+        let rawPad = Int((Double(min(innerW, innerH)) * 0.055).rounded())
+        let pad = max(32, ((rawPad + 8) / 16) * 16)
+        let canvasSize = CGSize(width: innerW + pad * 2, height: innerH + pad * 2)
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1.0
         fmt.preferredRange = .standard // Strict sRGB gamut parity for gallery & social export
         let renderer = UIGraphicsImageRenderer(size: canvasSize, format: fmt)
         return renderer.image { ctx in
-            UIColor(red: 0.95, green: 0.94, blue: 0.92, alpha: 1.0).setFill()
+            // Clean soft-white #F4F4F2 prevents nighttime OLED glare while maintaining zero DCT ringing
+            UIColor(red: 0.957, green: 0.957, blue: 0.949, alpha: 1.0).setFill()
             ctx.fill(CGRect(origin: .zero, size: canvasSize))
-            image.draw(in: CGRect(x: pad, y: pad, width: image.size.width, height: image.size.height))
-            UIColor(white: 0.08, alpha: 0.85).setStroke()
-            ctx.cgContext.setLineWidth(3.0)
-            ctx.stroke(CGRect(x: pad, y: pad, width: image.size.width, height: image.size.height))
+            image.draw(in: CGRect(x: pad, y: pad, width: innerW, height: innerH))
+            UIColor(white: 0.08, alpha: 0.80).setStroke()
+            ctx.cgContext.setLineWidth(2.0)
+            ctx.stroke(CGRect(x: pad, y: pad, width: innerW, height: innerH))
         }
     }
 

@@ -180,12 +180,49 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(restored.params.callierQ, 0.31, accuracy: 0.001)
         XCTAssertEqual(restored.params.grainMorphology, 0.92, accuracy: 0.001)
 
-        // Verify explicit sRGB ICC JPEG encoding produces valid JPEG bytes
+        // Verify explicit sRGB ICC JPEG encoding produces valid JPEG bytes with digitalCapture XMP provenance
         let sample = PlataStarterPhoto.create(width: 240, height: 180)
-        let jpeg = try XCTUnwrap(MonochromeEngine.shared.encodeColorManagedSRGBJPEG(sample, quality: 0.92))
+        let meta = PrintExportMetadata(stockCode: "STREET 400", filterCode: "R25", toningCode: "SILVER", preset: .social1440)
+        let jpeg = try XCTUnwrap(MonochromeEngine.shared.encodeColorManagedSRGBJPEG(sample, quality: 0.89, metadata: meta))
         XCTAssertGreaterThan(jpeg.count, 1024)
         XCTAssertEqual(jpeg[0], 0xFF)
         XCTAssertEqual(jpeg[1], 0xD8)
+        let ascii = String(decoding: jpeg, as: UTF8.self)
+        XCTAssertTrue(ascii.contains("digitalCapture"), "Exported JPEG must embed IPTC/XMP digitalCapture provenance")
+        XCTAssertTrue(ascii.contains("PLATA STREET 400"), "Exported JPEG must embed PLATA recipe metadata")
+    }
+
+    func testMCU16PxAlignmentAndNeutralSilverPurity() throws {
+        guard MonochromeEngine.shared.device != nil else { return }
+        let sample = PlataStarterPhoto.create(width: 640, height: 480)
+        var params = FilmStock.builtInStocks[2].params // STREET 400 (SILVER)
+        params.addDarkroomBorder = true
+        let cfg = MonochromeRenderConfig(params: params, filter: .off, exportGrainScaleBoost: PrintExportPreset.social1440.grainScaleBoost)
+        let bordered = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeFour, config: cfg, longEdge: PrintExportPreset.social1440.longEdge)
+        )
+        let bw = Int(bordered.size.width.rounded())
+        let bh = Int(bordered.size.height.rounded())
+        XCTAssertEqual(bw % 16, 0, "Bordered export width \(bw) must be 16px MCU aligned")
+        XCTAssertEqual(bh % 16, 0, "Bordered export height \(bh) must be 16px MCU aligned")
+
+        // Verify strict R == G == B purity on unbordered SILVER print (zero YCbCr chroma blotches)
+        params.addDarkroomBorder = false
+        let plainCfg = MonochromeRenderConfig(params: params, filter: .off)
+        let plain = try XCTUnwrap(
+            MonochromeEngine.shared.renderFinalPrint(source: sample, format: .fourThree, config: plainCfg, longEdge: 320)
+        )
+        let cg = try XCTUnwrap(plain.cgImage)
+        var px = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = try XCTUnwrap(CGContext(data: &px, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        var maxChromaDiff = 0
+        for i in stride(from: 0, to: px.count, by: 4) {
+            let r = Int(px[i]), g = Int(px[i + 1]), b = Int(px[i + 2])
+            maxChromaDiff = max(maxChromaDiff, abs(r - g), abs(b - g))
+        }
+        XCTAssertLessThanOrEqual(maxChromaDiff, 1, "Neutral SILVER mode must maintain strict R==G==B purity for 4:2:0 social compression")
     }
 
     func testCameraFlashModeCyclingAndMappings() {

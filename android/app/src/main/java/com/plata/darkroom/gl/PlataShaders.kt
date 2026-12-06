@@ -346,8 +346,8 @@ void main() {
     vec2 imageSize = max(uPanAndSizes.zw, vec2(1.0));
     float shortEdge = min(viewSize.x, viewSize.y);
 
-    // Stage 3a & 3b: Pre-Grain Film Resolution Linear MTF Defocus (anti-smartphone sharpening)
-    // + Adjacency DoG + Callier Q-Factor Metallic Silver Mid-Density Bite (12-tap isotropic 2-ring).
+    // Stage 3a & 3b: Pre-Grain Bidirectional Overshoot Halo Clamping + 1-2px Bilateral MTF Roll-Off
+    // + Adjacency DoG + Callier Q-Factor Metallic Silver Mid-Density Bite.
     float dog = 0.0;
     float acutance = uAcutanceAndHal.x;
     float filmSoftness = clamp(uEmulsionCraft.x, 0.0, 0.45);
@@ -355,7 +355,7 @@ void main() {
     if (abs(acutance) > 0.005 || filmSoftness > 0.005 || callierQ > 0.005) {
         float radiusPx = max(uAcutanceAndHal.y * (shortEdge / 3000.0), 0.75);
         vec2 texel = radiusPx / viewSize;
-        float mtfRadiusPx = max(uGrainParams.y * (shortEdge / 2600.0), 0.65);
+        float mtfRadiusPx = max(uGrainParams.y * (shortEdge / 2600.0), 0.85);
         vec2 mtfTexel = mtfRadiusPx / viewSize;
 
         vec2 innerDirs[4] = vec2[4](
@@ -371,22 +371,36 @@ void main() {
 
         float blurSum = y * 0.22;
         float wTotal = 0.22;
-        float mtfLinSum = srgbEOTF1(y) * 0.36;
-        float mtfWTotal = 0.36;
+        float yLin0 = srgbEOTF1(y);
+        float mtfLinSum = yLin0 * 0.32;
+        float mtfWTotal = 0.32;
+        float nMinLin = 1.0;
+        float nMaxLin = 0.0;
+        float nCount = 0.0;
         for (int i = 0; i < 4; i++) {
             vec4 s = texture(uBaseTex, clamp(vUv + innerDirs[i] * texel, vec2(0.0), vec2(1.0)));
             if (s.a > 0.5) { blurSum += s.r * 0.11; wTotal += 0.11; }
-            vec4 sm = texture(uBaseTex, clamp(vUv + innerDirs[i] * mtfTexel, vec2(0.0), vec2(1.0)));
-            if (sm.a > 0.5) { mtfLinSum += srgbEOTF1(sm.r) * 0.16; mtfWTotal += 0.16; }
+            vec4 sm = texture(uBaseTex, clamp(vUv + outerDirs[i] * mtfTexel, vec2(0.0), vec2(1.0)));
+            if (sm.a > 0.5) {
+                float smLin = srgbEOTF1(sm.r);
+                nMinLin = min(nMinLin, smLin);
+                nMaxLin = max(nMaxLin, smLin);
+                nCount += 1.0;
+                float bw = exp(-abs(smLin - yLin0) * 6.5) * 0.17;
+                mtfLinSum += smLin * bw;
+                mtfWTotal += bw;
+            }
         }
         for (int i = 0; i < 8; i++) {
             vec4 s = texture(uBaseTex, clamp(vUv + outerDirs[i] * texel, vec2(0.0), vec2(1.0)));
             if (s.a > 0.5) { blurSum += s.r * 0.0425; wTotal += 0.0425; }
         }
-        if (filmSoftness > 0.005) {
-            float yLin = srgbEOTF1(y);
+        if (filmSoftness > 0.005 && nCount >= 2.0) {
+            float clampedLin = clamp(yLin0, nMinLin, nMaxLin);
+            float haloStrength = clamp(filmSoftness * 1.45, 0.0, 0.65);
+            float deHaloLin = mix(yLin0, clampedLin, haloStrength);
             float mtfLin = mtfLinSum / max(mtfWTotal, 1e-4);
-            y = srgbOETF1(mix(yLin, mtfLin, filmSoftness));
+            y = srgbOETF1(mix(deHaloLin, mtfLin, filmSoftness * 0.85));
         }
 
         float yBlur = blurSum / max(wTotal, 1e-4);
@@ -454,13 +468,26 @@ void main() {
     vec3 mult = mix(uToneShadowAndDmax.xyz, uToneMid.xyz, tLow);
     mult = mix(mult, uToneHigh.xyz, tHigh);
 
-    vec3 outLin = clamp(vec3(yLin) * mult, 0.0, 1.0);
+    // Enforce exact R == G == B purity on neutral silver mode (YCbCr Cb=Cr=0 -> 100% bitrate to luminance grain)
+    float chromaSpread = max(abs(mult.r - mult.g), abs(mult.b - mult.g));
+    vec3 outLin = (chromaSpread < 0.03)
+        ? vec3(clamp(yLin, 0.0, 1.0))
+        : clamp(vec3(yLin) * mult, 0.0, 1.0);
 
     vec2 centered = vUv - 0.5;
     float vig = clamp(1.0 - dot(centered, centered) * uGrainSeedAndZoom.w, 0.78, 1.0);
     outLin *= vig;
 
-    fragColor = vec4(srgbOETF3(outLin), 1.0);
+    vec3 outSRGB = srgbOETF3(outLin);
+    if (uEmulsionCraft.w > 0.5 && y >= 0.962) {
+        vec2 px = vUv * viewSize;
+        float stripe = fract((px.x + px.y) * 0.075);
+        if (stripe < 0.42) {
+            outSRGB = mix(outSRGB, vec3(0.86, 0.16, 0.18), 0.72);
+        }
+    }
+
+    fragColor = vec4(outSRGB, 1.0);
 }
 """
 }

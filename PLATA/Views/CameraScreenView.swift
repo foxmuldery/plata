@@ -19,6 +19,8 @@ struct CameraScreenView: View {
 
     @State private var activeFilter: OpticalColorFilter = .off
     @State private var activeFormat: EaselFormat = .threeFour
+    @State private var framelineFocal: FramelineFocal = .mm28
+    @State private var showZebra: Bool = false
     @State private var shutterCurtainProgress: CGFloat = 0
     @State private var shutterVeilOpacity: Double = 0
     @State private var filterEdgeFlashOpacity: Double = 0
@@ -141,49 +143,100 @@ struct CameraScreenView: View {
 
             Spacer()
 
-            // Center: Live shutter speed + subtle format switch
-            Button {
-                HapticEngine.shared.switchSnap()
-                SoundEngine.shared.playSwitchSnap()
-                activeFormat = activeFormat.next()
-                LaunchDiagnosticsLogger.shared.log(category: "Camera", "Aspect format changed to \(activeFormat.rawValue)")
-                showStatus("画幅 · \(activeFormat.rawValue)")
-            } label: {
-                HStack(spacing: 6) {
-                    Text(camera.shutterLabel)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(PlataColors.engravedLabel.opacity(0.90))
-                    Text("·")
-                        .foregroundStyle(PlataColors.dimEngraving.opacity(0.6))
-                    Text(activeFormat.rawValue)
-                        .font(.system(size: 11, weight: .regular, design: .monospaced))
-                        .foregroundStyle(PlataColors.dimEngraving)
+            // Center: Live shutter speed + aspect format + 28/35/50mm rangefinder framelines
+            HStack(spacing: 4) {
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    activeFormat = activeFormat.next()
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Aspect format changed to \(activeFormat.rawValue)")
+                    showStatus("画幅 · \(activeFormat.rawValue)")
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(camera.shutterLabel)
+                            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(PlataColors.engravedLabel.opacity(0.90))
+                        Text("·")
+                            .foregroundStyle(PlataColors.dimEngraving.opacity(0.6))
+                        Text(activeFormat.rawValue)
+                            .font(.system(size: 11, weight: .regular, design: .monospaced))
+                            .foregroundStyle(PlataColors.dimEngraving)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .frame(minHeight: 40)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("快门速度与画幅切换")
+
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playFilterClick()
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        framelineFocal = framelineFocal.next()
+                    }
+                    showStatus("旁轴亮框线 · \(framelineFocal.rawValue)")
+                } label: {
+                    Text(framelineFocal.shortLabel)
+                        .font(.system(size: 10.5, weight: framelineFocal == .mm28 ? .regular : .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(framelineFocal == .mm28 ? PlataColors.dimEngraving : Color(red: 1.0, green: 0.84, blue: 0.04))
+                        .padding(.horizontal, 5)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("切换 28/35/50 毫米旁轴亮框线")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("快门速度与画幅切换")
 
             Spacer()
 
-            // Right: Frameless Flash toggle (AUTO / ON / OFF) + Diagnostics info dot
-            HStack(spacing: 12) {
+            // Right: AE-L lock + Highlight Zebra + Flash (AUTO/ON/OFF)
+            HStack(spacing: 8) {
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    camera.toggleAELock()
+                    showStatus(camera.isAELocked ? "曝光已锁定 · AE-L" : "已恢复自动测光")
+                } label: {
+                    Text("AE")
+                        .font(.system(size: 10.5, weight: camera.isAELocked ? .bold : .medium, design: .monospaced))
+                        .foregroundStyle(camera.isAELocked ? Color(red: 1.0, green: 0.84, blue: 0.04) : PlataColors.dimEngraving)
+                        .frame(minWidth: 26, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("锁定或解锁自动曝光")
+
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    showZebra.toggle()
+                    showStatus(showZebra ? "高光过曝斑马纹 · ON" : "高光斑马纹 · OFF")
+                } label: {
+                    Image(systemName: "sun.max.trianglebadge.exclamationmark")
+                        .font(.system(size: 11.5, weight: showZebra ? .bold : .regular))
+                        .foregroundStyle(showZebra ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
+                        .frame(minWidth: 26, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("高光过曝斑马纹开关")
+
                 Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
                     camera.cycleFlashMode()
                     showStatus("闪光灯 · \(camera.flashMode.localizedTitle)")
                 } label: {
-                    HStack(spacing: 3) {
+                    HStack(spacing: 2.5) {
                         Image(systemName: camera.flashMode.sfSymbolName)
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.system(size: 11, weight: .medium))
                         Text(camera.flashMode.rawValue)
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     }
                     .foregroundStyle(camera.flashMode == .on ? PlataColors.crimsonReadout : PlataColors.engravedLabel.opacity(0.84))
-                    .frame(minHeight: 40)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -191,20 +244,6 @@ struct CameraScreenView: View {
                 .opacity((camera.isFlashSupported || camera.isUsingSimulatorFallback) ? 1.0 : 0.40)
                 .accessibilityLabel("闪光灯")
                 .accessibilityValue(camera.flashMode.localizedTitle)
-
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    showDiagnosticsSheet = true
-                } label: {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 12.5, weight: .regular))
-                        .foregroundStyle(PlataColors.dimEngraving.opacity(0.85))
-                        .frame(minWidth: 28, minHeight: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("版本、音效开关与近 10 次启动诊断记录")
             }
         }
         .padding(.horizontal, 20)
@@ -229,12 +268,24 @@ struct CameraScreenView: View {
                             zoom: 1.0,
                             pan: .zero,
                             maxAutoGain: opticalPrefs.activeMaxAutoGain,
-                            useSpectralLUT: opticalPrefs.spectralEngineEnabled
+                            useSpectralLUT: opticalPrefs.spectralEngineEnabled,
+                            showHighlightZebra: showZebra
                         )
                     )
 
                     // Crisp classic rangefinder corner L-guides
                     ViewfinderCornerGuides()
+
+                    // Rangefinder optical bright-line framelines (35mm / 50mm semi-transparent outside preview)
+                    if framelineFocal != .mm28 {
+                        RangefinderBrightlineOverlay(focal: framelineFocal)
+                            .allowsHitTesting(false)
+                    }
+
+                    // 1px low-contrast neutral gray viewfinder border so dark gray shadows never vanish into black bezel
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Color.white.opacity(0.16), lineWidth: 1.0)
+                        .allowsHitTesting(false)
 
                     // Brief optical glass rim sheen on filter change
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -876,21 +927,22 @@ struct CameraScreenView: View {
             }
         }
 
-        HapticEngine.shared.shutterRelease()
-        SoundEngine.shared.playShutter()
+        HapticEngine.shared.shutterRelease(isSlowShutter: camera.isSlowShutter)
+        SoundEngine.shared.playShutter(systemEnforcesShutterSound: camera.systemEnforcesShutterSound)
 
+        // Asymmetric 58ms mechanical viewfinder blackout curtain (8ms snap black + 28ms hold + 24ms recovery)
         if reduceMotion {
             shutterVeilOpacity = 0.36
-            withAnimation(.easeOut(duration: 0.18)) {
+            withAnimation(.easeOut(duration: 0.16)) {
                 shutterVeilOpacity = 0
             }
         } else {
-            withAnimation(.linear(duration: 0.035)) {
+            withAnimation(.linear(duration: 0.008)) {
                 shutterCurtainProgress = 1.0
             }
             Task {
-                try? await Task.sleep(nanoseconds: 55_000_000)
-                withAnimation(.easeOut(duration: 0.15)) {
+                try? await Task.sleep(nanoseconds: 34_000_000)
+                withAnimation(.linear(duration: 0.024)) {
                     shutterCurtainProgress = 0.0
                 }
             }
@@ -922,7 +974,13 @@ struct CameraScreenView: View {
 
             if let printImage {
                 do {
-                    try await MonochromeEngine.shared.saveToPhotoLibrary(printImage)
+                    let meta = PrintExportMetadata(
+                        stockCode: stock.code,
+                        filterCode: filter.rawValue,
+                        toningCode: stock.params.toning.rawValue,
+                        preset: .archiveFull
+                    )
+                    try await MonochromeEngine.shared.saveToPhotoLibrary(printImage, metadata: meta)
                     let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
                     LaunchDiagnosticsLogger.shared.log(category: "Capture", "Saved monochrome print \(stock.code) (\(filter.rawValue), \(format.rawValue)) in \(ms)ms")
                     showStatus("已保存 · \(stock.code)")
@@ -984,6 +1042,47 @@ private struct ViewfinderCornerGuides: View {
                 p.move(to: CGPoint(x: w - pad - len, y: h - pad)); p.addLine(to: CGPoint(x: w - pad, y: h - pad)); p.addLine(to: CGPoint(x: w - pad, y: h - pad - len))
             }
             .stroke(Color.white.opacity(0.62), lineWidth: 1.0)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Classical rangefinder bright-line frameline overlay (35mm / 50mm) with semi-transparent
+/// outer area so street photographers can anticipate subjects entering the frame while saving full-frame negatives.
+private struct RangefinderBrightlineOverlay: View {
+    let focal: FramelineFocal
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let s = focal.frameScale
+            let fw = w * s
+            let fh = h * s
+            let x0 = (w - fw) * 0.5
+            let y0 = (h - fh) * 0.5
+            let rect = CGRect(x: x0, y: y0, width: fw, height: fh)
+
+            ZStack {
+                // Subtle darkening outside bright-line frame (lets street subjects stay visible outside)
+                Path { p in
+                    p.addRect(CGRect(origin: .zero, size: geo.size))
+                    p.addRect(rect)
+                }
+                .fill(Color.black.opacity(0.32), style: FillStyle(eoFill: true))
+
+                // Fine bright-line frame border + corner ticks with soft shadow for bright-sky legibility
+                Rectangle()
+                    .stroke(Color.white.opacity(0.78), lineWidth: 1.0)
+                    .frame(width: fw, height: fh)
+                    .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
+
+                Text(focal.rawValue)
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.88))
+                    .shadow(color: .black.opacity(0.85), radius: 2, y: 1)
+                    .position(x: x0 + fw - 22, y: y0 + 12)
+            }
         }
         .allowsHitTesting(false)
     }

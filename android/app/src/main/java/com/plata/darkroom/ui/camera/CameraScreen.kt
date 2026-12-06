@@ -63,6 +63,7 @@ import com.plata.darkroom.gl.PlataGLRenderer
 import com.plata.darkroom.model.CameraFlashMode
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FilmRecipe
+import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.ui.components.DiamondKnurledRoller
 import com.plata.darkroom.ui.components.LatheTurnedShutterButton
@@ -85,6 +86,8 @@ fun CameraScreen(
     isLiveCameraActive: Boolean,
     hasCameraPermission: Boolean,
     flashMode: CameraFlashMode,
+    framelineFocal: FramelineFocal,
+    isAeLocked: Boolean,
     evBias: Float,
     liveIso: Int,
     liveShutterLabel: String,
@@ -95,6 +98,9 @@ fun CameraScreen(
     onSelectRecipe: (FilmRecipe) -> Unit,
     onSelectFilter: (OpticalColorFilter) -> Unit,
     onCycleFormat: () -> Unit,
+    onCycleFrameline: () -> Unit,
+    onToggleAeLock: () -> Unit,
+    onToggleZebra: () -> Unit,
     onCycleFlash: () -> Unit,
     onEvChange: (Float) -> Unit,
     onOpenFilmCatalog: () -> Unit,
@@ -113,17 +119,18 @@ fun CameraScreen(
     var evWheelOffset by remember { mutableFloatStateOf(0f) }
     var evLastDetent by remember { mutableIntStateOf(0) }
 
+    // Asymmetric 58ms viewfinder blackout curtain (8ms snap black + 34ms hold + 24ms recovery)
     LaunchedEffect(shutterFlashCounter) {
         if (shutterFlashCounter > 0) {
             showShutterCurtain = true
-            delay(95)
+            delay(42)
             showShutterCurtain = false
         }
     }
 
     val curtainAlpha by animateFloatAsState(
-        targetValue = if (showShutterCurtain) 0.94f else 0f,
-        animationSpec = tween(durationMillis = 70),
+        targetValue = if (showShutterCurtain) 0.96f else 0f,
+        animationSpec = tween(durationMillis = if (showShutterCurtain) 8 else 24),
         label = "shutterCurtain"
     )
 
@@ -137,49 +144,121 @@ fun CameraScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "ISO ${if (isLiveCameraActive) liveIso else selectedRecipe.iso}",
-                color = PlataColors.TextPrimary.copy(alpha = 0.88f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = FontFamily.Monospace
-            )
-
             Row(
-                modifier = Modifier
-                    .height(48.dp)
-                    .clickable {
-                        audio.playSwitchSnap()
-                        onCycleFormat()
-                    }
-                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = liveShutterLabel,
-                    color = PlataColors.TextPrimary.copy(alpha = 0.90f),
-                    fontSize = 12.sp,
+                    text = "ISO ${if (isLiveCameraActive) liveIso else selectedRecipe.iso}",
+                    color = PlataColors.TextPrimary.copy(alpha = 0.88f),
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
                 )
-                Text(text = "·", color = PlataColors.TextMuted)
-                Text(
-                    text = params.aspectRatio.label,
-                    color = PlataColors.TextSecondary,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace
-                )
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clickable {
+                            audio.playSwitchSnap()
+                            onToggleAeLock()
+                        }
+                        .padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isAeLocked) "AE●" else "AE",
+                        color = if (isAeLocked) Color(0xFFFFD60A) else PlataColors.TextMuted,
+                        fontSize = 10.5.sp,
+                        fontWeight = if (isAeLocked) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
             }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                Row(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clickable {
+                            audio.playSwitchSnap()
+                            onCycleFormat()
+                        }
+                        .padding(horizontal = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = liveShutterLabel,
+                        color = PlataColors.TextPrimary.copy(alpha = 0.90f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                    Text(text = "·", color = PlataColors.TextMuted)
+                    Text(
+                        text = params.aspectRatio.label,
+                        color = PlataColors.TextSecondary,
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clickable {
+                            audio.playFilterClick()
+                            onCycleFrameline()
+                        }
+                        .padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = framelineFocal.shortLabel,
+                        color = if (framelineFocal == FramelineFocal.MM28) PlataColors.TextMuted else Color.White,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clickable {
+                            audio.playFilterClick()
+                            onToggleZebra()
+                        }
+                        .padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Z",
+                        color = if (params.showHighlightZebra) Color(0xFFFFD60A) else PlataColors.TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
+
                 Row(
                     modifier = Modifier
                         .height(48.dp)
@@ -187,9 +266,9 @@ fun CameraScreen(
                             audio.playSwitchSnap()
                             onCycleFlash()
                         }
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     val icon = when (flashMode) {
                         CameraFlashMode.AUTO -> Icons.Filled.FlashAuto
@@ -197,19 +276,20 @@ fun CameraScreen(
                         CameraFlashMode.OFF -> Icons.Filled.FlashOff
                     }
                     val tint = if (flashMode == CameraFlashMode.ON) PlataColors.MechanicalRedGlow else PlataColors.TextPrimary.copy(alpha = 0.84f)
-                    Icon(icon, contentDescription = "闪光灯", tint = tint, modifier = Modifier.size(15.dp))
+                    Icon(icon, contentDescription = "闪光灯", tint = tint, modifier = Modifier.size(14.dp))
                     Text(
                         text = flashMode.code,
                         color = tint,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .clickable {
                             audio.playFilterClick()
                             onOpenDiagnostics()
@@ -220,13 +300,13 @@ fun CameraScreen(
                         Icons.Outlined.Info,
                         contentDescription = "诊断与联网更新",
                         tint = if (hasUpdateAvailable) Color.White else PlataColors.TextSecondary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     if (hasUpdateAvailable) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(top = 10.dp, end = 9.dp)
+                                .padding(top = 9.dp, end = 8.dp)
                                 .size(6.dp)
                                 .clip(CircleShape)
                                 .background(PlataColors.MechanicalRedGlow)
@@ -250,6 +330,7 @@ fun CameraScreen(
                     .aspectRatio(params.aspectRatio.ratio)
                     .clip(RoundedCornerShape(8.dp))
                     .background(PlataColors.ChassisRecessed)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onPress = {
@@ -272,6 +353,10 @@ fun CameraScreen(
                 )
 
                 ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
+                RangefinderBrightlineOverlay(
+                    focal = framelineFocal,
+                    modifier = Modifier.fillMaxSize()
+                )
 
                 if (!hasCameraPermission) {
                     Box(
@@ -712,5 +797,57 @@ private fun ViewfinderCornerMarks(modifier: Modifier = Modifier) {
         drawLine(c, Offset(0f, size.height), Offset(0f, size.height - len), stroke)
         drawLine(c, Offset(size.width, size.height), Offset(size.width - len, size.height), stroke)
         drawLine(c, Offset(size.width, size.height), Offset(size.width, size.height - len), stroke)
+    }
+}
+
+@Composable
+private fun RangefinderBrightlineOverlay(
+    focal: FramelineFocal,
+    modifier: Modifier = Modifier
+) {
+    if (focal == FramelineFocal.MM28) return
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val scale = focal.frameScale
+            val insetX = size.width * (1f - scale) * 0.5f
+            val insetY = size.height * (1f - scale) * 0.5f
+            val left = insetX
+            val right = size.width - insetX
+            val top = insetY
+            val bottom = size.height - insetY
+            val seg = minOf(right - left, bottom - top) * 0.16f
+            val glowStroke = 2.4.dp.toPx()
+            val coreStroke = 1.0.dp.toPx()
+            val glowColor = Color.White.copy(alpha = 0.22f)
+            val coreColor = Color.White.copy(alpha = 0.78f)
+
+            fun drawCorner(x: Float, y: Float, dx: Float, dy: Float) {
+                drawLine(glowColor, Offset(x, y), Offset(x + dx, y), glowStroke)
+                drawLine(glowColor, Offset(x, y), Offset(x, y + dy), glowStroke)
+                drawLine(coreColor, Offset(x, y), Offset(x + dx, y), coreStroke)
+                drawLine(coreColor, Offset(x, y), Offset(x, y + dy), coreStroke)
+            }
+            drawCorner(left, top, seg, seg)
+            drawCorner(right, top, -seg, seg)
+            drawCorner(left, bottom, seg, -seg)
+            drawCorner(right, bottom, -seg, -seg)
+
+            // Center rangefinder parallax reference crosshair (subtle)
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val tick = 5.dp.toPx()
+            drawLine(Color.White.copy(alpha = 0.36f), Offset(cx - tick, cy), Offset(cx + tick, cy), 0.8.dp.toPx())
+            drawLine(Color.White.copy(alpha = 0.36f), Offset(cx, cy - tick), Offset(cx, cy + tick), 0.8.dp.toPx())
+        }
+        Text(
+            text = focal.code,
+            color = Color.White.copy(alpha = 0.62f),
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 14.dp)
+        )
     }
 }

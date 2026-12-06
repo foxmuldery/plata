@@ -59,7 +59,10 @@ final class CameraSessionManager: NSObject, ObservableObject {
     @Published var isUsingSimulatorFallback: Bool = false
     @Published var currentISO: Int = 400
     @Published var shutterLabel: String = "1/500s"
+    @Published var currentExposureSeconds: Double = 1.0 / 500.0
     @Published var evBias: Float = 0.0
+    @Published var isAELocked: Bool = false
+    @Published var systemEnforcesShutterSound: Bool = false
     @Published var flashMode: CameraFlashMode = .auto {
         didSet {
             guard flashMode != oldValue else { return }
@@ -89,6 +92,28 @@ final class CameraSessionManager: NSObject, ObservableObject {
             self.flashMode = savedMode
         }
         super.init()
+    }
+
+    var isSlowShutter: Bool {
+        currentExposureSeconds > (1.0 / 30.0)
+    }
+
+    func toggleAELock() {
+        let nextLocked = !isAELocked
+        isAELocked = nextLocked
+        LaunchDiagnosticsLogger.shared.log(category: "Camera", "AE Lock toggled: \(nextLocked ? "LOCKED" : "AUTO")")
+        sessionQueue.async { [weak self] in
+            guard let dev = self?.videoDevice else { return }
+            let targetMode: AVCaptureDevice.ExposureMode = nextLocked ? .locked : .continuousAutoExposure
+            guard dev.isExposureModeSupported(targetMode) else { return }
+            do {
+                try dev.lockForConfiguration()
+                dev.exposureMode = targetMode
+                dev.unlockForConfiguration()
+            } catch {
+                LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "AE Lock failed: \(error.localizedDescription)")
+            }
+        }
     }
 
     func setFlashMode(_ mode: CameraFlashMode) {
@@ -232,7 +257,12 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
                 let output = self.photoOutput
                 let settings = AVCapturePhotoSettings()
-                settings.photoQualityPrioritization = .quality
+                // Prefer zero-shutter-lag balanced/speed prioritization to keep street-shooting latency < 50ms
+                if output.maxPhotoQualityPrioritization == .speed {
+                    settings.photoQualityPrioritization = .speed
+                } else {
+                    settings.photoQualityPrioritization = .balanced
+                }
 
                 let supportedModes = output.supportedFlashModes
                 let appliedFlashMode: AVCaptureDevice.FlashMode
@@ -335,7 +365,17 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
             if captureSession.canAddOutput(pOut) {
                 captureSession.addOutput(pOut)
-                pOut.maxPhotoQualityPrioritization = .quality
+                // Enable iOS 17+ Zero-Shutter-Lag & Responsive Capture for instant street photography
+                pOut.maxPhotoQualityPrioritization = .balanced
+                if pOut.isZeroShutterLagSupported {
+                    pOut.isZeroShutterLagEnabled = true
+                }
+                if pOut.isResponsiveCaptureSupported {
+                    pOut.isResponsiveCaptureEnabled = true
+                }
+                if pOut.isFastCapturePrioritizationSupported {
+                    pOut.isFastCapturePrioritizationEnabled = true
+                }
                 if let conn = pOut.connection(with: .video), conn.isVideoRotationAngleSupported(90) {
                     conn.videoRotationAngle = 90
                 }
@@ -352,6 +392,10 @@ final class CameraSessionManager: NSObject, ObservableObject {
             let supportedFlashModes = pOut.supportedFlashModes
             let flashAvailable = device.hasFlash && (supportedFlashModes.contains(.on) || supportedFlashModes.contains(.auto))
             let supportedModeNames = supportedFlashModes.map { Self.avFlashModeLabel($0) }.joined(separator: ",")
+            var enforcesShutterAudio = false
+            if #available(iOS 18.0, *) {
+                enforcesShutterAudio = !pOut.isShutterSoundSuppressionSupported
+            }
 
             self.isConfigured = true
             captureSession.startRunning()
@@ -359,11 +403,12 @@ final class CameraSessionManager: NSObject, ObservableObject {
             LaunchDiagnosticsLogger.shared.log(
                 category: "Camera",
                 level: .info,
-                "AVCaptureSession configured & started (device=\(device.localizedName), hasFlash=\(device.hasFlash), supportedFlash=[\(supportedModeNames)], isFlashSupported=\(flashAvailable))"
+                "AVCaptureSession configured & started (device=\(device.localizedName), zsl=\(pOut.isZeroShutterLagEnabled), responsive=\(pOut.isResponsiveCaptureEnabled), hasFlash=\(device.hasFlash), supportedFlash=[\(supportedModeNames)], thermal=\(ProcessInfo.processInfo.thermalState.rawValue))"
             )
 
             Task { @MainActor [weak self] in
                 self?.isFlashSupported = flashAvailable
+                self?.systemEnforcesShutterSound = enforcesShutterAudio
             }
         }
     }
@@ -394,9 +439,11 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         let isoVal: Int?
         let shutterText: String?
+        let exposureSec: Double?
         if let dev = self.videoDevice {
             isoVal = Int(dev.iso.rounded())
             let sec = CMTimeGetSeconds(dev.exposureDuration)
+            exposureSec = sec > 0 ? sec : nil
             if sec > 0 && sec < 1 {
                 shutterText = "1/\(max(1, Int((1.0 / sec).rounded())))s"
             } else if sec >= 1 {
@@ -407,12 +454,14 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
         } else {
             isoVal = nil
             shutterText = nil
+            exposureSec = nil
         }
 
         Task { @MainActor [weak self] in
             guard let self else { return }
             if let isoVal, self.currentISO != isoVal { self.currentISO = isoVal }
             if let shutterText, self.shutterLabel != shutterText { self.shutterLabel = shutterText }
+            if let exposureSec { self.currentExposureSeconds = exposureSec }
         }
     }
 }

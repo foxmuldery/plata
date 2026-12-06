@@ -19,7 +19,8 @@ final class HapticEngine: ObservableObject {
         case switchSnap
         case longPressEngage
         case filmLoadConfirm
-        case shutterRelease
+        case shutterReleaseFast
+        case shutterReleaseSlow
         case darkroomExposeStart
         case darkroomExposeComplete
     }
@@ -50,6 +51,8 @@ final class HapticEngine: ObservableObject {
 
     private var foregroundTask: Task<Void, Never>?
     private var activeTask: Task<Void, Never>?
+    /// Angular-velocity throttle (>= 22ms) to prevent Pacinian corpuscle numbness during fast 120Hz wheel spins.
+    private var lastDialTickTime: CFTimeInterval = 0
 
     private init() {
         let stored = UserDefaults.standard.object(forKey: Self.hapticsEnabledKey) as? Bool
@@ -72,9 +75,12 @@ final class HapticEngine: ObservableObject {
 
     // MARK: - Precision Mechanical Waveforms
 
-    /// Razor-sharp mechanical knurl tick for vernier steps and film wheel detents.
+    /// Razor-sharp mechanical knurl tick for vernier steps and film wheel detents (22ms anti-fatigue throttle).
     func dialTick() {
         guard isHapticsEnabled else { return }
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - lastDialTickTime >= 0.022 else { return }
+        lastDialTickTime = now
         if !playPattern(.dialTick) {
             selectionGen.selectionChanged()
             selectionGen.prepare()
@@ -126,11 +132,14 @@ final class HapticEngine: ObservableObject {
         }
     }
 
-    /// Authentic two-stage mechanical shutter (18ms pre-travel -> crisp curtain release transient).
-    func shutterRelease() {
+    /// Authentic zero-latency mechanical leaf shutter:
+    /// - Fast shutter (<= 1/30s): instant t=0ms front curtain + t=52ms muted rear curtain
+    /// - Slow shutter (> 1/30s): single t=0ms release pulse (omits 2nd curtain to protect optical stabilization)
+    func shutterRelease(isSlowShutter: Bool = false) {
         guard isHapticsEnabled else { return }
-        if !playPattern(.shutterRelease) {
-            rigidImpact.impactOccurred(intensity: 1.0)
+        let patternId: PatternID = isSlowShutter ? .shutterReleaseSlow : .shutterReleaseFast
+        if !playPattern(patternId) {
+            rigidImpact.impactOccurred(intensity: 0.92)
             rigidImpact.prepare()
         }
     }
@@ -290,55 +299,58 @@ final class HapticEngine: ObservableObject {
     private func buildPatterns() {
         guard supportsCoreHaptics else { return }
 
-        // 1. Razor-sharp mechanical knurl tick
+        // 1. Calibrated mechanical knurl 1/3 EV detent (I=0.42, S=0.84 — crisp without finger fatigue)
         patterns[.dialTick] = makePattern([
-            transient(at: 0.0, intensity: 0.52, sharpness: 0.92)
+            transient(at: 0.0, intensity: 0.42, sharpness: 0.84)
         ])
 
-        // 2. Unmistakable double-notch mechanical center-zero snap
+        // 2. Unmistakable center-zero detent slot (I=0.80, S=0.65)
         patterns[.vernierZeroDetent] = makePattern([
-            transient(at: 0.0, intensity: 0.82, sharpness: 0.88),
-            transient(at: 0.028, intensity: 0.50, sharpness: 0.95)
+            transient(at: 0.0, intensity: 0.80, sharpness: 0.65),
+            transient(at: 0.032, intensity: 0.46, sharpness: 0.78)
         ])
 
-        // 3. Crisp optical filter / recessed key click
+        // 3. Crisp optical filter bayonet / recessed key click (I=0.78, S=0.72)
         patterns[.keyClick] = makePattern([
-            transient(at: 0.0, intensity: 0.68, sharpness: 0.86),
-            transient(at: 0.015, intensity: 0.26, sharpness: 0.72)
+            transient(at: 0.0, intensity: 0.78, sharpness: 0.72)
         ])
 
         // 4. Positive mechanical toggle switch throw
         patterns[.switchSnap] = makePattern([
-            transient(at: 0.0, intensity: 0.52, sharpness: 0.58),
-            transient(at: 0.022, intensity: 0.90, sharpness: 0.86)
+            transient(at: 0.0, intensity: 0.50, sharpness: 0.58),
+            transient(at: 0.024, intensity: 0.86, sharpness: 0.80)
         ])
 
-        // 5. Firm charge confirmation when long-pressing film wheel to open catalog
+        // 5. Heavy mechanical charge confirmation with 10ms anti-cancellation isolation gap before snap
         patterns[.longPressEngage] = makePattern([
-            continuous(at: 0.0, duration: 0.055, intensity: 0.44, sharpness: 0.38),
-            transient(at: 0.055, intensity: 0.88, sharpness: 0.80)
+            continuous(at: 0.0, duration: 0.045, intensity: 0.42, sharpness: 0.36),
+            transient(at: 0.055, intensity: 0.84, sharpness: 0.80)
         ])
 
         // 6. Satisfying two-beat mechanical cassette lock-in
         patterns[.filmLoadConfirm] = makePattern([
             transient(at: 0.0, intensity: 0.72, sharpness: 0.52),
-            transient(at: 0.115, intensity: 0.96, sharpness: 0.88)
+            transient(at: 0.115, intensity: 0.94, sharpness: 0.86)
         ])
 
-        // 7. Authentic two-stage mechanical shutter (18ms pre-travel -> crisp curtain release)
-        patterns[.shutterRelease] = makePattern([
-            transient(at: 0.0, intensity: 0.42, sharpness: 0.72),
-            transient(at: 0.018, intensity: 1.00, sharpness: 0.94),
-            transient(at: 0.048, intensity: 0.30, sharpness: 0.56)
+        // 7a. Zero-latency dual-curtain mechanical leaf shutter (t=0ms front + t=52ms rear curtain)
+        patterns[.shutterReleaseFast] = makePattern([
+            transient(at: 0.0, intensity: 0.90, sharpness: 0.90),
+            transient(at: 0.052, intensity: 0.56, sharpness: 0.40)
         ])
 
-        // 8. Tactile exposure relay click + subtle rhythmic mechanical clockwork pulses (~0.55s)
+        // 7b. OIS-safe slow-shutter release (single front-curtain pulse, zero mid-exposure shake)
+        patterns[.shutterReleaseSlow] = makePattern([
+            transient(at: 0.0, intensity: 0.85, sharpness: 0.86)
+        ])
+
+        // 8. Weighted darkroom expose plunger (45ms rising continuous + 10ms gap + crisp relay click)
         patterns[.darkroomExposeStart] = makePattern([
-            transient(at: 0.0, intensity: 0.86, sharpness: 0.84),
-            transient(at: 0.140, intensity: 0.30, sharpness: 0.88),
-            transient(at: 0.275, intensity: 0.32, sharpness: 0.88),
-            transient(at: 0.410, intensity: 0.30, sharpness: 0.88),
-            transient(at: 0.545, intensity: 0.34, sharpness: 0.90)
+            continuous(at: 0.0, duration: 0.045, intensity: 0.46, sharpness: 0.35),
+            transient(at: 0.055, intensity: 0.84, sharpness: 0.82),
+            transient(at: 0.200, intensity: 0.28, sharpness: 0.85),
+            transient(at: 0.340, intensity: 0.30, sharpness: 0.85),
+            transient(at: 0.480, intensity: 0.28, sharpness: 0.85)
         ])
 
         // 9. Clean double-tap completion confirmation
