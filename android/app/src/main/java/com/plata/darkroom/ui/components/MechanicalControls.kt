@@ -22,6 +22,10 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -89,6 +93,7 @@ import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.gl.PlataGLRenderer
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.EaselAspectRatio
+import com.plata.darkroom.model.EaselPanBounds
 import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
@@ -827,9 +832,13 @@ fun SteelEaselFrame(
     var boxW by remember { mutableFloatStateOf(400f) }
     var innerW by remember { mutableFloatStateOf(360f) }
     var innerH by remember { mutableFloatStateOf(480f) }
+    var isDraggingEasel by remember { mutableStateOf(false) }
 
     val latestParams by rememberUpdatedState(params)
     val latestBitmap by rememberUpdatedState(bitmap)
+    val latestOnOriginalHold by rememberUpdatedState(onOriginalHoldChange)
+    val latestOnZoomPan by rememberUpdatedState(onZoomPanChange)
+    val latestOnResetZoomPan by rememberUpdatedState(onResetZoomPan)
     val latestDbStart by rememberUpdatedState(onDbDragStart)
     val latestDbMove by rememberUpdatedState(onDbDragMove)
     val latestDbEnd by rememberUpdatedState(onDbDragEnd)
@@ -906,30 +915,119 @@ fun SteelEaselFrame(
                         )
                     }
                 } else {
-                    Modifier
-                        .pointerInput(params.zoom, params.panX, params.panY) {
-                            detectTransformGestures { _, pan, zoomChange, _ ->
-                                val nextZoom = (params.zoom * zoomChange).coerceIn(1.0f, 3.0f)
-                                val maxPan = ((nextZoom - 1.0f) / (2.0f * nextZoom)).coerceAtLeast(0f).coerceAtMost(0.45f)
-                                val nextPanX = if (nextZoom > 1.01f) {
-                                    (params.panX + (pan.x / boxW) / nextZoom).coerceIn(-maxPan, maxPan)
-                                } else 0f
-                                val nextPanY = if (nextZoom > 1.01f) {
-                                    (params.panY + (pan.y / boxW) / nextZoom).coerceIn(-maxPan, maxPan)
-                                } else 0f
-                                onZoomPanChange(nextZoom, nextPanX, nextPanY)
+                    Modifier.pointerInput(Unit) {
+                        var lastTapUptimeMs = 0L
+                        val touchSlop = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val downPos = down.position
+                            val downUptime = down.uptimeMillis
+                            var enteredTransform = false
+                            var enteredRawHold = false
+                            var liftedQuickTap = false
+
+                            // Phase 1: Disambiguate quick tap / 1-finger drag / 2-finger pinch vs 220ms RAW long-press
+                            val phase1Result = withTimeoutOrNull(220L) {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val active = event.changes.filter { it.pressed }
+                                    if (active.isEmpty()) {
+                                        liftedQuickTap = true
+                                        break
+                                    }
+                                    if (active.size >= 2) {
+                                        enteredTransform = true
+                                        break
+                                    }
+                                    val change = active.first()
+                                    if ((change.position - downPos).getDistance() > touchSlop) {
+                                        enteredTransform = true
+                                        val p = latestParams
+                                        val bmp = latestBitmap
+                                        val vw = innerW.coerceAtLeast(1f)
+                                        val vh = innerH.coerceAtLeast(1f)
+                                        val imgAspect = if (bmp != null && bmp.height > 0) {
+                                            bmp.width.toFloat() / bmp.height.toFloat()
+                                        } else {
+                                            vw / vh
+                                        }
+                                        val bounds = EaselPanBounds.compute(imgAspect, vw / vh, p.zoom)
+                                        if (bounds.canPan) {
+                                            isDraggingEasel = true
+                                            val delta = change.position - downPos
+                                            val (dpx, dpy) = bounds.dragDelta(delta.x, delta.y, vw, vh, p.zoom)
+                                            val (nx, ny) = bounds.clamp(p.panX + dpx, p.panY + dpy)
+                                            latestOnZoomPan(p.zoom, nx, ny)
+                                            change.consume()
+                                        }
+                                        break
+                                    }
+                                }
+                            }
+
+                            if (phase1Result == null && !enteredTransform && !liftedQuickTap) {
+                                // Held stationary >= 220ms -> RAW ORIGINAL comparison until release
+                                enteredRawHold = true
+                                latestOnOriginalHold(true)
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                } finally {
+                                    latestOnOriginalHold(false)
+                                }
+                            } else if (liftedQuickTap && !enteredTransform) {
+                                if (downUptime - lastTapUptimeMs in 1L..320L) {
+                                    lastTapUptimeMs = 0L
+                                    val p = latestParams
+                                    if (p.zoom > 1.05f || kotlin.math.abs(p.panX) > 0.002f || kotlin.math.abs(p.panY) > 0.002f) {
+                                        latestOnResetZoomPan()
+                                    } else {
+                                        latestOnZoomPan(2.2f, 0f, 0f)
+                                    }
+                                } else {
+                                    lastTapUptimeMs = downUptime
+                                }
+                            } else if (enteredTransform) {
+                                // Phase 2: Continuous 1-finger reframing & 2-finger pinch-zoom with exact anisotropic bounds
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val active = event.changes.filter { it.pressed }
+                                        if (active.isEmpty()) break
+                                        val pan = event.calculatePan()
+                                        val zoomChange = if (active.size >= 2) event.calculateZoom() else 1f
+                                        val p = latestParams
+                                        val bmp = latestBitmap
+                                        val vw = innerW.coerceAtLeast(1f)
+                                        val vh = innerH.coerceAtLeast(1f)
+                                        val imgAspect = if (bmp != null && bmp.height > 0) {
+                                            bmp.width.toFloat() / bmp.height.toFloat()
+                                        } else {
+                                            vw / vh
+                                        }
+                                        val nextZoom = (p.zoom * zoomChange).coerceIn(1.0f, 3.0f)
+                                        val bounds = EaselPanBounds.compute(imgAspect, vw / vh, nextZoom)
+                                        if (bounds.canPan || active.size >= 2) {
+                                            if (!isDraggingEasel) isDraggingEasel = true
+                                            val (dpx, dpy) = bounds.dragDelta(pan.x, pan.y, vw, vh, nextZoom)
+                                            val (nx, ny) = bounds.clamp(p.panX + dpx, p.panY + dpy)
+                                            if (nextZoom != p.zoom || nx != p.panX || ny != p.panY) {
+                                                latestOnZoomPan(nextZoom, nx, ny)
+                                            }
+                                            active.forEach { it.consume() }
+                                        }
+                                    }
+                                } finally {
+                                    isDraggingEasel = false
+                                }
+                            }
+                            if (enteredRawHold) {
+                                latestOnOriginalHold(false)
                             }
                         }
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onDoubleTap = { onResetZoomPan() },
-                                onPress = {
-                                    onOriginalHoldChange(true)
-                                    tryAwaitRelease()
-                                    onOriginalHoldChange(false)
-                                }
-                            )
-                        }
+                    }
                 }
             )
 
@@ -940,6 +1038,53 @@ fun SteelEaselFrame(
                 useExternalCamera = false,
                 modifier = Modifier.fillMaxSize()
             )
+
+            // Whisper-quiet rule-of-thirds reframing grid while actively dragging or pinching
+            if (isDraggingEasel && !params.showOriginal) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    for (i in 1..2) {
+                        val x = size.width * i / 3f
+                        drawLine(Color.White.copy(alpha = 0.36f), Offset(x, 0f), Offset(x, size.height), 0.7.dp.toPx())
+                        val y = size.height * i / 3f
+                        drawLine(Color.White.copy(alpha = 0.36f), Offset(0f, y), Offset(size.width, y), 0.7.dp.toPx())
+                    }
+                }
+            }
+
+            // Tappable reset pill when magnified or reframed
+            val isReframed = kotlin.math.abs(params.panX) > 0.008f || kotlin.math.abs(params.panY) > 0.008f
+            if ((params.zoom > 1.05f || isReframed) && !params.showOriginal && !isDodgeBurnMode) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color.Black.copy(alpha = 0.78f))
+                        .border(0.8.dp, PlataColors.MechanicalRed.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+                        .clickable(onClick = onResetZoomPan)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(PlataColors.MechanicalRed)
+                    )
+                    Text(
+                        text = if (params.zoom > 1.05f) {
+                            String.format(java.util.Locale.US, "1:1 GRAIN · %.1f×", params.zoom)
+                        } else {
+                            tr("已构图 · 复位")
+                        },
+                        color = Color.White,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
 
             if (isDodgeBurnMode && !dbHudBadge.isNullOrEmpty()) {
                 Row(

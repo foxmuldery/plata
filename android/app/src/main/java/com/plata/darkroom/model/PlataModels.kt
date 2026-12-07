@@ -376,14 +376,17 @@ data class PrintCropTransform(
     val normalizedQuarterTurns: Int
         get() = ((quarterTurns % 4) + 4) % 4
 
+    val hasFineTransform: Boolean
+        get() = kotlin.math.abs(straightenDegrees) >= 0.05f ||
+            kotlin.math.abs(cropZoom - 1f) >= 0.01f ||
+            kotlin.math.abs(cropPanX) >= 0.005f ||
+            kotlin.math.abs(cropPanY) >= 0.005f
+
     val isIdentity: Boolean
         get() = aspect == PrintCropAspect.ORIGINAL &&
             normalizedQuarterTurns == 0 &&
-            kotlin.math.abs(straightenDegrees) < 0.05f &&
             !isFlippedHorizontal &&
-            kotlin.math.abs(cropZoom - 1f) < 0.01f &&
-            kotlin.math.abs(cropPanX) < 0.005f &&
-            kotlin.math.abs(cropPanY) < 0.005f
+            !hasFineTransform
 
     fun resolvedRatio(baseAspect: EaselAspectRatio): Float {
         aspect.explicitRatio?.let { return it }
@@ -406,6 +409,58 @@ data class PrintCropTransform(
 
     fun rotatedCounterClockwise(): PrintCropTransform =
         copy(quarterTurns = (normalizedQuarterTurns + 3) % 4)
+}
+
+/**
+ * Exact anisotropic Darkroom Easel pan/crop geometry matching `PlataGLRenderer.computeCoverTransformMatrix`
+ * and `PlataOffscreenExporter`. Enables 1-finger reframing immediately at `zoom == 1.0f` whenever the easel
+ * aspect ratio crops the negative (e.g. 3:4 photo inside 16:9 or 1:1 easel) with zero black edges and 1:1 tracking.
+ */
+data class EaselPanBounds(
+    val scaleX: Float,
+    val scaleY: Float,
+    val maxPanX: Float,
+    val maxPanY: Float
+) {
+    val canPan: Boolean
+        get() = maxPanX > 0.002f || maxPanY > 0.002f
+
+    fun clamp(panX: Float, panY: Float): Pair<Float, Float> =
+        panX.coerceIn(-maxPanX, maxPanX) to panY.coerceIn(-maxPanY, maxPanY)
+
+    fun dragDelta(dxPx: Float, dyPx: Float, viewW: Float, viewH: Float, zoom: Float): Pair<Float, Float> {
+        val w = viewW.coerceAtLeast(1f)
+        val h = viewH.coerceAtLeast(1f)
+        val z = zoom.coerceAtLeast(1f)
+        return ((dxPx / w) * (scaleX / z)) to ((dyPx / h) * (scaleY / z))
+    }
+
+    /** Converts Darkroom shader-UV pan into Print Room viewport-normalized offset (`cropPanX/Y`). */
+    fun toPrintCropPan(panX: Float, panY: Float, zoom: Float): Pair<Float, Float> {
+        val z = zoom.coerceAtLeast(1f)
+        val coverW = 1f / scaleX.coerceAtLeast(0.001f)
+        val coverH = 1f / scaleY.coerceAtLeast(0.001f)
+        return (panX * coverW * z) to (panY * coverH * z)
+    }
+
+    /** Converts Print Room viewport-normalized offset (`cropPanX/Y`) back into clamped Darkroom shader-UV pan. */
+    fun fromPrintCropPan(cropPanX: Float, cropPanY: Float, zoom: Float): Pair<Float, Float> {
+        val z = zoom.coerceAtLeast(1f)
+        return clamp(cropPanX * scaleX / z, cropPanY * scaleY / z)
+    }
+
+    companion object {
+        fun compute(imageAspect: Float, viewAspect: Float, zoom: Float): EaselPanBounds {
+            val safeImg = imageAspect.coerceAtLeast(0.001f)
+            val safeView = viewAspect.coerceAtLeast(0.001f)
+            val safeZoom = zoom.coerceAtLeast(1f)
+            val scaleX = if (safeView > safeImg) 1f else (safeView / safeImg)
+            val scaleY = if (safeView > safeImg) (safeImg / safeView) else 1f
+            val maxPanX = (0.5f * (1f - scaleX / safeZoom)).coerceAtLeast(0f)
+            val maxPanY = (0.5f * (1f - scaleY / safeZoom)).coerceAtLeast(0f)
+            return EaselPanBounds(scaleX, scaleY, maxPanX, maxPanY)
+        }
+    }
 }
 
 enum class ViewfinderMeterOverlay(

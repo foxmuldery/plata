@@ -13,8 +13,8 @@ android {
         applicationId = "com.plata.darkroom"
         minSdk = 26
         targetSdk = 35
-        versionCode = 47
-        versionName = "2.9.4"
+        versionCode = 48
+        versionName = "2.9.5"
 
         vectorDrawables {
             useSupportLibrary = true

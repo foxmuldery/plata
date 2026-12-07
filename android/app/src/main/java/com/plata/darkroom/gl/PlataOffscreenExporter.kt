@@ -144,11 +144,7 @@ object PlataOffscreenExporter {
         targetLongEdge: Int
     ): Bitmap {
         val oriented = applyQuarterRotationAndFlip(source, transform.normalizedQuarterTurns, transform.isFlippedHorizontal)
-        val needsFine = kotlin.math.abs(transform.straightenDegrees) >= 0.05f ||
-            kotlin.math.abs(transform.cropZoom - 1f) >= 0.01f ||
-            kotlin.math.abs(transform.cropPanX) >= 0.005f ||
-            kotlin.math.abs(transform.cropPanY) >= 0.005f
-        if (!needsFine) return oriented
+        if (!transform.hasFineTransform) return oriented
 
         val ratio = transform.resolvedRatio(baseAspect)
         val outW = (if (ratio >= 1f) targetLongEdge else (targetLongEdge * ratio).roundToInt()).coerceAtLeast(64)
@@ -207,6 +203,9 @@ object PlataOffscreenExporter {
             showHighlightZebra = false,
             showZoneMap = false,
             showDodgeBurnMask = false,
+            zoom = if (cropTransform.hasFineTransform) 1.0f else params.zoom,
+            panX = if (cropTransform.hasFineTransform) 0f else params.panX,
+            panY = if (cropTransform.hasFineTransform) 0f else params.panY,
             exportGrainScaleBoost = exportPreset.grainScaleBoost
         )
         val rendered = renderOffscreenGLES30(context, prepared, renderParams, renderW, renderH)

@@ -293,20 +293,35 @@ fun PrintRoomScreen(
 
     @Composable
     fun CroppedPhotoViewport(modifier: Modifier) {
-        val cleanRenderParams = params.copy(
-            showOriginal = false,
-            showHighlightZebra = false,
-            showZoneMap = false,
-            showDodgeBurnMask = false,
-            dodgeBurnPrimitives = emptyList()
-        )
         val effScale = cropTransform.effectiveScale(resolvedRatio)
+        val effZoom = cropTransform.cropZoom.coerceIn(1f, 3f)
+        val rotScale = cropTransform.straightenAutoScale(resolvedRatio)
         val srcAspect = displayNegative?.let { it.width.toFloat() / it.height.coerceAtLeast(1).toFloat() } ?: resolvedRatio
         val coverW = if (srcAspect > resolvedRatio) (srcAspect / resolvedRatio) else 1f
         val coverH = if (srcAspect < resolvedRatio) (resolvedRatio / srcAspect.coerceAtLeast(0.01f)) else 1f
         val maxPanX = ((coverW * effScale - 1f) * 0.5f).coerceAtLeast(0f)
         val maxPanY = ((coverH * effScale - 1f) * 0.5f).coerceAtLeast(0f)
         val canDragPhoto = (activeTab == PrintStudioTab.CROP || maxPanX > 0.005f || maxPanY > 0.005f)
+        val glBounds = com.plata.darkroom.model.EaselPanBounds.compute(
+            imageAspect = srcAspect,
+            viewAspect = resolvedRatio,
+            zoom = effZoom
+        )
+        val (glPanX, glPanY) = glBounds.fromPrintCropPan(
+            cropPanX = cropTransform.cropPanX,
+            cropPanY = cropTransform.cropPanY,
+            zoom = effZoom
+        )
+        val cleanRenderParams = params.copy(
+            showOriginal = false,
+            showHighlightZebra = false,
+            showZoneMap = false,
+            showDodgeBurnMask = false,
+            dodgeBurnPrimitives = emptyList(),
+            zoom = effZoom,
+            panX = glPanX,
+            panY = glPanY
+        )
         var boxW by remember { mutableFloatStateOf(200f) }
         var boxH by remember { mutableFloatStateOf(200f) }
 
@@ -342,13 +357,11 @@ fun PrintRoomScreen(
                 params = cleanRenderParams,
                 useExternalCamera = false,
                 modifier = Modifier
-                    .size(width = maxWidth * coverW, height = maxHeight * coverH)
+                    .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = effScale
-                        scaleY = effScale
+                        scaleX = rotScale
+                        scaleY = rotScale
                         rotationZ = cropTransform.straightenDegrees
-                        translationX = cropTransform.cropPanX * boxW
-                        translationY = cropTransform.cropPanY * boxH
                     }
             )
             if (isAdjustingCrop || (activeTab == PrintStudioTab.CROP && abs(cropTransform.straightenDegrees) > 0.05f)) {

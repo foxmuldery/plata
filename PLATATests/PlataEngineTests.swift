@@ -1182,4 +1182,40 @@ final class PlataEngineTests: XCTestCase {
         )
         XCTAssertEqual(single.classic.filter { $0.isNativeOptical }.map(\.mm), [26])
     }
+
+    func testV294DarkroomAnisotropicAspectReframingAndPrintSync() {
+        // 1) Portrait 3:4 negative framed in 16:9 easel at 1.0x zoom -> vertical reframing MUST unlock!
+        let wideOnPortrait = EaselPanGeometry.compute(imageAspect: 0.75, viewAspect: 16.0 / 9.0, zoom: 1.0)
+        XCTAssertTrue(wideOnPortrait.canPan, "16:9 crop on 3:4 photo must allow 1-finger vertical reframing at 1.0x")
+        XCTAssertEqual(wideOnPortrait.scaleX, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(wideOnPortrait.scaleY, 0.75 / (16.0 / 9.0), accuracy: 0.0005)
+        XCTAssertEqual(wideOnPortrait.maxPanX, 0.0, accuracy: 0.0001)
+        XCTAssertGreaterThan(wideOnPortrait.maxPanY, 0.28)
+
+        // Exact 1:1 finger tracking + zero black-edge clamp
+        let delta = wideOnPortrait.dragDelta(translation: CGSize(width: 80, height: 120), viewportSize: CGSize(width: 320, height: 180), zoom: 1.0)
+        let clamped = wideOnPortrait.clamp(delta)
+        XCTAssertEqual(clamped.x, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(clamped.y, min(wideOnPortrait.maxPanY, (120.0 / 180.0) * wideOnPortrait.scaleY), accuracy: 0.0005)
+
+        // Bidirectional Darkroom <-> Print Room pan sync must roundtrip cleanly
+        let mapped = wideOnPortrait.toPrintCropPan(clamped, zoom: 1.0)
+        let roundtrip = wideOnPortrait.fromPrintCropPan(cropPanX: mapped.x, cropPanY: mapped.y, zoom: 1.0)
+        XCTAssertEqual(roundtrip.x, clamped.x, accuracy: 0.0005)
+        XCTAssertEqual(roundtrip.y, clamped.y, accuracy: 0.0005)
+
+        // 2) Landscape 4:3 negative framed in 3:4 easel at 1.0x zoom -> horizontal reframing MUST unlock!
+        let tallOnLandscape = EaselPanGeometry.compute(imageAspect: 4.0 / 3.0, viewAspect: 0.75, zoom: 1.0)
+        XCTAssertTrue(tallOnLandscape.canPan, "3:4 crop on 4:3 photo must allow 1-finger horizontal reframing at 1.0x")
+        XCTAssertGreaterThan(tallOnLandscape.maxPanX, 0.21)
+        XCTAssertEqual(tallOnLandscape.maxPanY, 0.0, accuracy: 0.0001)
+
+        // 3) Matching 3:4 negative in 3:4 easel at 1.0x -> zero slack, cannot pan (prevents black borders)
+        let matched = EaselPanGeometry.compute(imageAspect: 0.75, viewAspect: 0.75, zoom: 1.0)
+        XCTAssertFalse(matched.canPan)
+        XCTAssertEqual(matched.clamp(SIMD2<Float>(0.25, -0.25)), .zero)
+
+        // 4) Switching back from 16:9 to 3:4 clamps previous vertical pan cleanly back to zero
+        XCTAssertEqual(matched.clamp(clamped), .zero)
+    }
 }

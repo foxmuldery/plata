@@ -610,14 +610,18 @@ struct PrintCropTransform: Equatable, Codable, Sendable {
         ((quarterTurns % 4) + 4) % 4
     }
 
+    var hasFineTransform: Bool {
+        abs(straightenDegrees) >= 0.05 ||
+        abs(cropZoom - 1.0) >= 0.01 ||
+        abs(cropPanX) >= 0.005 ||
+        abs(cropPanY) >= 0.005
+    }
+
     var isIdentity: Bool {
         aspect == .original &&
         normalizedQuarterTurns == 0 &&
-        abs(straightenDegrees) < 0.05 &&
         !isFlippedHorizontal &&
-        abs(cropZoom - 1.0) < 0.01 &&
-        abs(cropPanX) < 0.005 &&
-        abs(cropPanY) < 0.005
+        !hasFineTransform
     }
 
     func resolvedRatio(baseFormat: EaselFormat) -> CGFloat {
@@ -651,6 +655,62 @@ struct PrintCropTransform: Equatable, Codable, Sendable {
 
     mutating func reset() {
         self = PrintCropTransform()
+    }
+}
+
+/// Exact anisotropic Darkroom Easel pan/crop geometry matching `computeCoverUv` in `MonochromeShaders.metal`.
+/// Enables 1-finger reframing immediately at `zoom == 1.0` whenever easel aspect ratio crops the negative
+/// (e.g. 3:4 photo framed inside 16:9 or 1:1 easel) with zero black edges and 1:1 finger-to-pixel tracking.
+struct EaselPanGeometry: Equatable, Sendable {
+    let scaleX: Float
+    let scaleY: Float
+    let maxPanX: Float
+    let maxPanY: Float
+
+    var canPan: Bool {
+        maxPanX > 0.002 || maxPanY > 0.002
+    }
+
+    static func compute(imageAspect: Float, viewAspect: Float, zoom: Float) -> EaselPanGeometry {
+        let safeImg = max(imageAspect, 0.001)
+        let safeView = max(viewAspect, 0.001)
+        let safeZoom = max(zoom, 1.0)
+        let scaleX: Float = safeView > safeImg ? 1.0 : (safeView / safeImg)
+        let scaleY: Float = safeView > safeImg ? (safeImg / safeView) : 1.0
+        let maxPanX = max(0.0, 0.5 * (1.0 - scaleX / safeZoom))
+        let maxPanY = max(0.0, 0.5 * (1.0 - scaleY / safeZoom))
+        return EaselPanGeometry(scaleX: scaleX, scaleY: scaleY, maxPanX: maxPanX, maxPanY: maxPanY)
+    }
+
+    func clamp(_ pan: SIMD2<Float>) -> SIMD2<Float> {
+        SIMD2<Float>(
+            min(max(pan.x, -maxPanX), maxPanX),
+            min(max(pan.y, -maxPanY), maxPanY)
+        )
+    }
+
+    func dragDelta(translation: CGSize, viewportSize: CGSize, zoom: Float) -> SIMD2<Float> {
+        let w = max(Float(viewportSize.width), 1.0)
+        let h = max(Float(viewportSize.height), 1.0)
+        let z = max(zoom, 1.0)
+        return SIMD2<Float>(
+            (Float(translation.width) / w) * (scaleX / z),
+            (Float(translation.height) / h) * (scaleY / z)
+        )
+    }
+
+    /// Converts Darkroom shader-UV pan into Print Room viewport-normalized offset (`cropPanX/Y`).
+    func toPrintCropPan(_ pan: SIMD2<Float>, zoom: Float) -> (x: Float, y: Float) {
+        let z = max(zoom, 1.0)
+        let coverW = 1.0 / max(scaleX, 0.001)
+        let coverH = 1.0 / max(scaleY, 0.001)
+        return (pan.x * coverW * z, pan.y * coverH * z)
+    }
+
+    /// Converts Print Room viewport-normalized offset (`cropPanX/Y`) back into clamped Darkroom shader-UV pan.
+    func fromPrintCropPan(cropPanX: Float, cropPanY: Float, zoom: Float) -> SIMD2<Float> {
+        let z = max(zoom, 1.0)
+        return clamp(SIMD2<Float>(cropPanX * scaleX / z, cropPanY * scaleY / z))
     }
 }
 

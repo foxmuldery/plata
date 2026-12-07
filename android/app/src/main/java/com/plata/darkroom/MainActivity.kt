@@ -1868,7 +1868,24 @@ private fun PlataAppRoot(
                         params = params.copy(paperTone = tone)
                     },
                     onSelectAspectRatio = { ratio ->
-                        params = params.copy(aspectRatio = ratio)
+                        val changed = params.aspectRatio != ratio
+                        val imgAspect = currentNegative?.let {
+                            it.width.toFloat() / it.height.coerceAtLeast(1).toFloat()
+                        } ?: ratio.ratio
+                        val bounds = com.plata.darkroom.model.EaselPanBounds.compute(
+                            imageAspect = imgAspect,
+                            viewAspect = ratio.ratio,
+                            zoom = params.zoom
+                        )
+                        val (clampedX, clampedY) = bounds.clamp(params.panX, params.panY)
+                        params = params.copy(
+                            aspectRatio = ratio,
+                            panX = clampedX,
+                            panY = clampedY
+                        )
+                        if (changed && bounds.canPan) {
+                            postBanner("${ratio.label} · ${PlataL10n.tr("可单指拖拽构图", appLanguage)}")
+                        }
                     },
                     onTogglePaperBorder = {
                         val nextMat = params.effectiveMatStyle.next()
@@ -2136,6 +2153,26 @@ private fun PlataAppRoot(
                             hasOpenedPrintRoomOnce = true
                             params = params.copy(matStyle = PrintMatStyle.MUSEUM_MAT, paperBorder = true)
                         }
+                        if (printCropTransform.aspect == com.plata.darkroom.model.PrintCropAspect.ORIGINAL &&
+                            printCropTransform.normalizedQuarterTurns == 0 &&
+                            !printCropTransform.isFlippedHorizontal &&
+                            kotlin.math.abs(printCropTransform.straightenDegrees) < 0.05f
+                        ) {
+                            val imgAspect = currentNegative?.let {
+                                it.width.toFloat() / it.height.coerceAtLeast(1).toFloat()
+                            } ?: params.aspectRatio.ratio
+                            val bounds = com.plata.darkroom.model.EaselPanBounds.compute(
+                                imageAspect = imgAspect,
+                                viewAspect = params.aspectRatio.ratio,
+                                zoom = params.zoom
+                            )
+                            val (cpx, cpy) = bounds.toPrintCropPan(params.panX, params.panY, params.zoom)
+                            printCropTransform = printCropTransform.copy(
+                                cropZoom = params.zoom,
+                                cropPanX = cpx,
+                                cropPanY = cpy
+                            )
+                        }
                         exportResult = null
                         surfaceMode = AppSurfaceMode.PRINT_ROOM
                     },
@@ -2195,7 +2232,10 @@ private fun PlataAppRoot(
                             chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
                             dodgeBurnPrimitives = emptyList(),
                             showZoneMap = false,
-                            showDodgeBurnMask = false
+                            showDodgeBurnMask = false,
+                            zoom = 1.0f,
+                            panX = 0f,
+                            panY = 0f
                         )
                         val snapshotCrop = printCropTransform
                         val dateStamp = java.text.SimpleDateFormat("yyyy.MM.dd", java.util.Locale.US).format(java.util.Date())
@@ -2273,7 +2313,10 @@ private fun PlataAppRoot(
                             chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
                             dodgeBurnPrimitives = emptyList(),
                             showZoneMap = false,
-                            showDodgeBurnMask = false
+                            showDodgeBurnMask = false,
+                            zoom = 1.0f,
+                            panX = 0f,
+                            panY = 0f
                         )
                         val snapshotCrop = printCropTransform
                         val dateStamp = java.text.SimpleDateFormat("yyyy.MM.dd", java.util.Locale.US).format(java.util.Date())
@@ -2317,6 +2360,27 @@ private fun PlataAppRoot(
                         }
                     },
                     onBackToDarkroom = {
+                        if (printCropTransform.aspect == com.plata.darkroom.model.PrintCropAspect.ORIGINAL &&
+                            printCropTransform.normalizedQuarterTurns == 0 &&
+                            !printCropTransform.isFlippedHorizontal &&
+                            kotlin.math.abs(printCropTransform.straightenDegrees) < 0.05f
+                        ) {
+                            val nextZoom = printCropTransform.cropZoom.coerceIn(1.0f, 3.0f)
+                            val imgAspect = currentNegative?.let {
+                                it.width.toFloat() / it.height.coerceAtLeast(1).toFloat()
+                            } ?: params.aspectRatio.ratio
+                            val bounds = com.plata.darkroom.model.EaselPanBounds.compute(
+                                imageAspect = imgAspect,
+                                viewAspect = params.aspectRatio.ratio,
+                                zoom = nextZoom
+                            )
+                            val (px, py) = bounds.fromPrintCropPan(
+                                printCropTransform.cropPanX,
+                                printCropTransform.cropPanY,
+                                nextZoom
+                            )
+                            params = params.copy(zoom = nextZoom, panX = px, panY = py)
+                        }
                         surfaceMode = AppSurfaceMode.DARKROOM
                     },
                     onBackToCamera = {

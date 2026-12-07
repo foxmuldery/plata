@@ -149,6 +149,8 @@ struct DarkroomScreenView: View {
     @State private var pinchStartZoom: Float?
     @State private var pan: SIMD2<Float> = .zero
     @State private var dragStartPan: SIMD2<Float>?
+    @State private var isDraggingEasel: Bool = false
+    @State private var rawHoldTask: Task<Void, Never>? = nil
     @State private var bypassRaw: Bool = false
 
     @State private var isPrintRoomActive: Bool = false
@@ -232,6 +234,23 @@ struct DarkroomScreenView: View {
                         onBackToDarkroom: {
                             HapticEngine.shared.keyClick()
                             SoundEngine.shared.playFilterClick()
+                            if cropTransform.aspect == .original &&
+                                cropTransform.normalizedQuarterTurns == 0 &&
+                                !cropTransform.isFlippedHorizontal &&
+                                abs(cropTransform.straightenDegrees) < 0.05 {
+                                let nextZoom = max(1.0, min(3.0, cropTransform.cropZoom))
+                                let bounds = EaselPanGeometry.compute(
+                                    imageAspect: sourceImageAspect,
+                                    viewAspect: Float(format.ratio),
+                                    zoom: nextZoom
+                                )
+                                zoom = nextZoom
+                                pan = bounds.fromPrintCropPan(
+                                    cropPanX: cropTransform.cropPanX,
+                                    cropPanY: cropTransform.cropPanY,
+                                    zoom: nextZoom
+                                )
+                            }
                             withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                                 isPrintRoomActive = false
                             }
@@ -691,6 +710,12 @@ struct DarkroomScreenView: View {
 
     // MARK: - Cross-Lapped 4-Blade Brushed-Steel Darkroom Easel with 8 Slotted Screws
 
+    private var sourceImageAspect: Float {
+        let w = max(1.0, sourceImage.size.width * sourceImage.scale)
+        let h = max(1.0, sourceImage.size.height * sourceImage.scale)
+        return Float(w / h)
+    }
+
     private var fourBladeSteelEaselSection: some View {
         VStack(spacing: 4) {
             GeometryReader { geo in
@@ -700,156 +725,222 @@ struct DarkroomScreenView: View {
 
                     ZStack {
                         // Flat 2D Metal monochrome photograph clamped directly under the 4 steel ruler blades
-                        ZStack {
-                            MonochromeMetalView(
-                                sourceImage: sourceImage,
-                                frameBridge: nil,
-                                config: MonochromeRenderConfig(
-                                    params: params,
-                                    filter: filter,
-                                    bypassRaw: bypassRaw,
-                                    zoom: zoom,
-                                    pan: pan,
-                                    grainSeed: negativeGrainSeed,
-                                    maxAutoGain: opticalPrefs.activeMaxAutoGain,
-                                    useSpectralLUT: opticalPrefs.spectralEngineEnabled,
-                                    showZoneMap: false,
-                                    dodgeBurnPrimitives: [],
-                                    showDodgeBurnMask: false
-                                )
+                        GeometryReader { photoGeo in
+                            let photoSize = CGSize(
+                                width: max(photoGeo.size.width, 1),
+                                height: max(photoGeo.size.height, 1)
                             )
+                            let viewAspect = Float(photoSize.width / photoSize.height)
 
-                            // Silver-halide developing veil clearing smoothly after exposure
-                            Color(red: 236.0 / 255.0, green: 234.0 / 255.0, blue: 228.0 / 255.0)
-                                .opacity(developingVeilOpacity)
-                                .allowsHitTesting(false)
+                            ZStack {
+                                MonochromeMetalView(
+                                    sourceImage: sourceImage,
+                                    frameBridge: nil,
+                                    config: MonochromeRenderConfig(
+                                        params: params,
+                                        filter: filter,
+                                        bypassRaw: bypassRaw,
+                                        zoom: zoom,
+                                        pan: pan,
+                                        grainSeed: negativeGrainSeed,
+                                        maxAutoGain: opticalPrefs.activeMaxAutoGain,
+                                        useSpectralLUT: opticalPrefs.spectralEngineEnabled,
+                                        showZoneMap: false,
+                                        dodgeBurnPrimitives: [],
+                                        showDodgeBurnMask: false
+                                    )
+                                )
 
-                            if bypassRaw {
-                                Text("RAW ORIGINAL")
-                                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                                    .tracking(1.0)
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Color.white.opacity(0.22), lineWidth: 0.7))
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                                    .padding(8)
-                                    .allowsHitTesting(false)
-                            } else if params.triggersOpticalBlock(with: filter) {
-                                Button {
-                                    HapticEngine.shared.switchSnap()
-                                    SoundEngine.shared.playFilterClick()
-                                    filter = .y2
-                                    activeMemorySlot = nil
-                                    showStatus(l10n.tr("已切至 Y2 黄镜 · 适配正色乳剂"))
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Circle()
-                                            .fill(Color(red: 0.96, green: 0.64, blue: 0.14))
-                                            .frame(width: 5.5, height: 5.5)
-                                        Text("OPTICAL BLOCK · Y2")
-                                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(Color(red: 0.98, green: 0.78, blue: 0.36))
+                                // Whisper-quiet rule-of-thirds reframing grid while actively dragging or pinching
+                                if isDraggingEasel && !bypassRaw {
+                                    Canvas { ctx, size in
+                                        var p = Path()
+                                        for i in 1...2 {
+                                            let x = size.width * CGFloat(i) / 3.0
+                                            p.move(to: CGPoint(x: x, y: 0))
+                                            p.addLine(to: CGPoint(x: x, y: size.height))
+                                            let y = size.height * CGFloat(i) / 3.0
+                                            p.move(to: CGPoint(x: 0, y: y))
+                                            p.addLine(to: CGPoint(x: size.width, y: y))
+                                        }
+                                        ctx.stroke(p, with: .color(Color.white.opacity(0.36)), lineWidth: 0.7)
                                     }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.black.opacity(0.84), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(Color(red: 0.96, green: 0.64, blue: 0.14).opacity(0.55), lineWidth: 0.8))
+                                    .allowsHitTesting(false)
                                 }
-                                .buttonStyle(.plain)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                                .padding(.bottom, 8)
-                            }
 
-                            // Precision 1:1 Grain Check Loupe Badge when magnified (tap to snap back to 1.0x FIT)
-                            if zoom > 1.05 && !bypassRaw {
-                                Button {
-                                    HapticEngine.shared.keyClick()
-                                    SoundEngine.shared.playFilterClick()
+                                // Silver-halide developing veil clearing smoothly after exposure
+                                Color(red: 236.0 / 255.0, green: 234.0 / 255.0, blue: 228.0 / 255.0)
+                                    .opacity(developingVeilOpacity)
+                                    .allowsHitTesting(false)
+
+                                if bypassRaw {
+                                    Text("RAW ORIGINAL")
+                                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                        .tracking(1.0)
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Color.white.opacity(0.22), lineWidth: 0.7))
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                        .padding(8)
+                                        .allowsHitTesting(false)
+                                } else if params.triggersOpticalBlock(with: filter) {
+                                    Button {
+                                        HapticEngine.shared.switchSnap()
+                                        SoundEngine.shared.playFilterClick()
+                                        filter = .y2
+                                        activeMemorySlot = nil
+                                        showStatus(l10n.tr("已切至 Y2 黄镜 · 适配正色乳剂"))
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Circle()
+                                                .fill(Color(red: 0.96, green: 0.64, blue: 0.14))
+                                                .frame(width: 5.5, height: 5.5)
+                                            Text("OPTICAL BLOCK · Y2")
+                                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                                .foregroundStyle(Color(red: 0.98, green: 0.78, blue: 0.36))
+                                        }
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.black.opacity(0.84), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(Color(red: 0.96, green: 0.64, blue: 0.14).opacity(0.55), lineWidth: 0.8))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                                    .padding(.bottom, 8)
+                                }
+
+                                // Precision 1:1 Grain / Reframed Reset Badge (tap to snap back to centered FIT)
+                                let isReframed = abs(pan.x) > 0.008 || abs(pan.y) > 0.008
+                                if (zoom > 1.05 || isReframed) && !bypassRaw {
+                                    Button {
+                                        HapticEngine.shared.keyClick()
+                                        SoundEngine.shared.playFilterClick()
+                                        withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                            zoom = 1.0
+                                            pan = .zero
+                                        }
+                                        showStatus(l10n.tr("已复位构图"))
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: zoom > 1.05 ? "scope" : "arrow.uturn.backward")
+                                                .font(.system(size: 9.5, weight: .bold))
+                                                .foregroundStyle(PlataColors.crimsonAccent)
+                                            Text(zoom > 1.05 ? String(format: "1:1 GRAIN · %.1f×", zoom) : l10n.tr("已构图 · 复位"))
+                                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                                .monospacedDigit()
+                                                .foregroundStyle(.white)
+                                        }
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(PlataColors.crimsonAccent.opacity(0.65), lineWidth: 0.8))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                    .padding(.top, 8)
+                                    .padding(.leading, 8)
+                                }
+                            }
+                            .frame(width: photoSize.width, height: photoSize.height)
+                            .contentShape(Rectangle())
+                            .simultaneousGesture(
+                                MagnificationGesture()
+                                    .onChanged { scale in
+                                        rawHoldTask?.cancel()
+                                        rawHoldTask = nil
+                                        if bypassRaw { bypassRaw = false }
+                                        isDraggingEasel = true
+                                        if pinchStartZoom == nil { pinchStartZoom = zoom }
+                                        let nextZoom = max(1.0, min(3.0, (pinchStartZoom ?? 1.0) * Float(scale)))
+                                        zoom = nextZoom
+                                        let bounds = EaselPanGeometry.compute(
+                                            imageAspect: sourceImageAspect,
+                                            viewAspect: viewAspect,
+                                            zoom: nextZoom
+                                        )
+                                        pan = bounds.clamp(pan)
+                                    }
+                                    .onEnded { _ in
+                                        pinchStartZoom = nil
+                                        if dragStartPan == nil { isDraggingEasel = false }
+                                    }
+                            )
+                            .simultaneousGesture(
+                                DragGesture(minimumDistance: 3)
+                                    .onChanged { value in
+                                        rawHoldTask?.cancel()
+                                        rawHoldTask = nil
+                                        if bypassRaw { bypassRaw = false }
+                                        let bounds = EaselPanGeometry.compute(
+                                            imageAspect: sourceImageAspect,
+                                            viewAspect: viewAspect,
+                                            zoom: zoom
+                                        )
+                                        guard bounds.canPan else { return }
+                                        if dragStartPan == nil {
+                                            dragStartPan = pan
+                                            isDraggingEasel = true
+                                        }
+                                        let start = dragStartPan ?? .zero
+                                        let delta = bounds.dragDelta(
+                                            translation: value.translation,
+                                            viewportSize: photoSize,
+                                            zoom: zoom
+                                        )
+                                        pan = bounds.clamp(start + delta)
+                                    }
+                                    .onEnded { _ in
+                                        dragStartPan = nil
+                                        if pinchStartZoom == nil { isDraggingEasel = false }
+                                    }
+                            )
+                            .onTapGesture(count: 2) {
+                                rawHoldTask?.cancel()
+                                rawHoldTask = nil
+                                bypassRaw = false
+                                HapticEngine.shared.keyClick()
+                                SoundEngine.shared.playFilterClick()
+                                if zoom > 1.05 || abs(pan.x) > 0.001 || abs(pan.y) > 0.001 {
                                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                                         zoom = 1.0
                                         pan = .zero
                                     }
-                                    showStatus(l10n.tr("已复位构图"))
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "scope")
-                                            .font(.system(size: 9.5, weight: .bold))
-                                            .foregroundStyle(PlataColors.crimsonAccent)
-                                        Text(String(format: "1:1 GRAIN · %.1f×", zoom))
-                                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                            .monospacedDigit()
-                                            .foregroundStyle(.white)
+                                    showStatus(l10n.tr("已复位构图 · FIT"))
+                                } else {
+                                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                        zoom = 2.2
+                                        pan = .zero
                                     }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(PlataColors.crimsonAccent.opacity(0.65), lineWidth: 0.8))
+                                    showStatus("1:1 GRAIN · 2.2×")
                                 }
-                                .buttonStyle(.plain)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                                .padding(.top, 8)
-                                .padding(.leading, 8)
                             }
+                            .onLongPressGesture(minimumDuration: 0.28, maximumDistance: 8, pressing: { pressing in
+                                if pressing {
+                                    rawHoldTask?.cancel()
+                                    rawHoldTask = Task {
+                                        try? await Task.sleep(nanoseconds: 200_000_000)
+                                        guard !Task.isCancelled else { return }
+                                        await MainActor.run {
+                                            guard !isDraggingEasel, dragStartPan == nil, pinchStartZoom == nil else { return }
+                                            if !bypassRaw {
+                                                HapticEngine.shared.dialTick()
+                                                bypassRaw = true
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    rawHoldTask?.cancel()
+                                    rawHoldTask = nil
+                                    if bypassRaw {
+                                        HapticEngine.shared.dialTick()
+                                        bypassRaw = false
+                                    }
+                                }
+                            }, perform: {})
                         }
                         .padding(bladeThickness + overhang)
-                        .simultaneousGesture(
-                            MagnificationGesture()
-                                .onChanged { scale in
-                                    if pinchStartZoom == nil { pinchStartZoom = zoom }
-                                    let nextZoom = max(1.0, min(3.0, (pinchStartZoom ?? 1.0) * Float(scale)))
-                                    zoom = nextZoom
-                                    let maxPan = max(0.0, (nextZoom - 1.0) / (2.0 * nextZoom))
-                                    pan.x = min(max(pan.x, -maxPan), maxPan)
-                                    pan.y = min(max(pan.y, -maxPan), maxPan)
-                                }
-                                .onEnded { _ in
-                                    pinchStartZoom = nil
-                                }
-                        )
-                        .simultaneousGesture(
-                            DragGesture(minimumDistance: 6)
-                                .onChanged { value in
-                                    guard zoom > 1.01 else { return }
-                                    if dragStartPan == nil { dragStartPan = pan }
-                                    let start = dragStartPan ?? .zero
-                                    let easelSpan = max(min(geo.size.width, geo.size.height) - (bladeThickness + overhang) * 2, 120)
-                                    let dx = Float(value.translation.width / easelSpan) / zoom
-                                    let dy = Float(value.translation.height / easelSpan) / zoom
-                                    let maxPan = min(0.45, (zoom - 1.0) / (2.0 * zoom))
-                                    pan = SIMD2<Float>(
-                                        min(max(start.x + dx, -maxPan), maxPan),
-                                        min(max(start.y + dy, -maxPan), maxPan)
-                                    )
-                                }
-                                .onEnded { _ in
-                                    dragStartPan = nil
-                                }
-                        )
-                        .onTapGesture(count: 2) {
-                            HapticEngine.shared.keyClick()
-                            SoundEngine.shared.playFilterClick()
-                            if zoom > 1.05 || abs(pan.x) > 0.001 || abs(pan.y) > 0.001 {
-                                withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                                    zoom = 1.0
-                                    pan = .zero
-                                }
-                                showStatus(l10n.tr("已复位构图 · FIT"))
-                            } else {
-                                withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                                    zoom = 2.2
-                                    pan = .zero
-                                }
-                                showStatus("1:1 GRAIN · 2.2×")
-                            }
-                        }
-                        .onLongPressGesture(minimumDuration: 0.22, pressing: { pressing in
-                            if pressing != bypassRaw {
-                                HapticEngine.shared.dialTick()
-                                bypassRaw = pressing
-                            }
-                        }, perform: {})
 
                         // Cross-lapped 4-blade brushed-steel ruler frame with protruding ends & 8 slotted steel screws
                         CrossLappedSteelEaselFrame(bladeThickness: bladeThickness, overhang: overhang)
@@ -882,8 +973,18 @@ struct DarkroomScreenView: View {
                     Button {
                         HapticEngine.shared.switchSnap()
                         SoundEngine.shared.playSwitchSnap()
+                        let changed = (format != f)
+                        let bounds = EaselPanGeometry.compute(
+                            imageAspect: sourceImageAspect,
+                            viewAspect: Float(f.ratio),
+                            zoom: zoom
+                        )
                         withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                             format = f
+                            pan = bounds.clamp(pan)
+                        }
+                        if changed && bounds.canPan {
+                            showStatus("\(f.rawValue) · \(l10n.tr("可单指拖拽构图"))")
                         }
                     } label: {
                         Text(f.rawValue)
@@ -1094,6 +1195,20 @@ struct DarkroomScreenView: View {
                         // Default to Contemporary Museum Mat on first entry into Print Room for immediate exhibition impact
                         params.matStyle = .museumMat
                         params.addDarkroomBorder = true
+                    }
+                    if cropTransform.aspect == .original &&
+                        cropTransform.normalizedQuarterTurns == 0 &&
+                        !cropTransform.isFlippedHorizontal &&
+                        abs(cropTransform.straightenDegrees) < 0.05 {
+                        let bounds = EaselPanGeometry.compute(
+                            imageAspect: sourceImageAspect,
+                            viewAspect: Float(format.ratio),
+                            zoom: zoom
+                        )
+                        let mapped = bounds.toPrintCropPan(pan, zoom: zoom)
+                        cropTransform.cropZoom = zoom
+                        cropTransform.cropPanX = mapped.x
+                        cropTransform.cropPanY = mapped.y
                     }
                     printSavedBanner = nil
                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
@@ -1716,8 +1831,8 @@ struct DarkroomScreenView: View {
                 params: snapshotParams,
                 filter: snapshotFilter,
                 bypassRaw: false,
-                zoom: snapshotZoom,
-                pan: snapshotPan,
+                zoom: 1.0,
+                pan: .zero,
                 grainSeed: snapshotSeed,
                 maxAutoGain: snapshotMaxGain,
                 useSpectralLUT: snapshotSpectral,
@@ -1833,8 +1948,8 @@ struct DarkroomScreenView: View {
             params: snapshotParams,
             filter: snapshotFilter,
             bypassRaw: false,
-            zoom: snapshotZoom,
-            pan: snapshotPan,
+            zoom: 1.0,
+            pan: .zero,
             grainSeed: snapshotSeed,
             maxAutoGain: snapshotMaxGain,
             useSpectralLUT: snapshotSpectral,
@@ -2734,6 +2849,8 @@ private struct PrintRoomScreenView: View {
             let w = max(1, geo.size.width)
             let h = max(1, geo.size.height)
             let effScale = cropTransform.effectiveScale(for: resolvedRatio)
+            let effZoom = max(1.0, min(3.0, cropTransform.cropZoom))
+            let rotScale = cropTransform.straightenAutoScale(for: resolvedRatio)
             let srcW = max(1, displaySourceImage.size.width * displaySourceImage.scale)
             let srcH = max(1, displaySourceImage.size.height * displaySourceImage.scale)
             let srcAspect = srcW / srcH
@@ -2742,6 +2859,16 @@ private struct PrintRoomScreenView: View {
             let maxPanX = max(0, (coverW * effScale - 1.0) * 0.5)
             let maxPanY = max(0, (coverH * effScale - 1.0) * 0.5)
             let canDragPhoto = (activeTab == .crop || maxPanX > 0.005 || maxPanY > 0.005)
+            let glBounds = EaselPanGeometry.compute(
+                imageAspect: Float(srcAspect),
+                viewAspect: Float(resolvedRatio),
+                zoom: effZoom
+            )
+            let glPan = glBounds.fromPrintCropPan(
+                cropPanX: cropTransform.cropPanX,
+                cropPanY: cropTransform.cropPanY,
+                zoom: effZoom
+            )
 
             ZStack {
                 MonochromeMetalView(
@@ -2751,8 +2878,8 @@ private struct PrintRoomScreenView: View {
                         params: params,
                         filter: filter,
                         bypassRaw: false,
-                        zoom: zoom,
-                        pan: pan,
+                        zoom: effZoom,
+                        pan: glPan,
                         grainSeed: negativeGrainSeed,
                         maxAutoGain: opticalPrefs.activeMaxAutoGain,
                         useSpectralLUT: opticalPrefs.spectralEngineEnabled,
@@ -2761,10 +2888,9 @@ private struct PrintRoomScreenView: View {
                         showDodgeBurnMask: false
                     )
                 )
-                .frame(width: w * coverW, height: h * coverH)
-                .scaleEffect(effScale)
+                .frame(width: w, height: h)
+                .scaleEffect(rotScale)
                 .rotationEffect(.degrees(cropTransform.straightenDegrees))
-                .offset(x: CGFloat(cropTransform.cropPanX) * w, y: CGFloat(cropTransform.cropPanY) * h)
 
                 Color(red: 236.0 / 255.0, green: 234.0 / 255.0, blue: 228.0 / 255.0)
                     .opacity(developingVeilOpacity)

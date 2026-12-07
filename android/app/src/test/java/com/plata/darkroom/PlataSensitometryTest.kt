@@ -580,4 +580,47 @@ class PlataSensitometryTest {
         crop = crop.copy(straightenDegrees = 10f)
         assertTrue(crop.straightenAutoScale(4f / 3f) > 1.15f)
     }
+
+    @Test
+    fun v295DarkroomAnisotropicAspectReframingAndPrintSync() {
+        // 1) Portrait 3:4 negative framed in 16:9 easel at 1.0x -> vertical 1-finger reframing MUST unlock
+        val wideOnPortrait = com.plata.darkroom.model.EaselPanBounds.compute(
+            imageAspect = 0.75f,
+            viewAspect = 16f / 9f,
+            zoom = 1.0f
+        )
+        assertTrue("16:9 crop on 3:4 negative must unlock vertical reframing at 1.0x", wideOnPortrait.canPan)
+        assertEquals(1.0f, wideOnPortrait.scaleX, 0.0001f)
+        assertEquals(0.75f / (16f / 9f), wideOnPortrait.scaleY, 0.0005f)
+        assertEquals(0.0f, wideOnPortrait.maxPanX, 0.0001f)
+        assertTrue(wideOnPortrait.maxPanY > 0.28f)
+
+        val (dx, dy) = wideOnPortrait.dragDelta(80f, 120f, 320f, 180f, 1.0f)
+        val (cx, cy) = wideOnPortrait.clamp(dx, dy)
+        assertEquals(0.0f, cx, 0.0001f)
+        assertEquals(minOf(wideOnPortrait.maxPanY, (120f / 180f) * wideOnPortrait.scaleY), cy, 0.0005f)
+
+        // Bidirectional Darkroom <-> Print Room pan conversion roundtrip
+        val (cpx, cpy) = wideOnPortrait.toPrintCropPan(cx, cy, 1.0f)
+        val (rx, ry) = wideOnPortrait.fromPrintCropPan(cpx, cpy, 1.0f)
+        assertEquals(cx, rx, 0.0005f)
+        assertEquals(cy, ry, 0.0005f)
+
+        // 2) Landscape 4:3 negative framed in 3:4 easel at 1.0x -> horizontal 1-finger reframing MUST unlock
+        val tallOnLandscape = com.plata.darkroom.model.EaselPanBounds.compute(
+            imageAspect = 4f / 3f,
+            viewAspect = 0.75f,
+            zoom = 1.0f
+        )
+        assertTrue(tallOnLandscape.canPan)
+        assertTrue(tallOnLandscape.maxPanX > 0.21f)
+        assertEquals(0.0f, tallOnLandscape.maxPanY, 0.0001f)
+
+        // 3) Matching 3:4 aspect at 1.0x -> zero pan slack, clamps previous offset back to (0, 0)
+        val matched = com.plata.darkroom.model.EaselPanBounds.compute(0.75f, 0.75f, 1.0f)
+        assertFalse(matched.canPan)
+        val (mx, my) = matched.clamp(cx, cy)
+        assertEquals(0.0f, mx, 0.0001f)
+        assertEquals(0.0f, my, 0.0001f)
+    }
 }

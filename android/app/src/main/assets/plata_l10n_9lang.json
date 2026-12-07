@@ -4585,5 +4585,25 @@
     "fr": "Glisser la pellicule",
     "es": "Arrastra un carrete",
     "it": "Trascina il rullino"
+  },
+  "可单指拖拽构图": {
+    "zh-Hant": "可單指拖曳構圖",
+    "en": "Drag to reframe",
+    "ja": "1本指で構図を調整",
+    "ko": "한 손가락으로 구도 이동",
+    "de": "Zum Ausschnitt ziehen",
+    "fr": "Glisser pour recadrer",
+    "es": "Arrastra para reencuadrar",
+    "it": "Trascina per reinquadrare"
+  },
+  "已构图 · 复位": {
+    "zh-Hant": "已構圖 · 復位",
+    "en": "REFRAMED · RESET",
+    "ja": "調整済 · リセット",
+    "ko": "구도 조정 · 초기화",
+    "de": "AUSSCHNITT · RESET",
+    "fr": "RECADRÉ · RESET",
+    "es": "REENCUADRE · RESET",
+    "it": "INQUADRATO · RESET"
   }
 }

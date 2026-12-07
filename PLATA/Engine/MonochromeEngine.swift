@@ -744,12 +744,7 @@ final class MonochromeEngine: @unchecked Sendable {
             quarterTurns: transform.normalizedQuarterTurns,
             isFlippedHorizontal: transform.isFlippedHorizontal
         )
-        let needsFineTransform =
-            abs(transform.straightenDegrees) >= 0.05 ||
-            abs(transform.cropZoom - 1.0) >= 0.01 ||
-            abs(transform.cropPanX) >= 0.005 ||
-            abs(transform.cropPanY) >= 0.005
-        guard needsFineTransform else {
+        guard transform.hasFineTransform else {
             return oriented
         }
 
@@ -821,6 +816,12 @@ final class MonochromeEngine: @unchecked Sendable {
         let outH = snap16(ratio >= 1.0 ? Int((CGFloat(longEdge) / ratio).rounded()) : longEdge)
 
         var exportConfig = config
+        if cropTransform.hasFineTransform {
+            // `transformNegativeForPrint` already baked zoom/pan/straighten into `preparedSource` at `ratio`;
+            // zero shader zoom/pan so the framing is never double-applied or clipped with black borders.
+            exportConfig.zoom = 1.0
+            exportConfig.pan = .zero
+        }
         exportConfig.showHighlightZebra = false
         exportConfig.showZoneMap = false
         exportConfig.showDodgeBurnMask = false
