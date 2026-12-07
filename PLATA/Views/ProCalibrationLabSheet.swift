@@ -671,7 +671,7 @@ struct ProCalibrationLabSheet: View {
     private var importJSONSheet: some View {
         NavigationStack {
             VStack(spacing: 12) {
-                Text("粘贴专业摄影师导出的 AG47 Calibration JSON，即可一键同步 6 款胶卷参数。")
+                Text("粘贴专业摄影师导出的 Ag47 Calibration JSON，即可一键同步 6 款胶卷参数。")
                     .font(.system(size: 12.5))
                     .foregroundStyle(PlataColors.dimEngraving)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -719,7 +719,7 @@ struct ProCalibrationLabSheet: View {
             let json = try recipeStore.exportCalibrationJSON()
             let fmt = DateFormatter()
             fmt.dateFormat = "yyyyMMdd_HHmm"
-            let filename = "AG47_Calibration_v\(LaunchDiagnosticsLogger.appVersion)_\(fmt.string(from: Date())).json"
+            let filename = "Ag47_Calibration_v\(LaunchDiagnosticsLogger.appVersion)_\(fmt.string(from: Date())).json"
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
             try json.write(to: url, atomically: true, encoding: .utf8)
             HapticEngine.shared.filmLoadConfirm()

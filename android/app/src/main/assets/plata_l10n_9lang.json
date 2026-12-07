@@ -349,15 +349,15 @@
     "es": "Escala tonal",
     "it": "Scala tonale"
   },
-  "AG47 落款": {
-    "zh-Hant": "AG47 落款",
-    "en": "AG47 Mark",
-    "ja": "AG47 刻印",
-    "ko": "AG47 각인",
-    "de": "AG47 Signatur",
-    "fr": "Marque AG47",
-    "es": "Sello AG47",
-    "it": "Marchio AG47"
+  "Ag47 落款": {
+    "zh-Hant": "Ag47 落款",
+    "en": "Ag47 Mark",
+    "ja": "Ag47 刻印",
+    "ko": "Ag47 각인",
+    "de": "Ag47 Signatur",
+    "fr": "Marque Ag47",
+    "es": "Sello Ag47",
+    "it": "Marchio Ag47"
   },
   "作者留言": {
     "zh-Hant": "作者留言",
@@ -3219,25 +3219,25 @@
     "es": "Ficha HD guardada",
     "it": "Scheda HD salvata"
   },
-  "未识别到有效的 AG47 胶片配方": {
-    "zh-Hant": "未識別到有效的 AG47 底片配方",
-    "en": "No valid AG47 recipe detected",
-    "ja": "有効な AG47 レシピが見つかりません",
-    "ko": "유효한 AG47 레시피가 없습니다",
-    "de": "Kein gültiges AG47-Rezept erkannt",
-    "fr": "Aucune recette AG47 valide",
-    "es": "No se detectó receta AG47 válida",
-    "it": "Nessuna ricetta AG47 valida"
+  "未识别到有效的 Ag47 胶片配方": {
+    "zh-Hant": "未識別到有效的 Ag47 底片配方",
+    "en": "No valid Ag47 recipe detected",
+    "ja": "有効な Ag47 レシピが見つかりません",
+    "ko": "유효한 Ag47 레시피가 없습니다",
+    "de": "Kein gültiges Ag47-Rezept erkannt",
+    "fr": "Aucune recette Ag47 valide",
+    "es": "No se detectó receta Ag47 válida",
+    "it": "Nessuna ricetta Ag47 valida"
   },
-  "AG47 · 独立银盐暗房": {
-    "zh-Hant": "AG47 · 獨立銀鹽暗房",
-    "en": "AG47 · Silver Darkroom",
-    "ja": "AG47 · 銀塩暗室",
-    "ko": "AG47 · 은염 암실",
-    "de": "AG47 · Silber-Dunkelkammer",
-    "fr": "AG47 · Chambre noire",
-    "es": "AG47 · Cuarto oscuro",
-    "it": "AG47 · Camera oscura"
+  "Ag47 · 独立银盐暗房": {
+    "zh-Hant": "Ag47 · 獨立銀鹽暗房",
+    "en": "Ag47 · Silver Darkroom",
+    "ja": "Ag47 · 銀塩暗室",
+    "ko": "Ag47 · 은염 암실",
+    "de": "Ag47 · Silber-Dunkelkammer",
+    "fr": "Ag47 · Chambre noire",
+    "es": "Ag47 · Cuarto oscuro",
+    "it": "Ag47 · Camera oscura"
   },
   "恢复购买": {
     "zh-Hant": "恢復購買",
@@ -3669,15 +3669,15 @@
     "es": "Abrir EV y herramientas pro",
     "it": "Apri EV e strumenti pro"
   },
-  "AG47 银盐相机": {
-    "zh-Hant": "AG47 銀鹽相機",
-    "en": "AG47 Silver Camera",
-    "ja": "AG47 銀塩カメラ",
-    "ko": "AG47 은염 카메라",
-    "de": "AG47 Silberkamera",
-    "fr": "Appareil Argentique AG47",
-    "es": "Cámara de Plata AG47",
-    "it": "Fotocamera Argentica AG47"
+  "Ag47 银盐相机": {
+    "zh-Hant": "Ag47 銀鹽相機",
+    "en": "Ag47 Silver Camera",
+    "ja": "Ag47 銀塩カメラ",
+    "ko": "Ag47 은염 카메라",
+    "de": "Ag47 Silberkamera",
+    "fr": "Appareil Argentique Ag47",
+    "es": "Cámara de Plata Ag47",
+    "it": "Fotocamera Argentica Ag47"
   },
   "设置": {
     "zh-Hant": "設定",
@@ -4497,5 +4497,93 @@
     "fr": "Glisser à 1 doigt pour recadrer",
     "es": "Arrastra con 1 dedo para reencuadrar",
     "it": "Trascina con 1 dito per reinquadrare"
+  },
+  "35mm 片仓": {
+    "zh-Hans": "35mm 片仓",
+    "zh-Hant": "35mm 片倉",
+    "en": "35mm Film Chamber",
+    "ja": "35mm フィルム室",
+    "ko": "35mm 필름 챔버",
+    "de": "35mm-Filmkammer",
+    "fr": "Chambre 35mm",
+    "es": "Cámara 35mm",
+    "it": "Camera 35mm"
+  },
+  "拖入 35mm 片仓 · %@": {
+    "zh-Hans": "拖入 35mm 片仓 · %@",
+    "zh-Hant": "拖入 35mm 片倉 · %@",
+    "en": "Drop in 35mm Chamber · %@",
+    "ja": "35mm室へドロップ · %@",
+    "ko": "35mm 챔버에 놓기 · %@",
+    "de": "In 35mm-Kammer ziehen · %@",
+    "fr": "Déposer en chambre 35mm · %@",
+    "es": "Suelta en cámara 35mm · %@",
+    "it": "Rilascia in camera 35mm · %@"
+  },
+  "长按胶卷盒拖入此处上膛": {
+    "zh-Hans": "长按胶卷盒拖入此处上膛",
+    "zh-Hant": "長按膠卷盒拖入此處上膛",
+    "en": "Long-press & drag any roll here to load",
+    "ja": "フィルム箱を長押ししてここへドラッグ装填",
+    "ko": "필름 박스를 길게 눌러 여기로 드래그 장전",
+    "de": "Filmbox gedrückt halten & hierher ziehen",
+    "fr": "Maintenir une boîte et glisser ici",
+    "es": "Mantén un carrete y arrástralo aquí",
+    "it": "Tieni premuto un rullino e trascinalo qui"
+  },
+  "松手即自动棘轮过片上膛": {
+    "zh-Hans": "松手即自动棘轮过片上膛",
+    "zh-Hant": "放手即自動棘輪過片上膛",
+    "en": "Release to wind & load automatically",
+    "ja": "離すと自動で巻き上げ装填します",
+    "ko": "놓으면 자동으로 감겨 장전됩니다",
+    "de": "Loslassen zum automatischen Einlegen",
+    "fr": "Relâcher pour avancer et charger",
+    "es": "Suelta para avanzar y cargar",
+    "it": "Rilascia per avanzare e caricare"
+  },
+  "请长按任意胶卷盒拖入片仓上膛": {
+    "zh-Hans": "请长按任意胶卷盒拖入片仓上膛",
+    "zh-Hant": "請長按任意膠卷盒拖入片倉上膛",
+    "en": "Hold & drag any film box into this chamber",
+    "ja": "任意のフィルム箱を長押しして片室へドラッグ",
+    "ko": "원하는 필름 박스를 길게 눌러 챔버에 놓으세요",
+    "de": "Beliebige Filmbox halten & in Kammer ziehen",
+    "fr": "Maintenez et glissez une pellicule ici",
+    "es": "Mantén y arrastra cualquier carrete aquí",
+    "it": "Tieni e trascina un rullino nella camera"
+  },
+  "底片 ⇄": {
+    "zh-Hans": "底片 ⇄",
+    "zh-Hant": "底片 ⇄",
+    "en": "Shot ⇄",
+    "ja": "撮影 ⇄",
+    "ko": "내 사진 ⇄",
+    "de": "Foto ⇄",
+    "fr": "Photo ⇄",
+    "es": "Foto ⇄",
+    "it": "Foto ⇄"
+  },
+  "样片 ⇄": {
+    "zh-Hans": "样片 ⇄",
+    "zh-Hant": "樣片 ⇄",
+    "en": "Sample ⇄",
+    "ja": "サンプル ⇄",
+    "ko": "샘플 ⇄",
+    "de": "Muster ⇄",
+    "fr": "Test ⇄",
+    "es": "Muestra ⇄",
+    "it": "Campione ⇄"
+  },
+  "长按拖入上膛": {
+    "zh-Hans": "长按拖入上膛",
+    "zh-Hant": "長按拖入上膛",
+    "en": "Drag roll here",
+    "ja": "長押しドラッグ装填",
+    "ko": "길게 눌러 드래그",
+    "de": "Film hierher ziehen",
+    "fr": "Glisser la pellicule",
+    "es": "Arrastra un carrete",
+    "it": "Trascina il rullino"
   }
 }

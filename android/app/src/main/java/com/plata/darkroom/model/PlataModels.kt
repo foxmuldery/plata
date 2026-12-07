@@ -337,7 +337,7 @@ enum class PrintMatStyle(
     FULL_BLEED("满幅", "满幅无边框", isDarkMount = false, supportsExhibitionPlaque = false),
     MUSEUM_MAT("画廊白卡", "画廊白卡（博物馆光学重心留白）"),
     FILED_CARRIER("手工锉边", "手工锉边黑框 + 博物馆卡纸"),
-    FILM_STRIP("135 齿孔", "135 胶片齿孔片边（AG47 片号暗刻）", isDarkMount = true, supportsExhibitionPlaque = false),
+    FILM_STRIP("135 齿孔", "135 胶片齿孔片边（Ag47 片号暗刻）", isDarkMount = true, supportsExhibitionPlaque = false),
     OBSIDIAN_MAT("暗房黑卡", "暗房黑卡（深炭哑光博物馆黑卡纸）", isDarkMount = true, supportsExhibitionPlaque = true),
     DOUBLE_RULE("典藏双线", "典藏双线（温润巴莱塔画册双细线框）"),
     INSTANT_PLATE("拍立得", "拍立得展片（经典厚底留白手写卡）");

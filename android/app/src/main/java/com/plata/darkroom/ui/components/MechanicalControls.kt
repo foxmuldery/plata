@@ -600,7 +600,7 @@ fun EnlargerHeadAssembly(
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
-                            text = "AG47 · 35mm",
+                            text = "Ag47 · 35mm",
                             color = Color.Black.copy(alpha = 0.68f),
                             fontSize = 6.5.sp,
                             fontWeight = FontWeight.Bold,

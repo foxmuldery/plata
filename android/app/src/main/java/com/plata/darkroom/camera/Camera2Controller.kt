@@ -215,7 +215,8 @@ class Camera2Controller(
             val frontStop = AdaptiveFocalStop("front_24", 24, 1.0f, "1×", true)
             Triple(listOf(frontStop), listOf(frontStop), "24mm (1×)")
         } else {
-            buildAdaptiveFocalStops(zoomRatioRange)
+            val physicalOpticalMMs = discoverPhysicalRearFocalLengthsMM(manager, characteristics)
+            buildAdaptiveFocalStops(zoomRatioRange, physicalOpticalMMs)
         }
         onFocalCapabilitiesDetected(nativeStops, classicStops, lensSummary)
         isFlashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
@@ -831,42 +832,78 @@ class Camera2Controller(
             }
         }
 
+        /** Reads actual physical rear lens 35mm-equivalent focal lengths on API 28+ multi-camera logical devices. */
+        private fun discoverPhysicalRearFocalLengthsMM(
+            manager: CameraManager,
+            logicalChars: CameraCharacteristics
+        ): List<Int> {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return emptyList()
+            val physIds = logicalChars.physicalCameraIds
+            if (physIds.isEmpty()) return emptyList()
+            val eqList = mutableListOf<Int>()
+            for (pid in physIds) {
+                runCatching {
+                    val pc = manager.getCameraCharacteristics(pid)
+                    val focals = pc.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
+                    val sensor = pc.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+                    if (focals != null && focals.isNotEmpty() && sensor != null && sensor.width > 0f) {
+                        val eq = ((focals[0] * 36f) / sensor.width).roundToInt()
+                        if (eq in 10..260 && eqList.none { kotlin.math.abs(it - eq) <= 3 }) {
+                            eqList.add(eq)
+                        }
+                    }
+                }
+            }
+            return eqList.sorted()
+        }
+
         fun buildAdaptiveFocalStops(
-            zoomRange: Range<Float>
+            zoomRange: Range<Float>,
+            physicalOpticalMMs: List<Int> = emptyList()
         ): Triple<List<AdaptiveFocalStop>, List<AdaptiveFocalStop>, String> {
             val minZ = zoomRange.lower
             val maxZ = zoomRange.upper
             val hasUltraWide = minZ <= 0.65f
-            val has3xTele = maxZ >= 2.95f
-            val wideMM = 24
+            val wideMM = physicalOpticalMMs.firstOrNull { it in 22..28 } ?: 24
+
+            // Only mark a telephoto optical lens as native if confirmed by physicalCameraIds (or true telephoto zoom range when unavailable)
+            val opticalTeleMM: Int? = if (physicalOpticalMMs.isNotEmpty()) {
+                physicalOpticalMMs.firstOrNull { it >= wideMM + 16 }
+            } else {
+                null
+            }
+            val hasOpticalTele = opticalTeleMM != null
 
             val nativeStops = buildList {
                 if (hasUltraWide) {
                     val uwRatio = minZ.coerceIn(0.5f, 0.6f)
-                    val uwMM = (wideMM * uwRatio).roundToInt().coerceIn(12, 16)
+                    val uwMM = physicalOpticalMMs.firstOrNull { it in 11..18 }
+                        ?: (wideMM * uwRatio).roundToInt().coerceIn(12, 16)
                     add(AdaptiveFocalStop("native_$uwMM", uwMM, uwRatio, "0.5×", true))
                 }
                 add(AdaptiveFocalStop("native_$wideMM", wideMM, 1.0f, "1×", true))
-                if (has3xTele) {
-                    add(AdaptiveFocalStop("native_72", 72, 3.0f, "3×", true))
-                } else if (maxZ >= 1.95f) {
-                    add(AdaptiveFocalStop("native_48", 48, 2.0f, "2×", true))
+                if (opticalTeleMM != null) {
+                    val ratio = (opticalTeleMM.toFloat() / wideMM.toFloat()).coerceIn(1.8f, maxZ)
+                    val tag = "${ratio.roundToInt()}×"
+                    add(AdaptiveFocalStop("native_$opticalTeleMM", opticalTeleMM, ratio, tag, true))
                 }
             }
 
+            // Strict 1-to-1 invariant: ONLY exact physical optical lenses receive isNativeOptical = true!
             val classicStops = buildList {
-                if (hasUltraWide) {
-                    add(AdaptiveFocalStop("classic_13", 13, minZ.coerceIn(0.5f, 0.6f), "0.5×", true))
+                nativeStops.forEach { n ->
+                    add(AdaptiveFocalStop("classic_${n.mm}", n.mm, n.zoomRatio, n.lensTag, true))
                 }
-                listOf(24, 28, 35, 50, 75).forEach { mm ->
+                listOf(28, 35, 50, 75).forEach { mm ->
+                    if (mm == wideMM) return@forEach
+                    if (opticalTeleMM != null && kotlin.math.abs(mm - opticalTeleMM) <= 3) return@forEach
                     val ratio = mm.toFloat() / wideMM.toFloat()
-                    if (ratio <= maxZ.coerceAtMost(5.0f) && (mm < 75 || has3xTele)) {
-                        val nearNative = nativeStops.any { kotlin.math.abs(it.mm - mm) <= 3 }
-                        val tag = if (mm == wideMM) "1×" else String.format(Locale.US, "%.1f×", ratio)
-                        add(AdaptiveFocalStop("classic_$mm", mm, ratio, tag, nearNative))
+                    if (ratio <= maxZ.coerceAtMost(5.0f) && (mm < 75 || hasOpticalTele)) {
+                        val tag = String.format(Locale.US, "%.1f×", ratio)
+                        add(AdaptiveFocalStop("classic_$mm", mm, ratio, tag, false))
                     }
                 }
-            }
+            }.sortedBy { it.mm }
 
             val summary = nativeStops.joinToString(" · ") { "${it.mm}mm (${it.lensTag})" }
             return Triple(nativeStops, classicStops, summary)

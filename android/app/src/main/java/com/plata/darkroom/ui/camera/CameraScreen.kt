@@ -1164,7 +1164,7 @@ fun CameraScreen(
             if (snapFocusMode != SnapFocusMode.AF) add("MF")
         }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
-        // Brushed Titanium-Silver Top Plate: Left ● AG47 | Center Shorter Recessed Film-Back Window | Right Clean Sliders + Info (zero duplicate shutter text!)
+        // Brushed Titanium-Silver Top Plate: Left ● Ag47 | Center Shorter Recessed Film-Back Window | Right Clean Sliders + Info (zero duplicate shutter text!)
         val darkEngraving = Color(0xFF141518)
         Box(
             modifier = Modifier
@@ -1187,23 +1187,23 @@ fun CameraScreen(
                             onOpenDiagnostics()
                         },
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.5.dp)
                 ) {
                     CrimsonPilotDot(size = 7.5.dp, glow = false, concave = true)
                     Text(
-                        text = "AG47",
+                        text = "Ag47",
                         color = darkEngraving,
-                        fontSize = 14.5.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.6.sp,
+                        fontFamily = FontFamily.SansSerif,
+                        letterSpacing = (-0.4).sp,
                         maxLines = 1
                     )
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // Off-center right: Compact square-ish recessed 35mm film-back side-window (generous left titanium space for AG47!)
+                // Off-center right: Compact square-ish recessed 35mm film-back side-window (generous left titanium space for Ag47!)
                 val topFilmInteraction = remember { MutableInteractionSource() }
                 VintageFilmMemoWindow(
                     stockCode = selectedRecipe.name,
@@ -1797,7 +1797,7 @@ fun CameraScreen(
                         MachinedSlottedScrew(diameter = 9.dp, angleDegrees = -30f)
                         CrimsonPilotDot(size = 7.dp, glow = false)
                         Text(
-                            text = "AG47 · ${tr("机身记忆预设")}",
+                            text = "Ag47 · ${tr("机身记忆预设")}",
                             color = headerInk,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,

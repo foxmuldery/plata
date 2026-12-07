@@ -5,7 +5,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>AG47</string>
+    <string>Ag47</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
@@ -13,7 +13,7 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>AG47</string>
+    <string>Ag47</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -36,11 +36,11 @@
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
     <key>NSCameraUsageDescription</key>
-    <string>AG47 uses the camera for live monochrome viewfinder shooting with optical color filters.</string>
+    <string>Ag47 uses the camera for live monochrome viewfinder shooting with optical color filters.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
-    <string>AG47 saves your monochrome photographs and darkroom silver-gelatin prints to your photo library.</string>
+    <string>Ag47 saves your monochrome photographs and darkroom silver-gelatin prints to your photo library.</string>
     <key>NSPhotoLibraryUsageDescription</key>
-    <string>AG47 lets you import existing photos into the standalone analog darkroom for silver-gelatin printing.</string>
+    <string>Ag47 lets you import existing photos into the standalone analog darkroom for silver-gelatin printing.</string>
     <key>UIStatusBarHidden</key>
     <false/>
     <key>UIStatusBarStyle</key>

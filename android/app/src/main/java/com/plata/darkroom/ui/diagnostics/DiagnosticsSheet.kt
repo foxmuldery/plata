@@ -63,7 +63,7 @@ import com.plata.darkroom.ui.theme.PlataColors
 import com.plata.darkroom.updater.UpdateReleaseInfo
 
 /**
- * AG47 v2.9.0 Skeuomorphic Pure-Single-Language Settings Page.
+ * Ag47 v2.9.0 Skeuomorphic Pure-Single-Language Settings Page.
  * 100% Unified Camera Body Material System:
  * - Matte pebbled vulcanite leatherette chassis background
  * - Brushed satin titanium top plate with corner slotted micro-screws & crimson dot
@@ -177,7 +177,7 @@ fun DiagnosticsSheet(
                         MachinedSlottedScrew(diameter = 11.dp)
                         CrimsonPilotDot(size = 7.dp, glow = false)
                         Text(
-                            text = "AG47 · ${tr("设置")}",
+                            text = "Ag47 · ${tr("设置")}",
                             color = Color(0xFF16171B),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
@@ -260,7 +260,7 @@ fun DiagnosticsSheet(
                                 CrimsonPilotDot(size = 8.dp, glow = true)
                                 Column {
                                     Text(
-                                        text = tr("AG47 银盐相机"),
+                                        text = tr("Ag47 银盐相机"),
                                         color = Color.White,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,

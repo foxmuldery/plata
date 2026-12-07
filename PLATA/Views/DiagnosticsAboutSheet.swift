@@ -3,7 +3,7 @@ import UIKit
 
 /// v2.9.0 Camera-Body-Matched Skeuomorphic Single-Language Settings & Beta Diagnostics Sheet.
 /// Shares the exact matte pebbled vulcanite leatherette, brushed satin titanium top plate,
-/// slotted micro-screws, diamond-knurled toggle switches, and recessed glass readout windows of AG47.
+/// slotted micro-screws, diamond-knurled toggle switches, and recessed glass readout windows of Ag47.
 struct DiagnosticsAboutSheet: View {
     var detectedLensSummary: String = "13mm · 24mm · 77mm"
     @Environment(\.dismiss) private var dismiss
@@ -78,7 +78,7 @@ struct DiagnosticsAboutSheet: View {
 
             HStack(spacing: 7) {
                 CrimsonPilotDot(size: 7.5, glow: false, concave: true)
-                Text("AG47 · \(l10n.tr("设置"))")
+                Text("Ag47 · \(l10n.tr("设置"))")
                     .font(.system(size: 15, weight: .bold))
                     .tracking(1.0)
                     .foregroundStyle(darkEngraving)
@@ -130,7 +130,7 @@ struct DiagnosticsAboutSheet: View {
 
     private var recessedCameraNameplate: some View {
         VStack(spacing: 4) {
-            Text(l10n.tr("AG47 银盐相机"))
+            Text(l10n.tr("Ag47 银盐相机"))
                 .font(.system(size: 16, weight: .bold))
                 .tracking(1.2)
                 .foregroundStyle(PlataColors.engravedLabel)

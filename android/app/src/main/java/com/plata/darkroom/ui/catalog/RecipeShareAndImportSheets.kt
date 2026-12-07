@@ -292,7 +292,7 @@ fun RecipeImportSheet(
             }
             .onFailure {
                 decoded = null
-                errorMsg = it.message ?: PlataL10n.tr("未识别到有效的 AG47 胶片配方", currentLanguage)
+                errorMsg = it.message ?: PlataL10n.tr("未识别到有效的 Ag47 胶片配方", currentLanguage)
             }
     }
 
@@ -349,7 +349,7 @@ fun RecipeImportSheet(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(tr("从相册识码导入配方卡 / 截图"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(tr("直接选择小红书保存的 AG47 配方卡图片，100% 离线解析二维码"), color = PlataColors.TextSecondary, fontSize = 11.sp)
+                    Text(tr("直接选择小红书保存的 Ag47 配方卡图片，100% 离线解析二维码"), color = PlataColors.TextSecondary, fontSize = 11.sp)
                 }
             }
 

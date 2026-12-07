@@ -405,7 +405,7 @@ struct DarkroomScreenView: View {
                     .frame(width: 48, height: 7)
                     .shadow(color: Color.white.opacity(isExposing ? 0.95 : 0.55), radius: isExposing ? 9 : 4)
 
-                Text("AG47 · 35mm")
+                Text("Ag47 · 35mm")
                     .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(PlataColors.satinSilverMid)
             }
@@ -505,7 +505,7 @@ struct DarkroomScreenView: View {
                         // Recessed tiny engraved specification nameplate on right side of carrier
                         HStack {
                             Spacer()
-                            Text("AG47 · 35mm")
+                            Text("Ag47 · 35mm")
                                 .font(.system(size: 6.5, weight: .bold, design: .monospaced))
                                 .foregroundStyle(Color.black.opacity(0.68))
                                 .padding(.horizontal, 4)
@@ -1357,7 +1357,7 @@ struct DarkroomScreenView: View {
                 HStack(spacing: 8) {
                     MachinedSlottedScrew(diameter: 9, angleDegrees: -28)
                     CrimsonPilotDot(size: 7, glow: activeMemorySlot != nil)
-                    Text("AG47 · \(l10n.tr("暗房配方槽"))")
+                    Text("Ag47 · \(l10n.tr("暗房配方槽"))")
                         .font(.system(size: 13.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(.white)
                     Spacer()
@@ -2301,7 +2301,7 @@ private struct PrintRoomScreenView: View {
         } else if showFilmInfo || showTonalSwatches {
             plaquePart = l10n.tr("胶卷色卡")
         } else if showBrandStamp {
-            plaquePart = "AG47"
+            plaquePart = "Ag47"
         } else {
             plaquePart = l10n.tr("展签关")
         }
@@ -2417,9 +2417,9 @@ private struct PrintRoomScreenView: View {
                     .fill(PlataColors.crimsonAccent)
                     .frame(width: 5.5, height: 5.5)
                     .shadow(color: PlataColors.crimsonAccent.opacity(0.55), radius: 2.5)
-                Text("AG47 · \(l10n.tr("装裱室"))")
-                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                    .tracking(1.4)
+                Text("Ag47 · \(l10n.tr("装裱室"))")
+                    .font(.system(size: 12.0, weight: .semibold))
+                    .tracking(0.2)
                     .foregroundStyle(warmIvory)
                     .shadow(color: .black.opacity(0.85), radius: 0.5, y: -0.5)
             }
@@ -2675,7 +2675,7 @@ private struct PrintRoomScreenView: View {
             }
         }
         .overlay(alignment: leading ? .trailing : .leading) {
-            Text(leading ? "AG47 · 14A" : "400 · 14A")
+            Text(leading ? "Ag47 · 14A" : "400 · 14A")
                 .font(.system(size: 5.5, weight: .semibold, design: .monospaced))
                 .tracking(0.6)
                 .foregroundStyle(Color(red: 214.0 / 255.0, green: 152.0 / 255.0, blue: 62.0 / 255.0).opacity(0.88))
@@ -2708,7 +2708,7 @@ private struct PrintRoomScreenView: View {
             }
         }
         .overlay(alignment: top ? .bottomLeading : .topLeading) {
-            Text(top ? "AG47 \(baseStock.code) · 14A ▸" : "13A      14      14A")
+            Text(top ? "Ag47 \(baseStock.code) · 14A ▸" : "13A      14      14A")
                 .font(.system(size: 5.5, weight: .semibold, design: .monospaced))
                 .tracking(0.8)
                 .foregroundStyle(Color(red: 214.0 / 255.0, green: 152.0 / 255.0, blue: 62.0 / 255.0).opacity(0.88))
@@ -2824,7 +2824,7 @@ private struct PrintRoomScreenView: View {
 
     /// Contemporary Gallery Plaque: ZERO HI/SH/GR/GN recipe parameters!
     /// Left cluster pairs clean Film Stock + Date TOGETHER WITH the 7-Step Silver-Gelatin Tonal Swatch Strip;
-    /// Right side displays a BOLD, prominent 2-line-tall crimson dot + AG47 archival signature!
+    /// Right side displays a BOLD, prominent 2-line-tall crimson dot + Ag47 archival signature!
     private func galleryPlaquePreview(isDarkMount: Bool, isInstantPlate: Bool = false) -> some View {
         let inkPrimary = isDarkMount
             ? Color(red: 232.0 / 255.0, green: 228.0 / 255.0, blue: 221.0 / 255.0)
@@ -2841,7 +2841,7 @@ private struct PrintRoomScreenView: View {
                     .frame(height: 0.6)
             }
 
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .bottom, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     if showFilmInfo {
                         let filterPart = filter == .off ? "" : " · \(filter.rawValue)"
@@ -2881,17 +2881,19 @@ private struct PrintRoomScreenView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+                // Bottom-right Ag47 signature: tight Swiss-German geometric sans logotype, flush-bottom aligned!
                 if showBrandStamp {
-                    HStack(spacing: 5.0) {
+                    HStack(alignment: .center, spacing: 4.5) {
                         Circle()
                             .fill(PlataColors.crimsonAccent)
-                            .frame(width: 6.5, height: 6.5)
-                        Text("AG47")
-                            .font(.system(size: 15.0, weight: .bold, design: .monospaced))
-                            .tracking(1.6)
+                            .frame(width: 6.0, height: 6.0)
+                        Text("Ag47")
+                            .font(.system(size: 15.5, weight: .bold))
+                            .tracking(-0.45)
                             .foregroundStyle(inkPrimary)
                             .lineLimit(1)
                     }
+                    .offset(y: -1.5)
                 }
             }
         }
@@ -3508,7 +3510,7 @@ private struct PrintRoomScreenView: View {
                 .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(warmHairline.opacity(0.22), lineWidth: 0.7))
             }
 
-            // Paired Plaque Controls: [ 胶卷与色卡 ] [ AG47 落款 ] [ 作者留言 ]
+            // Paired Plaque Controls: [ 胶卷与色卡 ] [ Ag47 落款 ] [ 作者留言 ]
             HStack(spacing: 6) {
                 let filmSwatchOn = (showFilmInfo || showTonalSwatches) && activeMat.supportsExhibitionPlaque
                 specToggleChip(label: l10n.tr("胶卷与色卡"), isOn: filmSwatchOn) {
@@ -3517,7 +3519,7 @@ private struct PrintRoomScreenView: View {
                     showFilmInfo = next
                     showTonalSwatches = next
                 }
-                specToggleChip(label: l10n.tr("AG47 落款"), isOn: showBrandStamp && activeMat.supportsExhibitionPlaque) {
+                specToggleChip(label: l10n.tr("Ag47 落款"), isOn: showBrandStamp && activeMat.supportsExhibitionPlaque) {
                     ensureMattedForPlaque()
                     showBrandStamp.toggle()
                 }

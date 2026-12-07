@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-AG47 v2.2.1 Collectible 35mm Film Box & Clean Canister Asset Pipeline
+Ag47 v2.2.1 Collectible 35mm Film Box & Clean Canister Asset Pipeline
 1. Preserves 100% authentic photographic studio renders of all 11 35mm boxes & metal canisters.
 2. Cleanly removes synthetic front-facing DX conductive checkerboards (real 35mm DX codes
    live on the rear door-facing side of the canister; the hero front stays minimalist Swiss matte).

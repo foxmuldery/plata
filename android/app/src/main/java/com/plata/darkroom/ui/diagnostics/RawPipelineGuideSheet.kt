@@ -72,7 +72,7 @@ fun RawPipelineGuideSheet(
             sharpness = "前端反锐化柔化",
             lowLight = "夜景干净稳健",
             speed = "最快 / 体积最小",
-            detail = "采用标准光学影像流，写入速度最快、占用空间最小。AG47 会在 OpenGL ES 3.0 着色器前端施加物理双向高斯柔化，消除系统自带生硬锐化白边后再叠加银盐颗粒。"
+            detail = "采用标准光学影像流，写入速度最快、占用空间最小。Ag47 会在 OpenGL ES 3.0 着色器前端施加物理双向高斯柔化，消除系统自带生硬锐化白边后再叠加银盐颗粒。"
         ),
         AndroidRawModeSpec(
             mode = CaptureSourceMode.AUTO_RAW,
@@ -144,7 +144,7 @@ fun RawPipelineGuideSheet(
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = tr("现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。AG47 原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。"),
+                    text = tr("现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。Ag47 原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。"),
                     color = PlataColors.TextPrimary.copy(alpha = 0.90f),
                     fontSize = 12.sp,
                     lineHeight = 18.sp

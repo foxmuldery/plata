@@ -1,11 +1,11 @@
 import Foundation
 import StoreKit
 
-/// Manages the clean, subscription-free one-time AG47 PRO unlock via StoreKit 2.
+/// Manages the clean, subscription-free one-time Ag47 PRO unlock via StoreKit 2.
 /// Commercial release tier (when `paywallEnabled = true`):
 /// - Free forever: 3 classic B&W emulsions (PAN 50, STREET 400, NOIR 1600), OFF/Y2 filter,
 ///   unlimited watermark-free camera shooting, A/B live preview of all 10 stocks, and 5 darkroom test prints.
-/// - AG47 PRO (one-time buyout, zero subscription): unlocks the remaining 7 collectible stocks
+/// - Ag47 PRO (one-time buyout, zero subscription): unlocks the remaining 7 collectible stocks
 ///   (ORTHO 100, CINE 250, GRIT 3200, SKY R25, SELENIUM, BARYTA, AIR 100), O2/R25/G11 filters,
 ///   unlimited darkroom & Print Room gallery mounting, and custom recipe save/import.
 @MainActor

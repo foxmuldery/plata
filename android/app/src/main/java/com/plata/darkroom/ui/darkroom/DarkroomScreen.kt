@@ -190,7 +190,7 @@ fun DarkroomScreen(
             }
         }
 
-            // 3. Pure Centered Easel Format Strip (AG47 v2.0.0 Zen Darkroom declutter)
+            // 3. Pure Centered Easel Format Strip (Ag47 v2.0.0 Zen Darkroom declutter)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -240,7 +240,7 @@ fun DarkroomScreen(
                 .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Row 0: Unified Master Silver Preset Selector + Optical Filter Bead Cycler (AG47 v2.9.0 streamlined)
+            // Row 0: Unified Master Silver Preset Selector + Optical Filter Bead Cycler (Ag47 v2.9.0 streamlined)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
@@ -532,7 +532,7 @@ fun DarkroomScreen(
                                         .border(if (isExposing) 2.2.dp else 1.5.dp, Color(0xFFFCF8EE), RoundedCornerShape(4.dp))
                                 )
                                 Text(
-                                    text = "AG47 · 35mm",
+                                    text = "Ag47 · 35mm",
                                     color = PlataColors.BrushedSilverMid,
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Bold,
@@ -822,7 +822,7 @@ fun DarkroomScreen(
                     MachinedSlottedScrew(diameter = 9.dp, angleDegrees = -28f)
                     CrimsonPilotDot(size = 7.dp, glow = activeMemorySlot != null)
                     Text(
-                        text = "AG47 · ${tr("暗房配方槽")}",
+                        text = "Ag47 · ${tr("暗房配方槽")}",
                         color = Color.White,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,

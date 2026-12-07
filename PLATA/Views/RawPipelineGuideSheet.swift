@@ -36,7 +36,7 @@ struct RawPipelineGuideSheet: View {
                 sharpnessLabel: l10n.tr("前端反锐化柔化"),
                 lowLightLabel: l10n.tr("夜景干净稳健"),
                 speedLabel: l10n.tr("最快 / 体积最小"),
-                detail: l10n.tr("采用标准光学影像流，写入速度最快、占用空间最小。AG47 会在 Metal 着色器前端施加物理双向平滑，柔化手机系统自带的生硬数码锐化边缘后再叠加银盐颗粒。")
+                detail: l10n.tr("采用标准光学影像流，写入速度最快、占用空间最小。Ag47 会在 Metal 着色器前端施加物理双向平滑，柔化手机系统自带的生硬数码锐化边缘后再叠加银盐颗粒。")
             ),
             ModeSpec(
                 mode: .autoRAW,
@@ -142,7 +142,7 @@ struct RawPipelineGuideSheet: View {
                 .tracking(0.8)
                 .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
 
-            Text("现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。AG47 的原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。")
+            Text("现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。Ag47 的原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。")
                 .font(.system(size: 12))
                 .foregroundStyle(PlataColors.engravedLabel.opacity(0.90))
                 .fixedSize(horizontal: false, vertical: true)
@@ -154,7 +154,7 @@ struct RawPipelineGuideSheet: View {
                     steps: ["CMOS", "多帧强锐化", "局部提亮", "数码白边"]
                 )
                 pipelineDiagramRow(
-                    badge: "AG47 RAW",
+                    badge: "Ag47 RAW",
                     badgeColor: PlataColors.crimsonReadout,
                     steps: ["CMOS 线性光", "81-λ 光谱", "H&D 银盐曲线", "有机颗粒"]
                 )

@@ -1231,8 +1231,29 @@ final class CameraSessionManager: NSObject, ObservableObject {
             return 26
         }()
 
+        return buildAdaptiveFocalStops(
+            hasUltraWide: hasUltraWide,
+            hasTele: hasTele,
+            wideBaseMM: wideBaseMM,
+            switchFactors: switchFactors,
+            minZoom: device.minAvailableVideoZoomFactor,
+            maxZoom: device.maxAvailableVideoZoomFactor
+        )
+    }
+
+    /// Pure testable focal-stop builder enforcing a strict 1-to-1 invariant:
+    /// EVERY physical rear optical lens produces EXACTLY ONE red-dot stop (at its exact hardware zoomFactor),
+    /// so a 2-lens phone (e.g. iPhone XS Max: 26mm + 52mm) NEVER lights up 3 red dots!
+    nonisolated static func buildAdaptiveFocalStops(
+        hasUltraWide: Bool,
+        hasTele: Bool,
+        wideBaseMM: Int,
+        switchFactors: [CGFloat],
+        minZoom: CGFloat,
+        maxZoom: CGFloat
+    ) -> (native: [AdaptiveFocalStop], classic: [AdaptiveFocalStop], wideZoom: CGFloat, summary: String) {
         // On Triple / DualWide devices, zoomFactor 1.0 = UltraWide (0.5x = 13mm), and switchFactors[0] (~2.0) = Wide 1x!
-        // On Dual (XS Max / 11 Pro? no 11 Pro is triple; XS Max is Dual Wide+Tele) or single Wide, zoomFactor 1.0 = Wide 1x!
+        // On Dual (XS Max Wide+Tele) or single Wide, zoomFactor 1.0 = Wide 1x!
         let wideZoom: CGFloat = (hasUltraWide && !switchFactors.isEmpty) ? switchFactors[0] : 1.0
         let teleZoom: CGFloat? = {
             if hasUltraWide && hasTele && switchFactors.count >= 2 {
@@ -1252,36 +1273,45 @@ final class CameraSessionManager: NSObject, ObservableObject {
         nativeStops.append(
             AdaptiveFocalStop(id: "native_\(wideBaseMM)", mm: wideBaseMM, zoomFactor: wideZoom, lensTag: "1×", isNativeOptical: true)
         )
+        var teleOpticalMM: Int? = nil
         if let tz = teleZoom {
             let mult = tz / wideZoom
             let teleMM = Int((Double(wideBaseMM) * Double(mult)).rounded())
+            teleOpticalMM = teleMM
             let tag = String(format: "%.0f×", mult.rounded())
             nativeStops.append(
                 AdaptiveFocalStop(id: "native_\(teleMM)", mm: teleMM, zoomFactor: tz, lensTag: tag, isNativeOptical: true)
             )
         }
 
-        // Classic street focal stops: automatically map each classic focal length to the closest physical lens & exact zoom ratio!
-        let maxUsableZoom = min(device.maxAvailableVideoZoomFactor, wideZoom * 5.2)
-        var classicStops: [AdaptiveFocalStop] = []
-        if hasUltraWide {
-            classicStops.append(
-                AdaptiveFocalStop(id: "classic_13", mm: 13, zoomFactor: 1.0, lensTag: "0.5×", isNativeOptical: true)
+        // Start classic wheel with ALL exact physical native stops (1 red dot per physical lens, exact hardware switchover zoom!)
+        let maxUsableZoom = min(maxZoom, wideZoom * 5.2)
+        var classicStops: [AdaptiveFocalStop] = nativeStops.map {
+            AdaptiveFocalStop(
+                id: "classic_\($0.mm)",
+                mm: $0.mm,
+                zoomFactor: $0.zoomFactor,
+                lensTag: $0.lensTag,
+                isNativeOptical: true
             )
         }
-        let classicCandidates: [Int] = (wideBaseMM <= 24) ? [24, 28, 35, 50, 75] : [26, 28, 35, 50, 75]
-        for mm in classicCandidates {
+
+        // Add unmarked digital classic street focal stops (NEVER marked isNativeOptical!)
+        for mm in [28, 35, 50, 75] {
+            // Do not duplicate exact native focal length, or shadow a physical telephoto within ±3mm
+            // (e.g. XS Max 52mm optical tele replaces digital 50mm; 15 Pro 77mm optical tele replaces digital 75mm)
+            if mm == wideBaseMM { continue }
+            if let teleMM = teleOpticalMM, abs(mm - teleMM) <= 3 { continue }
             let ratio = CGFloat(mm) / CGFloat(wideBaseMM)
             let z = wideZoom * ratio
-            guard z >= device.minAvailableVideoZoomFactor && z <= maxUsableZoom else { continue }
-            // Skip 75mm if device has no optical telephoto (keep image quality sharp!)
+            guard z >= minZoom && z <= maxUsableZoom else { continue }
             if mm >= 75 && teleZoom == nil { continue }
-            let isNearNative = nativeStops.contains { abs($0.mm - mm) <= 2 }
-            let tag = (mm == wideBaseMM) ? "1×" : String(format: "%.1f×", Double(ratio))
+            let tag = String(format: "%.1f×", Double(ratio))
             classicStops.append(
-                AdaptiveFocalStop(id: "classic_\(mm)", mm: mm, zoomFactor: z, lensTag: tag, isNativeOptical: isNearNative)
+                AdaptiveFocalStop(id: "classic_\(mm)", mm: mm, zoomFactor: z, lensTag: tag, isNativeOptical: false)
             )
         }
+        classicStops.sort { $0.mm < $1.mm }
 
         let summary = nativeStops.map { "\($0.mm)mm (\($0.lensTag))" }.joined(separator: " · ")
         return (nativeStops, classicStops, wideZoom, summary)

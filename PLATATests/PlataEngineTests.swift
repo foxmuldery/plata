@@ -23,7 +23,7 @@ final class PlataEngineTests: XCTestCase {
               let selenium = stocks.first(where: { $0.id == "selenium_gallery" }),
               let baryta = stocks.first(where: { $0.id == "warm_baryta" }),
               let air100 = stocks.first(where: { $0.id == "high_key_air" }) else {
-            return XCTFail("Missing AG47 v2.1 master gallery presets")
+            return XCTFail("Missing Ag47 v2.1 master gallery presets")
         }
         XCTAssertEqual(skyR25.params.defaultFilter, .r25)
         XCTAssertEqual(selenium.params.defaultFilter, .y2)
@@ -331,7 +331,7 @@ final class PlataEngineTests: XCTestCase {
 
         let reportText = try String(contentsOf: exportURL, encoding: .utf8)
         XCTAssertFalse(reportText.isEmpty)
-        XCTAssertTrue(reportText.contains("AG47 — DIAGNOSTIC LAUNCH REPORT (LAST 10 LAUNCHES)"))
+        XCTAssertTrue(reportText.contains("Ag47 — DIAGNOSTIC LAUNCH REPORT (LAST 10 LAUNCHES)"))
         XCTAssertTrue(reportText.contains("Sessions Included : 10 / 10"))
         XCTAssertTrue(reportText.contains("Apple Test GPU"))
         XCTAssertTrue(reportText.contains("ERROR & WARNING SUMMARY"))
@@ -782,7 +782,7 @@ final class PlataEngineTests: XCTestCase {
     @MainActor
     func testPaperBox24AndSelfTimerCycle() {
         XCTAssertEqual(StoreManager.freeDarkroomTrialLimit, 5, "Commercial launch trial test strip is 5 free darkroom prints")
-        XCTAssertEqual(StoreManager.freeBuiltInStockIds, Set(["pan_50", "street_400", "noir_1600"]), "3 classic emulsions free forever; 7 collectible stocks in AG47 PRO")
+        XCTAssertEqual(StoreManager.freeBuiltInStockIds, Set(["pan_50", "street_400", "noir_1600"]), "3 classic emulsions free forever; 7 collectible stocks in Ag47 PRO")
         XCTAssertFalse(StoreManager.paywallEnabled, "Beta builds stay 100% unlocked until public store launch")
         XCTAssertEqual(SelfTimerMode.off.next(), .sec3)
         XCTAssertEqual(SelfTimerMode.sec3.next(), .sec10)
@@ -962,7 +962,7 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(payload.warningsCount, 1)
         XCTAssertEqual(payload.errorsCount, 1)
         XCTAssertEqual(payload.userNote, "beta-check")
-        XCTAssertTrue(payload.reportText.contains("AG47 — DIAGNOSTIC LAUNCH REPORT"))
+        XCTAssertTrue(payload.reportText.contains("Ag47 — DIAGNOSTIC LAUNCH REPORT"))
         XCTAssertTrue(payload.reportText.contains("Simulated low memory warning"))
 
         // Verify JSON serialization produces expected Cloudflare Worker keys
@@ -981,7 +981,7 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(PlataL10n.translate("关闭", in: .en), "Close")
         XCTAssertEqual(PlataL10n.translate("已关闭", in: .en), "Off")
         XCTAssertEqual(PlataL10n.translate("一键上报给开发者", in: .en), "Send Log to Dev")
-        XCTAssertEqual(PlataL10n.translate("AG47 落款", in: .en), "AG47 Mark")
+        XCTAssertEqual(PlataL10n.translate("Ag47 落款", in: .en), "Ag47 Mark")
         XCTAssertEqual(PlataL10n.translate("出片台", in: .en), "Print Room")
     }
 
@@ -1128,5 +1128,58 @@ final class PlataEngineTests: XCTestCase {
             XCTAssertEqual(Int(out.size.width) % 16, 0)
             XCTAssertEqual(Int(out.size.height) % 16, 0)
         }
+    }
+
+    func testStrictOneToOneNativeOpticalFocalDotsAcrossDeviceHardware() {
+        // 1) iPhone XS Max: Dual rear lenses (26mm 1x wide + 52mm 2x tele, NO ultra-wide) -> EXACTLY 2 red dots!
+        let xsMax = CameraSessionManager.buildAdaptiveFocalStops(
+            hasUltraWide: false,
+            hasTele: true,
+            wideBaseMM: 26,
+            switchFactors: [2.0],
+            minZoom: 1.0,
+            maxZoom: 10.0
+        )
+        let xsNativeDots = xsMax.classic.filter { $0.isNativeOptical }
+        XCTAssertEqual(xsMax.native.count, 2)
+        XCTAssertEqual(xsNativeDots.count, 2, "iPhone XS Max has 2 physical lenses and must NEVER show 3 native dots")
+        XCTAssertEqual(xsNativeDots.map(\.mm), [26, 52])
+        XCTAssertEqual(xsNativeDots.last?.zoomFactor ?? 0, 2.0, accuracy: 0.001, "52mm must engage physical 2.0x tele")
+        XCTAssertEqual(xsMax.classic.map(\.mm), [26, 28, 35, 52, 75])
+
+        // 2) iPhone 15 Dual (UltraWide + Wide): 13mm + 24mm -> EXACTLY 2 red dots!
+        let ip15 = CameraSessionManager.buildAdaptiveFocalStops(
+            hasUltraWide: true,
+            hasTele: false,
+            wideBaseMM: 24,
+            switchFactors: [2.0],
+            minZoom: 1.0,
+            maxZoom: 10.0
+        )
+        XCTAssertEqual(ip15.classic.filter { $0.isNativeOptical }.map(\.mm), [13, 24])
+        XCTAssertEqual(ip15.classic.map(\.mm), [13, 24, 28, 35, 50])
+
+        // 3) iPhone 15 Pro Triple (13mm + 24mm + 77mm 3x): -> EXACTLY 3 red dots!
+        let ip15Pro = CameraSessionManager.buildAdaptiveFocalStops(
+            hasUltraWide: true,
+            hasTele: true,
+            wideBaseMM: 24,
+            switchFactors: [2.0, 6.4],
+            minZoom: 1.0,
+            maxZoom: 15.0
+        )
+        XCTAssertEqual(ip15Pro.classic.filter { $0.isNativeOptical }.map(\.mm), [13, 24, 77])
+        XCTAssertEqual(ip15Pro.classic.map(\.mm), [13, 24, 28, 35, 50, 77])
+
+        // 4) Single-lens iPhone SE / XR (26mm only): -> EXACTLY 1 red dot!
+        let single = CameraSessionManager.buildAdaptiveFocalStops(
+            hasUltraWide: false,
+            hasTele: false,
+            wideBaseMM: 26,
+            switchFactors: [],
+            minZoom: 1.0,
+            maxZoom: 5.0
+        )
+        XCTAssertEqual(single.classic.filter { $0.isNativeOptical }.map(\.mm), [26])
     }
 }

@@ -154,14 +154,14 @@ class PlataSensitometryTest {
             val snap = logger.loadFirstLaunchSnapshot()
             assertTrue(snap != null && snap.totalLaunchCount == 12)
             val txt = logger.exportLastTenLaunchesText()
-            assertTrue(txt.contains("AG47 — DIAGNOSTIC LAUNCH REPORT"))
+            assertTrue(txt.contains("Ag47 — DIAGNOSTIC LAUNCH REPORT"))
             assertTrue(txt.contains("[FIRST LAUNCH & HARDWARE SNAPSHOT]"))
             assertTrue(txt.contains("Total Launches     : 12"))
             assertTrue(txt.contains("Launch #12 configured"))
             assertFalse(txt.contains("Launch #1 configured"))
 
             val errTxt = logger.exportErrorReportText()
-            assertTrue(errTxt.contains("AG47 — ERROR & CRASH REPORT"))
+            assertTrue(errTxt.contains("Ag47 — ERROR & CRASH REPORT"))
             assertTrue(errTxt.contains("Simulated warning"))
             assertFalse(errTxt.contains("Launch #12 configured"))
         } finally {
@@ -480,7 +480,7 @@ class PlataSensitometryTest {
             assertTrue(json.contains("\"triggerKind\":\"manual\""))
             assertTrue(json.contains("\"warningsCount\":1"))
             assertTrue(json.contains("\"errorsCount\":1"))
-            assertTrue(json.contains("AG47 — DIAGNOSTIC LAUNCH REPORT"))
+            assertTrue(json.contains("Ag47 — DIAGNOSTIC LAUNCH REPORT"))
             assertTrue(json.contains("Simulated warning"))
 
             val normalized = logger.buildCloudPayloadJson(triggerKind = "bogus")
@@ -502,7 +502,7 @@ class PlataSensitometryTest {
         assertEquals("Rain at Shinjuku", plaque.trimmedNote)
         val emptyPlaque = com.plata.darkroom.gl.ExhibitionPlaqueSpec(false, false, false, "   ")
         assertFalse(emptyPlaque.hasAnyContent)
-        assertEquals("AG47 Mark", com.plata.darkroom.model.PlataL10n.tr("AG47 落款", com.plata.darkroom.model.AppLanguage.EN))
+        assertEquals("Ag47 Mark", com.plata.darkroom.model.PlataL10n.tr("Ag47 落款", com.plata.darkroom.model.AppLanguage.EN))
         assertEquals("Print Room", com.plata.darkroom.model.PlataL10n.tr("出片台", com.plata.darkroom.model.AppLanguage.EN))
     }
 

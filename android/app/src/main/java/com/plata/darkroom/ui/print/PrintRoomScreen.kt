@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -216,7 +217,7 @@ fun PrintRoomScreen(
         val plaquePart = when {
             !activeMat.supportsExhibitionPlaque -> tr("无展签")
             showFilmInfo || showTonalSwatches -> tr("胶卷色卡")
-            showBrandStamp -> "AG47"
+            showBrandStamp -> "Ag47"
             else -> tr("展签关")
         }
         val dualPart = if (dualCardExportEnabled) " · ${tr("配方卡")}" else ""
@@ -271,12 +272,12 @@ fun PrintRoomScreen(
                         .background(PlataColors.MechanicalRed)
                 )
                 Text(
-                    text = "AG47 · ${tr("装裱室")}",
+                    text = "Ag47 · ${tr("装裱室")}",
                     color = warmIvory,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.5.sp
+                    fontFamily = FontFamily.SansSerif,
+                    letterSpacing = 0.2.sp
                 )
             }
 
@@ -558,7 +559,7 @@ fun PrintRoomScreen(
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.Bottom
                             ) {
                                 Column(
                                     modifier = Modifier.weight(1f).padding(end = 8.dp),
@@ -619,25 +620,26 @@ fun PrintRoomScreen(
                                     }
                                 }
 
-                                // Bold 2-Line-Tall Crimson Dot + AG47 Signature in Bottom-Right!
+                                // Bottom-right Ag47 signature: tight Swiss-German geometric sans logotype, flush-bottom aligned!
                                 if (showBrandStamp) {
                                     Row(
+                                        modifier = Modifier.offset(y = (-3.5).dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(4.5.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(6.5.dp)
+                                                .size(6.dp)
                                                 .clip(CircleShape)
                                                 .background(PlataColors.MechanicalRed)
                                         )
                                         Text(
-                                            text = "AG47",
+                                            text = "Ag47",
                                             color = inkPrimary,
-                                            fontSize = 15.sp,
+                                            fontSize = 15.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
-                                            letterSpacing = 1.6.sp,
+                                            fontFamily = FontFamily.SansSerif,
+                                            letterSpacing = (-0.45).sp,
                                             maxLines = 1
                                         )
                                     }
@@ -1031,14 +1033,14 @@ fun PrintRoomScreen(
                         }
                     }
 
-                    // Paired Plaque Switches: [ 胶卷与色卡 ] [ AG47 落款 ] [ 作者留言 ]
+                    // Paired Plaque Switches: [ 胶卷与色卡 ] [ Ag47 落款 ] [ 作者留言 ]
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val filmSwatchOn = (showFilmInfo || showTonalSwatches) && activeMat.supportsExhibitionPlaque
                         SpecChip(tr("胶卷与色卡"), filmSwatchOn, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
                             ensureMattedForPlaque()
                             onToggleFilmAndSwatches()
                         }
-                        SpecChip(tr("AG47 落款"), showBrandStamp && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
+                        SpecChip(tr("Ag47 落款"), showBrandStamp && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
                             ensureMattedForPlaque()
                             onToggleBrandStamp()
                         }
@@ -1306,7 +1308,7 @@ private fun SprocketRow(isTop: Boolean, stockCode: String, stripWidth: androidx.
         }
         if (isTop) {
             Text(
-                text = "AG47 $stockCode · 14A ▸",
+                text = "Ag47 $stockCode · 14A ▸",
                 color = Color(0xE0D6983E),
                 fontSize = 5.5.sp,
                 fontFamily = FontFamily.Monospace,

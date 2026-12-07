@@ -3,6 +3,7 @@ package com.plata.darkroom.ui.catalog
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,11 +54,14 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import com.plata.darkroom.R
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -125,7 +129,7 @@ private class HorizontalSplitShape(private val fraction: Float) : Shape {
 }
 
 /**
- * AG47 v2.9.0 Skeuomorphic 35mm Smoked-Walnut & Gunmetal Film Cabinet.
+ * Ag47 v2.9.0 Skeuomorphic 35mm Smoked-Walnut & Gunmetal Film Cabinet.
  * - Top museum recessed live OpenGL A/B comparison lightbox (Portrait + Scenery master photo)
  * - Slim gunmetal cabinet lip filter & sort utility rail
  * - 4 film boxes per smoked-walnut shelf row with warm museum spotlights & riveted steel nameplates
@@ -206,55 +210,18 @@ fun FilmCatalogSheet(
     val rightParams = DarkroomParams.NEUTRAL_DIGITAL_REFERENCE.copy(maxAutoGain = maxAutoGain)
 
     val comparisonStage: @Composable (Modifier) -> Unit = { stageMod ->
-        Box(
-            modifier = stageMod
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.Black)
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.85f), Color.White.copy(alpha = 0.16f))
-                    ),
-                    shape = RoundedCornerShape(10.dp)
-                )
-                .onSizeChanged { stageWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onDoubleTap = {
-                            audio.playVernierZero()
-                            splitRatio = 0.50f
-                            didHitCenter = true
-                        }
-                    )
-                }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures { change, dragAmount ->
-                        change.consume()
-                        var next = (splitRatio + dragAmount / stageWidthPx).coerceIn(0.08f, 0.92f)
-                        if (abs(next - 0.50f) < 0.022f) {
-                            next = 0.50f
-                            if (!didHitCenter) {
-                                didHitCenter = true
-                                audio.playVernierZero()
-                            }
-                        } else {
-                            didHitCenter = false
-                        }
-                        splitRatio = next
-                    }
-                }
+        Row(
+            modifier = stageMod,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            PlataGLViewport(
-                bitmap = previewBmp,
-                params = rightParams,
-                useExternalCamera = false,
-                modifier = Modifier.fillMaxSize()
-            )
+            // Left Identical Vertical Portrait: Selected Film Emulsion (Zero Wipe Required!)
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .clip(HorizontalSplitShape(splitRatio))
-                    .clipToBounds()
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black)
+                    .border(0.9.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
             ) {
                 PlataGLViewport(
                     bitmap = previewBmp,
@@ -262,115 +229,81 @@ fun FilmCatalogSheet(
                     useExternalCamera = false,
                     modifier = Modifier.fillMaxSize()
                 )
-            }
-
-            val dividerX = (stageWidthPx * splitRatio).roundToInt()
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(dividerX - 1, 0) }
-                    .width(2.dp)
-                    .fillMaxHeight()
-                    .background(Color.White.copy(alpha = 0.88f))
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .offset { IntOffset(dividerX - 18.dp.roundToPx(), 0) }
-                    .size(width = 36.dp, height = 28.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(
-                        Brush.verticalGradient(listOf(Color(0xFFE0E2E6), Color(0xFFB4B7BE), Color(0xFF91949B)))
-                    )
-                    .border(0.9.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(7.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = "◀",
-                        color = Color(0xFF18191D),
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(1.2.dp)
-                            .height(14.dp)
-                            .background(Color(0xFF18191D).copy(alpha = 0.45f))
-                    )
-                    Text(
-                        text = "▶",
-                        color = Color(0xFF18191D),
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                }
-            }
-
-            // Top A / B specimen plaques
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
                 Row(
                     modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(7.dp)
                         .clip(RoundedCornerShape(5.dp))
-                        .background(Color.Black.copy(alpha = 0.78f))
+                        .background(Color.Black.copy(alpha = 0.76f))
                         .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
-                        .padding(horizontal = 7.dp, vertical = 3.5.dp),
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.5.dp)
                 ) {
                     Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
                     Text(
-                        text = "A · ${candidate.name}",
+                        text = candidate.name,
                         color = Color.White,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
                 }
+            }
 
+            // Right Identical Vertical Portrait: Pure Neutral Reference B&W
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black)
+                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+            ) {
+                PlataGLViewport(
+                    bitmap = previewBmp,
+                    params = rightParams,
+                    useExternalCamera = false,
+                    modifier = Modifier.fillMaxSize()
+                )
                 Box(
                     modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(7.dp)
                         .clip(RoundedCornerShape(5.dp))
-                        .background(Color.Black.copy(alpha = 0.78f))
-                        .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
-                        .padding(horizontal = 7.dp, vertical = 3.5.dp)
+                        .background(Color.Black.copy(alpha = 0.76f))
+                        .border(0.7.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(5.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = "B · ${tr("中性灰")}",
+                        text = tr("中性灰"),
                         color = PlataColors.BrushedSilver,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
                 }
-            }
 
-            if (userLatestPhoto != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color.Black.copy(alpha = 0.78f))
-                        .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
-                        .clickable {
-                            audio.playSwitchSnap()
-                            useUserPhoto = !useUserPhoto
-                        }
-                        .padding(horizontal = 7.dp, vertical = 3.5.dp)
-                ) {
-                    Text(
-                        text = if (useUserPhoto) tr("我的底片 ⇄") else tr("标准样片 ⇄"),
-                        color = PlataColors.BrushedSilver,
-                        fontSize = 9.sp
-                    )
+                if (userLatestPhoto != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(7.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color.Black.copy(alpha = 0.76f))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
+                            .clickable {
+                                audio.playSwitchSnap()
+                                useUserPhoto = !useUserPhoto
+                            }
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = if (useUserPhoto) tr("底片 ⇄") else tr("样片 ⇄"),
+                            color = PlataColors.BrushedSilver,
+                            fontSize = 8.8.sp
+                        )
+                    }
                 }
             }
         }
@@ -523,6 +456,7 @@ fun FilmCatalogSheet(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 12.dp, vertical = 8.dp),
+                    userScrollEnabled = (draggingRecipe == null),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     itemsIndexed(
@@ -532,18 +466,65 @@ fun FilmCatalogSheet(
                         val isSel = stock.id == candidate.id
                         val isLoaded = stock.id == currentLoadedRecipe.id
                         val previewParams = remember(stock) { DarkroomParams.fromRecipe(stock) }
+                        var rowOriginRoot by remember(stock.id) { mutableStateOf(Offset.Zero) }
+                        var rowDragRoot by remember(stock.id) { mutableStateOf(Offset.Zero) }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .onGloballyPositioned { coords ->
+                                    val b = coords.boundsInRoot()
+                                    rowOriginRoot = Offset(b.left, b.top)
+                                }
+                                .alpha(if (draggingRecipe?.id == stock.id) 0.28f else 1f)
                                 .sculptedKeyBackground(
                                     cornerRadius = 10.dp,
                                     isDepressed = isSel,
                                     accentBorderColor = if (isSel) Color.White.copy(alpha = 0.72f) else null
                                 )
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    audio.playDetentTick()
-                                    candidateId = stock.id
+                                .pointerInput(stock.id) {
+                                    detectTapGestures(onTap = {
+                                        audio.playDetentTick()
+                                        candidateId = stock.id
+                                    })
+                                }
+                                .pointerInput(stock.id) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { localOffset ->
+                                            val rootPos = rowOriginRoot + localOffset
+                                            rowDragRoot = rootPos
+                                            audio.playSwitchSnap()
+                                            candidateId = stock.id
+                                            draggingRecipe = stock
+                                            dragFingerRoot = rootPos
+                                            isHoveringDropBay = dropBayBounds.contains(rootPos)
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            rowDragRoot += dragAmount
+                                            dragFingerRoot = rowDragRoot
+                                            val inside = dropBayBounds.contains(rowDragRoot)
+                                            if (inside != isHoveringDropBay) {
+                                                isHoveringDropBay = inside
+                                                if (inside) audio.playDetentTick()
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            val dragged = draggingRecipe
+                                            val shouldLoad = isHoveringDropBay && dragged != null
+                                            draggingRecipe = null
+                                            isHoveringDropBay = false
+                                            if (shouldLoad && dragged != null) {
+                                                audio.playFilmLoad()
+                                                onSelectRecipe(dragged)
+                                                onDismiss()
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            draggingRecipe = null
+                                            isHoveringDropBay = false
+                                        }
+                                    )
                                 }
                                 .padding(9.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -615,6 +596,7 @@ fun FilmCatalogSheet(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 10.dp, vertical = 8.dp),
+                    userScrollEnabled = (draggingRecipe == null),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     itemsIndexed(
@@ -749,182 +731,132 @@ fun FilmCatalogSheet(
                 TonalZoneStrip(params = previewParams, modifier = Modifier.fillMaxWidth())
             }
 
-            // Prominent Crimson Load Film Button directly on the right side of the Datasheet Card
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(
-                            Brush.verticalGradient(listOf(Color(0xFFD22630), Color(0xFFA61922)))
-                        )
-                        .border(0.9.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(9.dp))
-                        .clickable {
-                            audio.playFilmLoad()
-                            onSelectRecipe(stock)
-                            onDismiss()
-                        }
-                        .padding(horizontal = 13.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tr("装入胶卷"),
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-                Text(
-                    text = tr("收起详情"),
-                    color = PlataColors.TextMuted,
-                    fontSize = 9.5.sp,
-                    modifier = Modifier.clickable {
+            // Clean close icon on the right (NO redundant tap-to-load button — drag any roll into the 35mm chamber below!)
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .clickable {
                         audio.playFilterClick()
                         inspectedRecipeId = null
-                    }
-                )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("✕", color = PlataColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
+
+    var chamberHintPulse by remember { mutableStateOf(false) }
 
     val bottomActionBar: @Composable () -> Unit = {
         val activeDropTarget = draggingRecipe != null
         val bayHighlighted = isHoveringDropBay && activeDropTarget
         val targetStock = draggingRecipe ?: candidate
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { coords ->
                     val b = coords.boundsInRoot()
                     dropBayBounds = Rect(b.left - 24f, b.top - 52f, b.right + 24f, b.bottom + 52f)
                 }
-                .anodizedDeckBackground(topHairline = true)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .background(Color(0xFF121316))
+                .border(0.8.dp, Color.White.copy(alpha = 0.14f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .height(64.dp)
-                    .width(68.dp)
-                    .sculptedKeyBackground(cornerRadius = 11.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .clickable {
-                        audio.playFilterClick()
-                        onDismiss()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = tr("取消"), color = PlataColors.TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-            }
-
-            // Skeuomorphic Recessed 35mm Film-Loading Chamber with Spool Fork & Film-Advance Lever Indicator
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(
-                        if (bayHighlighted) {
-                            Brush.verticalGradient(listOf(Color(0xFFC41E26), Color(0xFF801218)))
-                        } else {
-                            Brush.verticalGradient(listOf(Color(0xFF2C1417), Color(0xFF180C0E)))
-                        }
-                    )
-                    .border(
-                        width = if (bayHighlighted) 2.dp else 1.15.dp,
-                        color = if (bayHighlighted) Color.White.copy(alpha = 0.92f) else PlataColors.MechanicalRed,
-                        shape = RoundedCornerShape(11.dp)
-                    )
-                    .clickable {
-                        audio.playFilmLoad()
-                        onSelectRecipe(candidate)
-                        onDismiss()
-                    }
-                    .padding(horizontal = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left 35mm Cassette Spool Hub Emblem
+                MachinedSlottedScrew(diameter = 8.5.dp, angleDegrees = -28f)
+
+                // Full uncropped photorealistic opened 35mm German camera back film chamber
                 Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 42.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xFF141518), Color(0xFF282A30))))
+                        .height(118.dp)
+                        .aspectRatio(1200f / 575f)
+                        .shadow(if (bayHighlighted) 14.dp else 6.dp, RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(9.dp))
                         .border(
-                            1.dp,
-                            if (bayHighlighted) PlataColors.MechanicalRed else Color(0x60D4B684),
-                            RoundedCornerShape(7.dp)
-                        ),
+                            width = if (bayHighlighted) 2.dp else 1.dp,
+                            color = if (bayHighlighted) PlataColors.MechanicalRed
+                            else if (activeDropTarget || chamberHintPulse) PlataColors.MechanicalRed.copy(alpha = 0.78f)
+                            else Color.White.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(9.dp)
+                        )
+                        .clickable {
+                            audio.playDetentTick()
+                            chamberHintPulse = true
+                        },
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .border(1.3.dp, Color(0xFFB8BCC4), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(modifier = Modifier.size(width = 2.dp, height = 13.dp).background(Color(0xFFC8CCD4)))
+                    Image(
+                        painter = painterResource(id = R.drawable.film_chamber_35mm),
+                        contentDescription = tr("35mm 片仓"),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    // Left cylindrical cassette well highlight when dragging a film roll
+                    if (activeDropTarget || bayHighlighted) {
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(if (bayHighlighted) PlataColors.MechanicalRed else Color(0xFF3E4148))
+                                .align(Alignment.CenterStart)
+                                .padding(start = 7.dp, top = 8.dp, bottom = 8.dp)
+                                .width(64.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    PlataColors.MechanicalRed.copy(alpha = if (bayHighlighted) 0.42f else 0.20f)
+                                )
+                                .border(
+                                    width = if (bayHighlighted) 1.8.dp else 1.1.dp,
+                                    color = if (bayHighlighted) Color.White.copy(alpha = 0.90f) else PlataColors.MechanicalRed,
+                                    shape = RoundedCornerShape(6.dp)
+                                )
                         )
                     }
-                }
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                    // Minimal engraved shutter-gate status micro-pill (leaves rewind fork, rails, sprocket & spool 100% unobstructed!)
                     Row(
+                        modifier = Modifier
+                            .offset(x = (-10).dp, y = 2.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (bayHighlighted) PlataColors.MechanicalRed.copy(alpha = 0.92f)
+                                else Color.Black.copy(alpha = 0.74f)
+                            )
+                            .border(
+                                0.7.dp,
+                                if (bayHighlighted) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.20f),
+                                RoundedCornerShape(50)
+                            )
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        CrimsonPilotDot(size = if (bayHighlighted) 8.dp else 6.5.dp, glow = true)
+                        CrimsonPilotDot(
+                            size = if (bayHighlighted) 7.dp else 5.dp,
+                            glow = bayHighlighted || activeDropTarget
+                        )
                         Text(
-                            text = if (bayHighlighted) trf("松手咔嗒上膛 · %@", targetStock.name) else trf("装入胶卷 · %@", candidate.name),
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Black,
+                            text = if (bayHighlighted) trf("松手咔嗒上膛 · %@", targetStock.name)
+                            else if (chamberHintPulse) tr("长按胶卷盒拖入此处上膛")
+                            else if (activeDropTarget) trf("拖入 35mm 片仓 · %@", targetStock.name)
+                            else tr("长按拖入上膛"),
+                            color = if (bayHighlighted || chamberHintPulse) Color.White else Color(0xFFE0E0E4),
+                            fontSize = if (bayHighlighted) 10.sp else 9.sp,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 1
                         )
                     }
-                    Text(
-                        text = if (activeDropTarget) tr("拖入 35mm 片仓松手即自动过片上膛") else tr("轻点或长按拖入片仓 · 过片上膛"),
-                        color = if (bayHighlighted) Color.White.copy(alpha = 0.92f) else PlataColors.BrushedSilverMid,
-                        fontSize = 9.8.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
 
-                // Right Brushed-Silver Film-Advance Lever Indicator
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 18.dp, height = 6.5.dp)
-                            .clip(RoundedCornerShape(2.5.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFFE6E8EC), Color(0xFF9EA2AA))))
-                            .border(0.6.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(2.5.dp))
-                    )
-                    Text(
-                        text = "↻",
-                        color = if (bayHighlighted) Color.White else PlataColors.BrushedSilver,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                MachinedSlottedScrew(diameter = 8.5.dp, angleDegrees = 38f)
             }
         }
     }
@@ -956,32 +888,83 @@ fun FilmCatalogSheet(
                         MachinedSlottedScrew(diameter = 9.dp)
                         CrimsonPilotDot(size = 6.dp, glow = true)
                         Text(
-                            text = "AG47 · ${tr("胶卷陈列柜")}",
+                            text = "Ag47 · ${tr("胶卷陈列柜")}",
                             color = Color.White,
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.sp
+                            fontFamily = FontFamily.SansSerif,
+                            letterSpacing = 0.sp
                         )
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(Color(0xFF1B1D22))
-                            .border(0.8.dp, PlataColors.WarmGoldHighlight.copy(alpha = 0.48f), RoundedCornerShape(7.dp))
-                            .clickable {
-                                audio.playFilterClick()
-                                onOpenRecipeImport()
-                            }
-                            .padding(horizontal = 9.dp, vertical = 5.5.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Text(
-                            text = tr("导入配方"),
-                            color = PlataColors.WarmGoldHighlight,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        // Minimal Display Mode Switch tucked cleanly into top header: [ 柜台 | 数据 ]
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFF0E0F12))
+                                .border(0.7.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                                .padding(2.dp)
+                        ) {
+                            listOf(false to tr("柜台"), true to tr("数据")).forEach { (isData, lbl) ->
+                                val on = (isDatasheetMode == isData)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.5.dp))
+                                        .background(if (on) Color(0xFF2E3138) else Color.Transparent)
+                                        .clickable {
+                                            if (isDatasheetMode != isData) {
+                                                audio.playSwitchSnap()
+                                                isDatasheetMode = isData
+                                            }
+                                        }
+                                        .padding(horizontal = 7.5.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = lbl,
+                                        color = if (on) Color.White else PlataColors.TextMuted,
+                                        fontSize = 9.8.sp,
+                                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(Color(0xFF1B1D22))
+                                .border(0.8.dp, PlataColors.WarmGoldHighlight.copy(alpha = 0.48f), RoundedCornerShape(7.dp))
+                                .clickable {
+                                    audio.playFilterClick()
+                                    onOpenRecipeImport()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 5.5.dp)
+                        ) {
+                            Text(
+                                text = tr("导入"),
+                                color = PlataColors.WarmGoldHighlight,
+                                fontSize = 9.8.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .sculptedKeyBackground(cornerRadius = 7.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable {
+                                    audio.playFilterClick()
+                                    onDismiss()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("✕", color = PlataColors.BrushedSilver, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
@@ -1012,7 +995,6 @@ fun FilmCatalogSheet(
                                 .clip(RoundedCornerShape(10.dp))
                                 .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
                         ) {
-                            cabinetUtilityRail()
                             cabinetShelves(Modifier.weight(1f).fillMaxWidth())
                         }
                     }
@@ -1020,10 +1002,15 @@ fun FilmCatalogSheet(
                     comparisonStage(
                         Modifier
                             .fillMaxWidth()
-                            .height(198.dp)
+                            .height(214.dp)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     )
-                    cabinetUtilityRail()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.7.dp)
+                            .background(Color.White.copy(alpha = 0.10f))
+                    )
                     cabinetShelves(Modifier.weight(1f).fillMaxWidth())
                     if (!isDatasheetMode && inspectedRecipe != null) {
                         datasheetDetailCard(inspectedRecipe)

@@ -1240,7 +1240,7 @@ final class MonochromeEngine: @unchecked Sendable {
     }
 
     /// Authentic 35mm dark acetate film strip mount with rounded rectangular sprocket perforations
-    /// and warm amber-gold laser-etched AG47 rebate edge lettering.
+    /// and warm amber-gold laser-etched Ag47 rebate edge lettering.
     private func apply35mmFilmStripMount(
         _ image: UIImage,
         innerW: Int,
@@ -1276,7 +1276,7 @@ final class MonochromeEngine: @unchecked Sendable {
             let holeFill = UIColor(red: 36.0 / 255.0, green: 36.0 / 255.0, blue: 39.0 / 255.0, alpha: 1.0)
             let holeRim = UIColor(white: 1.0, alpha: 0.14)
             let amberInk = UIColor(red: 214.0 / 255.0, green: 152.0 / 255.0, blue: 62.0 / 255.0, alpha: 0.90)
-            let rebateText = "AG47 \(stockCode)  ·  14A ▸"
+            let rebateText = "Ag47 \(stockCode)  ·  14A ▸"
             let fontSize = max(12.0, CGFloat((shortEdge * 0.017).rounded()))
             let rebateAttrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.monospacedSystemFont(ofSize: fontSize, weight: .semibold),
@@ -1354,7 +1354,7 @@ final class MonochromeEngine: @unchecked Sendable {
 
     /// Contemporary gallery plaque: ZERO darkroom HI/SH/GR/GN recipe sliders.
     /// Pairs clean Film Info (stock / filter / toning + date) directly WITH the 7-step silver-gelatin
-    /// tonal swatch strip on the left cluster, balanced by the disciplined crimson ● AG47 colophon on the right.
+    /// tonal swatch strip on the left cluster, balanced by the disciplined crimson ● Ag47 colophon on the right.
     private func drawContemporaryExhibitionPlaque(
         in cg: CGContext,
         photoRect: CGRect,
@@ -1472,25 +1472,31 @@ final class MonochromeEngine: @unchecked Sendable {
             )
         }
 
-        // Right column: Prominent 2-Line-Tall Crimson Dot + AG47 Archival Signature anchored cleanly at bottom-right!
+        // Right column: Tight Swiss-German geometric sans Ag47 Archival Signature flush-bottom-aligned with balance line!
         if plaque.showBrandStamp {
-            let brandSize = max(24.0, (shortEdge * 0.036).rounded())
-            let brandText = "AG47"
+            let brandSize = max(25.0, (shortEdge * 0.037).rounded())
+            let brandFont = UIFont.systemFont(ofSize: brandSize, weight: .bold)
+            let brandText = "Ag47"
             let brandAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.monospacedSystemFont(ofSize: brandSize, weight: .bold),
+                .font: brandFont,
                 .foregroundColor: inkPrimary,
-                .kern: brandSize * 0.14
+                .kern: -brandSize * 0.028
             ]
             let textSize = NSString(string: brandText).size(withAttributes: brandAttrs)
-            let twoRowHeight = max(textSize.height, cursorY - plaqueTop - max(4.0, shortEdge * 0.004))
+            let bottomBalanceY: CGFloat = {
+                if !note.isEmpty {
+                    return cursorY + noteFontSize * 1.15
+                }
+                return max(plaqueTop + brandFont.ascender, cursorY - max(8.0, shortEdge * 0.010))
+            }()
             let textX = rightX - textSize.width
-            let textY = plaqueTop + (twoRowHeight - textSize.height) * 0.5
+            let textY = bottomBalanceY - brandFont.ascender
             NSString(string: brandText).draw(at: CGPoint(x: textX, y: textY), withAttributes: brandAttrs)
 
-            let dotD = max(10.0, (brandSize * 0.34).rounded())
+            let dotD = max(9.5, (brandSize * 0.32).rounded())
             let dotRect = CGRect(
-                x: textX - dotD - max(8.0, brandSize * 0.28),
-                y: textY + (textSize.height - dotD) * 0.5,
+                x: textX - dotD - max(6.0, brandSize * 0.22),
+                y: bottomBalanceY - brandFont.capHeight * 0.5 - dotD * 0.5,
                 width: dotD,
                 height: dotD
             )

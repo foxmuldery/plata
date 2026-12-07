@@ -149,11 +149,13 @@ struct FilmCatalogSheet: View {
     @State private var metalRefreshToken: Int = 0
     @State private var showRecipeImportSheet: Bool = false
 
-    // Physical Drag-to-Load state
+    // Physical Drag-to-Load state (global coordinate mapping + ScrollView lock prevents any scroll/drag inversion!)
     @State private var draggingStock: FilmStock? = nil
-    @State private var dragFingerLocation: CGPoint = .zero
+    @State private var dragFingerLocation: CGPoint? = nil
+    @State private var cabinetRootFrame: CGRect = .zero
     @State private var dropZoneFrame: CGRect = .zero
     @State private var isHoveringDropZone: Bool = false
+    @State private var chamberHintPulse: Bool = false
 
     init(
         userLatestPhoto: UIImage?,
@@ -229,14 +231,15 @@ struct FilmCatalogSheet: View {
             VStack(spacing: 0) {
                 sheetHeader
 
-                // Recessed Museum Lightbox A/B Live Comparison Stage (Portrait + Architecture + Sky Master Sample)
+                // Recessed Museum Lightbox Dual Portrait Comparison Stage (flows directly into Cabinet / Datasheet with ZERO noisy filter bar!)
                 splitComparisonStage
                     .padding(.horizontal, 14)
                     .padding(.top, 4)
                     .padding(.bottom, 8)
 
-                // Slim Brushed-Gunmetal Cabinet Lip Rail (Filter + Sort + Detail hint)
-                cabinetUtilityRail
+                Rectangle()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(height: 0.7)
 
                 // Smoked-Walnut Cabinet Mode (4 boxes/shelf) OR Rich Datasheet List Mode
                 ScrollView(.vertical, showsIndicators: false) {
@@ -260,6 +263,7 @@ struct FilmCatalogSheet: View {
                     }
                     .padding(.bottom, detailStock != nil && !isDatasheetMode ? 12 : 16)
                 }
+                .scrollDisabled(draggingStock != nil)
                 .background(isDatasheetMode ? AnyView(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0)) : AnyView(walnutCabinetInteriorBackdrop))
 
                 // Contextual Film Datasheet Detail Card (opens when tapping any box/nameplate in Cabinet Mode!)
@@ -268,20 +272,27 @@ struct FilmCatalogSheet: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
-                // Bottom Machined Film-Loading Bay (also acts as magnetic Drop Zone for Drag-to-Load!)
+                // Bottom Pure Drag-to-Load Recessed 35mm Film-Loading Chamber
                 bottomActionBar
             }
             .background(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0).ignoresSafeArea())
 
-            // Floating lifted 3D film box ghost following the finger during Drag-to-Load
-            if let dragged = draggingStock {
+            // Floating lifted 3D film box ghost following the finger 1:1 during Drag-to-Load
+            if let dragged = draggingStock, let loc = dragFingerLocation {
                 dragGhostBoxView(stock: dragged)
-                    .position(dragFingerLocation)
+                    .position(loc)
                     .allowsHitTesting(false)
                     .zIndex(99)
             }
         }
-        .coordinateSpace(name: "filmCabinetSpace")
+        .background(
+            GeometryReader { rootGeo in
+                let globalFrame = rootGeo.frame(in: .global)
+                Color.clear
+                    .onAppear { cabinetRootFrame = globalFrame }
+                    .onChange(of: globalFrame) { _, next in cabinetRootFrame = next }
+            }
+        )
         .onPreferenceChange(CabinetDropZoneKey.self) { rect in
             dropZoneFrame = rect
         }
@@ -317,35 +328,46 @@ struct FilmCatalogSheet: View {
 
             Spacer(minLength: 4)
 
-            // Compact Source toggle ([样片 | 底片]) when user has captured a shot
-            if userPreviewImage != nil {
-                HStack(spacing: 2) {
-                    ForEach(CatalogPreviewSource.allCases) { src in
-                        let isOn = previewSourceMode == src
-                        Button {
-                            HapticEngine.shared.switchSnap()
-                            SoundEngine.shared.playSwitchSnap()
-                            previewSourceMode = src
-                            metalRefreshToken += 1
-                        } label: {
-                            Text(src.localizedLabel)
-                                .font(.system(size: 10.5, weight: isOn ? .semibold : .regular))
-                                .foregroundStyle(isOn ? Color.white : PlataColors.dimEngraving)
-                                .padding(.horizontal, 7)
-                                .frame(minHeight: 26)
-                                .background(
-                                    isOn ? AnyShapeStyle(PlataColors.keyFaceTop) : AnyShapeStyle(Color.clear),
-                                    in: RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
+            // Minimal Display Mode Switch tucked cleanly into top header: [ 柜台 | 数据 ]
+            HStack(spacing: 2) {
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    withAnimation(.easeInOut(duration: 0.18)) { isDatasheetMode = false }
+                } label: {
+                    Text(l10n.tr("柜台"))
+                        .font(.system(size: 10.5, weight: !isDatasheetMode ? .bold : .medium))
+                        .foregroundStyle(!isDatasheetMode ? .white : PlataColors.dimEngraving)
+                        .padding(.horizontal, 8)
+                        .frame(height: 24)
+                        .background(
+                            !isDatasheetMode ? AnyShapeStyle(PlataColors.keyFaceTop) : AnyShapeStyle(Color.clear),
+                            in: RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        )
                 }
-                .padding(2)
-                .cncRecessedWell(cornerRadius: 6.5)
-            }
+                .buttonStyle(.plain)
 
-            // Compact Offline Recipe Import icon button (A/B comparison is permanently pure vs Neutral B&W!)
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    withAnimation(.easeInOut(duration: 0.18)) { isDatasheetMode = true }
+                } label: {
+                    Text(l10n.tr("数据"))
+                        .font(.system(size: 10.5, weight: isDatasheetMode ? .bold : .medium))
+                        .foregroundStyle(isDatasheetMode ? .white : PlataColors.dimEngraving)
+                        .padding(.horizontal, 8)
+                        .frame(height: 24)
+                        .background(
+                            isDatasheetMode ? AnyShapeStyle(PlataColors.keyFaceTop) : AnyShapeStyle(Color.clear),
+                            in: RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(2)
+            .cncRecessedWell(cornerRadius: 6.5)
+
+            // Compact Offline Recipe Import icon button
             Button {
                 HapticEngine.shared.keyClick()
                 SoundEngine.shared.playFilterClick()
@@ -359,6 +381,21 @@ struct FilmCatalogSheet: View {
             }
             .buttonStyle(MachinedButtonStyle())
             .accessibilityLabel(l10n.tr("导入配方"))
+
+            // Clean sculpted close button in top-right header (gives bottom full width to the open 35mm camera chamber!)
+            Button {
+                HapticEngine.shared.keyClick()
+                SoundEngine.shared.playFilterClick()
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(PlataColors.satinSilverLight)
+                    .frame(width: 30, height: 30)
+                    .background(SculptedKeyBackground(cornerRadius: 7))
+            }
+            .buttonStyle(MachinedButtonStyle())
+            .accessibilityLabel(l10n.tr("取消"))
         }
         .padding(.horizontal, 14)
         .padding(.top, 12)
@@ -372,15 +409,43 @@ struct FilmCatalogSheet: View {
         )
     }
 
-    // MARK: - Recessed Museum Lightbox A/B Split Comparison Stage
+    // MARK: - Dual Side-by-Side Identical Vertical Portrait Comparison Stage (Zero Wipe Required!)
 
     private var splitComparisonStage: some View {
-        GeometryReader { geo in
-            let w = max(geo.size.width, 1)
-            let h = max(geo.size.height, 1)
-            let dividerX = w * splitRatio
+        HStack(spacing: 5) {
+            // Left Vertical Frame: Selected Film Emulsion (full identical portrait/architecture framing!)
+            ZStack(alignment: .bottomLeading) {
+                MonochromeMetalView(
+                    sourceImage: activePreviewImage,
+                    frameBridge: nil,
+                    config: MonochromeRenderConfig(
+                        params: candidateStock.params,
+                        filter: candidateStock.params.defaultFilter != .off ? candidateStock.params.defaultFilter : activeFilter,
+                        grainSeed: Float(1 + metalRefreshToken),
+                        maxAutoGain: opticalPrefs.activeMaxAutoGain
+                    )
+                )
 
-            ZStack {
+                HStack(spacing: 4.5) {
+                    CrimsonPilotDot(size: 4.5, glow: false)
+                    Text(candidateStock.code)
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3.5)
+                .background(Color.black.opacity(0.74), in: Capsule())
+                .padding(7)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .stroke(Color.white.opacity(0.22), lineWidth: 0.9)
+            )
+
+            // Right Vertical Frame: Identical Portrait in Pure Neutral Digital Reference B&W
+            ZStack(alignment: .bottomTrailing) {
                 MonochromeMetalView(
                     sourceImage: activePreviewImage,
                     frameBridge: nil,
@@ -392,114 +457,43 @@ struct FilmCatalogSheet: View {
                     )
                 )
 
-                MonochromeMetalView(
-                    sourceImage: activePreviewImage,
-                    frameBridge: nil,
-                    config: MonochromeRenderConfig(
-                        params: candidateStock.params,
-                        filter: candidateStock.params.defaultFilter != .off ? candidateStock.params.defaultFilter : activeFilter,
-                        grainSeed: Float(1 + metalRefreshToken),
-                        maxAutoGain: opticalPrefs.activeMaxAutoGain
-                    )
-                )
-                .clipShape(HorizontalSplitClip(fraction: splitRatio))
-
-                // Minimal bottom corner plaques
-                HStack {
-                    HStack(spacing: 4.5) {
-                        CrimsonPilotDot(size: 4.5, glow: false)
-                        Text(candidateStock.code)
-                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.white)
-                    }
+                Text(referenceLabel)
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(PlataColors.satinSilverLight)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3.5)
-                    .background(Color.black.opacity(0.72), in: Capsule())
+                    .background(Color.black.opacity(0.74), in: Capsule())
+                    .padding(7)
 
-                    Spacer()
-
-                    Text(referenceLabel)
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(PlataColors.satinSilverLight)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3.5)
-                        .background(Color.black.opacity(0.72), in: Capsule())
-                }
-                .padding(8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .allowsHitTesting(false)
-
-                // Slender brushed-silver vertical A/B wipe rail
-                ZStack {
-                    Rectangle()
-                        .fill(PlataColors.satinSilverLight)
-                        .frame(width: 1.5, height: h)
-                        .shadow(color: .black.opacity(0.85), radius: 2.5)
-
-                    ZStack {
-                        KnurledMetalSurface(horizontal: false)
-                            .frame(width: 20, height: 36)
-                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .stroke(Color.white.opacity(0.60), lineWidth: 0.9)
-                            )
-                            .shadow(color: .black.opacity(0.82), radius: 4, y: 1.5)
-
-                        HStack(spacing: 2.5) {
-                            Image(systemName: "chevron.left")
-                            Image(systemName: "chevron.right")
-                        }
-                        .font(.system(size: 7.5, weight: .black))
-                        .foregroundStyle(PlataColors.anodizedChassis)
+                if userPreviewImage != nil {
+                    Button {
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playSwitchSnap()
+                        previewSourceMode = (previewSourceMode == .sample) ? .myShot : .sample
+                        metalRefreshToken += 1
+                    } label: {
+                        Text(previewSourceMode == .myShot ? l10n.tr("底片 ⇄") : l10n.tr("样片 ⇄"))
+                            .font(.system(size: 9.2, weight: .semibold))
+                            .foregroundStyle(PlataColors.satinSilverLight)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 3)
+                            .background(Color.black.opacity(0.74), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(Color.white.opacity(0.20), lineWidth: 0.6))
                     }
-                }
-                .frame(width: 44, height: h)
-                .contentShape(Rectangle())
-                .position(x: dividerX, y: h * 0.5)
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            if dragStartRatio == nil { dragStartRatio = splitRatio }
-                            let start = dragStartRatio ?? 0.5
-                            var next = min(max(start + value.translation.width / w, 0.06), 0.94)
-                            if abs(next - 0.50) <= 0.018 {
-                                next = 0.50
-                                if !didHitCenterDetent {
-                                    didHitCenterDetent = true
-                                    HapticEngine.shared.vernierZeroDetent()
-                                    SoundEngine.shared.playVernierZero()
-                                }
-                            } else {
-                                didHitCenterDetent = false
-                            }
-                            splitRatio = next
-                        }
-                        .onEnded { _ in dragStartRatio = nil }
-                )
-                .onTapGesture(count: 2) {
-                    HapticEngine.shared.vernierZeroDetent()
-                    SoundEngine.shared.playVernierZero()
-                    withAnimation(PlataMotion.resolve(PlataMotion.snapSettle, reduceMotion: reduceMotion)) {
-                        splitRatio = 0.50
-                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(7)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(
-                        LinearGradient(
-                            colors: [Color.black.opacity(0.95), Color.white.opacity(0.20)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1.2
-                    )
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .stroke(Color.white.opacity(0.14), lineWidth: 0.8)
             )
-            .shadow(color: .black.opacity(0.72), radius: 7, y: 3)
         }
-        .frame(height: 196)
+        .frame(height: 214)
+        .shadow(color: .black.opacity(0.72), radius: 7, y: 3)
     }
 
     // MARK: - Slim Gunmetal Cabinet Lip Rail (Filter + Sort + Detail Toggle)
@@ -775,51 +769,62 @@ struct FilmCatalogSheet: View {
         .onTapGesture {
             selectAndInspectStock(stock)
         }
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.30)
-                .sequenced(before: DragGesture(minimumDistance: 3, coordinateSpace: .named("filmCabinetSpace")))
-                .onChanged { value in
-                    switch value {
-                    case .first(true):
-                        break
-                    case .second(true, let drag):
-                        if draggingStock == nil {
-                            HapticEngine.shared.longPressEngage()
-                            SoundEngine.shared.playDetentTick()
-                            draggingStock = stock
-                            candidateStockId = stock.id
-                        }
-                        if let loc = drag?.location {
-                            dragFingerLocation = loc
-                            let hovering = dropZoneFrame.insetBy(dx: -16, dy: -28).contains(loc)
-                            if hovering != isHoveringDropZone {
-                                isHoveringDropZone = hovering
-                                if hovering {
-                                    HapticEngine.shared.vernierZeroDetent()
-                                    SoundEngine.shared.playSwitchSnap()
-                                }
+        .simultaneousGesture(filmDragToLoadGesture(for: stock))
+        .accessibilityLabel("\(stock.code)，轻点查看详情并对比，长按拖入底部 35mm 片仓上膛")
+    }
+
+    private func filmDragToLoadGesture(for stock: FilmStock) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.22)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .onChanged { value in
+                switch value {
+                case .first(true):
+                    break
+                case .second(true, let drag):
+                    if draggingStock == nil {
+                        HapticEngine.shared.longPressEngage()
+                        SoundEngine.shared.playDetentTick()
+                        draggingStock = stock
+                        candidateStockId = stock.id
+                    }
+                    if let globalLoc = drag?.location {
+                        dragFingerLocation = CGPoint(
+                            x: globalLoc.x - cabinetRootFrame.minX,
+                            y: globalLoc.y - cabinetRootFrame.minY
+                        )
+                        let hovering = dropZoneFrame.insetBy(dx: -18, dy: -36).contains(globalLoc)
+                        if hovering != isHoveringDropZone {
+                            isHoveringDropZone = hovering
+                            if hovering {
+                                HapticEngine.shared.vernierZeroDetent()
+                                SoundEngine.shared.playSwitchSnap()
                             }
                         }
-                    default:
-                        break
+                    }
+                default:
+                    break
+                }
+            }
+            .onEnded { value in
+                var droppedOnTarget = isHoveringDropZone
+                if case .second(true, let drag?) = value {
+                    if dropZoneFrame.insetBy(dx: -18, dy: -36).contains(drag.location) {
+                        droppedOnTarget = true
                     }
                 }
-                .onEnded { _ in
-                    let droppedOnTarget = isHoveringDropZone
-                    let dragged = draggingStock
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
-                        draggingStock = nil
-                        isHoveringDropZone = false
-                    }
-                    if droppedOnTarget, let loadStock = dragged {
-                        HapticEngine.shared.filmLoadConfirm()
-                        SoundEngine.shared.playFilmLoad()
-                        onSelectStock(loadStock)
-                        dismiss()
-                    }
+                let dragged = draggingStock
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
+                    draggingStock = nil
+                    dragFingerLocation = nil
+                    isHoveringDropZone = false
                 }
-        )
-        .accessibilityLabel("\(stock.code)，轻点查看详情并对比，长按拖到底部自动装入")
+                if droppedOnTarget, let loadStock = dragged {
+                    HapticEngine.shared.filmLoadConfirm()
+                    SoundEngine.shared.playFilmLoad()
+                    onSelectStock(loadStock)
+                    dismiss()
+                }
+            }
     }
 
     private func selectAndInspectStock(_ stock: FilmStock) {
@@ -893,9 +898,11 @@ struct FilmCatalogSheet: View {
                 .stroke(isSelected ? Color.white.opacity(0.68) : Color.white.opacity(0.08), lineWidth: isSelected ? 1.1 : 0.6)
         )
         .contentShape(Rectangle())
+        .opacity(draggingStock?.id == stock.id ? 0.28 : 1.0)
         .onTapGesture {
             selectAndInspectStock(stock)
         }
+        .simultaneousGesture(filmDragToLoadGesture(for: stock))
     }
 
     private func shelfNameplate(stock: FilmStock) -> some View {
@@ -933,9 +940,11 @@ struct FilmCatalogSheet: View {
                 .stroke(Color.black.opacity(0.65), lineWidth: 0.6)
         )
         .contentShape(Rectangle())
+        .opacity(draggingStock?.id == stock.id ? 0.28 : 1.0)
         .onTapGesture {
             selectAndInspectStock(stock)
         }
+        .simultaneousGesture(filmDragToLoadGesture(for: stock))
     }
 
     private func dragGhostBoxView(stock: FilmStock) -> some View {
@@ -967,63 +976,41 @@ struct FilmCatalogSheet: View {
         .shadow(color: .black.opacity(0.85), radius: 14, y: 10)
     }
 
-    // MARK: - Film Datasheet Detail Card (Tap-to-Inspect + Right-Side "装入胶卷" CTA!)
+    // MARK: - Clean Full-Width Film Datasheet Detail Strip (Tap to Inspect; Drag Any Roll into 35mm Chamber to Load!)
 
     private func filmDatasheetDetailCard(stock: FilmStock) -> some View {
-        HStack(alignment: .center, spacing: 11) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text(stock.code)
-                        .font(.system(size: 13.5, weight: .black, design: .monospaced))
-                        .foregroundStyle(PlataColors.engravedLabel)
-                    Text(stock.isoDINStamp)
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(PlataColors.dimEngraving)
-                    Text("· \(stock.params.toning.localizedTitle)")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(PlataColors.satinSilverMid)
-                    Spacer(minLength: 2)
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.16)) {
-                            detailStockId = nil
-                        }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(PlataColors.dimEngraving)
-                            .frame(width: 22, height: 22)
-                            .background(Color.white.opacity(0.08), in: Circle())
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text(stock.code)
+                    .font(.system(size: 13.5, weight: .black, design: .monospaced))
+                    .foregroundStyle(PlataColors.engravedLabel)
+                Text(stock.isoDINStamp)
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(PlataColors.dimEngraving)
+                Text("· \(stock.params.toning.localizedTitle)")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(PlataColors.satinSilverMid)
+                Spacer(minLength: 2)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        detailStockId = nil
                     }
-                    .buttonStyle(.plain)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                        .frame(width: 22, height: 22)
+                        .background(Color.white.opacity(0.08), in: Circle())
                 }
-
-                Text("\(stock.displayName) · \(stock.summary)")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Color(white: 0.80))
-                    .lineLimit(2)
-
-                TonalZoneStrip(params: stock.params)
+                .buttonStyle(.plain)
             }
 
-            // Right-side immediate "装入胶卷" button directly beside the film details!
-            Button {
-                HapticEngine.shared.filmLoadConfirm()
-                SoundEngine.shared.playFilmLoad()
-                onSelectStock(stock)
-                dismiss()
-            } label: {
-                VStack(spacing: 4) {
-                    CrimsonPilotDot(size: 6)
-                    Text(l10n.tr("装入胶卷"))
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                }
-                .frame(width: 78, height: 64)
-                .background(SculptedKeyBackground(cornerRadius: 9, isDepressed: false, isCrimsonAccented: true))
-                .shadow(color: PlataColors.crimsonAccent.opacity(0.32), radius: 6, y: 2)
-            }
-            .buttonStyle(MachinedButtonStyle())
+            Text("\(stock.displayName) · \(stock.summary)")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color(white: 0.80))
+                .lineLimit(2)
+
+            TonalZoneStrip(params: stock.params)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -1039,158 +1026,131 @@ struct FilmCatalogSheet: View {
         }
     }
 
-    // MARK: - Skeuomorphic Recessed 35mm Film-Loading Chamber Bay (Tap OR Drag-to-Load + Film-Advance Lever!)
+    // MARK: - Photorealistic Opened 35mm German Mechanical Camera Film Chamber (Rewind Fork + Steel Rails + Shutter Gate + Toothed Sprocket + Slotted Take-Up Spool!)
 
     private var bottomActionBar: some View {
         let isDragging = (draggingStock != nil)
         let activeTarget = draggingStock ?? candidateStock
-        return HStack(spacing: 11) {
-            Button {
-                HapticEngine.shared.keyClick()
-                SoundEngine.shared.playFilterClick()
-                dismiss()
-            } label: {
-                Text(l10n.tr("取消"))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(PlataColors.engravedLabel)
-                    .frame(width: 68, height: 64)
-                    .background(SculptedKeyBackground(cornerRadius: 11))
-            }
-            .buttonStyle(MachinedButtonStyle())
+        return ZStack {
+            VulcaniteLeatheretteBackground()
 
-            // Recessed 35mm Camera Film-Loading Chamber with Spool Fork, Brass Guide Rails & Film-Advance Lever
-            Button {
-                HapticEngine.shared.filmLoadConfirm()
-                SoundEngine.shared.playFilmLoad()
-                onSelectStock(candidateStock)
-                dismiss()
-            } label: {
-                HStack(spacing: 10) {
-                    // Left 35mm Cassette Spool Hub & Perforation Guide Emblem
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(white: 0.08), Color(white: 0.16)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .stroke(
-                                        isHoveringDropZone
-                                            ? PlataColors.crimsonAccent
-                                            : Color(red: 212.0 / 255.0, green: 182.0 / 255.0, blue: 132.0 / 255.0).opacity(0.38),
-                                        lineWidth: 1.0
+            HStack(spacing: 10) {
+                MachinedSlottedScrew(diameter: 8.5, angleDegrees: -28)
+
+                // Full uncropped opened 35mm mechanical film back cavity (aspect 2.087:1 = 250×120pt)
+                ZStack {
+                    Image("film_chamber_35mm")
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+
+                    // Left cylindrical cassette bay warm magnetic highlight while dragging a film roll
+                    if isDragging || isHoveringDropZone {
+                        HStack(spacing: 0) {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(
+                                    RadialGradient(
+                                        colors: [
+                                            PlataColors.crimsonAccent.opacity(isHoveringDropZone ? 0.50 : 0.24),
+                                            Color.clear
+                                        ],
+                                        center: .center,
+                                        startRadius: 4,
+                                        endRadius: 44
                                     )
-                            )
-                        // Mini brass-steel film spool fork
-                        Circle()
-                            .stroke(Color(white: 0.72), lineWidth: 1.4)
-                            .frame(width: 22, height: 22)
-                        Rectangle()
-                            .fill(Color(white: 0.78))
-                            .frame(width: 2.2, height: 14)
-                        Circle()
-                            .fill(isHoveringDropZone ? PlataColors.crimsonAccent : Color(white: 0.25))
-                            .frame(width: 6.5, height: 6.5)
-                    }
-                    .frame(width: 38, height: 42)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            CrimsonPilotDot(size: isHoveringDropZone ? 8.5 : 6.5)
-                            Text(
-                                isHoveringDropZone
-                                    ? l10n.trf("松手咔嗒上膛 · %@", activeTarget.code)
-                                    : l10n.trf("装入胶卷 · %@", candidateStock.code)
-                            )
-                            .font(.system(size: 13.5, weight: .black, design: .monospaced))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.82)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .stroke(
+                                            isHoveringDropZone ? Color.white.opacity(0.88) : PlataColors.crimsonAccent.opacity(0.82),
+                                            style: StrokeStyle(lineWidth: isHoveringDropZone ? 1.8 : 1.1, dash: isHoveringDropZone ? [] : [4, 3])
+                                        )
+                                )
+                                .padding(.leading, 7)
+                                .padding(.vertical, 8)
+                                .frame(width: 66)
+                            Spacer(minLength: 0)
                         }
+                        .allowsHitTesting(false)
+                    }
+
+                    // Minimal engraved shutter-gate status micro-pill (sits cleanly over dark center shutter curtain, leaving rewind fork, rails, sprocket & spool 100% unobstructed!)
+                    HStack(spacing: 5) {
+                        CrimsonPilotDot(size: isHoveringDropZone ? 7.0 : 5.0, glow: isHoveringDropZone || isDragging)
                         Text(
-                            isDragging
-                                ? l10n.tr("拖入 35mm 片仓松手即自动过片上膛")
-                                : l10n.tr("轻点或长按拖入片仓 · 过片上膛")
+                            isHoveringDropZone
+                                ? l10n.trf("松手咔嗒上膛 · %@", activeTarget.code)
+                                : chamberHintPulse
+                                    ? l10n.tr("长按胶卷盒拖入此处上膛")
+                                    : isDragging
+                                        ? l10n.trf("拖入 35mm 片仓 · %@", activeTarget.code)
+                                        : l10n.tr("长按拖入上膛")
                         )
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(isHoveringDropZone ? Color.white.opacity(0.92) : PlataColors.satinSilverMid)
+                        .font(.system(size: isHoveringDropZone ? 10.5 : 9.2, weight: .bold, design: .monospaced))
+                        .foregroundStyle(isHoveringDropZone || chamberHintPulse ? Color.white : Color(white: 0.88))
                         .lineLimit(1)
                     }
-
-                    Spacer(minLength: 0)
-
-                    // Right Brushed-Silver Film-Advance Lever Tip Indicator
-                    VStack(spacing: 2) {
-                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(white: 0.90), Color(white: 0.62)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(
+                        (isHoveringDropZone ? PlataColors.crimsonAccent.opacity(0.92) : Color.black.opacity(0.74)),
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(
+                                isHoveringDropZone ? Color.white.opacity(0.85) : Color.white.opacity(0.20),
+                                lineWidth: 0.7
                             )
-                            .frame(width: 18, height: 7)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                                    .stroke(Color.black.opacity(0.45), lineWidth: 0.6)
-                            )
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundStyle(isHoveringDropZone ? .white : PlataColors.satinSilverLight)
-                    }
-                    .padding(.trailing, 4)
+                    )
+                    .offset(x: -10, y: 2)
+                    .allowsHitTesting(false)
                 }
-                .padding(.horizontal, 11)
-                .frame(maxWidth: .infinity)
-                .frame(height: 64)
-                .background(
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: isHoveringDropZone
-                                        ? [Color(red: 196.0 / 255.0, green: 30.0 / 255.0, blue: 38.0 / 255.0), Color(red: 128.0 / 255.0, green: 18.0 / 255.0, blue: 24.0 / 255.0)]
-                                        : [Color(red: 44.0 / 255.0, green: 20.0 / 255.0, blue: 23.0 / 255.0), Color(red: 24.0 / 255.0, green: 12.0 / 255.0, blue: 14.0 / 255.0)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                        // Subtle recessed film-chamber inner track shadow
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .stroke(Color.black.opacity(0.75), lineWidth: 2.4)
-                            .blur(radius: 1.0)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                )
+                .aspectRatio(1200.0 / 575.0, contentMode: .fit)
+                .frame(height: 118)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .stroke(
-                            isHoveringDropZone ? Color.white.opacity(0.92) : PlataColors.crimsonAccent.opacity(0.78),
-                            lineWidth: isHoveringDropZone ? 2.0 : 1.15
+                            isHoveringDropZone
+                                ? PlataColors.crimsonAccent
+                                : (isDragging || chamberHintPulse)
+                                    ? PlataColors.crimsonAccent.opacity(0.78)
+                                    : Color.white.opacity(0.22),
+                            lineWidth: isHoveringDropZone ? 2.0 : 1.0
                         )
                 )
                 .shadow(
-                    color: PlataColors.crimsonAccent.opacity(isHoveringDropZone ? 0.68 : 0.30),
-                    radius: isHoveringDropZone ? 14 : 8,
-                    y: 2
+                    color: isHoveringDropZone ? PlataColors.crimsonAccent.opacity(0.65) : Color.black.opacity(0.85),
+                    radius: isHoveringDropZone ? 14 : 6,
+                    y: 3
                 )
-                .scaleEffect(isHoveringDropZone ? 1.025 : 1.0)
+                .scaleEffect(isHoveringDropZone ? 1.03 : 1.0)
                 .animation(.spring(response: 0.2, dampingFraction: 0.78), value: isHoveringDropZone)
-            }
-            .buttonStyle(MachinedButtonStyle())
-            .background(
-                GeometryReader { g in
-                    Color.clear.preference(key: CabinetDropZoneKey.self, value: g.frame(in: .named("filmCabinetSpace")))
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    HapticEngine.shared.dialTick()
+                    SoundEngine.shared.playDetentTick()
+                    withAnimation(.easeInOut(duration: 0.18)) { chamberHintPulse = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                        withAnimation(.easeInOut(duration: 0.25)) { chamberHintPulse = false }
+                    }
                 }
-            )
+                .background(
+                    GeometryReader { g in
+                        Color.clear.preference(key: CabinetDropZoneKey.self, value: g.frame(in: .global))
+                    }
+                )
+
+                MachinedSlottedScrew(diameter: 8.5, angleDegrees: 38)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(AnodizedDeckBackground(showCornerScrews: true))
+        .fixedSize(horizontal: false, vertical: true)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color.white.opacity(0.14)).frame(height: 0.8)
+        }
     }
 
     private static func makeFastPreviewImage(_ source: UIImage, maxLongEdge: CGFloat) -> UIImage {

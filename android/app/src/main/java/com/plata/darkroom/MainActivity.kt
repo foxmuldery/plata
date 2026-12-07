@@ -2139,7 +2139,7 @@ private fun PlataAppRoot(
                             putExtra(Intent.EXTRA_STREAM, result.shareUri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 AG47 银盐冲印", appLanguage)))
+                        context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐冲印", appLanguage)))
                     }
                 )
             }
@@ -2232,7 +2232,7 @@ private fun PlataAppRoot(
                                         PlataOffscreenExporter.saveStandaloneBitmapToGallery(
                                             context = context,
                                             bitmap = cardBmp,
-                                            fileNamePrefix = "AG47_CARD_${selectedRecipe.name}"
+                                            fileNamePrefix = "Ag47_CARD_${selectedRecipe.name}"
                                         )
                                         cardBmp.recycle()
                                     }
@@ -2303,7 +2303,7 @@ private fun PlataAppRoot(
                                     putExtra(Intent.EXTRA_STREAM, result.shareUri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 AG47 银盐成片", appLanguage)))
+                                context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐成片", appLanguage)))
                             } else {
                                 postBanner(PlataL10n.tr("分享渲染失败，请重试", appLanguage))
                             }

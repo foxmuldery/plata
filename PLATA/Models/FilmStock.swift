@@ -522,7 +522,7 @@ enum PrintMatStyle: String, CaseIterable, Identifiable, Codable, Sendable {
         case .fullBleed:    return PlataL10n.translate("满幅无边框")
         case .museumMat:    return PlataL10n.translate("画廊白卡（博物馆光学重心留白）")
         case .filedCarrier: return PlataL10n.translate("手工锉边黑框 + 博物馆卡纸")
-        case .filmStrip:    return PlataL10n.translate("135 胶片齿孔片边（AG47 片号暗刻）")
+        case .filmStrip:    return PlataL10n.translate("135 胶片齿孔片边（Ag47 片号暗刻）")
         case .obsidianMat:  return PlataL10n.translate("暗房黑卡（深炭哑光博物馆黑卡纸）")
         case .doubleRule:   return PlataL10n.translate("典藏双线（温润巴莱塔画册双细线框）")
         case .instantPlate: return PlataL10n.translate("拍立得展片（经典厚底留白手写卡）")

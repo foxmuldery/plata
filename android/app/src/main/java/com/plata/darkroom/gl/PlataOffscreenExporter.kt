@@ -221,7 +221,7 @@ object PlataOffscreenExporter {
         }
 
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "AG47_${params.baseRecipeName.replace(" ", "_")}_$stamp.jpg"
+        val fileName = "Ag47_${params.baseRecipeName.replace(" ", "_")}_$stamp.jpg"
 
         val printsDir = File(context.cacheDir, "prints").apply { if (!exists()) mkdirs() }
         val shareFile = File(printsDir, fileName)
@@ -619,7 +619,7 @@ object PlataOffscreenExporter {
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
             letterSpacing = 0.12f
         }
-        val rebateText = "AG47 $stockCode  ·  14A ▸"
+        val rebateText = "Ag47 $stockCode  ·  14A ▸"
 
         if (horizontalSprockets) {
             val holeW = sprocketBand * 0.42f
@@ -681,7 +681,7 @@ object PlataOffscreenExporter {
         return strip
     }
 
-    /** Contemporary gallery plaque: ZERO HI/SH/GR/GN darkroom recipe params; Film + 7-step swatches paired on left, crimson ● AG47 on right. */
+    /** Contemporary gallery plaque: ZERO HI/SH/GR/GN darkroom recipe params; Film + 7-step swatches paired on left, crimson ● Ag47 on right. */
     private fun drawContemporaryExhibitionPlaque(
         canvas: Canvas,
         leftX: Float,
@@ -727,9 +727,11 @@ object PlataOffscreenExporter {
             cursorY += titleSize * 1.18f
         }
 
+        var lastBaselineY = plaqueTop + maxOf(24f, (shortEdge * 0.036f).roundToInt().toFloat())
         // Row 2 Left: Clean DateStamp + 7-Step Silver-Gelatin Tonal Swatches paired side-by-side
         val showDate = plaque.showFilmInfo && plaque.dateStamp.isNotBlank()
         if (showDate || plaque.showTonalSwatches) {
+            lastBaselineY = cursorY
             var xCursor = leftX
             val sh = maxOf(11f, (shortEdge * 0.014f).roundToInt().toFloat())
             val rowTop = cursorY - metaSize * 0.85f
@@ -771,29 +773,27 @@ object PlataOffscreenExporter {
                 typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
             }
             canvas.drawText("“$note”", leftX, cursorY, notePaint)
+            lastBaselineY = cursorY
         }
 
-        // Right column: Prominent 2-Line-Tall Crimson Dot + AG47 Archival Signature anchored cleanly at bottom-right!
+        // Right column: Tight Swiss-German geometric sans Ag47 Archival Signature flush-bottom-aligned with balance line!
         if (plaque.showBrandStamp) {
-            val brandSize = maxOf(24f, (shortEdge * 0.036f).roundToInt().toFloat())
-            val brandText = "AG47"
+            val brandSize = maxOf(25f, (shortEdge * 0.037f).roundToInt().toFloat())
+            val brandText = "Ag47"
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = inkPrimary
                 textSize = brandSize
-                typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-                letterSpacing = 0.14f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+                letterSpacing = -0.028f
             }
             val textW = brandPaint.measureText(brandText)
             val textX = rightX - textW
-            val twoRowHeight = maxOf(brandSize, (cursorY - plaqueTop) - maxOf(4f, shortEdge * 0.004f))
-            val centerY = plaqueTop + twoRowHeight * 0.5f
-            val fm = brandPaint.fontMetrics
-            val baselineY = centerY - (fm.ascent + fm.descent) * 0.5f
+            val baselineY = maxOf(plaqueTop + brandSize, lastBaselineY)
             canvas.drawText(brandText, textX, baselineY, brandPaint)
 
-            val dotR = maxOf(5.0f, brandSize * 0.17f)
-            val dotCx = textX - dotR - maxOf(8f, brandSize * 0.28f)
-            val dotCy = centerY
+            val dotR = maxOf(4.8f, brandSize * 0.16f)
+            val dotCx = textX - dotR - maxOf(6f, brandSize * 0.22f)
+            val dotCy = baselineY - brandSize * 0.36f
             canvas.drawCircle(dotCx, dotCy, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = crimsonDot; style = Paint.Style.FILL })
         }
     }
@@ -824,7 +824,7 @@ object PlataOffscreenExporter {
 <?xpacket end="w"?>"""
 
             exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-            exif.setAttribute(ExifInterface.TAG_SOFTWARE, "AG47 Darkroom 2.0.0")
+            exif.setAttribute(ExifInterface.TAG_SOFTWARE, "Ag47 Darkroom 2.0.0")
             exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, recipeSummary)
             exif.setAttribute(ExifInterface.TAG_USER_COMMENT, recipeSummary)
             exif.setAttribute(ExifInterface.TAG_XMP, xmpPacket)

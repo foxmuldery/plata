@@ -329,7 +329,7 @@ struct CameraScreenView: View {
 
     private var portraitCameraBody: some View {
         VStack(spacing: 0) {
-            // Titanium-silver top plate (3 calm anchors: AG47 | 35mm Film Canister Window | Telemetry + Drawer + Info)
+            // Titanium-silver top plate (3 calm anchors: Ag47 | 35mm Film Canister Window | Telemetry + Drawer + Info)
             pureTopTelemetryBar
                 .opacity(camera.isCameraControlsFullscreen ? 0.0 : 1.0)
                 .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
@@ -778,17 +778,17 @@ struct CameraScreenView: View {
     private var pureTopTelemetryBar: some View {
         let darkEngraving = Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0)
         return HStack(spacing: 8) {
-            // Left: Recessed glossy crimson enamel dot + laser-engraved black AG47 on brushed titanium-silver top plate
+            // Left: Recessed glossy crimson enamel dot + laser-engraved black Ag47 on brushed titanium-silver top plate
             Button {
                 HapticEngine.shared.keyClick()
                 SoundEngine.shared.playFilterClick()
                 showDiagnosticsSheet = true
             } label: {
-                HStack(spacing: 6.5) {
+                HStack(spacing: 5.5) {
                     CrimsonPilotDot(size: 7.5, glow: false, concave: true)
-                    Text("AG47")
-                        .font(.system(size: 14.5, weight: .bold, design: .monospaced))
-                        .tracking(1.6)
+                    Text("Ag47")
+                        .font(.system(size: 15.5, weight: .bold))
+                        .tracking(-0.4)
                         .foregroundStyle(darkEngraving)
                         .shadow(color: Color.white.opacity(0.45), radius: 0.3, y: 0.7)
                 }
@@ -796,11 +796,11 @@ struct CameraScreenView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("AG47，点按打开机身设置与诊断")
+            .accessibilityLabel("Ag47，点按打开机身设置与诊断")
 
             Spacer(minLength: 16)
 
-            // Off-center right: Compact square-ish recessed 35mm Film-Back Side-Window (generous left titanium space for AG47!)
+            // Off-center right: Compact square-ish recessed 35mm Film-Back Side-Window (generous left titanium space for Ag47!)
             VintageFilmMemoWindow(
                 stockCode: recipeStore.selectedStock.code,
                 iso: recipeStore.selectedStock.iso,
@@ -1559,7 +1559,7 @@ struct CameraScreenView: View {
                 HStack(spacing: 8) {
                     MachinedSlottedScrew(diameter: 9, angleDegrees: -30)
                     CrimsonPilotDot(size: 7, glow: false, concave: true)
-                    Text("AG47 · \(l10n.tr("机身记忆预设"))")
+                    Text("Ag47 · \(l10n.tr("机身记忆预设"))")
                         .font(.system(size: 13.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0))
                     Spacer()
