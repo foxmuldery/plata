@@ -219,6 +219,23 @@ enum class SnapFocusMode(
     }
 }
 
+/** Three-stop combined Aperture × Shutter × Focus optical shortcut mounted coaxially on the shutter collar. */
+enum class OpticalApertureMode(
+    val code: String,
+    val labelZh: String,
+    val bokehStrength: Float,
+    val deepClarityBoost: Float
+) {
+    SHALLOW("f/1.4", "大光圈 · 浅景深", 0.85f, 0.0f),
+    BALANCED("P", "均衡曝光", 0.0f, 0.0f),
+    DEEP("f/11", "小光圈 · 超焦距全景深", 0.0f, 0.24f);
+
+    companion object {
+        fun fromCode(raw: String?): OpticalApertureMode =
+            entries.firstOrNull { it.code == raw } ?: BALANCED
+    }
+}
+
 enum class DarkroomChemistryMode(
     val code: String,
     val shortZh: String,
@@ -439,7 +456,10 @@ data class DarkroomParams(
     val exportGrainScaleBoost: Float = 1.0f,
     val isRawOpticalSource: Boolean = false,
     val dodgeBurnPrimitives: List<DodgeBurnPrimitive> = emptyList(),
-    val showDodgeBurnMask: Boolean = false
+    val showDodgeBurnMask: Boolean = false,
+    val opticalApertureMode: OpticalApertureMode = OpticalApertureMode.BALANCED,
+    val opticalFocusX: Float = 0.5f,
+    val opticalFocusY: Float = 0.5f
 ) {
     val effectiveMatStyle: PrintMatStyle
         get() = if (matStyle != PrintMatStyle.FULL_BLEED) {

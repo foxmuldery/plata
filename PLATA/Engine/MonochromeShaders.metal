@@ -6,7 +6,7 @@ struct VertexOut {
     float2 uv;
 };
 
-/// 240-byte strictly 16-byte aligned uniform block shared identically between Swift and MSL.
+/// 256-byte strictly 16-byte aligned uniform block shared identically between Swift and MSL.
 struct MonochromeUniforms {
     float4 filmWeightsAndGain;   // xyz: emulsion linear sRGB weights, w: maxAutoGain (12.0 soft / 1.0 raw)
     float4 filterTransAndP3;     // xyz: optical filter linear transmission, w: isDisplayP3 (0 or 1)
@@ -23,6 +23,7 @@ struct MonochromeUniforms {
     float4 spectralTileAndTau;   // x: stockTileIdx (0..5 or -1), y: filterTileIdx (0..4), z: tau81, w: useSpectralLUT (0/1)
     float4 emulsionCraft;        // x: filmSoftness (0..0.45), y: callierQ (0..0.38), z: grainMorphology (0=tab..1=cubic), w: showZebra (0/1)
     float4 darkroomCraft;        // x: chemistryMode (0=STD,1=2-BATH,2=2-TRAY,3=SPLIT), y: showZoneMap (0/1), z: tpdfDither (0/1), w: reserved
+    float4 opticalAperture;      // x: shallowBokehStrength (0..1), yz: normalized focusPoint UV, w: deepClarityBoost (0..0.35)
 };
 
 struct BlurUniforms {
@@ -560,7 +561,45 @@ fragment float4 plataCompositePassFragment(
     float acutance = u.acutanceAndBypass.y;
     float filmSoftness = clamp(u.emulsionCraft.x, 0.0f, 0.45f);
     float callierQ = clamp(u.emulsionCraft.y, 0.0f, 0.38f);
-    if (abs(acutance) > 0.005f || filmSoftness > 0.005f || callierQ > 0.005f) {
+    float shallowBokeh = clamp(u.opticalAperture.x, 0.0f, 1.0f);
+    float deepClarity = clamp(u.opticalAperture.w, 0.0f, 0.35f);
+
+    // Stage 2.5: Rangefinder Optical Shallow-DOF Disc Bokeh (f/1.4 mode, strictly pre-grain so bokeh wears real silver grain!)
+    float cocWeight = 0.0f;
+    if (shallowBokeh > 0.01f) {
+        float viewAspect = viewSize.x / max(viewSize.y, 1.0f);
+        float2 fDelta = (in.uv - u.opticalAperture.yz) * float2(viewAspect, 1.0f);
+        float fDist = length(fDelta);
+        cocWeight = smoothstep(0.19f, 0.66f, fDist) * shallowBokeh;
+        if (cocWeight > 0.01f) {
+            float maxBlurPx = clamp(shortEdge * 0.0145f, 4.0f, 28.0f) * cocWeight;
+            float2 bStep = maxBlurPx / viewSize;
+            constexpr float2 vogel[12] = {
+                float2( 0.288f,  0.000f), float2(-0.369f,  0.337f),
+                float2( 0.056f, -0.608f), float2( 0.491f,  0.517f),
+                float2(-0.774f, -0.145f), float2( 0.654f, -0.579f),
+                float2(-0.184f,  0.903f), float2(-0.465f, -0.822f),
+                float2( 0.946f,  0.296f), float2(-0.885f,  0.432f),
+                float2( 0.366f, -0.922f), float2( 0.294f,  0.955f)
+            };
+            float sumLin = srgbEOTF1(y) * 1.15f;
+            float sumW = 1.15f;
+            for (int k = 0; k < 12; k++) {
+                float2 sUv = clamp(in.uv + vogel[k] * bStep, 0.0f, 1.0f);
+                float sr = baseTex.sample(linSampler, sUv).r;
+                if (sr >= 0.0f) {
+                    float sLin = srgbEOTF1(sr);
+                    // Optical specular highlight bokeh weighting (bright points bloom into creamy round discs)
+                    float w = 1.0f + sLin * 0.65f;
+                    sumLin += sLin * w;
+                    sumW += w;
+                }
+            }
+            y = srgbOETF1(clamp(sumLin / max(sumW, 1e-4f), 0.0f, 1.0f));
+        }
+    }
+
+    if (abs(acutance) > 0.005f || filmSoftness > 0.005f || callierQ > 0.005f || deepClarity > 0.005f) {
         float radiusPx = max(u.acutanceAndBypass.z * (shortEdge / 3000.0f), 0.75f);
         float2 texel = radiusPx / viewSize;
         // Tight 1-2 px kernel scaled to physical silver grain diameter for bidirectional halo clamping
@@ -624,7 +663,7 @@ fragment float4 plataCompositePassFragment(
         float midMask = 0.45f + 0.55f * (4.0f * y * (1.0f - y));
         // Callier Q bell peaks at medium silver density (D ~ 1.2-1.5 -> print y ~ 0.42), tapering to 0 at Dmin/Dmax
         float callierBell = exp(-pow((y - 0.42f) / 0.26f, 2.0f));
-        float totalMicroContrast = acutance * midMask + callierQ * 0.55f * callierBell;
+        float totalMicroContrast = (acutance * midMask + callierQ * 0.55f * callierBell + deepClarity * midMask) * (1.0f - cocWeight * 0.85f);
         // Compensating Two-Bath surface development adds subtle Eberhard adjacency crispness
         if (u.darkroomCraft.x > 0.5f && u.darkroomCraft.x < 1.5f) {
             totalMicroContrast += 0.10f * midMask;

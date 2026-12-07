@@ -1090,9 +1090,29 @@ struct VintageFilmMemoWindow: View {
                 // Pitch-dark camera film chamber interior
                 Color(red: 6.0 / 255.0, green: 7.0 / 255.0, blue: 9.0 / 255.0)
 
-                // 3. Real 3D horizontal 35mm film canister resting inside the dark chamber
+                // 3. Real 3D horizontal 35mm film canister resting inside the dark chamber (with authentic protruding left spool hub!)
                 ZStack {
                     HStack(spacing: 0) {
+                        // Authentic protruding 35mm brushed-steel spool spindle stub on the left end
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: Color(white: 0.14), location: 0.00),
+                                        .init(color: Color(white: 0.62), location: 0.36),
+                                        .init(color: Color(white: 0.28), location: 0.72),
+                                        .init(color: Color(white: 0.08), location: 1.00)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 5.5, height: 14)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                    .stroke(Color.black.opacity(0.65), lineWidth: 0.6)
+                            )
+
                         // Left crimped matte-gunmetal 35mm canister end-cap + metallic rolled rim
                         ZStack(alignment: .trailing) {
                             LinearGradient(
@@ -1115,7 +1135,7 @@ struct VintageFilmMemoWindow: View {
                                 .fill(Color.black.opacity(0.85))
                                 .frame(width: 1.0)
                         }
-                        .frame(width: 11)
+                        .frame(width: 10)
 
                         // Painted cylindrical film cartridge barrel (stock-specific color + accent band + DX foil code + model label)
                         ZStack {
@@ -1312,9 +1332,366 @@ struct VintageFilmMemoWindow: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 5.0, style: .continuous))
             .padding(3.5)
+
+            // Subtle machined chrome latch notch at bottom-center bezel lip hinting the film door opens on tap
+            VStack {
+                Spacer()
+                RoundedRectangle(cornerRadius: 1.2, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(white: 0.85), Color(white: 0.42)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 16, height: 2.6)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 1.2, style: .continuous)
+                            .stroke(Color.black.opacity(0.75), lineWidth: 0.5)
+                    )
+                    .offset(y: 0.8)
+            }
+            .allowsHitTesting(false)
         }
         .frame(width: 164, height: 42)
         .shadow(color: Color.white.opacity(0.55), radius: 0.6, y: 1.0)
+    }
+}
+
+/// Proposal 3: Central 96pt Knurled-Bezel Brushed-Silver Shutter with Coaxial 3-Stop Curved Mechanical Collar Lever (f/1.4 · P · f/11).
+struct CoaxialApertureShutterAssembly: View {
+    let selectedMode: OpticalApertureMode
+    let onSelectMode: (OpticalApertureMode) -> Void
+    let onShutterTap: () -> Void
+    let shutterAccessibilityLabel: String
+
+    private let modes = OpticalApertureMode.allCases
+    @State private var continuousIdx: CGFloat = 1 // 0 = f/1.4, 1 = P, 2 = f/11
+    @State private var dragStartIdx: CGFloat? = nil
+    @State private var lastDetent: Int = 1
+
+    private func idxFor(_ mode: OpticalApertureMode) -> Int {
+        modes.firstIndex(of: mode) ?? 1
+    }
+
+    var body: some View {
+        // Angle offset in degrees: 0 -> +38° (left/7:30 f/1.4), 1 -> 0° (bottom/6:00 P), 2 -> -38° (right/4:30 f/11)
+        let leverRotDeg = Double((1.0 - continuousIdx) * 38.0)
+
+        ZStack(alignment: .top) {
+            // 1. Recessed dark CNC curved arc track & engraved f/1.4 · P · f/11 markings hugging the lower shutter rim
+            Canvas { ctx, size in
+                let center = CGPoint(x: size.width * 0.5, y: 50.0)
+                let trackR: CGFloat = 55.5
+
+                // Deep milled dark curved track groove
+                var groove = Path()
+                groove.addArc(
+                    center: center,
+                    radius: trackR,
+                    startAngle: .degrees(44),
+                    endAngle: .degrees(136),
+                    clockwise: false
+                )
+                ctx.stroke(
+                    groove,
+                    with: .color(Color(white: 0.03)),
+                    style: StrokeStyle(lineWidth: 11.5, lineCap: .round)
+                )
+                // Inner rim metallic highlight
+                ctx.stroke(
+                    groove,
+                    with: .color(Color.white.opacity(0.14)),
+                    style: StrokeStyle(lineWidth: 12.6, lineCap: .round)
+                )
+                ctx.stroke(
+                    groove,
+                    with: .color(Color(white: 0.05)),
+                    style: StrokeStyle(lineWidth: 10.6, lineCap: .round)
+                )
+
+                // Three tiny engraved detent pins inside the arc track (left f/1.4, center crimson P, right f/11)
+                let stopAngles: [(idx: Int, deg: Double, isCenter: Bool)] = [
+                    (0, 128.0, false),
+                    (1, 90.0, true),
+                    (2, 52.0, false)
+                ]
+                for stop in stopAngles {
+                    let rad = stop.deg * .pi / 180.0
+                    let pt = CGPoint(x: center.x + CGFloat(cos(rad)) * trackR, y: center.y + CGFloat(sin(rad)) * trackR)
+                    let dotR: CGFloat = stop.isCenter ? 2.6 : 1.9
+                    let dotRect = CGRect(x: pt.x - dotR, y: pt.y - dotR, width: dotR * 2, height: dotR * 2)
+                    let isSel = idxFor(selectedMode) == stop.idx
+                    let col: Color = stop.isCenter
+                        ? PlataColors.crimsonAccent.opacity(isSel ? 1.0 : 0.72)
+                        : Color.white.opacity(isSel ? 0.92 : 0.42)
+                    ctx.fill(Path(ellipseIn: dotRect), with: .color(col))
+                }
+
+                // Crisp engraved mode labels flanking the coaxial arc (f/1.4 left, P lower-right of center tab, f/11 right)
+                let lbl14 = ctx.resolve(
+                    Text("f/1.4")
+                        .font(.system(size: 10.5, weight: selectedMode == .shallow ? .bold : .medium, design: .monospaced))
+                        .foregroundStyle(selectedMode == .shallow ? Color.white : Color(white: 0.72))
+                )
+                ctx.draw(lbl14, at: CGPoint(x: center.x - 58.0, y: center.y + 38.0), anchor: .center)
+
+                let lblP = ctx.resolve(
+                    Text("P")
+                        .font(.system(size: 10.5, weight: selectedMode == .balanced ? .bold : .medium, design: .monospaced))
+                        .foregroundStyle(selectedMode == .balanced ? PlataColors.crimsonReadout : Color(white: 0.70))
+                )
+                ctx.draw(lblP, at: CGPoint(x: center.x + 19.5, y: center.y + 68.5), anchor: .center)
+
+                let lbl11 = ctx.resolve(
+                    Text("f/11")
+                        .font(.system(size: 10.5, weight: selectedMode == .deep ? .bold : .medium, design: .monospaced))
+                        .foregroundStyle(selectedMode == .deep ? Color.white : Color(white: 0.72))
+                )
+                ctx.draw(lbl11, at: CGPoint(x: center.x + 58.0, y: center.y + 38.0), anchor: .center)
+            }
+            .frame(width: 164, height: 138)
+            .allowsHitTesting(false)
+
+            // 2. Sculpted Coaxial Brushed-Silver Finger Lever Tab pivoting cleanly around the shutter axis (center at y=50)
+            ZStack {
+                // Machined concentric ring shoulder + protruding sculpted silver thumb tab
+                Canvas { ctx, size in
+                    let c = CGPoint(x: size.width * 0.5, y: 50.0)
+                    // Subtle tapered brushed-silver paddle extending straight down from rim (46pt..72pt)
+                    var tab = Path()
+                    tab.move(to: CGPoint(x: c.x - 10.5, y: c.y + 42.0))
+                    tab.addLine(to: CGPoint(x: c.x + 10.5, y: c.y + 42.0))
+                    tab.addLine(to: CGPoint(x: c.x + 7.2, y: c.y + 68.0))
+                    tab.addQuadCurve(to: CGPoint(x: c.x - 7.2, y: c.y + 68.0), control: CGPoint(x: c.x, y: c.y + 74.5))
+                    tab.closeSubpath()
+
+                    // Cast drop shadow onto matte-black vulcanite
+                    ctx.drawLayer { layer in
+                        layer.addFilter(.shadow(color: Color.black.opacity(0.82), radius: 3.5, x: 0, y: 2.5))
+                        layer.fill(
+                            tab,
+                            with: .linearGradient(
+                                Gradient(colors: [Color(white: 0.90), Color(white: 0.64), Color(white: 0.82), Color(white: 0.44)]),
+                                startPoint: CGPoint(x: c.x - 10, y: c.y + 42),
+                                endPoint: CGPoint(x: c.x + 10, y: c.y + 73)
+                            )
+                        )
+                    }
+                    ctx.stroke(
+                        tab,
+                        with: .linearGradient(
+                            Gradient(colors: [Color.white.opacity(0.85), Color.black.opacity(0.65)]),
+                            startPoint: CGPoint(x: c.x - 8, y: c.y + 44),
+                            endPoint: CGPoint(x: c.x + 8, y: c.y + 72)
+                        ),
+                        lineWidth: 0.85
+                    )
+
+                    // Recessed glossy crimson enamel jewel dot on the finger lever paddle
+                    let dotR: CGFloat = 3.2
+                    let dotC = CGPoint(x: c.x, y: c.y + 57.5)
+                    let dotRect = CGRect(x: dotC.x - dotR, y: dotC.y - dotR, width: dotR * 2, height: dotR * 2)
+                    ctx.fill(
+                        Path(ellipseIn: dotRect),
+                        with: .radialGradient(
+                            Gradient(colors: [Color(red: 230.0 / 255.0, green: 48.0 / 255.0, blue: 54.0 / 255.0), Color(red: 138.0 / 255.0, green: 14.0 / 255.0, blue: 20.0 / 255.0)]),
+                            center: CGPoint(x: dotC.x - 1.0, y: dotC.y - 1.0),
+                            startRadius: 0.5,
+                            endRadius: dotR
+                        )
+                    )
+                    ctx.stroke(Path(ellipseIn: dotRect), with: .color(Color.black.opacity(0.65)), lineWidth: 0.7)
+                }
+            }
+            .frame(width: 164, height: 138)
+            .rotationEffect(.degrees(leverRotDeg), anchor: UnitPoint(x: 0.5, y: 50.0 / 138.0))
+            .allowsHitTesting(false)
+
+            // 3. Dedicated lower coaxial lever touch surface (cleanly separated from the 96pt inner shutter button!)
+            Color.clear
+                .frame(width: 160, height: 46)
+                .offset(y: 94)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { val in
+                            if dragStartIdx == nil {
+                                dragStartIdx = continuousIdx
+                                lastDetent = idxFor(selectedMode)
+                            }
+                            let start = dragStartIdx ?? continuousIdx
+                            let raw = min(max(start + val.translation.width / 42.0, -0.12), 2.12)
+                            continuousIdx = raw
+                            let nearest = min(max(Int(raw.rounded()), 0), modes.count - 1)
+                            if nearest != lastDetent {
+                                lastDetent = nearest
+                                HapticEngine.shared.switchSnap()
+                                SoundEngine.shared.playSwitchSnap()
+                                onSelectMode(modes[nearest])
+                            }
+                        }
+                        .onEnded { val in
+                            let wasTap = abs(val.translation.width) < 7 && abs(val.translation.height) < 7
+                            let target: Int
+                            if wasTap {
+                                if val.location.x < 54 {
+                                    target = 0
+                                } else if val.location.x > 106 {
+                                    target = 2
+                                } else {
+                                    target = 1
+                                }
+                                if target != idxFor(selectedMode) {
+                                    HapticEngine.shared.switchSnap()
+                                    SoundEngine.shared.playSwitchSnap()
+                                    onSelectMode(modes[target])
+                                }
+                            } else {
+                                target = min(max(Int(continuousIdx.rounded()), 0), modes.count - 1)
+                                if target != idxFor(selectedMode) {
+                                    onSelectMode(modes[target])
+                                }
+                            }
+                            dragStartIdx = nil
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.76)) {
+                                continuousIdx = CGFloat(target)
+                            }
+                        }
+                )
+                .accessibilityLabel("光圈快门组合拨环，当前 \(selectedMode.rawValue) \(selectedMode.localizedTitle)")
+
+            // 4. Pure Central 96pt Knurled-Bezel Brushed-Silver Concentric Shutter Button sitting proudly on top
+            Button {
+                onShutterTap()
+            } label: {
+                LatheTurnedShutterAssembly(outerDiameter: 96)
+            }
+            .buttonStyle(MachinedShutterButtonStyle())
+            .padding(.top, 2)
+            .accessibilityLabel(shutterAccessibilityLabel)
+        }
+        .frame(width: 164, height: 140)
+        .onAppear {
+            let idx = idxFor(selectedMode)
+            continuousIdx = CGFloat(idx)
+            lastDetent = idx
+        }
+        .onChange(of: selectedMode) { _, next in
+            if dragStartIdx == nil {
+                let idx = idxFor(next)
+                lastDetent = idx
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.76)) {
+                    continuousIdx = CGFloat(idx)
+                }
+            }
+        }
+    }
+}
+
+/// Classic compact German flush-inset curved-dial mechanical frame counter window (even numerals, odd dots, crimson milestones & top pointer).
+struct FlushArcFrameCounter: View {
+    let frameCount: Int
+    let onTap: () -> Void
+    let onLongPressReset: () -> Void
+
+    @State private var animatedCount: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            // Flush-inset recessed stadium slot (zero bulky protruding bezel!)
+            Capsule(style: .continuous)
+                .fill(Color(red: 7.0 / 255.0, green: 8.0 / 255.0, blue: 10.0 / 255.0))
+                .overlay {
+                    Canvas { ctx, size in
+                        let cx = size.width * 0.5
+                        let cy = size.height * 0.56
+                        let pxPerFrame: CGFloat = 11.2
+
+                        // Subtle curved dark matte drum gradient
+                        ctx.fill(
+                            Path(CGRect(origin: .zero, size: size)),
+                            with: .linearGradient(
+                                Gradient(colors: [Color.black.opacity(0.65), Color(white: 0.14), Color.black.opacity(0.75)]),
+                                startPoint: CGPoint(x: 0, y: 0),
+                                endPoint: CGPoint(x: size.width, y: 0)
+                            )
+                        )
+
+                        let centerIdx = Int(animatedCount.rounded())
+                        for n in (centerIdx - 4)...(centerIdx + 4) {
+                            guard n >= 0 && n <= 36 else { continue }
+                            let delta = CGFloat(n) - animatedCount
+                            let x = cx + delta * pxPerFrame
+                            guard x > -8 && x < size.width + 8 else { continue }
+                            let normDist = min(abs(delta) / 3.0, 1.0)
+                            let alpha = Double(1.0 - normDist * normDist * 0.80)
+                            // Gentle cylindrical arc vertical curve
+                            let yCurve = cy + (delta * delta) * 0.28
+                            let isMilestone = (n == 12 || n == 24 || n == 36)
+
+                            if n % 2 == 0 {
+                                let resolved = ctx.resolve(
+                                    Text("\(n)")
+                                        .font(.system(size: abs(delta) < 0.45 ? 10.2 : 8.6, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(isMilestone ? PlataColors.crimsonReadout.opacity(alpha) : Color.white.opacity(alpha))
+                                )
+                                ctx.draw(resolved, at: CGPoint(x: x, y: yCurve), anchor: .center)
+                            } else {
+                                let dotR: CGFloat = abs(delta) < 0.45 ? 1.5 : 1.15
+                                let rect = CGRect(x: x - dotR, y: yCurve - dotR, width: dotR * 2, height: dotR * 2)
+                                ctx.fill(Path(ellipseIn: rect), with: .color(Color.white.opacity(alpha * 0.85)))
+                            }
+                        }
+
+                        // Fixed crimson downward index triangle at top-center
+                        var tri = Path()
+                        tri.move(to: CGPoint(x: cx, y: 4.5))
+                        tri.addLine(to: CGPoint(x: cx - 3.0, y: 0.5))
+                        tri.addLine(to: CGPoint(x: cx + 3.0, y: 0.5))
+                        tri.closeSubpath()
+                        ctx.fill(tri, with: .color(PlataColors.crimsonAccent))
+
+                        // Subtle domed magnifying glass specular reflection
+                        var glare = Path()
+                        glare.move(to: CGPoint(x: size.width * 0.12, y: 0))
+                        glare.addLine(to: CGPoint(x: size.width * 0.34, y: 0))
+                        glare.addLine(to: CGPoint(x: size.width * 0.22, y: size.height))
+                        glare.addLine(to: CGPoint(x: size.width * 0.04, y: size.height))
+                        glare.closeSubpath()
+                        ctx.fill(glare, with: .color(Color.white.opacity(0.14)))
+                    }
+                    .clipShape(Capsule(style: .continuous))
+                }
+                .overlay(
+                    Capsule(style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.95), Color.white.opacity(0.28)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1.0
+                        )
+                )
+        }
+        .frame(width: 60, height: 22)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onTap()
+        }
+        .onLongPressGesture(minimumDuration: 0.45) {
+            onLongPressReset()
+        }
+        .onAppear {
+            animatedCount = CGFloat(min(max(frameCount, 0), 36))
+        }
+        .onChange(of: frameCount) { _, next in
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.80)) {
+                animatedCount = CGFloat(min(max(next, 0), 36))
+            }
+        }
+        .accessibilityLabel("机械过片计数器，当前第 \(frameCount) 张，满卷 36 张")
     }
 }
 

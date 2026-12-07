@@ -788,7 +788,7 @@ fun PrintRoomScreen(
             .fillMaxSize()
             .background(Color(0xFF0E0F12))
     ) {
-        val isTwoColumn = maxWidth > maxHeight || maxWidth >= 520.dp
+        val isTwoColumn = maxWidth > maxHeight || (maxWidth >= 560.dp && maxHeight > 0.dp && (maxWidth / maxHeight) >= 0.72f)
         val consoleW = (maxWidth * 0.45f).coerceIn(268.dp, 372.dp)
         if (isTwoColumn) {
             Row(modifier = Modifier.fillMaxSize()) {

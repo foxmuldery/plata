@@ -446,6 +446,13 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             1f,
             0f
         )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(compositeProgram, "uOpticalAperture"),
+            params.opticalApertureMode.bokehStrength,
+            params.opticalFocusX,
+            params.opticalFocusY,
+            params.opticalApertureMode.deepClarityBoost
+        )
         uploadDodgeBurnUniforms(compositeProgram, params, showMask = params.showDodgeBurnMask)
         drawQuad(screenQuad)
     }

@@ -389,7 +389,7 @@ fun FilmCatalogSheet(
             .fillMaxSize()
             .background(PlataColors.ChassisBlack)
     ) {
-        val isTwoColumn = maxWidth > maxHeight || maxWidth >= 520.dp
+        val isTwoColumn = maxWidth > maxHeight || (maxWidth >= 560.dp && maxHeight > 0.dp && (maxWidth / maxHeight) >= 0.72f)
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Header

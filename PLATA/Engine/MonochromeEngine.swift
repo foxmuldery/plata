@@ -146,7 +146,7 @@ final class LiveFrameBridge: @unchecked Sendable {
     }
 }
 
-/// Strictly 16-byte aligned 240-byte uniform block mirroring MonochromeUniforms in MonochromeShaders.metal.
+/// Strictly 16-byte aligned 256-byte uniform block mirroring MonochromeUniforms in MonochromeShaders.metal.
 struct MonochromeUniformsSwift {
     var filmWeightsAndGain: SIMD4<Float>
     var filterTransAndP3: SIMD4<Float>
@@ -163,6 +163,7 @@ struct MonochromeUniformsSwift {
     var spectralTileAndTau: SIMD4<Float>
     var emulsionCraft: SIMD4<Float>
     var darkroomCraft: SIMD4<Float>
+    var opticalAperture: SIMD4<Float>
 }
 
 private struct BlurUniformsSwift {
@@ -240,6 +241,8 @@ struct MonochromeRenderConfig: Equatable, Sendable {
     var isRawOpticalSource: Bool = false
     var dodgeBurnPrimitives: [DodgeBurnPrimitive] = []
     var showDodgeBurnMask: Bool = false
+    var opticalApertureMode: OpticalApertureMode = .balanced
+    var opticalFocusPoint: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
 }
 
 /// Real-photo EXIF / IPTC / XMP provenance metadata written into exported PLATA prints.
@@ -570,6 +573,12 @@ final class MonochromeEngine: @unchecked Sendable {
                 config.showZoneMap ? 1.0 : 0.0,
                 1.0,
                 0.0
+            ),
+            opticalAperture: SIMD4<Float>(
+                config.opticalApertureMode.bokehStrength,
+                config.opticalFocusPoint.x,
+                config.opticalFocusPoint.y,
+                config.opticalApertureMode.deepClarityBoost
             )
         )
     }

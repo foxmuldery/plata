@@ -66,6 +66,7 @@ import com.plata.darkroom.model.DarkroomParameter
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FramelineFocal
 import com.plata.darkroom.model.LocalAppLanguage
+import com.plata.darkroom.model.OpticalApertureMode
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PlataL10n
 import com.plata.darkroom.model.PrintExportPreset
@@ -301,6 +302,13 @@ private fun PlataAppRoot(
     }
 
     var shutterFlashCounter by remember { mutableIntStateOf(0) }
+    val uiPrefs = remember { context.getSharedPreferences("ag47_camera_ui_prefs", android.content.Context.MODE_PRIVATE) }
+    var opticalApertureMode by remember {
+        mutableStateOf(OpticalApertureMode.fromCode(uiPrefs.getString("optical_aperture_mode", OpticalApertureMode.BALANCED.code)))
+    }
+    var rollFrameCounter by remember {
+        mutableIntStateOf(uiPrefs.getInt("roll_frame_counter", 14).coerceIn(0, 36))
+    }
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var isExposing by remember { mutableStateOf(false) }
     var exportResult by remember { mutableStateOf<PrintExportResult?>(null) }
@@ -668,6 +676,8 @@ private fun PlataAppRoot(
     fun fireImmediateShutter() {
         audio.playShutterRelease(isSlowShutter = cameraController.isSlowShutter)
         shutterFlashCounter += 1
+        rollFrameCounter = if (rollFrameCounter >= 36) 1 else (rollFrameCounter + 1)
+        uiPrefs.edit().putInt("roll_frame_counter", rollFrameCounter).apply()
         if (isLiveCameraActive && hasCameraPermission) {
             if (!cameraController.captureStillNegative()) {
                 postBanner(PlataL10n.tr("快门就绪中，请稍候", appLanguage))
@@ -1039,7 +1049,11 @@ private fun PlataAppRoot(
             showSuperSnap -> {
                 SuperSnapScreen(
                     selectedRecipe = selectedRecipe,
-                    params = params.copy(dodgeBurnPrimitives = emptyList(), showDodgeBurnMask = false),
+                    params = params.copy(
+                        dodgeBurnPrimitives = emptyList(),
+                        showDodgeBurnMask = false,
+                        opticalApertureMode = opticalApertureMode
+                    ),
                     activeRoll = activeSuperSnapRoll,
                     latestDevelopedRoll = latestDevelopedRoll,
                     currentNegative = currentNegative,
@@ -1342,7 +1356,11 @@ private fun PlataAppRoot(
                 CameraScreen(
                     recipes = recipes,
                     selectedRecipe = selectedRecipe,
-                    params = params.copy(dodgeBurnPrimitives = emptyList(), showDodgeBurnMask = false),
+                    params = params.copy(
+                        dodgeBurnPrimitives = emptyList(),
+                        showDodgeBurnMask = false,
+                        opticalApertureMode = opticalApertureMode
+                    ),
                     currentNegative = currentNegative,
                     negativeCount = negativeCount,
                     isLiveCameraActive = isLiveCameraActive,
@@ -1355,6 +1373,8 @@ private fun PlataAppRoot(
                     horizonIsLevel = horizonIsLevel,
                     horizonIsFlat = horizonIsFlat,
                     framelineFocal = framelineFocal,
+                    opticalApertureMode = opticalApertureMode,
+                    rollFrameCounter = rollFrameCounter,
                     snapFocusMode = snapFocusMode,
                     captureSourceMode = captureSourceMode,
                     isAeLocked = isAeLocked,
@@ -1378,7 +1398,10 @@ private fun PlataAppRoot(
                             useSpectralLUT = spectralEngineEnabled
                         ).copy(
                             matStyle = params.effectiveMatStyle,
-                            showHighlightZebra = params.showHighlightZebra
+                            showHighlightZebra = params.showHighlightZebra,
+                            opticalApertureMode = opticalApertureMode,
+                            opticalFocusX = params.opticalFocusX,
+                            opticalFocusY = params.opticalFocusY
                         )
                         postBanner("${recipe.name} · ${PlataL10n.tr(recipe.displayNameZh, appLanguage)}")
                     },
@@ -1400,6 +1423,32 @@ private fun PlataAppRoot(
                     onSelectFrameline = { focal ->
                         framelineFocal = focal
                         postBanner(PlataL10n.trf("焦段 · %@", appLanguage, focal.code))
+                    },
+                    onSelectOpticalApertureMode = { nextMode ->
+                        opticalApertureMode = nextMode
+                        uiPrefs.edit().putString("optical_aperture_mode", nextMode.code).apply()
+                        params = params.copy(opticalApertureMode = nextMode)
+                        when (nextMode) {
+                            OpticalApertureMode.SHALLOW, OpticalApertureMode.BALANCED -> {
+                                if (snapFocusMode != SnapFocusMode.AF) {
+                                    snapFocusMode = SnapFocusMode.AF
+                                    cameraController.updateSnapFocusMode(SnapFocusMode.AF)
+                                }
+                            }
+                            OpticalApertureMode.DEEP -> {
+                                snapFocusMode = SnapFocusMode.M3_0
+                                cameraController.updateSnapFocusMode(SnapFocusMode.M3_0)
+                            }
+                        }
+                        postBanner("${nextMode.code} · ${PlataL10n.tr(nextMode.labelZh, appLanguage)}")
+                    },
+                    onTapFrameCounter = {
+                        postBanner(PlataL10n.trf("胶卷计数 · %@ / 36（长按归零新卷）", appLanguage, "$rollFrameCounter"))
+                    },
+                    onResetFrameCounter = {
+                        rollFrameCounter = 0
+                        uiPrefs.edit().putInt("roll_frame_counter", 0).apply()
+                        postBanner(PlataL10n.tr("新卷装入 · 计数器归零 0 / 36", appLanguage))
                     },
                     onCycleSnapFocus = {
                         val next = snapFocusMode.next()
@@ -1463,12 +1512,14 @@ private fun PlataAppRoot(
                         if (snapFocusMode != SnapFocusMode.AF) {
                             snapFocusMode = SnapFocusMode.AF
                         }
+                        params = params.copy(opticalFocusX = nx, opticalFocusY = ny)
                         cameraController.focusAndMeterAt(nx, ny)
                     },
                     onResetCenterFocus = {
                         if (snapFocusMode != SnapFocusMode.AF) {
                             snapFocusMode = SnapFocusMode.AF
                         }
+                        params = params.copy(opticalFocusX = 0.5f, opticalFocusY = 0.5f)
                         cameraController.resetCenterFocusAndMeter()
                         postBanner(PlataL10n.tr("已恢复中心连续对焦", appLanguage))
                     },

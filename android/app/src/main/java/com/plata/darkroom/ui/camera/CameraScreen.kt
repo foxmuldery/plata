@@ -83,15 +83,18 @@ import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FilmRecipe
 import com.plata.darkroom.model.FramelineFocal
+import com.plata.darkroom.model.OpticalApertureMode
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.SelfTimerMode
 import com.plata.darkroom.model.SnapFocusMode
 import com.plata.darkroom.model.tr
 import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.components.BrushedSilverFilterRing
+import com.plata.darkroom.ui.components.CoaxialApertureShutterAssembly
 import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.DiamondKnurledRoller
 import com.plata.darkroom.ui.components.FilmGridVectorIcon
+import com.plata.darkroom.ui.components.FlushArcFrameCounter
 import com.plata.darkroom.ui.components.HalfMoonEVDial
 import com.plata.darkroom.ui.components.HalfMoonFormatDial
 import com.plata.darkroom.ui.components.LatheTurnedShutterButton
@@ -133,6 +136,8 @@ fun CameraScreen(
     horizonIsLevel: Boolean,
     horizonIsFlat: Boolean,
     framelineFocal: FramelineFocal,
+    opticalApertureMode: OpticalApertureMode = OpticalApertureMode.BALANCED,
+    rollFrameCounter: Int = 14,
     snapFocusMode: SnapFocusMode,
     captureSourceMode: CaptureSourceMode,
     isAeLocked: Boolean,
@@ -148,6 +153,9 @@ fun CameraScreen(
     onCycleFormat: () -> Unit,
     onSelectFormat: (com.plata.darkroom.model.EaselAspectRatio) -> Unit,
     onSelectFrameline: (FramelineFocal) -> Unit,
+    onSelectOpticalApertureMode: (OpticalApertureMode) -> Unit = {},
+    onTapFrameCounter: () -> Unit = {},
+    onResetFrameCounter: () -> Unit = {},
     onCycleSnapFocus: () -> Unit,
     onCycleCaptureSource: () -> Unit,
     onToggleAeLock: () -> Unit,
@@ -252,8 +260,10 @@ fun CameraScreen(
             .background(Color.Black)
     ) {
         val isTrueLandscape = maxWidth > maxHeight
-        // Unfolded foldables (Galaxy Z Fold inner screen >= 520dp) & landscape use bespoke left-right instrument layout
-        val isTwoColumn = isTrueLandscape || maxWidth >= 520.dp
+        // Only true landscape or unfolded near-square foldable inner screens (w/h >= 0.72 & width >= 560dp) use two-column layout;
+        // tall/high-DPI Fold cover screens (w/h ~ 0.45) strictly remain in full portrait mechanical camera chassis!
+        val isUnfoldedSquareInner = maxWidth >= 560.dp && maxHeight > 0.dp && (maxWidth / maxHeight) >= 0.72f
+        val isTwoColumn = isTrueLandscape || isUnfoldedSquareInner
         val leftRailW = if (maxWidth < 620.dp) 54.dp else 64.dp
         val rightDeckW = if (maxWidth < 620.dp) 198.dp else 222.dp
         val effectiveAspectRatio = if (isTrueLandscape && params.aspectRatio == com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4) {
@@ -1728,31 +1738,33 @@ fun CameraScreen(
                 )
             }
 
-            // Lower Matte-Black Vulcanite Leatherette Camera Body (Variation 2 Ergonomic Horizon):
-            // Twin Half-Moon Dials directly flanking & framing the centered knurled-bezel mechanical shutter button,
-            // with PRINT thumbnail pocket & translucent crimson safelight dome anchored calmly in the lower corners.
+            // Lower Matte-Black Vulcanite Leatherette Camera Body (v2.6.0 Proposal 3 Coaxial 3-Stop Aperture Collar + Flush Arc Frame Counter):
+            // Twin Half-Moon Dials flank the centered 96dp knurled shutter with its coaxial f/1.4 · P · f/11 mechanical lever;
+            // Bottom row anchors PRINT (left), flush curved-dial Frame Counter (center), and ruby safelight dome (right).
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(218.dp)
+                    .height(226.dp)
             ) {
                 VulcaniteLeatheretteBackground(
                     topSeam = true,
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // MAIN ROW: Left Format Half-Moon Dial | Centered 96dp Knurled-Rim Shutter | Right EV Half-Moon Dial
+                // MAIN ROW: Left Format Half-Moon Dial | Centered 96dp Coaxial Aperture-Shutter Assembly | Right EV Half-Moon Dial
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .padding(top = 8.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(top = 4.dp),
+                    contentAlignment = Alignment.TopCenter
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Top
                     ) {
                         HalfMoonFormatDial(
                             activeFormat = params.aspectRatio,
@@ -1766,18 +1778,21 @@ fun CameraScreen(
                         )
                     }
 
-                    // CENTERED ON EXACT SAME HORIZONTAL AXIS AS TWIN DIALS: 96dp Knurled-Rim Brushed-Silver Shutter
-                    LatheTurnedShutterButton(
-                        outerDiameter = 96.dp,
-                        onClick = {
+                    // CENTERED: 96dp Knurled-Rim Shutter + Coaxial 3-Stop Mechanical Collar Lever (f/1.4 · P · f/11)
+                    CoaxialApertureShutterAssembly(
+                        selectedMode = opticalApertureMode,
+                        audio = audio,
+                        onSelectMode = onSelectOpticalApertureMode,
+                        onShutterTap = {
                             isDrawerOpen = false
                             isEvVernierOpen = false
                             onShutterPressed()
-                        }
+                        },
+                        modifier = Modifier.padding(top = 12.dp)
                     )
                 }
 
-                // BOTTOM CORNER ANCHORS: Calmly tucked into lower-left & lower-right corners with open vulcanite in between
+                // BOTTOM ROW: PRINT (left) | Flush Curved-Dial Frame Counter (center) | Ruby Safelight Dome (right)
                 val bwFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
                 val pocketInteraction = remember { MutableInteractionSource() }
                 val darkroomInteraction = remember { MutableInteractionSource() }
@@ -1786,8 +1801,8 @@ fun CameraScreen(
                         .align(Alignment.BottomCenter)
                         .widthIn(max = 540.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 22.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.Bottom,
+                        .padding(horizontal = 22.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     // BOTTOM-LEFT: Recessed square B&W PRINT thumbnail pocket -> 1-Tap Direct Jump to Print Room (出片台)
@@ -1845,7 +1860,21 @@ fun CameraScreen(
                         }
                     }
 
-                    // BOTTOM-RIGHT: Variation 2 Recessed Dark Ruby-Crimson Optical Glass Safelight Dome (Darkroom Entry)
+                    // BOTTOM-CENTER: Classic flush-inset curved-dial mechanical frame counter window (0..36, long-press resets roll)
+                    FlushArcFrameCounter(
+                        frameCount = rollFrameCounter,
+                        onTap = {
+                            audio.playDetentTick()
+                            onTapFrameCounter()
+                        },
+                        onLongPressReset = {
+                            audio.playFilmLoad()
+                            onResetFrameCounter()
+                        },
+                        modifier = Modifier.padding(top = 14.dp)
+                    )
+
+                    // BOTTOM-RIGHT: Recessed Dark Ruby-Crimson Optical Glass Safelight Dome (Darkroom Entry)
                     Box(
                         modifier = Modifier
                             .size(54.dp)
@@ -1881,7 +1910,6 @@ fun CameraScreen(
                                 .border(1.2.dp, Color.Black.copy(alpha = 0.85f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            // Top-left curved optical glass specular crescent
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
@@ -1895,7 +1923,6 @@ fun CameraScreen(
                                         )
                                     )
                             )
-                            // Whisper-subtle safelight icon inside ruby dome
                             SafelightBeaconVectorIcon(size = 15.dp)
                         }
                     }

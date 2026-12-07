@@ -26,6 +26,15 @@ struct CameraScreenView: View {
     @State private var activeFilter: OpticalColorFilter = .off
     @State private var activeFormat: EaselFormat = .threeFour
     @State private var framelineFocal: FramelineFocal = .mm28
+    @State private var opticalApertureMode: OpticalApertureMode = {
+        if let raw = UserDefaults.standard.string(forKey: "ag47_optical_aperture_mode"),
+           let mode = OpticalApertureMode(rawValue: raw) {
+            return mode
+        }
+        return .balanced
+    }()
+    @State private var opticalFocusPoint: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
+    @AppStorage("ag47_roll_frame_counter") private var rollFrameCounter: Int = 14
     @State private var meterOverlay: ViewfinderMeterOverlay = .off
     @State private var selfTimerMode: SelfTimerMode = .off
     @State private var selfTimerRemaining: Int = 0
@@ -907,7 +916,9 @@ struct CameraScreenView: View {
                             maxAutoGain: opticalPrefs.activeMaxAutoGain,
                             useSpectralLUT: opticalPrefs.spectralEngineEnabled,
                             showHighlightZebra: meterOverlay == .zebra,
-                            showZoneMap: meterOverlay == .zoneMap
+                            showZoneMap: meterOverlay == .zoneMap,
+                            opticalApertureMode: opticalApertureMode,
+                            opticalFocusPoint: opticalFocusPoint
                         )
                     )
 
@@ -1288,15 +1299,15 @@ struct CameraScreenView: View {
             .padding(.bottom, 9)
             .background(AnodizedDeckBackground(topHairline: true))
 
-            // Lower Matte-Black Vulcanite Leatherette Body (Variation 2 Ergonomic Horizon):
-            // Twin Half-Moon Dials directly flanking & framing the centered knurled-bezel mechanical shutter button,
-            // with PRINT thumbnail pocket & translucent crimson safelight dome anchored calmly in the lower corners.
+            // Lower Matte-Black Vulcanite Leatherette Body (v2.6.0 Proposal 3 Coaxial 3-Stop Aperture Collar + Flush Arc Frame Counter):
+            // Twin Half-Moon Dials flank the centered 96pt knurled shutter with its coaxial f/1.4 · P · f/11 mechanical lever;
+            // Bottom row anchors PRINT (left), flush curved-dial Frame Counter (center), and ruby safelight dome (right).
             ZStack(alignment: .top) {
                 VulcaniteLeatheretteBackground(topSeam: true)
 
-                // MAIN ROW: Left Format Half-Moon Dial | Centered 96pt Knurled-Rim Shutter | Right EV Half-Moon Dial
-                ZStack {
-                    HStack(alignment: .center) {
+                // MAIN ROW: Left Format Half-Moon Dial | Centered 96pt Coaxial Aperture-Shutter Assembly | Right EV Half-Moon Dial
+                ZStack(alignment: .top) {
+                    HStack(alignment: .top) {
                         HalfMoonFormatDial(
                             activeFormat: activeFormat,
                             onSelectFormat: { nextFormat in
@@ -1318,20 +1329,25 @@ struct CameraScreenView: View {
                             }
                         )
                     }
+                    .padding(.top, 2)
 
-                    // CENTERED ON EXACT SAME HORIZONTAL AXIS AS TWIN DIALS: 96pt Concentric Knurled-Rim Brushed-Silver Shutter
-                    Button {
-                        handleShutterTap()
-                    } label: {
-                        LatheTurnedShutterAssembly(outerDiameter: 96)
-                    }
-                    .buttonStyle(MachinedShutterButtonStyle())
-                    .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
+                    // CENTERED: 96pt Knurled-Rim Shutter + Coaxial 3-Stop Mechanical Collar Lever (f/1.4 · P · f/11)
+                    CoaxialApertureShutterAssembly(
+                        selectedMode: opticalApertureMode,
+                        onSelectMode: { nextMode in
+                            applyOpticalApertureMode(nextMode)
+                        },
+                        onShutterTap: {
+                            handleShutterTap()
+                        },
+                        shutterAccessibilityLabel: selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片")
+                    )
+                    .padding(.top, 12)
                 }
-                .padding(.top, 8)
+                .padding(.top, 4)
 
-                // BOTTOM CORNER ANCHORS: Calmly tucked into lower-left & lower-right corners with open vulcanite in between
-                HStack(alignment: .bottom) {
+                // BOTTOM ROW: PRINT (left) | Flush Curved-Dial Frame Counter (center) | Ruby Safelight Dome (right)
+                HStack(alignment: .center) {
                     // BOTTOM-LEFT: Recessed square B&W PRINT thumbnail pocket -> 1-Tap Direct Jump to Print Room (出片台)
                     Button {
                         HapticEngine.shared.keyClick()
@@ -1370,7 +1386,6 @@ struct CameraScreenView: View {
                                     .foregroundStyle(PlataColors.dimEngraving)
                             }
 
-                            // Crisp centered/lower PRINT engraving badge (matches Variation 2!)
                             Text("PRINT")
                                 .font(.system(size: 8.0, weight: .bold, design: .monospaced))
                                 .tracking(0.8)
@@ -1399,7 +1414,26 @@ struct CameraScreenView: View {
 
                     Spacer()
 
-                    // BOTTOM-RIGHT: Variation 2 Recessed Dark Ruby-Crimson Optical Glass Safelight Dome (Darkroom Entry)
+                    // BOTTOM-CENTER: Classic flush-inset curved-dial mechanical frame counter window (0..36, long-press resets roll)
+                    FlushArcFrameCounter(
+                        frameCount: rollFrameCounter,
+                        onTap: {
+                            HapticEngine.shared.dialTick()
+                            SoundEngine.shared.playDetentTick()
+                            showStatus(l10n.trf("胶卷计数 · %@ / 36（长按归零新卷）", "\(rollFrameCounter)"))
+                        },
+                        onLongPressReset: {
+                            HapticEngine.shared.longPressEngage()
+                            SoundEngine.shared.playFilmLoad()
+                            rollFrameCounter = 0
+                            showStatus(l10n.tr("新卷装入 · 计数器归零 0 / 36"))
+                        }
+                    )
+                    .padding(.top, 14)
+
+                    Spacer()
+
+                    // BOTTOM-RIGHT: Recessed Dark Ruby-Crimson Optical Glass Safelight Dome (Darkroom Entry)
                     Button {
                         HapticEngine.shared.keyClick()
                         SoundEngine.shared.playFilterClick()
@@ -1408,7 +1442,6 @@ struct CameraScreenView: View {
                         onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
                     } label: {
                         ZStack {
-                            // Deep dark-gunmetal CNC bezel ring
                             Circle()
                                 .fill(Color(white: 0.04))
                                 .frame(width: 54, height: 54)
@@ -1424,7 +1457,6 @@ struct CameraScreenView: View {
                                         )
                                 }
 
-                            // Translucent deep ruby-crimson optical safelight glass dome
                             Circle()
                                 .fill(
                                     RadialGradient(
@@ -1441,7 +1473,6 @@ struct CameraScreenView: View {
                                 )
                                 .frame(width: 44, height: 44)
                                 .overlay {
-                                    // Subtle curved top-left optical glass specular crescent
                                     Ellipse()
                                         .fill(
                                             LinearGradient(
@@ -1455,7 +1486,6 @@ struct CameraScreenView: View {
                                         .offset(x: -5, y: -11)
                                 }
                                 .overlay {
-                                    // Whisper-subtle engraved safelight beacon inside ruby dome
                                     Image(systemName: "light.beacon.max.fill")
                                         .font(.system(size: 14.5, weight: .medium))
                                         .foregroundStyle(Color(red: 255.0 / 255.0, green: 120.0 / 255.0, blue: 112.0 / 255.0).opacity(0.68))
@@ -1472,10 +1502,10 @@ struct CameraScreenView: View {
                     .accessibilityLabel(l10n.tr("进入独立银盐放大机暗房"))
                 }
                 .padding(.horizontal, 22)
-                .padding(.top, 152)
-                .padding(.bottom, 12)
+                .padding(.top, 162)
+                .padding(.bottom, 10)
             }
-            .frame(height: 218)
+            .frame(height: 226)
         }
     }
 
@@ -2146,9 +2176,30 @@ struct CameraScreenView: View {
         }
     }
 
+    private func applyOpticalApertureMode(_ mode: OpticalApertureMode) {
+        opticalApertureMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: "ag47_optical_aperture_mode")
+        switch mode {
+        case .shallow:
+            if camera.snapFocusMode != .af {
+                camera.setSnapFocus(.af)
+            }
+        case .balanced:
+            if camera.snapFocusMode != .af {
+                camera.setSnapFocus(.af)
+            }
+        case .deep:
+            // Hyperfocal 3m pan-focus lock for instant street/architecture clarity
+            camera.setSnapFocus(.m3_0)
+        }
+        LaunchDiagnosticsLogger.shared.log(category: "Camera", "Optical aperture mode set to \(mode.rawValue)")
+        showStatus("\(mode.rawValue) · \(mode.localizedTitle)")
+    }
+
     private func triggerSpotFocusAndMeter(at normPoint: CGPoint) {
         HapticEngine.shared.dialTick()
         SoundEngine.shared.playDetentTick()
+        opticalFocusPoint = SIMD2<Float>(Float(normPoint.x), Float(normPoint.y))
         camera.focusAndMeter(at: normPoint)
         focusReticleDismissTask?.cancel()
         focusReticleId += 1
@@ -2172,6 +2223,7 @@ struct CameraScreenView: View {
     private func triggerCenterFocusReset() {
         HapticEngine.shared.vernierZeroDetent()
         SoundEngine.shared.playVernierZero()
+        opticalFocusPoint = SIMD2<Float>(0.5, 0.5)
         camera.resetCenterAutoFocusAndMeter()
         focusReticleDismissTask?.cancel()
         focusReticleId += 1
@@ -2282,6 +2334,11 @@ struct CameraScreenView: View {
         let useSpectral = opticalPrefs.spectralEngineEnabled
         let captureMode = opticalPrefs.captureSourceMode
         let saveDNG = opticalPrefs.saveRawDNGToPhotos
+        let activeAperture = opticalApertureMode
+        let activeFocusPt = opticalFocusPoint
+
+        // Advance classic 36-frame mechanical counter
+        rollFrameCounter = (rollFrameCounter >= 36) ? 1 : (rollFrameCounter + 1)
 
         Task {
             let started = CFAbsoluteTimeGetCurrent()
@@ -2296,7 +2353,9 @@ struct CameraScreenView: View {
                 grainSeed: Float.random(in: 1.0...999.0),
                 maxAutoGain: maxAutoGain,
                 useSpectralLUT: useSpectral,
-                isRawOpticalSource: bundle.usedRawPipeline
+                isRawOpticalSource: bundle.usedRawPipeline,
+                opticalApertureMode: activeAperture,
+                opticalFocusPoint: activeFocusPt
             )
             let printImage = await Task.detached(priority: .userInitiated) {
                 MonochromeEngine.shared.renderFinalPrint(source: rawNegative, format: format, config: config)

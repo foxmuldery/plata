@@ -358,6 +358,7 @@ uniform vec4 uToneMid;             // xyz: mid mult
 uniform vec4 uToneHigh;            // xyz: high mult
 uniform vec4 uEmulsionCraft;       // x: filmSoftness, y: callierQ, z: grainMorphology (0=tab..1=cubic), w: showZebra
 uniform vec4 uDarkroomCraft;       // x: chemistryMode, y: showZoneMap, z: tpdfDither, w: reserved
+uniform vec4 uOpticalAperture;     // x: shallowBokehStrength (0..1), yz: normalized focusPoint UV, w: deepClarityBoost (0..0.35)
 uniform vec4 uDbHeader;            // x: count (0..32), y: showMaskOverlay, z: sigmaRangeEV (0.90), w: reserved
 uniform vec4 uDb0[32];
 uniform vec4 uDb1[32];
@@ -542,7 +543,45 @@ void main() {
     float acutance = uAcutanceAndHal.x;
     float filmSoftness = clamp(uEmulsionCraft.x, 0.0, 0.45);
     float callierQ = clamp(uEmulsionCraft.y, 0.0, 0.38);
-    if (abs(acutance) > 0.005 || filmSoftness > 0.005 || callierQ > 0.005) {
+    float shallowBokeh = clamp(uOpticalAperture.x, 0.0, 1.0);
+    float deepClarity = clamp(uOpticalAperture.w, 0.0, 0.35);
+
+    // Stage 2.5: Rangefinder Optical Shallow-DOF Disc Bokeh (f/1.4 mode, pre-grain so bokeh wears real silver grain!)
+    float cocWeight = 0.0;
+    if (shallowBokeh > 0.01) {
+        float viewAspect = viewSize.x / max(viewSize.y, 1.0);
+        // GLES vUv.y is bottom-up, whereas focus point Y is top-down screen UV
+        vec2 focusUv = vec2(uOpticalAperture.y, 1.0 - uOpticalAperture.z);
+        vec2 fDelta = (vUv - focusUv) * vec2(viewAspect, 1.0);
+        float fDist = length(fDelta);
+        cocWeight = smoothstep(0.19, 0.66, fDist) * shallowBokeh;
+        if (cocWeight > 0.01) {
+            float maxBlurPx = clamp(shortEdge * 0.0145, 4.0, 28.0) * cocWeight;
+            vec2 bStep = maxBlurPx / viewSize;
+            vec2 vogel[12] = vec2[12](
+                vec2( 0.288,  0.000), vec2(-0.369,  0.337),
+                vec2( 0.056, -0.608), vec2( 0.491,  0.517),
+                vec2(-0.774, -0.145), vec2( 0.654, -0.579),
+                vec2(-0.184,  0.903), vec2(-0.465, -0.822),
+                vec2( 0.946,  0.296), vec2(-0.885,  0.432),
+                vec2( 0.366, -0.922), vec2( 0.294,  0.955)
+            );
+            float sumLin = srgbEOTF1(y) * 1.15;
+            float sumW = 1.15;
+            for (int k = 0; k < 12; k++) {
+                vec4 bs = texture(uBaseTex, clamp(vUv + vogel[k] * bStep, vec2(0.0), vec2(1.0)));
+                if (bs.a > 0.5) {
+                    float sLin = srgbEOTF1(bs.r);
+                    float w = 1.0 + sLin * 0.65;
+                    sumLin += sLin * w;
+                    sumW += w;
+                }
+            }
+            y = srgbOETF1(clamp(sumLin / max(sumW, 1e-4), 0.0, 1.0));
+        }
+    }
+
+    if (abs(acutance) > 0.005 || filmSoftness > 0.005 || callierQ > 0.005 || deepClarity > 0.005) {
         float radiusPx = max(uAcutanceAndHal.y * (shortEdge / 3000.0), 0.75);
         vec2 texel = radiusPx / viewSize;
         float mtfRadiusPx = max(uGrainParams.y * (shortEdge / 2600.0), 0.85);
@@ -597,7 +636,7 @@ void main() {
         dog = y - yBlur;
         float midMask = 0.45 + 0.55 * (4.0 * y * (1.0 - y));
         float callierBell = exp(-pow((y - 0.42) / 0.26, 2.0));
-        float totalMicroContrast = acutance * midMask + callierQ * 0.55 * callierBell;
+        float totalMicroContrast = (acutance * midMask + callierQ * 0.55 * callierBell + deepClarity * midMask) * (1.0 - cocWeight * 0.85);
         if (uDarkroomCraft.x > 0.5 && uDarkroomCraft.x < 1.5) {
             totalMicroContrast += 0.10 * midMask;
         }

@@ -137,7 +137,7 @@ fun DarkroomScreen(
             .fillMaxSize()
             .background(Color(0xFF111111))
     ) {
-        val isTwoColumn = maxWidth > maxHeight || maxWidth >= 520.dp
+        val isTwoColumn = maxWidth > maxHeight || (maxWidth >= 560.dp && maxHeight > 0.dp && (maxWidth / maxHeight) >= 0.72f)
         val showTallEnlargerHead = maxHeight >= 560.dp
         val twoColumnConsoleW = (maxWidth * 0.45f).coerceIn(268.dp, 390.dp)
 

@@ -146,9 +146,18 @@ final class PlataEngineTests: XCTestCase {
     }
 
     func testMetalUniformsMemoryLayoutMatchesShader() {
-        // 14 x float4 = 224 bytes exact, 16-byte aligned
-        XCTAssertEqual(MemoryLayout<MonochromeUniformsSwift>.stride, 240)
+        // 16 x float4 = 256 bytes exact, 16-byte aligned (including opticalAperture)
+        XCTAssertEqual(MemoryLayout<MonochromeUniformsSwift>.stride, 256)
         XCTAssertEqual(MemoryLayout<MonochromeUniformsSwift>.alignment, 16)
+    }
+
+    func testV260OpticalApertureModePhysicsMapping() {
+        XCTAssertGreaterThan(OpticalApertureMode.shallow.bokehStrength, 0.5)
+        XCTAssertEqual(OpticalApertureMode.shallow.deepClarityBoost, 0.0)
+        XCTAssertEqual(OpticalApertureMode.balanced.bokehStrength, 0.0)
+        XCTAssertEqual(OpticalApertureMode.balanced.deepClarityBoost, 0.0)
+        XCTAssertEqual(OpticalApertureMode.deep.bokehStrength, 0.0)
+        XCTAssertGreaterThan(OpticalApertureMode.deep.deepClarityBoost, 0.15)
     }
 
     func testSpectral81WLAtlasLoadedAndCrystalMorphologyProgression() {

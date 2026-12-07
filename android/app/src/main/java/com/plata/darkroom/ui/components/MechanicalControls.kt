@@ -61,8 +61,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -1860,18 +1862,37 @@ fun VintageFilmMemoWindow(
                 .clip(RoundedCornerShape(5.dp))
                 .background(Color(0xFF060709))
         ) {
-            // 3. Real 3D horizontal 35mm cylindrical film canister inside chamber
+            // 3. Real 3D horizontal 35mm cylindrical film canister inside chamber (with protruding left steel spool hub!)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 1.5.dp, vertical = 3.dp)
                     .clip(RoundedCornerShape(3.dp))
             ) {
-                Row(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Authentic protruding 35mm brushed-steel spool spindle stub on the left end
+                    Box(
+                        modifier = Modifier
+                            .size(width = 5.5.dp, height = 14.dp)
+                            .clip(RoundedCornerShape(1.5.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color(0xFF24262B),
+                                    0.36f to Color(0xFF9EA2AA),
+                                    0.72f to Color(0xFF474A52),
+                                    1.00f to Color(0xFF141518)
+                                )
+                            )
+                            .border(0.6.dp, Color.Black.copy(alpha = 0.65f), RoundedCornerShape(1.5.dp))
+                    )
+
                     // Left crimped matte-gunmetal 35mm canister end-cap + metallic rolled rim
                     Box(
                         modifier = Modifier
-                            .width(11.dp)
+                            .width(10.dp)
                             .fillMaxHeight()
                             .background(
                                 Brush.verticalGradient(
@@ -2131,6 +2152,342 @@ fun VintageFilmMemoWindow(
                         shape = RoundedCornerShape(5.dp)
                     )
             )
+        }
+
+        // Subtle machined chrome latch notch at bottom-center bezel lip hinting the film door opens on tap
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .offset(y = 2.5.dp)
+                .size(width = 16.dp, height = 2.6.dp)
+                .clip(RoundedCornerShape(1.2.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFFD8DCE2), Color(0xFF6B6F76))))
+                .border(0.5.dp, Color.Black.copy(alpha = 0.75f), RoundedCornerShape(1.2.dp))
+        )
+    }
+}
+
+/** Proposal 3: Central 96dp Knurled-Bezel Brushed-Silver Shutter with Coaxial 3-Stop Curved Mechanical Collar Lever (f/1.4 · P · f/11). */
+@Composable
+fun CoaxialApertureShutterAssembly(
+    selectedMode: com.plata.darkroom.model.OpticalApertureMode,
+    audio: PlataAudioHaptics,
+    onSelectMode: (com.plata.darkroom.model.OpticalApertureMode) -> Unit,
+    onShutterTap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val modes = com.plata.darkroom.model.OpticalApertureMode.entries
+    val targetIdx = modes.indexOf(selectedMode).coerceAtLeast(0)
+    val animIdx = remember { Animatable(targetIdx.toFloat()) }
+    val scope = rememberCoroutineScope()
+    var isDragging by remember { mutableStateOf(false) }
+    var lastDetent by remember { mutableIntStateOf(targetIdx) }
+    val latestOnSelect by rememberUpdatedState(onSelectMode)
+
+    LaunchedEffect(targetIdx) {
+        if (!isDragging) {
+            lastDetent = targetIdx
+            animIdx.animateTo(targetIdx.toFloat(), spring(dampingRatio = 0.76f, stiffness = 520f))
+        }
+    }
+
+    val textPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+    }
+
+    val leverRotDeg = (1f - animIdx.value) * 38f
+
+    Box(
+        modifier = modifier.size(width = 164.dp, height = 140.dp),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        // 1. Recessed dark CNC curved arc track & engraved f/1.4 · P · f/11 markings hugging the lower shutter rim
+        Canvas(modifier = Modifier.size(width = 164.dp, height = 138.dp)) {
+            val center = Offset(size.width * 0.5f, 50.dp.toPx())
+            val trackR = 55.5.dp.toPx()
+            val arcRectTopLeft = Offset(center.x - trackR, center.y - trackR)
+            val arcRectSize = Size(trackR * 2f, trackR * 2f)
+
+            drawArc(
+                color = Color.White.copy(alpha = 0.14f),
+                startAngle = 44f,
+                sweepAngle = 92f,
+                useCenter = false,
+                topLeft = arcRectTopLeft,
+                size = arcRectSize,
+                style = Stroke(width = 12.6.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = Color(0xFF0C0D10),
+                startAngle = 44f,
+                sweepAngle = 92f,
+                useCenter = false,
+                topLeft = arcRectTopLeft,
+                size = arcRectSize,
+                style = Stroke(width = 10.6.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // Three engraved detent pins inside the curved track
+            val stops = listOf(
+                Triple(0, 128.0, false),
+                Triple(1, 90.0, true),
+                Triple(2, 52.0, false)
+            )
+            stops.forEach { (idx, deg, isCenter) ->
+                val rad = deg * PI / 180.0
+                val pt = Offset(center.x + (cos(rad) * trackR).toFloat(), center.y + (sin(rad) * trackR).toFloat())
+                val isSel = targetIdx == idx
+                val dotR = (if (isCenter) 2.6.dp else 1.9.dp).toPx()
+                val col = if (isCenter) {
+                    PlataMaterialColors.CrimsonAccent.copy(alpha = if (isSel) 1f else 0.72f)
+                } else {
+                    Color.White.copy(alpha = if (isSel) 0.92f else 0.42f)
+                }
+                drawCircle(col, radius = dotR, center = pt)
+            }
+
+            // Crisp engraved mode labels flanking the coaxial arc
+            drawIntoCanvas { canvas ->
+                textPaint.textSize = 10.5.sp.toPx()
+
+                textPaint.isFakeBoldText = selectedMode == com.plata.darkroom.model.OpticalApertureMode.SHALLOW
+                textPaint.color = (if (selectedMode == com.plata.darkroom.model.OpticalApertureMode.SHALLOW) Color.White else Color(0xFFB8BCC4)).toArgb()
+                val baseSide = center.y + 38.dp.toPx() - (textPaint.ascent() + textPaint.descent()) * 0.5f
+                canvas.nativeCanvas.drawText("f/1.4", center.x - 58.dp.toPx(), baseSide, textPaint)
+
+                textPaint.isFakeBoldText = selectedMode == com.plata.darkroom.model.OpticalApertureMode.BALANCED
+                textPaint.color = (if (selectedMode == com.plata.darkroom.model.OpticalApertureMode.BALANCED) PlataMaterialColors.CrimsonReadout else Color(0xFFB4B8C0)).toArgb()
+                val baseP = center.y + 68.5.dp.toPx() - (textPaint.ascent() + textPaint.descent()) * 0.5f
+                canvas.nativeCanvas.drawText("P", center.x + 19.5.dp.toPx(), baseP, textPaint)
+
+                textPaint.isFakeBoldText = selectedMode == com.plata.darkroom.model.OpticalApertureMode.DEEP
+                textPaint.color = (if (selectedMode == com.plata.darkroom.model.OpticalApertureMode.DEEP) Color.White else Color(0xFFB8BCC4)).toArgb()
+                canvas.nativeCanvas.drawText("f/11", center.x + 58.dp.toPx(), baseSide, textPaint)
+            }
+        }
+
+        // 2. Sculpted Coaxial Brushed-Silver Finger Lever Tab pivoting cleanly around the shutter axis (center at y=50dp)
+        Canvas(
+            modifier = Modifier
+                .size(width = 164.dp, height = 138.dp)
+                .graphicsLayer {
+                    rotationZ = leverRotDeg
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 50f / 138f)
+                }
+        ) {
+            val c = Offset(size.width * 0.5f, 50.dp.toPx())
+            val tab = Path().apply {
+                moveTo(c.x - 10.5.dp.toPx(), c.y + 42.dp.toPx())
+                lineTo(c.x + 10.5.dp.toPx(), c.y + 42.dp.toPx())
+                lineTo(c.x + 7.2.dp.toPx(), c.y + 68.dp.toPx())
+                quadraticTo(c.x, c.y + 74.5.dp.toPx(), c.x - 7.2.dp.toPx(), c.y + 68.dp.toPx())
+                close()
+            }
+            val shadowTab = Path().apply {
+                moveTo(c.x - 10.5.dp.toPx(), c.y + 44.dp.toPx())
+                lineTo(c.x + 10.5.dp.toPx(), c.y + 44.dp.toPx())
+                lineTo(c.x + 7.5.dp.toPx(), c.y + 70.5.dp.toPx())
+                quadraticTo(c.x, c.y + 77.dp.toPx(), c.x - 7.5.dp.toPx(), c.y + 70.5.dp.toPx())
+                close()
+            }
+            drawPath(shadowTab, Color.Black.copy(alpha = 0.65f))
+            drawPath(
+                path = tab,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFE6E8EC), Color(0xFFA4A8B0), Color(0xFFD2D5DC), Color(0xFF70747C)),
+                    start = Offset(c.x - 10.dp.toPx(), c.y + 42.dp.toPx()),
+                    end = Offset(c.x + 10.dp.toPx(), c.y + 73.dp.toPx())
+                )
+            )
+            drawPath(
+                path = tab,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.65f)),
+                    start = Offset(c.x - 8.dp.toPx(), c.y + 44.dp.toPx()),
+                    end = Offset(c.x + 8.dp.toPx(), c.y + 72.dp.toPx())
+                ),
+                style = Stroke(width = 0.85.dp.toPx())
+            )
+
+            // Recessed glossy crimson enamel jewel dot on lever paddle
+            val dotR = 3.2.dp.toPx()
+            val dotC = Offset(c.x, c.y + 57.5.dp.toPx())
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFE63036), Color(0xFF8A0E14)),
+                    center = Offset(dotC.x - 1.dp.toPx(), dotC.y - 1.dp.toPx()),
+                    radius = dotR
+                ),
+                radius = dotR,
+                center = dotC
+            )
+            drawCircle(Color.Black.copy(alpha = 0.65f), radius = dotR, center = dotC, style = Stroke(width = 0.7.dp.toPx()))
+        }
+
+        // 3. Dedicated lower coaxial lever touch surface (strictly separated from the 96dp inner shutter button!)
+        Box(
+            modifier = Modifier
+                .offset(y = 94.dp)
+                .size(width = 160.dp, height = 46.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures { tap ->
+                        val target = when {
+                            tap.x < size.width * 0.34f -> 0
+                            tap.x > size.width * 0.66f -> 2
+                            else -> 1
+                        }
+                        if (target != lastDetent) {
+                            lastDetent = target
+                            audio.playSwitchSnap()
+                            latestOnSelect(modes[target])
+                        }
+                        scope.launch {
+                            animIdx.animateTo(target.toFloat(), spring(dampingRatio = 0.76f, stiffness = 520f))
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { isDragging = true },
+                        onDragEnd = {
+                            isDragging = false
+                            val nearest = animIdx.value.roundToInt().coerceIn(0, modes.lastIndex)
+                            if (nearest != lastDetent) {
+                                lastDetent = nearest
+                                latestOnSelect(modes[nearest])
+                            }
+                            scope.launch {
+                                animIdx.animateTo(nearest.toFloat(), spring(dampingRatio = 0.76f, stiffness = 520f))
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            val nearest = animIdx.value.roundToInt().coerceIn(0, modes.lastIndex)
+                            scope.launch {
+                                animIdx.animateTo(nearest.toFloat(), spring(dampingRatio = 0.76f, stiffness = 520f))
+                            }
+                        }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val nextRaw = (animIdx.value + dragAmount / 42.dp.toPx()).coerceIn(-0.12f, 2.12f)
+                        scope.launch { animIdx.snapTo(nextRaw) }
+                        val nearest = nextRaw.roundToInt().coerceIn(0, modes.lastIndex)
+                        if (nearest != lastDetent) {
+                            lastDetent = nearest
+                            audio.playSwitchSnap()
+                            latestOnSelect(modes[nearest])
+                        }
+                    }
+                }
+        )
+
+        // 4. Pure Central 96dp Knurled-Bezel Brushed-Silver Concentric Shutter Button sitting proudly on top
+        LatheTurnedShutterButton(
+            outerDiameter = 96.dp,
+            onClick = onShutterTap,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+/** Classic compact German flush-inset curved-dial mechanical frame counter window (even numerals, odd dots, crimson milestones & top pointer). */
+@Composable
+fun FlushArcFrameCounter(
+    frameCount: Int,
+    onTap: () -> Unit,
+    onLongPressReset: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val clamped = frameCount.coerceIn(0, 36)
+    val animCount = remember { Animatable(clamped.toFloat()) }
+    LaunchedEffect(clamped) {
+        animCount.animateTo(clamped.toFloat(), spring(dampingRatio = 0.80f, stiffness = 420f))
+    }
+
+    val textPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .size(width = 60.dp, height = 22.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(Color(0xFF07080A))
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.95f), Color.White.copy(alpha = 0.28f))),
+                shape = RoundedCornerShape(11.dp)
+            )
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onLongPress = { onLongPressReset() }
+                )
+            }
+    ) {
+        val current = animCount.value
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.56f
+            val pxPerFrame = 11.2.dp.toPx()
+
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Black.copy(alpha = 0.65f), Color(0xFF24262A), Color.Black.copy(alpha = 0.75f))
+                )
+            )
+
+            val centerIdx = current.roundToInt()
+            drawIntoCanvas { canvas ->
+                for (n in (centerIdx - 4)..(centerIdx + 4)) {
+                    if (n < 0 || n > 36) continue
+                    val delta = n - current
+                    val x = cx + delta * pxPerFrame
+                    if (x < -8.dp.toPx() || x > size.width + 8.dp.toPx()) continue
+                    val normDist = (abs(delta) / 3f).coerceIn(0f, 1f)
+                    val alpha = (1f - normDist * normDist * 0.80f).coerceIn(0f, 1f)
+                    val yCurve = cy + (delta * delta) * 0.28.dp.toPx()
+                    val isMilestone = (n == 12 || n == 24 || n == 36)
+
+                    if (n % 2 == 0) {
+                        textPaint.textSize = (if (abs(delta) < 0.45f) 10.sp else 8.4.sp).toPx()
+                        textPaint.isFakeBoldText = true
+                        textPaint.color = (if (isMilestone) PlataMaterialColors.CrimsonReadout else Color.White).copy(alpha = alpha).toArgb()
+                        val baseline = yCurve - (textPaint.ascent() + textPaint.descent()) * 0.5f
+                        canvas.nativeCanvas.drawText("$n", x, baseline, textPaint)
+                    } else {
+                        val dotR = (if (abs(delta) < 0.45f) 1.5.dp else 1.15.dp).toPx()
+                        drawCircle(Color.White.copy(alpha = alpha * 0.85f), radius = dotR, center = Offset(x, yCurve))
+                    }
+                }
+            }
+
+            // Fixed crimson downward index triangle at top-center
+            val tri = Path().apply {
+                moveTo(cx, 4.5.dp.toPx())
+                lineTo(cx - 3.dp.toPx(), 0.5.dp.toPx())
+                lineTo(cx + 3.dp.toPx(), 0.5.dp.toPx())
+                close()
+            }
+            drawPath(tri, PlataMaterialColors.CrimsonAccent)
+
+            // Subtle domed magnifying glass specular reflection
+            val glare = Path().apply {
+                moveTo(size.width * 0.12f, 0f)
+                lineTo(size.width * 0.34f, 0f)
+                lineTo(size.width * 0.22f, size.height)
+                lineTo(size.width * 0.04f, size.height)
+                close()
+            }
+            drawPath(glare, Color.White.copy(alpha = 0.14f))
         }
     }
 }

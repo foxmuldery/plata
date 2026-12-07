@@ -179,6 +179,41 @@ enum FramelineFocal: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+/// Three-stop combined Aperture × Shutter × Focus optical shortcut mounted coaxially on the shutter collar.
+enum OpticalApertureMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case shallow  = "f/1.4"
+    case balanced = "P"
+    case deep     = "f/11"
+
+    var id: String { rawValue }
+
+    var shortLabel: String { rawValue }
+
+    var localizedTitle: String {
+        switch self {
+        case .shallow:  return PlataL10n.translate("大光圈 · 浅景深")
+        case .balanced: return PlataL10n.translate("均衡曝光")
+        case .deep:     return PlataL10n.translate("小光圈 · 超焦距全景深")
+        }
+    }
+
+    var bokehStrength: Float {
+        switch self {
+        case .shallow:  return 0.85
+        case .balanced: return 0.0
+        case .deep:     return 0.0
+        }
+    }
+
+    var deepClarityBoost: Float {
+        switch self {
+        case .shallow:  return 0.0
+        case .balanced: return 0.0
+        case .deep:     return 0.24
+        }
+    }
+}
+
 /// Anti-crush delivery presets calibrated for social platforms (WeChat / Xiaohongshu / IG / Threads)
 /// and full-resolution exhibition archiving.
 enum PrintExportPreset: String, CaseIterable, Identifiable, Codable, Sendable {
