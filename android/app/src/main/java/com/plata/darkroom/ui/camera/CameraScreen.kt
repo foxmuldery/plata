@@ -1795,6 +1795,7 @@ fun CameraScreen(
                         HalfMoonShutterDial(
                             activeMode = shutterSpeedMode,
                             audio = audio,
+                            liveShutterLabel = liveShutterLabel,
                             onSelectMode = { nextShutter -> onSelectShutterSpeedMode(nextShutter) }
                         )
                         HalfMoonEVDial(

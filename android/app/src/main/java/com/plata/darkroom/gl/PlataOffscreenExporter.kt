@@ -122,21 +122,80 @@ object PlataOffscreenExporter {
         return (ln(avgLin / 0.18) / ln(2.0)).toFloat().coerceIn(-6f, 4f)
     }
 
+    /** Applies 90-degree clockwise steps and optional horizontal mirror flip cleanly. */
+    fun applyQuarterRotationAndFlip(
+        source: Bitmap,
+        quarterTurns: Int,
+        isFlippedHorizontal: Boolean
+    ): Bitmap {
+        val turns = ((quarterTurns % 4) + 4) % 4
+        if (turns == 0 && !isFlippedHorizontal) return source
+        val m = android.graphics.Matrix()
+        if (isFlippedHorizontal) m.postScale(-1f, 1f)
+        if (turns != 0) m.postRotate(turns * 90f)
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, m, true)
+    }
+
+    /** Pre-crops and straightens source negative in exact WYSIWYG parity with PrintRoomScreen before GL silver-gelatin pass. */
+    fun transformNegativeForPrint(
+        source: Bitmap,
+        baseAspect: com.plata.darkroom.model.EaselAspectRatio,
+        transform: com.plata.darkroom.model.PrintCropTransform,
+        targetLongEdge: Int
+    ): Bitmap {
+        val oriented = applyQuarterRotationAndFlip(source, transform.normalizedQuarterTurns, transform.isFlippedHorizontal)
+        val needsFine = kotlin.math.abs(transform.straightenDegrees) >= 0.05f ||
+            kotlin.math.abs(transform.cropZoom - 1f) >= 0.01f ||
+            kotlin.math.abs(transform.cropPanX) >= 0.005f ||
+            kotlin.math.abs(transform.cropPanY) >= 0.005f
+        if (!needsFine) return oriented
+
+        val ratio = transform.resolvedRatio(baseAspect)
+        val outW = (if (ratio >= 1f) targetLongEdge else (targetLongEdge * ratio).roundToInt()).coerceAtLeast(64)
+        val outH = (if (ratio >= 1f) (targetLongEdge / ratio).roundToInt() else targetLongEdge).coerceAtLeast(64)
+        val dst = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(dst)
+        val srcAspect = oriented.width.toFloat() / oriented.height.coerceAtLeast(1).toFloat()
+        val drawW: Float
+        val drawH: Float
+        if (srcAspect > ratio) {
+            drawH = outH.toFloat()
+            drawW = outH * srcAspect
+        } else {
+            drawW = outW.toFloat()
+            drawH = outW / srcAspect.coerceAtLeast(0.01f)
+        }
+        val effScale = transform.effectiveScale(ratio)
+        canvas.save()
+        canvas.translate(outW * 0.5f + transform.cropPanX * outW, outH * 0.5f + transform.cropPanY * outH)
+        canvas.rotate(transform.straightenDegrees)
+        canvas.scale(effScale, effScale)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val rect = android.graphics.RectF(-drawW * 0.5f, -drawH * 0.5f, drawW * 0.5f, drawH * 0.5f)
+        canvas.drawBitmap(oriented, null, rect, paint)
+        canvas.restore()
+        if (oriented !== source) oriented.recycle()
+        return dst
+    }
+
     fun renderAndExportPrint(
         context: Context,
         sourceBitmap: Bitmap,
         params: DarkroomParams,
         exportPreset: PrintExportPreset = PrintExportPreset.ARCHIVE_FULL,
         maxLongEdge: Int = exportPreset.longEdge,
-        plaque: ExhibitionPlaqueSpec? = null
+        plaque: ExhibitionPlaqueSpec? = null,
+        cropTransform: com.plata.darkroom.model.PrintCropTransform = com.plata.darkroom.model.PrintCropTransform(),
+        saveToGallery: Boolean = true
     ): PrintExportResult {
-        val targetAspect = params.aspectRatio.ratio
+        val targetAspect = cropTransform.resolvedRatio(params.aspectRatio)
+        val prepared = transformNegativeForPrint(sourceBitmap, params.aspectRatio, cropTransform, maxLongEdge)
         val (rawW, rawH) = if (targetAspect >= 1f) {
-            val w = maxLongEdge.coerceAtMost(maxOf(sourceBitmap.width, 1600))
+            val w = maxLongEdge.coerceAtMost(maxOf(prepared.width, 1600))
             val h = (w / targetAspect).roundToInt().coerceAtLeast(320)
             w to h
         } else {
-            val h = maxLongEdge.coerceAtMost(maxOf(sourceBitmap.height, 1600))
+            val h = maxLongEdge.coerceAtMost(maxOf(prepared.height, 1600))
             val w = (h * targetAspect).roundToInt().coerceAtLeast(320)
             w to h
         }
@@ -150,10 +209,11 @@ object PlataOffscreenExporter {
             showDodgeBurnMask = false,
             exportGrainScaleBoost = exportPreset.grainScaleBoost
         )
-        val rendered = renderOffscreenGLES30(context, sourceBitmap, renderParams, renderW, renderH)
+        val rendered = renderOffscreenGLES30(context, prepared, renderParams, renderW, renderH)
+        if (prepared !== sourceBitmap) prepared.recycle()
         val matStyle = params.effectiveMatStyle
         val finalBitmap = if (matStyle != PrintMatStyle.FULL_BLEED) {
-            applyExhibitionMount(rendered, params.aspectRatio, params.paperTone, matStyle, plaque).also {
+            applyExhibitionMount(rendered, targetAspect, params.paperTone, matStyle, plaque).also {
                 if (it !== rendered) rendered.recycle()
             }
         } else {
@@ -170,7 +230,7 @@ object PlataOffscreenExporter {
         }
         writeDarkroomExif(shareFile, renderParams, exportPreset)
 
-        val galleryUri = saveToMediaStore(context, shareFile, fileName)
+        val galleryUri = if (saveToGallery) saveToMediaStore(context, shareFile, fileName) else null
         val shareUri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
@@ -317,21 +377,53 @@ object PlataOffscreenExporter {
 
     private fun applyExhibitionMount(
         image: Bitmap,
-        aspect: EaselAspectRatio,
+        ratio: Float,
         tone: PaperTone,
         matStyle: PrintMatStyle,
         plaque: ExhibitionPlaqueSpec? = null
     ): Bitmap {
         val shortEdge = minOf(image.width, image.height).toFloat()
-        val hasPlaque = plaque?.hasAnyContent == true
+        if (matStyle == PrintMatStyle.FILM_STRIP) {
+            return apply35mmFilmStripMount(image, shortEdge, ratio, plaque?.stockCode ?: "STREET 400")
+        }
+
+        val hasPlaque = (plaque?.hasAnyContent == true) && matStyle.supportsExhibitionPlaque
         val hasNote = plaque?.trimmedNote?.isNotEmpty() == true
-        val sideFrac = if (aspect == EaselAspectRatio.RATIO_1_1) 0.145f else 0.125f
-        val bottomWeight = if (aspect == EaselAspectRatio.RATIO_3_2 || aspect == EaselAspectRatio.RATIO_1_1) 1.38f else 1.35f
-        val sidePad = snap16((shortEdge * sideFrac).roundToInt().coerceAtLeast(48))
-        val topPad = sidePad
-        val baseBottomPad = snap16((topPad * bottomWeight).roundToInt().coerceAtLeast(sidePad + 16))
-        val plaqueMinBottom = snap16((shortEdge * if (hasNote) 0.245f else 0.205f).roundToInt().coerceAtLeast(baseBottomPad))
-        val bottomPad = if (hasPlaque) maxOf(baseBottomPad, plaqueMinBottom) else baseBottomPad
+        val isSquareish = kotlin.math.abs(ratio - 1f) < 0.08f
+
+        val sidePad: Int
+        val topPad: Int
+        val bottomPad: Int
+        when (matStyle) {
+            PrintMatStyle.INSTANT_PLATE -> {
+                sidePad = snap16((shortEdge * 0.072f).roundToInt().coerceAtLeast(32))
+                topPad = sidePad
+                bottomPad = snap16((shortEdge * if (hasNote) 0.305f else 0.275f).roundToInt().coerceAtLeast(sidePad * 3))
+            }
+            PrintMatStyle.DOUBLE_RULE -> {
+                sidePad = snap16((shortEdge * 0.165f).roundToInt().coerceAtLeast(64))
+                topPad = sidePad
+                val baseB = snap16((topPad * 1.32f).roundToInt().coerceAtLeast(sidePad + 16))
+                val plaqueMin = snap16((shortEdge * if (hasNote) 0.26f else 0.225f).roundToInt().coerceAtLeast(baseB))
+                bottomPad = if (hasPlaque) maxOf(baseB, plaqueMin) else baseB
+            }
+            PrintMatStyle.OBSIDIAN_MAT -> {
+                sidePad = snap16((shortEdge * if (isSquareish) 0.15f else 0.135f).roundToInt().coerceAtLeast(48))
+                topPad = sidePad
+                val baseB = snap16((topPad * 1.36f).roundToInt().coerceAtLeast(sidePad + 16))
+                val plaqueMin = snap16((shortEdge * if (hasNote) 0.245f else 0.205f).roundToInt().coerceAtLeast(baseB))
+                bottomPad = if (hasPlaque) maxOf(baseB, plaqueMin) else baseB
+            }
+            else -> {
+                val sideFrac = if (isSquareish) 0.145f else 0.125f
+                val bottomWeight = if (ratio >= 1.45f || isSquareish) 1.38f else 1.35f
+                sidePad = snap16((shortEdge * sideFrac).roundToInt().coerceAtLeast(48))
+                topPad = sidePad
+                val baseB = snap16((topPad * bottomWeight).roundToInt().coerceAtLeast(sidePad + 16))
+                val plaqueMin = snap16((shortEdge * if (hasNote) 0.245f else 0.205f).roundToInt().coerceAtLeast(baseB))
+                bottomPad = if (hasPlaque) maxOf(baseB, plaqueMin) else baseB
+            }
+        }
 
         val totalW = snap16(image.width + sidePad * 2)
         val totalH = snap16(image.height + topPad + bottomPad)
@@ -347,84 +439,131 @@ object PlataOffscreenExporter {
         )
         val canvas = Canvas(bordered)
 
-        // Spectrophotometric OLED anti-glare baryta / 4-ply museum cotton paper whites (L* 95.0-95.5, never #FFFFFF)
-        val paperColor = when (tone) {
-            PaperTone.SILVER -> Color.rgb(242, 242, 244)    // #F2F2F4 Classic Baryta
-            PaperTone.SELENIUM -> Color.rgb(242, 240, 239)  // #F2F0EF 4-Ply Museum Cotton
-            PaperTone.WARM -> Color.rgb(245, 241, 236)      // #F5F1EC Warmtone FB
+        val paperColor = when (matStyle) {
+            PrintMatStyle.OBSIDIAN_MAT -> Color.rgb(18, 18, 20)
+            PrintMatStyle.DOUBLE_RULE -> Color.rgb(245, 242, 235)
+            PrintMatStyle.INSTANT_PLATE -> Color.rgb(244, 243, 239)
+            else -> when (tone) {
+                PaperTone.SILVER -> Color.rgb(242, 242, 244)
+                PaperTone.SELENIUM -> Color.rgb(242, 240, 239)
+                PaperTone.WARM -> Color.rgb(245, 241, 236)
+            }
         }
         canvas.drawColor(paperColor)
 
-        // Subtle 1.2% museum cotton fiber micro-texture
         val grainPaint = Paint().apply { style = Paint.Style.FILL }
         var seed = 0x51A7A140L
+        val grainAlpha = if (matStyle == PrintMatStyle.OBSIDIAN_MAT) 6 else 4
         for (i in 0 until 2400) {
             seed = seed * 6364136223846793005L + 1442695040888963407L
             val rx = ((seed ushr 33) % totalW.toLong()).toFloat()
             seed = seed * 6364136223846793005L + 1442695040888963407L
             val ry = ((seed ushr 33) % totalH.toLong()).toFloat()
-            grainPaint.color = if ((seed and 1L) == 0L) Color.argb(4, 0, 0, 0) else Color.argb(4, 255, 255, 255)
+            grainPaint.color = if ((seed and 1L) == 0L) Color.argb(grainAlpha, 0, 0, 0) else Color.argb(grainAlpha, 255, 255, 255)
             canvas.drawRect(rx, ry, rx + 2f, ry + 1.5f, grainPaint)
         }
 
-        if (matStyle == PrintMatStyle.FILED_CARRIER) {
-            // Restrained 1.3% hand-filed negative carrier frame anchored to authentic silver Dmax (sRGB ~12)
-            val carrierW = (shortEdge * 0.013f).coerceAtLeast(6f)
-            val left = offsetX - carrierW
-            val top = offsetY - carrierW
-            val right = offsetX + image.width + carrierW
-            val bottom = offsetY + image.height + carrierW
-            val dmaxColor = when (tone) {
-                PaperTone.SILVER -> Color.rgb(12, 12, 13)
-                PaperTone.SELENIUM -> Color.rgb(13, 11, 15)
-                PaperTone.WARM -> Color.rgb(16, 13, 10)
-            }
-            val amp = (shortEdge * 0.0011f).coerceAtLeast(0.8f)
-            fun jitter(idx: Int, salt: Int): Float =
-                (sin(idx * 1.73 + salt * 4.19) * 0.6 + cos(idx * 3.11 + salt.toDouble()) * 0.4).toFloat() * amp
-            val steps = 48
-            val path = Path().apply {
-                moveTo(left, top)
-                for (i in 1..steps) {
-                    val t = i.toFloat() / steps
-                    lineTo(left + (right - left) * t, top + jitter(i, 1))
+        when (matStyle) {
+            PrintMatStyle.FILED_CARRIER -> {
+                val carrierW = (shortEdge * 0.013f).coerceAtLeast(6f)
+                val left = offsetX - carrierW
+                val top = offsetY - carrierW
+                val right = offsetX + image.width + carrierW
+                val bottom = offsetY + image.height + carrierW
+                val dmaxColor = when (tone) {
+                    PaperTone.SILVER -> Color.rgb(12, 12, 13)
+                    PaperTone.SELENIUM -> Color.rgb(13, 11, 15)
+                    PaperTone.WARM -> Color.rgb(16, 13, 10)
                 }
-                for (i in 1..steps) {
-                    val t = i.toFloat() / steps
-                    lineTo(right + jitter(i, 2), top + (bottom - top) * t)
+                val amp = (shortEdge * 0.0011f).coerceAtLeast(0.8f)
+                fun jitter(idx: Int, salt: Int): Float =
+                    (sin(idx * 1.73 + salt * 4.19) * 0.6 + cos(idx * 3.11 + salt.toDouble()) * 0.4).toFloat() * amp
+                val steps = 48
+                val path = Path().apply {
+                    moveTo(left, top)
+                    for (i in 1..steps) {
+                        val t = i.toFloat() / steps
+                        lineTo(left + (right - left) * t, top + jitter(i, 1))
+                    }
+                    for (i in 1..steps) {
+                        val t = i.toFloat() / steps
+                        lineTo(right + jitter(i, 2), top + (bottom - top) * t)
+                    }
+                    for (i in 1..steps) {
+                        val t = i.toFloat() / steps
+                        lineTo(right - (right - left) * t, bottom + jitter(i, 3))
+                    }
+                    for (i in 1..steps) {
+                        val t = i.toFloat() / steps
+                        lineTo(left + jitter(i, 4), bottom - (bottom - top) * t)
+                    }
+                    close()
                 }
-                for (i in 1..steps) {
-                    val t = i.toFloat() / steps
-                    lineTo(right - (right - left) * t, bottom + jitter(i, 3))
+                canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dmaxColor; style = Paint.Style.FILL })
+            }
+            PrintMatStyle.OBSIDIAN_MAT -> {
+                val gap = (shortEdge * 0.004f).coerceAtLeast(4f)
+                val outerP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(62, 220, 220, 224)
+                    style = Paint.Style.STROKE
+                    strokeWidth = (shortEdge * 0.0011f).coerceAtLeast(1.2f)
                 }
-                for (i in 1..steps) {
-                    val t = i.toFloat() / steps
-                    lineTo(left + jitter(i, 4), bottom - (bottom - top) * t)
+                canvas.drawRect(offsetX - gap, offsetY - gap, offsetX + image.width + gap, offsetY + image.height + gap, outerP)
+                val innerP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(95, 236, 236, 240)
+                    style = Paint.Style.STROKE
+                    strokeWidth = (shortEdge * 0.0008f).coerceAtLeast(1f)
                 }
-                close()
+                canvas.drawRect(offsetX - 0.6f, offsetY - 0.6f, offsetX + image.width + 0.6f, offsetY + image.height + 0.6f, innerP)
             }
-            val carrierPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = dmaxColor
-                style = Paint.Style.FILL
+            PrintMatStyle.DOUBLE_RULE -> {
+                val ruleGap = (shortEdge * 0.016f).coerceAtLeast(12f)
+                val p1 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(88, 40, 38, 36)
+                    style = Paint.Style.STROKE
+                    strokeWidth = (shortEdge * 0.0012f).coerceAtLeast(1.4f)
+                }
+                canvas.drawRect(offsetX - ruleGap, offsetY - ruleGap, offsetX + image.width + ruleGap, offsetY + image.height + ruleGap, p1)
+                val midGap = ruleGap * 0.45f
+                val p2 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(42, 40, 38, 36)
+                    style = Paint.Style.STROKE
+                    strokeWidth = (shortEdge * 0.0007f).coerceAtLeast(0.9f)
+                }
+                canvas.drawRect(offsetX - midGap, offsetY - midGap, offsetX + image.width + midGap, offsetY + image.height + midGap, p2)
+                val p3 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(122, 28, 28, 30)
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.5f
+                }
+                canvas.drawRect(offsetX - 0.75f, offsetY - 0.75f, offsetX + image.width + 0.75f, offsetY + image.height + 0.75f, p3)
             }
-            canvas.drawPath(path, carrierPaint)
-        } else {
-            val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(115, 28, 28, 30)
-                style = Paint.Style.STROKE
-                strokeWidth = 1.6f
+            PrintMatStyle.INSTANT_PLATE -> {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(38, 0, 0, 0)
+                    style = Paint.Style.STROKE
+                    strokeWidth = (shortEdge * 0.002f).coerceAtLeast(2f)
+                }
+                canvas.drawRect(offsetX - 1f, offsetY - 1f, offsetX + image.width + 1f, offsetY + image.height + 1f, p)
             }
-            canvas.drawRect(
-                offsetX.toFloat() - 0.8f,
-                offsetY.toFloat() - 0.8f,
-                (offsetX + image.width).toFloat() + 0.8f,
-                (offsetY + image.height).toFloat() + 0.8f,
-                hairlinePaint
-            )
+            else -> {
+                val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(115, 28, 28, 30)
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.6f
+                }
+                canvas.drawRect(
+                    offsetX.toFloat() - 0.8f,
+                    offsetY.toFloat() - 0.8f,
+                    (offsetX + image.width).toFloat() + 0.8f,
+                    (offsetY + image.height).toFloat() + 0.8f,
+                    hairlinePaint
+                )
+            }
         }
 
         canvas.drawBitmap(image, offsetX.toFloat(), offsetY.toFloat(), null)
-        if (plaque != null && plaque.hasAnyContent) {
+        if (plaque != null && hasPlaque) {
             drawContemporaryExhibitionPlaque(
                 canvas = canvas,
                 leftX = offsetX.toFloat(),
@@ -433,12 +572,101 @@ object PlataOffscreenExporter {
                 bottomPad = bottomPad.toFloat(),
                 shortEdge = shortEdge,
                 tone = tone,
+                isDarkMount = matStyle.isDarkMount,
                 plaque = plaque
             )
         }
         return bordered
     }
 
+    private fun apply35mmFilmStripMount(
+        image: Bitmap,
+        shortEdge: Float,
+        ratio: Float,
+        stockCode: String
+    ): Bitmap {
+        val horizontalSprockets = ratio > 1.22f
+        val sprocketBand = snap16((shortEdge * 0.145f).roundToInt().coerceAtLeast(64))
+        val endPad = snap16((shortEdge * 0.035f).roundToInt().coerceAtLeast(24))
+        val totalW = snap16(if (horizontalSprockets) image.width + endPad * 2 else image.width + sprocketBand * 2)
+        val totalH = snap16(if (horizontalSprockets) image.height + sprocketBand * 2 else image.height + endPad * 2)
+        val offsetX = (totalW - image.width) / 2
+        val offsetY = (totalH - image.height) / 2
+
+        val strip = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888, true, ColorSpace.get(ColorSpace.Named.SRGB))
+        val canvas = Canvas(strip)
+        canvas.drawColor(Color.rgb(11, 11, 13))
+
+        val holeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(36, 36, 39); style = Paint.Style.FILL }
+        val holeRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(38, 255, 255, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = (shortEdge * 0.001f).coerceAtLeast(1f)
+        }
+        val fontSize = (shortEdge * 0.017f).roundToInt().toFloat().coerceAtLeast(12f)
+        val amberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(230, 214, 152, 62)
+            textSize = fontSize
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.12f
+        }
+        val rebateText = "AG47 $stockCode  ·  14A ▸"
+
+        if (horizontalSprockets) {
+            val holeW = sprocketBand * 0.42f
+            val holeH = sprocketBand * 0.50f
+            val pitch = holeW * 1.95f
+            val count = maxOf(6, (totalW / pitch).toInt())
+            val startX = (totalW - ((count - 1) * pitch + holeW)) * 0.5f
+            for (i in 0 until count) {
+                val x = startX + i * pitch
+                for (yc in listOf(sprocketBand * 0.42f, totalH - sprocketBand * 0.42f)) {
+                    val r = android.graphics.RectF(x, yc - holeH * 0.5f, x + holeW, yc + holeH * 0.5f)
+                    canvas.drawRoundRect(r, holeW * 0.22f, holeW * 0.22f, holeFill)
+                    canvas.drawRoundRect(r, holeW * 0.22f, holeW * 0.22f, holeRim)
+                }
+            }
+            canvas.drawText(rebateText, offsetX.toFloat(), offsetY - fontSize * 0.35f, amberPaint)
+            canvas.drawText("13A        14        14A", offsetX.toFloat(), offsetY + image.height + fontSize * 1.15f, amberPaint)
+        } else {
+            val holeW = sprocketBand * 0.48f
+            val holeH = sprocketBand * 0.36f
+            val pitch = holeH * 1.95f
+            val count = maxOf(6, (totalH / pitch).toInt())
+            val startY = (totalH - ((count - 1) * pitch + holeH)) * 0.5f
+            for (i in 0 until count) {
+                val y = startY + i * pitch
+                for (xc in listOf(sprocketBand * 0.42f, totalW - sprocketBand * 0.42f)) {
+                    val r = android.graphics.RectF(xc - holeW * 0.5f, y, xc + holeW * 0.5f, y + holeH)
+                    canvas.drawRoundRect(r, holeH * 0.24f, holeH * 0.24f, holeFill)
+                    canvas.drawRoundRect(r, holeH * 0.24f, holeH * 0.24f, holeRim)
+                }
+            }
+            val textW = amberPaint.measureText(rebateText)
+            canvas.save()
+            canvas.translate(offsetX - fontSize * 0.35f, totalH * 0.5f + textW * 0.5f)
+            canvas.rotate(-90f)
+            canvas.drawText(rebateText, 0f, 0f, amberPaint)
+            canvas.restore()
+
+            canvas.save()
+            canvas.translate(offsetX + image.width + fontSize * 1.15f, totalH * 0.5f - textW * 0.5f)
+            canvas.rotate(90f)
+            canvas.drawText(rebateText, 0f, 0f, amberPaint)
+            canvas.restore()
+        }
+
+        val gatePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(26, 255, 255, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+        }
+        canvas.drawRect(offsetX - 0.6f, offsetY - 0.6f, offsetX + image.width + 0.6f, offsetY + image.height + 0.6f, gatePaint)
+        canvas.drawBitmap(image, offsetX.toFloat(), offsetY.toFloat(), null)
+        return strip
+    }
+
+    /** Contemporary gallery plaque: ZERO HI/SH/GR/GN darkroom recipe params; Film + 7-step swatches paired on left, crimson ● AG47 on right. */
     private fun drawContemporaryExhibitionPlaque(
         canvas: Canvas,
         leftX: Float,
@@ -447,11 +675,12 @@ object PlataOffscreenExporter {
         bottomPad: Float,
         shortEdge: Float,
         tone: PaperTone,
+        isDarkMount: Boolean,
         plaque: ExhibitionPlaqueSpec
     ) {
-        val inkPrimary = Color.argb(235, 28, 28, 31)
-        val inkSecondary = Color.argb(224, 98, 98, 104)
-        val hairlineColor = Color.argb(36, 28, 28, 31)
+        val inkPrimary = if (isDarkMount) Color.argb(235, 232, 228, 221) else Color.argb(235, 28, 28, 31)
+        val inkSecondary = if (isDarkMount) Color.argb(224, 158, 154, 147) else Color.argb(224, 98, 98, 104)
+        val hairlineColor = if (isDarkMount) Color.argb(38, 255, 255, 255) else Color.argb(36, 28, 28, 31)
         val crimsonDot = Color.rgb(200, 35, 44)
 
         val plaqueTop = photoBottomY + bottomPad * 0.24f
@@ -462,9 +691,9 @@ object PlataOffscreenExporter {
         }
         canvas.drawLine(leftX, lineY, rightX, lineY, hairlinePaint)
 
-        val titleSize = maxOf(14f, (shortEdge * 0.0185f).roundToInt().toFloat())
-        val metaSize = maxOf(11f, (shortEdge * 0.0135f).roundToInt().toFloat())
-        val noteSize = maxOf(15f, (shortEdge * 0.0205f).roundToInt().toFloat())
+        val titleSize = maxOf(14f, (shortEdge * 0.018f).roundToInt().toFloat())
+        val metaSize = maxOf(11.5f, (shortEdge * 0.0135f).roundToInt().toFloat())
+        val noteSize = maxOf(15f, (shortEdge * 0.020f).roundToInt().toFloat())
         var cursorY = plaqueTop + titleSize
 
         if (plaque.showFilmInfo) {
@@ -477,19 +706,43 @@ object PlataOffscreenExporter {
                 letterSpacing = 0.08f
             }
             canvas.drawText(headline, leftX, cursorY, headPaint)
-            cursorY += titleSize * 1.15f
+            cursorY += titleSize * 1.18f
+        }
 
-            val sub = listOf(plaque.paramsReadout, plaque.dateStamp).filter { it.isNotBlank() }.joinToString("  ·  ")
-            if (sub.isNotBlank()) {
-                val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // Row 2 Left: Clean DateStamp + 7-Step Silver-Gelatin Tonal Swatches paired side-by-side
+        val showDate = plaque.showFilmInfo && plaque.dateStamp.isNotBlank()
+        if (showDate || plaque.showTonalSwatches) {
+            var xCursor = leftX
+            val sh = maxOf(11f, (shortEdge * 0.014f).roundToInt().toFloat())
+            val rowTop = cursorY - metaSize * 0.85f
+            if (showDate) {
+                val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = inkSecondary
                     textSize = metaSize
                     typeface = android.graphics.Typeface.MONOSPACE
                     letterSpacing = 0.05f
                 }
-                canvas.drawText(sub, leftX, cursorY, subPaint)
-                cursorY += metaSize * 1.45f
+                canvas.drawText(plaque.dateStamp, xCursor, cursorY, datePaint)
+                xCursor += datePaint.measureText(plaque.dateStamp) + maxOf(12f, shortEdge * 0.016f)
             }
+            if (plaque.showTonalSwatches) {
+                val swatches = ExhibitionPlaqueSpec.swatchColors(tone)
+                val sw = maxOf(15f, (shortEdge * 0.020f).roundToInt().toFloat())
+                val gap = maxOf(1.5f, (shortEdge * 0.0022f).roundToInt().toFloat())
+                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+                val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    color = if (isDarkMount) Color.argb(56, 255, 255, 255) else Color.argb(42, 28, 28, 31)
+                    strokeWidth = maxOf(0.8f, shortEdge * 0.0007f)
+                }
+                swatches.forEachIndexed { idx, c ->
+                    val rx = xCursor + idx * (sw + gap)
+                    fillPaint.color = c
+                    canvas.drawRect(rx, rowTop, rx + sw, rowTop + sh, fillPaint)
+                    canvas.drawRect(rx, rowTop, rx + sw, rowTop + sh, strokePaint)
+                }
+            }
+            cursorY += maxOf(metaSize, sh) * 1.45f
         }
 
         val note = plaque.trimmedNote
@@ -499,55 +752,27 @@ object PlataOffscreenExporter {
                 textSize = noteSize
                 typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
             }
-            canvas.drawText("“$note”", leftX, cursorY + if (plaque.showFilmInfo) 4f else 0f, notePaint)
-        }
-
-        // Right column: 7-Step Silver-Gelatin Tonal Swatches + AG47 Colophon
-        var rightY = plaqueTop + 2f
-        if (plaque.showTonalSwatches) {
-            val swatches = ExhibitionPlaqueSpec.swatchColors(tone)
-            val sw = maxOf(16f, (shortEdge * 0.022f).roundToInt().toFloat())
-            val sh = maxOf(12f, (shortEdge * 0.015f).roundToInt().toFloat())
-            val gap = maxOf(2f, (shortEdge * 0.0028f).roundToInt().toFloat())
-            val totalBarW = swatches.size * sw + (swatches.size - 1) * gap
-            val startX = rightX - totalBarW
-            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                color = Color.argb(38, 28, 28, 31)
-                strokeWidth = maxOf(0.8f, shortEdge * 0.0007f)
-            }
-            swatches.forEachIndexed { idx, c ->
-                val rx = startX + idx * (sw + gap)
-                fillPaint.color = c
-                canvas.drawRect(rx, rightY, rx + sw, rightY + sh, fillPaint)
-                canvas.drawRect(rx, rightY, rx + sw, rightY + sh, strokePaint)
-            }
-            rightY += sh + maxOf(10f, shortEdge * 0.014f)
+            canvas.drawText("“$note”", leftX, cursorY, notePaint)
         }
 
         if (plaque.showBrandStamp) {
-            val brandSize = maxOf(11.5f, (shortEdge * 0.0145f).roundToInt().toFloat())
-            val brandText = "AG47 · SILVER GELATIN"
+            val brandSize = maxOf(12f, (shortEdge * 0.015f).roundToInt().toFloat())
+            val brandText = "AG47"
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = inkPrimary
                 textSize = brandSize
                 typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-                letterSpacing = 0.12f
+                letterSpacing = 0.14f
             }
             val textW = brandPaint.measureText(brandText)
             val textX = rightX - textW
-            val baselineY = rightY + brandSize
+            val baselineY = plaqueTop + brandSize + 2f
             canvas.drawText(brandText, textX, baselineY, brandPaint)
 
-            val dotR = maxOf(3f, brandSize * 0.22f)
+            val dotR = maxOf(3.2f, brandSize * 0.22f)
             val dotCx = textX - dotR - maxOf(6f, brandSize * 0.42f)
             val dotCy = baselineY - brandSize * 0.34f
-            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = crimsonDot
-                style = Paint.Style.FILL
-            }
-            canvas.drawCircle(dotCx, dotCy, dotR, dotPaint)
+            canvas.drawCircle(dotCx, dotCy, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = crimsonDot; style = Paint.Style.FILL })
         }
     }
 

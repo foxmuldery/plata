@@ -1322,6 +1322,8 @@ struct CameraScreenView: View {
                     HStack(alignment: .top) {
                         HalfMoonShutterDial(
                             activeMode: camera.shutterSpeedMode,
+                            liveShutterLabel: camera.shutterLabel,
+                            isVirtualNDActive: camera.isVirtualNDActive,
                             onSelectMode: { nextShutter in
                                 camera.setShutterSpeedMode(nextShutter)
                                 showStatus(nextShutter.localizedTitle)

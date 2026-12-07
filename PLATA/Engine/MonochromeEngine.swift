@@ -699,18 +699,116 @@ final class MonochromeEngine: @unchecked Sendable {
         }
     }
 
-    /// Full-resolution offscreen Metal print renderer with exact 16px MCU-aligned easel crop
-    /// and optional 16px MCU-aligned museum fiber-paper border (eliminates 4:2:0 DCT ringing).
+    /// Applies exact 90° quarter-turns and optional horizontal mirror flip to a source negative.
+    /// Used both for instant Print Room preview orientation and offscreen full-res export.
+    static func applyQuarterRotationAndFlip(
+        _ source: UIImage,
+        quarterTurns: Int,
+        isFlippedHorizontal: Bool
+    ) -> UIImage {
+        let turns = ((quarterTurns % 4) + 4) % 4
+        if turns == 0 && !isFlippedHorizontal {
+            return source
+        }
+        let srcW = max(1, source.size.width * source.scale)
+        let srcH = max(1, source.size.height * source.scale)
+        let swapDims = (turns % 2 == 1)
+        let outSize = CGSize(width: swapDims ? srcH : srcW, height: swapDims ? srcW : srcH)
+
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        fmt.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: outSize, format: fmt).image { ctx in
+            let cg = ctx.cgContext
+            cg.translateBy(x: outSize.width * 0.5, y: outSize.height * 0.5)
+            if isFlippedHorizontal {
+                cg.scaleBy(x: -1.0, y: 1.0)
+            }
+            if turns != 0 {
+                cg.rotate(by: CGFloat(turns) * .pi * 0.5)
+            }
+            source.draw(in: CGRect(x: -srcW * 0.5, y: -srcH * 0.5, width: srcW, height: srcH))
+        }
+    }
+
+    /// Pre-crops and straightens a color negative in exact WYSIWYG parity with the Gallery Print Room
+    /// before running the silver-gelatin Metal shader, keeping silver grain 100% razor-sharp with zero black corners.
+    static func transformNegativeForPrint(
+        _ source: UIImage,
+        baseFormat: EaselFormat,
+        transform: PrintCropTransform,
+        targetLongEdge: Int
+    ) -> UIImage {
+        let oriented = applyQuarterRotationAndFlip(
+            source,
+            quarterTurns: transform.normalizedQuarterTurns,
+            isFlippedHorizontal: transform.isFlippedHorizontal
+        )
+        let needsFineTransform =
+            abs(transform.straightenDegrees) >= 0.05 ||
+            abs(transform.cropZoom - 1.0) >= 0.01 ||
+            abs(transform.cropPanX) >= 0.005 ||
+            abs(transform.cropPanY) >= 0.005
+        guard needsFineTransform else {
+            return oriented
+        }
+
+        let ratio = transform.resolvedRatio(baseFormat: baseFormat)
+        let outW = max(64, ratio >= 1.0 ? targetLongEdge : Int((CGFloat(targetLongEdge) * ratio).rounded()))
+        let outH = max(64, ratio >= 1.0 ? Int((CGFloat(targetLongEdge) / ratio).rounded()) : targetLongEdge)
+        let outSize = CGSize(width: outW, height: outH)
+
+        let srcW = max(1, oriented.size.width * oriented.scale)
+        let srcH = max(1, oriented.size.height * oriented.scale)
+        let srcAspect = srcW / srcH
+        let drawW: CGFloat
+        let drawH: CGFloat
+        if srcAspect > ratio {
+            drawH = outSize.height
+            drawW = outSize.height * srcAspect
+        } else {
+            drawW = outSize.width
+            drawH = outSize.width / max(srcAspect, 0.01)
+        }
+
+        let effScale = transform.effectiveScale(for: ratio)
+        let angleRad = CGFloat(transform.straightenDegrees) * .pi / 180.0
+
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        fmt.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: outSize, format: fmt).image { ctx in
+            let cg = ctx.cgContext
+            cg.interpolationQuality = .high
+            cg.translateBy(
+                x: outSize.width * 0.5 + CGFloat(transform.cropPanX) * outSize.width,
+                y: outSize.height * 0.5 + CGFloat(transform.cropPanY) * outSize.height
+            )
+            cg.rotate(by: angleRad)
+            cg.scaleBy(x: effScale, y: effScale)
+            oriented.draw(in: CGRect(x: -drawW * 0.5, y: -drawH * 0.5, width: drawW, height: drawH))
+        }
+    }
+
+    /// Full-resolution offscreen Metal print renderer with exact 16px MCU-aligned easel crop,
+    /// Print Room crop/rotate/straighten transform, and 7 museum archival mounting styles.
     func renderFinalPrint(
         source: UIImage,
         format: EaselFormat,
         config: MonochromeRenderConfig,
         longEdge: Int = 2400,
-        plaque: ExhibitionPlaqueSpec? = nil
+        plaque: ExhibitionPlaqueSpec? = nil,
+        cropTransform: PrintCropTransform = PrintCropTransform()
     ) -> UIImage? {
+        let preparedSource = Self.transformNegativeForPrint(
+            source,
+            baseFormat: format,
+            transform: cropTransform,
+            targetLongEdge: longEdge
+        )
         guard let device,
               let commandQueue,
-              let (srcTex, isP3) = makeTexture(from: source) else {
+              let (srcTex, isP3) = makeTexture(from: preparedSource) else {
             return nil
         }
 
@@ -718,7 +816,7 @@ final class MonochromeEngine: @unchecked Sendable {
         func snap16(_ value: Int) -> Int {
             max(16, (value / 16) * 16)
         }
-        let ratio = format.ratio
+        let ratio = cropTransform.resolvedRatio(baseFormat: format)
         let outW = snap16(ratio >= 1.0 ? longEdge : Int((CGFloat(longEdge) * ratio).rounded()))
         let outH = snap16(ratio >= 1.0 ? Int((CGFloat(longEdge) / ratio).rounded()) : longEdge)
 
@@ -778,7 +876,7 @@ final class MonochromeEngine: @unchecked Sendable {
         let matStyle = config.params.effectiveMatStyle
         return matStyle == .fullBleed
             ? rendered
-            : applyExhibitionMount(rendered, format: format, toning: config.params.toning, matStyle: matStyle, plaque: plaque)
+            : applyExhibitionMount(rendered, ratio: ratio, toning: config.params.toning, matStyle: matStyle, plaque: plaque)
     }
 
     /// Encodes a UIImage into a color-managed sRGB JPEG with explicit sRGB ICC profile,
@@ -928,9 +1026,11 @@ final class MonochromeEngine: @unchecked Sendable {
     /// - Spectrophotometric OLED anti-glare paper whites (#F2F2F4 / #F2F0EF / #F5F1EC, never harsh #FFFFFF)
     /// - Optional restrained 1.3% hand-filed negative carrier black frame anchored to real silver Dmax (sRGB ~12)
     /// - Exact 16px MCU multiples on inner photo, margins, and outer canvas for artifact-free social compression.
+    /// Supports all 7 curated exhibition mounts (Museum Mat, Filed Carrier, 35mm Sprocket Film Strip,
+    /// Obsidian Dark Mat, Double-Rule Fine Art, Instant Exhibition Plate).
     private func applyExhibitionMount(
         _ image: UIImage,
-        format: EaselFormat,
+        ratio: CGFloat,
         toning: PaperToning,
         matStyle: PrintMatStyle,
         plaque: ExhibitionPlaqueSpec? = nil
@@ -942,16 +1042,53 @@ final class MonochromeEngine: @unchecked Sendable {
         let innerH = snap16(Int(image.size.height.rounded()))
         let shortEdge = Double(min(innerW, innerH))
 
-        let hasPlaque = (plaque?.hasAnyContent == true)
+        // Dedicated 35mm Sprocket Film Strip Renderer
+        if matStyle == .filmStrip {
+            return apply35mmFilmStripMount(
+                image,
+                innerW: innerW,
+                innerH: innerH,
+                shortEdge: shortEdge,
+                ratio: ratio,
+                stockCode: plaque?.stockCode ?? "STREET 400"
+            )
+        }
+
+        let hasPlaque = (plaque?.hasAnyContent == true) && matStyle.supportsExhibitionPlaque
         let hasNote = !(plaque?.trimmedNote.isEmpty ?? true)
-        // Aspect-calibrated optical-center bottom weighting (expanded gracefully for contemporary gallery plaque)
-        let sideFrac: Double = (format == .square) ? 0.145 : 0.125
-        let bottomWeightMult: Double = (format == .threeTwo || format == .square) ? 1.38 : 1.35
-        let sidePad = snap16(Int((shortEdge * sideFrac).rounded()), minVal: 48)
-        let topPad = sidePad
-        let baseBottomPad = snap16(Int((Double(topPad) * bottomWeightMult).rounded()), minVal: sidePad + 16)
-        let plaqueMinBottom = snap16(Int((shortEdge * (hasNote ? 0.245 : 0.205)).rounded()), minVal: baseBottomPad)
-        let bottomPad = hasPlaque ? max(baseBottomPad, plaqueMinBottom) : baseBottomPad
+        let isSquareish = abs(ratio - 1.0) < 0.08
+
+        let sidePad: Int
+        let topPad: Int
+        let bottomPad: Int
+        switch matStyle {
+        case .instantPlate:
+            sidePad = snap16(Int((shortEdge * 0.072).rounded()), minVal: 32)
+            topPad = sidePad
+            let chin = snap16(Int((shortEdge * (hasNote ? 0.305 : 0.275)).rounded()), minVal: sidePad * 3)
+            bottomPad = chin
+        case .doubleRule:
+            sidePad = snap16(Int((shortEdge * 0.165).rounded()), minVal: 64)
+            topPad = sidePad
+            let baseB = snap16(Int((Double(topPad) * 1.32).rounded()), minVal: sidePad + 16)
+            let plaqueMin = snap16(Int((shortEdge * (hasNote ? 0.26 : 0.225)).rounded()), minVal: baseB)
+            bottomPad = hasPlaque ? max(baseB, plaqueMin) : baseB
+        case .obsidianMat:
+            sidePad = snap16(Int((shortEdge * (isSquareish ? 0.15 : 0.135)).rounded()), minVal: 48)
+            topPad = sidePad
+            let baseB = snap16(Int((Double(topPad) * 1.36).rounded()), minVal: sidePad + 16)
+            let plaqueMin = snap16(Int((shortEdge * (hasNote ? 0.245 : 0.205)).rounded()), minVal: baseB)
+            bottomPad = hasPlaque ? max(baseB, plaqueMin) : baseB
+        default:
+            // Museum Mat & Filed Carrier
+            let sideFrac: Double = isSquareish ? 0.145 : 0.125
+            let bottomWeightMult: Double = (ratio >= 1.45 || isSquareish) ? 1.38 : 1.35
+            sidePad = snap16(Int((shortEdge * sideFrac).rounded()), minVal: 48)
+            topPad = sidePad
+            let baseB = snap16(Int((Double(topPad) * bottomWeightMult).rounded()), minVal: sidePad + 16)
+            let plaqueMin = snap16(Int((shortEdge * (hasNote ? 0.245 : 0.205)).rounded()), minVal: baseB)
+            bottomPad = hasPlaque ? max(baseB, plaqueMin) : baseB
+        }
 
         let canvasW = snap16(innerW + sidePad * 2)
         let canvasH = snap16(innerH + topPad + bottomPad)
@@ -965,33 +1102,44 @@ final class MonochromeEngine: @unchecked Sendable {
         let renderer = UIGraphicsImageRenderer(size: canvasSize, format: fmt)
         return renderer.image { ctx in
             let cg = ctx.cgContext
-            // OLED anti-glare spectrophotometric baryta / 4-ply museum cotton paper whites (L* 95.0-95.5)
-            let paperColor: UIColor = switch toning {
-            case .silver:   UIColor(red: 242.0 / 255.0, green: 242.0 / 255.0, blue: 244.0 / 255.0, alpha: 1.0) // #F2F2F4 Classic Baryta
-            case .selenium: UIColor(red: 242.0 / 255.0, green: 240.0 / 255.0, blue: 239.0 / 255.0, alpha: 1.0) // #F2F0EF 4-Ply Museum Cotton
-            case .warm:     UIColor(red: 245.0 / 255.0, green: 241.0 / 255.0, blue: 236.0 / 255.0, alpha: 1.0) // #F5F1EC Warmtone FB
+
+            let paperColor: UIColor
+            if matStyle == .obsidianMat {
+                paperColor = UIColor(red: 18.0 / 255.0, green: 18.0 / 255.0, blue: 20.0 / 255.0, alpha: 1.0)
+            } else if matStyle == .doubleRule {
+                paperColor = UIColor(red: 245.0 / 255.0, green: 242.0 / 255.0, blue: 235.0 / 255.0, alpha: 1.0)
+            } else if matStyle == .instantPlate {
+                paperColor = UIColor(red: 244.0 / 255.0, green: 243.0 / 255.0, blue: 239.0 / 255.0, alpha: 1.0)
+            } else {
+                // OLED anti-glare spectrophotometric baryta / 4-ply museum cotton paper whites (L* 95.0-95.5)
+                paperColor = switch toning {
+                case .silver:   UIColor(red: 242.0 / 255.0, green: 242.0 / 255.0, blue: 244.0 / 255.0, alpha: 1.0)
+                case .selenium: UIColor(red: 242.0 / 255.0, green: 240.0 / 255.0, blue: 239.0 / 255.0, alpha: 1.0)
+                case .warm:     UIColor(red: 245.0 / 255.0, green: 241.0 / 255.0, blue: 236.0 / 255.0, alpha: 1.0)
+                }
             }
             paperColor.setFill()
             cg.fill(CGRect(origin: .zero, size: canvasSize))
 
-            // Subtle 1.2% museum cotton fiber surface grain (horizontal & vertical micro-weave)
+            // Subtle museum cotton fiber micro-weave grain
             cg.saveGState()
             var seed: UInt64 = 0x51A7A140
+            let fiberAlpha: CGFloat = (matStyle == .obsidianMat) ? 0.022 : 0.014
             for _ in 0..<2400 {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 let rx = CGFloat((seed >> 33) % UInt64(canvasW))
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 let ry = CGFloat((seed >> 33) % UInt64(canvasH))
                 let shade: CGFloat = ((seed & 1) == 0) ? 0.0 : 1.0
-                cg.setFillColor(UIColor(white: shade, alpha: 0.014).cgColor)
+                cg.setFillColor(UIColor(white: shade, alpha: fiberAlpha).cgColor)
                 cg.fill(CGRect(x: rx, y: ry, width: 2.0, height: 1.5))
             }
             cg.restoreGState()
 
             let photoRect = CGRect(x: photoX, y: photoY, width: innerW, height: innerH)
 
-            if matStyle == .filedCarrier {
-                // Restrained 1.3% hand-filed negative carrier border anchored to real silver paper Dmax (L* ~ 9.2 -> sRGB 12)
+            switch matStyle {
+            case .filedCarrier:
                 let carrierW = max(6.0, CGFloat((shortEdge * 0.013).rounded()))
                 let outerCarrierRect = photoRect.insetBy(dx: -carrierW, dy: -carrierW)
                 let dmaxColor: UIColor = switch toning {
@@ -999,7 +1147,6 @@ final class MonochromeEngine: @unchecked Sendable {
                 case .selenium: UIColor(red: 13.0 / 255.0, green: 11.0 / 255.0, blue: 15.0 / 255.0, alpha: 1.0)
                 case .warm:     UIColor(red: 16.0 / 255.0, green: 13.0 / 255.0, blue: 10.0 / 255.0, alpha: 1.0)
                 }
-                // Subtle organic hand-filed 1D ripple + 1px optical lens edge softness
                 cg.saveGState()
                 let path = CGMutablePath()
                 let steps = 48
@@ -1031,8 +1178,40 @@ final class MonochromeEngine: @unchecked Sendable {
                 cg.addPath(path)
                 cg.fillPath()
                 cg.restoreGState()
-            } else {
-                // Crisp museum matte window hairline
+
+            case .obsidianMat:
+                // Satin-silver beveled hairline window inside dark archival museum board
+                let outerRule = photoRect.insetBy(dx: -max(4.0, CGFloat(shortEdge * 0.004)), dy: -max(4.0, CGFloat(shortEdge * 0.004)))
+                UIColor(white: 0.85, alpha: 0.24).setStroke()
+                cg.setLineWidth(max(1.2, CGFloat(shortEdge * 0.0011)))
+                cg.stroke(outerRule)
+                UIColor(white: 0.92, alpha: 0.36).setStroke()
+                cg.setLineWidth(max(1.0, CGFloat(shortEdge * 0.0008)))
+                cg.stroke(photoRect.insetBy(dx: -0.6, dy: -0.6))
+
+            case .doubleRule:
+                // Collector fine-art double engraved plate-mark hairline border
+                let ruleGap = max(12.0, CGFloat((shortEdge * 0.016).rounded()))
+                let outerFrame = photoRect.insetBy(dx: -ruleGap, dy: -ruleGap)
+                UIColor(red: 40.0 / 255.0, green: 38.0 / 255.0, blue: 36.0 / 255.0, alpha: 0.34).setStroke()
+                cg.setLineWidth(max(1.4, CGFloat(shortEdge * 0.0012)))
+                cg.stroke(outerFrame)
+                let midFrame = photoRect.insetBy(dx: -ruleGap * 0.45, dy: -ruleGap * 0.45)
+                UIColor(red: 40.0 / 255.0, green: 38.0 / 255.0, blue: 36.0 / 255.0, alpha: 0.16).setStroke()
+                cg.setLineWidth(max(0.9, CGFloat(shortEdge * 0.0007)))
+                cg.stroke(midFrame)
+                UIColor(white: 0.12, alpha: 0.48).setStroke()
+                cg.setLineWidth(1.5)
+                cg.stroke(photoRect.insetBy(dx: -0.75, dy: -0.75))
+
+            case .instantPlate:
+                // Subtle recessed instant film frame inner shadow edge
+                UIColor(white: 0.0, alpha: 0.14).setStroke()
+                cg.setLineWidth(max(2.0, CGFloat(shortEdge * 0.002)))
+                cg.stroke(photoRect.insetBy(dx: -1.0, dy: -1.0))
+
+            default:
+                // Classic Museum Mat crisp bevel window hairline
                 UIColor(white: 0.12, alpha: 0.45).setStroke()
                 cg.setLineWidth(1.5)
                 cg.stroke(photoRect.insetBy(dx: -0.75, dy: -0.75))
@@ -1040,30 +1219,150 @@ final class MonochromeEngine: @unchecked Sendable {
 
             image.draw(in: photoRect)
 
-            if let plaque, plaque.hasAnyContent {
+            if let plaque, hasPlaque {
                 drawContemporaryExhibitionPlaque(
                     in: cg,
                     photoRect: photoRect,
                     bottomPad: CGFloat(bottomPad),
                     shortEdge: CGFloat(shortEdge),
                     toning: toning,
+                    isDarkMount: matStyle.isDarkMount,
                     plaque: plaque
                 )
             }
         }
     }
 
+    /// Authentic 35mm dark acetate film strip mount with rounded rectangular sprocket perforations
+    /// and warm amber-gold laser-etched AG47 rebate edge lettering.
+    private func apply35mmFilmStripMount(
+        _ image: UIImage,
+        innerW: Int,
+        innerH: Int,
+        shortEdge: Double,
+        ratio: CGFloat,
+        stockCode: String
+    ) -> UIImage {
+        func snap16(_ v: Int, minVal: Int = 16) -> Int {
+            max(minVal, ((v + 8) / 16) * 16)
+        }
+        let horizontalSprockets = ratio > 1.22
+        let sprocketBand = snap16(Int((shortEdge * 0.145).rounded()), minVal: 64)
+        let endPad = snap16(Int((shortEdge * 0.035).rounded()), minVal: 24)
+
+        let canvasW = snap16(horizontalSprockets ? (innerW + endPad * 2) : (innerW + sprocketBand * 2))
+        let canvasH = snap16(horizontalSprockets ? (innerH + sprocketBand * 2) : (innerH + endPad * 2))
+        let photoX = (canvasW - innerW) / 2
+        let photoY = (canvasH - innerH) / 2
+        let canvasSize = CGSize(width: canvasW, height: canvasH)
+        let photoRect = CGRect(x: photoX, y: photoY, width: innerW, height: innerH)
+
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        fmt.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: canvasSize, format: fmt).image { ctx in
+            let cg = ctx.cgContext
+            // Deep 35mm black acetate film base
+            UIColor(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 13.0 / 255.0, alpha: 1.0).setFill()
+            cg.fill(CGRect(origin: .zero, size: canvasSize))
+
+            // Draw crisp rounded rectangular translucent sprocket holes
+            let holeFill = UIColor(red: 36.0 / 255.0, green: 36.0 / 255.0, blue: 39.0 / 255.0, alpha: 1.0)
+            let holeRim = UIColor(white: 1.0, alpha: 0.14)
+            let amberInk = UIColor(red: 214.0 / 255.0, green: 152.0 / 255.0, blue: 62.0 / 255.0, alpha: 0.90)
+            let rebateText = "AG47 \(stockCode)  ·  14A ▸"
+            let fontSize = max(12.0, CGFloat((shortEdge * 0.017).rounded()))
+            let rebateAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedSystemFont(ofSize: fontSize, weight: .semibold),
+                .foregroundColor: amberInk,
+                .kern: fontSize * 0.12
+            ]
+
+            if horizontalSprockets {
+                let holeW = CGFloat(sprocketBand) * 0.42
+                let holeH = CGFloat(sprocketBand) * 0.50
+                let pitch = holeW * 1.95
+                let count = max(6, Int(CGFloat(canvasW) / pitch))
+                let totalSpan = CGFloat(count - 1) * pitch + holeW
+                let startX = (CGFloat(canvasW) - totalSpan) * 0.5
+                for i in 0..<count {
+                    let x = startX + CGFloat(i) * pitch
+                    for yCenter in [CGFloat(sprocketBand) * 0.42, CGFloat(canvasH) - CGFloat(sprocketBand) * 0.42] {
+                        let r = CGRect(x: x, y: yCenter - holeH * 0.5, width: holeW, height: holeH)
+                        let p = UIBezierPath(roundedRect: r, cornerRadius: holeW * 0.22)
+                        holeFill.setFill()
+                        p.fill()
+                        holeRim.setStroke()
+                        p.lineWidth = max(1.0, CGFloat(shortEdge * 0.001))
+                        p.stroke()
+                    }
+                }
+                // Engraved amber film rebate markings along inner top & bottom margin
+                NSString(string: rebateText).draw(at: CGPoint(x: photoRect.minX, y: photoRect.minY - fontSize * 1.38), withAttributes: rebateAttrs)
+                NSString(string: "13A        14        14A").draw(at: CGPoint(x: photoRect.minX, y: photoRect.maxY + fontSize * 0.24), withAttributes: rebateAttrs)
+            } else {
+                let holeW = CGFloat(sprocketBand) * 0.48
+                let holeH = CGFloat(sprocketBand) * 0.36
+                let pitch = holeH * 1.95
+                let count = max(6, Int(CGFloat(canvasH) / pitch))
+                let totalSpan = CGFloat(count - 1) * pitch + holeH
+                let startY = (CGFloat(canvasH) - totalSpan) * 0.5
+                for i in 0..<count {
+                    let y = startY + CGFloat(i) * pitch
+                    for xCenter in [CGFloat(sprocketBand) * 0.42, CGFloat(canvasW) - CGFloat(sprocketBand) * 0.42] {
+                        let r = CGRect(x: xCenter - holeW * 0.5, y: y, width: holeW, height: holeH)
+                        let p = UIBezierPath(roundedRect: r, cornerRadius: holeH * 0.24)
+                        holeFill.setFill()
+                        p.fill()
+                        holeRim.setStroke()
+                        p.lineWidth = max(1.0, CGFloat(shortEdge * 0.001))
+                        p.stroke()
+                    }
+                }
+                // Rotated vertical amber rebate markings along left & right edges
+                let textSize = NSString(string: rebateText).size(withAttributes: rebateAttrs)
+                cg.saveGState()
+                cg.translateBy(x: photoRect.minX - fontSize * 0.32, y: CGFloat(canvasH) * 0.5 + textSize.width * 0.5)
+                cg.rotate(by: -.pi * 0.5)
+                NSString(string: rebateText).draw(at: .zero, withAttributes: rebateAttrs)
+                cg.restoreGState()
+
+                cg.saveGState()
+                cg.translateBy(x: photoRect.maxX + fontSize * 1.22, y: CGFloat(canvasH) * 0.5 - textSize.width * 0.5)
+                cg.rotate(by: .pi * 0.5)
+                NSString(string: rebateText).draw(at: .zero, withAttributes: rebateAttrs)
+                cg.restoreGState()
+            }
+
+            // Crisp negative gate hairline + monochrome image
+            UIColor(white: 1.0, alpha: 0.10).setStroke()
+            cg.setLineWidth(1.2)
+            cg.stroke(photoRect.insetBy(dx: -0.6, dy: -0.6))
+            image.draw(in: photoRect)
+        }
+    }
+
+    /// Contemporary gallery plaque: ZERO darkroom HI/SH/GR/GN recipe sliders.
+    /// Pairs clean Film Info (stock / filter / toning + date) directly WITH the 7-step silver-gelatin
+    /// tonal swatch strip on the left cluster, balanced by the disciplined crimson ● AG47 colophon on the right.
     private func drawContemporaryExhibitionPlaque(
         in cg: CGContext,
         photoRect: CGRect,
         bottomPad: CGFloat,
         shortEdge: CGFloat,
         toning: PaperToning,
+        isDarkMount: Bool,
         plaque: ExhibitionPlaqueSpec
     ) {
-        let inkPrimary = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0, alpha: 0.92)
-        let inkSecondary = UIColor(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0, alpha: 0.88)
-        let galleryHairline = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0, alpha: 0.14)
+        let inkPrimary = isDarkMount
+            ? UIColor(red: 232.0 / 255.0, green: 228.0 / 255.0, blue: 221.0 / 255.0, alpha: 0.92)
+            : UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0, alpha: 0.92)
+        let inkSecondary = isDarkMount
+            ? UIColor(red: 158.0 / 255.0, green: 154.0 / 255.0, blue: 147.0 / 255.0, alpha: 0.88)
+            : UIColor(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0, alpha: 0.88)
+        let galleryHairline = isDarkMount
+            ? UIColor(white: 1.0, alpha: 0.14)
+            : UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0, alpha: 0.14)
         let crimsonDot = UIColor(red: 200.0 / 255.0, green: 35.0 / 255.0, blue: 44.0 / 255.0, alpha: 1.0)
 
         let leftX = photoRect.minX
@@ -1077,14 +1376,14 @@ final class MonochromeEngine: @unchecked Sendable {
         cg.fill(CGRect(x: leftX, y: plaqueTop - max(10, shortEdge * 0.012), width: availableW, height: max(1.0, shortEdge * 0.0009)))
         cg.restoreGState()
 
-        let titleFontSize = max(14.0, (shortEdge * 0.0185).rounded())
-        let metaFontSize = max(11.0, (shortEdge * 0.0135).rounded())
-        let noteFontSize = max(15.0, (shortEdge * 0.0205).rounded())
+        let titleFontSize = max(14.0, (shortEdge * 0.018).rounded())
+        let metaFontSize = max(11.5, (shortEdge * 0.0135).rounded())
+        let noteFontSize = max(15.0, (shortEdge * 0.020).rounded())
 
-        let leftColMaxW = availableW * 0.62
+        let leftColMaxW = availableW * 0.72
         var cursorY = plaqueTop
 
-        // Left column: Exhibition Film Specs + Optional Artist Note
+        // Left cluster: Clean Film Stock Info (ZERO recipe numbers) paired TOGETHER with 7-Step Tonal Swatch Strip
         if plaque.showFilmInfo {
             let filterPart = plaque.filterCode == "OFF" ? "" : " · \(plaque.filterCode)"
             let headline = "\(plaque.stockCode)\(filterPart) · \(plaque.toningCode)"
@@ -1094,24 +1393,53 @@ final class MonochromeEngine: @unchecked Sendable {
                 .kern: titleFontSize * 0.10
             ]
             NSString(string: headline).draw(
-                in: CGRect(x: leftX, y: cursorY, width: leftColMaxW, height: titleFontSize * 1.45),
+                in: CGRect(x: leftX, y: cursorY, width: leftColMaxW, height: titleFontSize * 1.42),
                 withAttributes: headlineAttrs
             )
-            cursorY += titleFontSize * 1.42
+            cursorY += titleFontSize * 1.38
+        }
 
-            let subParts = [plaque.paramsReadout, plaque.dateStamp].filter { !$0.isEmpty }.joined(separator: "  ·  ")
-            if !subParts.isEmpty {
-                let subAttrs: [NSAttributedString.Key: Any] = [
+        // Row 2 Left: Clean DateStamp + 7-Step Silver-Gelatin Tonal Swatch Strip side-by-side
+        let showDate = plaque.showFilmInfo && !plaque.dateStamp.isEmpty
+        if showDate || plaque.showTonalSwatches {
+            var xCursor = leftX
+            let rowH = max(metaFontSize * 1.2, max(12.0, (shortEdge * 0.015).rounded()))
+            if showDate {
+                let dateAttrs: [NSAttributedString.Key: Any] = [
                     .font: UIFont.monospacedSystemFont(ofSize: metaFontSize, weight: .regular),
                     .foregroundColor: inkSecondary,
                     .kern: metaFontSize * 0.06
                 ]
-                NSString(string: subParts).draw(
-                    in: CGRect(x: leftX, y: cursorY, width: leftColMaxW, height: metaFontSize * 1.4),
-                    withAttributes: subAttrs
+                let dateSize = NSString(string: plaque.dateStamp).size(withAttributes: dateAttrs)
+                NSString(string: plaque.dateStamp).draw(
+                    at: CGPoint(x: xCursor, y: cursorY + (rowH - dateSize.height) * 0.5),
+                    withAttributes: dateAttrs
                 )
-                cursorY += metaFontSize * 1.55
+                xCursor += dateSize.width + max(12.0, shortEdge * 0.016)
             }
+            if plaque.showTonalSwatches {
+                let swatches = ExhibitionPlaqueSpec.swatchColors(for: toning)
+                let swatchW = max(15.0, (shortEdge * 0.020).rounded())
+                let swatchH = max(11.0, (shortEdge * 0.014).rounded())
+                let gap = max(1.5, (shortEdge * 0.0022).rounded())
+                let swY = cursorY + (rowH - swatchH) * 0.5
+                cg.saveGState()
+                for (idx, color) in swatches.enumerated() {
+                    let rect = CGRect(
+                        x: xCursor + CGFloat(idx) * (swatchW + gap),
+                        y: swY,
+                        width: swatchW,
+                        height: swatchH
+                    )
+                    cg.setFillColor(color.cgColor)
+                    cg.fill(rect)
+                    cg.setStrokeColor(isDarkMount ? UIColor(white: 1.0, alpha: 0.22).cgColor : UIColor(white: 0.12, alpha: 0.16).cgColor)
+                    cg.setLineWidth(max(0.8, shortEdge * 0.0007))
+                    cg.stroke(rect)
+                }
+                cg.restoreGState()
+            }
+            cursorY += rowH + max(8.0, shortEdge * 0.010)
         }
 
         let note = plaque.trimmedNote
@@ -1126,55 +1454,29 @@ final class MonochromeEngine: @unchecked Sendable {
                 .paragraphStyle: noteStyle
             ]
             NSString(string: "“\(note)”").draw(
-                in: CGRect(x: leftX, y: cursorY + (plaque.showFilmInfo ? 2 : 0), width: leftColMaxW, height: noteFontSize * 1.45),
+                in: CGRect(x: leftX, y: cursorY, width: leftColMaxW, height: noteFontSize * 1.42),
                 withAttributes: noteAttrs
             )
         }
 
-        // Right column: 7-Step Silver-Gelatin Tonal Swatch Card + Minimal Crimson PLATA Colophon
-        var rightCursorY = plaqueTop + 2
-        if plaque.showTonalSwatches {
-            let swatches = ExhibitionPlaqueSpec.swatchColors(for: toning)
-            let swatchW = max(16.0, (shortEdge * 0.022).rounded())
-            let swatchH = max(12.0, (shortEdge * 0.015).rounded())
-            let gap = max(2.0, (shortEdge * 0.0028).rounded())
-            let totalBarW = CGFloat(swatches.count) * swatchW + CGFloat(swatches.count - 1) * gap
-            let startX = rightX - totalBarW
-
-            cg.saveGState()
-            for (idx, color) in swatches.enumerated() {
-                let rect = CGRect(
-                    x: startX + CGFloat(idx) * (swatchW + gap),
-                    y: rightCursorY,
-                    width: swatchW,
-                    height: swatchH
-                )
-                cg.setFillColor(color.cgColor)
-                cg.fill(rect)
-                cg.setStrokeColor(UIColor(white: 0.12, alpha: 0.14).cgColor)
-                cg.setLineWidth(max(0.8, shortEdge * 0.0007))
-                cg.stroke(rect)
-            }
-            cg.restoreGState()
-            rightCursorY += swatchH + max(10.0, shortEdge * 0.014)
-        }
-
+        // Right column: Disciplined Crimson Dot + AG47 Colophon
         if plaque.showBrandStamp {
-            let brandSize = max(11.5, (shortEdge * 0.0145).rounded())
-            let brandText = "AG47 · SILVER GELATIN"
+            let brandSize = max(12.0, (shortEdge * 0.015).rounded())
+            let brandText = "AG47"
             let brandAttrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.monospacedSystemFont(ofSize: brandSize, weight: .semibold),
                 .foregroundColor: inkPrimary,
-                .kern: brandSize * 0.14
+                .kern: brandSize * 0.16
             ]
             let textSize = NSString(string: brandText).size(withAttributes: brandAttrs)
             let textX = rightX - textSize.width
-            NSString(string: brandText).draw(at: CGPoint(x: textX, y: rightCursorY), withAttributes: brandAttrs)
+            let textY = plaqueTop + 2
+            NSString(string: brandText).draw(at: CGPoint(x: textX, y: textY), withAttributes: brandAttrs)
 
-            let dotD = max(6.0, (brandSize * 0.44).rounded())
+            let dotD = max(6.5, (brandSize * 0.44).rounded())
             let dotRect = CGRect(
                 x: textX - dotD - max(6.0, brandSize * 0.42),
-                y: rightCursorY + (textSize.height - dotD) * 0.5,
+                y: textY + (textSize.height - dotD) * 0.5,
                 width: dotD,
                 height: dotD
             )

@@ -47,6 +47,10 @@ struct PlataRecipePayload: Codable, Equatable, Sendable, Identifiable {
         case .fullBleed:    self.m = "FULL"
         case .museumMat:    self.m = "MAT"
         case .filedCarrier: self.m = "CARRIER"
+        case .filmStrip:    self.m = "FILMSTRIP"
+        case .obsidianMat:  self.m = "OBSIDIAN"
+        case .doubleRule:   self.m = "DOUBLERULE"
+        case .instantPlate: self.m = "INSTANT"
         }
     }
 
@@ -76,8 +80,12 @@ struct PlataRecipePayload: Codable, Equatable, Sendable, Identifiable {
 
     var resolvedMatStyle: PrintMatStyle {
         switch m.uppercased() {
-        case "MAT", "卡纸": return .museumMat
-        case "CARRIER", "黑框": return .filedCarrier
+        case "MAT", "卡纸", "画廊白卡": return .museumMat
+        case "CARRIER", "黑框", "手工锉边": return .filedCarrier
+        case "FILMSTRIP", "135 齿孔": return .filmStrip
+        case "OBSIDIAN", "暗房黑卡": return .obsidianMat
+        case "DOUBLERULE", "典藏双线": return .doubleRule
+        case "INSTANT", "拍立得": return .instantPlate
         default: return .fullBleed
         }
     }

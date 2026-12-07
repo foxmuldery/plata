@@ -226,7 +226,8 @@ class PlataSensitometryTest {
 
         assertEquals(PrintMatStyle.MUSEUM_MAT, PrintMatStyle.FULL_BLEED.next())
         assertEquals(PrintMatStyle.FILED_CARRIER, PrintMatStyle.MUSEUM_MAT.next())
-        assertEquals(PrintMatStyle.FULL_BLEED, PrintMatStyle.FILED_CARRIER.next())
+        assertEquals(PrintMatStyle.FILM_STRIP, PrintMatStyle.FILED_CARRIER.next())
+        assertEquals(PrintMatStyle.FULL_BLEED, PrintMatStyle.INSTANT_PLATE.next())
 
         assertEquals(ViewfinderMeterOverlay.ZEBRA, ViewfinderMeterOverlay.OFF.next())
         assertEquals(ViewfinderMeterOverlay.ZONE_MAP, ViewfinderMeterOverlay.ZEBRA.next())
@@ -557,5 +558,26 @@ class PlataSensitometryTest {
             listOf(com.plata.darkroom.model.FocalLengthMode.CLASSIC, com.plata.darkroom.model.FocalLengthMode.NATIVE),
             com.plata.darkroom.model.FocalLengthMode.entries
         )
+    }
+
+    @Test
+    fun v280SevenMountingStylesAndCropTransformMath() {
+        assertEquals(7, com.plata.darkroom.model.PrintMatStyle.entries.size)
+        assertTrue(com.plata.darkroom.model.PrintMatStyle.OBSIDIAN_MAT.isDarkMount)
+        assertTrue(com.plata.darkroom.model.PrintMatStyle.FILM_STRIP.isDarkMount)
+        assertFalse(com.plata.darkroom.model.PrintMatStyle.FILM_STRIP.supportsExhibitionPlaque)
+        assertTrue(com.plata.darkroom.model.PrintMatStyle.DOUBLE_RULE.supportsExhibitionPlaque)
+
+        assertEquals("IG 方图", com.plata.darkroom.model.PrintCropAspect.SQUARE.socialHint)
+        assertEquals("小红书", com.plata.darkroom.model.PrintCropAspect.THREE_FOUR.socialHint)
+        assertEquals("IG 竖图", com.plata.darkroom.model.PrintCropAspect.FOUR_FIVE.socialHint)
+
+        var crop = com.plata.darkroom.model.PrintCropTransform()
+        assertTrue(crop.isIdentity)
+        assertEquals(0.75f, crop.resolvedRatio(com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4), 0.001f)
+        crop = crop.rotatedClockwise()
+        assertEquals(4f / 3f, crop.resolvedRatio(com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4), 0.001f)
+        crop = crop.copy(straightenDegrees = 10f)
+        assertTrue(crop.straightenAutoScale(4f / 3f) > 1.15f)
     }
 }

@@ -270,6 +270,8 @@ private fun PlataAppRoot(
     var meterOverlay by remember { mutableStateOf(ViewfinderMeterOverlay.OFF) }
     var isAeLocked by remember { mutableStateOf(false) }
     var exportPreset by remember { mutableStateOf(PrintExportPreset.SOCIAL_1440) }
+    var printCropTransform by remember { mutableStateOf(com.plata.darkroom.model.PrintCropTransform()) }
+    var isPreparingShare by remember { mutableStateOf(false) }
     var evBias by remember { mutableFloatStateOf(0.0f) }
     var liveIso by remember { mutableIntStateOf(400) }
     var liveShutterLabel by remember { mutableStateOf("1/500s") }
@@ -1856,12 +1858,14 @@ private fun PlataAppRoot(
                     currentNegative = currentNegative,
                     params = params,
                     exportPreset = exportPreset,
+                    cropTransform = printCropTransform,
                     dualCardExportEnabled = dualCardExportEnabled,
                     showFilmInfo = showFilmInfoOnPrint,
                     showTonalSwatches = showSwatchesOnPrint,
                     showBrandStamp = showBrandOnPrint,
                     artistNote = artistExhibitionNote,
                     isExposing = isExposing,
+                    isPreparingShare = isPreparingShare,
                     exportResult = exportResult,
                     statusBanner = statusBanner,
                     audio = audio,
@@ -1871,8 +1875,12 @@ private fun PlataAppRoot(
                             paperBorder = (style != PrintMatStyle.FULL_BLEED)
                         )
                     },
-                    onToggleFilmInfo = { showFilmInfoOnPrint = !showFilmInfoOnPrint },
-                    onToggleTonalSwatches = { showSwatchesOnPrint = !showSwatchesOnPrint },
+                    onCropTransformChange = { nextCrop -> printCropTransform = nextCrop },
+                    onToggleFilmAndSwatches = {
+                        val next = !(showFilmInfoOnPrint || showSwatchesOnPrint)
+                        showFilmInfoOnPrint = next
+                        showSwatchesOnPrint = next
+                    },
                     onToggleBrandStamp = { showBrandOnPrint = !showBrandOnPrint },
                     onArtistNoteChange = { artistExhibitionNote = it },
                     onSelectExportPreset = { preset -> exportPreset = preset },
@@ -1891,13 +1899,8 @@ private fun PlataAppRoot(
                             showZoneMap = false,
                             showDodgeBurnMask = false
                         )
+                        val snapshotCrop = printCropTransform
                         val dateStamp = java.text.SimpleDateFormat("yyyy.MM.dd", java.util.Locale.US).format(java.util.Date())
-                        val readout = buildList {
-                            if (kotlin.math.abs(cleanParams.highlights) > 0.05f) add(String.format(java.util.Locale.US, "HI %+.1f", cleanParams.highlights))
-                            if (kotlin.math.abs(cleanParams.shadows) > 0.05f) add(String.format(java.util.Locale.US, "SH %+.1f", cleanParams.shadows))
-                            if (kotlin.math.abs(cleanParams.grade) > 0.05f) add(String.format(java.util.Locale.US, "GR %+.1f", cleanParams.grade))
-                            if (kotlin.math.abs(cleanParams.grain) > 0.05f) add(String.format(java.util.Locale.US, "GN %+.1f", cleanParams.grain))
-                        }.joinToString("  ")
                         val plaque = ExhibitionPlaqueSpec(
                             showFilmInfo = showFilmInfoOnPrint,
                             showTonalSwatches = showSwatchesOnPrint,
@@ -1906,7 +1909,7 @@ private fun PlataAppRoot(
                             stockCode = cleanParams.baseRecipeName,
                             filterCode = cleanParams.colorFilter.code,
                             toningCode = cleanParams.paperTone.code,
-                            paramsReadout = readout,
+                            paramsReadout = "",
                             dateStamp = dateStamp
                         )
                         scope.launch {
@@ -1918,7 +1921,9 @@ private fun PlataAppRoot(
                                         sourceBitmap = source,
                                         params = cleanParams,
                                         exportPreset = exportPreset,
-                                        plaque = plaque
+                                        plaque = plaque,
+                                        cropTransform = snapshotCrop,
+                                        saveToGallery = true
                                     )
                                     if (dualCardExportEnabled) {
                                         val payload = PlataRecipePayload.fromParams(
@@ -1947,7 +1952,7 @@ private fun PlataAppRoot(
                             if (result != null) {
                                 recipeRepo.consumeFreePrintIfNeeded()
                                 audio.playDarkroomDone()
-                                diagnostics.log("PrintRoom", "Exposed gallery print ${result.fileName} (${result.width}x${result.height}, mat=${cleanParams.effectiveMatStyle.name}, plaque=${plaque.hasAnyContent}, dualCard=$dualCardExportEnabled)")
+                                diagnostics.log("PrintRoom", "Exposed gallery print ${result.fileName} (${result.width}x${result.height}, mat=${cleanParams.effectiveMatStyle.name}, aspect=${snapshotCrop.aspect.code}, plaque=${plaque.hasAnyContent}, dualCard=$dualCardExportEnabled)")
                                 exportResult = result
                                 postBanner(
                                     if (dualCardExportEnabled) {
@@ -1962,13 +1967,56 @@ private fun PlataAppRoot(
                             }
                         }
                     },
-                    onShareExportResult = { result ->
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "image/jpeg"
-                            putExtra(Intent.EXTRA_STREAM, result.shareUri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    onShareCurrentPrint = {
+                        val source = currentNegative ?: return@PrintRoomScreen
+                        if (isPreparingShare || isExposing) return@PrintRoomScreen
+                        isPreparingShare = true
+                        val cleanParams = params.copy(
+                            chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
+                            dodgeBurnPrimitives = emptyList(),
+                            showZoneMap = false,
+                            showDodgeBurnMask = false
+                        )
+                        val snapshotCrop = printCropTransform
+                        val dateStamp = java.text.SimpleDateFormat("yyyy.MM.dd", java.util.Locale.US).format(java.util.Date())
+                        val plaque = ExhibitionPlaqueSpec(
+                            showFilmInfo = showFilmInfoOnPrint,
+                            showTonalSwatches = showSwatchesOnPrint,
+                            showBrandStamp = showBrandOnPrint,
+                            artistNote = artistExhibitionNote,
+                            stockCode = cleanParams.baseRecipeName,
+                            filterCode = cleanParams.colorFilter.code,
+                            toningCode = cleanParams.paperTone.code,
+                            paramsReadout = "",
+                            dateStamp = dateStamp
+                        )
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    PlataOffscreenExporter.renderAndExportPrint(
+                                        context = context,
+                                        sourceBitmap = source,
+                                        params = cleanParams,
+                                        exportPreset = exportPreset,
+                                        plaque = plaque,
+                                        cropTransform = snapshotCrop,
+                                        saveToGallery = false
+                                    )
+                                }.getOrNull()
+                            }
+                            isPreparingShare = false
+                            if (result != null) {
+                                diagnostics.log("PrintRoom", "Rendered share print ${result.fileName} (${result.width}x${result.height}, mat=${cleanParams.effectiveMatStyle.name})")
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/jpeg"
+                                    putExtra(Intent.EXTRA_STREAM, result.shareUri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 AG47 银盐成片", appLanguage)))
+                            } else {
+                                postBanner(PlataL10n.tr("分享渲染失败，请重试", appLanguage))
+                            }
                         }
-                        context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享成片", appLanguage)))
                     },
                     onBackToDarkroom = {
                         surfaceMode = AppSurfaceMode.DARKROOM

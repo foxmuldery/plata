@@ -512,7 +512,8 @@ final class PlataEngineTests: XCTestCase {
 
         XCTAssertEqual(PrintMatStyle.fullBleed.next(), .museumMat)
         XCTAssertEqual(PrintMatStyle.museumMat.next(), .filedCarrier)
-        XCTAssertEqual(PrintMatStyle.filedCarrier.next(), .fullBleed)
+        XCTAssertEqual(PrintMatStyle.filedCarrier.next(), .filmStrip)
+        XCTAssertEqual(PrintMatStyle.instantPlate.next(), .fullBleed)
 
         guard MonochromeEngine.shared.device != nil else { return }
         let sample = PlataStarterPhoto.create(width: 640, height: 480)
@@ -1064,5 +1065,68 @@ final class PlataEngineTests: XCTestCase {
 
         XCTAssertEqual(FocalLengthMode.allCases, [.classic, .native])
         XCTAssertTrue([HardwarePipelineTier.highSpeedOptical, .flagshipAdaptive].contains(HardwarePipelineTier.current))
+    }
+
+    func testV280GalleryMountingStylesCropTransformAndPurePlaque() throws {
+        // 1) All 7 curated mounting styles + Codable migration from legacy "卡纸"/"黑框"
+        XCTAssertEqual(PrintMatStyle.allCases.count, 7)
+        XCTAssertTrue(PrintMatStyle.obsidianMat.isDarkMount)
+        XCTAssertTrue(PrintMatStyle.filmStrip.isDarkMount)
+        XCTAssertFalse(PrintMatStyle.museumMat.isDarkMount)
+        XCTAssertFalse(PrintMatStyle.filmStrip.supportsExhibitionPlaque)
+        XCTAssertTrue(PrintMatStyle.obsidianMat.supportsExhibitionPlaque)
+        XCTAssertTrue(PrintMatStyle.doubleRule.supportsExhibitionPlaque)
+        XCTAssertTrue(PrintMatStyle.instantPlate.supportsExhibitionPlaque)
+
+        let legacyMat = try JSONDecoder().decode(PrintMatStyle.self, from: Data("\"卡纸\"".utf8))
+        let legacyCarrier = try JSONDecoder().decode(PrintMatStyle.self, from: Data("\"黑框\"".utf8))
+        XCTAssertEqual(legacyMat, .museumMat)
+        XCTAssertEqual(legacyCarrier, .filedCarrier)
+
+        // 2) Social media aspect hints & PrintCropTransform math
+        XCTAssertEqual(PrintCropAspect.square.socialHint, "IG 方图")
+        XCTAssertEqual(PrintCropAspect.threeFour.socialHint, "小红书")
+        XCTAssertEqual(PrintCropAspect.fourFive.socialHint, "IG 竖图")
+
+        var crop = PrintCropTransform()
+        XCTAssertTrue(crop.isIdentity)
+        XCTAssertEqual(crop.resolvedRatio(baseFormat: .threeFour), 0.75, accuracy: 0.001)
+        crop.rotateClockwise()
+        XCTAssertEqual(crop.resolvedRatio(baseFormat: .threeFour), 4.0 / 3.0, accuracy: 0.001)
+        crop.straightenDegrees = 10.0
+        let scale10 = crop.straightenAutoScale(for: 4.0 / 3.0)
+        XCTAssertGreaterThan(scale10, 1.15)
+
+        // 3) Offscreen render of 35mm Sprocket Strip & Obsidian Dark Mat with cropTransform
+        let img = PlataStarterPhoto.create()
+        for style in [PrintMatStyle.filmStrip, .obsidianMat, .doubleRule, .instantPlate] {
+            var p = FilmStock.builtInStocks[2].params
+            p.matStyle = style
+            p.addDarkroomBorder = true
+            let cfg = MonochromeRenderConfig(params: p, filter: .o2)
+            let plaque = ExhibitionPlaqueSpec(
+                showFilmInfo: true,
+                showTonalSwatches: true,
+                showBrandStamp: true,
+                artistNote: "Gallery Test",
+                stockCode: "STREET 400",
+                filterCode: "O2",
+                toningCode: "SILVER",
+                paramsReadout: "",
+                dateStamp: "2026.12.07"
+            )
+            let out = try XCTUnwrap(
+                MonochromeEngine.shared.renderFinalPrint(
+                    source: img,
+                    format: .threeFour,
+                    config: cfg,
+                    longEdge: 640,
+                    plaque: plaque,
+                    cropTransform: crop
+                )
+            )
+            XCTAssertEqual(Int(out.size.width) % 16, 0)
+            XCTAssertEqual(Int(out.size.height) % 16, 0)
+        }
     }
 }

@@ -492,12 +492,16 @@ enum DarkroomChemistryMode: String, CaseIterable, Identifiable, Codable, Sendabl
     }
 }
 
-/// Exhibition silver-gelatin mounting styles with OLED anti-glare paper whites (never #FFFFFF)
-/// and optical-center 1.35x-1.38x bottom-weighted margins.
+/// Exhibition silver-gelatin mounting styles with OLED anti-glare paper whites (never #FFFFFF),
+/// optical-center bottom weighting, dark archival boards, and 35mm film sprocket strip.
 enum PrintMatStyle: String, CaseIterable, Identifiable, Codable, Sendable {
     case fullBleed    = "满幅"
-    case museumMat    = "卡纸"
-    case filedCarrier = "黑框"
+    case museumMat    = "画廊白卡"
+    case filedCarrier = "手工锉边"
+    case filmStrip    = "135 齿孔"
+    case obsidianMat  = "暗房黑卡"
+    case doubleRule   = "典藏双线"
+    case instantPlate = "拍立得"
 
     var id: String { rawValue }
 
@@ -505,11 +509,37 @@ enum PrintMatStyle: String, CaseIterable, Identifiable, Codable, Sendable {
         PlataL10n.translate(rawValue)
     }
 
+    var isDarkMount: Bool {
+        self == .obsidianMat || self == .filmStrip
+    }
+
+    var supportsExhibitionPlaque: Bool {
+        self != .fullBleed && self != .filmStrip
+    }
+
     var localizedTitle: String {
         switch self {
         case .fullBleed:    return PlataL10n.translate("满幅无边框")
-        case .museumMat:    return PlataL10n.translate("博物馆卡纸（光学中心底部加重）")
+        case .museumMat:    return PlataL10n.translate("画廊白卡（博物馆光学重心留白）")
         case .filedCarrier: return PlataL10n.translate("手工锉边黑框 + 博物馆卡纸")
+        case .filmStrip:    return PlataL10n.translate("135 胶片齿孔片边（AG47 片号暗刻）")
+        case .obsidianMat:  return PlataL10n.translate("暗房黑卡（深炭哑光博物馆黑卡纸）")
+        case .doubleRule:   return PlataL10n.translate("典藏双线（温润巴莱塔画册双细线框）")
+        case .instantPlate: return PlataL10n.translate("拍立得展片（经典厚底留白手写卡）")
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        switch raw {
+        case "满幅": self = .fullBleed
+        case "卡纸", "画廊白卡": self = .museumMat
+        case "黑框", "手工锉边": self = .filedCarrier
+        case "135 齿孔": self = .filmStrip
+        case "暗房黑卡": self = .obsidianMat
+        case "典藏双线": self = .doubleRule
+        case "拍立得": self = .instantPlate
+        default: self = PrintMatStyle(rawValue: raw) ?? .museumMat
         }
     }
 
@@ -517,6 +547,110 @@ enum PrintMatStyle: String, CaseIterable, Identifiable, Codable, Sendable {
         let all = Self.allCases
         let idx = all.firstIndex(of: self) ?? 0
         return all[(idx + 1) % all.count]
+    }
+}
+
+/// Print & Framing Studio aspect ratios with calibrated social-media platform guidance.
+enum PrintCropAspect: String, CaseIterable, Identifiable, Codable, Sendable {
+    case original      = "原图"
+    case threeFour     = "3:4"
+    case square        = "1:1"
+    case fourFive      = "4:5"
+    case threeTwo      = "3:2"
+    case cinemaWide    = "16:9"
+    case storyVertical = "9:16"
+
+    var id: String { rawValue }
+
+    var shortRatioLabel: String {
+        self == .original ? PlataL10n.translate("原图") : rawValue
+    }
+
+    var socialHint: String {
+        switch self {
+        case .original:      return PlataL10n.translate("原生")
+        case .threeFour:     return PlataL10n.translate("小红书")
+        case .square:        return PlataL10n.translate("IG 方图")
+        case .fourFive:      return PlataL10n.translate("IG 竖图")
+        case .threeTwo:      return PlataL10n.translate("135 经典")
+        case .cinemaWide:    return PlataL10n.translate("电影横屏")
+        case .storyVertical: return PlataL10n.translate("故事壁纸")
+        }
+    }
+
+    var explicitRatio: CGFloat? {
+        switch self {
+        case .original:      return nil
+        case .threeFour:     return 3.0 / 4.0
+        case .square:        return 1.0
+        case .fourFive:      return 4.0 / 5.0
+        case .threeTwo:      return 3.0 / 2.0
+        case .cinemaWide:    return 16.0 / 9.0
+        case .storyVertical: return 9.0 / 16.0
+        }
+    }
+}
+
+/// Non-destructive framing geometry for the Gallery Print & Framing Studio (WYSIWYG preview + offscreen export).
+struct PrintCropTransform: Equatable, Codable, Sendable {
+    var aspect: PrintCropAspect = .original
+    /// Clockwise 90-degree rotation count normalized to 0...3.
+    var quarterTurns: Int = 0
+    /// Fine horizon straighten angle in degrees (-15.0 ... +15.0).
+    var straightenDegrees: Double = 0.0
+    /// Horizontal mirror flip.
+    var isFlippedHorizontal: Bool = false
+    /// Additional framing zoom inside Print Room (1.0 ... 3.0).
+    var cropZoom: Float = 1.0
+    /// Normalized pan offsets in viewport units (-0.5 ... +0.5).
+    var cropPanX: Float = 0.0
+    var cropPanY: Float = 0.0
+
+    var normalizedQuarterTurns: Int {
+        ((quarterTurns % 4) + 4) % 4
+    }
+
+    var isIdentity: Bool {
+        aspect == .original &&
+        normalizedQuarterTurns == 0 &&
+        abs(straightenDegrees) < 0.05 &&
+        !isFlippedHorizontal &&
+        abs(cropZoom - 1.0) < 0.01 &&
+        abs(cropPanX) < 0.005 &&
+        abs(cropPanY) < 0.005
+    }
+
+    func resolvedRatio(baseFormat: EaselFormat) -> CGFloat {
+        if let explicit = aspect.explicitRatio {
+            return explicit
+        }
+        let base = baseFormat.ratio
+        return (normalizedQuarterTurns % 2 == 1) ? (1.0 / max(base, 0.25)) : base
+    }
+
+    /// Exact minimum uniform scale so rotating a rectangle of aspect `ratio` by `straightenDegrees`
+    /// never exposes dark triangular corner gaps.
+    func straightenAutoScale(for ratio: CGFloat) -> CGFloat {
+        let rad = abs(straightenDegrees) * .pi / 180.0
+        guard rad > 0.0001 else { return 1.0 }
+        let r = max(ratio, 1.0 / max(ratio, 0.25))
+        return CGFloat(cos(rad) + sin(rad) * Double(r))
+    }
+
+    func effectiveScale(for ratio: CGFloat) -> CGFloat {
+        CGFloat(max(1.0, min(3.0, cropZoom))) * straightenAutoScale(for: ratio)
+    }
+
+    mutating func rotateClockwise() {
+        quarterTurns = (normalizedQuarterTurns + 1) % 4
+    }
+
+    mutating func rotateCounterClockwise() {
+        quarterTurns = (normalizedQuarterTurns + 3) % 4
+    }
+
+    mutating func reset() {
+        self = PrintCropTransform()
     }
 }
 

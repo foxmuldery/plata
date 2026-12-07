@@ -2,16 +2,21 @@ package com.plata.darkroom.ui.print
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,17 +32,30 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -47,103 +65,185 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.gl.ExhibitionPlaqueSpec
+import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.gl.PrintExportResult
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
+import com.plata.darkroom.model.PrintCropAspect
+import com.plata.darkroom.model.PrintCropTransform
 import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.PrintMatStyle
 import com.plata.darkroom.model.tr
 import com.plata.darkroom.ui.components.PlataGLViewport
-import com.plata.darkroom.ui.components.PlataMaterialColors
-import com.plata.darkroom.ui.components.anodizedDeckBackground
-import com.plata.darkroom.ui.components.cncRecessedWell
-import com.plata.darkroom.ui.components.sculptedKeyBackground
 import com.plata.darkroom.ui.theme.PlataColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private enum class PrintStudioTab { MOUNT, CROP }
 
 /**
- * Screen C — Contemporary Art Gallery Print & Exhibition Finishing Room (出片台).
- * Dedicated 3rd main screen for archival paper mounting, modular gallery exhibition plaque
- * (Film Specs / 7-Step Silver-Gelatin Swatch Bar / AG47 Colophon / Artist Exhibition Note),
- * output resolution, dual recipe card export, and final EXPOSE & Share.
+ * Screen C — v2.8.0 Architectural Gallery Framing & Mounting Studio (Proposal C · 画廊自然光装裱室).
+ * Unmistakably distinct from both the Camera Body and Darkroom Enlarger:
+ * warm gallery plaster wall + smoked-walnut / espresso-linen framing workbench,
+ * 7 museum-grade mounting styles, interactive crop/rotation/straighten + social media aspect guides,
+ * collapsed low-frequency spec drawer, pure zero-recipe Film + 7-step Swatch plaque, and permanent 1-tap Share.
  */
 @Composable
 fun PrintRoomScreen(
     currentNegative: Bitmap?,
     params: DarkroomParams,
     exportPreset: PrintExportPreset,
+    cropTransform: PrintCropTransform,
     dualCardExportEnabled: Boolean,
     showFilmInfo: Boolean,
     showTonalSwatches: Boolean,
     showBrandStamp: Boolean,
     artistNote: String,
     isExposing: Boolean,
+    isPreparingShare: Boolean,
     exportResult: PrintExportResult?,
     statusBanner: String?,
     audio: PlataAudioHaptics,
     onSelectMatStyle: (PrintMatStyle) -> Unit,
-    onToggleFilmInfo: () -> Unit,
-    onToggleTonalSwatches: () -> Unit,
+    onCropTransformChange: (PrintCropTransform) -> Unit,
+    onToggleFilmAndSwatches: () -> Unit,
     onToggleBrandStamp: () -> Unit,
     onArtistNoteChange: (String) -> Unit,
     onSelectExportPreset: (PrintExportPreset) -> Unit,
     onToggleDualCardExport: () -> Unit,
     onExposePrint: () -> Unit,
-    onShareExportResult: (PrintExportResult) -> Unit,
+    onShareCurrentPrint: () -> Unit,
     onBackToDarkroom: () -> Unit,
     onBackToCamera: () -> Unit
 ) {
     BackHandler { onBackToDarkroom() }
 
+    var activeTab by remember { mutableStateOf(PrintStudioTab.MOUNT) }
+    var isSpecAccordionOpen by remember { mutableStateOf(false) }
     var showNoteEditor by remember { mutableStateOf(false) }
+    var isAdjustingCrop by remember { mutableStateOf(false) }
+
+    // Gallery Studio Palette (Warm European Gallery Plaster Wall + Smoked Walnut / Espresso-Linen Workbench)
+    val galleryWallTop = Color(0xFF312E2A)
+    val galleryWallMid = Color(0xFF201E1C)
+    val galleryWallEdge = Color(0xFF151412)
+    val workbenchBg = Color(0xFF161412)
+    val workbenchWell = Color(0xFF0F0E0D)
+    val warmIvory = Color(0xFFEAE4DA)
+    val engravedMuted = Color(0xFF9A938A)
+    val warmHairline = Color(0xFFE8DECE)
 
     val activeMat = params.effectiveMatStyle
-    val paperColor = when (params.paperTone) {
-        PaperTone.SILVER -> Color(0xFFF2F2F4)
-        PaperTone.SELENIUM -> Color(0xFFF2F0EF)
-        PaperTone.WARM -> Color(0xFFF5F1EC)
+    val resolvedRatio = cropTransform.resolvedRatio(params.aspectRatio).coerceIn(0.45f, 2.2f)
+
+    // Pre-oriented bitmap when rotated by 90° steps or horizontally flipped
+    val displayNegative = remember(currentNegative, cropTransform.normalizedQuarterTurns, cropTransform.isFlippedHorizontal) {
+        if (currentNegative == null) {
+            null
+        } else if (cropTransform.normalizedQuarterTurns == 0 && !cropTransform.isFlippedHorizontal) {
+            currentNegative
+        } else {
+            PlataOffscreenExporter.applyQuarterRotationAndFlip(
+                currentNegative,
+                cropTransform.normalizedQuarterTurns,
+                cropTransform.isFlippedHorizontal
+            )
+        }
+    }
+    DisposableEffect(displayNegative, currentNegative) {
+        onDispose {
+            if (displayNegative != null && displayNegative !== currentNegative && !displayNegative.isRecycled) {
+                displayNegative.recycle()
+            }
+        }
+    }
+
+    val miniThumbBmp = remember(displayNegative) {
+        displayNegative?.let { src ->
+            if (src.isRecycled) return@let null
+            val scale = 110f / minOf(src.width, src.height).coerceAtLeast(1)
+            val tw = (src.width * scale).roundToInt().coerceAtLeast(32)
+            val th = (src.height * scale).roundToInt().coerceAtLeast(32)
+            runCatching { Bitmap.createScaledBitmap(src, tw, th, true) }.getOrNull()
+        }
+    }
+    val miniThumbImage = remember(miniThumbBmp) { miniThumbBmp?.asImageBitmap() }
+    val bwFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
+
+    val mountPaperColor = when (activeMat) {
+        PrintMatStyle.OBSIDIAN_MAT -> Color(0xFF121214)
+        PrintMatStyle.DOUBLE_RULE -> Color(0xFFF5F2EB)
+        PrintMatStyle.INSTANT_PLATE -> Color(0xFFF4F3EF)
+        else -> when (params.paperTone) {
+            PaperTone.SILVER -> Color(0xFFF2F2F4)
+            PaperTone.SELENIUM -> Color(0xFFF2F0EF)
+            PaperTone.WARM -> Color(0xFFF5F1EC)
+        }
     }
     val dmaxCarrierColor = when (params.paperTone) {
         PaperTone.SILVER -> Color(0xFF0C0C0D)
         PaperTone.SELENIUM -> Color(0xFF0D0B0F)
         PaperTone.WARM -> Color(0xFF100D0A)
     }
-    val hasAnyPlaque = showFilmInfo || showTonalSwatches || showBrandStamp || artistNote.trim().isNotEmpty()
+
+    val hasAnyPlaque = activeMat.supportsExhibitionPlaque &&
+        (showFilmInfo || showTonalSwatches || showBrandStamp || artistNote.trim().isNotEmpty())
     val dateStamp = remember { SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date()) }
-    val paramsReadout = remember(params.highlights, params.shadows, params.grade, params.grain, dateStamp) {
-        val parts = buildList {
-            if (abs(params.highlights) > 0.05f) add(String.format(Locale.US, "HI %+.1f", params.highlights))
-            if (abs(params.shadows) > 0.05f) add(String.format(Locale.US, "SH %+.1f", params.shadows))
-            if (abs(params.grade) > 0.05f) add(String.format(Locale.US, "GR %+.1f", params.grade))
-            if (abs(params.grain) > 0.05f) add(String.format(Locale.US, "GN %+.1f", params.grain))
-        }
-        if (parts.isEmpty()) dateStamp else "${parts.joinToString(" ")}  ·  $dateStamp"
-    }
     val swatches = remember(params.paperTone) { ExhibitionPlaqueSpec.swatchColors(params.paperTone) }
+
+    val cropSummaryReadout = run {
+        val ratioLabel = if (cropTransform.aspect == PrintCropAspect.ORIGINAL) {
+            params.aspectRatio.label
+        } else {
+            "${cropTransform.aspect.code} ${tr(cropTransform.aspect.socialHint)}"
+        }
+        val degStr = if (abs(cropTransform.straightenDegrees) < 0.05f) {
+            "0°"
+        } else {
+            String.format(Locale.US, "%+.1f°", cropTransform.straightenDegrees)
+        }
+        val rotPart = if (cropTransform.normalizedQuarterTurns > 0) " · ${cropTransform.normalizedQuarterTurns * 90}°" else ""
+        "$ratioLabel · $degStr$rotPart"
+    }
+
+    val specSummary = run {
+        val plaquePart = when {
+            !activeMat.supportsExhibitionPlaque -> tr("无展签")
+            showFilmInfo || showTonalSwatches -> tr("胶卷色卡")
+            showBrandStamp -> "AG47"
+            else -> tr("展签关")
+        }
+        val dualPart = if (dualCardExportEnabled) " · ${tr("配方卡")}" else ""
+        "$plaquePart · ${tr(exportPreset.labelZh)}$dualPart"
+    }
 
     fun ensureMattedForPlaque() {
         audio.playFilterClick()
-        if (activeMat == PrintMatStyle.FULL_BLEED) {
+        if (!activeMat.supportsExhibitionPlaque) {
             onSelectMatStyle(PrintMatStyle.MUSEUM_MAT)
         }
     }
+
+    val latestCrop by rememberUpdatedState(cropTransform)
+    val latestOnCrop by rememberUpdatedState(onCropTransformChange)
 
     val topBar: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(42.dp)
+                .background(galleryWallTop.copy(alpha = 0.55f))
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .height(40.dp)
+                    .height(38.dp)
                     .clickable {
                         audio.playFilterClick()
                         onBackToDarkroom()
@@ -152,7 +252,7 @@ fun PrintRoomScreen(
             ) {
                 Text(
                     text = tr("‹ 暗房"),
-                    color = PlataColors.TextPrimary.copy(alpha = 0.9f),
+                    color = warmIvory.copy(alpha = 0.86f),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -169,18 +269,18 @@ fun PrintRoomScreen(
                         .background(PlataColors.MechanicalRed)
                 )
                 Text(
-                    text = "PRINT · ${tr("出片台")}",
-                    color = PlataColors.TextPrimary,
+                    text = "AG47 · ${tr("装裱室")}",
+                    color = warmIvory,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.2.sp
+                    letterSpacing = 1.5.sp
                 )
             }
 
             Box(
                 modifier = Modifier
-                    .height(40.dp)
+                    .height(38.dp)
                     .clickable {
                         audio.playFilterClick()
                         onBackToCamera()
@@ -189,10 +289,77 @@ fun PrintRoomScreen(
             ) {
                 Text(
                     text = tr("相机"),
-                    color = PlataColors.TextMuted,
+                    color = engravedMuted,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.6.dp)
+                .background(warmHairline.copy(alpha = 0.08f))
+        )
+    }
+
+    @Composable
+    fun CroppedPhotoViewport(modifier: Modifier) {
+        val cleanRenderParams = params.copy(
+            showOriginal = false,
+            showHighlightZebra = false,
+            showZoneMap = false,
+            showDodgeBurnMask = false,
+            dodgeBurnPrimitives = emptyList()
+        )
+        val effScale = cropTransform.effectiveScale(resolvedRatio)
+        var boxW by remember { mutableFloatStateOf(200f) }
+        var boxH by remember { mutableFloatStateOf(200f) }
+
+        Box(
+            modifier = modifier
+                .clipToBounds()
+                .onSizeChanged {
+                    boxW = it.width.toFloat().coerceAtLeast(1f)
+                    boxH = it.height.toFloat().coerceAtLeast(1f)
+                }
+                .pointerInput(activeTab) {
+                    if (activeTab != PrintStudioTab.CROP) return@pointerInput
+                    detectTransformGestures { _, pan, zoomChange, _ ->
+                        isAdjustingCrop = true
+                        val cur = latestCrop
+                        val nextZoom = (cur.cropZoom * zoomChange).coerceIn(1f, 3f)
+                        val nextScale = nextZoom * cur.straightenAutoScale(resolvedRatio)
+                        val maxPan = ((nextScale - 1f) * 0.45f).coerceAtLeast(0f)
+                        val nx = (cur.cropPanX + pan.x / boxW).coerceIn(-maxPan, maxPan)
+                        val ny = (cur.cropPanY + pan.y / boxH).coerceIn(-maxPan, maxPan)
+                        latestOnCrop(cur.copy(cropZoom = nextZoom, cropPanX = nx, cropPanY = ny))
+                    }
+                }
+        ) {
+            PlataGLViewport(
+                bitmap = displayNegative,
+                params = cleanRenderParams,
+                useExternalCamera = false,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = effScale
+                        scaleY = effScale
+                        rotationZ = cropTransform.straightenDegrees
+                        translationX = cropTransform.cropPanX * boxW
+                        translationY = cropTransform.cropPanY * boxH
+                    }
+            )
+            if (activeTab == PrintStudioTab.CROP && (isAdjustingCrop || abs(cropTransform.straightenDegrees) > 0.05f)) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    for (i in 1..2) {
+                        val x = size.width * i / 3f
+                        drawLine(Color.White.copy(alpha = 0.30f), Offset(x, 0f), Offset(x, size.height), 0.65.dp.toPx())
+                        val y = size.height * i / 3f
+                        drawLine(Color.White.copy(alpha = 0.30f), Offset(0f, y), Offset(size.width, y), 0.65.dp.toPx())
+                    }
+                }
             }
         }
     }
@@ -201,186 +368,216 @@ fun PrintRoomScreen(
         BoxWithConstraints(
             modifier = stageMod
                 .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0xFF1A1C20), Color(0xFF0E0F12))
-                    )
+                    Brush.verticalGradient(listOf(galleryWallTop, galleryWallMid, galleryWallEdge))
                 )
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center
         ) {
-            val cleanRenderParams = params.copy(
-                showOriginal = false,
-                showHighlightZebra = false,
-                showZoneMap = false,
-                showDodgeBurnMask = false,
-                dodgeBurnPrimitives = emptyList()
-            )
-            val targetRatio = params.aspectRatio.ratio.coerceAtLeast(0.4f)
-
-            if (activeMat == PrintMatStyle.FULL_BLEED) {
-                val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
-                    (maxHeight * targetRatio).coerceAtMost(maxWidth)
-                } else {
-                    maxWidth
-                }
-                val fitH = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
-                    maxHeight
-                } else {
-                    (maxWidth / targetRatio).coerceAtMost(maxHeight)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(width = fitW, height = fitH)
-                        .shadow(16.dp, RoundedCornerShape(1.dp))
-                        .background(Color.Black)
-                ) {
-                    PlataGLViewport(
-                        bitmap = currentNegative,
-                        params = cleanRenderParams,
-                        useExternalCamera = false,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            } else {
-                // Archival Museum Cotton Paper Mat + Live Contemporary Art Exhibition Plaque (strictly bounded on foldables)
-                val plaqueReserveH = if (hasAnyPlaque) 72.dp else 38.dp
-                val availPhotoW = (maxWidth - 32.dp).coerceAtLeast(80.dp)
-                val availPhotoH = (maxHeight - plaqueReserveH).coerceAtLeast(80.dp)
-                val photoW = if ((availPhotoW / availPhotoH) > targetRatio) {
-                    (availPhotoH * targetRatio).coerceAtMost(availPhotoW)
-                } else {
-                    availPhotoW
-                }
-                val photoH = if ((availPhotoW / availPhotoH) > targetRatio) {
-                    availPhotoH
-                } else {
-                    (availPhotoW / targetRatio).coerceAtMost(availPhotoH)
-                }
-
-                Column(
-                    modifier = Modifier
-                        .width(photoW + 32.dp)
-                        .shadow(20.dp, RoundedCornerShape(1.dp))
-                        .background(paperColor)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.28f))
-                        .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 16.dp,
-                            bottom = if (hasAnyPlaque) 14.dp else 22.dp
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+            when (activeMat) {
+                PrintMatStyle.FULL_BLEED -> {
+                    val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > resolvedRatio) {
+                        (maxHeight * resolvedRatio).coerceAtMost(maxWidth)
+                    } else maxWidth
+                    val fitH = if (maxHeight > 0.dp && (maxWidth / maxHeight) > resolvedRatio) {
+                        maxHeight
+                    } else (maxWidth / resolvedRatio).coerceAtMost(maxHeight)
                     Box(
                         modifier = Modifier
-                            .size(width = photoW, height = photoH)
-                            .background(if (activeMat == PrintMatStyle.FILED_CARRIER) dmaxCarrierColor else Color.Transparent)
-                            .padding(if (activeMat == PrintMatStyle.FILED_CARRIER) 4.dp else 0.dp)
-                            .then(
-                                if (activeMat == PrintMatStyle.MUSEUM_MAT) {
-                                    Modifier.border(0.7.dp, Color.Black.copy(alpha = 0.30f))
-                                } else {
-                                    Modifier
-                                }
-                            )
+                            .size(width = fitW, height = fitH)
+                            .shadow(20.dp, RoundedCornerShape(1.dp))
+                            .background(Color.Black)
                     ) {
-                        PlataGLViewport(
-                            bitmap = currentNegative,
-                            params = cleanRenderParams,
-                            useExternalCamera = false,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        CroppedPhotoViewport(Modifier.fillMaxSize())
                     }
+                }
 
-                    if (hasAnyPlaque) {
-                        val inkPrimary = Color(0xFF1C1C1F)
-                        val inkSecondary = Color(0xFF626268)
-                        Spacer(modifier = Modifier.height(9.dp))
+                PrintMatStyle.FILM_STRIP -> {
+                    val horizontalSprockets = resolvedRatio > 1.22f
+                    val bandW = 22.dp
+                    val availW = (maxWidth - if (horizontalSprockets) 12.dp else bandW * 2).coerceAtLeast(80.dp)
+                    val availH = (maxHeight - if (horizontalSprockets) bandW * 2 else 12.dp).coerceAtLeast(80.dp)
+                    val photoW = if ((availW / availH) > resolvedRatio) (availH * resolvedRatio).coerceAtMost(availW) else availW
+                    val photoH = if ((availW / availH) > resolvedRatio) availH else (availW / resolvedRatio).coerceAtMost(availH)
+
+                    if (horizontalSprockets) {
+                        Column(
+                            modifier = Modifier
+                                .width(photoW + 12.dp)
+                                .shadow(22.dp, RoundedCornerShape(1.dp))
+                                .background(Color(0xFF0B0B0D))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.12f))
+                                .padding(horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            SprocketRow(isTop = true, stockCode = params.baseRecipeName)
+                            CroppedPhotoViewport(
+                                Modifier
+                                    .size(width = photoW, height = photoH)
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.10f))
+                            )
+                            SprocketRow(isTop = false, stockCode = params.baseRecipeName)
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .height(photoH + 12.dp)
+                                .shadow(22.dp, RoundedCornerShape(1.dp))
+                                .background(Color(0xFF0B0B0D))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.12f))
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SprocketCol(leading = true)
+                            CroppedPhotoViewport(
+                                Modifier
+                                    .size(width = photoW, height = photoH)
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.10f))
+                            )
+                            SprocketCol(leading = false)
+                        }
+                    }
+                }
+
+                else -> {
+                    val isInstant = (activeMat == PrintMatStyle.INSTANT_PLATE)
+                    val isDouble = (activeMat == PrintMatStyle.DOUBLE_RULE)
+                    val isObsidian = (activeMat == PrintMatStyle.OBSIDIAN_MAT)
+                    val sidePad = if (isInstant) 11.dp else if (isDouble) 20.dp else 16.dp
+                    val topPad = sidePad
+                    val botPad = if (isInstant) (if (hasAnyPlaque) 22.dp else 40.dp) else (if (hasAnyPlaque) 14.dp else 24.dp)
+                    val plaqueReserve = if (hasAnyPlaque) 62.dp else 0.dp
+                    val availPhotoW = (maxWidth - sidePad * 2).coerceAtLeast(80.dp)
+                    val availPhotoH = (maxHeight - topPad - botPad - plaqueReserve).coerceAtLeast(80.dp)
+                    val photoW = if ((availPhotoW / availPhotoH) > resolvedRatio) (availPhotoH * resolvedRatio).coerceAtMost(availPhotoW) else availPhotoW
+                    val photoH = if ((availPhotoW / availPhotoH) > resolvedRatio) availPhotoH else (availPhotoW / resolvedRatio).coerceAtMost(availPhotoH)
+
+                    Column(
+                        modifier = Modifier
+                            .width(photoW + sidePad * 2)
+                            .shadow(22.dp, RoundedCornerShape(1.dp))
+                            .background(mountPaperColor)
+                            .border(0.6.dp, if (isObsidian) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.35f))
+                            .padding(start = sidePad, end = sidePad, top = topPad, bottom = botPad),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(0.6.dp)
-                                .background(inkPrimary.copy(alpha = 0.14f))
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
+                                .size(width = photoW, height = photoH)
+                                .background(if (activeMat == PrintMatStyle.FILED_CARRIER) dmaxCarrierColor else Color.Transparent)
+                                .padding(if (activeMat == PrintMatStyle.FILED_CARRIER) 4.dp else 0.dp)
+                                .then(
+                                    when (activeMat) {
+                                        PrintMatStyle.MUSEUM_MAT -> Modifier.border(0.7.dp, Color.Black.copy(alpha = 0.30f))
+                                        PrintMatStyle.OBSIDIAN_MAT -> Modifier
+                                            .border(0.6.dp, Color.White.copy(alpha = 0.22f))
+                                            .padding(3.dp)
+                                            .border(0.7.dp, Color.White.copy(alpha = 0.34f))
+                                        PrintMatStyle.DOUBLE_RULE -> Modifier
+                                            .border(0.8.dp, Color.Black.copy(alpha = 0.36f))
+                                            .padding(4.dp)
+                                            .border(0.6.dp, Color.Black.copy(alpha = 0.42f))
+                                        PrintMatStyle.INSTANT_PLATE -> Modifier.border(0.8.dp, Color.Black.copy(alpha = 0.14f))
+                                        else -> Modifier
+                                    }
+                                )
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                if (showFilmInfo) {
-                                    val filterPart = if (params.colorFilter == OpticalColorFilter.OFF) "" else " · ${params.colorFilter.code}"
-                                    Text(
-                                        text = "${params.baseRecipeName}$filterPart · ${params.paperTone.code}",
-                                        color = inkPrimary,
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = FontFamily.Monospace,
-                                        letterSpacing = 0.7.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = paramsReadout,
-                                        color = inkSecondary,
-                                        fontSize = 6.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                val trimmedNote = artistNote.trim()
-                                if (trimmedNote.isNotEmpty()) {
-                                    Text(
-                                        text = "“$trimmedNote”",
-                                        color = inkPrimary,
-                                        fontSize = 9.5.sp,
-                                        fontFamily = FontFamily.Serif,
-                                        fontStyle = FontStyle.Italic,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
+                            CroppedPhotoViewport(Modifier.fillMaxSize())
+                        }
 
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                        if (hasAnyPlaque) {
+                            val inkPrimary = if (isObsidian) Color(0xFFE8E4DD) else Color(0xFF1C1C1F)
+                            val inkSecondary = if (isObsidian) Color(0xFF9E9A93) else Color(0xFF626268)
+                            Spacer(modifier = Modifier.height(if (isDouble) 11.dp else 9.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(0.6.dp)
+                                    .background(inkPrimary.copy(alpha = 0.14f))
+                            )
+                            Spacer(modifier = Modifier.height(5.5.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
                             ) {
-                                if (showTonalSwatches) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(1.5.dp)) {
-                                        swatches.forEach { argb ->
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(width = 9.5.dp, height = 6.5.dp)
-                                                    .background(Color(argb))
-                                                    .border(0.4.dp, inkPrimary.copy(alpha = 0.16f))
-                                            )
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    if (showFilmInfo) {
+                                        val filterPart = if (params.colorFilter == OpticalColorFilter.OFF) "" else " · ${params.colorFilter.code}"
+                                        Text(
+                                            text = "${params.baseRecipeName}$filterPart · ${params.paperTone.code}",
+                                            color = inkPrimary,
+                                            fontSize = 8.2.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = FontFamily.Monospace,
+                                            letterSpacing = 0.7.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (showFilmInfo || showTonalSwatches) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            if (showFilmInfo) {
+                                                Text(
+                                                    text = dateStamp,
+                                                    color = inkSecondary,
+                                                    fontSize = 6.8.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                            if (showTonalSwatches) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(1.2.dp)) {
+                                                    swatches.forEach { argb ->
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(width = 8.5.dp, height = 6.dp)
+                                                                .background(Color(argb))
+                                                                .border(0.4.dp, inkPrimary.copy(alpha = 0.18f))
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
+                                    val trimmedNote = artistNote.trim()
+                                    if (trimmedNote.isNotEmpty()) {
+                                        Text(
+                                            text = "“$trimmedNote”",
+                                            color = inkPrimary,
+                                            fontSize = 9.2.sp,
+                                            fontFamily = FontFamily.Serif,
+                                            fontStyle = FontStyle.Italic,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
+
                                 if (showBrandStamp) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.5.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(3.5.dp),
+                                        modifier = Modifier.padding(top = 1.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(4.dp)
+                                                .size(4.2.dp)
                                                 .clip(CircleShape)
                                                 .background(PlataColors.MechanicalRed)
                                         )
                                         Text(
-                                            text = "AG47 · SILVER GELATIN",
+                                            text = "AG47",
                                             color = inkPrimary,
-                                            fontSize = 6.5.sp,
+                                            fontSize = 7.2.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             fontFamily = FontFamily.Monospace,
-                                            letterSpacing = 0.8.sp,
+                                            letterSpacing = 1.sp,
                                             maxLines = 1
                                         )
                                     }
@@ -391,7 +588,6 @@ fun PrintRoomScreen(
                 }
             }
 
-            // Saved confirmation banner
             val bannerText = statusBanner ?: exportResult?.let {
                 "${tr("已冲印保存至相册")} · ${it.width}×${it.height}"
             }
@@ -400,16 +596,15 @@ fun PrintRoomScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xE6141518))
-                        .border(0.9.dp, PlataColors.WarmGoldHighlight.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+                        .background(workbenchWell.copy(alpha = 0.94f))
+                        .border(0.8.dp, warmHairline.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
                         .padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "✓ $bannerText",
-                        color = PlataColors.WarmGoldHighlight,
-                        fontSize = 11.sp,
+                        color = warmIvory,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Monospace
                     )
@@ -418,318 +613,416 @@ fun PrintRoomScreen(
         }
     }
 
-    val finishingConsole: @Composable (Boolean) -> Unit = { compact ->
+    val workbenchConsole: @Composable (Boolean) -> Unit = { compact ->
+        val hPad = if (compact) 12.dp else 16.dp
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .anodizedDeckBackground(topHairline = !compact)
-                .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = 12.dp),
+                .background(Brush.verticalGradient(listOf(Color(0xFF1B1815), workbenchBg))),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (showNoteEditor) {
+            if (!compact) {
+                Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(warmHairline.copy(alpha = 0.15f)))
+            }
+
+            // Engraved Top Tab Seam: [ ● 装帧版式 | 裁切与旋转 ]   +   Live Ratio/Angle Readout
+            Column(modifier = Modifier.padding(horizontal = hPad)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        listOf(
+                            PrintStudioTab.MOUNT to tr("装帧版式"),
+                            PrintStudioTab.CROP to tr("裁切与旋转")
+                        ).forEach { (tab, title) ->
+                            val isSel = (activeTab == tab)
+                            Column(
+                                modifier = Modifier.clickable {
+                                    if (activeTab != tab) {
+                                        audio.playFilterClick()
+                                        activeTab = tab
+                                    }
+                                },
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                ) {
+                                    if (isSel) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(4.5.dp)
+                                                .clip(CircleShape)
+                                                .background(PlataColors.MechanicalRed)
+                                        )
+                                    }
+                                    Text(
+                                        text = title,
+                                        color = if (isSel) warmIvory else engravedMuted,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                        letterSpacing = 0.5.sp
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(58.dp)
+                                        .height(1.5.dp)
+                                        .background(if (isSel) warmIvory.copy(alpha = 0.88f) else Color.Transparent)
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = cropSummaryReadout,
+                        color = engravedMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 0.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(warmHairline.copy(alpha = 0.12f)))
+            }
+
+            // High-Frequency Primary Workspace
+            if (activeTab == PrintStudioTab.MOUNT) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp)
-                        .cncRecessedWell(cornerRadius = 9.dp)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = hPad, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (artistNote.isEmpty()) {
-                            Text(
-                                text = tr("输入作品标题或作者留言..."),
-                                color = PlataColors.TextMuted,
-                                fontSize = 12.sp
+                    PrintMatStyle.entries.forEach { style ->
+                        val isSel = (activeMat == style)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.clickable {
+                                audio.playSwitchSnap()
+                                onSelectMatStyle(style)
+                                if (!style.supportsExhibitionPlaque) showNoteEditor = false
+                            }
+                        ) {
+                            MiniatureFrameSpecimen(
+                                style = style,
+                                isSelected = isSel,
+                                thumb = miniThumbImage,
+                                bwFilter = bwFilter,
+                                warmIvory = warmIvory
                             )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                if (isSel) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(3.5.dp)
+                                            .clip(CircleShape)
+                                            .background(PlataColors.MechanicalRed)
+                                    )
+                                }
+                                Text(
+                                    text = tr(style.shortZh),
+                                    color = if (isSel) warmIvory else engravedMuted,
+                                    fontSize = 9.8.sp,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
+                            }
                         }
-                        BasicTextField(
-                            value = artistNote,
-                            onValueChange = { if (it.length <= 42) onArtistNoteChange(it) },
-                            singleLine = true,
-                            textStyle = TextStyle(color = Color.White, fontSize = 12.5.sp),
-                            cursorBrush = SolidColor(PlataColors.WarmGoldHighlight),
-                            modifier = Modifier.fillMaxWidth()
+                    }
+                }
+            } else {
+                // Tab 2: Crop, 90° Rotation, Fine Straighten Vernier Ruler & Social Media Aspect Ratios
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = hPad),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CropKey(label = "↺ -90°", active = false, dimmed = false, well = workbenchWell, hairline = warmHairline, ivory = warmIvory, muted = engravedMuted, modifier = Modifier.weight(1f)) {
+                            audio.playSwitchSnap()
+                            onCropTransformChange(cropTransform.rotatedCounterClockwise())
+                        }
+                        CropKey(label = "↻ +90°", active = false, dimmed = false, well = workbenchWell, hairline = warmHairline, ivory = warmIvory, muted = engravedMuted, modifier = Modifier.weight(1f)) {
+                            audio.playSwitchSnap()
+                            onCropTransformChange(cropTransform.rotatedClockwise())
+                        }
+                        CropKey(label = "⇄ ${tr("镜像")}", active = cropTransform.isFlippedHorizontal, dimmed = false, well = workbenchWell, hairline = warmHairline, ivory = warmIvory, muted = engravedMuted, modifier = Modifier.weight(1f)) {
+                            audio.playFilterClick()
+                            onCropTransformChange(cropTransform.copy(isFlippedHorizontal = !cropTransform.isFlippedHorizontal))
+                        }
+                        CropKey(label = tr("复原"), active = false, dimmed = cropTransform.isIdentity, well = workbenchWell, hairline = warmHairline, ivory = warmIvory, muted = engravedMuted, modifier = Modifier.weight(1f)) {
+                            if (!cropTransform.isIdentity) {
+                                audio.playSwitchSnap()
+                                onCropTransformChange(PrintCropTransform())
+                            }
+                        }
+                    }
+
+                    // Precision Engraved Straighten Vernier Ruler (-15° .. 0° .. +15°)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = hPad),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = tr("水平"),
+                            color = engravedMuted,
+                            fontSize = 9.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.width(28.dp)
+                        )
+                        StraightenVernierBar(
+                            degrees = cropTransform.straightenDegrees,
+                            audio = audio,
+                            warmIvory = warmIvory,
+                            onChange = { nextDeg ->
+                                isAdjustingCrop = true
+                                onCropTransformChange(cropTransform.copy(straightenDegrees = nextDeg))
+                            },
+                            onFinished = { isAdjustingCrop = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = if (abs(cropTransform.straightenDegrees) < 0.05f) "0.0°" else String.format(Locale.US, "%+.1f°", cropTransform.straightenDegrees),
+                            color = if (abs(cropTransform.straightenDegrees) < 0.05f) engravedMuted else warmIvory,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.width(40.dp)
                         )
                     }
-                    Text(
-                        text = tr("完成"),
-                        color = PlataColors.WarmGoldHighlight,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable {
+
+                    // Social-guided Aspect Ratio chips
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = hPad),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        PrintCropAspect.entries.forEach { asp ->
+                            val isSel = (cropTransform.aspect == asp)
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isSel) Color(0xFF24201D) else workbenchWell.copy(alpha = 0.78f))
+                                    .border(
+                                        if (isSel) 0.9.dp else 0.6.dp,
+                                        if (isSel) warmHairline.copy(alpha = 0.50f) else warmHairline.copy(alpha = 0.12f),
+                                        RoundedCornerShape(6.dp)
+                                    )
+                                    .clickable {
+                                        audio.playFilterClick()
+                                        onCropTransformChange(cropTransform.copy(aspect = asp, cropPanX = 0f, cropPanY = 0f))
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    if (isSel) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(3.5.dp)
+                                                .clip(CircleShape)
+                                                .background(PlataColors.MechanicalRed)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (asp == PrintCropAspect.ORIGINAL) tr(asp.code) else asp.code,
+                                        color = if (isSel) warmIvory else engravedMuted,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                                Text(
+                                    text = tr(asp.socialHint),
+                                    color = if (isSel) warmIvory.copy(alpha = 0.76f) else engravedMuted.copy(alpha = 0.68f),
+                                    fontSize = 8.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Low-Frequency Collapsible Accordion Row (Collapsed by Default: 展签与输出规格)
+            Column(modifier = Modifier.padding(horizontal = hPad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(workbenchWell.copy(alpha = 0.74f))
+                        .border(0.7.dp, warmHairline.copy(alpha = if (isSpecAccordionOpen) 0.24f else 0.13f), RoundedCornerShape(6.dp))
+                        .clickable {
                             audio.playFilterClick()
-                            showNoteEditor = false
+                            isSpecAccordionOpen = !isSpecAccordionOpen
+                            if (!isSpecAccordionOpen) showNoteEditor = false
                         }
-                    )
-                }
-            }
-
-            // Row 1: Mounting Style (Single-Select Recessed CNC Segmented Track)
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "MOUNTING · ${tr("装裱方式")}",
-                        color = PlataColors.TextMuted,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.sp
+                        text = tr("展签与输出规格"),
+                        color = warmIvory.copy(alpha = 0.86f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.5.sp
                     )
                     Text(
-                        text = tr("单选"),
-                        color = PlataColors.TextMuted.copy(alpha = 0.78f),
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .cncRecessedWell(cornerRadius = 11.dp)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(
-                        PrintMatStyle.FULL_BLEED to tr("满幅无边"),
-                        PrintMatStyle.MUSEUM_MAT to tr("博物馆卡纸"),
-                        PrintMatStyle.FILED_CARRIER to tr("手工锉边")
-                    ).forEach { (style, label) ->
-                        val sel = activeMat == style
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(34.dp)
-                                .sculptedKeyBackground(
-                                    cornerRadius = 7.dp,
-                                    isDepressed = sel,
-                                    accentBorderColor = if (sel) PlataColors.WarmGoldHighlight.copy(alpha = 0.85f) else null
-                                )
-                                .clip(RoundedCornerShape(7.dp))
-                                .clickable {
-                                    audio.playSwitchSnap()
-                                    onSelectMatStyle(style)
-                                    if (style == PrintMatStyle.FULL_BLEED) showNoteEditor = false
-                                }
-                                .padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(4.5.dp)
-                                    .clip(CircleShape)
-                                    .background(if (sel) PlataColors.MechanicalRed else PlataColors.BrushedSilverDark.copy(alpha = 0.30f))
-                            )
-                            Text(
-                                text = label,
-                                color = if (sel) PlataColors.WarmGoldHighlight else PlataColors.TextMuted,
-                                fontSize = 11.sp,
-                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Row 2: Contemporary Art Gallery Plaque Modular Toggles (Multi-Select Square Checkboxes)
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "EXHIBITION PLAQUE · ${tr("画展展签")}",
-                        color = PlataColors.TextMuted,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.sp
-                    )
-                    Text(
-                        text = tr("可多选"),
-                        color = PlataColors.WarmGoldHighlight.copy(alpha = 0.78f),
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    PlaqueTogglePill(
-                        label = tr("胶卷信息"),
-                        isOn = showFilmInfo && activeMat != PrintMatStyle.FULL_BLEED,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        ensureMattedForPlaque()
-                        onToggleFilmInfo()
-                    }
-                    PlaqueTogglePill(
-                        label = tr("灰阶色卡"),
-                        isOn = showTonalSwatches && activeMat != PrintMatStyle.FULL_BLEED,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        ensureMattedForPlaque()
-                        onToggleTonalSwatches()
-                    }
-                    PlaqueTogglePill(
-                        label = tr("AG47 落款"),
-                        isOn = showBrandStamp && activeMat != PrintMatStyle.FULL_BLEED,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        ensureMattedForPlaque()
-                        onToggleBrandStamp()
-                    }
-                    PlaqueTogglePill(
-                        label = tr("作者留言"),
-                        isOn = (showNoteEditor || artistNote.trim().isNotEmpty()) && activeMat != PrintMatStyle.FULL_BLEED,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        ensureMattedForPlaque()
-                        showNoteEditor = !showNoteEditor
-                    }
-                }
-            }
-
-            // Row 3: Output Resolution (Single-Select Recessed CNC Segmented Track)
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "OUTPUT · ${tr("输出分辨率")}",
-                        color = PlataColors.TextMuted,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.sp
-                    )
-                    Text(
-                        text = tr("单选"),
-                        color = PlataColors.TextMuted.copy(alpha = 0.78f),
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .cncRecessedWell(cornerRadius = 11.dp)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    PrintExportPreset.entries.forEach { preset ->
-                        val sel = exportPreset == preset
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(32.dp)
-                                .sculptedKeyBackground(
-                                    cornerRadius = 7.dp,
-                                    isDepressed = sel,
-                                    accentBorderColor = if (sel) PlataColors.WarmGoldHighlight.copy(alpha = 0.82f) else null
-                                )
-                                .clip(RoundedCornerShape(7.dp))
-                                .clickable {
-                                    audio.playSwitchSnap()
-                                    onSelectExportPreset(preset)
-                                }
-                                .padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.5.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(4.5.dp)
-                                    .clip(CircleShape)
-                                    .background(if (sel) PlataColors.MechanicalRed else PlataColors.BrushedSilverDark.copy(alpha = 0.30f))
-                            )
-                            Text(
-                                text = tr(preset.labelZh),
-                                color = if (sel) PlataColors.WarmGoldHighlight else PlataColors.TextMuted,
-                                fontSize = 10.sp,
-                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                fontFamily = FontFamily.Monospace,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Row 4: Independent Binary Switch — Dual Darkroom Recipe Card (Classical Mechanical Lever)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .cncRecessedWell(cornerRadius = 10.dp)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        text = tr("附带暗房配方卡"),
-                        color = if (dualCardExportEnabled) Color.White else PlataColors.TextPrimary.copy(alpha = 0.88f),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = tr("同步存一张暗房配方分享卡"),
-                        color = PlataColors.TextMuted,
-                        fontSize = 9.5.sp,
+                        text = "$specSummary  ${if (isSpecAccordionOpen) "▴" else "▾"}",
+                        color = engravedMuted,
+                        fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                com.plata.darkroom.ui.components.MechanicalCameraLeverSwitch(
-                    checked = dualCardExportEnabled,
-                    onCheckedChange = {
-                        audio.playSwitchSnap()
-                        onToggleDualCardExport()
+
+                if (isSpecAccordionOpen) {
+                    if (showNoteEditor) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(workbenchWell)
+                                .border(0.7.dp, warmHairline.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (artistNote.isEmpty()) {
+                                    Text(tr("输入作品标题或作者留言..."), color = engravedMuted, fontSize = 12.sp)
+                                }
+                                BasicTextField(
+                                    value = artistNote,
+                                    onValueChange = { if (it.length <= 42) onArtistNoteChange(it) },
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = warmIvory, fontSize = 12.sp),
+                                    cursorBrush = SolidColor(warmIvory),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Text(
+                                text = tr("完成"),
+                                color = warmIvory,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable {
+                                    audio.playFilterClick()
+                                    showNoteEditor = false
+                                }
+                            )
+                        }
                     }
-                )
+
+                    // Paired Plaque Switches: [ 胶卷与色卡 ] [ AG47 落款 ] [ 作者留言 ]
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val filmSwatchOn = (showFilmInfo || showTonalSwatches) && activeMat.supportsExhibitionPlaque
+                        SpecChip(tr("胶卷与色卡"), filmSwatchOn, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
+                            ensureMattedForPlaque()
+                            onToggleFilmAndSwatches()
+                        }
+                        SpecChip(tr("AG47 落款"), showBrandStamp && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
+                            ensureMattedForPlaque()
+                            onToggleBrandStamp()
+                        }
+                        val hasNote = artistNote.trim().isNotEmpty()
+                        SpecChip(tr("作者留言"), (showNoteEditor || hasNote) && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
+                            ensureMattedForPlaque()
+                            showNoteEditor = !showNoteEditor
+                        }
+                    }
+
+                    // Output Resolution Presets
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PrintExportPreset.entries.forEach { preset ->
+                            SpecChip(tr(preset.labelZh), exportPreset == preset, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
+                                audio.playSwitchSnap()
+                                onSelectExportPreset(preset)
+                            }
+                        }
+                    }
+
+                    // Dual Darkroom Recipe Card toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(workbenchWell.copy(alpha = 0.68f))
+                            .border(0.6.dp, warmHairline.copy(alpha = 0.11f), RoundedCornerShape(6.dp))
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onToggleDualCardExport()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(tr("附带暗房配方卡"), color = warmIvory.copy(alpha = 0.88f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            Text(tr("同步存一张暗房配方分享卡"), color = engravedMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                        }
+                        Text(
+                            text = if (dualCardExportEnabled) "ON" else "OFF",
+                            color = if (dualCardExportEnabled) PlataColors.MechanicalRed else engravedMuted,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
             }
 
-            // Row 4: Primary Crimson EXPOSE & SAVE + Share Print (when exported)
+            // Bottom Permanent Dual Action Bar: Left [分享] + Right [● 冲印保存 · EXPOSE]
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = hPad)
+                    .padding(bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (exportResult != null) {
-                    Box(
-                        modifier = Modifier
-                            .height(50.dp)
-                            .sculptedKeyBackground(cornerRadius = 12.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                audio.playFilterClick()
-                                onShareExportResult(exportResult)
-                            }
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+                Box(
+                    modifier = Modifier
+                        .width(if (compact) 104.dp else 112.dp)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF1E1B19))
+                        .border(0.85.dp, warmHairline.copy(alpha = 0.26f), RoundedCornerShape(8.dp))
+                        .clickable(enabled = !isPreparingShare && !isExposing) {
+                            audio.playFilterClick()
+                            onShareCurrentPrint()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isPreparingShare) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 1.8.dp, color = warmIvory)
+                    } else {
                         Text(
-                            text = tr("分享成片"),
-                            color = PlataColors.BrushedSilver,
+                            text = "↑ ${tr("分享")}",
+                            color = warmIvory,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.5.sp
                         )
                     }
                 }
@@ -737,45 +1030,31 @@ fun PrintRoomScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(
-                            Brush.verticalGradient(
-                                listOf(PlataColors.MechanicalRed, Color(0xFFA31B22))
-                            )
+                            Brush.verticalGradient(listOf(Color(0xFFC4222B), Color(0xFFA81922)))
                         )
-                        .border(0.9.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
-                        .clickable(enabled = !isExposing) {
-                            onExposePrint()
-                        },
+                        .border(0.75.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
+                        .clickable(enabled = !isExposing) { onExposePrint() },
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (isExposing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp
-                            )
+                            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 1.8.dp, color = Color.White)
                         } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White)
-                            )
+                            Box(modifier = Modifier.size(6.5.dp).clip(CircleShape).background(Color.White))
                         }
                         Text(
                             text = if (isExposing) tr("正在冲印...") else "${tr("冲印保存")} · EXPOSE",
                             color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace,
-                            letterSpacing = 0.8.sp,
-                            maxLines = 1
+                            letterSpacing = 0.8.sp
                         )
                     }
                 }
@@ -786,11 +1065,10 @@ fun PrintRoomScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0E0F12))
+            .background(galleryWallEdge)
     ) {
-        val isTwoColumn = maxWidth > maxHeight || (maxWidth >= 560.dp && maxHeight > 0.dp && (maxWidth / maxHeight) >= 0.72f)
-        val consoleW = (maxWidth * 0.45f).coerceIn(268.dp, 372.dp)
-        if (isTwoColumn) {
+        val isLandscape = maxWidth > maxHeight
+        if (isLandscape) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     topBar()
@@ -798,76 +1076,347 @@ fun PrintRoomScreen(
                 }
                 Box(
                     modifier = Modifier
-                        .width(consoleW)
+                        .width(376.dp)
                         .fillMaxHeight()
-                        .background(Brush.verticalGradient(listOf(Color(0xFF1F2025), PlataColors.ChassisBlack)))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.12f))
-                        .verticalScroll(rememberScrollState()),
-                    contentAlignment = Alignment.Center
+                        .background(workbenchBg)
+                        .border(0.8.dp, warmHairline.copy(alpha = 0.14f))
+                        .verticalScroll(rememberScrollState())
                 ) {
-                    finishingConsole(true)
+                    workbenchConsole(true)
                 }
             }
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
                 topBar()
                 previewStage(Modifier.fillMaxWidth().weight(1f))
-                finishingConsole(false)
+                workbenchConsole(false)
             }
         }
     }
 }
 
 @Composable
-private fun PlaqueTogglePill(
+private fun SprocketCol(leading: Boolean) {
+    Column(
+        modifier = Modifier
+            .width(22.dp)
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        repeat(8) {
+            Box(
+                modifier = Modifier
+                    .size(width = 10.dp, height = 7.5.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF242427))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(2.dp))
+            )
+        }
+    }
+}
+
+@Composable
+private fun SprocketRow(isTop: Boolean, stockCode: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!isTop) {
+            Text(
+                text = "13A      14      14A",
+                color = Color(0xE0D6983E),
+                fontSize = 5.5.sp,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.8.sp
+            )
+        }
+        Row(
+            modifier = Modifier.height(16.dp).padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            repeat(9) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 8.5.dp, height = 10.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0xFF242427))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(2.dp))
+                )
+            }
+        }
+        if (isTop) {
+            Text(
+                text = "AG47 $stockCode · 14A ▸",
+                color = Color(0xE0D6983E),
+                fontSize = 5.5.sp,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.8.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniatureFrameSpecimen(
+    style: PrintMatStyle,
+    isSelected: Boolean,
+    thumb: androidx.compose.ui.graphics.ImageBitmap?,
+    bwFilter: ColorFilter,
+    warmIvory: Color
+) {
+    @Composable
+    fun MiniPhoto(modifier: Modifier) {
+        if (thumb != null) {
+            Image(
+                bitmap = thumb,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                colorFilter = bwFilter,
+                modifier = modifier
+            )
+        } else {
+            Box(modifier = modifier.background(Color(0xFF3A3A3E)))
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(width = 60.dp, height = 68.dp)
+            .then(
+                if (isSelected) Modifier.border(1.2.dp, warmIvory.copy(alpha = 0.90f), RoundedCornerShape(4.dp)).padding(2.5.dp)
+                else Modifier.padding(2.5.dp)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        when (style) {
+            PrintMatStyle.FULL_BLEED -> {
+                MiniPhoto(Modifier.fillMaxSize().shadow(4.dp))
+            }
+            PrintMatStyle.MUSEUM_MAT -> {
+                Column(
+                    modifier = Modifier.fillMaxSize().shadow(4.dp).background(Color(0xFFF3F1ED)).padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    MiniPhoto(Modifier.fillMaxWidth().weight(1f).border(0.4.dp, Color.Black.copy(alpha = 0.25f)))
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.size(width = 14.dp, height = 1.5.dp).background(Color.Black.copy(alpha = 0.35f)))
+                        Box(modifier = Modifier.size(2.2.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
+                    }
+                }
+            }
+            PrintMatStyle.FILED_CARRIER -> {
+                Box(modifier = Modifier.fillMaxSize().shadow(4.dp).background(Color(0xFFF2F0EC)).padding(6.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth().height(42.dp).background(Color(0xFF0E0E10)).padding(2.dp)) {
+                        MiniPhoto(Modifier.fillMaxSize())
+                    }
+                }
+            }
+            PrintMatStyle.FILM_STRIP -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .shadow(4.dp)
+                        .background(Color(0xFF0B0B0D))
+                        .border(0.4.dp, Color(0x73D6983E))
+                        .padding(horizontal = 3.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        repeat(5) { Box(Modifier.size(width = 4.dp, height = 5.dp).clip(RoundedCornerShape(1.dp)).background(Color(0xFF47474C))) }
+                    }
+                    MiniPhoto(Modifier.weight(1f).fillMaxHeight())
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        repeat(5) { Box(Modifier.size(width = 4.dp, height = 5.dp).clip(RoundedCornerShape(1.dp)).background(Color(0xFF47474C))) }
+                    }
+                }
+            }
+            PrintMatStyle.OBSIDIAN_MAT -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .shadow(4.dp)
+                        .background(Color(0xFF131315))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.16f))
+                        .padding(7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    MiniPhoto(Modifier.fillMaxWidth().weight(1f).border(0.5.dp, Color.White.copy(alpha = 0.35f)))
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.size(width = 12.dp, height = 1.4.dp).background(Color.White.copy(alpha = 0.42f)))
+                        Box(modifier = Modifier.size(2.2.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
+                    }
+                }
+            }
+            PrintMatStyle.DOUBLE_RULE -> {
+                Box(
+                    modifier = Modifier.fillMaxSize().shadow(4.dp).background(Color(0xFFF5F1EA)).padding(7.dp),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .border(0.6.dp, Color.Black.copy(alpha = 0.35f))
+                            .padding(2.5.dp)
+                            .border(0.5.dp, Color.Black.copy(alpha = 0.42f))
+                    ) {
+                        MiniPhoto(Modifier.fillMaxSize())
+                    }
+                }
+            }
+            PrintMatStyle.INSTANT_PLATE -> {
+                Column(
+                    modifier = Modifier.fillMaxSize().shadow(4.dp).background(Color(0xFFF4F3EF)).padding(5.dp)
+                ) {
+                    MiniPhoto(Modifier.fillMaxWidth().height(38.dp))
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CropKey(
+    label: String,
+    active: Boolean,
+    dimmed: Boolean,
+    well: Color,
+    hairline: Color,
+    ivory: Color,
+    muted: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(30.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (active) Color(0xFF24201D) else well.copy(alpha = 0.78f))
+            .border(0.7.dp, if (active) hairline.copy(alpha = 0.45f) else hairline.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+            .clickable(enabled = !dimmed, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (dimmed) muted.copy(alpha = 0.38f) else if (active) ivory else ivory.copy(alpha = 0.86f),
+            fontSize = 10.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SpecChip(
     label: String,
     isOn: Boolean,
+    well: Color,
+    hairline: Color,
+    ivory: Color,
+    muted: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Row(
         modifier = modifier
-            .height(34.dp)
-            .sculptedKeyBackground(
-                cornerRadius = 8.dp,
-                isDepressed = isOn,
-                accentBorderColor = if (isOn) PlataColors.WarmGoldHighlight.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f)
-            )
-            .clip(RoundedCornerShape(8.dp))
+            .height(30.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (isOn) Color(0xFF24201D) else well.copy(alpha = 0.76f))
+            .border(0.7.dp, if (isOn) hairline.copy(alpha = 0.45f) else hairline.copy(alpha = 0.11f), RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.5.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
         Box(
             modifier = Modifier
-                .size(11.dp)
-                .clip(RoundedCornerShape(2.5.dp))
-                .background(if (isOn) PlataColors.WarmGoldHighlight else Color.Black.copy(alpha = 0.45f))
-                .border(
-                    width = 0.9.dp,
-                    color = if (isOn) PlataColors.WarmGoldHighlight else PlataColors.BrushedSilverDark.copy(alpha = 0.75f),
-                    shape = RoundedCornerShape(2.5.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (isOn) {
-                Text(
-                    text = "✓",
-                    color = Color(0xFF101114),
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Black,
-                    lineHeight = 8.sp
-                )
-            }
-        }
+                .size(4.5.dp)
+                .clip(CircleShape)
+                .background(if (isOn) PlataColors.MechanicalRed else muted.copy(alpha = 0.34f))
+        )
+        Spacer(modifier = Modifier.width(4.5.dp))
         Text(
             text = label,
-            color = if (isOn) Color.White else PlataMaterialColors.DimEngraving,
+            color = if (isOn) ivory else muted,
             fontSize = 10.sp,
             fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun StraightenVernierBar(
+    degrees: Float,
+    audio: PlataAudioHaptics,
+    warmIvory: Color,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val latestDeg by rememberUpdatedState(degrees)
+    val latestOnChange by rememberUpdatedState(onChange)
+    val latestOnFinished by rememberUpdatedState(onFinished)
+    var lastTick by remember { mutableIntStateOf(degrees.roundToInt()) }
+    var barWidthPx by remember { mutableFloatStateOf(240f) }
+
+    Box(
+        modifier = modifier
+            .height(24.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(Color(0xFF0F0E0D))
+            .border(0.6.dp, warmIvory.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
+            .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(100f) }
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = {
+                    audio.playSwitchSnap()
+                    latestOnChange(0f)
+                    latestOnFinished()
+                })
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = { latestOnFinished() },
+                    onDragCancel = { latestOnFinished() }
+                ) { change, dragAmount ->
+                    change.consume()
+                    val pxPerDeg = barWidthPx / 26f
+                    var raw = (latestDeg - dragAmount / pxPerDeg).coerceIn(-15f, 15f)
+                    if (abs(raw) < 0.45f) raw = 0f
+                    val snapped = (raw * 10f).roundToInt() / 10f
+                    latestOnChange(snapped)
+                    val ti = snapped.roundToInt()
+                    if (ti != lastTick) {
+                        lastTick = ti
+                        audio.playFilterClick()
+                    }
+                }
+            }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = size.width * 0.5f
+            val pxPerDeg = size.width / 26f
+            for (deg in -15..15) {
+                val x = center + (deg - degrees) * pxPerDeg
+                if (x < 4f || x > size.width - 4f) continue
+                val isZero = (deg == 0)
+                val isMajor = (deg % 5 == 0)
+                val tickH = (if (isZero) 13.dp else if (isMajor) 9.dp else 5.dp).toPx()
+                val alpha = (1f - abs(x - center) / (size.width * 0.54f)).coerceIn(0.18f, 1f)
+                val col = if (isZero) PlataColors.MechanicalRed.copy(alpha = alpha) else warmIvory.copy(alpha = alpha * (if (isMajor) 0.65f else 0.34f))
+                drawLine(col, Offset(x, (size.height - tickH) * 0.5f), Offset(x, (size.height + tickH) * 0.5f), (if (isZero) 1.4.dp else 0.85.dp).toPx())
+            }
+            drawLine(
+                color = if (abs(degrees) < 0.05f) warmIvory.copy(alpha = 0.85f) else PlataColors.MechanicalRed,
+                start = Offset(center, 1.dp.toPx()),
+                end = Offset(center, size.height - 1.dp.toPx()),
+                strokeWidth = 1.5.dp.toPx()
+            )
+        }
     }
 }

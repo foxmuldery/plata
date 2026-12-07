@@ -330,16 +330,82 @@ enum class DarkroomChemistryMode(
 
 enum class PrintMatStyle(
     val shortZh: String,
-    val labelZh: String
+    val labelZh: String,
+    val isDarkMount: Boolean = false,
+    val supportsExhibitionPlaque: Boolean = true
 ) {
-    FULL_BLEED("满幅", "满幅无边框"),
-    MUSEUM_MAT("卡纸", "博物馆卡纸（光学中心底部加重）"),
-    FILED_CARRIER("黑框", "手工锉边黑框 + 博物馆卡纸");
+    FULL_BLEED("满幅", "满幅无边框", isDarkMount = false, supportsExhibitionPlaque = false),
+    MUSEUM_MAT("画廊白卡", "画廊白卡（博物馆光学重心留白）"),
+    FILED_CARRIER("手工锉边", "手工锉边黑框 + 博物馆卡纸"),
+    FILM_STRIP("135 齿孔", "135 胶片齿孔片边（AG47 片号暗刻）", isDarkMount = true, supportsExhibitionPlaque = false),
+    OBSIDIAN_MAT("暗房黑卡", "暗房黑卡（深炭哑光博物馆黑卡纸）", isDarkMount = true, supportsExhibitionPlaque = true),
+    DOUBLE_RULE("典藏双线", "典藏双线（温润巴莱塔画册双细线框）"),
+    INSTANT_PLATE("拍立得", "拍立得展片（经典厚底留白手写卡）");
 
     fun next(): PrintMatStyle {
         val all = entries
         return all[(all.indexOf(this) + 1) % all.size]
     }
+}
+
+/** Print & Framing Studio aspect ratios with calibrated social-media platform hints. */
+enum class PrintCropAspect(
+    val code: String,
+    val socialHint: String,
+    val explicitRatio: Float?
+) {
+    ORIGINAL("原图", "原生", null),
+    THREE_FOUR("3:4", "小红书", 3f / 4f),
+    SQUARE("1:1", "IG 方图", 1f),
+    FOUR_FIVE("4:5", "IG 竖图", 4f / 5f),
+    THREE_TWO("3:2", "135 经典", 3f / 2f),
+    CINEMA_WIDE("16:9", "电影横屏", 16f / 9f),
+    STORY_VERTICAL("9:16", "故事壁纸", 9f / 16f);
+}
+
+/** Non-destructive framing geometry for Gallery Print & Framing Studio (WYSIWYG preview + offscreen export). */
+data class PrintCropTransform(
+    val aspect: PrintCropAspect = PrintCropAspect.ORIGINAL,
+    val quarterTurns: Int = 0,
+    val straightenDegrees: Float = 0f,
+    val isFlippedHorizontal: Boolean = false,
+    val cropZoom: Float = 1f,
+    val cropPanX: Float = 0f,
+    val cropPanY: Float = 0f
+) {
+    val normalizedQuarterTurns: Int
+        get() = ((quarterTurns % 4) + 4) % 4
+
+    val isIdentity: Boolean
+        get() = aspect == PrintCropAspect.ORIGINAL &&
+            normalizedQuarterTurns == 0 &&
+            kotlin.math.abs(straightenDegrees) < 0.05f &&
+            !isFlippedHorizontal &&
+            kotlin.math.abs(cropZoom - 1f) < 0.01f &&
+            kotlin.math.abs(cropPanX) < 0.005f &&
+            kotlin.math.abs(cropPanY) < 0.005f
+
+    fun resolvedRatio(baseAspect: EaselAspectRatio): Float {
+        aspect.explicitRatio?.let { return it }
+        val base = baseAspect.ratio.coerceAtLeast(0.25f)
+        return if (normalizedQuarterTurns % 2 == 1) (1f / base) else base
+    }
+
+    fun straightenAutoScale(ratio: Float): Float {
+        val rad = kotlin.math.abs(straightenDegrees) * kotlin.math.PI / 180.0
+        if (rad <= 0.0001) return 1f
+        val r = maxOf(ratio, 1f / ratio.coerceAtLeast(0.25f)).toDouble()
+        return (kotlin.math.cos(rad) + kotlin.math.sin(rad) * r).toFloat()
+    }
+
+    fun effectiveScale(ratio: Float): Float =
+        cropZoom.coerceIn(1f, 3f) * straightenAutoScale(ratio)
+
+    fun rotatedClockwise(): PrintCropTransform =
+        copy(quarterTurns = (normalizedQuarterTurns + 1) % 4)
+
+    fun rotatedCounterClockwise(): PrintCropTransform =
+        copy(quarterTurns = (normalizedQuarterTurns + 3) % 4)
 }
 
 enum class ViewfinderMeterOverlay(

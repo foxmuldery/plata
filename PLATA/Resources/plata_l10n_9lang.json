@@ -129,6 +129,116 @@
     "es": "Sin borde",
     "it": "Senza bordo"
   },
+  "画廊白卡": {
+    "zh-Hant": "畫廊白卡",
+    "en": "Mat",
+    "ja": "ギャラリー台紙",
+    "ko": "갤러리 매트",
+    "de": "Passepartout",
+    "fr": "Passe-partout",
+    "es": "Paspartú",
+    "it": "Passepartout"
+  },
+  "135 齿孔": {
+    "zh-Hant": "135 齒孔",
+    "en": "35mm Strip",
+    "ja": "135 フィルム",
+    "ko": "135 필름",
+    "de": "35mm Film",
+    "fr": "Film 135",
+    "es": "Tira 35mm",
+    "it": "Pellicola 135"
+  },
+  "暗房黑卡": {
+    "zh-Hant": "暗房黑卡",
+    "en": "Obsidian Mat",
+    "ja": "黒台紙",
+    "ko": "블랙 매트",
+    "de": "Schwarz-Mat",
+    "fr": "Noir Musée",
+    "es": "Negro Museo",
+    "it": "Nero Museo"
+  },
+  "典藏双线": {
+    "zh-Hant": "典藏雙線",
+    "en": "Double Rule",
+    "ja": "二重線装丁",
+    "ko": "더블 라인",
+    "de": "Doppellinie",
+    "fr": "Double Filet",
+    "es": "Doble Línea",
+    "it": "Doppio Filetto"
+  },
+  "拍立得": {
+    "zh-Hant": "拍立得",
+    "en": "Instant",
+    "ja": "インスタント",
+    "ko": "인스턴트",
+    "de": "Sofortbild",
+    "fr": "Instantané",
+    "es": "Instantánea",
+    "it": "Istantanea"
+  },
+  "装裱室": {
+    "zh-Hant": "裝裱室",
+    "en": "Framing Studio",
+    "ja": "装丁室",
+    "ko": "액자 스튜디오",
+    "de": "Rahmenstudio",
+    "fr": "Atelier Cadre",
+    "es": "Enmarcado",
+    "it": "Cornice"
+  },
+  "装帧版式": {
+    "zh-Hant": "裝幀版式",
+    "en": "Mount",
+    "ja": "装丁スタイル",
+    "ko": "마운트",
+    "de": "Rahmung",
+    "fr": "Montage",
+    "es": "Montaje",
+    "it": "Montatura"
+  },
+  "裁切与旋转": {
+    "zh-Hant": "裁切與旋轉",
+    "en": "Crop & Rotate",
+    "ja": "トリミング",
+    "ko": "자르기·회전",
+    "de": "Zuschnitt",
+    "fr": "Recadrer",
+    "es": "Recortar",
+    "it": "Ritaglia"
+  },
+  "展签与输出规格": {
+    "zh-Hant": "展簽與輸出規格",
+    "en": "Plaque & Export Spec",
+    "ja": "展覧ラベル・出力",
+    "ko": "라벨·출력 사양",
+    "de": "Plakette & Export",
+    "fr": "Cartel & Export",
+    "es": "Ficha y Exportación",
+    "it": "Didascalia & Export"
+  },
+  "胶卷与色卡": {
+    "zh-Hant": "膠卷與色卡",
+    "en": "Film & Swatches",
+    "ja": "フィルム・色見本",
+    "ko": "필름·그레이카드",
+    "de": "Film & Graukeil",
+    "fr": "Film & Nuancier",
+    "es": "Película y Escala",
+    "it": "Pellicola & Scala"
+  },
+  "分享": {
+    "zh-Hant": "分享",
+    "en": "Share",
+    "ja": "共有",
+    "ko": "공유",
+    "de": "Teilen",
+    "fr": "Partager",
+    "es": "Compartir",
+    "it": "Condividi"
+  },
   "博物馆卡纸": {
     "zh-Hant": "博物館卡紙",
     "en": "Museum Mat",

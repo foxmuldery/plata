@@ -64,8 +64,12 @@ data class PlataRecipePayload(
         DarkroomChemistryMode.entries.firstOrNull { it.code.equals(c, ignoreCase = true) } ?: DarkroomChemistryMode.STANDARD
 
     fun resolvedMatStyle(): PrintMatStyle = when (m.uppercase(Locale.US)) {
-        "MAT", "卡纸" -> PrintMatStyle.MUSEUM_MAT
-        "CARRIER", "黑框" -> PrintMatStyle.FILED_CARRIER
+        "MAT", "卡纸", "画廊白卡" -> PrintMatStyle.MUSEUM_MAT
+        "CARRIER", "黑框", "手工锉边" -> PrintMatStyle.FILED_CARRIER
+        "FILMSTRIP", "135 齿孔" -> PrintMatStyle.FILM_STRIP
+        "OBSIDIAN", "暗房黑卡" -> PrintMatStyle.OBSIDIAN_MAT
+        "DOUBLERULE", "典藏双线" -> PrintMatStyle.DOUBLE_RULE
+        "INSTANT", "拍立得" -> PrintMatStyle.INSTANT_PLATE
         else -> PrintMatStyle.FULL_BLEED
     }
 
@@ -104,6 +108,10 @@ data class PlataRecipePayload(
                 PrintMatStyle.FULL_BLEED -> "FULL"
                 PrintMatStyle.MUSEUM_MAT -> "MAT"
                 PrintMatStyle.FILED_CARRIER -> "CARRIER"
+                PrintMatStyle.FILM_STRIP -> "FILMSTRIP"
+                PrintMatStyle.OBSIDIAN_MAT -> "OBSIDIAN"
+                PrintMatStyle.DOUBLE_RULE -> "DOUBLERULE"
+                PrintMatStyle.INSTANT_PLATE -> "INSTANT"
             }
             return PlataRecipePayload(
                 v = 1,
