@@ -69,6 +69,7 @@ import com.plata.darkroom.ui.components.EnlargerHeadAssembly
 import com.plata.darkroom.ui.components.ExposeShutterButton
 import com.plata.darkroom.ui.components.KnurledVernierSlider
 import com.plata.darkroom.ui.components.LoupeScopeVectorIcon
+import com.plata.darkroom.ui.components.MachinedSlottedScrew
 import com.plata.darkroom.ui.components.OpticalGlassLensBead
 import com.plata.darkroom.ui.components.PaperToningSwitch
 import com.plata.darkroom.ui.components.PlataMaterialColors
@@ -114,6 +115,8 @@ fun DarkroomScreen(
     onMemorySlotTap: (Int) -> Unit,
     onMemorySlotOverwrite: (Int) -> Unit,
     onMemorySlotClear: (Int) -> Unit = {},
+    onCycleRecipeSlot: () -> Unit = {},
+    onResetRecipeFreeMode: () -> Unit = {},
     onZoomPanChange: (Float, Float, Float) -> Unit,
     onResetZoomPan: () -> Unit,
     onPickFromGallery: () -> Unit,
@@ -128,6 +131,7 @@ fun DarkroomScreen(
     BackHandler { onBackToCamera() }
 
     var showSaveRecipeDialog by remember { mutableStateOf(false) }
+    var showRecipeSlotsConfigurator by remember { mutableStateOf(false) }
     var recipeNameInput by remember { mutableStateOf("") }
     var inspectingMemorySlot by remember { mutableStateOf<Int?>(null) }
 
@@ -381,7 +385,7 @@ fun DarkroomScreen(
                 onValueChange = onParameterValueChange
             )
 
-            // Row 3: 3-Way Sliding Silver Toning Switch | Crimson-Ringed PRINT Room Trigger (RECIPE tucked in top enlarger bar)
+            // Row 3: 3-Way Sliding Silver Toning Switch | Centered Sculpted R (R1/R2/R3) Recipe Key | Crimson-Ringed PRINT Room Trigger
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -392,6 +396,69 @@ fun DarkroomScreen(
                     audio = audio,
                     onSelect = onSelectPaperTone
                 )
+
+                // Sculpted Darkroom Recipe Slot Key (short tap cycles R -> R1 -> R2 -> R3 -> R; long press opens 3-slot configurator)
+                val isSlotActive = activeMemorySlot != null
+                val slotLabel = activeMemorySlot?.let { "R$it" } ?: "R"
+                val recipeKeyInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .cncRecessedWell(cornerRadius = 12.dp)
+                        .padding(3.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 56.dp, height = 46.dp)
+                            .sculptedKeyBackground(
+                                cornerRadius = 10.dp,
+                                isDepressed = isSlotActive,
+                                isCrimsonAccented = isSlotActive
+                            )
+                            .clip(RoundedCornerShape(10.dp))
+                            .combinedClickable(
+                                interactionSource = recipeKeyInteraction,
+                                indication = null,
+                                onClick = { onCycleRecipeSlot() },
+                                onLongClick = {
+                                    audio.playSwitchSnap()
+                                    showRecipeSlotsConfigurator = true
+                                }
+                            )
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = slotLabel,
+                                color = if (isSlotActive) Color.White else PlataMaterialColors.SatinSilverLight.copy(alpha = 0.78f),
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace,
+                                lineHeight = 14.sp
+                            )
+                            Text(
+                                text = "RECIPE",
+                                color = if (isSlotActive) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving,
+                                fontSize = 6.8.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.6.sp,
+                                lineHeight = 8.sp
+                            )
+                        }
+                        if (isSlotActive) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 5.dp, end = 5.dp)
+                            ) {
+                                CrimsonPilotDot(size = 5.5.dp)
+                            }
+                        }
+                    }
+                }
 
                 ExposeShutterButton(
                     isExposing = false,
@@ -720,6 +787,192 @@ fun DarkroomScreen(
                     ) {
                         Text(trf("存入当前参数到 M%@", slotIdx), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
+                }
+            }
+        }
+    }
+
+    if (showRecipeSlotsConfigurator) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.74f))
+                .clickable { showRecipeSlotsConfigurator = false },
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .background(Color(0xFF111111))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .clickable(enabled = false) {},
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Anodized Darkroom Header Bar with slotted screws
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .anodizedDeckBackground(topHairline = false)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MachinedSlottedScrew(diameter = 9.dp, angleDegrees = -28f)
+                    CrimsonPilotDot(size = 7.dp, glow = activeMemorySlot != null)
+                    Text(
+                        text = "AG47 · ${tr("暗房配方槽")}",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable { showRecipeSlotsConfigurator = false },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("✕", color = PlataMaterialColors.SatinSilverLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    MachinedSlottedScrew(diameter = 9.dp, angleDegrees = 40f)
+                }
+
+                // 3 Configurable Darkroom Recipe Slots (R1 / R2 / R3)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    (1..3).forEach { idx ->
+                        val saved = memorySlots[idx]
+                        val isActive = activeMemorySlot == idx
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .cncRecessedWell(cornerRadius = 11.dp)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isActive) {
+                                        CrimsonPilotDot(size = 6.dp)
+                                    }
+                                    Text(
+                                        text = "R$idx",
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Black,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                    if (saved != null) {
+                                        Text(
+                                            text = "${saved.recipeName} · ${saved.params.colorFilter.code} · ${tr(saved.params.paperTone.labelZh)}",
+                                            color = PlataMaterialColors.SatinSilverLight,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = FontFamily.Monospace,
+                                            maxLines = 1
+                                        )
+                                    } else {
+                                        Text(
+                                            text = tr("空槽"),
+                                            color = PlataMaterialColors.DimEngraving,
+                                            fontSize = 11.sp,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .height(30.dp)
+                                        .sculptedKeyBackground(
+                                            cornerRadius = 7.dp,
+                                            isDepressed = isActive,
+                                            isCrimsonAccented = isActive
+                                        )
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .clickable {
+                                            onMemorySlotTap(idx)
+                                            showRecipeSlotsConfigurator = false
+                                        }
+                                        .padding(horizontal = 11.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(tr("调用"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .height(30.dp)
+                                        .sculptedKeyBackground(cornerRadius = 7.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .clickable {
+                                            onMemorySlotOverwrite(idx)
+                                        }
+                                        .padding(horizontal = 9.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(tr("存入当前"), color = PlataMaterialColors.SatinSilverLight, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+
+                            if (saved != null) {
+                                Text(
+                                    text = trf(
+                                        "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f",
+                                        saved.params.highlights,
+                                        saved.params.shadows,
+                                        saved.params.grade,
+                                        saved.params.grain
+                                    ),
+                                    color = PlataMaterialColors.DimEngraving,
+                                    fontSize = 9.8.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
+                                )
+                                TonalZoneStrip(params = saved.params, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Reset to Free Editing Mode (R)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 18.dp)
+                        .height(40.dp)
+                        .sculptedKeyBackground(cornerRadius = 9.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable {
+                            onResetRecipeFreeMode()
+                            showRecipeSlotsConfigurator = false
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("复位自由修图 · R"),
+                        color = if (activeMemorySlot == null) PlataMaterialColors.DimEngraving else Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
                 }
             }
         }

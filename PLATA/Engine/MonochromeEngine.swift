@@ -1063,15 +1063,16 @@ final class MonochromeEngine: @unchecked Sendable {
         let bottomPad: Int
         switch matStyle {
         case .instantPlate:
-            sidePad = snap16(Int((shortEdge * 0.072).rounded()), minVal: 32)
+            // Iconic Polaroid SX-70 / 600 silhouette: ultra-narrow top/side border + massive thick lower chin (~5x top!)
+            sidePad = snap16(Int((shortEdge * 0.055).rounded()), minVal: 24)
             topPad = sidePad
-            let chin = snap16(Int((shortEdge * (hasNote ? 0.305 : 0.275)).rounded()), minVal: sidePad * 3)
+            let chin = snap16(Int((shortEdge * (hasNote ? 0.41 : 0.38)).rounded()), minVal: sidePad * 5)
             bottomPad = chin
         case .doubleRule:
-            sidePad = snap16(Int((shortEdge * 0.165).rounded()), minVal: 64)
+            sidePad = snap16(Int((shortEdge * 0.185).rounded()), minVal: 72)
             topPad = sidePad
-            let baseB = snap16(Int((Double(topPad) * 1.32).rounded()), minVal: sidePad + 16)
-            let plaqueMin = snap16(Int((shortEdge * (hasNote ? 0.26 : 0.225)).rounded()), minVal: baseB)
+            let baseB = snap16(Int((Double(topPad) * 1.34).rounded()), minVal: sidePad + 16)
+            let plaqueMin = snap16(Int((shortEdge * (hasNote ? 0.27 : 0.235)).rounded()), minVal: baseB)
             bottomPad = hasPlaque ? max(baseB, plaqueMin) : baseB
         case .obsidianMat:
             sidePad = snap16(Int((shortEdge * (isSquareish ? 0.15 : 0.135)).rounded()), minVal: 48)
@@ -1081,7 +1082,7 @@ final class MonochromeEngine: @unchecked Sendable {
             bottomPad = hasPlaque ? max(baseB, plaqueMin) : baseB
         default:
             // Museum Mat & Filed Carrier
-            let sideFrac: Double = isSquareish ? 0.145 : 0.125
+            let sideFrac: Double = isSquareish ? 0.15 : 0.13
             let bottomWeightMult: Double = (ratio >= 1.45 || isSquareish) ? 1.38 : 1.35
             sidePad = snap16(Int((shortEdge * sideFrac).rounded()), minVal: 48)
             topPad = sidePad
@@ -1140,7 +1141,7 @@ final class MonochromeEngine: @unchecked Sendable {
 
             switch matStyle {
             case .filedCarrier:
-                let carrierW = max(6.0, CGFloat((shortEdge * 0.013).rounded()))
+                let carrierW = max(12.0, CGFloat((shortEdge * 0.024).rounded()))
                 let outerCarrierRect = photoRect.insetBy(dx: -carrierW, dy: -carrierW)
                 let dmaxColor: UIColor = switch toning {
                 case .silver:   UIColor(red: 12.0 / 255.0, green: 12.0 / 255.0, blue: 13.0 / 255.0, alpha: 1.0)
@@ -1149,8 +1150,8 @@ final class MonochromeEngine: @unchecked Sendable {
                 }
                 cg.saveGState()
                 let path = CGMutablePath()
-                let steps = 48
-                let amp = max(0.8, CGFloat(shortEdge * 0.0011))
+                let steps = 56
+                let amp = max(1.4, CGFloat(shortEdge * 0.0022))
                 func jitter(_ idx: Int, _ salt: Int) -> CGFloat {
                     let v = sin(Double(idx) * 1.73 + Double(salt) * 4.19) * 0.6 + cos(Double(idx) * 3.11 + Double(salt)) * 0.4
                     return CGFloat(v) * amp
@@ -1205,10 +1206,14 @@ final class MonochromeEngine: @unchecked Sendable {
                 cg.stroke(photoRect.insetBy(dx: -0.75, dy: -0.75))
 
             case .instantPlate:
-                // Subtle recessed instant film frame inner shadow edge
-                UIColor(white: 0.0, alpha: 0.14).setStroke()
-                cg.setLineWidth(max(2.0, CGFloat(shortEdge * 0.002)))
-                cg.stroke(photoRect.insetBy(dx: -1.0, dy: -1.0))
+                // Iconic recessed glossy Polaroid film-pocket shadow bezel
+                let pocketPad = max(3.5, CGFloat(shortEdge * 0.0038))
+                let pocketRect = photoRect.insetBy(dx: -pocketPad, dy: -pocketPad)
+                UIColor(white: 0.0, alpha: 0.22).setFill()
+                cg.fill(pocketRect)
+                UIColor(white: 0.0, alpha: 0.30).setStroke()
+                cg.setLineWidth(max(2.0, CGFloat(shortEdge * 0.0020)))
+                cg.stroke(pocketRect)
 
             default:
                 // Classic Museum Mat crisp bevel window hairline
@@ -1227,6 +1232,7 @@ final class MonochromeEngine: @unchecked Sendable {
                     shortEdge: CGFloat(shortEdge),
                     toning: toning,
                     isDarkMount: matStyle.isDarkMount,
+                    isInstantPlate: (matStyle == .instantPlate),
                     plaque: plaque
                 )
             }
@@ -1356,6 +1362,7 @@ final class MonochromeEngine: @unchecked Sendable {
         shortEdge: CGFloat,
         toning: PaperToning,
         isDarkMount: Bool,
+        isInstantPlate: Bool = false,
         plaque: ExhibitionPlaqueSpec
     ) {
         let inkPrimary = isDarkMount
@@ -1371,14 +1378,16 @@ final class MonochromeEngine: @unchecked Sendable {
 
         let leftX = photoRect.minX
         let rightX = photoRect.maxX
-        let plaqueTop = photoRect.maxY + bottomPad * 0.24
+        let plaqueTop = photoRect.maxY + bottomPad * (isInstantPlate ? 0.34 : 0.24)
         let availableW = photoRect.width
 
-        // Subtle Swiss gallery hairline divider
-        cg.saveGState()
-        cg.setFillColor(galleryHairline.cgColor)
-        cg.fill(CGRect(x: leftX, y: plaqueTop - max(10, shortEdge * 0.012), width: availableW, height: max(1.0, shortEdge * 0.0009)))
-        cg.restoreGState()
+        // Subtle Swiss gallery hairline divider (omitted on Polaroid instant plate for authentic open chin!)
+        if !isInstantPlate {
+            cg.saveGState()
+            cg.setFillColor(galleryHairline.cgColor)
+            cg.fill(CGRect(x: leftX, y: plaqueTop - max(10, shortEdge * 0.012), width: availableW, height: max(1.0, shortEdge * 0.0009)))
+            cg.restoreGState()
+        }
 
         let titleFontSize = max(14.0, (shortEdge * 0.018).rounded())
         let metaFontSize = max(11.5, (shortEdge * 0.0135).rounded())
@@ -1463,23 +1472,24 @@ final class MonochromeEngine: @unchecked Sendable {
             )
         }
 
-        // Right column: Disciplined Crimson Dot + AG47 Colophon
+        // Right column: Prominent 2-Line-Tall Crimson Dot + AG47 Archival Signature anchored cleanly at bottom-right!
         if plaque.showBrandStamp {
-            let brandSize = max(12.0, (shortEdge * 0.015).rounded())
+            let brandSize = max(24.0, (shortEdge * 0.036).rounded())
             let brandText = "AG47"
             let brandAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.monospacedSystemFont(ofSize: brandSize, weight: .semibold),
+                .font: UIFont.monospacedSystemFont(ofSize: brandSize, weight: .bold),
                 .foregroundColor: inkPrimary,
-                .kern: brandSize * 0.16
+                .kern: brandSize * 0.14
             ]
             let textSize = NSString(string: brandText).size(withAttributes: brandAttrs)
+            let twoRowHeight = max(textSize.height, cursorY - plaqueTop - max(4.0, shortEdge * 0.004))
             let textX = rightX - textSize.width
-            let textY = plaqueTop + 2
+            let textY = plaqueTop + (twoRowHeight - textSize.height) * 0.5
             NSString(string: brandText).draw(at: CGPoint(x: textX, y: textY), withAttributes: brandAttrs)
 
-            let dotD = max(6.5, (brandSize * 0.44).rounded())
+            let dotD = max(10.0, (brandSize * 0.34).rounded())
             let dotRect = CGRect(
-                x: textX - dotD - max(6.0, brandSize * 0.42),
+                x: textX - dotD - max(8.0, brandSize * 0.28),
                 y: textY + (textSize.height - dotD) * 0.5,
                 width: dotD,
                 height: dotD

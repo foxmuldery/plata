@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -110,6 +112,7 @@ fun DiagnosticsSheet(
     onCycleCaptureSourceMode: () -> Unit,
     onOpenRawPipelineGuide: () -> Unit,
     onCycleAppLanguage: () -> Unit,
+    onSelectAppLanguage: ((AppLanguage) -> Unit)? = null,
     onToggleSaveRawDng: (Boolean) -> Unit,
     onToggleAutoUploadDiagnostics: (Boolean) -> Unit,
     onSelectScreenOrientationMode: (ScreenOrientationMode) -> Unit,
@@ -529,50 +532,136 @@ fun DiagnosticsSheet(
 
                         PanelHairline()
 
-                        // Pure Single-Language Selector Row
-                        Row(
+                        // CNC Knurled Horizontal Language Dial (globe symbol + simultaneously visible native scripts!)
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    audio.playSwitchSnap()
-                                    onCycleAppLanguage()
-                                }
                                 .padding(vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = tr("界面语言"),
-                                    color = Color.White,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Canvas(modifier = Modifier.size(14.dp)) {
+                                        val s = 1.2.dp.toPx()
+                                        val c = PlataColors.BrushedSilver
+                                        val r = size.minDimension * 0.44f
+                                        val cx = size.width * 0.5f
+                                        val cy = size.height * 0.5f
+                                        drawCircle(color = c, radius = r, center = androidx.compose.ui.geometry.Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(s))
+                                        drawLine(color = c, start = androidx.compose.ui.geometry.Offset(cx - r, cy), end = androidx.compose.ui.geometry.Offset(cx + r, cy), strokeWidth = s * 0.9f)
+                                        drawOval(
+                                            color = c,
+                                            topLeft = androidx.compose.ui.geometry.Offset(cx - r * 0.48f, cy - r),
+                                            size = androidx.compose.ui.geometry.Size(r * 0.96f, r * 2f),
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(s * 0.9f)
+                                        )
+                                    }
+                                    Text(
+                                        text = tr("界面语言"),
+                                        color = Color.White,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                                 Text(
                                     text = if (appLanguage.code.equals("auto", ignoreCase = true) || appLanguage.code.equals("system", ignoreCase = true)) tr("跟随系统") else appLanguage.nativeLabel,
-                                    color = PlataColors.TextSecondary,
-                                    fontSize = 11.sp
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .sculptedKeyBackground(cornerRadius = 7.dp)
-                                    .padding(horizontal = 11.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(
-                                    text = appLanguage.shortBadge,
-                                    color = PlataColors.WarmGoldHighlight,
+                                    color = PlataColors.MechanicalRedGlow,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontFamily = FontFamily.Monospace
                                 )
-                                Text(
-                                    text = "⇄",
-                                    color = PlataColors.BrushedSilver,
-                                    fontSize = 11.sp
-                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .cncRecessedWell(cornerRadius = 9.dp)
+                            ) {
+                                Canvas(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .align(Alignment.BottomCenter)
+                                ) {
+                                    val step = 5.5.dp.toPx()
+                                    var x = 0f
+                                    var idx = 0
+                                    while (x < size.width) {
+                                        val isMajor = (idx % 4 == 0)
+                                        val h = (if (isMajor) 5.5.dp else 3.dp).toPx()
+                                        drawLine(
+                                            color = Color.White.copy(alpha = if (isMajor) 0.24f else 0.10f),
+                                            start = Offset(x, size.height - h),
+                                            end = Offset(x, size.height),
+                                            strokeWidth = 1.1.dp.toPx()
+                                        )
+                                        x += step
+                                        idx += 1
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AppLanguage.entries.forEach { lang ->
+                                        val isSel = (appLanguage == lang)
+                                        val displayText = if (lang.code.equals("auto", ignoreCase = true) || lang.code.equals("system", ignoreCase = true)) "AUTO" else lang.nativeLabel
+                                        Row(
+                                            modifier = Modifier
+                                                .height(30.dp)
+                                                .then(
+                                                    if (isSel) Modifier.sculptedKeyBackground(cornerRadius = 6.5.dp, isCrimsonAccented = true)
+                                                    else Modifier
+                                                        .clip(RoundedCornerShape(6.5.dp))
+                                                        .background(Color.White.copy(alpha = 0.04f))
+                                                        .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(6.5.dp))
+                                                )
+                                                .clip(RoundedCornerShape(6.5.dp))
+                                                .clickable {
+                                                    if (appLanguage != lang) {
+                                                        audio.playDetentTick()
+                                                        if (onSelectAppLanguage != null) {
+                                                            onSelectAppLanguage(lang)
+                                                        } else {
+                                                            onCycleAppLanguage()
+                                                        }
+                                                    }
+                                                }
+                                                .padding(horizontal = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            if (isSel) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(4.5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(PlataColors.MechanicalRed)
+                                                )
+                                            }
+                                            Text(
+                                                text = displayText,
+                                                color = if (isSel) Color.White else PlataColors.TextSecondary,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

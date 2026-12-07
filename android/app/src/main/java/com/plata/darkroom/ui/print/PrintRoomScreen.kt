@@ -76,6 +76,8 @@ import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.PrintMatStyle
 import com.plata.darkroom.model.tr
 import com.plata.darkroom.ui.components.PlataGLViewport
+import com.plata.darkroom.ui.components.cncRecessedWell
+import com.plata.darkroom.ui.components.sculptedKeyBackground
 import com.plata.darkroom.ui.theme.PlataColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -298,36 +300,48 @@ fun PrintRoomScreen(
             dodgeBurnPrimitives = emptyList()
         )
         val effScale = cropTransform.effectiveScale(resolvedRatio)
+        val srcAspect = displayNegative?.let { it.width.toFloat() / it.height.coerceAtLeast(1).toFloat() } ?: resolvedRatio
+        val coverW = if (srcAspect > resolvedRatio) (srcAspect / resolvedRatio) else 1f
+        val coverH = if (srcAspect < resolvedRatio) (resolvedRatio / srcAspect.coerceAtLeast(0.01f)) else 1f
+        val maxPanX = ((coverW * effScale - 1f) * 0.5f).coerceAtLeast(0f)
+        val maxPanY = ((coverH * effScale - 1f) * 0.5f).coerceAtLeast(0f)
+        val canDragPhoto = (activeTab == PrintStudioTab.CROP || maxPanX > 0.005f || maxPanY > 0.005f)
         var boxW by remember { mutableFloatStateOf(200f) }
         var boxH by remember { mutableFloatStateOf(200f) }
 
-        Box(
+        BoxWithConstraints(
             modifier = modifier
                 .clipToBounds()
                 .onSizeChanged {
                     boxW = it.width.toFloat().coerceAtLeast(1f)
                     boxH = it.height.toFloat().coerceAtLeast(1f)
                 }
-                .pointerInput(activeTab) {
-                    if (activeTab != PrintStudioTab.CROP) return@pointerInput
+                .pointerInput(activeTab, canDragPhoto, resolvedRatio, srcAspect) {
+                    if (!canDragPhoto) return@pointerInput
                     detectTransformGestures { _, pan, zoomChange, _ ->
                         isAdjustingCrop = true
                         val cur = latestCrop
-                        val nextZoom = (cur.cropZoom * zoomChange).coerceIn(1f, 3f)
+                        val nextZoom = if (activeTab == PrintStudioTab.CROP) {
+                            (cur.cropZoom * zoomChange).coerceIn(1f, 3f)
+                        } else {
+                            cur.cropZoom
+                        }
                         val nextScale = nextZoom * cur.straightenAutoScale(resolvedRatio)
-                        val maxPan = ((nextScale - 1f) * 0.45f).coerceAtLeast(0f)
-                        val nx = (cur.cropPanX + pan.x / boxW).coerceIn(-maxPan, maxPan)
-                        val ny = (cur.cropPanY + pan.y / boxH).coerceIn(-maxPan, maxPan)
+                        val limX = ((coverW * nextScale - 1f) * 0.5f).coerceAtLeast(0f)
+                        val limY = ((coverH * nextScale - 1f) * 0.5f).coerceAtLeast(0f)
+                        val nx = (cur.cropPanX + pan.x / boxW).coerceIn(-limX, limX)
+                        val ny = (cur.cropPanY + pan.y / boxH).coerceIn(-limY, limY)
                         latestOnCrop(cur.copy(cropZoom = nextZoom, cropPanX = nx, cropPanY = ny))
                     }
-                }
+                },
+            contentAlignment = Alignment.Center
         ) {
             PlataGLViewport(
                 bitmap = displayNegative,
                 params = cleanRenderParams,
                 useExternalCamera = false,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .size(width = maxWidth * coverW, height = maxHeight * coverH)
                     .graphicsLayer {
                         scaleX = effScale
                         scaleY = effScale
@@ -336,13 +350,13 @@ fun PrintRoomScreen(
                         translationY = cropTransform.cropPanY * boxH
                     }
             )
-            if (activeTab == PrintStudioTab.CROP && (isAdjustingCrop || abs(cropTransform.straightenDegrees) > 0.05f)) {
+            if (isAdjustingCrop || (activeTab == PrintStudioTab.CROP && abs(cropTransform.straightenDegrees) > 0.05f)) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     for (i in 1..2) {
                         val x = size.width * i / 3f
-                        drawLine(Color.White.copy(alpha = 0.30f), Offset(x, 0f), Offset(x, size.height), 0.65.dp.toPx())
+                        drawLine(Color.White.copy(alpha = 0.34f), Offset(x, 0f), Offset(x, size.height), 0.7.dp.toPx())
                         val y = size.height * i / 3f
-                        drawLine(Color.White.copy(alpha = 0.30f), Offset(0f, y), Offset(size.width, y), 0.65.dp.toPx())
+                        drawLine(Color.White.copy(alpha = 0.34f), Offset(0f, y), Offset(size.width, y), 0.7.dp.toPx())
                     }
                 }
             }
@@ -350,14 +364,68 @@ fun PrintRoomScreen(
     }
 
     val previewStage: @Composable (Modifier) -> Unit = { stageMod ->
-        BoxWithConstraints(
-            modifier = stageMod
-                .background(
-                    Brush.verticalGradient(listOf(galleryWallTop, galleryWallMid, galleryWallEdge))
-                )
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            contentAlignment = Alignment.Center
+        Box(
+            modifier = stageMod.background(
+                Brush.verticalGradient(listOf(Color(0xFF282522), Color(0xFF1C1A18), Color(0xFF131211)))
+            )
         ) {
+            // Overhead museum spotlight conical warm wall-wash beam illuminating the wall-hung print
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val topCx = size.width * 0.5f
+                val lampY = 22.dp.toPx()
+                val cone = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(topCx - 16.dp.toPx(), lampY)
+                    lineTo(topCx + 16.dp.toPx(), lampY)
+                    lineTo(size.width * 0.94f, size.height * 0.92f)
+                    lineTo(size.width * 0.06f, size.height * 0.92f)
+                    close()
+                }
+                drawPath(
+                    path = cone,
+                    brush = Brush.verticalGradient(
+                        0.00f to Color(0x3DFFF0D2),
+                        0.38f to Color(0x1CF5E6CC),
+                        0.74f to Color(0x08EBDEC8),
+                        1.00f to Color.Transparent,
+                        startY = lampY,
+                        endY = size.height * 0.92f
+                    )
+                )
+            }
+
+            // Sculpted Overhead Museum Gallery Track Pendant Spotlight Lamp
+            Column(
+                modifier = Modifier.align(Alignment.TopCenter),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 5.5.dp, height = 9.dp)
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF28282C), Color(0xFF56565C), Color(0xFF1E1E22))))
+                )
+                Box(contentAlignment = Alignment.BottomCenter) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 40.dp, height = 12.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF242428), Color(0xFF525258), Color(0xFF1E1E22))))
+                            .border(0.7.dp, Color(0x6BD4B684), RoundedCornerShape(4.dp))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 28.dp, height = 3.2.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFFFF4DA))
+                    )
+                }
+            }
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 36.dp, end = 36.dp, top = 42.dp, bottom = 22.dp),
+                contentAlignment = Alignment.Center
+            ) {
             when (activeMat) {
                 PrintMatStyle.FULL_BLEED -> {
                     val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > resolvedRatio) {
@@ -427,10 +495,11 @@ fun PrintRoomScreen(
                     val isInstant = (activeMat == PrintMatStyle.INSTANT_PLATE)
                     val isDouble = (activeMat == PrintMatStyle.DOUBLE_RULE)
                     val isObsidian = (activeMat == PrintMatStyle.OBSIDIAN_MAT)
-                    val sidePad = if (isInstant) 11.dp else if (isDouble) 20.dp else 16.dp
+                    val isFiled = (activeMat == PrintMatStyle.FILED_CARRIER)
+                    val sidePad = if (isInstant) 7.5.dp else if (isDouble) 23.dp else 17.dp
                     val topPad = sidePad
-                    val botPad = if (isInstant) (if (hasAnyPlaque) 22.dp else 40.dp) else (if (hasAnyPlaque) 14.dp else 24.dp)
-                    val plaqueReserve = if (hasAnyPlaque) 62.dp else 0.dp
+                    val botPad = if (isInstant) (if (hasAnyPlaque) 30.dp else 56.dp) else (if (hasAnyPlaque) 14.dp else 26.dp)
+                    val plaqueReserve = if (hasAnyPlaque) 60.dp else 0.dp
                     val availPhotoW = (maxWidth - sidePad * 2).coerceAtLeast(80.dp)
                     val availPhotoH = (maxHeight - topPad - botPad - plaqueReserve).coerceAtLeast(80.dp)
                     val photoW = if ((availPhotoW / availPhotoH) > resolvedRatio) (availPhotoH * resolvedRatio).coerceAtMost(availPhotoW) else availPhotoW
@@ -439,29 +508,33 @@ fun PrintRoomScreen(
                     Column(
                         modifier = Modifier
                             .width(photoW + sidePad * 2)
-                            .shadow(22.dp, RoundedCornerShape(1.dp))
+                            .shadow(26.dp, RoundedCornerShape(1.dp))
                             .background(mountPaperColor)
-                            .border(0.6.dp, if (isObsidian) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.35f))
+                            .border(0.7.dp, if (isObsidian) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.42f))
                             .padding(start = sidePad, end = sidePad, top = topPad, bottom = botPad),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(width = photoW, height = photoH)
-                                .background(if (activeMat == PrintMatStyle.FILED_CARRIER) dmaxCarrierColor else Color.Transparent)
-                                .padding(if (activeMat == PrintMatStyle.FILED_CARRIER) 4.dp else 0.dp)
+                                .background(
+                                    if (isFiled) dmaxCarrierColor
+                                    else if (isInstant) Color.Black.copy(alpha = 0.24f)
+                                    else Color.Transparent
+                                )
+                                .padding(if (isFiled) 7.dp else if (isInstant) 1.5.dp else 0.dp)
                                 .then(
                                     when (activeMat) {
-                                        PrintMatStyle.MUSEUM_MAT -> Modifier.border(0.7.dp, Color.Black.copy(alpha = 0.30f))
+                                        PrintMatStyle.MUSEUM_MAT -> Modifier.border(0.8.dp, Color.Black.copy(alpha = 0.32f))
                                         PrintMatStyle.OBSIDIAN_MAT -> Modifier
                                             .border(0.6.dp, Color.White.copy(alpha = 0.22f))
-                                            .padding(3.dp)
-                                            .border(0.7.dp, Color.White.copy(alpha = 0.34f))
+                                            .padding(3.5.dp)
+                                            .border(0.7.dp, Color.White.copy(alpha = 0.36f))
                                         PrintMatStyle.DOUBLE_RULE -> Modifier
-                                            .border(0.8.dp, Color.Black.copy(alpha = 0.36f))
-                                            .padding(4.dp)
-                                            .border(0.6.dp, Color.Black.copy(alpha = 0.42f))
-                                        PrintMatStyle.INSTANT_PLATE -> Modifier.border(0.8.dp, Color.Black.copy(alpha = 0.14f))
+                                            .border(1.dp, Color.Black.copy(alpha = 0.44f))
+                                            .padding(4.5.dp)
+                                            .border(0.7.dp, Color.Black.copy(alpha = 0.46f))
+                                        PrintMatStyle.INSTANT_PLATE -> Modifier.border(1.dp, Color.Black.copy(alpha = 0.30f))
                                         else -> Modifier
                                     }
                                 )
@@ -472,18 +545,20 @@ fun PrintRoomScreen(
                         if (hasAnyPlaque) {
                             val inkPrimary = if (isObsidian) Color(0xFFE8E4DD) else Color(0xFF1C1C1F)
                             val inkSecondary = if (isObsidian) Color(0xFF9E9A93) else Color(0xFF626268)
-                            Spacer(modifier = Modifier.height(if (isDouble) 11.dp else 9.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(0.6.dp)
-                                    .background(inkPrimary.copy(alpha = 0.14f))
-                            )
-                            Spacer(modifier = Modifier.height(5.5.dp))
+                            Spacer(modifier = Modifier.height(if (isInstant) 14.dp else if (isDouble) 12.dp else 9.dp))
+                            if (!isInstant) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(0.6.dp)
+                                        .background(inkPrimary.copy(alpha = 0.14f))
+                                )
+                                Spacer(modifier = Modifier.height(5.5.dp))
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(
                                     modifier = Modifier.weight(1f).padding(end = 8.dp),
@@ -544,25 +619,25 @@ fun PrintRoomScreen(
                                     }
                                 }
 
+                                // Bold 2-Line-Tall Crimson Dot + AG47 Signature in Bottom-Right!
                                 if (showBrandStamp) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.5.dp),
-                                        modifier = Modifier.padding(top = 1.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(4.2.dp)
+                                                .size(6.5.dp)
                                                 .clip(CircleShape)
                                                 .background(PlataColors.MechanicalRed)
                                         )
                                         Text(
                                             text = "AG47",
                                             color = inkPrimary,
-                                            fontSize = 7.2.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
                                             fontFamily = FontFamily.Monospace,
-                                            letterSpacing = 1.sp,
+                                            letterSpacing = 1.6.sp,
                                             maxLines = 1
                                         )
                                     }
@@ -595,6 +670,7 @@ fun PrintRoomScreen(
                     )
                 }
             }
+            }
         }
     }
 
@@ -610,113 +686,108 @@ fun PrintRoomScreen(
                 Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(warmHairline.copy(alpha = 0.15f)))
             }
 
-            // Engraved Top Tab Seam: [ ● 装帧版式 | 裁切旋转 ]   +   Prominent Machined Brushed-Metal [ 暗房精修 ] Hero CTA
-            Column(modifier = Modifier.padding(horizontal = hPad)) {
+            // Skeuomorphic Recessed Toggle Channel: [ ● 装帧版式 | 裁切旋转 ] + Brushed-Metal [ 暗房精修 ] Hero Key
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = hPad)
+                    .padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier
+                        .cncRecessedWell(cornerRadius = 9.dp)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        listOf(
-                            PrintStudioTab.MOUNT to tr("装帧版式"),
-                            PrintStudioTab.CROP to tr("裁切旋转")
-                        ).forEach { (tab, title) ->
-                            val isSel = (activeTab == tab)
-                            Column(
-                                modifier = Modifier.clickable {
+                    listOf(
+                        PrintStudioTab.MOUNT to tr("装帧版式"),
+                        PrintStudioTab.CROP to tr("裁切旋转")
+                    ).forEach { (tab, title) ->
+                        val isSel = (activeTab == tab)
+                        Row(
+                            modifier = Modifier
+                                .height(30.dp)
+                                .then(
+                                    if (isSel) Modifier.sculptedKeyBackground(cornerRadius = 6.5.dp)
+                                    else Modifier
+                                )
+                                .clip(RoundedCornerShape(6.5.dp))
+                                .clickable {
                                     if (activeTab != tab) {
                                         audio.playFilterClick()
                                         activeTab = tab
                                     }
-                                },
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier.padding(bottom = 6.dp)
-                                ) {
-                                    if (isSel) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(4.5.dp)
-                                                .clip(CircleShape)
-                                                .background(PlataColors.MechanicalRed)
-                                        )
-                                    }
-                                    Text(
-                                        text = title,
-                                        color = if (isSel) warmIvory else engravedMuted,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                        letterSpacing = 0.4.sp
-                                    )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .width(56.dp)
-                                        .height(1.5.dp)
-                                        .background(if (isSel) warmIvory.copy(alpha = 0.88f) else Color.Transparent)
-                                )
-                            }
+                                .padding(horizontal = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSel) PlataColors.MechanicalRed else Color.White.copy(alpha = 0.14f))
+                            )
+                            Text(
+                                text = title,
+                                color = if (isSel) warmIvory else engravedMuted,
+                                fontSize = 12.sp,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                letterSpacing = 0.35.sp
+                            )
                         }
                     }
-
-                    // Prominent High-Contrast Brushed-Silver Machined Darkroom Enlarger Hero Button
-                    Row(
-                        modifier = Modifier
-                            .padding(bottom = 4.dp)
-                            .height(34.dp)
-                            .shadow(4.dp, RoundedCornerShape(8.dp))
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color(0xFFEAECEF),
-                                        Color(0xFFCDD1D7),
-                                        Color(0xFFB3B8C0)
-                                    )
-                                )
-                            )
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.90f), Color(0xFF565A62))
-                                ),
-                                shape = RoundedCornerShape(8.dp)
-                            )
-                            .clickable {
-                                audio.playSwitchSnap()
-                                onBackToDarkroom()
-                            }
-                            .padding(horizontal = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(PlataColors.MechanicalRed)
-                        )
-                        Text(
-                            text = tr("暗房精修"),
-                            color = Color(0xFF141518),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.4.sp,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "›",
-                            color = Color(0xFF282A30),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                 }
-                Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(warmHairline.copy(alpha = 0.12f)))
+
+                // Prominent High-Contrast Brushed-Silver Machined Darkroom Enlarger Hero Button
+                Row(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .shadow(5.dp, RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFFEAECEF), Color(0xFFCDD1D7), Color(0xFFB3B8C0))
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.90f), Color(0xFF565A62))
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .clickable {
+                            audio.playSwitchSnap()
+                            onBackToDarkroom()
+                        }
+                        .padding(horizontal = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.5.dp)
+                            .clip(CircleShape)
+                            .background(PlataColors.MechanicalRed)
+                    )
+                    Text(
+                        text = tr("暗房精修"),
+                        color = Color(0xFF141518),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.35.sp,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "›",
+                        color = Color(0xFF282A30),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             // High-Frequency Primary Workspace
@@ -892,10 +963,9 @@ fun PrintRoomScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(workbenchWell.copy(alpha = 0.74f))
-                        .border(0.7.dp, warmHairline.copy(alpha = if (isSpecAccordionOpen) 0.24f else 0.13f), RoundedCornerShape(6.dp))
+                        .height(36.dp)
+                        .sculptedKeyBackground(cornerRadius = 8.dp, isDepressed = isSpecAccordionOpen)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable {
                             audio.playFilterClick()
                             isSpecAccordionOpen = !isSpecAccordionOpen
@@ -1019,7 +1089,7 @@ fun PrintRoomScreen(
                 }
             }
 
-            // Bottom Permanent Dual Action Bar: Left [分享] + Right [● 冲印保存 · EXPOSE]
+            // Bottom Permanent Skeuomorphic Machined Action Bar: Left [Sculpted Gunmetal 分享] + Right [Recessed Crimson-Enamel 冲印保存 · EXPOSE]
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1030,59 +1100,87 @@ fun PrintRoomScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(if (compact) 104.dp else 112.dp)
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF1E1B19))
-                        .border(0.85.dp, warmHairline.copy(alpha = 0.26f), RoundedCornerShape(8.dp))
-                        .clickable(enabled = !isPreparingShare && !isExposing) {
-                            audio.playFilterClick()
-                            onShareCurrentPrint()
-                        },
-                    contentAlignment = Alignment.Center
+                        .width(if (compact) 106.dp else 116.dp)
+                        .cncRecessedWell(cornerRadius = 11.dp)
+                        .padding(2.5.dp)
                 ) {
-                    if (isPreparingShare) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 1.8.dp, color = warmIvory)
-                    } else {
-                        Text(
-                            text = "↑ ${tr("分享")}",
-                            color = warmIvory,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.5.sp
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .sculptedKeyBackground(cornerRadius = 9.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable(enabled = !isPreparingShare && !isExposing) {
+                                audio.playFilterClick()
+                                onShareCurrentPrint()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isPreparingShare) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 1.8.dp, color = warmIvory)
+                        } else {
+                            Text(
+                                text = "↑ ${tr("分享")}",
+                                color = warmIvory,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.5.sp
+                            )
+                        }
                     }
                 }
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            Brush.verticalGradient(listOf(Color(0xFFC4222B), Color(0xFFA81922)))
-                        )
-                        .border(0.75.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
-                        .clickable(enabled = !isExposing) { onExposePrint() },
-                    contentAlignment = Alignment.Center
+                        .cncRecessedWell(cornerRadius = 11.dp)
+                        .padding(2.5.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .shadow(6.dp, RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color(0xFFDE2C34),
+                                    0.45f to Color(0xFFC01C26),
+                                    1.00f to Color(0xFF92121A)
+                                )
+                            )
+                            .border(
+                                1.dp,
+                                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.55f))),
+                                RoundedCornerShape(9.dp)
+                            )
+                            .clickable(enabled = !isExposing) { onExposePrint() },
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (isExposing) {
-                            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 1.8.dp, color = Color.White)
-                        } else {
-                            Box(modifier = Modifier.size(6.5.dp).clip(CircleShape).background(Color.White))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (isExposing) {
+                                CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 1.8.dp, color = Color.White)
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.5.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                        .border(0.6.dp, Color.Black.copy(alpha = 0.35f), CircleShape)
+                                )
+                            }
+                            Text(
+                                text = if (isExposing) tr("正在冲印...") else "${tr("冲印保存")} · EXPOSE",
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.85.sp
+                            )
                         }
-                        Text(
-                            text = if (isExposing) tr("正在冲印...") else "${tr("冲印保存")} · EXPOSE",
-                            color = Color.White,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 0.8.sp
-                        )
                     }
                 }
             }

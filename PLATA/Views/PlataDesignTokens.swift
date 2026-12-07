@@ -1063,150 +1063,109 @@ struct VintageFilmMemoWindow: View {
         }
     }
 
+    private var stackedLines: (top: String, bottom: String?) {
+        let parts = stockCode.split(separator: " ", maxSplits: 1).map(String.init)
+        if parts.count == 2 {
+            return (parts[0], parts[1])
+        }
+        return (stockCode, nil)
+    }
+
     var body: some View {
         let theme = livery
+        let lines = stackedLines
+        // Authentic compact square-ish 35mm camera-back confirmation cutout:
+        // ONLY a cropped middle slice of the cylindrical film canister's side peeks through the dark foam light-seal glass window!
+        // ZERO spool stub & ZERO left/right metal end-caps visible.
         ZStack {
-            // 1. Flush-recessed milled cutout pocket sunk directly into the brushed silver top plate (zero raised lip!)
-            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                .fill(Color(red: 7.0 / 255.0, green: 8.0 / 255.0, blue: 10.0 / 255.0))
+            // 1. Milled recessed bezel pocket + dark charcoal foam light-seal gasket
+            RoundedRectangle(cornerRadius: 6.0, style: .continuous)
+                .fill(Color(red: 9.0 / 255.0, green: 10.0 / 255.0, blue: 12.0 / 255.0))
 
-            // 2. Dark recessed film chamber cavity + 3D cylindrical 35mm film cartridge behind mineral glass
+            // 2. Cropped middle section of the curved 35mm cartridge flank seated deep behind mineral glass
             ZStack {
-                Color(red: 5.0 / 255.0, green: 6.0 / 255.0, blue: 8.0 / 255.0)
+                theme.body
 
-                // 3. Authentic 3D horizontal 35mm film canister resting inside the chamber (canister body + film name ONLY)
                 HStack(spacing: 0) {
-                    // Left protruding 35mm spool stub
-                    RoundedRectangle(cornerRadius: 1.2, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: Color(white: 0.14), location: 0.00),
-                                    .init(color: Color(white: 0.54), location: 0.36),
-                                    .init(color: Color(white: 0.24), location: 0.72),
-                                    .init(color: Color(white: 0.08), location: 1.00)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .frame(width: 4.5, height: 12)
+                    // Authentic cassette color-code vertical livery stripe
+                    Rectangle()
+                        .fill(theme.accent)
+                        .frame(width: 5.0)
+                    Rectangle()
+                        .fill(theme.isLightBody ? Color.black.opacity(0.24) : Color.white.opacity(0.20))
+                        .frame(width: 0.7)
 
-                    // Left crimped matte-gunmetal canister end-cap
-                    ZStack(alignment: .trailing) {
-                        LinearGradient(
-                            stops: [
-                                .init(color: Color(white: 0.06), location: 0.00),
-                                .init(color: Color(white: 0.28), location: 0.28),
-                                .init(color: Color(white: 0.48), location: 0.40),
-                                .init(color: Color(white: 0.18), location: 0.65),
-                                .init(color: Color(white: 0.05), location: 1.00)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        Rectangle().fill(Color.white.opacity(0.28)).frame(width: 1.0).padding(.trailing, 0.8)
-                        Rectangle().fill(Color.black.opacity(0.85)).frame(width: 0.9)
-                    }
-                    .frame(width: 8.5)
-
-                    // Cylindrical film cartridge barrel (livery color + subtle DX stripe + crisp film name ONLY)
-                    ZStack {
-                        theme.body
-                        HStack(spacing: 0) {
-                            Rectangle()
-                                .fill(theme.accent)
-                                .frame(width: 6.5)
-                            Rectangle()
-                                .fill(theme.isLightBody ? Color.black.opacity(0.22) : Color.white.opacity(0.18))
-                                .frame(width: 0.7)
-                            Spacer(minLength: 2)
-                            Text(stockCode)
-                                .font(.system(size: 10.6, weight: .black, design: .monospaced))
-                                .tracking(0.35)
-                                .foregroundStyle(theme.ink)
+                    VStack(spacing: 0.5) {
+                        Text(lines.top)
+                            .font(.system(size: lines.bottom == nil ? 9.5 : 8.6, weight: .black, design: .monospaced))
+                            .tracking(0.35)
+                            .foregroundStyle(theme.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.68)
+                        if let bot = lines.bottom {
+                            Text(bot)
+                                .font(.system(size: 8.8, weight: .heavy, design: .monospaced))
+                                .tracking(0.5)
+                                .foregroundStyle(theme.subInk)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                            Spacer(minLength: 2)
+                                .minimumScaleFactor(0.70)
                         }
                     }
                     .frame(maxWidth: .infinity)
-
-                    // Right crimped matte-gunmetal canister end-cap
-                    ZStack(alignment: .leading) {
-                        LinearGradient(
-                            stops: [
-                                .init(color: Color(white: 0.06), location: 0.00),
-                                .init(color: Color(white: 0.28), location: 0.28),
-                                .init(color: Color(white: 0.48), location: 0.40),
-                                .init(color: Color(white: 0.18), location: 0.65),
-                                .init(color: Color(white: 0.05), location: 1.00)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        Rectangle().fill(Color.black.opacity(0.85)).frame(width: 0.9)
-                        Rectangle().fill(Color.white.opacity(0.28)).frame(width: 1.0).padding(.leading, 0.8)
-                    }
-                    .frame(width: 8.5)
+                    .padding(.horizontal, 3)
                 }
-                .overlay {
-                    // Authentic 3D cylindrical cartridge shading
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color.black.opacity(0.70), location: 0.00),
-                            .init(color: Color.black.opacity(0.15), location: 0.16),
-                            .init(color: Color.white.opacity(theme.isLightBody ? 0.30 : 0.20), location: 0.28),
-                            .init(color: Color.clear, location: 0.48),
-                            .init(color: Color.black.opacity(0.18), location: 0.76),
-                            .init(color: Color.black.opacity(0.76), location: 1.00)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .allowsHitTesting(false)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 2.8, style: .continuous))
-                .padding(.vertical, 3.0)
-                .padding(.horizontal, 2.5)
 
-                // 4. Deep flush-milled inner chamber drop shadow (sunk INTO the silver plate!)
-                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                    .stroke(Color.black.opacity(0.92), lineWidth: 3.4)
-                    .blur(radius: 1.5)
+                // Deep 3D cylindrical barrel curvature shading (curving away vertically past the cutout!)
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.72), location: 0.00),
+                        .init(color: Color.black.opacity(0.18), location: 0.16),
+                        .init(color: Color.white.opacity(theme.isLightBody ? 0.34 : 0.22), location: 0.31),
+                        .init(color: Color.clear, location: 0.52),
+                        .init(color: Color.black.opacity(0.22), location: 0.78),
+                        .init(color: Color.black.opacity(0.80), location: 1.00)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .allowsHitTesting(false)
+
+                // Deep camera-door window shadow cast onto the recessed cassette surface
+                RoundedRectangle(cornerRadius: 4.0, style: .continuous)
+                    .stroke(Color.black.opacity(0.95), lineWidth: 3.6)
+                    .blur(radius: 1.6)
                     .allowsHitTesting(false)
 
-                // 5. Subtle mineral-glass diagonal reflection streak
+                // Crisp mineral-glass diagonal reflection streak
                 Canvas { ctx, size in
                     var streak = Path()
-                    streak.move(to: CGPoint(x: size.width * 0.10, y: 0))
-                    streak.addLine(to: CGPoint(x: size.width * 0.28, y: 0))
-                    streak.addLine(to: CGPoint(x: size.width * 0.14, y: size.height))
-                    streak.addLine(to: CGPoint(x: -size.width * 0.02, y: size.height))
+                    streak.move(to: CGPoint(x: size.width * 0.14, y: 0))
+                    streak.addLine(to: CGPoint(x: size.width * 0.40, y: 0))
+                    streak.addLine(to: CGPoint(x: size.width * 0.18, y: size.height))
+                    streak.addLine(to: CGPoint(x: -size.width * 0.04, y: size.height))
                     streak.closeSubpath()
                     ctx.fill(
                         streak,
                         with: .linearGradient(
-                            Gradient(colors: [Color.white.opacity(0.26), Color.white.opacity(0.03)]),
-                            startPoint: CGPoint(x: size.width * 0.16, y: 0),
+                            Gradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0.03)]),
+                            startPoint: CGPoint(x: size.width * 0.22, y: 0),
                             endPoint: CGPoint(x: size.width * 0.08, y: size.height)
                         )
                     )
                 }
                 .allowsHitTesting(false)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 5.5, style: .continuous))
-            .padding(1.5)
+            .clipShape(RoundedRectangle(cornerRadius: 4.0, style: .continuous))
+            .padding(2.6)
         }
         .overlay(
-            // Flush chamfered metallic cutout edge (dark shadow at top, crisp silver catchlight at bottom edge)
-            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+            RoundedRectangle(cornerRadius: 6.0, style: .continuous)
                 .stroke(
                     LinearGradient(
                         colors: [
-                            isDrawerOpen ? PlataColors.crimsonAccent.opacity(0.92) : Color.black.opacity(0.72),
-                            Color.black.opacity(0.35),
-                            Color.white.opacity(0.68)
+                            isDrawerOpen ? PlataColors.crimsonAccent.opacity(0.92) : Color.black.opacity(0.78),
+                            Color.black.opacity(0.40),
+                            Color.white.opacity(0.72)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -1214,7 +1173,7 @@ struct VintageFilmMemoWindow: View {
                     lineWidth: isDrawerOpen ? 1.2 : 0.9
                 )
         )
-        .frame(width: 118, height: 34)
+        .frame(width: 66, height: 34)
     }
 }
 

@@ -164,7 +164,8 @@ fun CameraScreen(
     statusBanner: String?,
     audio: PlataAudioHaptics,
     isFrontCamera: Boolean = false,
-    activeMemorySlotLabel: String = "M1",
+    activeMemorySlotLabel: String = "M",
+    cameraMemorySummaries: List<String> = listOf("STREET 400 · 35mm", "ORTHO 100 · 50mm", "NOIR 1600 · 28mm"),
     initialWaistbandOpen: Boolean = false,
     onSelectRecipe: (FilmRecipe) -> Unit,
     onSelectFilter: (OpticalColorFilter) -> Unit,
@@ -177,6 +178,9 @@ fun CameraScreen(
     onToggleCameraPosition: () -> Unit = {},
     onCycleCameraMemory: () -> Unit = {},
     onSaveCameraMemory: () -> Unit = {},
+    onRecallCameraMemorySlot: (Int) -> Unit = {},
+    onSaveCameraMemorySlot: (Int) -> Unit = {},
+    onResetCameraMemoryFreeMode: () -> Unit = {},
     onTapFrameCounter: () -> Unit = {},
     onResetFrameCounter: () -> Unit = {},
     onCycleSnapFocus: () -> Unit,
@@ -204,6 +208,7 @@ fun CameraScreen(
     var showShutterCurtain by remember { mutableStateOf(false) }
     var isDrawerOpen by remember { mutableStateOf(false) }
     var isEvVernierOpen by remember { mutableStateOf(initialWaistbandOpen) }
+    var showMemoryConfigurator by remember { mutableStateOf(false) }
     var printQuickPulseActive by remember { mutableStateOf(false) }
     var evWheelOffset by remember { mutableFloatStateOf(0f) }
     var evLastDetent by remember { mutableIntStateOf(0f.toInt()) }
@@ -1196,22 +1201,26 @@ fun CameraScreen(
                     )
                 }
 
-                // Center: Shorter flush-recessed 135 film-back inspection window (tap opens Film Cabinet directly!)
+                Spacer(modifier = Modifier.weight(1f))
+
+                // Off-center right: Compact square-ish recessed 35mm film-back side-window (generous left titanium space for AG47!)
                 val topFilmInteraction = remember { MutableInteractionSource() }
                 VintageFilmMemoWindow(
                     stockCode = selectedRecipe.name,
                     iso = selectedRecipe.iso,
                     filter = params.colorFilter,
                     isDrawerOpen = false,
-                    modifier = Modifier.clickable(
-                        interactionSource = topFilmInteraction,
-                        indication = null
-                    ) {
-                        audio.playFilmLoad()
-                        isDrawerOpen = false
-                        isEvVernierOpen = false
-                        onOpenFilmCatalog()
-                    }
+                    modifier = Modifier
+                        .padding(end = 10.dp)
+                        .clickable(
+                            interactionSource = topFilmInteraction,
+                            indication = null
+                        ) {
+                            audio.playFilmLoad()
+                            isDrawerOpen = false
+                            isEvVernierOpen = false
+                            onOpenFilmCatalog()
+                        }
                 )
 
                 // Right: Pure clean engraved controls (Sliders waistband toggle + Settings Info — zero duplicate shutter text!)
@@ -1622,9 +1631,10 @@ fun CameraScreen(
                             Spacer(modifier = Modifier.weight(1f))
 
                             val mInteraction = remember { MutableInteractionSource() }
+                            val isMemoryActive = activeMemorySlotLabel != "M"
                             BrushedSilverWaistbandKey(
-                                isActive = true,
-                                showCrimsonDot = true,
+                                isActive = isMemoryActive,
+                                showCrimsonDot = isMemoryActive,
                                 width = 42.dp,
                                 modifier = Modifier.combinedClickable(
                                     interactionSource = mInteraction,
@@ -1635,13 +1645,13 @@ fun CameraScreen(
                                     },
                                     onLongClick = {
                                         audio.playSwitchSnap()
-                                        onSaveCameraMemory()
+                                        showMemoryConfigurator = true
                                     }
                                 )
                             ) {
                                 Text(
                                     text = activeMemorySlotLabel,
-                                    color = darkInk,
+                                    color = darkInk.copy(alpha = if (isMemoryActive) 1.0f else 0.62f),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Black,
                                     fontFamily = FontFamily.Monospace,
@@ -1748,6 +1758,183 @@ fun CameraScreen(
                 }
             }
         }
+        }
+    }
+
+    // Long-press Camera M1 / M2 / M3 Hardware Memory Configurator Overlay
+    if (showMemoryConfigurator) {
+        val headerInk = Color(0xFF141518)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .clickable { showMemoryConfigurator = false },
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .background(Color(0xFF141518))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .clickable(enabled = false) {},
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Brushed Titanium Header Bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    SilverChromeTopPlateBackground(modifier = Modifier.fillMaxSize())
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MachinedSlottedScrew(diameter = 9.dp, angleDegrees = -30f)
+                        CrimsonPilotDot(size = 7.dp, glow = false)
+                        Text(
+                            text = "AG47 · ${tr("机身记忆预设")}",
+                            color = headerInk,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.12f))
+                                .clickable { showMemoryConfigurator = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("✕", color = headerInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        MachinedSlottedScrew(diameter = 9.dp, angleDegrees = 42f)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.4.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(Color.Black.copy(alpha = 0.92f))
+                    )
+                }
+
+                // 3 Configurable Camera Memory Slots (M1 / M2 / M3)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    (0..2).forEach { idx ->
+                        val label = "M${idx + 1}"
+                        val isActive = activeMemorySlotLabel == label
+                        val summary = cameraMemorySummaries.getOrElse(idx) { "STREET 400 · 35mm" }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .cncRecessedWell(cornerRadius = 11.dp)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isActive) {
+                                        CrimsonPilotDot(size = 6.dp)
+                                    }
+                                    Text(
+                                        text = label,
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Black,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                                Text(
+                                    text = summary,
+                                    color = PlataMaterialColors.DimEngraving,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .sculptedKeyBackground(
+                                        cornerRadius = 7.dp,
+                                        isDepressed = isActive,
+                                        isCrimsonAccented = isActive
+                                    )
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .clickable {
+                                        audio.playFilmLoad()
+                                        onRecallCameraMemorySlot(idx)
+                                        showMemoryConfigurator = false
+                                    }
+                                    .padding(horizontal = 11.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(tr("调用"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .sculptedKeyBackground(cornerRadius = 7.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .clickable {
+                                        audio.playSwitchSnap()
+                                        onSaveCameraMemorySlot(idx)
+                                    }
+                                    .padding(horizontal = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(tr("存入当前"), color = PlataMaterialColors.SatinSilverLight, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Reset to Free Mode (M)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 18.dp)
+                        .height(40.dp)
+                        .sculptedKeyBackground(cornerRadius = 9.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable {
+                            audio.playSwitchSnap()
+                            onResetCameraMemoryFreeMode()
+                            showMemoryConfigurator = false
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("复位至自由模式 · M"),
+                        color = if (activeMemorySlotLabel == "M") PlataMaterialColors.DimEngraving else Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
         }
     }
     }

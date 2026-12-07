@@ -168,14 +168,27 @@ class PlataAudioHaptics(private val context: Context) {
         }
     }
 
+    /** Authentic 35mm film-loading latch thud + 4-tooth mechanical film-advance lever wind & spring return clack. */
     fun playFilmLoad() {
-        playSample(sFilmLoad, 0.76f)
+        playSample(sFilmLoad, 0.84f)
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        listOf(115L, 170L, 225L, 280L).forEach { delayMs ->
+            h.postDelayed({ playSample(sDetent, 0.58f, microPitchVariance = true) }, delayMs)
+        }
+        h.postDelayed({ playSample(sSwitchSnap, 0.78f) }, 355L)
         vibratePrimitives(
-            intArrayOf(VibrationEffect.Composition.PRIMITIVE_TICK, VibrationEffect.Composition.PRIMITIVE_CLICK),
+            intArrayOf(
+                VibrationEffect.Composition.PRIMITIVE_CLICK,
+                VibrationEffect.Composition.PRIMITIVE_TICK,
+                VibrationEffect.Composition.PRIMITIVE_TICK,
+                VibrationEffect.Composition.PRIMITIVE_CLICK
+            ),
             VibrationEffect.EFFECT_DOUBLE_CLICK
         ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.7f, 0)
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f, 95)
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.9f, 0)
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.55f, 115)
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f, 110)
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f, 130)
         }
     }
 

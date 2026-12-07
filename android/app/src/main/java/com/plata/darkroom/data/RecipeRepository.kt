@@ -453,10 +453,13 @@ class RecipeRepository(context: Context) {
         prefs.edit().putString(KEY_CUSTOM_RECIPES, array.toString()).apply()
     }
 
-    // MARK: - 3 Persisted Darkroom Memory Preset Slots (M1 / M2 / M3)
+    // MARK: - 3 Persisted Darkroom Recipe Preset Slots (R1 / R2 / R3)
 
     fun loadMemorySlots(): Map<Int, DarkroomMemorySlot> {
-        val raw = prefs.getString(KEY_MEMORY_SLOTS, null) ?: return emptyMap()
+        val raw = prefs.getString(KEY_MEMORY_SLOTS, null)
+        if (raw == null) {
+            return seedDefaultStarterMemorySlots()
+        }
         return try {
             val arr = JSONArray(raw)
             val map = mutableMapOf<Int, DarkroomMemorySlot>()
@@ -508,9 +511,30 @@ class RecipeRepository(context: Context) {
         }
     }
 
-    fun saveMemorySlot(slotIndex: Int, params: DarkroomParams): Map<Int, DarkroomMemorySlot> {
-        val map = loadMemorySlots().toMutableMap()
-        map[slotIndex] = DarkroomMemorySlot(slotIndex, params.baseRecipeId, params.baseRecipeName, params)
+    private fun seedDefaultStarterMemorySlots(): Map<Int, DarkroomMemorySlot> {
+        val r1 = DarkroomParams.fromRecipe(
+            recipe = BuiltInFilms.STREET_400,
+            activeFilter = OpticalColorFilter.O2
+        ).copy(highlights = 0.8f, shadows = -1.2f, grade = 1.8f, grain = 0.6f, paperTone = PaperTone.SILVER)
+        val r2 = DarkroomParams.fromRecipe(
+            recipe = BuiltInFilms.ORTHO_100,
+            activeFilter = OpticalColorFilter.G11
+        ).copy(highlights = -0.6f, shadows = 0.9f, grade = -0.4f, grain = -0.4f, paperTone = PaperTone.SELENIUM)
+        val r3 = DarkroomParams.fromRecipe(
+            recipe = BuiltInFilms.NOIR_1600,
+            activeFilter = OpticalColorFilter.R25
+        ).copy(highlights = 1.2f, shadows = -1.8f, grade = 2.4f, grain = 1.4f, paperTone = PaperTone.WARM)
+
+        val map = mapOf(
+            1 to DarkroomMemorySlot(1, r1.baseRecipeId, r1.baseRecipeName, r1),
+            2 to DarkroomMemorySlot(2, r2.baseRecipeId, r2.baseRecipeName, r2),
+            3 to DarkroomMemorySlot(3, r3.baseRecipeId, r3.baseRecipeName, r3)
+        )
+        persistMemorySlots(map)
+        return map
+    }
+
+    private fun persistMemorySlots(map: Map<Int, DarkroomMemorySlot>) {
         val arr = JSONArray()
         map.values.sortedBy { it.slotIndex }.forEach { s ->
             val p = s.params
@@ -549,6 +573,12 @@ class RecipeRepository(context: Context) {
             })
         }
         prefs.edit().putString(KEY_MEMORY_SLOTS, arr.toString()).apply()
+    }
+
+    fun saveMemorySlot(slotIndex: Int, params: DarkroomParams): Map<Int, DarkroomMemorySlot> {
+        val map = loadMemorySlots().toMutableMap()
+        map[slotIndex] = DarkroomMemorySlot(slotIndex, params.baseRecipeId, params.baseRecipeName, params)
+        persistMemorySlots(map)
         return map
     }
 

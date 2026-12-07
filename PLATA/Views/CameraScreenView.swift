@@ -57,6 +57,7 @@ struct CameraScreenView: View {
     // Collapsible Film & Optical Filter drawer + Expandable Horizontal EV Vernier + Long-press Film Catalog states
     @State private var isFilmFilterDrawerOpen: Bool = false
     @State private var isEVVernierOpen: Bool = false
+    @State private var savedFreeMemorySnapshot: CameraMemoryPreset? = nil
     @State private var printQuickPulseActive: Bool = false
     @State private var printPulseTask: Task<Void, Never>?
     @State private var isChargingCatalog: Bool = false
@@ -64,6 +65,7 @@ struct CameraScreenView: View {
     @State private var catalogChargeTask: Task<Void, Never>?
     @State private var showFilmCatalog: Bool = false
     @State private var showDiagnosticsSheet: Bool = false
+    @State private var showMemoryConfigurator: Bool = false
     @State private var showSuperSnap: Bool = false
     @State private var activeContactSheetRoll: SuperSnapRoll? = nil
     @State private var runContactDevelopingRitual: Bool = true
@@ -244,6 +246,12 @@ struct CameraScreenView: View {
         .sheet(isPresented: $showDiagnosticsSheet) {
             DiagnosticsAboutSheet(detectedLensSummary: camera.detectedLensSummary)
                 .environmentObject(recipeStore)
+        }
+        .sheet(isPresented: $showMemoryConfigurator) {
+            cameraMemoryConfiguratorSheet
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(22)
         }
         .fullScreenCover(isPresented: $showSuperSnap) {
             SuperSnapScreenView(
@@ -790,9 +798,9 @@ struct CameraScreenView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("AG47，点按打开机身设置与诊断")
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 16)
 
-            // Center: Shorter flush-recessed 135 Film-Back Inspection Window (tap opens physical 35mm Film Cabinet!)
+            // Off-center right: Compact square-ish recessed 35mm Film-Back Side-Window (generous left titanium space for AG47!)
             VintageFilmMemoWindow(
                 stockCode: recipeStore.selectedStock.code,
                 iso: recipeStore.selectedStock.iso,
@@ -809,8 +817,7 @@ struct CameraScreenView: View {
                 showFilmCatalog = true
             }
             .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
-
-            Spacer(minLength: 4)
+            .padding(.trailing, 8)
 
             // Right: Pure clean engraved controls (Sliders waistband toggle + Settings Info — ZERO duplicate shutter text!)
             HStack(spacing: 6) {
@@ -927,10 +934,11 @@ struct CameraScreenView: View {
                             )
 
                         if let normPt = focusReticleNormPoint, focusReticleOpacity > 0.01 {
+                            let isMF = (camera.snapFocusMode != .af)
                             RangefinderFocusReticle(
                                 label: focusReticleIsCenterReset
-                                    ? "AF · CENTER"
-                                    : (camera.isAELocked ? "AF · AE-L" : "AF · SPOT"),
+                                    ? (isMF ? "MF · CENTER" : "AF · CENTER")
+                                    : (isMF ? "MF · METER" : (camera.isAELocked ? "AF · AE-L" : "AF · SPOT")),
                                 isAELocked: camera.isAELocked,
                                 isCenterReset: focusReticleIsCenterReset
                             )
@@ -1357,7 +1365,8 @@ struct CameraScreenView: View {
 
     private var brushedSilverControlWaistband: some View {
         let isMF = (camera.snapFocusMode != .af)
-        let activeMemory = cameraMemory.activePreset
+        let isMemoryActive = (cameraMemory.activeSlotIndex != nil)
+        let memoryLabel = cameraMemory.buttonLabel
         return HStack(spacing: 8) {
             MachinedSlottedScrew(diameter: 8.5, angleDegrees: -28)
 
@@ -1450,25 +1459,39 @@ struct CameraScreenView: View {
 
             Spacer(minLength: 2)
 
-            // 5. Camera Body Memory Preset Key ([M1] — Tap cycles M1/M2/M3, Long-Press saves current setup!)
-            BrushedSilverWaistbandKey(isActive: true, showCrimsonDot: true, size: 42) {
-                Text(activeMemory.label)
+            // 5. Camera Body Memory Preset Key ([M] neutral free mode -> M1 -> M2 -> M3 -> M reset; Long-Press saves!)
+            BrushedSilverWaistbandKey(isActive: isMemoryActive, showCrimsonDot: isMemoryActive, size: 42) {
+                Text(memoryLabel)
                     .font(.system(size: 12.0, weight: .black, design: .monospaced))
                     .monospacedDigit()
+                    .opacity(isMemoryActive ? 1.0 : 0.62)
             }
             .contentShape(Rectangle())
             .onTapGesture {
                 HapticEngine.shared.switchSnap()
                 SoundEngine.shared.playFilmLoad()
-                let nextPreset = cameraMemory.cycleNext()
-                applyCameraMemoryPreset(nextPreset)
+                // Save user's free-shooting configuration before entering M1 so cycling M3 -> M restores it!
+                if cameraMemory.activeSlotIndex == nil {
+                    savedFreeMemorySnapshot = captureCurrentMemorySnapshot(slotIndex: -1)
+                }
+                if let nextPreset = cameraMemory.cycleNext() {
+                    applyCameraMemoryPreset(nextPreset)
+                } else {
+                    // Clean reset back to neutral Free Mode ("M")
+                    if let restored = savedFreeMemorySnapshot {
+                        applyCameraMemoryPreset(restored, announceLabel: nil)
+                        savedFreeMemorySnapshot = nil
+                    }
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Memory preset reset to Free Mode (M)")
+                    showStatus(l10n.tr("自由模式 · M"))
+                }
             }
-            .onLongPressGesture(minimumDuration: 0.45) {
-                HapticEngine.shared.filmLoadConfirm()
+            .onLongPressGesture(minimumDuration: 0.42) {
+                HapticEngine.shared.longPressEngage()
                 SoundEngine.shared.playSwitchSnap()
-                saveCurrentIntoActiveMemorySlot()
+                showMemoryConfigurator = true
             }
-            .accessibilityLabel(l10n.trf("机身记忆预设 %@，轻点切换，长按覆盖保存", activeMemory.label))
+            .accessibilityLabel(l10n.trf("机身记忆预设 %@，轻点切换，长按覆盖保存", memoryLabel))
 
             MachinedSlottedScrew(diameter: 8.5, angleDegrees: 42)
         }
@@ -1483,7 +1506,21 @@ struct CameraScreenView: View {
         }
     }
 
-    private func applyCameraMemoryPreset(_ preset: CameraMemoryPreset) {
+    private func captureCurrentMemorySnapshot(slotIndex: Int) -> CameraMemoryPreset {
+        CameraMemoryPreset(
+            slotIndex: slotIndex,
+            stockId: recipeStore.selectedStockId,
+            filterRaw: activeFilter.rawValue,
+            formatRaw: activeFormat.rawValue,
+            evBias: camera.evBias,
+            focalMM: camera.activeFocalStop.mm,
+            flashModeRaw: camera.flashMode.rawValue,
+            timerSec: selfTimerMode.rawValue,
+            isManualFocus: camera.snapFocusMode != .af
+        )
+    }
+
+    private func applyCameraMemoryPreset(_ preset: CameraMemoryPreset, announceLabel: String? = "__AUTO__") {
         if recipeStore.stocks.contains(where: { $0.id == preset.stockId }) {
             recipeStore.selectStock(preset.stockId)
         }
@@ -1498,26 +1535,163 @@ struct CameraScreenView: View {
         }
         selfTimerMode = preset.resolvedTimer
         camera.setSnapFocus(preset.isManualFocus ? .m3_0 : .af)
-        LaunchDiagnosticsLogger.shared.log(category: "Camera", "Recalled memory preset \(preset.label): \(preset.stockId), \(preset.filterRaw), \(preset.focalMM)mm")
-        showStatus(l10n.trf("%@ · %@ · %dmm", preset.label, recipeStore.selectedStock.code, preset.focalMM))
+        if let announce = announceLabel {
+            let label = (announce == "__AUTO__") ? preset.label : announce
+            LaunchDiagnosticsLogger.shared.log(category: "Camera", "Recalled memory preset \(label): \(preset.stockId), \(preset.filterRaw), \(preset.focalMM)mm")
+            showStatus("\(label) · \(recipeStore.selectedStock.code) · \(preset.focalMM)mm · \(l10n.tr("长按M设定"))")
+        }
     }
 
     private func saveCurrentIntoActiveMemorySlot() {
-        let idx = cameraMemory.activeSlotIndex
-        let snapshot = CameraMemoryPreset(
-            slotIndex: idx,
-            stockId: recipeStore.selectedStockId,
-            filterRaw: activeFilter.rawValue,
-            formatRaw: activeFormat.rawValue,
-            evBias: camera.evBias,
-            focalMM: camera.activeFocalStop.mm,
-            flashModeRaw: camera.flashMode.rawValue,
-            timerSec: selfTimerMode.rawValue,
-            isManualFocus: camera.snapFocusMode != .af
-        )
+        let targetIdx = cameraMemory.activeSlotIndex ?? 0
+        let snapshot = captureCurrentMemorySnapshot(slotIndex: targetIdx)
         cameraMemory.saveCurrent(snapshot)
         LaunchDiagnosticsLogger.shared.log(category: "Camera", "Saved current setup into \(snapshot.label): \(snapshot.stockId), \(snapshot.focalMM)mm")
         showStatus(l10n.trf("已存至 %@ · %@", snapshot.label, recipeStore.selectedStock.code))
+    }
+
+    private var cameraMemoryConfiguratorSheet: some View {
+        ZStack {
+            VulcaniteLeatheretteBackground().ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                // Brushed Titanium Header Bar
+                HStack(spacing: 8) {
+                    MachinedSlottedScrew(diameter: 9, angleDegrees: -30)
+                    CrimsonPilotDot(size: 7, glow: false, concave: true)
+                    Text("AG47 · \(l10n.tr("机身记忆预设"))")
+                        .font(.system(size: 13.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0))
+                    Spacer()
+                    Button {
+                        showMemoryConfigurator = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0))
+                            .frame(width: 28, height: 28)
+                            .background(Color.black.opacity(0.10), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    MachinedSlottedScrew(diameter: 9, angleDegrees: 42)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 48)
+                .background(SilverChromeTopPlateBackground())
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.black.opacity(0.92)).frame(height: 1.4)
+                }
+
+                // 3 Configurable Camera Memory Slots (M1 / M2 / M3)
+                VStack(spacing: 9) {
+                    ForEach(0..<3, id: \.self) { idx in
+                        let slot = cameraMemory.slots[idx]
+                        let isActive = cameraMemory.activeSlotIndex == idx
+                        let stockCode = recipeStore.stocks.first(where: { $0.id == slot.stockId })?.code ?? slot.stockId.uppercased()
+                        let focusTag = slot.isManualFocus ? "MF" : "AF"
+                        let evStr = abs(slot.evBias) < 0.05 ? "0EV" : String(format: "%+.1fEV", slot.evBias)
+
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    if isActive {
+                                        CrimsonPilotDot(size: 6)
+                                    }
+                                    Text(slot.label)
+                                        .font(.system(size: 13, weight: .black, design: .monospaced))
+                                        .foregroundStyle(.white)
+                                    Text(stockCode)
+                                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(PlataColors.satinSilverLight)
+                                }
+                                Text("\(slot.focalMM)mm · \(slot.filterRaw) · \(slot.formatRaw) · \(evStr) · \(focusTag)")
+                                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(PlataColors.dimEngraving)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+
+                            Button {
+                                HapticEngine.shared.switchSnap()
+                                SoundEngine.shared.playFilmLoad()
+                                if cameraMemory.activeSlotIndex == nil {
+                                    savedFreeMemorySnapshot = captureCurrentMemorySnapshot(slotIndex: -1)
+                                }
+                                cameraMemory.activeSlotIndex = idx
+                                applyCameraMemoryPreset(slot)
+                                showMemoryConfigurator = false
+                            } label: {
+                                Text(l10n.tr("调用"))
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 11)
+                                    .frame(height: 32)
+                                    .background(SculptedKeyBackground(cornerRadius: 7, isDepressed: isActive, isCrimsonAccented: isActive))
+                            }
+                            .buttonStyle(MachinedButtonStyle())
+
+                            Button {
+                                HapticEngine.shared.filmLoadConfirm()
+                                SoundEngine.shared.playSwitchSnap()
+                                let snap = captureCurrentMemorySnapshot(slotIndex: idx)
+                                cameraMemory.saveCurrent(snap)
+                                showStatus(l10n.trf("已存至 %@ · %@", snap.label, recipeStore.selectedStock.code))
+                            } label: {
+                                Text(l10n.tr("存入当前"))
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0))
+                                    .padding(.horizontal, 11)
+                                    .frame(height: 32)
+                                    .background(
+                                        LinearGradient(
+                                            colors: [Color(white: 0.90), Color(white: 0.72)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ),
+                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    )
+                            }
+                            .buttonStyle(MachinedButtonStyle())
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color(white: 0.12))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(isActive ? PlataColors.crimsonAccent.opacity(0.75) : Color.white.opacity(0.12), lineWidth: isActive ? 1.1 : 0.7)
+                        )
+                    }
+                }
+                .padding(.horizontal, 14)
+
+                // Reset to Free Mode ("M")
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playFilterClick()
+                    cameraMemory.activeSlotIndex = nil
+                    if let restored = savedFreeMemorySnapshot {
+                        applyCameraMemoryPreset(restored, announceLabel: nil)
+                        savedFreeMemorySnapshot = nil
+                    }
+                    showStatus(l10n.tr("自由模式 · M"))
+                    showMemoryConfigurator = false
+                } label: {
+                    Text(l10n.tr("复位至自由模式 · M"))
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(PlataColors.satinSilverLight)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(SculptedKeyBackground(cornerRadius: 9))
+                }
+                .buttonStyle(MachinedButtonStyle())
+                .padding(.horizontal, 14)
+
+                Spacer(minLength: 4)
+            }
+        }
     }
 
     // MARK: - Machined CNC Focal Length Switch (28 / 35 / 50mm)

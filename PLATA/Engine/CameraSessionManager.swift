@@ -594,24 +594,24 @@ final class CameraSessionManager: NSObject, ObservableObject {
     }
 
     /// Hardware spot focus & exposure metering at a normalized viewfinder point `(0...1, 0...1)`.
-    /// Automatically switches fixed Snap Focus back to AF while respecting AE-Lock if engaged.
+    /// Respects explicit Manual Focus (MF) lock — when MF is active, tapping updates spot exposure metering ONLY without resetting focus back to AF!
     func focusAndMeter(at normalizedViewPoint: CGPoint) {
-        if snapFocusMode != .af {
-            snapFocusMode = .af
-        }
+        let keepManualFocus = (snapFocusMode != .af)
         let preserveAELock = isAELocked
         sessionQueue.async { [weak self] in
             guard let self, let dev = self.videoDevice else { return }
             let devicePt = Self.mapViewPointToDevicePoint(normalizedViewPoint, rotationAngle: self.activeRotationAngle)
             do {
                 try dev.lockForConfiguration()
-                if dev.isFocusPointOfInterestSupported {
-                    dev.focusPointOfInterest = devicePt
-                }
-                if dev.isFocusModeSupported(.autoFocus) {
-                    dev.focusMode = .autoFocus
-                } else if dev.isFocusModeSupported(.continuousAutoFocus) {
-                    dev.focusMode = .continuousAutoFocus
+                if !keepManualFocus {
+                    if dev.isFocusPointOfInterestSupported {
+                        dev.focusPointOfInterest = devicePt
+                    }
+                    if dev.isFocusModeSupported(.autoFocus) {
+                        dev.focusMode = .autoFocus
+                    } else if dev.isFocusModeSupported(.continuousAutoFocus) {
+                        dev.focusMode = .continuousAutoFocus
+                    }
                 }
                 if !preserveAELock {
                     if dev.isExposurePointOfInterestSupported {
@@ -623,7 +623,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                         dev.exposureMode = .autoExpose
                     }
                 }
-                dev.isSubjectAreaChangeMonitoringEnabled = true
+                dev.isSubjectAreaChangeMonitoringEnabled = !keepManualFocus
                 dev.unlockForConfiguration()
             } catch {
                 LaunchDiagnosticsLogger.shared.log(
@@ -635,22 +635,22 @@ final class CameraSessionManager: NSObject, ObservableObject {
         }
     }
 
-    /// Resets focus & exposure metering back to centered continuous AF/AE.
+    /// Resets exposure metering (and AF when in AF mode) back to center; preserves explicit MF lock.
     func resetCenterAutoFocusAndMeter() {
-        if snapFocusMode != .af {
-            snapFocusMode = .af
-        }
+        let keepManualFocus = (snapFocusMode != .af)
         let preserveAELock = isAELocked
         sessionQueue.async { [weak self] in
             guard let dev = self?.videoDevice else { return }
             let center = CGPoint(x: 0.5, y: 0.5)
             do {
                 try dev.lockForConfiguration()
-                if dev.isFocusPointOfInterestSupported {
-                    dev.focusPointOfInterest = center
-                }
-                if dev.isFocusModeSupported(.continuousAutoFocus) {
-                    dev.focusMode = .continuousAutoFocus
+                if !keepManualFocus {
+                    if dev.isFocusPointOfInterestSupported {
+                        dev.focusPointOfInterest = center
+                    }
+                    if dev.isFocusModeSupported(.continuousAutoFocus) {
+                        dev.focusMode = .continuousAutoFocus
+                    }
                 }
                 if !preserveAELock {
                     if dev.isExposurePointOfInterestSupported {

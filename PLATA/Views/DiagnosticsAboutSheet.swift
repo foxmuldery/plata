@@ -258,38 +258,108 @@ struct DiagnosticsAboutSheet: View {
 
             panelDivider
 
-            // Interface Language cycle pill
-            Button {
-                l10n.language = l10n.language.next()
-                HapticEngine.shared.switchSnap()
-                SoundEngine.shared.playSwitchSnap()
-                LaunchDiagnosticsLogger.shared.log(category: "Settings", "Interface language changed to \(l10n.language.rawValue)")
-                reloadSessions()
-            } label: {
-                HStack(spacing: 10) {
+            // CNC Knurled Horizontal Language Dial (globe icon + simultaneously visible native scripts so any speaker finds their language instantly!)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(PlataColors.satinSilverLight)
                     Text(l10n.tr("界面语言"))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(PlataColors.engravedLabel)
-
-                    Spacer(minLength: 8)
-
-                    HStack(spacing: 4) {
-                        Text(l10n.language.nativeLabel)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(PlataColors.engravedLabel)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(PlataColors.dimEngraving)
-                    }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 6)
-                    .background(SculptedKeyBackground(cornerRadius: 7))
+                    Spacer()
+                    Text(l10n.language.nativeLabel)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(PlataColors.crimsonReadout)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
+
+                // Recessed Dark-Gunmetal 66-Flute CNC Language Dial Strip
+                ScrollViewReader { proxy in
+                    ZStack(alignment: .top) {
+                        // Subtle dark-gunmetal fluted ruler backdrop
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            Canvas { ctx, size in
+                                let step: CGFloat = 5.5
+                                var x: CGFloat = 0
+                                var idx = 0
+                                while x < size.width {
+                                    let isMajor = (idx % 4 == 0)
+                                    ctx.fill(
+                                        Path(CGRect(x: x, y: size.height - (isMajor ? 6 : 3.5), width: 1.2, height: isMajor ? 6 : 3.5)),
+                                        with: .color(Color.white.opacity(isMajor ? 0.24 : 0.10))
+                                    )
+                                    x += step
+                                    idx += 1
+                                }
+                            }
+                            .frame(height: 8)
+                            .allowsHitTesting(false)
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(AppLanguage.allCases) { lang in
+                                    let isSel = (l10n.language == lang)
+                                    Button {
+                                        if l10n.language != lang {
+                                            HapticEngine.shared.dialTick()
+                                            SoundEngine.shared.playDetentTick()
+                                            l10n.language = lang
+                                            LaunchDiagnosticsLogger.shared.log(category: "Settings", "Interface language changed to \(lang.rawValue)")
+                                            reloadSessions()
+                                            withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                                proxy.scrollTo(lang.id, anchor: .center)
+                                            }
+                                        }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            if isSel {
+                                                Circle()
+                                                    .fill(PlataColors.crimsonAccent)
+                                                    .frame(width: 4.5, height: 4.5)
+                                            }
+                                            Text(lang == .system ? "AUTO" : lang.nativeLabel)
+                                                .font(.system(size: 11.5, weight: isSel ? .bold : .medium, design: lang == .system ? .monospaced : .default))
+                                                .foregroundStyle(isSel ? Color.white : PlataColors.dimEngraving)
+                                                .lineLimit(1)
+                                                .fixedSize(horizontal: true, vertical: false)
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 30)
+                                        .background {
+                                            if isSel {
+                                                SculptedKeyBackground(cornerRadius: 6.5, isDepressed: false, isCrimsonAccented: true)
+                                            } else {
+                                                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                                    .fill(Color.white.opacity(0.04))
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                                            .stroke(Color.white.opacity(0.08), lineWidth: 0.6)
+                                                    )
+                                            }
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                    .id(lang.id)
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.top, 5)
+                            .padding(.bottom, 9)
+                        }
+                    }
+                    .frame(height: 44)
+                    .cncRecessedWell(cornerRadius: 9)
+                    .onAppear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            proxy.scrollTo(l10n.language.id, anchor: .center)
+                        }
+                    }
+                }
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(
             LinearGradient(

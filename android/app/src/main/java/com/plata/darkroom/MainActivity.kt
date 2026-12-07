@@ -203,7 +203,8 @@ private fun PlataAppRoot(
     var screenOrientationMode by remember { mutableStateOf(recipeRepo.loadScreenOrientationMode()) }
     var appLanguage by remember { mutableStateOf(recipeRepo.loadAppLanguage()) }
     var isFrontCamera by remember { mutableStateOf(false) }
-    var activeCameraMemorySlot by remember { mutableIntStateOf(0) }
+    var activeCameraMemorySlot by remember { mutableStateOf<Int?>(null) }
+    var savedFreeMemorySnapshot by remember { mutableStateOf<List<Any>?>(null) }
     var cameraMemorySlots by remember {
         mutableStateOf(
             listOf(
@@ -215,6 +216,7 @@ private fun PlataAppRoot(
     }
     var cameraMemoryEvs by remember { mutableStateOf(listOf(0f, 0f, -0.3f)) }
     var cameraMemoryFocals by remember { mutableStateOf(listOf(35, 50, 28)) }
+    var cameraMemoryMf by remember { mutableStateOf(listOf(false, false, false)) }
     val launchScreenExtra = remember { activity.intent?.getStringExtra("plata_launch_screen") }
     var volumeShutterEnabled by remember { mutableStateOf(true) }
     var horizonLevelEnabled by remember { mutableStateOf(recipeRepo.isHorizonLevelEnabled()) }
@@ -275,12 +277,16 @@ private fun PlataAppRoot(
                 grainSeed = Random.nextFloat() * 900f + 10f,
                 maxAutoGain = maxAutoGain,
                 useSpectralLUT = spectralEngineEnabled
-            )
+            ).let { base ->
+                if (launchScreenExtra == "print") base.copy(matStyle = PrintMatStyle.MUSEUM_MAT, paperBorder = true)
+                else base
+            }
         )
     }
     var selectedDarkroomParam by remember { mutableStateOf(DarkroomParameter.SHADOWS) }
     var memorySlots by remember { mutableStateOf(recipeRepo.loadMemorySlots()) }
     var activeMemorySlot by remember { mutableStateOf<Int?>(null) }
+    var savedFreeDarkroomSnapshot by remember { mutableStateOf<Pair<com.plata.darkroom.model.FilmRecipe, DarkroomParams>?>(null) }
     var savedLookBeforePure by remember { mutableStateOf<Pair<com.plata.darkroom.model.FilmRecipe, DarkroomParams>?>(null) }
 
     var flashMode by remember { mutableStateOf(recipeRepo.loadFlashMode()) }
@@ -1369,6 +1375,12 @@ private fun PlataAppRoot(
                         diagnostics.log("Settings", "Interface language: ${next.code}")
                         postBanner(PlataL10n.trf("语言 · %@", next, next.nativeLabel))
                     },
+                    onSelectAppLanguage = { chosen ->
+                        appLanguage = chosen
+                        recipeRepo.saveAppLanguage(chosen)
+                        diagnostics.log("Settings", "Interface language: ${chosen.code}")
+                        postBanner(PlataL10n.trf("语言 · %@", chosen, chosen.nativeLabel))
+                    },
                     onToggleSaveRawDng = { enabled ->
                         saveRawDngEnabled = enabled
                         recipeRepo.setSaveRawDngEnabled(enabled)
@@ -1490,7 +1502,14 @@ private fun PlataAppRoot(
                     statusBanner = statusBanner,
                     audio = audio,
                     isFrontCamera = isFrontCamera,
-                    activeMemorySlotLabel = "M${activeCameraMemorySlot + 1}",
+                    activeMemorySlotLabel = activeCameraMemorySlot?.let { "M${it + 1}" } ?: "M",
+                    cameraMemorySummaries = (0..2).map { i ->
+                        val (sid, flt, fmt) = cameraMemorySlots[i]
+                        val rName = recipes.firstOrNull { it.id == sid }?.name ?: sid.uppercase()
+                        val evStr = if (kotlin.math.abs(cameraMemoryEvs[i]) < 0.05f) "0EV" else String.format(java.util.Locale.US, "%+.1fEV", cameraMemoryEvs[i])
+                        val mfTag = if (cameraMemoryMf[i]) "MF" else "AF"
+                        "$rName · ${cameraMemoryFocals[i]}mm · ${flt.code} · ${fmt.label} · $evStr · $mfTag"
+                    },
                     initialWaistbandOpen = (launchScreenExtra == "waistband"),
                     onToggleCameraPosition = {
                         val nextFront = cameraController.toggleCameraPosition()
@@ -1500,10 +1519,101 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.tr(if (nextFront) "前置自拍镜头" else "后置光学镜头", appLanguage))
                     },
                     onCycleCameraMemory = {
-                        activeCameraMemorySlot = (activeCameraMemorySlot + 1) % 3
-                        val (stockId, filt, fmt) = cameraMemorySlots[activeCameraMemorySlot]
-                        val targetEv = cameraMemoryEvs[activeCameraMemorySlot]
-                        val targetMm = cameraMemoryFocals[activeCameraMemorySlot]
+                        fun applySlot(slotIdx: Int) {
+                            val (stockId, filt, fmt) = cameraMemorySlots[slotIdx]
+                            val targetEv = cameraMemoryEvs[slotIdx]
+                            val targetMm = cameraMemoryFocals[slotIdx]
+                            val targetMf = cameraMemoryMf[slotIdx]
+                            val targetRecipe = recipes.firstOrNull { it.id == stockId } ?: selectedRecipe
+                            selectedRecipe = targetRecipe
+                            recipeRepo.saveSelectedRecipeId(targetRecipe.id)
+                            params = DarkroomParams.fromRecipe(
+                                recipe = targetRecipe,
+                                activeFilter = filt,
+                                aspectRatio = fmt,
+                                paperBorder = params.paperBorder,
+                                grainSeed = params.grainSeed,
+                                maxAutoGain = maxAutoGain,
+                                useSpectralLUT = spectralEngineEnabled
+                            ).copy(matStyle = params.effectiveMatStyle)
+                            evBias = targetEv
+                            cameraController.updateExposureBias(targetEv)
+                            snapFocusMode = if (targetMf) SnapFocusMode.M3_0 else SnapFocusMode.AF
+                            cameraController.updateSnapFocusMode(snapFocusMode)
+                            if (!isFrontCamera) {
+                                val stops = classicFocalStops.ifEmpty { nativeFocalStops }
+                                val closest = stops.minByOrNull { kotlin.math.abs(it.mm - targetMm) }
+                                if (closest != null) {
+                                    activeFocalStop = closest
+                                    cameraController.updateZoomRatio(closest.zoomRatio)
+                                }
+                            }
+                            postBanner("M${slotIdx + 1} · ${targetRecipe.name} · ${targetMm}mm · ${PlataL10n.tr("长按M设定", appLanguage)}")
+                        }
+                        val cur = activeCameraMemorySlot
+                        if (cur == null) {
+                            savedFreeMemorySnapshot = listOf(selectedRecipe.id, params.colorFilter, params.aspectRatio, evBias, activeFocalStop.mm, snapFocusMode != SnapFocusMode.AF)
+                            activeCameraMemorySlot = 0
+                            applySlot(0)
+                        } else if (cur < 2) {
+                            activeCameraMemorySlot = cur + 1
+                            applySlot(cur + 1)
+                        } else {
+                            activeCameraMemorySlot = null
+                            savedFreeMemorySnapshot?.let { snap ->
+                                val sid = snap[0] as String
+                                val flt = snap[1] as OpticalColorFilter
+                                val fmt = snap[2] as com.plata.darkroom.model.EaselAspectRatio
+                                val sev = snap[3] as Float
+                                val smm = snap[4] as Int
+                                val smf = snap[5] as Boolean
+                                val targetRecipe = recipes.firstOrNull { it.id == sid } ?: selectedRecipe
+                                selectedRecipe = targetRecipe
+                                params = DarkroomParams.fromRecipe(
+                                    recipe = targetRecipe,
+                                    activeFilter = flt,
+                                    aspectRatio = fmt,
+                                    paperBorder = params.paperBorder,
+                                    grainSeed = params.grainSeed,
+                                    maxAutoGain = maxAutoGain,
+                                    useSpectralLUT = spectralEngineEnabled
+                                ).copy(matStyle = params.effectiveMatStyle)
+                                evBias = sev
+                                cameraController.updateExposureBias(sev)
+                                snapFocusMode = if (smf) SnapFocusMode.M3_0 else SnapFocusMode.AF
+                                cameraController.updateSnapFocusMode(snapFocusMode)
+                                if (!isFrontCamera) {
+                                    val stops = classicFocalStops.ifEmpty { nativeFocalStops }
+                                    stops.minByOrNull { kotlin.math.abs(it.mm - smm) }?.let { c ->
+                                        activeFocalStop = c
+                                        cameraController.updateZoomRatio(c.zoomRatio)
+                                    }
+                                }
+                                savedFreeMemorySnapshot = null
+                            }
+                            postBanner(PlataL10n.tr("自由模式 · M", appLanguage))
+                        }
+                    },
+                    onSaveCameraMemory = {
+                        val idx = activeCameraMemorySlot ?: 0
+                        activeCameraMemorySlot = idx
+                        cameraMemorySlots = cameraMemorySlots.toMutableList().also {
+                            it[idx] = Triple(selectedRecipe.id, params.colorFilter, params.aspectRatio)
+                        }
+                        cameraMemoryEvs = cameraMemoryEvs.toMutableList().also { it[idx] = evBias }
+                        cameraMemoryFocals = cameraMemoryFocals.toMutableList().also { it[idx] = activeFocalStop.mm }
+                        cameraMemoryMf = cameraMemoryMf.toMutableList().also { it[idx] = (snapFocusMode != SnapFocusMode.AF) }
+                        postBanner(PlataL10n.trf("已存至 M%d · %@", appLanguage, idx + 1, selectedRecipe.name))
+                    },
+                    onRecallCameraMemorySlot = { slotIdx ->
+                        if (activeCameraMemorySlot == null) {
+                            savedFreeMemorySnapshot = listOf(selectedRecipe.id, params.colorFilter, params.aspectRatio, evBias, activeFocalStop.mm, snapFocusMode != SnapFocusMode.AF)
+                        }
+                        activeCameraMemorySlot = slotIdx
+                        val (stockId, filt, fmt) = cameraMemorySlots[slotIdx]
+                        val targetEv = cameraMemoryEvs[slotIdx]
+                        val targetMm = cameraMemoryFocals[slotIdx]
+                        val targetMf = cameraMemoryMf[slotIdx]
                         val targetRecipe = recipes.firstOrNull { it.id == stockId } ?: selectedRecipe
                         selectedRecipe = targetRecipe
                         recipeRepo.saveSelectedRecipeId(targetRecipe.id)
@@ -1518,24 +1628,30 @@ private fun PlataAppRoot(
                         ).copy(matStyle = params.effectiveMatStyle)
                         evBias = targetEv
                         cameraController.updateExposureBias(targetEv)
+                        snapFocusMode = if (targetMf) SnapFocusMode.M3_0 else SnapFocusMode.AF
+                        cameraController.updateSnapFocusMode(snapFocusMode)
                         if (!isFrontCamera) {
                             val stops = classicFocalStops.ifEmpty { nativeFocalStops }
-                            val closest = stops.minByOrNull { kotlin.math.abs(it.mm - targetMm) }
-                            if (closest != null) {
-                                activeFocalStop = closest
-                                cameraController.updateZoomRatio(closest.zoomRatio)
+                            stops.minByOrNull { kotlin.math.abs(it.mm - targetMm) }?.let { c ->
+                                activeFocalStop = c
+                                cameraController.updateZoomRatio(c.zoomRatio)
                             }
                         }
-                        postBanner("M${activeCameraMemorySlot + 1} · ${targetRecipe.name} · ${targetMm}mm")
+                        postBanner("M${slotIdx + 1} · ${targetRecipe.name} · ${targetMm}mm")
                     },
-                    onSaveCameraMemory = {
-                        val idx = activeCameraMemorySlot
+                    onSaveCameraMemorySlot = { slotIdx ->
+                        activeCameraMemorySlot = slotIdx
                         cameraMemorySlots = cameraMemorySlots.toMutableList().also {
-                            it[idx] = Triple(selectedRecipe.id, params.colorFilter, params.aspectRatio)
+                            it[slotIdx] = Triple(selectedRecipe.id, params.colorFilter, params.aspectRatio)
                         }
-                        cameraMemoryEvs = cameraMemoryEvs.toMutableList().also { it[idx] = evBias }
-                        cameraMemoryFocals = cameraMemoryFocals.toMutableList().also { it[idx] = activeFocalStop.mm }
-                        postBanner(PlataL10n.trf("已存至 M%d · %@", appLanguage, idx + 1, selectedRecipe.name))
+                        cameraMemoryEvs = cameraMemoryEvs.toMutableList().also { it[slotIdx] = evBias }
+                        cameraMemoryFocals = cameraMemoryFocals.toMutableList().also { it[slotIdx] = activeFocalStop.mm }
+                        cameraMemoryMf = cameraMemoryMf.toMutableList().also { it[slotIdx] = (snapFocusMode != SnapFocusMode.AF) }
+                        postBanner(PlataL10n.trf("已存至 M%d · %@", appLanguage, slotIdx + 1, selectedRecipe.name))
+                    },
+                    onResetCameraMemoryFreeMode = {
+                        activeCameraMemorySlot = null
+                        postBanner(PlataL10n.tr("自由模式 · M", appLanguage))
                     },
                     onSelectRecipe = { recipe ->
                         selectedRecipe = recipe
@@ -1621,10 +1737,10 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.tr("新卷装入 · 计数器归零 0 / 36", appLanguage))
                     },
                     onCycleSnapFocus = {
-                        val next = snapFocusMode.next()
+                        val next = if (snapFocusMode == SnapFocusMode.AF) SnapFocusMode.M3_0 else SnapFocusMode.AF
                         snapFocusMode = next
                         cameraController.updateSnapFocusMode(next)
-                        postBanner(PlataL10n.trf("对焦 · %@", appLanguage, PlataL10n.tr(next.labelZh, appLanguage)))
+                        postBanner(PlataL10n.tr(if (next == SnapFocusMode.AF) "自动对焦 · AF" else "手动锁焦 · MF", appLanguage))
                     },
                     onCycleCaptureSource = {
                         val next = captureSourceMode.next()
@@ -1679,19 +1795,18 @@ private fun PlataAppRoot(
                         params = params.copy(showOriginal = hold)
                     },
                     onTapFocusAndMeter = { nx, ny ->
-                        if (snapFocusMode != SnapFocusMode.AF) {
-                            snapFocusMode = SnapFocusMode.AF
-                        }
                         params = params.copy(opticalFocusX = nx, opticalFocusY = ny)
                         cameraController.focusAndMeterAt(nx, ny)
                     },
                     onResetCenterFocus = {
-                        if (snapFocusMode != SnapFocusMode.AF) {
-                            snapFocusMode = SnapFocusMode.AF
-                        }
                         params = params.copy(opticalFocusX = 0.5f, opticalFocusY = 0.5f)
                         cameraController.resetCenterFocusAndMeter()
-                        postBanner(PlataL10n.tr("已恢复中心连续对焦", appLanguage))
+                        postBanner(
+                            PlataL10n.tr(
+                                if (snapFocusMode == SnapFocusMode.AF) "已恢复中心连续对焦" else "已恢复中心测光 · MF",
+                                appLanguage
+                            )
+                        )
                     },
                     onOpenDarkroom = {
                         surfaceMode = AppSurfaceMode.DARKROOM
@@ -1840,39 +1955,145 @@ private fun PlataAppRoot(
                     onMemorySlotTap = { slotIdx ->
                         val saved = memorySlots[slotIdx]
                         if (saved != null) {
-                            audio.playSwitchSnap()
+                            audio.playFilmLoad()
+                            if (activeMemorySlot == null && savedFreeDarkroomSnapshot == null) {
+                                savedFreeDarkroomSnapshot = selectedRecipe to params
+                            }
                             recipes.firstOrNull { it.id == saved.recipeId }?.let { selectedRecipe = it }
                             params = saved.params.copy(
+                                aspectRatio = params.aspectRatio,
+                                matStyle = params.effectiveMatStyle,
+                                paperBorder = params.paperBorder,
                                 grainSeed = params.grainSeed,
                                 zoom = params.zoom,
                                 panX = params.panX,
                                 panY = params.panY,
-                                maxAutoGain = maxAutoGain
+                                maxAutoGain = maxAutoGain,
+                                useSpectralLUT = spectralEngineEnabled
                             )
                             activeMemorySlot = slotIdx
-                            diagnostics.log("Darkroom", "Recalled M$slotIdx (${saved.recipeName})")
-                            postBanner(PlataL10n.trf("已套用 M%@ · %@", appLanguage, slotIdx, saved.recipeName))
+                            diagnostics.log("Darkroom", "Recalled R$slotIdx (${saved.recipeName})")
+                            postBanner("R$slotIdx · ${saved.recipeName} · ${saved.params.colorFilter.code} · ${PlataL10n.tr("长按R设定", appLanguage)}")
                         } else {
                             audio.playFilmLoad()
                             memorySlots = recipeRepo.saveMemorySlot(slotIdx, params)
                             activeMemorySlot = slotIdx
-                            diagnostics.log("Darkroom", "Saved M$slotIdx (${params.baseRecipeName})")
-                            postBanner(PlataL10n.trf("已存入 M%@ · %@", appLanguage, slotIdx, params.baseRecipeName))
+                            diagnostics.log("Darkroom", "Saved R$slotIdx (${params.baseRecipeName})")
+                            postBanner(PlataL10n.trf("已存入 R%@ · %@", appLanguage, slotIdx, params.baseRecipeName))
                         }
                     },
                     onMemorySlotOverwrite = { slotIdx ->
                         audio.playFilmLoad()
                         memorySlots = recipeRepo.saveMemorySlot(slotIdx, params)
                         activeMemorySlot = slotIdx
-                        diagnostics.log("Darkroom", "Saved M$slotIdx (${params.baseRecipeName})")
-                        postBanner(PlataL10n.trf("已存入 M%@ · %@", appLanguage, slotIdx, params.baseRecipeName))
+                        diagnostics.log("Darkroom", "Saved R$slotIdx (${params.baseRecipeName})")
+                        postBanner(PlataL10n.trf("已存入 R%@ · %@", appLanguage, slotIdx, params.baseRecipeName))
                     },
                     onMemorySlotClear = { slotIdx ->
                         audio.playSwitchSnap()
                         memorySlots = recipeRepo.clearMemorySlot(slotIdx)
                         if (activeMemorySlot == slotIdx) activeMemorySlot = null
-                        diagnostics.log("Darkroom", "Cleared M$slotIdx")
-                        postBanner(PlataL10n.trf("已清空 M%@ 记忆槽", appLanguage, slotIdx))
+                        diagnostics.log("Darkroom", "Cleared R$slotIdx")
+                        postBanner(PlataL10n.trf("已清空 R%@ 配方槽", appLanguage, slotIdx))
+                    },
+                    onCycleRecipeSlot = {
+                        when (activeMemorySlot) {
+                            null -> {
+                                savedFreeDarkroomSnapshot = selectedRecipe to params
+                                val saved = memorySlots[1]
+                                if (saved != null) {
+                                    audio.playFilmLoad()
+                                    recipes.firstOrNull { it.id == saved.recipeId }?.let { selectedRecipe = it }
+                                    params = saved.params.copy(
+                                        aspectRatio = params.aspectRatio,
+                                        matStyle = params.effectiveMatStyle,
+                                        paperBorder = params.paperBorder,
+                                        grainSeed = params.grainSeed,
+                                        zoom = params.zoom,
+                                        panX = params.panX,
+                                        panY = params.panY,
+                                        maxAutoGain = maxAutoGain,
+                                        useSpectralLUT = spectralEngineEnabled
+                                    )
+                                    activeMemorySlot = 1
+                                    postBanner("R1 · ${saved.recipeName} · ${saved.params.colorFilter.code} · ${PlataL10n.tr("长按R设定", appLanguage)}")
+                                }
+                            }
+                            1 -> {
+                                val saved = memorySlots[2]
+                                if (saved != null) {
+                                    audio.playFilmLoad()
+                                    recipes.firstOrNull { it.id == saved.recipeId }?.let { selectedRecipe = it }
+                                    params = saved.params.copy(
+                                        aspectRatio = params.aspectRatio,
+                                        matStyle = params.effectiveMatStyle,
+                                        paperBorder = params.paperBorder,
+                                        grainSeed = params.grainSeed,
+                                        zoom = params.zoom,
+                                        panX = params.panX,
+                                        panY = params.panY,
+                                        maxAutoGain = maxAutoGain,
+                                        useSpectralLUT = spectralEngineEnabled
+                                    )
+                                    activeMemorySlot = 2
+                                    postBanner("R2 · ${saved.recipeName} · ${saved.params.colorFilter.code} · ${PlataL10n.tr("长按R设定", appLanguage)}")
+                                }
+                            }
+                            2 -> {
+                                val saved = memorySlots[3]
+                                if (saved != null) {
+                                    audio.playFilmLoad()
+                                    recipes.firstOrNull { it.id == saved.recipeId }?.let { selectedRecipe = it }
+                                    params = saved.params.copy(
+                                        aspectRatio = params.aspectRatio,
+                                        matStyle = params.effectiveMatStyle,
+                                        paperBorder = params.paperBorder,
+                                        grainSeed = params.grainSeed,
+                                        zoom = params.zoom,
+                                        panX = params.panX,
+                                        panY = params.panY,
+                                        maxAutoGain = maxAutoGain,
+                                        useSpectralLUT = spectralEngineEnabled
+                                    )
+                                    activeMemorySlot = 3
+                                    postBanner("R3 · ${saved.recipeName} · ${saved.params.colorFilter.code} · ${PlataL10n.tr("长按R设定", appLanguage)}")
+                                }
+                            }
+                            else -> {
+                                audio.playSwitchSnap()
+                                savedFreeDarkroomSnapshot?.let { (rec, savedP) ->
+                                    selectedRecipe = rec
+                                    params = savedP.copy(
+                                        grainSeed = params.grainSeed,
+                                        zoom = params.zoom,
+                                        panX = params.panX,
+                                        panY = params.panY,
+                                        maxAutoGain = maxAutoGain,
+                                        useSpectralLUT = spectralEngineEnabled
+                                    )
+                                }
+                                savedFreeDarkroomSnapshot = null
+                                activeMemorySlot = null
+                                postBanner(PlataL10n.tr("自由修图 · R", appLanguage))
+                            }
+                        }
+                    },
+                    onResetRecipeFreeMode = {
+                        audio.playSwitchSnap()
+                        savedFreeDarkroomSnapshot?.let { (rec, savedP) ->
+                            selectedRecipe = rec
+                            params = savedP.copy(
+                                grainSeed = params.grainSeed,
+                                zoom = params.zoom,
+                                panX = params.panX,
+                                panY = params.panY,
+                                maxAutoGain = maxAutoGain,
+                                useSpectralLUT = spectralEngineEnabled
+                            )
+                        }
+                        savedFreeDarkroomSnapshot = null
+                        activeMemorySlot = null
+                        postBanner(PlataL10n.tr("自由修图 · R", appLanguage))
                     },
                     onZoomPanChange = { z, px, py ->
                         params = params.copy(zoom = z, panX = px, panY = py)

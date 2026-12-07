@@ -62,11 +62,48 @@ final class DarkroomMemoryStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
-              let decoded = try? JSONDecoder().decode([DarkroomMemorySlot].self, from: data) else {
+        guard let data = UserDefaults.standard.data(forKey: storageKey) else {
+            seedDefaultStarterSlots()
+            return
+        }
+        guard let decoded = try? JSONDecoder().decode([DarkroomMemorySlot].self, from: data) else {
             return
         }
         slots = Dictionary(uniqueKeysWithValues: decoded.map { ($0.slotIndex, $0) })
+    }
+
+    private func seedDefaultStarterSlots() {
+        let street = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) ?? FilmStock.builtInStocks[2]
+        let ortho = FilmStock.builtInStocks.first(where: { $0.id == "ortho_100" }) ?? FilmStock.builtInStocks[1]
+        let noir = FilmStock.builtInStocks.first(where: { $0.id == "noir_1600" }) ?? FilmStock.builtInStocks[4]
+
+        var r1Params = street.params
+        r1Params.highlights = 0.8
+        r1Params.shadows = -1.2
+        r1Params.grade = 1.8
+        r1Params.grain = 0.6
+        r1Params.toning = .silver
+
+        var r2Params = ortho.params
+        r2Params.highlights = -0.6
+        r2Params.shadows = 0.9
+        r2Params.grade = -0.4
+        r2Params.grain = -0.4
+        r2Params.toning = .selenium
+
+        var r3Params = noir.params
+        r3Params.highlights = 1.2
+        r3Params.shadows = -1.8
+        r3Params.grade = 2.4
+        r3Params.grain = 1.4
+        r3Params.toning = .warm
+
+        slots = [
+            1: DarkroomMemorySlot(slotIndex: 1, stockId: street.id, stockCode: street.code, filter: .o2, params: r1Params),
+            2: DarkroomMemorySlot(slotIndex: 2, stockId: ortho.id, stockCode: ortho.code, filter: .g11, params: r2Params),
+            3: DarkroomMemorySlot(slotIndex: 3, stockId: noir.id, stockCode: noir.code, filter: .r25, params: r3Params)
+        ]
+        persist()
     }
 
     private func persist() {
@@ -104,6 +141,8 @@ struct DarkroomScreenView: View {
     @State private var activeKey: DarkroomDialKey = .shadows
     @State private var activeMemorySlot: Int? = nil
     @State private var inspectingMemorySlot: Int? = nil
+    @State private var showRecipeSlotsConfigurator: Bool = false
+    @State private var savedFreeDarkroomSnapshot: (stock: FilmStock, filter: OpticalColorFilter, params: DarkroomRecipeParams)? = nil
     @State private var savedLookBeforePure: (stock: FilmStock, filter: OpticalColorFilter, params: DarkroomRecipeParams)? = nil
     @State private var negativeGrainSeed: Float = Float.random(in: 1.0...999.0)
     @State private var zoom: Float = 1.0
@@ -145,17 +184,22 @@ struct DarkroomScreenView: View {
     ) {
         var cleanParams = stock.params
         cleanParams.chemistryMode = .standard
+        var openPrint = initialOpenPrintRoom
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PLATA_LAUNCH_PRINTROOM"] == "1" {
+            openPrint = true
+        }
+        #endif
+        if openPrint && cleanParams.matStyle == nil && !cleanParams.addDarkroomBorder {
+            cleanParams.matStyle = .museumMat
+            cleanParams.addDarkroomBorder = true
+        }
         _sourceImage = State(initialValue: initialImage)
         _baseStock = State(initialValue: stock)
         _filter = State(initialValue: filter)
         _format = State(initialValue: format)
         _params = State(initialValue: cleanParams)
-        _isPrintRoomActive = State(initialValue: initialOpenPrintRoom)
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["PLATA_LAUNCH_PRINTROOM"] == "1" {
-            _isPrintRoomActive = State(initialValue: true)
-        }
-        #endif
+        _isPrintRoomActive = State(initialValue: openPrint)
         self.onBackToCamera = onBackToCamera
     }
 
@@ -262,6 +306,11 @@ struct DarkroomScreenView: View {
         .sheet(isPresented: $showPaywall) {
             DarkroomPaywallSheet()
                 .environmentObject(storeManager)
+        }
+        .sheet(isPresented: $showRecipeSlotsConfigurator) {
+            darkroomRecipeSlotsConfiguratorSheet
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showFilmCatalog) {
             FilmCatalogSheet(
@@ -901,6 +950,7 @@ struct DarkroomScreenView: View {
                     SoundEngine.shared.playFilterClick()
                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                         filter = next
+                        activeMemorySlot = nil
                     }
                     showStatus(l10n.trf("滤色镜 · %@", next.localizedTitle))
                 } label: {
@@ -1019,11 +1069,16 @@ struct DarkroomScreenView: View {
             PrecisionVernierSlider(value: activeBinding, label: activeKey.chineseLabel)
                 .padding(.horizontal, 16)
 
-            // Row 3: 3-Position Physical Sliding Silver Toning Switch | Crimson-Ringed PRINT Room Trigger (RECIPE tucked cleanly into top enlarger bar!)
-            HStack(alignment: .center, spacing: 12) {
+            // Row 3: 3-Position Physical Sliding Silver Toning Switch | Centered Sculpted R (R1/R2/R3) Recipe Key | Crimson-Ringed PRINT Room Trigger
+            HStack(alignment: .center, spacing: 10) {
                 physicalSlidingToningSwitch
 
-                Spacer(minLength: 8)
+                Spacer(minLength: 4)
+
+                // Sculpted Darkroom Recipe Slot Key (short tap cycles R -> R1 -> R2 -> R3 -> R; long press opens 3-slot configurator)
+                darkroomRecipeSlotKey
+
+                Spacer(minLength: 4)
 
                 // Sculpted Brushed-Silver Circular PRINT Plunger -> Enters Dedicated 3rd Main Screen (Print Room)
                 Button {
@@ -1140,6 +1195,7 @@ struct DarkroomScreenView: View {
                             SoundEngine.shared.playSwitchSnap()
                             withAnimation(PlataMotion.resolve(PlataMotion.detentSlide, reduceMotion: reduceMotion)) {
                                 params.toning = tone
+                                activeMemorySlot = nil
                             }
                         } label: {
                             Color.clear
@@ -1196,21 +1252,227 @@ struct DarkroomScreenView: View {
         }
     }
 
-    private func handleMemorySlotTap(_ slotIdx: Int) {
-        if let saved = memoryStore.slot(slotIdx) {
+    private var darkroomRecipeSlotKey: some View {
+        let isSlotActive = activeMemorySlot != nil
+        let slotLabel = activeMemorySlot.map { "R\($0)" } ?? "R"
+        return VStack(spacing: 3) {
+            ZStack {
+                VStack(spacing: 1) {
+                    Text(slotLabel)
+                        .font(.system(size: 13.5, weight: .black, design: .monospaced))
+                        .foregroundStyle(isSlotActive ? Color.white : PlataColors.satinSilverLight.opacity(0.76))
+                    Text("RECIPE")
+                        .font(.system(size: 6.8, weight: .bold, design: .monospaced))
+                        .tracking(0.6)
+                        .foregroundStyle(isSlotActive ? PlataColors.satinSilverLight : PlataColors.dimEngraving)
+                }
+                if isSlotActive {
+                    CrimsonPilotDot(size: 5.5)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.top, 5)
+                        .padding(.trailing, 5)
+                }
+            }
+            .frame(width: 56, height: 46)
+            .background(
+                SculptedKeyBackground(
+                    cornerRadius: 10,
+                    isDepressed: isSlotActive,
+                    isCrimsonAccented: isSlotActive
+                )
+            )
+            .padding(3)
+            .cncRecessedWell(cornerRadius: 12)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            cycleDarkroomRecipeSlot()
+        }
+        .onLongPressGesture(minimumDuration: 0.36) {
             HapticEngine.shared.switchSnap()
             SoundEngine.shared.playSwitchSnap()
+            showRecipeSlotsConfigurator = true
+        }
+        .accessibilityLabel(l10n.tr("暗房配方槽") + " \(slotLabel)")
+    }
+
+    private func cycleDarkroomRecipeSlot() {
+        switch activeMemorySlot {
+        case nil:
+            savedFreeDarkroomSnapshot = (baseStock, filter, params)
+            applyDarkroomRecipeSlot(1)
+        case 1:
+            applyDarkroomRecipeSlot(2)
+        case 2:
+            applyDarkroomRecipeSlot(3)
+        default:
+            resetDarkroomRecipeToFreeMode()
+        }
+    }
+
+    private func applyDarkroomRecipeSlot(_ slotIdx: Int) {
+        if let saved = memoryStore.slot(slotIdx) {
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playFilmLoad()
+            if activeMemorySlot == nil && savedFreeDarkroomSnapshot == nil {
+                savedFreeDarkroomSnapshot = (baseStock, filter, params)
+            }
             if let matchedStock = recipeStore.stocks.first(where: { $0.id == saved.stockId }) {
                 baseStock = matchedStock
             }
+            let keepBorder = params.addDarkroomBorder
+            let keepMat = params.effectiveMatStyle
+            var nextParams = saved.params
+            nextParams.addDarkroomBorder = keepBorder
+            nextParams.matStyle = keepMat
             filter = saved.filter
-            params = saved.params
+            params = nextParams
             activeMemorySlot = slotIdx
-            LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Recalled memory preset M\(slotIdx) (\(saved.stockCode), \(saved.filter.rawValue))")
-            showStatus(l10n.trf("已套用 M%@ · %@", "\(slotIdx)", "\(saved.stockCode) · \(saved.filter.rawValue)"))
+            LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Recalled darkroom recipe R\(slotIdx) (\(saved.stockCode), \(saved.filter.rawValue))")
+            showStatus("R\(slotIdx) · \(saved.stockCode) · \(saved.filter.rawValue) · \(l10n.tr("长按R设定"))")
         } else {
             handleMemorySlotOverwrite(slotIdx)
         }
+    }
+
+    private func resetDarkroomRecipeToFreeMode() {
+        HapticEngine.shared.switchSnap()
+        SoundEngine.shared.playSwitchSnap()
+        if let snap = savedFreeDarkroomSnapshot {
+            baseStock = snap.stock
+            filter = snap.filter
+            params = snap.params
+            savedFreeDarkroomSnapshot = nil
+        }
+        activeMemorySlot = nil
+        showStatus(l10n.tr("自由修图 · R"))
+    }
+
+    private var darkroomRecipeSlotsConfiguratorSheet: some View {
+        ZStack {
+            Color(white: 0.067).ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                // Anodized Darkroom Header Bar with slotted screws
+                HStack(spacing: 8) {
+                    MachinedSlottedScrew(diameter: 9, angleDegrees: -28)
+                    CrimsonPilotDot(size: 7, glow: activeMemorySlot != nil)
+                    Text("AG47 · \(l10n.tr("暗房配方槽"))")
+                        .font(.system(size: 13.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Button {
+                        showRecipeSlotsConfigurator = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(PlataColors.satinSilverLight)
+                            .frame(width: 28, height: 28)
+                            .background(Color.white.opacity(0.08), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    MachinedSlottedScrew(diameter: 9, angleDegrees: 40)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 48)
+                .background(AnodizedDeckBackground(topHairline: false))
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.8)
+                }
+
+                // 3 Configurable Darkroom Recipe Slots (R1 / R2 / R3)
+                VStack(spacing: 9) {
+                    ForEach(1...3, id: \.self) { idx in
+                        let saved = memoryStore.slot(idx)
+                        let isActive = activeMemorySlot == idx
+
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack(spacing: 8) {
+                                HStack(spacing: 6) {
+                                    if isActive {
+                                        CrimsonPilotDot(size: 6)
+                                    }
+                                    Text("R\(idx)")
+                                        .font(.system(size: 13, weight: .black, design: .monospaced))
+                                        .foregroundStyle(.white)
+                                    if let saved {
+                                        Text("\(saved.stockCode) · \(saved.filter.rawValue) · \(saved.params.toning.localizedTitle)")
+                                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(PlataColors.satinSilverLight)
+                                            .lineLimit(1)
+                                    } else {
+                                        Text(l10n.tr("空槽"))
+                                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                            .foregroundStyle(PlataColors.dimEngraving)
+                                    }
+                                }
+                                Spacer(minLength: 4)
+
+                                Button {
+                                    applyDarkroomRecipeSlot(idx)
+                                    showRecipeSlotsConfigurator = false
+                                } label: {
+                                    Text(l10n.tr("调用"))
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 11)
+                                        .frame(height: 30)
+                                        .background(SculptedKeyBackground(cornerRadius: 7, isDepressed: isActive, isCrimsonAccented: isActive))
+                                }
+                                .buttonStyle(MachinedButtonStyle())
+
+                                Button {
+                                    handleMemorySlotOverwrite(idx)
+                                } label: {
+                                    Text(l10n.tr("存入当前"))
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(PlataColors.satinSilverLight)
+                                        .padding(.horizontal, 9)
+                                        .frame(height: 30)
+                                        .background(SculptedKeyBackground(cornerRadius: 7))
+                                }
+                                .buttonStyle(MachinedButtonStyle())
+                            }
+
+                            if let saved {
+                                Text(l10n.trf("高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f", Double(saved.params.highlights), Double(saved.params.shadows), Double(saved.params.grade), Double(saved.params.grain)))
+                                    .font(.system(size: 9.8, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(PlataColors.dimEngraving)
+                                    .lineLimit(1)
+                                TonalZoneStrip(params: saved.params)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .cncRecessedWell(cornerRadius: 11)
+                    }
+                }
+                .padding(.horizontal, 14)
+
+                // Reset to Free Editing Mode (R)
+                Button {
+                    resetDarkroomRecipeToFreeMode()
+                    showRecipeSlotsConfigurator = false
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(l10n.tr("复位自由修图 · R"))
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(activeMemorySlot == nil ? PlataColors.dimEngraving : .white)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(SculptedKeyBackground(cornerRadius: 9))
+                }
+                .buttonStyle(MachinedButtonStyle())
+                .padding(.horizontal, 14)
+
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func handleMemorySlotTap(_ slotIdx: Int) {
+        applyDarkroomRecipeSlot(slotIdx)
     }
 
     private func handleMemorySlotOverwrite(_ slotIdx: Int) {
@@ -1218,8 +1480,8 @@ struct DarkroomScreenView: View {
         SoundEngine.shared.playFilmLoad()
         memoryStore.save(slotIndex: slotIdx, stock: baseStock, filter: filter, params: params)
         activeMemorySlot = slotIdx
-        LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Saved memory preset M\(slotIdx) (\(baseStock.code), \(filter.rawValue))")
-        showStatus(l10n.trf("已存入 M%@ · %@", "\(slotIdx)", "\(baseStock.code) · \(filter.rawValue)"))
+        LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Saved darkroom recipe R\(slotIdx) (\(baseStock.code), \(filter.rawValue))")
+        showStatus(l10n.trf("已存入 R%@ · %@", "\(slotIdx)", "\(baseStock.code) · \(filter.rawValue)"))
     }
 
     private func handleMemorySlotClear(_ slotIdx: Int) {
@@ -1227,8 +1489,8 @@ struct DarkroomScreenView: View {
         SoundEngine.shared.playSwitchSnap()
         memoryStore.clear(slotIdx)
         if activeMemorySlot == slotIdx { activeMemorySlot = nil }
-        LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Cleared memory preset M\(slotIdx)")
-        showStatus(l10n.trf("已清空 M%@ 记忆槽", "\(slotIdx)"))
+        LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Cleared darkroom recipe R\(slotIdx)")
+        showStatus(l10n.trf("已清空 R%@ 配方槽", "\(slotIdx)"))
     }
 
     @ViewBuilder
@@ -2184,27 +2446,100 @@ private struct PrintRoomScreenView: View {
     private var galleryWallStage: some View {
         GeometryReader { geo in
             ZStack {
-                // Warm architectural gallery plaster wall with gentle overhead natural skylight falloff
+                // Warm architectural European gallery plaster wall backdrop
                 LinearGradient(
-                    colors: [galleryWallTop, galleryWallMid, galleryWallEdge],
+                    colors: [
+                        Color(red: 40.0 / 255.0, green: 37.0 / 255.0, blue: 34.0 / 255.0),
+                        Color(red: 28.0 / 255.0, green: 26.0 / 255.0, blue: 24.0 / 255.0),
+                        Color(red: 19.0 / 255.0, green: 18.0 / 255.0, blue: 17.0 / 255.0)
+                    ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
                 .ignoresSafeArea()
 
+                // Overhead museum spotlight conical warm wall-wash beam illuminating the wall-hung print
+                Canvas { ctx, size in
+                    let topCx = size.width * 0.5
+                    let lampY: CGFloat = 22
+                    var cone = Path()
+                    cone.move(to: CGPoint(x: topCx - 16, y: lampY))
+                    cone.addLine(to: CGPoint(x: topCx + 16, y: lampY))
+                    cone.addLine(to: CGPoint(x: size.width * 0.94, y: size.height * 0.92))
+                    cone.addLine(to: CGPoint(x: size.width * 0.06, y: size.height * 0.92))
+                    cone.closeSubpath()
+                    ctx.fill(
+                        cone,
+                        with: .linearGradient(
+                            Gradient(stops: [
+                                .init(color: Color(red: 255.0 / 255.0, green: 240.0 / 255.0, blue: 210.0 / 255.0).opacity(0.24), location: 0.00),
+                                .init(color: Color(red: 245.0 / 255.0, green: 230.0 / 255.0, blue: 204.0 / 255.0).opacity(0.11), location: 0.38),
+                                .init(color: Color(red: 235.0 / 255.0, green: 222.0 / 255.0, blue: 200.0 / 255.0).opacity(0.03), location: 0.74),
+                                .init(color: Color.clear, location: 1.00)
+                            ]),
+                            startPoint: CGPoint(x: topCx, y: lampY),
+                            endPoint: CGPoint(x: topCx, y: size.height * 0.92)
+                        )
+                    )
+                }
+                .allowsHitTesting(false)
+
                 RadialGradient(
-                    colors: [Color(red: 236.0 / 255.0, green: 226.0 / 255.0, blue: 210.0 / 255.0).opacity(0.11), Color.clear],
-                    center: UnitPoint(x: 0.5, y: 0.14),
-                    startRadius: 10,
-                    endRadius: max(geo.size.width, geo.size.height) * 0.72
+                    colors: [
+                        Color(red: 255.0 / 255.0, green: 240.0 / 255.0, blue: 212.0 / 255.0).opacity(0.16),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.5, y: 0.16),
+                    startRadius: 8,
+                    endRadius: max(geo.size.width, geo.size.height) * 0.66
                 )
                 .allowsHitTesting(false)
 
-                // WYSIWYG Framed Exhibition Print hanging on the gallery wall
-                let maxW = max(160, geo.size.width - 42)
-                let maxH = max(160, geo.size.height - 32)
+                // Sculpted Overhead Museum Gallery Track Pendant Spotlight Lamp
+                VStack(spacing: 0) {
+                    // Track rail stem
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(white: 0.16), Color(white: 0.34), Color(white: 0.12)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: 5.5, height: 9)
+                    // Anodized matte-black cylindrical gallery lamp hood with warm brass collar
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(white: 0.14), Color(white: 0.32), Color(white: 0.12)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: 40, height: 12)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .stroke(Color(red: 212.0 / 255.0, green: 182.0 / 255.0, blue: 132.0 / 255.0).opacity(0.42), lineWidth: 0.7)
+                            )
+                        // Warm glowing gallery bulb aperture rim
+                        Capsule()
+                            .fill(Color(red: 255.0 / 255.0, green: 244.0 / 255.0, blue: 218.0 / 255.0))
+                            .frame(width: 28, height: 3.2)
+                            .shadow(color: Color(red: 255.0 / 255.0, green: 232.0 / 255.0, blue: 180.0 / 255.0).opacity(0.92), radius: 7, y: 3)
+                            .offset(y: 1.0)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .allowsHitTesting(false)
+
+                // Wall-hung Exhibition Print with generous architectural gallery wall breathing space under pendant lamp
+                let maxW = max(140, geo.size.width - 78)
+                let maxH = max(140, geo.size.height - 76)
 
                 framedExhibitionPreview(maxW: maxW, maxH: maxH)
+                    .padding(.top, 32)
+                    .padding(.bottom, 8)
 
                 if let printSavedBanner {
                     HStack(spacing: 6) {
@@ -2220,7 +2555,7 @@ private struct PrintRoomScreenView: View {
                     .background(workbenchWell.opacity(0.94), in: Capsule())
                     .overlay(Capsule().stroke(warmHairline.opacity(0.32), lineWidth: 0.8))
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 8)
+                    .padding(.top, 28)
                     .allowsHitTesting(false)
                 }
             }
@@ -2269,37 +2604,39 @@ private struct PrintRoomScreenView: View {
             let isInstant = (activeMat == .instantPlate)
             let isDouble = (activeMat == .doubleRule)
             let isObsidian = (activeMat == .obsidianMat)
-            let sidePad: CGFloat = isInstant ? 11 : (isDouble ? 22 : 17)
-            let topPad: CGFloat = isInstant ? 11 : (isDouble ? 22 : 17)
-            let botPad: CGFloat = isInstant ? (hasAnyPlaqueContent ? 24 : 44) : (hasAnyPlaqueContent ? 15 : 26)
+            let isFiled = (activeMat == .filedCarrier)
+            let sidePad: CGFloat = isInstant ? 7.5 : (isDouble ? 24 : 18)
+            let topPad: CGFloat = isInstant ? 7.5 : (isDouble ? 24 : 18)
+            let botPad: CGFloat = isInstant ? (hasAnyPlaqueContent ? 34 : 58) : (hasAnyPlaqueContent ? 15 : 28)
 
             VStack(spacing: 0) {
                 interactiveCroppedPhoto
                     .aspectRatio(resolvedRatio, contentMode: .fit)
-                    .padding(activeMat == .filedCarrier ? 4.5 : 0)
-                    .background(activeMat == .filedCarrier ? dmaxCarrierColor : Color.clear)
+                    .padding(isFiled ? 7.5 : (isInstant ? 1.5 : 0))
+                    .background(isFiled ? dmaxCarrierColor : (isInstant ? Color.black.opacity(0.24) : Color.clear))
                     .overlay {
                         if activeMat == .museumMat {
-                            Rectangle().stroke(Color.black.opacity(0.30), lineWidth: 0.7)
+                            Rectangle().stroke(Color.black.opacity(0.32), lineWidth: 0.8)
                         } else if isObsidian {
                             ZStack {
-                                Rectangle().stroke(Color.white.opacity(0.32), lineWidth: 0.7)
-                                Rectangle().stroke(Color.white.opacity(0.18), lineWidth: 0.6).padding(-3.5)
+                                Rectangle().stroke(Color.white.opacity(0.34), lineWidth: 0.7)
+                                Rectangle().stroke(Color.white.opacity(0.18), lineWidth: 0.6).padding(-4.0)
                             }
                         } else if isDouble {
                             ZStack {
-                                Rectangle().stroke(Color.black.opacity(0.38), lineWidth: 0.7)
-                                Rectangle().stroke(Color.black.opacity(0.16), lineWidth: 0.5).padding(-3.2)
-                                Rectangle().stroke(Color.black.opacity(0.34), lineWidth: 0.8).padding(-6.5)
+                                Rectangle().stroke(Color.black.opacity(0.45), lineWidth: 0.8)
+                                Rectangle().stroke(Color.black.opacity(0.22), lineWidth: 0.55).padding(-3.5)
+                                Rectangle().stroke(Color.black.opacity(0.42), lineWidth: 1.0).padding(-7.5)
                             }
                         } else if isInstant {
-                            Rectangle().stroke(Color.black.opacity(0.14), lineWidth: 0.8)
+                            // Recessed glossy instant-plate inner pocket shadow
+                            Rectangle().stroke(Color.black.opacity(0.30), lineWidth: 1.0)
                         }
                     }
 
                 if hasAnyPlaqueContent {
-                    galleryPlaquePreview(isDarkMount: isObsidian)
-                        .padding(.top, isDouble ? 13 : 10)
+                    galleryPlaquePreview(isDarkMount: isObsidian, isInstantPlate: isInstant)
+                        .padding(.top, isInstant ? 14 : (isDouble ? 13 : 10))
                 }
             }
             .padding(.top, topPad)
@@ -2308,10 +2645,10 @@ private struct PrintRoomScreenView: View {
             .background(mountPaperColor)
             .overlay(
                 Rectangle()
-                    .stroke(isObsidian ? Color.white.opacity(0.14) : Color.white.opacity(0.35), lineWidth: 0.6)
+                    .stroke(isObsidian ? Color.white.opacity(0.16) : Color.white.opacity(0.42), lineWidth: 0.7)
             )
-            .shadow(color: .black.opacity(0.55), radius: 10, y: 5)
-            .shadow(color: .black.opacity(0.65), radius: 26, y: 16)
+            .shadow(color: .black.opacity(0.58), radius: 12, y: 7)
+            .shadow(color: .black.opacity(0.74), radius: 30, y: 20)
             .frame(maxWidth: maxW, maxHeight: maxH)
         }
     }
@@ -2382,11 +2719,22 @@ private struct PrintRoomScreenView: View {
     }
 
     /// Live WYSIWYG cropped, straightened, panned & zoomed monochrome photo inside the active frame window.
+    /// Sizes the inner Metal viewport to the true aspect-fill cover box (w * coverW, h * coverH) so 1-finger
+    /// dragging works immediately upon picking any new aspect ratio (e.g. 3:4 -> 1:1 / 16:9 / 9:16) with
+    /// zero black edges and 100% pixel-exact parity with `MonochromeEngine.transformNegativeForPrint`.
     private var interactiveCroppedPhoto: some View {
         GeometryReader { geo in
             let w = max(1, geo.size.width)
             let h = max(1, geo.size.height)
             let effScale = cropTransform.effectiveScale(for: resolvedRatio)
+            let srcW = max(1, displaySourceImage.size.width * displaySourceImage.scale)
+            let srcH = max(1, displaySourceImage.size.height * displaySourceImage.scale)
+            let srcAspect = srcW / srcH
+            let coverW: CGFloat = srcAspect > resolvedRatio ? (srcAspect / resolvedRatio) : 1.0
+            let coverH: CGFloat = srcAspect < resolvedRatio ? (resolvedRatio / max(srcAspect, 0.01)) : 1.0
+            let maxPanX = max(0, (coverW * effScale - 1.0) * 0.5)
+            let maxPanY = max(0, (coverH * effScale - 1.0) * 0.5)
+            let canDragPhoto = (activeTab == .crop || maxPanX > 0.005 || maxPanY > 0.005)
 
             ZStack {
                 MonochromeMetalView(
@@ -2406,6 +2754,7 @@ private struct PrintRoomScreenView: View {
                         showDodgeBurnMask: false
                     )
                 )
+                .frame(width: w * coverW, height: h * coverH)
                 .scaleEffect(effScale)
                 .rotationEffect(.degrees(cropTransform.straightenDegrees))
                 .offset(x: CGFloat(cropTransform.cropPanX) * w, y: CGFloat(cropTransform.cropPanY) * h)
@@ -2414,8 +2763,8 @@ private struct PrintRoomScreenView: View {
                     .opacity(developingVeilOpacity)
                     .allowsHitTesting(false)
 
-                // Whisper-quiet rule-of-thirds crop guide shown ONLY while actively cropping/straightening
-                if activeTab == .crop && (isAdjustingCrop || abs(cropTransform.straightenDegrees) > 0.05) {
+                // Whisper-quiet rule-of-thirds crop guide shown while actively dragging or straightening
+                if isAdjustingCrop || (activeTab == .crop && abs(cropTransform.straightenDegrees) > 0.05) {
                     Canvas { ctx, size in
                         var p = Path()
                         for i in 1...2 {
@@ -2426,25 +2775,25 @@ private struct PrintRoomScreenView: View {
                             p.move(to: CGPoint(x: 0, y: y))
                             p.addLine(to: CGPoint(x: size.width, y: y))
                         }
-                        ctx.stroke(p, with: .color(Color.white.opacity(0.32)), lineWidth: 0.65)
+                        ctx.stroke(p, with: .color(Color.white.opacity(0.36)), lineWidth: 0.7)
                     }
                     .allowsHitTesting(false)
                 }
             }
+            .frame(width: w, height: h)
             .clipped()
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 2)
                     .onChanged { val in
-                        guard activeTab == .crop else { return }
+                        guard canDragPhoto else { return }
                         if dragStartPan == nil {
                             dragStartPan = CGPoint(x: CGFloat(cropTransform.cropPanX), y: CGFloat(cropTransform.cropPanY))
                             isAdjustingCrop = true
                         }
                         let start = dragStartPan ?? .zero
-                        let maxPan = max(0, (effScale - 1.0) * 0.45)
-                        let nx = min(max(start.x + val.translation.width / w, -maxPan), maxPan)
-                        let ny = min(max(start.y + val.translation.height / h, -maxPan), maxPan)
+                        let nx = min(max(start.x + val.translation.width / w, -maxPanX), maxPanX)
+                        let ny = min(max(start.y + val.translation.height / h, -maxPanY), maxPanY)
                         cropTransform.cropPanX = Float(nx)
                         cropTransform.cropPanY = Float(ny)
                     }
@@ -2475,8 +2824,8 @@ private struct PrintRoomScreenView: View {
 
     /// Contemporary Gallery Plaque: ZERO HI/SH/GR/GN recipe parameters!
     /// Left cluster pairs clean Film Stock + Date TOGETHER WITH the 7-Step Silver-Gelatin Tonal Swatch Strip;
-    /// Right side displays the disciplined German crimson dot + AG47 colophon.
-    private func galleryPlaquePreview(isDarkMount: Bool) -> some View {
+    /// Right side displays a BOLD, prominent 2-line-tall crimson dot + AG47 archival signature!
+    private func galleryPlaquePreview(isDarkMount: Bool, isInstantPlate: Bool = false) -> some View {
         let inkPrimary = isDarkMount
             ? Color(red: 232.0 / 255.0, green: 228.0 / 255.0, blue: 221.0 / 255.0)
             : Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0)
@@ -2486,11 +2835,13 @@ private struct PrintRoomScreenView: View {
         let trimmedNote = artistNote.trimmingCharacters(in: .whitespacesAndNewlines)
 
         return VStack(spacing: 5.5) {
-            Rectangle()
-                .fill(inkPrimary.opacity(0.14))
-                .frame(height: 0.6)
+            if !isInstantPlate {
+                Rectangle()
+                    .fill(inkPrimary.opacity(0.14))
+                    .frame(height: 0.6)
+            }
 
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     if showFilmInfo {
                         let filterPart = filter == .off ? "" : " · \(filter.rawValue)"
@@ -2531,17 +2882,16 @@ private struct PrintRoomScreenView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 if showBrandStamp {
-                    HStack(spacing: 3.5) {
+                    HStack(spacing: 5.0) {
                         Circle()
                             .fill(PlataColors.crimsonAccent)
-                            .frame(width: 4.2, height: 4.2)
+                            .frame(width: 6.5, height: 6.5)
                         Text("AG47")
-                            .font(.system(size: 7.2, weight: .semibold, design: .monospaced))
-                            .tracking(1.1)
+                            .font(.system(size: 15.0, weight: .bold, design: .monospaced))
+                            .tracking(1.6)
                             .foregroundStyle(inkPrimary)
                             .lineLimit(1)
                     }
-                    .padding(.top, 1)
                 }
             }
         }
@@ -2552,32 +2902,37 @@ private struct PrintRoomScreenView: View {
     private func framingWorkbenchConsole(compact: Bool) -> some View {
         let hPad: CGFloat = compact ? 12 : 16
         return VStack(spacing: 11) {
-            // Top Workbench Row: [ ● 装帧版式 | 裁切旋转 ]   +   PROMINENT Brushed-Metal [暗房精修 · LAB] Hero Button!
-            HStack(spacing: 14) {
-                workbenchTabButton(tab: .mount, title: l10n.tr("装帧版式"))
-                workbenchTabButton(tab: .crop, title: l10n.tr("裁切旋转"))
+            // Top Workbench Row: Recessed Machined Toggle Channel [ ● 装帧版式 | 裁切旋转 ] + Brushed-Metal [ 暗房精修 ] Hero Key
+            HStack(spacing: 10) {
+                HStack(spacing: 3) {
+                    workbenchTabButton(tab: .mount, title: l10n.tr("装帧版式"))
+                    workbenchTabButton(tab: .crop, title: l10n.tr("裁切旋转"))
+                }
+                .padding(3)
+                .cncRecessedWell(cornerRadius: 9)
 
-                Spacer(minLength: 6)
+                Spacer(minLength: 4)
 
                 Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
                     onBackToDarkroom()
                 } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "slider.vertical.3")
-                            .font(.system(size: 12.5, weight: .bold))
-                            .foregroundStyle(PlataColors.crimsonReadout)
+                    HStack(spacing: 6) {
+                        CrimsonPilotDot(size: 5.5, glow: false, concave: true)
                         Text(l10n.tr("暗房精修"))
                             .font(.system(size: 12.5, weight: .bold))
-                            .tracking(0.4)
-                            .foregroundStyle(warmIvory)
+                            .tracking(0.35)
+                            .foregroundStyle(Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Color(red: 40.0 / 255.0, green: 42.0 / 255.0, blue: 46.0 / 255.0))
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 13)
                     .frame(height: 36)
                     .background(
                         LinearGradient(
-                            colors: [Color(red: 62.0 / 255.0, green: 58.0 / 255.0, blue: 55.0 / 255.0), Color(red: 38.0 / 255.0, green: 35.0 / 255.0, blue: 33.0 / 255.0)],
+                            colors: [Color(white: 0.92), Color(white: 0.80), Color(white: 0.70)],
                             startPoint: .top,
                             endPoint: .bottom
                         ),
@@ -2587,14 +2942,14 @@ private struct PrintRoomScreenView: View {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .stroke(
                                 LinearGradient(
-                                    colors: [warmHairline.opacity(0.55), PlataColors.crimsonAccent.opacity(0.55)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                                    colors: [Color.white.opacity(0.92), Color.black.opacity(0.50)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
                                 ),
                                 lineWidth: 1.0
                             )
                     )
-                    .shadow(color: .black.opacity(0.55), radius: 5, y: 2)
+                    .shadow(color: .black.opacity(0.60), radius: 5, y: 2.5)
                 }
                 .buttonStyle(MachinedButtonStyle())
                 .accessibilityLabel(l10n.tr("进入银盐暗房精修"))
@@ -2602,12 +2957,6 @@ private struct PrintRoomScreenView: View {
             .padding(.horizontal, hPad)
             .padding(.top, 10)
             .padding(.bottom, 2)
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(warmHairline.opacity(0.12))
-                    .frame(height: 0.7)
-                    .padding(.horizontal, hPad)
-            }
 
             // High-Frequency Active Workspace (MOUNT 7-Specimen Tray OR CROP/ROTATE Bench)
             if activeTab == .mount {
@@ -2642,14 +2991,14 @@ private struct PrintRoomScreenView: View {
                             .foregroundStyle(engravedMuted)
                     }
                     .padding(.horizontal, 12)
-                    .frame(height: 34)
-                    .background(workbenchWell.opacity(0.72), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .frame(height: 36)
+                    .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: isSpecAccordionOpen))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(warmHairline.opacity(isSpecAccordionOpen ? 0.24 : 0.13), lineWidth: 0.7)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(warmHairline.opacity(isSpecAccordionOpen ? 0.30 : 0.16), lineWidth: 0.8)
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MachinedButtonStyle(pressedScale: 0.985, pressTravelY: 0.6))
 
                 if isSpecAccordionOpen {
                     expandedSpecDrawerContent
@@ -2659,7 +3008,7 @@ private struct PrintRoomScreenView: View {
             }
             .padding(.horizontal, hPad)
 
-            // Bottom Permanent Dual Engraved Action Bar: Left [分享] + Right [● 冲印保存 · EXPOSE]
+            // Bottom Permanent Skeuomorphic Machined Action Bar: Left [Sculpted Gunmetal 分享] + Right [Recessed Crimson-Enamel 冲印保存 · EXPOSE]
             HStack(spacing: 10) {
                 Button {
                     HapticEngine.shared.keyClick()
@@ -2680,21 +3029,19 @@ private struct PrintRoomScreenView: View {
                                 .scaleEffect(0.75)
                         } else {
                             Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 12.5, weight: .medium))
+                                .font(.system(size: 12.5, weight: .bold))
                         }
                         Text(isPreparingShare ? l10n.tr("生成中") : l10n.tr("分享"))
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 13, weight: .semibold))
                             .tracking(0.5)
                     }
                     .foregroundStyle(warmIvory)
                     .frame(width: compact ? 104 : 114, height: 46)
-                    .background(Color(red: 30.0 / 255.0, green: 27.0 / 255.0, blue: 25.0 / 255.0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(warmHairline.opacity(0.26), lineWidth: 0.85)
-                    )
+                    .background(SculptedKeyBackground(cornerRadius: 9))
+                    .padding(2.5)
+                    .cncRecessedWell(cornerRadius: 11)
                 }
-                .buttonStyle(MachinedButtonStyle())
+                .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 1.0))
                 .disabled(isPreparingShare || isExposing)
 
                 Button {
@@ -2708,29 +3055,59 @@ private struct PrintRoomScreenView: View {
                                 .scaleEffect(0.8)
                         } else {
                             Circle()
-                                .fill(Color.white)
-                                .frame(width: 6.5, height: 6.5)
+                                .fill(
+                                    RadialGradient(
+                                        colors: [Color.white, Color(white: 0.80)],
+                                        center: .topLeading,
+                                        startRadius: 0.5,
+                                        endRadius: 5
+                                    )
+                                )
+                                .frame(width: 7.5, height: 7.5)
+                                .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 0.6))
                         }
                         Text(isExposing ? l10n.tr("正在冲印...") : "\(l10n.tr("冲印保存")) · EXPOSE")
-                            .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 13.5, weight: .bold, design: .monospaced))
                             .tracking(0.9)
+                            .shadow(color: Color.black.opacity(0.45), radius: 1, y: 1)
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 46)
                     .background(
-                        LinearGradient(
-                            colors: [Color(red: 196.0 / 255.0, green: 34.0 / 255.0, blue: 43.0 / 255.0), Color(red: 168.0 / 255.0, green: 25.0 / 255.0, blue: 34.0 / 255.0)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        ZStack {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color(red: 222.0 / 255.0, green: 44.0 / 255.0, blue: 52.0 / 255.0), location: 0.00),
+                                    .init(color: Color(red: 192.0 / 255.0, green: 28.0 / 255.0, blue: 38.0 / 255.0), location: 0.45),
+                                    .init(color: Color(red: 146.0 / 255.0, green: 18.0 / 255.0, blue: 26.0 / 255.0), location: 1.00)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            // Top enamel bevel specular catchlight
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.28), Color.clear],
+                                startPoint: .top,
+                                endPoint: .center
+                            )
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(Color.white.opacity(0.18), lineWidth: 0.75)
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.45), Color.black.opacity(0.55)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1.0
+                            )
                     )
-                    .shadow(color: PlataColors.crimsonAccent.opacity(0.28), radius: 7, y: 3)
+                    .shadow(color: PlataColors.crimsonAccent.opacity(0.36), radius: 8, y: 2)
+                    .padding(2.5)
+                    .cncRecessedWell(cornerRadius: 11)
                 }
                 .buttonStyle(MachinedShutterButtonStyle())
                 .disabled(isExposing)
@@ -2765,22 +3142,23 @@ private struct PrintRoomScreenView: View {
                 activeTab = tab
             }
         } label: {
-            VStack(spacing: 6) {
-                HStack(spacing: 5) {
-                    if isSel {
-                        Circle()
-                            .fill(PlataColors.crimsonAccent)
-                            .frame(width: 4.5, height: 4.5)
-                    }
-                    Text(title)
-                        .font(.system(size: 12.5, weight: isSel ? .semibold : .regular))
-                        .tracking(0.6)
-                        .foregroundStyle(isSel ? warmIvory : engravedMuted)
-                        .shadow(color: .black.opacity(0.85), radius: 0.5, y: -0.5)
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(isSel ? PlataColors.crimsonAccent : Color.white.opacity(0.14))
+                    .frame(width: 5.0, height: 5.0)
+                Text(title)
+                    .font(.system(size: 12.0, weight: isSel ? .bold : .medium))
+                    .tracking(0.4)
+                    .foregroundStyle(isSel ? warmIvory : engravedMuted)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background {
+                if isSel {
+                    SculptedKeyBackground(cornerRadius: 6.5, isDepressed: false)
+                } else {
+                    Color.clear
                 }
-                Rectangle()
-                    .fill(isSel ? warmIvory.opacity(0.88) : Color.clear)
-                    .frame(height: 1.5)
             }
             .fixedSize(horizontal: true, vertical: false)
             .contentShape(Rectangle())

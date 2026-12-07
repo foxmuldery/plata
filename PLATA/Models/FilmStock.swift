@@ -1827,10 +1827,11 @@ final class CameraMemoryStore: ObservableObject {
     static let shared = CameraMemoryStore()
 
     private let storageKey = "ag47_camera_memory_presets_v290"
-    private let activeSlotKey = "ag47_camera_memory_active_slot_v290"
+    private let activeSlotKey = "ag47_camera_memory_active_slot_v291"
 
     @Published var slots: [CameraMemoryPreset] = CameraMemoryPreset.defaults
-    @Published var activeSlotIndex: Int = 0
+    /// `nil` = Free shooting mode ("M", no active preset); `0, 1, 2` = M1, M2, M3.
+    @Published var activeSlotIndex: Int? = nil
 
     init() {
         if let data = UserDefaults.standard.data(forKey: storageKey),
@@ -1838,20 +1839,42 @@ final class CameraMemoryStore: ObservableObject {
            decoded.count == 3 {
             self.slots = decoded
         }
-        let savedIdx = UserDefaults.standard.integer(forKey: activeSlotKey)
-        if (0..<3).contains(savedIdx) {
+        if let savedIdx = UserDefaults.standard.object(forKey: activeSlotKey) as? Int,
+           (0..<3).contains(savedIdx) {
             self.activeSlotIndex = savedIdx
+        } else {
+            self.activeSlotIndex = nil
         }
     }
 
-    var activePreset: CameraMemoryPreset {
-        slots[min(max(activeSlotIndex, 0), slots.count - 1)]
+    var activePreset: CameraMemoryPreset? {
+        guard let idx = activeSlotIndex, slots.indices.contains(idx) else { return nil }
+        return slots[idx]
     }
 
-    func cycleNext() -> CameraMemoryPreset {
-        activeSlotIndex = (activeSlotIndex + 1) % slots.count
-        UserDefaults.standard.set(activeSlotIndex, forKey: activeSlotKey)
-        return activePreset
+    var buttonLabel: String {
+        guard let idx = activeSlotIndex else { return "M" }
+        return "M\(idx + 1)"
+    }
+
+    /// Cycles cleanly: M (nil) -> M1 (0) -> M2 (1) -> M3 (2) -> M (nil reset).
+    func cycleNext() -> CameraMemoryPreset? {
+        if let cur = activeSlotIndex {
+            if cur >= 2 {
+                activeSlotIndex = nil
+                UserDefaults.standard.removeObject(forKey: activeSlotKey)
+                return nil
+            } else {
+                let next = cur + 1
+                activeSlotIndex = next
+                UserDefaults.standard.set(next, forKey: activeSlotKey)
+                return slots[next]
+            }
+        } else {
+            activeSlotIndex = 0
+            UserDefaults.standard.set(0, forKey: activeSlotKey)
+            return slots[0]
+        }
     }
 
     func saveCurrent(_ preset: CameraMemoryPreset) {
@@ -1860,7 +1883,7 @@ final class CameraMemoryStore: ObservableObject {
         updated.slotIndex = idx
         slots[idx] = updated
         activeSlotIndex = idx
-        UserDefaults.standard.set(activeSlotIndex, forKey: activeSlotKey)
+        UserDefaults.standard.set(idx, forKey: activeSlotKey)
         if let encoded = try? JSONEncoder().encode(slots) {
             UserDefaults.standard.set(encoded, forKey: storageKey)
         }

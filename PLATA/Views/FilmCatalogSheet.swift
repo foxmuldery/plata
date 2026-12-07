@@ -138,6 +138,7 @@ struct FilmCatalogSheet: View {
     @State private var previewSourceMode: CatalogPreviewSource = .sample
     @State private var activeCabinetFilter: FilmCabinetFilter = .all
     @State private var activeSort: FilmCabinetSort = .preset
+    @State private var isDatasheetMode: Bool = false
     @State private var detailStockId: String? = nil
 
     @State private var splitRatio: CGFloat = 0.50
@@ -212,27 +213,15 @@ struct FilmCatalogSheet: View {
     }
 
     private var referenceConfig: MonochromeRenderConfig {
-        switch compareBaseline {
-        case .current:
-            return MonochromeRenderConfig(
-                params: recipeStore.selectedStock.params,
-                filter: activeFilter,
-                maxAutoGain: opticalPrefs.activeMaxAutoGain
-            )
-        case .neutral:
-            return MonochromeRenderConfig(
-                params: .neutralDigitalReference,
-                filter: .off,
-                maxAutoGain: opticalPrefs.activeMaxAutoGain
-            )
-        }
+        MonochromeRenderConfig(
+            params: .neutralDigitalReference,
+            filter: .off,
+            maxAutoGain: opticalPrefs.activeMaxAutoGain
+        )
     }
 
     private var referenceLabel: String {
-        switch compareBaseline {
-        case .current: return recipeStore.selectedStock.code
-        case .neutral: return l10n.tr("中性灰")
-        }
+        l10n.tr("中性灰")
     }
 
     var body: some View {
@@ -249,26 +238,32 @@ struct FilmCatalogSheet: View {
                 // Slim Brushed-Gunmetal Cabinet Lip Rail (Filter + Sort + Detail hint)
                 cabinetUtilityRail
 
-                // Smoked-Walnut & Anodized-Metal Multi-Shelf 35mm Physical Film Cabinet (4 boxes per shelf)
+                // Smoked-Walnut Cabinet Mode (4 boxes/shelf) OR Rich Datasheet List Mode
                 ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(spacing: 0) {
-                        if shelfRows.isEmpty {
+                    LazyVStack(spacing: isDatasheetMode ? 9 : 0) {
+                        if filteredSortedStocks.isEmpty {
                             Text(l10n.tr("当前筛选暂无胶卷"))
                                 .font(.system(size: 12.5, weight: .medium))
                                 .foregroundStyle(PlataColors.dimEngraving)
                                 .padding(.vertical, 44)
+                        } else if isDatasheetMode {
+                            ForEach(filteredSortedStocks) { stock in
+                                datasheetListRow(stock: stock)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.top, 10)
                         } else {
                             ForEach(Array(shelfRows.enumerated()), id: \.offset) { _, row in
                                 walnutShelfRow(stocks: row)
                             }
                         }
                     }
-                    .padding(.bottom, detailStock != nil ? 12 : 16)
+                    .padding(.bottom, detailStock != nil && !isDatasheetMode ? 12 : 16)
                 }
-                .background(walnutCabinetInteriorBackdrop)
+                .background(isDatasheetMode ? AnyView(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0)) : AnyView(walnutCabinetInteriorBackdrop))
 
-                // Contextual Film Datasheet Detail Card (opens when tapping any box — right side carries "装入胶卷"!)
-                if let stock = detailStock {
+                // Contextual Film Datasheet Detail Card (opens when tapping any box/nameplate in Cabinet Mode!)
+                if !isDatasheetMode, let stock = detailStock {
                     filmDatasheetDetailCard(stock: stock)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -350,36 +345,7 @@ struct FilmCatalogSheet: View {
                 .cncRecessedWell(cornerRadius: 6.5)
             }
 
-            // Compare baseline toggle ([当前卷 | 中性灰])
-            HStack(spacing: 2) {
-                ForEach(CatalogCompareBaseline.allCases) { mode in
-                    let isOn = compareBaseline == mode
-                    Button {
-                        HapticEngine.shared.switchSnap()
-                        SoundEngine.shared.playSwitchSnap()
-                        withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                            compareBaseline = mode
-                        }
-                    } label: {
-                        Text(mode.localizedLabel)
-                            .font(.system(size: 10.5, weight: isOn ? .semibold : .regular))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(isOn ? Color.white : PlataColors.dimEngraving)
-                            .padding(.horizontal, 7)
-                            .frame(minHeight: 26)
-                            .background(
-                                isOn ? AnyShapeStyle(PlataColors.keyFaceTop) : AnyShapeStyle(Color.clear),
-                                in: RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(2)
-            .cncRecessedWell(cornerRadius: 6.5)
-
-            // Compact Offline Recipe Import icon button
+            // Compact Offline Recipe Import icon button (A/B comparison is permanently pure vs Neutral B&W!)
             Button {
                 HapticEngine.shared.keyClick()
                 SoundEngine.shared.playFilterClick()
@@ -592,10 +558,44 @@ struct FilmCatalogSheet: View {
 
             Spacer(minLength: 4)
 
-            Text(l10n.tr("长按拖至底部装卷"))
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(PlataColors.dimEngraving.opacity(0.85))
-                .lineLimit(1)
+            // Display Mode Switch: Cabinet Mode (柜台) vs Rich Datasheet List Mode (数据)
+            HStack(spacing: 2) {
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    withAnimation(.easeInOut(duration: 0.18)) { isDatasheetMode = false }
+                } label: {
+                    Text(l10n.tr("柜台"))
+                        .font(.system(size: 10.5, weight: !isDatasheetMode ? .bold : .medium))
+                        .foregroundStyle(!isDatasheetMode ? .white : PlataColors.dimEngraving)
+                        .padding(.horizontal, 9)
+                        .frame(height: 22)
+                        .background(
+                            !isDatasheetMode ? AnyShapeStyle(PlataColors.keyFaceTop) : AnyShapeStyle(Color.clear),
+                            in: RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    withAnimation(.easeInOut(duration: 0.18)) { isDatasheetMode = true }
+                } label: {
+                    Text(l10n.tr("数据"))
+                        .font(.system(size: 10.5, weight: isDatasheetMode ? .bold : .medium))
+                        .foregroundStyle(isDatasheetMode ? .white : PlataColors.dimEngraving)
+                        .padding(.horizontal, 9)
+                        .frame(height: 22)
+                        .background(
+                            isDatasheetMode ? AnyShapeStyle(PlataColors.keyFaceTop) : AnyShapeStyle(Color.clear),
+                            in: RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(2)
+            .cncRecessedWell(cornerRadius: 6.5)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
@@ -773,16 +773,11 @@ struct FilmCatalogSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .contentShape(Rectangle())
         .onTapGesture {
-            HapticEngine.shared.dialTick()
-            SoundEngine.shared.playDetentTick()
-            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                candidateStockId = stock.id
-                detailStockId = stock.id
-            }
+            selectAndInspectStock(stock)
         }
-        .highPriorityGesture(
-            LongPressGesture(minimumDuration: 0.16)
-                .sequenced(before: DragGesture(minimumDistance: 2, coordinateSpace: .named("filmCabinetSpace")))
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.30)
+                .sequenced(before: DragGesture(minimumDistance: 3, coordinateSpace: .named("filmCabinetSpace")))
                 .onChanged { value in
                     switch value {
                     case .first(true):
@@ -796,7 +791,7 @@ struct FilmCatalogSheet: View {
                         }
                         if let loc = drag?.location {
                             dragFingerLocation = loc
-                            let hovering = dropZoneFrame.insetBy(dx: -14, dy: -24).contains(loc)
+                            let hovering = dropZoneFrame.insetBy(dx: -16, dy: -28).contains(loc)
                             if hovering != isHoveringDropZone {
                                 isHoveringDropZone = hovering
                                 if hovering {
@@ -809,7 +804,7 @@ struct FilmCatalogSheet: View {
                         break
                     }
                 }
-                .onEnded { value in
+                .onEnded { _ in
                     let droppedOnTarget = isHoveringDropZone
                     let dragged = draggingStock
                     withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
@@ -825,6 +820,82 @@ struct FilmCatalogSheet: View {
                 }
         )
         .accessibilityLabel("\(stock.code)，轻点查看详情并对比，长按拖到底部自动装入")
+    }
+
+    private func selectAndInspectStock(_ stock: FilmStock) {
+        HapticEngine.shared.dialTick()
+        SoundEngine.shared.playDetentTick()
+        withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+            candidateStockId = stock.id
+            detailStockId = stock.id
+        }
+    }
+
+    private func datasheetListRow(stock: FilmStock) -> some View {
+        let isSelected = stock.id == candidateStockId
+        let isLoaded = stock.id == recipeStore.selectedStockId
+        let cachedThumb = FilmBoxThumbnailCache.shared.cachedImage(named: stock.studioBoxAssetName)
+
+        return HStack(spacing: 11) {
+            Group {
+                if let img = cachedThumb {
+                    Image(uiImage: img)
+                        .resizable()
+                        .interpolation(.medium)
+                        .aspectRatio(contentMode: .fit)
+                } else {
+                    FilmBoxArtView(stock: stock, compact: true)
+                }
+            }
+            .frame(width: 92, height: 70)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(isSelected ? PlataColors.satinSilverLight.opacity(0.75) : Color.white.opacity(0.10), lineWidth: 0.9)
+            )
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(stock.code)
+                        .font(.system(size: 13, weight: .black, design: .monospaced))
+                        .foregroundStyle(.white)
+                    Text(stock.isoDINStamp)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                    Spacer(minLength: 2)
+                    if isLoaded {
+                        Text(l10n.tr("• 已装入"))
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(PlataColors.crimsonReadout)
+                    } else {
+                        Text(stock.params.toning.localizedTitle)
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(PlataColors.satinSilverMid)
+                    }
+                }
+                Text("\(stock.displayName) · \(stock.summary)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(white: 0.78))
+                    .lineLimit(2)
+                TonalZoneStrip(params: stock.params)
+            }
+        }
+        .padding(10)
+        .background(
+            SculptedKeyBackground(
+                cornerRadius: 10,
+                isDepressed: isSelected,
+                isCrimsonAccented: false
+            )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(isSelected ? Color.white.opacity(0.68) : Color.white.opacity(0.08), lineWidth: isSelected ? 1.1 : 0.6)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            selectAndInspectStock(stock)
+        }
     }
 
     private func shelfNameplate(stock: FilmStock) -> some View {
@@ -861,6 +932,10 @@ struct FilmCatalogSheet: View {
             RoundedRectangle(cornerRadius: 2.5, style: .continuous)
                 .stroke(Color.black.opacity(0.65), lineWidth: 0.6)
         )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            selectAndInspectStock(stock)
+        }
     }
 
     private func dragGhostBoxView(stock: FilmStock) -> some View {
@@ -964,10 +1039,12 @@ struct FilmCatalogSheet: View {
         }
     }
 
-    // MARK: - Bottom Docked Film-Loading Bay (Click OR Magnetic Drag-Drop Target!)
+    // MARK: - Skeuomorphic Recessed 35mm Film-Loading Chamber Bay (Tap OR Drag-to-Load + Film-Advance Lever!)
 
     private var bottomActionBar: some View {
-        HStack(spacing: 12) {
+        let isDragging = (draggingStock != nil)
+        let activeTarget = draggingStock ?? candidateStock
+        return HStack(spacing: 11) {
             Button {
                 HapticEngine.shared.keyClick()
                 SoundEngine.shared.playFilterClick()
@@ -976,49 +1053,132 @@ struct FilmCatalogSheet: View {
                 Text(l10n.tr("取消"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(PlataColors.engravedLabel)
-                    .frame(width: 78, height: 46)
-                    .background(SculptedKeyBackground(cornerRadius: 10))
+                    .frame(width: 68, height: 64)
+                    .background(SculptedKeyBackground(cornerRadius: 11))
             }
             .buttonStyle(MachinedButtonStyle())
 
+            // Recessed 35mm Camera Film-Loading Chamber with Spool Fork, Brass Guide Rails & Film-Advance Lever
             Button {
                 HapticEngine.shared.filmLoadConfirm()
                 SoundEngine.shared.playFilmLoad()
                 onSelectStock(candidateStock)
                 dismiss()
             } label: {
-                HStack(spacing: 8) {
-                    CrimsonPilotDot(size: isHoveringDropZone ? 9 : 7)
-                    Text(
-                        isHoveringDropZone
-                            ? l10n.trf("松手装入 · %@", (draggingStock ?? candidateStock).code)
-                            : l10n.trf("装入胶卷 · %@", candidateStock.code)
-                    )
-                    .font(.system(size: 13.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.white)
+                HStack(spacing: 10) {
+                    // Left 35mm Cassette Spool Hub & Perforation Guide Emblem
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(white: 0.08), Color(white: 0.16)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .stroke(
+                                        isHoveringDropZone
+                                            ? PlataColors.crimsonAccent
+                                            : Color(red: 212.0 / 255.0, green: 182.0 / 255.0, blue: 132.0 / 255.0).opacity(0.38),
+                                        lineWidth: 1.0
+                                    )
+                            )
+                        // Mini brass-steel film spool fork
+                        Circle()
+                            .stroke(Color(white: 0.72), lineWidth: 1.4)
+                            .frame(width: 22, height: 22)
+                        Rectangle()
+                            .fill(Color(white: 0.78))
+                            .frame(width: 2.2, height: 14)
+                        Circle()
+                            .fill(isHoveringDropZone ? PlataColors.crimsonAccent : Color(white: 0.25))
+                            .frame(width: 6.5, height: 6.5)
+                    }
+                    .frame(width: 38, height: 42)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            CrimsonPilotDot(size: isHoveringDropZone ? 8.5 : 6.5)
+                            Text(
+                                isHoveringDropZone
+                                    ? l10n.trf("松手咔嗒上膛 · %@", activeTarget.code)
+                                    : l10n.trf("装入胶卷 · %@", candidateStock.code)
+                            )
+                            .font(.system(size: 13.5, weight: .black, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                        }
+                        Text(
+                            isDragging
+                                ? l10n.tr("拖入 35mm 片仓松手即自动过片上膛")
+                                : l10n.tr("轻点或长按拖入片仓 · 过片上膛")
+                        )
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(isHoveringDropZone ? Color.white.opacity(0.92) : PlataColors.satinSilverMid)
+                        .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    // Right Brushed-Silver Film-Advance Lever Tip Indicator
+                    VStack(spacing: 2) {
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(white: 0.90), Color(white: 0.62)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 18, height: 7)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                    .stroke(Color.black.opacity(0.45), lineWidth: 0.6)
+                            )
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(isHoveringDropZone ? .white : PlataColors.satinSilverLight)
+                    }
+                    .padding(.trailing, 4)
                 }
+                .padding(.horizontal, 11)
                 .frame(maxWidth: .infinity)
-                .frame(height: 46)
+                .frame(height: 64)
                 .background(
-                    SculptedKeyBackground(
-                        cornerRadius: 10,
-                        isDepressed: isHoveringDropZone,
-                        isCrimsonAccented: true
-                    )
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: isHoveringDropZone
+                                        ? [Color(red: 196.0 / 255.0, green: 30.0 / 255.0, blue: 38.0 / 255.0), Color(red: 128.0 / 255.0, green: 18.0 / 255.0, blue: 24.0 / 255.0)]
+                                        : [Color(red: 44.0 / 255.0, green: 20.0 / 255.0, blue: 23.0 / 255.0), Color(red: 24.0 / 255.0, green: 12.0 / 255.0, blue: 14.0 / 255.0)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                        // Subtle recessed film-chamber inner track shadow
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .stroke(Color.black.opacity(0.75), lineWidth: 2.4)
+                            .blur(radius: 1.0)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .stroke(
-                            isHoveringDropZone ? Color.white.opacity(0.85) : PlataColors.crimsonAccent.opacity(0.65),
-                            lineWidth: isHoveringDropZone ? 1.8 : 1.0
+                            isHoveringDropZone ? Color.white.opacity(0.92) : PlataColors.crimsonAccent.opacity(0.78),
+                            lineWidth: isHoveringDropZone ? 2.0 : 1.15
                         )
                 )
                 .shadow(
-                    color: PlataColors.crimsonAccent.opacity(isHoveringDropZone ? 0.65 : 0.28),
-                    radius: isHoveringDropZone ? 12 : 7,
+                    color: PlataColors.crimsonAccent.opacity(isHoveringDropZone ? 0.68 : 0.30),
+                    radius: isHoveringDropZone ? 14 : 8,
                     y: 2
                 )
-                .scaleEffect(isHoveringDropZone ? 1.03 : 1.0)
+                .scaleEffect(isHoveringDropZone ? 1.025 : 1.0)
                 .animation(.spring(response: 0.2, dampingFraction: 0.78), value: isHoveringDropZone)
             }
             .buttonStyle(MachinedButtonStyle())

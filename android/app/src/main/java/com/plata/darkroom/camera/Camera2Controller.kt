@@ -359,13 +359,13 @@ class Camera2Controller(
     }
 
     /**
-     * Triggers hardware Camera2 spot AF + AE metering at normalized viewfinder coordinates (nx, ny in 0..1).
-     * Automatically returns fixed zone focus back to AF while respecting AE-Lock if engaged.
+     * Triggers hardware Camera2 spot AE metering (and spot AF only when in AF mode).
+     * Respects explicit Manual Focus (MF) lock — never resets MF back to AF on viewfinder tap!
      */
     fun focusAndMeterAt(normX: Float, normY: Float) {
         val array = sensorActiveArray ?: return
         if (array.width() <= 0 || array.height() <= 0) return
-        snapFocusMode = SnapFocusMode.AF
+        val keepManualFocus = (snapFocusMode != SnapFocusMode.AF)
         val (sx, sy) = mapNormalizedViewToSensor(normX, normY, effectiveCaptureOrientationDegrees())
         val cx = (sx * array.width()).roundToInt().coerceIn(0, array.width() - 1)
         val cy = (sy * array.height()).roundToInt().coerceIn(0, array.height() - 1)
@@ -380,11 +380,13 @@ class Camera2Controller(
         val session = captureSession ?: return
         val pSurface = previewSurface ?: return
         runCatching {
-            // 1. Fire one-shot AF trigger (+ AE precapture if not AE-locked) for snappy mechanical focus lock
+            // 1. Fire one-shot AF trigger ONLY when in AF mode; always respect MF lock!
             val triggerReq = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(pSurface)
                 configureAeAndFlash(this, forStillCapture = false)
-                set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+                if (!keepManualFocus) {
+                    set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+                }
                 if (!isAeLocked) {
                     set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_START)
                 }
@@ -395,20 +397,22 @@ class Camera2Controller(
         }
     }
 
-    /** Resets spot AF/AE regions back to centered continuous auto focus & metering. */
+    /** Resets spot exposure metering (and AF only when in AF mode) back to center; preserves explicit MF lock. */
     fun resetCenterFocusAndMeter() {
-        snapFocusMode = SnapFocusMode.AF
+        val keepManualFocus = (snapFocusMode != SnapFocusMode.AF)
         activeMeteringRect = null
         val camera = cameraDevice ?: return
         val session = captureSession ?: return
         val pSurface = previewSurface ?: return
         runCatching {
-            val cancelReq = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                addTarget(pSurface)
-                configureAeAndFlash(this, forStillCapture = false)
-                set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL)
-            }.build()
-            session.capture(cancelReq, previewCaptureCallback, cameraHandler)
+            if (!keepManualFocus) {
+                val cancelReq = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                    addTarget(pSurface)
+                    configureAeAndFlash(this, forStillCapture = false)
+                    set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL)
+                }.build()
+                session.capture(cancelReq, previewCaptureCallback, cameraHandler)
+            }
             applyRepeatingPreviewRequest()
         }
     }

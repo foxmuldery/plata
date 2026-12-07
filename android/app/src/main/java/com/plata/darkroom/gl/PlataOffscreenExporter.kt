@@ -396,15 +396,16 @@ object PlataOffscreenExporter {
         val bottomPad: Int
         when (matStyle) {
             PrintMatStyle.INSTANT_PLATE -> {
-                sidePad = snap16((shortEdge * 0.072f).roundToInt().coerceAtLeast(32))
+                // Iconic Polaroid SX-70 / 600 silhouette: ultra-narrow top/side border + massive thick lower chin (~5x top!)
+                sidePad = snap16((shortEdge * 0.055f).roundToInt().coerceAtLeast(24))
                 topPad = sidePad
-                bottomPad = snap16((shortEdge * if (hasNote) 0.305f else 0.275f).roundToInt().coerceAtLeast(sidePad * 3))
+                bottomPad = snap16((shortEdge * if (hasNote) 0.41f else 0.38f).roundToInt().coerceAtLeast(sidePad * 5))
             }
             PrintMatStyle.DOUBLE_RULE -> {
-                sidePad = snap16((shortEdge * 0.165f).roundToInt().coerceAtLeast(64))
+                sidePad = snap16((shortEdge * 0.185f).roundToInt().coerceAtLeast(72))
                 topPad = sidePad
-                val baseB = snap16((topPad * 1.32f).roundToInt().coerceAtLeast(sidePad + 16))
-                val plaqueMin = snap16((shortEdge * if (hasNote) 0.26f else 0.225f).roundToInt().coerceAtLeast(baseB))
+                val baseB = snap16((topPad * 1.34f).roundToInt().coerceAtLeast(sidePad + 16))
+                val plaqueMin = snap16((shortEdge * if (hasNote) 0.27f else 0.235f).roundToInt().coerceAtLeast(baseB))
                 bottomPad = if (hasPlaque) maxOf(baseB, plaqueMin) else baseB
             }
             PrintMatStyle.OBSIDIAN_MAT -> {
@@ -415,7 +416,7 @@ object PlataOffscreenExporter {
                 bottomPad = if (hasPlaque) maxOf(baseB, plaqueMin) else baseB
             }
             else -> {
-                val sideFrac = if (isSquareish) 0.145f else 0.125f
+                val sideFrac = if (isSquareish) 0.15f else 0.13f
                 val bottomWeight = if (ratio >= 1.45f || isSquareish) 1.38f else 1.35f
                 sidePad = snap16((shortEdge * sideFrac).roundToInt().coerceAtLeast(48))
                 topPad = sidePad
@@ -465,7 +466,7 @@ object PlataOffscreenExporter {
 
         when (matStyle) {
             PrintMatStyle.FILED_CARRIER -> {
-                val carrierW = (shortEdge * 0.013f).coerceAtLeast(6f)
+                val carrierW = (shortEdge * 0.024f).coerceAtLeast(12f)
                 val left = offsetX - carrierW
                 val top = offsetY - carrierW
                 val right = offsetX + image.width + carrierW
@@ -475,10 +476,10 @@ object PlataOffscreenExporter {
                     PaperTone.SELENIUM -> Color.rgb(13, 11, 15)
                     PaperTone.WARM -> Color.rgb(16, 13, 10)
                 }
-                val amp = (shortEdge * 0.0011f).coerceAtLeast(0.8f)
+                val amp = (shortEdge * 0.0022f).coerceAtLeast(1.4f)
                 fun jitter(idx: Int, salt: Int): Float =
                     (sin(idx * 1.73 + salt * 4.19) * 0.6 + cos(idx * 3.11 + salt.toDouble()) * 0.4).toFloat() * amp
-                val steps = 48
+                val steps = 56
                 val path = Path().apply {
                     moveTo(left, top)
                     for (i in 1..steps) {
@@ -539,12 +540,19 @@ object PlataOffscreenExporter {
                 canvas.drawRect(offsetX - 0.75f, offsetY - 0.75f, offsetX + image.width + 0.75f, offsetY + image.height + 0.75f, p3)
             }
             PrintMatStyle.INSTANT_PLATE -> {
-                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.argb(38, 0, 0, 0)
+                // Iconic recessed glossy Polaroid film-pocket shadow bezel
+                val pocketPad = (shortEdge * 0.0038f).coerceAtLeast(3.5f)
+                val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(56, 0, 0, 0)
+                    style = Paint.Style.FILL
+                }
+                canvas.drawRect(offsetX - pocketPad, offsetY - pocketPad, offsetX + image.width + pocketPad, offsetY + image.height + pocketPad, fillP)
+                val strokeP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(76, 0, 0, 0)
                     style = Paint.Style.STROKE
                     strokeWidth = (shortEdge * 0.002f).coerceAtLeast(2f)
                 }
-                canvas.drawRect(offsetX - 1f, offsetY - 1f, offsetX + image.width + 1f, offsetY + image.height + 1f, p)
+                canvas.drawRect(offsetX - pocketPad, offsetY - pocketPad, offsetX + image.width + pocketPad, offsetY + image.height + pocketPad, strokeP)
             }
             else -> {
                 val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -573,6 +581,7 @@ object PlataOffscreenExporter {
                 shortEdge = shortEdge,
                 tone = tone,
                 isDarkMount = matStyle.isDarkMount,
+                isInstantPlate = (matStyle == PrintMatStyle.INSTANT_PLATE),
                 plaque = plaque
             )
         }
@@ -682,6 +691,7 @@ object PlataOffscreenExporter {
         shortEdge: Float,
         tone: PaperTone,
         isDarkMount: Boolean,
+        isInstantPlate: Boolean = false,
         plaque: ExhibitionPlaqueSpec
     ) {
         val inkPrimary = if (isDarkMount) Color.argb(235, 232, 228, 221) else Color.argb(235, 28, 28, 31)
@@ -689,13 +699,15 @@ object PlataOffscreenExporter {
         val hairlineColor = if (isDarkMount) Color.argb(38, 255, 255, 255) else Color.argb(36, 28, 28, 31)
         val crimsonDot = Color.rgb(200, 35, 44)
 
-        val plaqueTop = photoBottomY + bottomPad * 0.24f
-        val lineY = plaqueTop - maxOf(10f, shortEdge * 0.012f)
-        val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = hairlineColor
-            strokeWidth = maxOf(1f, shortEdge * 0.0009f)
+        val plaqueTop = photoBottomY + bottomPad * if (isInstantPlate) 0.34f else 0.24f
+        if (!isInstantPlate) {
+            val lineY = plaqueTop - maxOf(10f, shortEdge * 0.012f)
+            val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = hairlineColor
+                strokeWidth = maxOf(1f, shortEdge * 0.0009f)
+            }
+            canvas.drawLine(leftX, lineY, rightX, lineY, hairlinePaint)
         }
-        canvas.drawLine(leftX, lineY, rightX, lineY, hairlinePaint)
 
         val titleSize = maxOf(14f, (shortEdge * 0.018f).roundToInt().toFloat())
         val metaSize = maxOf(11.5f, (shortEdge * 0.0135f).roundToInt().toFloat())
@@ -761,8 +773,9 @@ object PlataOffscreenExporter {
             canvas.drawText("“$note”", leftX, cursorY, notePaint)
         }
 
+        // Right column: Prominent 2-Line-Tall Crimson Dot + AG47 Archival Signature anchored cleanly at bottom-right!
         if (plaque.showBrandStamp) {
-            val brandSize = maxOf(12f, (shortEdge * 0.015f).roundToInt().toFloat())
+            val brandSize = maxOf(24f, (shortEdge * 0.036f).roundToInt().toFloat())
             val brandText = "AG47"
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = inkPrimary
@@ -772,12 +785,15 @@ object PlataOffscreenExporter {
             }
             val textW = brandPaint.measureText(brandText)
             val textX = rightX - textW
-            val baselineY = plaqueTop + brandSize + 2f
+            val twoRowHeight = maxOf(brandSize, (cursorY - plaqueTop) - maxOf(4f, shortEdge * 0.004f))
+            val centerY = plaqueTop + twoRowHeight * 0.5f
+            val fm = brandPaint.fontMetrics
+            val baselineY = centerY - (fm.ascent + fm.descent) * 0.5f
             canvas.drawText(brandText, textX, baselineY, brandPaint)
 
-            val dotR = maxOf(3.2f, brandSize * 0.22f)
-            val dotCx = textX - dotR - maxOf(6f, brandSize * 0.42f)
-            val dotCy = baselineY - brandSize * 0.34f
+            val dotR = maxOf(5.0f, brandSize * 0.17f)
+            val dotCx = textX - dotR - maxOf(8f, brandSize * 0.28f)
+            val dotCy = centerY
             canvas.drawCircle(dotCx, dotCy, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = crimsonDot; style = Paint.Style.FILL })
         }
     }

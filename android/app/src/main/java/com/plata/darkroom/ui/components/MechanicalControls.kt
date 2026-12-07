@@ -1873,140 +1873,103 @@ fun VintageFilmMemoWindow(
         OpticalColorFilter.G11 -> Color(0xFF33A34D)
     }
 
-    // 1. Flush-recessed shorter 135 film-back inspection window sunk directly into brushed titanium plate (zero raised lip, canister + film name ONLY!)
+    // 1. Authentic compact square-ish 35mm camera-back confirmation cutout (66x34dp):
+    // ONLY a cropped middle slice of the cylindrical film canister's side peeks through the dark foam light-seal glass window!
+    // ZERO spool stub & ZERO left/right metal end-caps visible.
+    val stackedLines = remember(stockCode) {
+        val parts = stockCode.trim().split(" ", limit = 2)
+        if (parts.size == 2) parts[0] to parts[1] else stockCode to null
+    }
     Box(
         modifier = modifier
-            .size(width = 118.dp, height = 34.dp)
-            .clip(RoundedCornerShape(6.5.dp))
-            .background(Color(0xFF07080A))
+            .size(width = 66.dp, height = 34.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(0xFF090A0C))
             .border(
                 width = if (isDrawerOpen) 1.2.dp else 0.9.dp,
                 brush = Brush.verticalGradient(
                     listOf(
-                        if (isDrawerOpen) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.72f),
-                        Color.Black.copy(alpha = 0.35f),
-                        Color.White.copy(alpha = 0.68f)
+                        if (isDrawerOpen) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.78f),
+                        Color.Black.copy(alpha = 0.40f),
+                        Color.White.copy(alpha = 0.72f)
                     )
                 ),
-                shape = RoundedCornerShape(6.5.dp)
+                shape = RoundedCornerShape(6.dp)
             )
-            .padding(1.5.dp)
+            .padding(2.6.dp)
     ) {
-        // 2. Pitch-dark camera film chamber interior behind mineral glass
+        // 2. Cropped middle section of the curved 35mm cartridge flank seated deep behind mineral glass
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(5.5.dp))
-                .background(Color(0xFF050608))
+                .clip(RoundedCornerShape(4.dp))
+                .background(livery.body)
         ) {
-            // 3. Authentic 3D horizontal 35mm film canister resting inside chamber (canister body + film name ONLY)
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(5.dp)
+                        .fillMaxHeight()
+                        .background(livery.accent)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(0.7.dp)
+                        .fillMaxHeight()
+                        .background(if (livery.isLightBody) Color.Black.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.20f))
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = stackedLines.first,
+                        color = livery.ink,
+                        fontSize = if (stackedLines.second == null) 9.2.sp else 8.4.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 0.3.sp,
+                        lineHeight = 9.5.sp,
+                        maxLines = 1
+                    )
+                    stackedLines.second?.let { bot ->
+                        Text(
+                            text = bot,
+                            color = livery.subInk,
+                            fontSize = 8.6.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 0.45.sp,
+                            lineHeight = 9.5.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // Deep 3D cylindrical barrel curvature shading (curving away vertically past the cutout!)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 2.5.dp, vertical = 3.dp)
-                    .clip(RoundedCornerShape(2.8.dp))
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 4.5.dp, height = 12.dp)
-                            .clip(RoundedCornerShape(1.2.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    0.00f to Color(0xFF24262B),
-                                    0.36f to Color(0xFF8A8E96),
-                                    0.72f to Color(0xFF3E4148),
-                                    1.00f to Color(0xFF141518)
-                                )
-                            )
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .width(8.5.dp)
-                            .fillMaxHeight()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.00f to Color(0xFF0F1012),
-                                    0.28f to Color(0xFF484B52),
-                                    0.40f to Color(0xFF7A7E86),
-                                    0.65f to Color(0xFF2E3036),
-                                    1.00f to Color(0xFF0D0E10)
-                                )
-                            )
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .background(livery.body),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(6.5.dp)
-                                .fillMaxHeight()
-                                .background(livery.accent)
+                    .background(
+                        Brush.verticalGradient(
+                            0.00f to Color.Black.copy(alpha = 0.72f),
+                            0.16f to Color.Black.copy(alpha = 0.18f),
+                            0.31f to Color.White.copy(alpha = if (livery.isLightBody) 0.34f else 0.22f),
+                            0.52f to Color.Transparent,
+                            0.78f to Color.Black.copy(alpha = 0.22f),
+                            1.00f to Color.Black.copy(alpha = 0.80f)
                         )
-                        Box(
-                            modifier = Modifier
-                                .width(0.7.dp)
-                                .fillMaxHeight()
-                                .background(if (livery.isLightBody) Color.Black.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.18f))
-                        )
-                        Box(
-                            modifier = Modifier.weight(1f).padding(horizontal = 3.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stockCode,
-                                color = livery.ink,
-                                fontSize = 10.2.sp,
-                                fontWeight = FontWeight.Black,
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 0.3.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .width(8.5.dp)
-                            .fillMaxHeight()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.00f to Color(0xFF0F1012),
-                                    0.28f to Color(0xFF484B52),
-                                    0.40f to Color(0xFF7A7E86),
-                                    0.65f to Color(0xFF2E3036),
-                                    1.00f to Color(0xFF0D0E10)
-                                )
-                            )
                     )
-                }
+            )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0.00f to Color.Black.copy(alpha = 0.70f),
-                                0.16f to Color.Black.copy(alpha = 0.15f),
-                                0.28f to Color.White.copy(alpha = if (livery.isLightBody) 0.30f else 0.20f),
-                                0.48f to Color.Transparent,
-                                0.76f to Color.Black.copy(alpha = 0.18f),
-                                1.00f to Color.Black.copy(alpha = 0.76f)
-                            )
-                        )
-                )
-            }
-
-            // Deep flush inner drop shadow + subtle diagonal glass glint
+            // Deep flush inner drop shadow + subtle diagonal mineral-glass glint
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawRect(
                     brush = Brush.verticalGradient(

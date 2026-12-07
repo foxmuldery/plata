@@ -138,8 +138,19 @@ final class SoundEngine: ObservableObject {
     }
 
     /// Solid mechanical cassette / latch click when loading a film stock.
+    /// Authentic 35mm film-loading latch thud + 4-tooth mechanical film-advance lever wind & spring return clack.
     func playFilmLoad() {
         play(.filmLoad)
+        guard isSoundEnabled else { return }
+        let ratchetDelays: [TimeInterval] = [0.115, 0.170, 0.225, 0.280]
+        for delay in ratchetDelays {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.play(.detentTick, microPitchVariance: true)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.355) { [weak self] in
+            self?.play(.switchSnap)
+        }
     }
 
     /// Mechanical darkroom enlarger timer relay click & ticking start.
