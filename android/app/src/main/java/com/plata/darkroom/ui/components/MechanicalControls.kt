@@ -602,9 +602,10 @@ fun EnlargerHeadAssembly(
                         Text(
                             text = "Ag47 · 35mm",
                             color = Color.Black.copy(alpha = 0.68f),
-                            fontSize = 6.5.sp,
+                            fontSize = 6.8.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FontFamily.SansSerif,
+                            letterSpacing = (-0.25).sp
                         )
                     }
                 }
@@ -1780,7 +1781,10 @@ fun VintageFilmMemoWindow(
     iso: Int,
     filter: OpticalColorFilter,
     isDrawerOpen: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    width: Dp = 148.dp,
+    height: Dp = 44.dp,
+    onDarkVulcanite: Boolean = true
 ) {
     val livery = remember(stockCode) {
         val key = stockCode.uppercase(Locale.US)
@@ -1873,36 +1877,45 @@ fun VintageFilmMemoWindow(
         OpticalColorFilter.G11 -> Color(0xFF33A34D)
     }
 
-    // 1. Authentic compact square-ish 35mm camera-back confirmation cutout (66x34dp):
-    // ONLY a cropped middle slice of the cylindrical film canister's side peeks through the dark foam light-seal glass window!
-    // ZERO spool stub & ZERO left/right metal end-caps visible.
+    // Authentic Wetzlar camera-back recessed 35mm film memo window with twin brushed-steel retaining brackets:
+    // Inset into matte-black Vulcanite leatherette, showing curved 35mm cartridge flank + livery stripe + bold code + ISO · 36 + DX checkerboard.
+    val isWideBackWindow = width >= 110.dp
     val stackedLines = remember(stockCode) {
         val parts = stockCode.trim().split(" ", limit = 2)
         if (parts.size == 2) parts[0] to parts[1] else stockCode to null
     }
+    val cornerRadius = if (isWideBackWindow) 8.dp else 6.dp
     Box(
         modifier = modifier
-            .size(width = 66.dp, height = 34.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .size(width = width, height = height)
+            .clip(RoundedCornerShape(cornerRadius))
             .background(Color(0xFF090A0C))
             .border(
-                width = if (isDrawerOpen) 1.2.dp else 0.9.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        if (isDrawerOpen) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.78f),
-                        Color.Black.copy(alpha = 0.40f),
-                        Color.White.copy(alpha = 0.72f)
-                    )
+                width = if (isDrawerOpen) 1.35.dp else if (onDarkVulcanite) 1.15.dp else 0.9.dp,
+                brush = Brush.linearGradient(
+                    if (onDarkVulcanite) {
+                        listOf(
+                            if (isDrawerOpen) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.95f) else Color.White.copy(alpha = 0.38f),
+                            Color(0xFF56585E),
+                            Color.White.copy(alpha = 0.22f)
+                        )
+                    } else {
+                        listOf(
+                            if (isDrawerOpen) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.78f),
+                            Color.Black.copy(alpha = 0.40f),
+                            Color.White.copy(alpha = 0.72f)
+                        )
+                    }
                 ),
-                shape = RoundedCornerShape(6.dp)
+                shape = RoundedCornerShape(cornerRadius)
             )
-            .padding(2.6.dp)
     ) {
-        // 2. Cropped middle section of the curved 35mm cartridge flank seated deep behind mineral glass
+        // 2. Curved 35mm cartridge flank seated deep behind mineral glass
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(4.dp))
+                .padding(if (isWideBackWindow) 3.5.dp else 2.6.dp)
+                .clip(RoundedCornerShape(if (isWideBackWindow) 5.dp else 4.dp))
                 .background(livery.body)
         ) {
             Row(
@@ -1911,88 +1924,545 @@ fun VintageFilmMemoWindow(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(5.dp)
+                        .width(if (isWideBackWindow) 9.dp else 5.dp)
                         .fillMaxHeight()
                         .background(livery.accent)
                 )
                 Box(
                     modifier = Modifier
-                        .width(0.7.dp)
+                        .width(0.9.dp)
                         .fillMaxHeight()
-                        .background(if (livery.isLightBody) Color.Black.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.20f))
+                        .background(if (livery.isLightBody) Color.Black.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.22f))
                 )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 3.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = stackedLines.first,
-                        color = livery.ink,
-                        fontSize = if (stackedLines.second == null) 9.2.sp else 8.4.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 0.3.sp,
-                        lineHeight = 9.5.sp,
-                        maxLines = 1
-                    )
-                    stackedLines.second?.let { bot ->
+                if (isWideBackWindow) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.5.dp)
+                        ) {
+                            Text(
+                                text = stockCode,
+                                color = livery.ink,
+                                fontSize = 11.8.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.35.sp,
+                                lineHeight = 12.5.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.5.dp)
+                                        .clip(CircleShape)
+                                        .background(PlataMaterialColors.CrimsonAccent)
+                                )
+                                Text(
+                                    text = "ISO $iso · 36",
+                                    color = livery.subInk,
+                                    fontSize = 7.8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 0.3.sp,
+                                    lineHeight = 9.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        // Authentic 2x3 silver DX checkerboard micro-mark on right flank of 35mm cartridge
+                        val dxStrong = if (livery.isLightBody) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.65f)
+                        val dxDim = if (livery.isLightBody) Color.Black.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.16f)
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(1.5.dp),
+                            modifier = Modifier.padding(end = 2.dp)
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.5.dp)) {
+                                Box(Modifier.size(4.dp).background(dxStrong))
+                                Box(Modifier.size(4.dp).background(dxDim))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.5.dp)) {
+                                Box(Modifier.size(4.dp).background(dxDim))
+                                Box(Modifier.size(4.dp).background(dxStrong))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.5.dp)) {
+                                Box(Modifier.size(4.dp).background(dxStrong))
+                                Box(Modifier.size(4.dp).background(dxStrong))
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Text(
-                            text = bot,
-                            color = livery.subInk,
-                            fontSize = 8.6.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            text = stackedLines.first,
+                            color = livery.ink,
+                            fontSize = if (stackedLines.second == null) 9.2.sp else 8.4.sp,
+                            fontWeight = FontWeight.Black,
                             fontFamily = FontFamily.Monospace,
-                            letterSpacing = 0.45.sp,
+                            letterSpacing = 0.3.sp,
                             lineHeight = 9.5.sp,
                             maxLines = 1
                         )
+                        stackedLines.second?.let { bot ->
+                            Text(
+                                text = bot,
+                                color = livery.subInk,
+                                fontSize = 8.6.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.45.sp,
+                                lineHeight = 9.5.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
 
-            // Deep 3D cylindrical barrel curvature shading (curving away vertically past the cutout!)
+            // Deep 3D cylindrical barrel curvature shading
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.00f to Color.Black.copy(alpha = 0.72f),
-                            0.16f to Color.Black.copy(alpha = 0.18f),
-                            0.31f to Color.White.copy(alpha = if (livery.isLightBody) 0.34f else 0.22f),
+                            0.00f to Color.Black.copy(alpha = 0.64f),
+                            0.16f to Color.Black.copy(alpha = 0.12f),
+                            0.30f to Color.White.copy(alpha = if (livery.isLightBody) 0.34f else 0.22f),
                             0.52f to Color.Transparent,
-                            0.78f to Color.Black.copy(alpha = 0.22f),
-                            1.00f to Color.Black.copy(alpha = 0.80f)
+                            0.78f to Color.Black.copy(alpha = 0.18f),
+                            1.00f to Color.Black.copy(alpha = 0.72f)
                         )
                     )
             )
 
-            // Deep flush inner drop shadow + subtle diagonal mineral-glass glint
+            // Deep flush inner drop shadow + diagonal mineral-glass glint
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawRect(
                     brush = Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.78f),
+                        0.0f to Color.Black.copy(alpha = 0.72f),
                         0.20f to Color.Transparent,
                         0.84f to Color.Transparent,
-                        1.0f to Color.Black.copy(alpha = 0.62f)
+                        1.0f to Color.Black.copy(alpha = 0.58f)
                     )
                 )
                 val streak = Path().apply {
-                    moveTo(size.width * 0.10f, 0f)
-                    lineTo(size.width * 0.28f, 0f)
-                    lineTo(size.width * 0.14f, size.height)
+                    moveTo(size.width * 0.14f, 0f)
+                    lineTo(size.width * 0.34f, 0f)
+                    lineTo(size.width * 0.18f, size.height)
                     lineTo(-size.width * 0.02f, size.height)
                     close()
                 }
                 drawPath(
                     path = streak,
                     brush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.03f))
+                        listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.02f))
                     )
                 )
             }
+        }
+
+        // Authentic left/right machined steel film-memo retainer clips
+        if (isWideBackWindow) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(width = 2.6.dp, height = 18.dp)
+                    .clip(RoundedCornerShape(1.2.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFFC7C9CE), Color(0xFF6B6E75), Color(0xFF9EA1A8))))
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(width = 2.6.dp, height = 18.dp)
+                    .clip(RoundedCornerShape(1.2.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFFC7C9CE), Color(0xFF6B6E75), Color(0xFF9EA1A8))))
+            )
+        }
+    }
+}
+
+/**
+ * Authentic Full-Circle Camera Top-Deck Knurled Rotary Shutter Speed Dial (for Landscape Twin-Dial Right Grip).
+ * Sits shoulder-to-shoulder beside `FullRotaryEVDial` like the twin machined dials on a real rangefinder top deck!
+ */
+@Composable
+fun FullRotaryShutterDial(
+    activeMode: com.plata.darkroom.model.ShutterSpeedMode,
+    audio: PlataAudioHaptics,
+    onSelectMode: (com.plata.darkroom.model.ShutterSpeedMode) -> Unit,
+    modifier: Modifier = Modifier,
+    liveShutterLabel: String = "1/125s",
+    diameter: Dp = 80.dp
+) {
+    val stops = com.plata.darkroom.model.ShutterSpeedMode.entries
+    val targetIdx = stops.indexOf(activeMode).coerceAtLeast(0)
+    val animIdx = remember { Animatable(targetIdx.toFloat()) }
+    val scope = rememberCoroutineScope()
+    var isDragging by remember { mutableStateOf(false) }
+    var lastDetent by remember { mutableIntStateOf(targetIdx) }
+    val latestOnSelect by rememberUpdatedState(onSelectMode)
+
+    LaunchedEffect(targetIdx) {
+        if (!isDragging) {
+            lastDetent = targetIdx
+            animIdx.animateTo(targetIdx.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f))
+        }
+    }
+
+    val textPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+    }
+    val readoutText = if (activeMode == com.plata.darkroom.model.ShutterSpeedMode.AUTO) liveShutterLabel else "${activeMode.code}s"
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(diameter)
+                .pointerInput(Unit) {
+                    detectTapGestures { tap ->
+                        val cur = animIdx.value.roundToInt().coerceIn(0, stops.lastIndex)
+                        val next = if (tap.x < size.width * 0.5f) (cur - 1).coerceAtLeast(0) else (cur + 1).coerceAtMost(stops.lastIndex)
+                        if (next != cur) {
+                            lastDetent = next
+                            audio.playSwitchSnap()
+                            latestOnSelect(stops[next])
+                        }
+                        scope.launch { animIdx.animateTo(next.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragStart = { isDragging = true },
+                        onDragEnd = {
+                            isDragging = false
+                            val nearest = animIdx.value.roundToInt().coerceIn(0, stops.lastIndex)
+                            if (nearest != lastDetent) {
+                                lastDetent = nearest
+                                latestOnSelect(stops[nearest])
+                            }
+                            scope.launch { animIdx.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            val nearest = animIdx.value.roundToInt().coerceIn(0, stops.lastIndex)
+                            scope.launch { animIdx.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                        }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val nextRaw = (animIdx.value - dragAmount / 26.dp.toPx()).coerceIn(-0.2f, stops.lastIndex + 0.2f)
+                        scope.launch { animIdx.snapTo(nextRaw) }
+                        val nearest = nextRaw.roundToInt().coerceIn(0, stops.lastIndex)
+                        if (nearest != lastDetent) {
+                            lastDetent = nearest
+                            audio.playSwitchSnap()
+                            latestOnSelect(stops[nearest])
+                        }
+                    }
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                val outerR = minOf(size.width, size.height) * 0.49f
+                val gearR = outerR - 2.5.dp.toPx()
+                val faceR = gearR - 5.5.dp.toPx()
+                val continuous = animIdx.value
+
+                drawCircle(Color(0xFF0A0B0D), radius = outerR, center = center)
+                drawCircle(Color.White.copy(alpha = 0.22f), radius = outerR, center = center, style = Stroke(1.dp.toPx()))
+                drawCircle(
+                    brush = Brush.linearGradient(listOf(Color(0xFFDBDEE2), Color(0xFF80848B), Color(0xFF474A51), Color(0xFFB8BCC4))),
+                    radius = gearR,
+                    center = center
+                )
+                val toothCount = 44
+                val rotRad = continuous * 0.62f
+                for (i in 0 until toothCount) {
+                    val a = (i.toDouble() / toothCount) * PI * 2.0 - rotRad
+                    drawLine(
+                        color = Color.Black.copy(alpha = 0.60f),
+                        start = Offset(center.x + cos(a).toFloat() * faceR, center.y + sin(a).toFloat() * faceR),
+                        end = Offset(center.x + cos(a).toFloat() * gearR, center.y + sin(a).toFloat() * gearR),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFF303238), Color(0xFF17181C), Color(0xFF0D0E11)),
+                        center = Offset(center.x - faceR * 0.2f, center.y - faceR * 0.2f),
+                        radius = faceR
+                    ),
+                    radius = faceR,
+                    center = center
+                )
+                drawCircle(Color.White.copy(alpha = 0.22f), radius = faceR, center = center, style = Stroke(0.75.dp.toPx()))
+                val capR = 9.dp.toPx()
+                drawCircle(
+                    brush = Brush.linearGradient(listOf(Color(0xFFB8BCC4), Color(0xFF4C4F56))),
+                    radius = capR,
+                    center = center
+                )
+
+                val labelR = faceR * 0.67f
+                val stepAngle = 0.72
+                stops.forEachIndexed { idx, stop ->
+                    val delta = idx - continuous
+                    val a = -PI / 2.0 + delta * stepAngle
+                    val isActive = abs(delta) < 0.35f
+                    val isAuto = stop == com.plata.darkroom.model.ShutterSpeedMode.AUTO
+                    val x = center.x + cos(a).toFloat() * labelR
+                    val y = center.y + sin(a).toFloat() * labelR
+                    val shortTxt = if (isAuto) "A" else stop.code.replace("1/1000", "1K").replace("1/", "")
+                    textPaint.textSize = (if (isAuto) 10.5.sp else if (isActive) 8.8.sp else 7.5.sp).toPx()
+                    textPaint.isFakeBoldText = isActive || isAuto
+                    textPaint.color = when {
+                        isAuto -> android.graphics.Color.rgb(200, 35, 44)
+                        isActive -> android.graphics.Color.WHITE
+                        else -> android.graphics.Color.rgb(160, 162, 168)
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(shortTxt, x, y + textPaint.textSize * 0.35f, textPaint)
+                }
+
+                // Fixed crimson 12 o'clock index triangle
+                val tri = Path().apply {
+                    moveTo(center.x, center.y - outerR + 1.dp.toPx())
+                    lineTo(center.x - 3.2.dp.toPx(), center.y - outerR - 3.dp.toPx())
+                    lineTo(center.x + 3.2.dp.toPx(), center.y - outerR - 3.dp.toPx())
+                    close()
+                }
+                drawPath(tri, color = PlataMaterialColors.CrimsonAccent)
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .size(width = 56.dp, height = 18.dp)
+                .clip(RoundedCornerShape(4.5.dp))
+                .background(Color(0xFF0D0E10))
+                .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(4.5.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = readoutText,
+                color = Color(0xFFE0E2E6),
+                fontSize = 8.6.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+/**
+ * Authentic Full-Circle Camera Top-Deck Knurled Rotary EV Compensation Dial (+2 .. 0 .. -2 EV).
+ * Twin counterpart of `FullRotaryShutterDial` for Landscape Right Grip!
+ */
+@Composable
+fun FullRotaryEVDial(
+    evBias: Float,
+    audio: PlataAudioHaptics,
+    onEvChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    diameter: Dp = 80.dp
+) {
+    val animEv = remember { Animatable(evBias) }
+    val scope = rememberCoroutineScope()
+    var isDragging by remember { mutableStateOf(false) }
+    var lastEmitted by remember { mutableFloatStateOf(evBias) }
+    val latestOnEvChange by rememberUpdatedState(onEvChange)
+
+    LaunchedEffect(evBias) {
+        if (!isDragging) {
+            lastEmitted = evBias
+            animEv.animateTo(evBias, spring(dampingRatio = 0.78f, stiffness = 480f))
+        }
+    }
+
+    val textPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+    }
+    val isOffset = abs(evBias) > 0.05f
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(diameter)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            audio.playVernierZero()
+                            lastEmitted = 0f
+                            latestOnEvChange(0f)
+                            scope.launch { animEv.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                        },
+                        onTap = { tap ->
+                            val step = if (tap.x < size.width * 0.5f) -0.3f else 0.3f
+                            val nextRaw = (evBias + step).coerceIn(-2f, 2f)
+                            val rounded = (nextRaw * 10f).roundToInt() / 10f
+                            val snapped = if (abs(rounded) < 0.06f) 0f else rounded
+                            lastEmitted = snapped
+                            if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
+                            latestOnEvChange(snapped)
+                            scope.launch { animEv.animateTo(snapped, spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                        }
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragStart = { isDragging = true },
+                        onDragEnd = {
+                            isDragging = false
+                            scope.launch { animEv.animateTo(lastEmitted, spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            scope.launch { animEv.animateTo(lastEmitted, spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                        }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val raw = (animEv.value - dragAmount / 28.dp.toPx()).coerceIn(-2f, 2f)
+                        scope.launch { animEv.snapTo(raw) }
+                        val snapped = if (abs(raw) < 0.14f) {
+                            0f
+                        } else {
+                            val third = (raw * 3f).roundToInt() / 3f
+                            ((third * 10f).roundToInt() / 10f).coerceIn(-2f, 2f)
+                        }
+                        if (abs(snapped - lastEmitted) >= 0.05f) {
+                            lastEmitted = snapped
+                            if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
+                            latestOnEvChange(snapped)
+                        }
+                    }
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                val outerR = minOf(size.width, size.height) * 0.49f
+                val gearR = outerR - 2.5.dp.toPx()
+                val faceR = gearR - 5.5.dp.toPx()
+                val continuous = animEv.value
+
+                drawCircle(Color(0xFF0A0B0D), radius = outerR, center = center)
+                drawCircle(Color.White.copy(alpha = 0.22f), radius = outerR, center = center, style = Stroke(1.dp.toPx()))
+                drawCircle(
+                    brush = Brush.linearGradient(listOf(Color(0xFFDBDEE2), Color(0xFF80848B), Color(0xFF474A51), Color(0xFFB8BCC4))),
+                    radius = gearR,
+                    center = center
+                )
+                val toothCount = 44
+                val rotRad = continuous * 0.62f
+                for (i in 0 until toothCount) {
+                    val a = (i.toDouble() / toothCount) * PI * 2.0 - rotRad
+                    drawLine(
+                        color = Color.Black.copy(alpha = 0.60f),
+                        start = Offset(center.x + cos(a).toFloat() * faceR, center.y + sin(a).toFloat() * faceR),
+                        end = Offset(center.x + cos(a).toFloat() * gearR, center.y + sin(a).toFloat() * gearR),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFF303238), Color(0xFF17181C), Color(0xFF0D0E11)),
+                        center = Offset(center.x - faceR * 0.2f, center.y - faceR * 0.2f),
+                        radius = faceR
+                    ),
+                    radius = faceR,
+                    center = center
+                )
+                drawCircle(Color.White.copy(alpha = 0.22f), radius = faceR, center = center, style = Stroke(0.75.dp.toPx()))
+                val capR = 9.dp.toPx()
+                drawCircle(
+                    brush = Brush.linearGradient(listOf(Color(0xFFB8BCC4), Color(0xFF4C4F56))),
+                    radius = capR,
+                    center = center
+                )
+
+                val labelR = faceR * 0.67f
+                val stepAngle = 0.72
+                listOf(-2, -1, 0, 1, 2).forEach { stopVal ->
+                    val delta = stopVal - continuous
+                    val a = -PI / 2.0 + delta * stepAngle
+                    val isActive = abs(delta) < 0.35f
+                    val x = center.x + cos(a).toFloat() * labelR
+                    val y = center.y + sin(a).toFloat() * labelR
+                    val label = if (stopVal == 0) "0" else if (stopVal > 0) "+$stopVal" else "$stopVal"
+                    textPaint.textSize = (if (stopVal == 0) 10.5.sp else if (isActive) 9.sp else 7.8.sp).toPx()
+                    textPaint.isFakeBoldText = isActive || stopVal == 0
+                    textPaint.color = when {
+                        stopVal < 0 -> android.graphics.Color.rgb(200, 35, 44)
+                        isActive -> android.graphics.Color.WHITE
+                        else -> android.graphics.Color.rgb(164, 166, 172)
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(label, x, y + textPaint.textSize * 0.35f, textPaint)
+                }
+
+                val tri = Path().apply {
+                    moveTo(center.x, center.y - outerR + 1.dp.toPx())
+                    lineTo(center.x - 3.2.dp.toPx(), center.y - outerR - 3.dp.toPx())
+                    lineTo(center.x + 3.2.dp.toPx(), center.y - outerR - 3.dp.toPx())
+                    close()
+                }
+                drawPath(tri, color = PlataMaterialColors.CrimsonAccent)
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .size(width = 56.dp, height = 18.dp)
+                .clip(RoundedCornerShape(4.5.dp))
+                .background(Color(0xFF0D0E10))
+                .border(
+                    0.8.dp,
+                    if (isOffset) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.22f),
+                    RoundedCornerShape(4.5.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = String.format(Locale.US, "%s%.1f EV", if (evBias > 0.05f) "+" else "", evBias),
+                color = if (isOffset) PlataMaterialColors.CrimsonReadout else Color(0xFFE0E2E6),
+                fontSize = 8.6.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }

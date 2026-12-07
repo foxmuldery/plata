@@ -227,84 +227,91 @@ struct FilmCatalogSheet: View {
     }
 
     var body: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                sheetHeader
+        GeometryReader { rootGeo in
+            let isLandscape = rootGeo.size.width > rootGeo.size.height
+            let globalFrame = rootGeo.frame(in: .global)
+            ZStack {
+                VStack(spacing: 0) {
+                    sheetHeader
 
-                // Recessed Museum Lightbox Dual Portrait Comparison Stage (flows directly into Cabinet / Datasheet with ZERO noisy filter bar!)
-                splitComparisonStage
-                    .padding(.horizontal, 14)
-                    .padding(.top, 4)
-                    .padding(.bottom, 8)
+                    if isLandscape {
+                        HStack(spacing: 12) {
+                            VStack(spacing: 8) {
+                                splitComparisonStageView(fixedHeight: nil)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                Rectangle()
-                    .fill(Color.white.opacity(0.10))
-                    .frame(height: 0.7)
+                                if !isDatasheetMode, let stock = detailStock {
+                                    filmDatasheetDetailCard(stock: stock)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                                }
 
-                // Smoked-Walnut Cabinet Mode (4 boxes/shelf) OR Rich Datasheet List Mode
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(spacing: isDatasheetMode ? 9 : 0) {
-                        if filteredSortedStocks.isEmpty {
-                            Text(l10n.tr("当前筛选暂无胶卷"))
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(PlataColors.dimEngraving)
-                                .padding(.vertical, 44)
-                        } else if isDatasheetMode {
-                            ForEach(filteredSortedStocks) { stock in
-                                datasheetListRow(stock: stock)
+                                bottomActionBarView(chamberHeight: 94)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.top, 10)
-                        } else {
-                            ForEach(Array(shelfRows.enumerated()), id: \.offset) { _, row in
-                                walnutShelfRow(stocks: row)
-                            }
+                            .frame(width: max(280, min(rootGeo.size.width * 0.44, 380)))
+                            .frame(maxHeight: .infinity)
+
+                            cabinetShelvesScrollView
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .stroke(Color.white.opacity(0.10), lineWidth: 0.8)
+                                )
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                    } else {
+                        // Recessed Museum Lightbox Dual Portrait Comparison Stage (flows directly into Cabinet / Datasheet with ZERO noisy filter bar!)
+                        splitComparisonStageView(fixedHeight: 214)
+                            .padding(.horizontal, 14)
+                            .padding(.top, 4)
+                            .padding(.bottom, 8)
+
+                        Rectangle()
+                            .fill(Color.white.opacity(0.10))
+                            .frame(height: 0.7)
+
+                        cabinetShelvesScrollView
+
+                        // Contextual Film Datasheet Detail Card (opens when tapping any box/nameplate in Cabinet Mode!)
+                        if !isDatasheetMode, let stock = detailStock {
+                            filmDatasheetDetailCard(stock: stock)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+
+                        // Bottom Pure Drag-to-Load Recessed 35mm Film-Loading Chamber
+                        bottomActionBarView(chamberHeight: 118)
                     }
-                    .padding(.bottom, detailStock != nil && !isDatasheetMode ? 12 : 16)
                 }
-                .scrollDisabled(draggingStock != nil)
-                .background(isDatasheetMode ? AnyView(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0)) : AnyView(walnutCabinetInteriorBackdrop))
+                .background(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0).ignoresSafeArea())
 
-                // Contextual Film Datasheet Detail Card (opens when tapping any box/nameplate in Cabinet Mode!)
-                if !isDatasheetMode, let stock = detailStock {
-                    filmDatasheetDetailCard(stock: stock)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                // Floating lifted 3D film box ghost following the finger 1:1 during Drag-to-Load
+                if let dragged = draggingStock, let loc = dragFingerLocation {
+                    dragGhostBoxView(stock: dragged)
+                        .position(loc)
+                        .allowsHitTesting(false)
+                        .zIndex(99)
                 }
-
-                // Bottom Pure Drag-to-Load Recessed 35mm Film-Loading Chamber
-                bottomActionBar
             }
-            .background(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0).ignoresSafeArea())
-
-            // Floating lifted 3D film box ghost following the finger 1:1 during Drag-to-Load
-            if let dragged = draggingStock, let loc = dragFingerLocation {
-                dragGhostBoxView(stock: dragged)
-                    .position(loc)
-                    .allowsHitTesting(false)
-                    .zIndex(99)
-            }
+            .onAppear { cabinetRootFrame = globalFrame }
+            .onChange(of: globalFrame) { _, next in cabinetRootFrame = next }
         }
-        .background(
-            GeometryReader { rootGeo in
-                let globalFrame = rootGeo.frame(in: .global)
-                Color.clear
-                    .onAppear { cabinetRootFrame = globalFrame }
-                    .onChange(of: globalFrame) { _, next in cabinetRootFrame = next }
-            }
-        )
+        .background(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0).ignoresSafeArea())
         .onPreferenceChange(CabinetDropZoneKey.self) { rect in
             dropZoneFrame = rect
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(24)
-        .presentationBackground(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0))
         .onAppear {
             FilmBoxThumbnailCache.shared.prewarm(names: recipeStore.stocks.map(\.studioBoxAssetName))
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                 metalRefreshToken += 1
             }
+        }
+        .onDisappear {
+            draggingStock = nil
+            dragFingerLocation = nil
+            isHoveringDropZone = false
         }
         .sheet(isPresented: $showRecipeImportSheet) {
             RecipeImportSheet(initialPayload: nil) { imported in
@@ -313,6 +320,32 @@ struct FilmCatalogSheet: View {
             }
             .environmentObject(recipeStore)
         }
+    }
+
+    private var cabinetShelvesScrollView: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVStack(spacing: isDatasheetMode ? 9 : 0) {
+                if filteredSortedStocks.isEmpty {
+                    Text(l10n.tr("当前筛选暂无胶卷"))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                        .padding(.vertical, 44)
+                } else if isDatasheetMode {
+                    ForEach(filteredSortedStocks) { stock in
+                        datasheetListRow(stock: stock)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 10)
+                } else {
+                    ForEach(Array(shelfRows.enumerated()), id: \.offset) { _, row in
+                        walnutShelfRow(stocks: row)
+                    }
+                }
+            }
+            .padding(.bottom, detailStock != nil && !isDatasheetMode ? 12 : 16)
+        }
+        .scrollDisabled(draggingStock != nil)
+        .background(isDatasheetMode ? AnyView(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0)) : AnyView(walnutCabinetInteriorBackdrop))
     }
 
     // MARK: - Brushed Titanium Cabinet Header
@@ -411,8 +444,9 @@ struct FilmCatalogSheet: View {
 
     // MARK: - Dual Side-by-Side Identical Vertical Portrait Comparison Stage (Zero Wipe Required!)
 
-    private var splitComparisonStage: some View {
-        HStack(spacing: 5) {
+    @ViewBuilder
+    private func splitComparisonStageView(fixedHeight: CGFloat?) -> some View {
+        let stage = HStack(spacing: 5) {
             // Left Vertical Frame: Selected Film Emulsion (full identical portrait/architecture framing!)
             ZStack(alignment: .bottomLeading) {
                 MonochromeMetalView(
@@ -492,8 +526,14 @@ struct FilmCatalogSheet: View {
                     .stroke(Color.white.opacity(0.14), lineWidth: 0.8)
             )
         }
-        .frame(height: 214)
-        .shadow(color: .black.opacity(0.72), radius: 7, y: 3)
+        if let fixedHeight {
+            stage
+                .frame(height: fixedHeight)
+                .shadow(color: .black.opacity(0.72), radius: 7, y: 3)
+        } else {
+            stage
+                .shadow(color: .black.opacity(0.72), radius: 7, y: 3)
+        }
     }
 
     // MARK: - Slim Gunmetal Cabinet Lip Rail (Filter + Sort + Detail Toggle)
@@ -1028,7 +1068,7 @@ struct FilmCatalogSheet: View {
 
     // MARK: - Photorealistic Opened 35mm German Mechanical Camera Film Chamber (Rewind Fork + Steel Rails + Shutter Gate + Toothed Sprocket + Slotted Take-Up Spool!)
 
-    private var bottomActionBar: some View {
+    private func bottomActionBarView(chamberHeight: CGFloat) -> some View {
         let isDragging = (draggingStock != nil)
         let activeTarget = draggingStock ?? candidateStock
         return ZStack {
@@ -1107,7 +1147,7 @@ struct FilmCatalogSheet: View {
                     .allowsHitTesting(false)
                 }
                 .aspectRatio(1200.0 / 575.0, contentMode: .fit)
-                .frame(height: 118)
+                .frame(height: chamberHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 9, style: .continuous)

@@ -274,10 +274,10 @@ fun PrintRoomScreen(
                 Text(
                     text = "Ag47 · ${tr("装裱室")}",
                     color = warmIvory,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.SansSerif,
-                    letterSpacing = 0.2.sp
+                    letterSpacing = (-0.35).sp
                 )
             }
 

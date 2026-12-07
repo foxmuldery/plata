@@ -531,13 +531,27 @@ fun DarkroomScreen(
                                         .clip(RoundedCornerShape(4.dp))
                                         .border(if (isExposing) 2.2.dp else 1.5.dp, Color(0xFFFCF8EE), RoundedCornerShape(4.dp))
                                 )
-                                Text(
-                                    text = "Ag47 · 35mm",
-                                    color = PlataColors.BrushedSilverMid,
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    CrimsonPilotDot(size = 5.5.dp, glow = false, concave = true)
+                                    Text(
+                                        text = "Ag47",
+                                        color = PlataColors.TextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.SansSerif,
+                                        letterSpacing = (-0.4).sp
+                                    )
+                                    Text(
+                                        text = "· 35mm",
+                                        color = PlataColors.BrushedSilverMid,
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -826,7 +840,8 @@ fun DarkroomScreen(
                         color = Color.White,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.SansSerif,
+                        letterSpacing = (-0.35).sp
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Box(

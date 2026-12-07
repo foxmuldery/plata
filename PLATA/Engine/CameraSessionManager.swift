@@ -167,6 +167,33 @@ final class CameraSessionManager: NSObject, ObservableObject {
             self?.lastMemoryWarningTime = CFAbsoluteTimeGetCurrent()
             self?.rawDecodeContext.clearCaches()
         }
+        NotificationCenter.default.addObserver(
+            forName: AVCaptureSession.runtimeErrorNotification,
+            object: session,
+            queue: nil
+        ) { [weak self] note in
+            let errDesc = (note.userInfo?[AVCaptureSessionErrorKey] as? NSError)?.localizedDescription ?? "unknown"
+            LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "AVCaptureSession runtime error: \(errDesc) — auto-recovering")
+            self?.sessionQueue.async { [weak self] in
+                guard let self, self.isConfigured else { return }
+                if !self.session.isRunning {
+                    self.session.startRunning()
+                }
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: AVCaptureSession.interruptionEndedNotification,
+            object: session,
+            queue: nil
+        ) { [weak self] _ in
+            LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .info, "AVCaptureSession interruption ended — ensuring running")
+            self?.sessionQueue.async { [weak self] in
+                guard let self, self.isConfigured else { return }
+                if !self.session.isRunning {
+                    self.session.startRunning()
+                }
+            }
+        }
     }
 
     func activeFocalStops(for mode: FocalLengthMode) -> [AdaptiveFocalStop] {
@@ -210,7 +237,8 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
             let newDevice: AVCaptureDevice?
             if targetFront {
-                let frontTypes: [AVCaptureDevice.DeviceType] = [.builtInTrueDepthCamera, .builtInWideAngleCamera]
+                // Prefer standard 2D wide front camera FIRST (avoids TrueDepth IR dot-projector stall/freeze on A12/XS Max!)
+                let frontTypes: [AVCaptureDevice.DeviceType] = [.builtInWideAngleCamera, .builtInTrueDepthCamera]
                 newDevice = frontTypes.compactMap { AVCaptureDevice.default($0, for: .video, position: .front) }.first
             } else {
                 let backTypes: [AVCaptureDevice.DeviceType] = [
@@ -232,20 +260,34 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 return
             }
 
+            let previousInputs = captureSession.inputs
             captureSession.beginConfiguration()
-            for existing in captureSession.inputs {
+            if captureSession.canSetSessionPreset(.photo) {
+                captureSession.sessionPreset = .photo
+            }
+            for existing in previousInputs {
                 captureSession.removeInput(existing)
             }
             if captureSession.canAddInput(newInput) {
                 captureSession.addInput(newInput)
                 self.videoDevice = device
             } else {
+                // Roll back cleanly so session NEVER ends up with zero inputs (frozen preview!)
+                for prev in previousInputs where captureSession.canAddInput(prev) {
+                    captureSession.addInput(prev)
+                }
                 captureSession.commitConfiguration()
+                LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "canAddInput failed for \(targetFront ? "front" : "back") — rolled back to previous camera")
+                Task { @MainActor [weak self] in
+                    self?.isFrontCamera = !targetFront
+                    self?.isFrontCameraUnsafe = !targetFront
+                }
                 return
             }
 
             let angle = self.activeRotationAngle
             if let vConn = vOut.connection(with: .video) {
+                vConn.isEnabled = true
                 if vConn.isVideoRotationAngleSupported(angle) {
                     vConn.videoRotationAngle = angle
                 }
@@ -255,6 +297,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 }
             }
             if let pConn = pOut.connection(with: .video) {
+                pConn.isEnabled = true
                 if pConn.isVideoRotationAngleSupported(angle) {
                     pConn.videoRotationAngle = angle
                 }
@@ -264,6 +307,12 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 }
             }
             captureSession.commitConfiguration()
+
+            // Crucial: guarantee live frame delivery resumes if iOS paused/interrupted session during backgrounding or rapid flip!
+            if !captureSession.isRunning {
+                captureSession.startRunning()
+                LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .info, "AVCaptureSession restarted after lens switch -> \(targetFront ? "FRONT" : "BACK")")
+            }
 
             let supportedFlashModes = pOut.supportedFlashModes
             let flashAvailable = device.hasFlash && (supportedFlashModes.contains(.on) || supportedFlashModes.contains(.auto))

@@ -893,7 +893,7 @@ fun FilmCatalogSheet(
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.SansSerif,
-                            letterSpacing = 0.sp
+                            letterSpacing = (-0.35).sp
                         )
                     }
 

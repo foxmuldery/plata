@@ -179,10 +179,10 @@ fun DiagnosticsSheet(
                         Text(
                             text = "Ag47 · ${tr("设置")}",
                             color = Color(0xFF16171B),
-                            fontSize = 14.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.2.sp
+                            fontFamily = FontFamily.SansSerif,
+                            letterSpacing = (-0.35).sp
                         )
                     }
 
@@ -264,7 +264,8 @@ fun DiagnosticsSheet(
                                         color = Color.White,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp
+                                        fontFamily = FontFamily.SansSerif,
+                                        letterSpacing = (-0.35).sp
                                     )
                                     Text(
                                         text = trf("版本 %@ · 构建 %@", appVersion, buildNumber),

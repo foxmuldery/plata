@@ -312,7 +312,7 @@ struct DarkroomScreenView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showFilmCatalog) {
+        .fullScreenCover(isPresented: $showFilmCatalog) {
             FilmCatalogSheet(
                 userLatestPhoto: sourceImage,
                 initialStockId: baseStock.id,
@@ -333,8 +333,6 @@ struct DarkroomScreenView: View {
                 }
             )
             .environmentObject(recipeStore)
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
         }
     }
 
@@ -405,9 +403,16 @@ struct DarkroomScreenView: View {
                     .frame(width: 48, height: 7)
                     .shadow(color: Color.white.opacity(isExposing ? 0.95 : 0.55), radius: isExposing ? 9 : 4)
 
-                Text("Ag47 · 35mm")
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(PlataColors.satinSilverMid)
+                HStack(spacing: 4.5) {
+                    CrimsonPilotDot(size: 5.5, glow: false, concave: true)
+                    Text("Ag47")
+                        .font(.system(size: 12.0, weight: .bold))
+                        .tracking(-0.4)
+                        .foregroundStyle(PlataColors.engravedLabel)
+                    Text("· 35mm")
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(PlataColors.satinSilverMid)
+                }
             }
 
             Spacer()
@@ -506,7 +511,8 @@ struct DarkroomScreenView: View {
                         HStack {
                             Spacer()
                             Text("Ag47 · 35mm")
-                                .font(.system(size: 6.5, weight: .bold, design: .monospaced))
+                                .font(.system(size: 6.8, weight: .bold))
+                                .tracking(-0.25)
                                 .foregroundStyle(Color.black.opacity(0.68))
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 1.5)
@@ -1358,7 +1364,8 @@ struct DarkroomScreenView: View {
                     MachinedSlottedScrew(diameter: 9, angleDegrees: -28)
                     CrimsonPilotDot(size: 7, glow: activeMemorySlot != nil)
                     Text("Ag47 · \(l10n.tr("暗房配方槽"))")
-                        .font(.system(size: 13.5, weight: .bold, design: .monospaced))
+                        .font(.system(size: 13.5, weight: .bold))
+                        .tracking(-0.35)
                         .foregroundStyle(.white)
                     Spacer()
                     Button {
@@ -2418,8 +2425,8 @@ private struct PrintRoomScreenView: View {
                     .frame(width: 5.5, height: 5.5)
                     .shadow(color: PlataColors.crimsonAccent.opacity(0.55), radius: 2.5)
                 Text("Ag47 · \(l10n.tr("装裱室"))")
-                    .font(.system(size: 12.0, weight: .semibold))
-                    .tracking(0.2)
+                    .font(.system(size: 12.5, weight: .bold))
+                    .tracking(-0.35)
                     .foregroundStyle(warmIvory)
                     .shadow(color: .black.opacity(0.85), radius: 0.5, y: -0.5)
             }

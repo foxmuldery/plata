@@ -80,7 +80,7 @@ struct DiagnosticsAboutSheet: View {
                 CrimsonPilotDot(size: 7.5, glow: false, concave: true)
                 Text("Ag47 · \(l10n.tr("设置"))")
                     .font(.system(size: 15, weight: .bold))
-                    .tracking(1.0)
+                    .tracking(-0.35)
                     .foregroundStyle(darkEngraving)
                     .shadow(color: Color.white.opacity(0.45), radius: 0.3, y: 0.7)
             }
@@ -132,7 +132,7 @@ struct DiagnosticsAboutSheet: View {
         VStack(spacing: 4) {
             Text(l10n.tr("Ag47 银盐相机"))
                 .font(.system(size: 16, weight: .bold))
-                .tracking(1.2)
+                .tracking(-0.35)
                 .foregroundStyle(PlataColors.engravedLabel)
 
             Text(l10n.trf("版本 %@ · 构建 %@", appVersion, buildNumber))
