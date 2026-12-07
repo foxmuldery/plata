@@ -20,7 +20,7 @@ const GITHUB_OTA_MANIFEST =
 const GITHUB_RELEASE_DOWNLOAD_PREFIX =
   "https://github.com/foxmuldery/plata/releases/download/";
 const OTA_TAG_RE = /^android-v[0-9]+\.[0-9]+\.[0-9]+-b[0-9]+$/;
-const OTA_APK_RE = /^[A-Za-z0-9._-]+\.apk$/;
+const OTA_ASSET_RE = /^[A-Za-z0-9._-]+\.(apk|agdelta)$/;
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -120,10 +120,26 @@ export default {
         if (rawApkUrl.startsWith(GITHUB_RELEASE_DOWNLOAD_PREFIX)) {
           const tail = rawApkUrl.slice(GITHUB_RELEASE_DOWNLOAD_PREFIX.length);
           const parts = tail.split("/");
-          if (parts.length === 2 && OTA_TAG_RE.test(parts[0]) && OTA_APK_RE.test(parts[1])) {
+          if (parts.length === 2 && OTA_TAG_RE.test(parts[0]) && OTA_ASSET_RE.test(parts[1])) {
             manifest.apkUrl = `${url.origin}/ota/android/apk/${parts[0]}/${parts[1]}`;
             manifest.originApkUrl = rawApkUrl;
           }
+        }
+        if (Array.isArray(manifest.deltas)) {
+          manifest.deltas = manifest.deltas.map((entry: unknown) => {
+            if (!entry || typeof entry !== "object") return entry;
+            const d = { ...(entry as Record<string, unknown>) };
+            const rawPatchUrl = typeof d.patchUrl === "string" ? d.patchUrl : "";
+            if (rawPatchUrl.startsWith(GITHUB_RELEASE_DOWNLOAD_PREFIX)) {
+              const tail = rawPatchUrl.slice(GITHUB_RELEASE_DOWNLOAD_PREFIX.length);
+              const parts = tail.split("/");
+              if (parts.length === 2 && OTA_TAG_RE.test(parts[0]) && OTA_ASSET_RE.test(parts[1])) {
+                d.patchUrl = `${url.origin}/ota/android/apk/${parts[0]}/${parts[1]}`;
+                d.originPatchUrl = rawPatchUrl;
+              }
+            }
+            return d;
+          });
         }
         return new Response(JSON.stringify(manifest, null, 2), {
           status: 200,
@@ -138,11 +154,11 @@ export default {
       }
     }
 
-    // China-direct Android OTA APK streaming proxy (strictly whitelisted tag + .apk filename)
+    // China-direct Android OTA APK & Delta Patch streaming proxy (strictly whitelisted tag + .apk/.agdelta filename)
     if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/ota/android/apk/")) {
       const rest = url.pathname.slice("/ota/android/apk/".length);
       const parts = rest.split("/");
-      if (parts.length !== 2 || !OTA_TAG_RE.test(parts[0]) || !OTA_APK_RE.test(parts[1])) {
+      if (parts.length !== 2 || !OTA_TAG_RE.test(parts[0]) || !OTA_ASSET_RE.test(parts[1])) {
         return jsonResponse({ ok: false, error: "invalid_ota_asset" }, 400);
       }
       const [tag, file] = parts;
@@ -159,7 +175,10 @@ export default {
           return jsonResponse({ ok: false, error: "upstream_apk_unavailable", status: upstream.status }, 502);
         }
         const headers = new Headers();
-        headers.set("content-type", "application/vnd.android.package-archive");
+        headers.set(
+          "content-type",
+          file.endsWith(".agdelta") ? "application/octet-stream" : "application/vnd.android.package-archive"
+        );
         headers.set("content-disposition", `attachment; filename="${file}"`);
         headers.set("cache-control", "public, max-age=3600");
         const contentLen = upstream.headers.get("content-length");

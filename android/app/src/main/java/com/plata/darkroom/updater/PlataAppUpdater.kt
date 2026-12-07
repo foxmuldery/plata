@@ -15,6 +15,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+data class DeltaPatchInfo(
+    val fromVersionCode: Int,
+    val fromSha256: String,
+    val patchUrl: String,
+    val patchSha256: String,
+    val patchSizeBytes: Long
+)
+
 data class UpdateReleaseInfo(
     val versionCode: Int,
     val versionName: String,
@@ -22,7 +30,18 @@ data class UpdateReleaseInfo(
     val apkUrl: String,
     val sha256: String,
     val notes: String,
-    val sizeBytes: Long = 0L
+    val sizeBytes: Long = 0L,
+    val deltas: List<DeltaPatchInfo> = emptyList()
+) {
+    fun deltaFor(currentVersionCode: Int): DeltaPatchInfo? =
+        deltas.firstOrNull { it.fromVersionCode == currentVersionCode && it.patchUrl.isNotBlank() && it.patchSizeBytes > 0L }
+}
+
+data class UpdateDownloadOutcome(
+    val apkFile: File,
+    val usedDelta: Boolean,
+    val downloadedBytes: Long,
+    val fullApkBytes: Long
 )
 
 sealed class UpdateCheckResult {
@@ -33,14 +52,15 @@ sealed class UpdateCheckResult {
 
 /**
  * Self-contained HTTPS OTA updater backed by GitHub Releases (`foxmuldery/plata`)
- * with automatic fallback mirrors, streaming progress, SHA-256 verification, and
- * native Android FileProvider APK installation.
+ * with China-direct Cloudflare proxy, incremental binary delta patches (`AG47BDP1`),
+ * automatic silent fallback to full signed APK, streaming progress, SHA-256 verification,
+ * and native Android FileProvider APK installation.
  */
 object PlataAppUpdater {
 
     /**
      * Primary China-direct Cloudflare Worker proxy bound to custom domain `plata-diag.foxlaoy.com`
-     * so Mainland China Wi-Fi / 5G devices can check and stream signed APKs with zero VPN.
+     * so Mainland China Wi-Fi / 5G devices can check and stream signed APKs & delta patches with zero VPN.
      */
     const val CHINA_DIRECT_MANIFEST_URL =
         "https://plata-diag.foxlaoy.com/ota/android/latest.json"
@@ -59,25 +79,25 @@ object PlataAppUpdater {
         "https://mirror.ghproxy.com/"
     )
 
-    internal fun buildDownloadCandidates(rawApkUrl: String): List<String> {
+    internal fun buildDownloadCandidates(rawAssetUrl: String): List<String> {
         val candidates = LinkedHashSet<String>()
-        if (rawApkUrl.startsWith(CHINA_DIRECT_APK_PREFIX)) {
-            candidates.add(rawApkUrl)
-            val tail = rawApkUrl.removePrefix(CHINA_DIRECT_APK_PREFIX)
+        if (rawAssetUrl.startsWith(CHINA_DIRECT_APK_PREFIX)) {
+            candidates.add(rawAssetUrl)
+            val tail = rawAssetUrl.removePrefix(CHINA_DIRECT_APK_PREFIX)
             val ghUrl = GITHUB_DOWNLOAD_PREFIX + tail
             for (prefix in MIRROR_PREFIXES) {
                 candidates.add(if (prefix.isEmpty()) ghUrl else prefix + ghUrl)
             }
-        } else if (rawApkUrl.startsWith(GITHUB_DOWNLOAD_PREFIX)) {
-            val tail = rawApkUrl.removePrefix(GITHUB_DOWNLOAD_PREFIX)
+        } else if (rawAssetUrl.startsWith(GITHUB_DOWNLOAD_PREFIX)) {
+            val tail = rawAssetUrl.removePrefix(GITHUB_DOWNLOAD_PREFIX)
             candidates.add(CHINA_DIRECT_APK_PREFIX + tail)
             for (prefix in MIRROR_PREFIXES) {
-                candidates.add(if (prefix.isEmpty()) rawApkUrl else prefix + rawApkUrl)
+                candidates.add(if (prefix.isEmpty()) rawAssetUrl else prefix + rawAssetUrl)
             }
         } else {
-            candidates.add(rawApkUrl)
+            candidates.add(rawAssetUrl)
             for (prefix in MIRROR_PREFIXES) {
-                if (prefix.isNotEmpty()) candidates.add(prefix + rawApkUrl)
+                if (prefix.isNotEmpty()) candidates.add(prefix + rawAssetUrl)
             }
         }
         return candidates.toList()
@@ -95,15 +115,113 @@ object PlataAppUpdater {
         }
     }
 
-    suspend fun downloadAndVerifyApk(
+    /**
+     * Checks whether the installed APK can use a small incremental delta patch for [release].
+     * Performs a fast local check (file existence + optional base SHA-256 verification).
+     */
+    fun findEligibleDelta(
         context: Context,
         release: UpdateReleaseInfo,
-        onProgress: (Float) -> Unit
-    ): Result<File> = withContext(Dispatchers.IO) {
+        currentVersionCode: Int
+    ): DeltaPatchInfo? {
+        val delta = release.deltaFor(currentVersionCode) ?: return null
+        if (release.sizeBytes > 0L && delta.patchSizeBytes >= (release.sizeBytes * 85L / 100L)) {
+            return null
+        }
+        val basePath = runCatching { context.applicationInfo.sourceDir }.getOrNull() ?: return null
+        val baseFile = File(basePath)
+        if (!baseFile.exists() || !baseFile.canRead()) return null
+        if (delta.fromSha256.isNotBlank()) {
+            val actualBaseSha = runCatching { ApkDeltaPatcher.sha256Hex(baseFile) }.getOrNull() ?: return null
+            if (!actualBaseSha.equals(delta.fromSha256.trim(), ignoreCase = true)) {
+                return null
+            }
+        }
+        return delta
+    }
+
+    /**
+     * Downloads the update using a tiny incremental `.agdelta` patch whenever available for the
+     * installed build, reconstructs the byte-exact signed APK locally, and verifies full SHA-256.
+     * Automatically & silently falls back to downloading the full APK if delta is unavailable or fails.
+     */
+    suspend fun downloadAndVerifyUpdate(
+        context: Context,
+        release: UpdateReleaseInfo,
+        currentVersionCode: Int,
+        onProgress: (Float) -> Unit,
+        onStageText: ((String) -> Unit)? = null
+    ): Result<UpdateDownloadOutcome> = withContext(Dispatchers.IO) {
         val updatesDir = File(context.cacheDir, "updates").apply { if (!exists()) mkdirs() }
         val targetFile = File(updatesDir, "PLATA-Android-v${release.versionName}-b${release.versionCode}.apk")
         val tempFile = File(updatesDir, "PLATA-download.tmp")
+        val patchTempFile = File(updatesDir, "PLATA-delta.agdelta.tmp")
 
+        // 1) Fast Path: Incremental Binary Delta Patch (~1-2 MB instead of 19 MB!)
+        val delta = runCatching { findEligibleDelta(context, release, currentVersionCode) }.getOrNull()
+        if (delta != null) {
+            val baseFile = File(context.applicationInfo.sourceDir)
+            val deltaResult = runCatching {
+                val mb = String.format(java.util.Locale.US, "%.1f", delta.patchSizeBytes / (1024.0 * 1024.0))
+                onStageText?.invoke("正在下载增量补丁 ($mb MB)...")
+                var downloaded = false
+                var lastDeltaErr: Throwable? = null
+                for (candidateUrl in buildDownloadCandidates(delta.patchUrl)) {
+                    val dlAttempt = runCatching {
+                        downloadFile(candidateUrl, patchTempFile, delta.patchSizeBytes) { p ->
+                            onProgress((p * 0.78f).coerceIn(0f, 0.78f))
+                        }
+                        if (delta.patchSha256.isNotBlank()) {
+                            val actualPatchSha = sha256Hex(patchTempFile)
+                            if (!actualPatchSha.equals(delta.patchSha256.trim(), ignoreCase = true)) {
+                                patchTempFile.delete()
+                                error("增量补丁 SHA-256 校验失败")
+                            }
+                        }
+                    }
+                    if (dlAttempt.isSuccess) {
+                        downloaded = true
+                        break
+                    }
+                    lastDeltaErr = dlAttempt.exceptionOrNull()
+                }
+                if (!downloaded) {
+                    throw (lastDeltaErr ?: IllegalStateException("增量补丁下载失败"))
+                }
+
+                onStageText?.invoke("正在本地合成并校验完整签名安装包...")
+                ApkDeltaPatcher.applyPatch(
+                    baseApk = baseFile,
+                    patchFile = patchTempFile,
+                    outApk = tempFile,
+                    expectedTargetSha256 = release.sha256.takeIf { it.isNotBlank() }
+                ) { patchProg ->
+                    onProgress((0.78f + patchProg * 0.22f).coerceIn(0.78f, 1f))
+                }
+                patchTempFile.delete()
+
+                if (targetFile.exists()) targetFile.delete()
+                if (!tempFile.renameTo(targetFile)) {
+                    tempFile.copyTo(targetFile, overwrite = true)
+                    tempFile.delete()
+                }
+                UpdateDownloadOutcome(
+                    apkFile = targetFile,
+                    usedDelta = true,
+                    downloadedBytes = delta.patchSizeBytes,
+                    fullApkBytes = release.sizeBytes.takeIf { it > 0L } ?: targetFile.length()
+                )
+            }
+            if (deltaResult.isSuccess) {
+                return@withContext deltaResult
+            }
+            // Silent cleanup & automatic fallback to full APK
+            patchTempFile.delete()
+            tempFile.delete()
+            onStageText?.invoke("增量通道未命中，自动切换全量安装包...")
+        }
+
+        // 2) Guaranteed Fallback: Full Signed APK Download + SHA-256 Verification
         var lastError: Throwable? = null
         val candidates = buildDownloadCandidates(release.apkUrl)
         for (candidateUrl in candidates) {
@@ -121,13 +239,30 @@ object PlataAppUpdater {
                     tempFile.copyTo(targetFile, overwrite = true)
                     tempFile.delete()
                 }
-                targetFile
+                UpdateDownloadOutcome(
+                    apkFile = targetFile,
+                    usedDelta = false,
+                    downloadedBytes = targetFile.length(),
+                    fullApkBytes = release.sizeBytes.takeIf { it > 0L } ?: targetFile.length()
+                )
             }
             if (attempt.isSuccess) return@withContext attempt
             lastError = attempt.exceptionOrNull()
         }
         Result.failure(lastError ?: IllegalStateException("APK 下载失败"))
     }
+
+    /** Backward-compatible overload returning only the verified APK [File]. */
+    suspend fun downloadAndVerifyApk(
+        context: Context,
+        release: UpdateReleaseInfo,
+        onProgress: (Float) -> Unit
+    ): Result<File> = downloadAndVerifyUpdate(
+        context = context,
+        release = release,
+        currentVersionCode = 0,
+        onProgress = onProgress
+    ).map { it.apkFile }
 
     fun canRequestPackageInstalls(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -164,6 +299,29 @@ object PlataAppUpdater {
         val name = obj.optString("versionName", "")
         val url = obj.optString("apkUrl", "")
         if (code <= 0 || name.isBlank() || url.isBlank()) return null
+
+        val deltas = mutableListOf<DeltaPatchInfo>()
+        val deltaArr = obj.optJSONArray("deltas")
+        if (deltaArr != null) {
+            for (i in 0 until deltaArr.length()) {
+                val d = deltaArr.optJSONObject(i) ?: continue
+                val fromCode = d.optInt("fromVersionCode", 0)
+                val pUrl = d.optString("patchUrl", "")
+                val pSize = d.optLong("patchSizeBytes", 0L)
+                if (fromCode > 0 && pUrl.isNotBlank() && pSize > 0L) {
+                    deltas.add(
+                        DeltaPatchInfo(
+                            fromVersionCode = fromCode,
+                            fromSha256 = d.optString("fromSha256", ""),
+                            patchUrl = pUrl,
+                            patchSha256 = d.optString("patchSha256", ""),
+                            patchSizeBytes = pSize
+                        )
+                    )
+                }
+            }
+        }
+
         UpdateReleaseInfo(
             versionCode = code,
             versionName = name,
@@ -171,7 +329,8 @@ object PlataAppUpdater {
             apkUrl = url,
             sha256 = obj.optString("sha256", ""),
             notes = obj.optString("notes", "常规优化与修复"),
-            sizeBytes = obj.optLong("sizeBytes", 0L)
+            sizeBytes = obj.optLong("sizeBytes", 0L),
+            deltas = deltas
         )
     }.getOrNull()
 
@@ -294,16 +453,5 @@ object PlataAppUpdater {
         error("Too many redirects")
     }
 
-    private fun sha256Hex(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buf = ByteArray(16 * 1024)
-            while (true) {
-                val n = input.read(buf)
-                if (n <= 0) break
-                digest.update(buf, 0, n)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+    private fun sha256Hex(file: File): String = ApkDeltaPatcher.sha256Hex(file)
 }

@@ -359,6 +359,15 @@ fun DiagnosticsSheet(
                                         fontFamily = FontFamily.Monospace
                                     )
                                 } else {
+                                    val currentCode = buildNumber.toIntOrNull() ?: 0
+                                    val matchedDelta = availableUpdate.deltaFor(currentCode)
+                                    val actionLabel = if (matchedDelta != null && availableUpdate.sizeBytes > 0L && matchedDelta.patchSizeBytes < availableUpdate.sizeBytes) {
+                                        val deltaMb = String.format(java.util.Locale.US, "%.1f", matchedDelta.patchSizeBytes / (1024.0 * 1024.0))
+                                        val savePct = (((availableUpdate.sizeBytes - matchedDelta.patchSizeBytes) * 100L) / availableUpdate.sizeBytes).toInt()
+                                        "${trf("下载并安装 v%@", availableUpdate.versionName)} · ${deltaMb}MB (-${savePct}%)"
+                                    } else {
+                                        trf("下载并安装 v%@", availableUpdate.versionName)
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -375,10 +384,11 @@ fun DiagnosticsSheet(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = trf("下载并安装 v%@", availableUpdate.versionName),
+                                            text = actionLabel,
                                             color = Color.White,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontSize = 12.2.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
                                         )
                                     }
                                 }

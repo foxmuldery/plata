@@ -1309,15 +1309,22 @@ private fun PlataAppRoot(
                         }
                         downloadProgress = 0.02f
                         scope.launch {
-                            val result = PlataAppUpdater.downloadAndVerifyApk(
+                            val result = PlataAppUpdater.downloadAndVerifyUpdate(
                                 context = context,
                                 release = release,
-                                onProgress = { p -> downloadProgress = p }
+                                currentVersionCode = currentVersionCode,
+                                onProgress = { p -> downloadProgress = p },
+                                onStageText = { stage -> updateStatusText = stage }
                             )
                             downloadProgress = null
-                            result.onSuccess { apkFile ->
-                                diagnostics.log("Updater", "Verified & launching installer for ${apkFile.name}")
-                                PlataAppUpdater.launchApkInstaller(context, apkFile).onFailure { err ->
+                            result.onSuccess { outcome ->
+                                val dlMb = String.format(java.util.Locale.US, "%.1f", outcome.downloadedBytes / (1024.0 * 1024.0))
+                                val modeTag = if (outcome.usedDelta) "DELTA ($dlMb MB)" else "FULL ($dlMb MB)"
+                                diagnostics.log("Updater", "Verified [$modeTag] & launching installer for ${outcome.apkFile.name}")
+                                if (outcome.usedDelta) {
+                                    updateStatusText = "增量合成校验通过（仅下载 $dlMb MB），正在唤起安装..."
+                                }
+                                PlataAppUpdater.launchApkInstaller(context, outcome.apkFile).onFailure { err ->
                                     updateStatusText = PlataL10n.trf("唤起系统安装器失败：%@", appLanguage, err.message ?: "")
                                     diagnostics.log("Updater", "Installer launch failed: ${err.message}", level = "ERROR")
                                 }

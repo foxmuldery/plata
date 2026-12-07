@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""
+Ag47 Byte-Exact Android APK Delta Patcher (AG47BDP1) — Zero external dependencies, Zero GPL.
+
+Generates a GZIP-compressed COPY/INSERT binary patch that reconstructs the EXACT byte-for-byte
+signed target APK (preserving APK Signature Scheme v2/v3 intact) with cryptographic SHA-256 verification
+on both base and target APKs.
+
+Usage:
+  python3 scripts/apk_delta.py make <old.apk> <new.apk> <out.agdelta>
+  python3 scripts/apk_delta.py apply <old.apk> <in.agdelta> <rebuilt.apk>
+"""
+
+import gzip
+import hashlib
+import os
+import struct
+import sys
+import time
+import zipfile
+from typing import Dict, List, Tuple
+
+MAGIC = b"AG47BDP1"
+OP_COPY = 1
+OP_INSERT = 2
+OP_END = 3
+BLOCK_SIZE = 256
+
+
+def sha256_bytes(data: bytes) -> bytes:
+    return hashlib.sha256(data).digest()
+
+
+def extract_zip_entry_spans(apk_bytes: bytes, path: str) -> Dict[Tuple[str, int, int], Tuple[int, int]]:
+    """Map (filename, crc, compress_size) -> (raw_start_offset, raw_length) inside the APK."""
+    spans: Dict[Tuple[str, int, int], Tuple[int, int]] = {}
+    with zipfile.ZipFile(path, "r") as zf:
+        infos = sorted(zf.infolist(), key=lambda i: i.header_offset)
+        for idx, info in enumerate(infos):
+            start = info.header_offset
+            # Local file header ends right before next entry's header (or start of CD / signing block).
+            # Compute exact local entry span from local file header + compressed payload + optional data descriptor.
+            if start + 30 > len(apk_bytes) or apk_bytes[start:start + 4] != b"PK\x03\x04":
+                continue
+            fname_len, extra_len = struct.unpack_from("<HH", apk_bytes, start + 26)
+            data_start = start + 30 + fname_len + extra_len
+            data_end = data_start + info.compress_size
+            # Check if next entry starts right after data_end (or with data descriptor 12/16 bytes)
+            span_end = data_end
+            if idx + 1 < len(infos):
+                next_off = infos[idx + 1].header_offset
+                if data_end <= next_off <= data_end + 20:
+                    span_end = next_off
+            if span_end <= len(apk_bytes):
+                spans[(info.filename, info.CRC, info.compress_size)] = (start, span_end - start)
+    return spans
+
+
+def build_block_index(old_bytes: bytes, step: int = BLOCK_SIZE) -> Dict[bytes, int]:
+    """Index 64-bit / 16-byte prefixes of fixed blocks in old_bytes for fast sub-entry COPY matching."""
+    index: Dict[bytes, int] = {}
+    n = len(old_bytes)
+    limit = n - BLOCK_SIZE
+    pos = 0
+    while pos <= limit:
+        key = old_bytes[pos:pos + 16]
+        if key not in index:
+            index[key] = pos
+        pos += step
+    return index
+
+
+def diff_gap(
+    old_bytes: bytes,
+    new_bytes: bytes,
+    new_start: int,
+    new_end: int,
+    block_index: Dict[bytes, int],
+    ops: List[Tuple[int, int, int]],
+) -> None:
+    """Find >= BLOCK_SIZE exact byte matches inside a changed/non-entry region."""
+    n_old = len(old_bytes)
+    pos = new_start
+    pending_start = new_start
+
+    while pos + BLOCK_SIZE <= new_end:
+        key = new_bytes[pos:pos + 16]
+        old_pos = block_index.get(key)
+        if old_pos is not None and old_bytes[old_pos:old_pos + BLOCK_SIZE] == new_bytes[pos:pos + BLOCK_SIZE]:
+            # Expand backwards as far as possible within pending insert
+            back = 0
+            max_back = min(pos - pending_start, old_pos)
+            while back < max_back and old_bytes[old_pos - back - 1] == new_bytes[pos - back - 1]:
+                back += 1
+            match_new_start = pos - back
+            match_old_start = old_pos - back
+
+            # Flush any pending insert before this match
+            if match_new_start > pending_start:
+                ops.append((OP_INSERT, pending_start, match_new_start - pending_start))
+
+            # Expand forward in fast chunks
+            m_len = back + BLOCK_SIZE
+            max_fwd = min(new_end - match_new_start, n_old - match_old_start)
+            while m_len + 4096 <= max_fwd and old_bytes[match_old_start + m_len:match_old_start + m_len + 4096] == new_bytes[match_new_start + m_len:match_new_start + m_len + 4096]:
+                m_len += 4096
+            while m_len + 64 <= max_fwd and old_bytes[match_old_start + m_len:match_old_start + m_len + 64] == new_bytes[match_new_start + m_len:match_new_start + m_len + 64]:
+                m_len += 64
+            while m_len < max_fwd and old_bytes[match_old_start + m_len] == new_bytes[match_new_start + m_len]:
+                m_len += 1
+
+            ops.append((OP_COPY, match_old_start, m_len))
+            pos = match_new_start + m_len
+            pending_start = pos
+        else:
+            pos += 64
+
+    if new_end > pending_start:
+        ops.append((OP_INSERT, pending_start, new_end - pending_start))
+
+
+def merge_ops(ops: List[Tuple[int, int, int]]) -> List[Tuple[int, int, int]]:
+    """Coalesce adjacent contiguous COPY or INSERT ops to minimize stream overhead."""
+    merged: List[Tuple[int, int, int]] = []
+    for op, off, length in ops:
+        if length <= 0:
+            continue
+        if merged and merged[-1][0] == op:
+            prev_op, prev_off, prev_len = merged[-1]
+            if op == OP_COPY and prev_off + prev_len == off:
+                merged[-1] = (op, prev_off, prev_len + length)
+                continue
+            if op == OP_INSERT and prev_off + prev_len == off:
+                merged[-1] = (op, prev_off, prev_len + length)
+                continue
+        merged.append((op, off, length))
+    return merged
+
+
+def make_patch(old_path: str, new_path: str, out_path: str) -> dict:
+    t0 = time.time()
+    with open(old_path, "rb") as f:
+        old_bytes = f.read()
+    with open(new_path, "rb") as f:
+        new_bytes = f.read()
+
+    base_sha = sha256_bytes(old_bytes)
+    target_sha = sha256_bytes(new_bytes)
+
+    old_spans = extract_zip_entry_spans(old_bytes, old_path)
+    new_spans = extract_zip_entry_spans(new_bytes, new_path)
+
+    # 1) Match identical ZIP entries directly (fast O(1) exact matches)
+    exact_regions: List[Tuple[int, int, int]] = []  # (new_start, old_start, length)
+    for key, (new_start, new_len) in new_spans.items():
+        old_match = old_spans.get(key)
+        if old_match is None:
+            continue
+        old_start, old_len = old_match
+        if old_len == new_len and old_bytes[old_start:old_start + old_len] == new_bytes[new_start:new_start + new_len]:
+            exact_regions.append((new_start, old_start, new_len))
+
+    exact_regions.sort(key=lambda r: r[0])
+
+    # Remove any overlapping exact regions defensively
+    clean_regions: List[Tuple[int, int, int]] = []
+    cursor = 0
+    for ns, os_, ln in exact_regions:
+        if ns < cursor:
+            continue
+        clean_regions.append((ns, os_, ln))
+        cursor = ns + ln
+
+    # 2) Build block index once for remaining gaps (changed DEX/resources/CD/signing block)
+    block_index = build_block_index(old_bytes, step=BLOCK_SIZE)
+    ops: List[Tuple[int, int, int]] = []
+    cur = 0
+    for ns, os_, ln in clean_regions:
+        if ns > cur:
+            diff_gap(old_bytes, new_bytes, cur, ns, block_index, ops)
+        ops.append((OP_COPY, os_, ln))
+        cur = ns + ln
+    if cur < len(new_bytes):
+        diff_gap(old_bytes, new_bytes, cur, len(new_bytes), block_index, ops)
+
+    ops = merge_ops(ops)
+
+    # 3) Serialize header (uncompressed) + GZIP-compressed opcode stream
+    raw_stream = bytearray()
+    copy_bytes = 0
+    insert_bytes = 0
+    for op, off, length in ops:
+        if op == OP_COPY:
+            raw_stream.append(OP_COPY)
+            raw_stream.extend(struct.pack(">QI", off, length))
+            copy_bytes += length
+        else:
+            # Split very large inserts into 1MB chunks so mobile reader uses bounded memory
+            rem = length
+            p = off
+            while rem > 0:
+                chunk = min(rem, 1024 * 1024)
+                raw_stream.append(OP_INSERT)
+                raw_stream.extend(struct.pack(">I", chunk))
+                raw_stream.extend(new_bytes[p:p + chunk])
+                p += chunk
+                rem -= chunk
+            insert_bytes += length
+    raw_stream.append(OP_END)
+
+    compressed = gzip.compress(bytes(raw_stream), compresslevel=9, mtime=0)
+    header = MAGIC + struct.pack(">Q", len(new_bytes)) + base_sha + target_sha
+    patch_blob = header + compressed
+
+    # 4) Mandatory in-memory roundtrip verification before writing to disk
+    rebuilt = apply_patch_bytes(old_bytes, patch_blob)
+    if len(rebuilt) != len(new_bytes) or sha256_bytes(rebuilt) != target_sha:
+        raise RuntimeError("Delta patch self-verification FAILED (SHA-256 mismatch)!")
+
+    with open(out_path, "wb") as f:
+        f.write(patch_blob)
+
+    elapsed = time.time() - t0
+    patch_sha = hashlib.sha256(patch_blob).hexdigest()
+    ratio = (len(patch_blob) / max(len(new_bytes), 1)) * 100.0
+    return {
+        "patchSize": len(patch_blob),
+        "targetSize": len(new_bytes),
+        "baseSize": len(old_bytes),
+        "copyBytes": copy_bytes,
+        "insertBytes": insert_bytes,
+        "ratioPct": round(ratio, 2),
+        "savingsPct": round(100.0 - ratio, 2),
+        "baseSha256": base_sha.hex(),
+        "targetSha256": target_sha.hex(),
+        "patchSha256": patch_sha,
+        "elapsedSec": round(elapsed, 2),
+    }
+
+
+def apply_patch_bytes(old_bytes: bytes, patch_blob: bytes) -> bytes:
+    if len(patch_blob) < 80 or patch_blob[:8] != MAGIC:
+        raise ValueError("Invalid AG47BDP1 patch magic")
+    target_size = struct.unpack_from(">Q", patch_blob, 8)[0]
+    base_sha = patch_blob[16:48]
+    target_sha = patch_blob[48:80]
+
+    actual_base_sha = sha256_bytes(old_bytes)
+    if actual_base_sha != base_sha:
+        raise ValueError(f"Base APK SHA-256 mismatch: expected {base_sha.hex()}, got {actual_base_sha.hex()}")
+
+    stream = gzip.decompress(patch_blob[80:])
+    out = bytearray()
+    pos = 0
+    n = len(stream)
+    while pos < n:
+        op = stream[pos]
+        pos += 1
+        if op == OP_COPY:
+            old_off, length = struct.unpack_from(">QI", stream, pos)
+            pos += 12
+            out.extend(old_bytes[old_off:old_off + length])
+        elif op == OP_INSERT:
+            length = struct.unpack_from(">I", stream, pos)[0]
+            pos += 4
+            out.extend(stream[pos:pos + length])
+            pos += length
+        elif op == OP_END:
+            break
+        else:
+            raise ValueError(f"Unknown opcode: {op}")
+
+    if len(out) != target_size:
+        raise ValueError(f"Rebuilt size mismatch: expected {target_size}, got {len(out)}")
+    if sha256_bytes(bytes(out)) != target_sha:
+        raise ValueError("Rebuilt APK SHA-256 verification failed")
+    return bytes(out)
+
+
+def apply_patch_files(old_path: str, patch_path: str, out_path: str) -> None:
+    with open(old_path, "rb") as f:
+        old_bytes = f.read()
+    with open(patch_path, "rb") as f:
+        patch_blob = f.read()
+    rebuilt = apply_patch_bytes(old_bytes, patch_blob)
+    with open(out_path, "wb") as f:
+        f.write(rebuilt)
+
+
+def main() -> None:
+    if len(sys.argv) < 5:
+        print("Usage:\n  apk_delta.py make <old.apk> <new.apk> <out.agdelta>\n  apk_delta.py apply <old.apk> <in.agdelta> <rebuilt.apk>")
+        sys.exit(2)
+    cmd = sys.argv[1]
+    if cmd == "make":
+        import json
+        stats = make_patch(sys.argv[2], sys.argv[3], sys.argv[4])
+        print(json.dumps(stats, indent=2))
+    elif cmd == "apply":
+        apply_patch_files(sys.argv[2], sys.argv[3], sys.argv[4])
+        print("OK: Patch applied & verified SHA-256.")
+    else:
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
