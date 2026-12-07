@@ -331,7 +331,7 @@ final class PlataEngineTests: XCTestCase {
 
         let reportText = try String(contentsOf: exportURL, encoding: .utf8)
         XCTAssertFalse(reportText.isEmpty)
-        XCTAssertTrue(reportText.contains("PLATA — DIAGNOSTIC LAUNCH REPORT (LAST 10 LAUNCHES)"))
+        XCTAssertTrue(reportText.contains("AG47 — DIAGNOSTIC LAUNCH REPORT (LAST 10 LAUNCHES)"))
         XCTAssertTrue(reportText.contains("Sessions Included : 10 / 10"))
         XCTAssertTrue(reportText.contains("Apple Test GPU"))
         XCTAssertTrue(reportText.contains("ERROR & WARNING SUMMARY"))
@@ -961,7 +961,7 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(payload.warningsCount, 1)
         XCTAssertEqual(payload.errorsCount, 1)
         XCTAssertEqual(payload.userNote, "beta-check")
-        XCTAssertTrue(payload.reportText.contains("PLATA — DIAGNOSTIC LAUNCH REPORT"))
+        XCTAssertTrue(payload.reportText.contains("AG47 — DIAGNOSTIC LAUNCH REPORT"))
         XCTAssertTrue(payload.reportText.contains("Simulated low memory warning"))
 
         // Verify JSON serialization produces expected Cloudflare Worker keys
@@ -1047,5 +1047,22 @@ final class PlataEngineTests: XCTestCase {
         let l270 = CameraSessionManager.mapViewPointToDevicePoint(CGPoint(x: 0.2, y: 0.8), rotationAngle: 270)
         XCTAssertEqual(l270.x, 0.2, accuracy: 0.001)
         XCTAssertEqual(l270.y, 0.2, accuracy: 0.001)
+    }
+
+    func testV270TruePhysicsShutterPriorityAndFocalModes() {
+        XCTAssertEqual(ShutterSpeedMode.allCases.map(\.shortLabel), ["1/1000", "1/250", "A", "1/15", "1/4"])
+        XCTAssertNil(ShutterSpeedMode.auto.targetDurationSeconds)
+        XCTAssertEqual(ShutterSpeedMode.s1_1000.targetDurationSeconds ?? 0, 0.001, accuracy: 0.00001)
+        XCTAssertEqual(ShutterSpeedMode.s1_250.targetDurationSeconds ?? 0, 0.004, accuracy: 0.00001)
+        XCTAssertEqual(ShutterSpeedMode.s1_15.targetDurationSeconds ?? 0, 1.0 / 15.0, accuracy: 0.0001)
+        XCTAssertEqual(ShutterSpeedMode.s1_4.targetDurationSeconds ?? 0, 0.25, accuracy: 0.0001)
+        XCTAssertFalse(ShutterSpeedMode.s1_1000.isMotionBlurStop)
+        XCTAssertFalse(ShutterSpeedMode.auto.isMotionBlurStop)
+        XCTAssertTrue(ShutterSpeedMode.s1_15.isMotionBlurStop)
+        XCTAssertTrue(ShutterSpeedMode.s1_4.isMotionBlurStop)
+        XCTAssertGreaterThanOrEqual(ShutterSpeedMode.s1_4.virtualNDFrameCount, 6)
+
+        XCTAssertEqual(FocalLengthMode.allCases, [.classic, .native])
+        XCTAssertTrue([HardwarePipelineTier.highSpeedOptical, .flagshipAdaptive].contains(HardwarePipelineTier.current))
     }
 }

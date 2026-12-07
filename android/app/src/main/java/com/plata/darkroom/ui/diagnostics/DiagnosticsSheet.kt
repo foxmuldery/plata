@@ -42,6 +42,8 @@ import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.data.FirstLaunchSnapshot
 import com.plata.darkroom.data.LaunchSessionRecord
 import com.plata.darkroom.model.CaptureSourceMode
+import com.plata.darkroom.model.FocalLengthMode
+import com.plata.darkroom.model.HardwarePipelineTier
 import com.plata.darkroom.model.ScreenOrientationMode
 import com.plata.darkroom.model.tr
 import com.plata.darkroom.model.trf
@@ -64,6 +66,9 @@ fun DiagnosticsSheet(
     saveRawDngEnabled: Boolean,
     isRawSensorSupported: Boolean,
     screenOrientationMode: ScreenOrientationMode,
+    focalLengthMode: FocalLengthMode = FocalLengthMode.CLASSIC,
+    detectedLensSummary: String = "13mm · 24mm · 72mm",
+    hardwarePipelineTier: HardwarePipelineTier = HardwarePipelineTier.FLAGSHIP_ADAPTIVE,
     appLanguage: com.plata.darkroom.model.AppLanguage,
     hasCalibrationOverrides: Boolean,
     sessions: List<LaunchSessionRecord>,
@@ -90,6 +95,7 @@ fun DiagnosticsSheet(
     onToggleSaveRawDng: (Boolean) -> Unit,
     onToggleAutoUploadDiagnostics: (Boolean) -> Unit,
     onSelectScreenOrientationMode: (ScreenOrientationMode) -> Unit,
+    onSelectFocalLengthMode: (FocalLengthMode) -> Unit = {},
     onUploadDiagnostics: () -> Unit,
     onExportFullReport: () -> Unit,
     onExportErrorReport: () -> Unit = {},
@@ -217,8 +223,12 @@ fun DiagnosticsSheet(
                         if (spectralEngineEnabled) "81-λ (380–780 nm) · sRGB ICC" else "3-CH Custom Override · sRGB ICC"
                     )
                     SpecLine(
-                        "CAPTURE",
-                        "${captureSourceMode.code} · RAW_SENSOR ${if (isRawSensorSupported) "READY" else "FALLBACK"} · DNG ${if (saveRawDngEnabled) "ON" else "OFF"}"
+                        "LENSES",
+                        "$detectedLensSummary · ${tr(focalLengthMode.shortBadge)}"
+                    )
+                    SpecLine(
+                        "PIPELINE",
+                        "${hardwarePipelineTier.code} · RAW_SENSOR ${if (isRawSensorSupported) "READY" else "OPTICAL"}"
                     )
                     SpecLine(
                         "PAPER BOX",
@@ -457,30 +467,80 @@ fun DiagnosticsSheet(
                         }
                     }
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+                    // Dual Focal Length Mode Selector (Classic Street vs Native Zero-Crop Hardware Lenses)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = tr("焦段滚轮预设模式"),
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = tr(focalLengthMode.labelZh),
+                                color = PlataColors.TextSecondary,
+                                fontSize = 10.5.sp
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.50f))
+                                .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FocalLengthMode.entries.forEach { mode ->
+                                val isSelected = focalLengthMode == mode
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (isSelected) PlataColors.MechanicalRed.copy(alpha = 0.88f) else Color.Transparent)
+                                        .clickable {
+                                            if (!isSelected) {
+                                                audio.playSwitchSnap()
+                                                onSelectFocalLengthMode(mode)
+                                            }
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = tr(mode.shortBadge),
+                                        color = if (isSelected) Color.White else PlataColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+                    // Hardware-locked capture pipeline readout (zero user switching confusion)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                audio.playFilterClick()
-                                onOpenRawPipelineGuide()
-                            }
                             .padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.RAW_PIPELINE_TITLE, appLanguage),
+                                text = tr("硬件自适应采集管线"),
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = if (captureSourceMode == CaptureSourceMode.PROCESSED) {
-                                    tr("标准模式 · 快速省空间，前端反锐化")
-                                } else {
-                                    tr("高阶智能模式 · 日光直采线性 RAW，暗光自动护噪")
-                                },
+                                text = tr(hardwarePipelineTier.summaryZh),
                                 color = PlataColors.TextSecondary,
                                 fontSize = 10.5.sp
                             )
@@ -493,8 +553,8 @@ fun DiagnosticsSheet(
                                 .padding(horizontal = 9.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                text = "${if (captureSourceMode == CaptureSourceMode.PROCESSED) tr("标准") else tr("高阶智能")} ›",
-                                color = Color(0xFFFFD60A),
+                                text = tr(hardwarePipelineTier.shortBadge),
+                                color = if (hardwarePipelineTier == HardwarePipelineTier.FLAGSHIP_ADAPTIVE) Color(0xFFFFD60A) else PlataColors.BrushedSilver,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace

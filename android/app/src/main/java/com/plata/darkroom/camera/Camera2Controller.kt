@@ -27,8 +27,11 @@ import android.util.Rational
 import android.util.Size
 import android.view.Surface
 import androidx.exifinterface.media.ExifInterface
+import com.plata.darkroom.model.AdaptiveFocalStop
 import com.plata.darkroom.model.CameraFlashMode
 import com.plata.darkroom.model.CaptureSourceMode
+import com.plata.darkroom.model.HardwarePipelineTier
+import com.plata.darkroom.model.ShutterSpeedMode
 import com.plata.darkroom.model.SnapFocusMode
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -46,7 +49,8 @@ class Camera2Controller(
     private val onCameraError: (String) -> Unit,
     private val onCameraSuspended: (String) -> Unit = {},
     private val onRawDngSaved: (String) -> Unit = {},
-    private val onCapabilitiesDetected: (rawSupported: Boolean, minFocusDiopters: Float) -> Unit = { _, _ -> }
+    private val onCapabilitiesDetected: (rawSupported: Boolean, minFocusDiopters: Float) -> Unit = { _, _ -> },
+    private val onFocalCapabilitiesDetected: (nativeStops: List<AdaptiveFocalStop>, classicStops: List<AdaptiveFocalStop>, summary: String) -> Unit = { _, _, _ -> }
 ) {
 
     private var cameraThread: HandlerThread? = null
@@ -62,7 +66,24 @@ class Camera2Controller(
 
     private var aeCompRange: Range<Int> = Range(0, 0)
     private var aeCompStep: Rational = Rational(1, 3)
+    private var zoomRatioRange: Range<Float> = Range(1.0f, 4.0f)
+    private var sensorIsoRange: Range<Int> = Range(50, 3200)
+    private var sensorExposureRangeNs: Range<Long> = Range(100_000L, 500_000_000L)
     private var isFlashAvailable: Boolean = false
+    val hardwareTier: HardwarePipelineTier = HardwarePipelineTier.detect(context)
+
+    @Volatile
+    var activeZoomRatio: Float = 1.0f
+
+    @Volatile
+    var shutterSpeedMode: ShutterSpeedMode = ShutterSpeedMode.AUTO
+
+    @Volatile
+    var isVirtualNDActive: Boolean = false
+
+    private var lastAutoIsoBaseline: Int = 200
+    private var lastAutoExpBaselineNs: Long = 4_000_000L
+    private var lastCaptureTimestampMs: Long = 0L
     private var sensorOrientation: Int = 90
     private var minFocusDistanceDiopters: Float = 0f
     private var sensorActiveArray: Rect? = null
@@ -156,6 +177,16 @@ class Camera2Controller(
         activeCharacteristics = characteristics
         aeCompRange = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE) ?: Range(0, 0)
         aeCompStep = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP) ?: Rational(1, 3)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            zoomRatioRange = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) ?: Range(1.0f, 4.0f)
+        } else {
+            val maxDigital = characteristics.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 4.0f
+            zoomRatioRange = Range(1.0f, maxDigital.coerceAtLeast(1.0f))
+        }
+        sensorIsoRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) ?: Range(50, 3200)
+        sensorExposureRangeNs = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) ?: Range(100_000L, 500_000_000L)
+        val (nativeStops, classicStops, lensSummary) = buildAdaptiveFocalStops(zoomRatioRange)
+        onFocalCapabilitiesDetected(nativeStops, classicStops, lensSummary)
         isFlashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
         sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
         minFocusDistanceDiopters = characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
@@ -168,7 +199,8 @@ class Camera2Controller(
         val hasRawCapability = capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
         val rawSizes = if (hasRawCapability) map?.getOutputSizes(ImageFormat.RAW_SENSOR) else null
         val largestRawSize = rawSizes?.maxByOrNull { it.width.toLong() * it.height.toLong() }
-        isRawSupported = hasRawCapability && largestRawSize != null
+        // Hardcoded Hardware Tier: only open RAW_SENSOR pipeline on >6GB Flagship devices
+        isRawSupported = (hardwareTier == HardwarePipelineTier.FLAGSHIP_ADAPTIVE) && hasRawCapability && largestRawSize != null
         onCapabilitiesDetected(isRawSupported, minFocusDistanceDiopters)
 
         val previewSize = chooseOptimalSize(
@@ -260,6 +292,19 @@ class Camera2Controller(
 
     fun updateExposureBias(ev: Float) {
         exposureBiasEV = ev.coerceIn(-2.0f, 2.0f)
+        applyRepeatingPreviewRequest()
+    }
+
+    fun updateZoomRatio(ratio: Float) {
+        activeZoomRatio = ratio.coerceIn(zoomRatioRange.lower, zoomRatioRange.upper.coerceAtMost(10.0f))
+        applyRepeatingPreviewRequest()
+    }
+
+    fun updateShutterSpeedMode(mode: ShutterSpeedMode) {
+        shutterSpeedMode = mode
+        if (mode == ShutterSpeedMode.AUTO) {
+            isVirtualNDActive = false
+        }
         applyRepeatingPreviewRequest()
     }
 
@@ -384,27 +429,55 @@ class Camera2Controller(
                 builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(region))
             }
         }
-        builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, computeAeCompSteps())
-        builder.set(CaptureRequest.CONTROL_AE_LOCK, isAeLocked)
-        if (isFlashAvailable) {
-            when (flashMode) {
-                CameraFlashMode.AUTO -> {
-                    builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH)
-                    builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
-                }
-                CameraFlashMode.ON -> {
-                    builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_ALWAYS_FLASH)
-                    if (forStillCapture) {
-                        builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_SINGLE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.set(
+                CaptureRequest.CONTROL_ZOOM_RATIO,
+                activeZoomRatio.coerceIn(zoomRatioRange.lower, zoomRatioRange.upper.coerceAtMost(10.0f))
+            )
+        }
+        val fixedDurNs = shutterSpeedMode.targetDurationNs
+        if (fixedDurNs != null && !isAeLocked) {
+            // True physical Shutter Speed Priority (Tv): CONTROL_AE_MODE_OFF + exact SENSOR_EXPOSURE_TIME + EV-conserved ISO
+            val targetNs = fixedDurNs.coerceIn(sensorExposureRangeNs.lower, sensorExposureRangeNs.upper)
+            val evMult = Math.pow(2.0, exposureBiasEV.toDouble())
+            val idealIso = (lastAutoIsoBaseline.toDouble() * (lastAutoExpBaselineNs.toDouble() / targetNs.toDouble()) * evMult)
+            val overexposed = shutterSpeedMode.isMotionBlurStop && (idealIso < sensorIsoRange.lower * 0.65)
+            isVirtualNDActive = overexposed
+            val appliedIso = idealIso.roundToInt().coerceIn(sensorIsoRange.lower, sensorIsoRange.upper)
+            val appliedDurNs = if (overexposed) {
+                (lastAutoIsoBaseline.toDouble() * lastAutoExpBaselineNs.toDouble() / sensorIsoRange.lower.toDouble() * evMult)
+                    .toLong().coerceIn(sensorExposureRangeNs.lower, targetNs)
+            } else {
+                targetNs
+            }
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+            builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, appliedDurNs)
+            builder.set(CaptureRequest.SENSOR_SENSITIVITY, appliedIso)
+            builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
+        } else {
+            isVirtualNDActive = false
+            builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, computeAeCompSteps())
+            builder.set(CaptureRequest.CONTROL_AE_LOCK, isAeLocked)
+            if (isFlashAvailable) {
+                when (flashMode) {
+                    CameraFlashMode.AUTO -> {
+                        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH)
+                        builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
+                    }
+                    CameraFlashMode.ON -> {
+                        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_ALWAYS_FLASH)
+                        if (forStillCapture) {
+                            builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_SINGLE)
+                        }
+                    }
+                    CameraFlashMode.OFF -> {
+                        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                        builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
                     }
                 }
-                CameraFlashMode.OFF -> {
-                    builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                    builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
-                }
+            } else {
+                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             }
-        } else {
-            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
         }
     }
 
@@ -436,6 +509,10 @@ class Camera2Controller(
             lastLiveIso = iso
             val expNs = result.get(TotalCaptureResult.SENSOR_EXPOSURE_TIME) ?: 2_000_000L
             lastExposureTimeNs = expNs
+            if (shutterSpeedMode == ShutterSpeedMode.AUTO) {
+                lastAutoIsoBaseline = iso.coerceAtLeast(25)
+                lastAutoExpBaselineNs = expNs.coerceAtLeast(100_000L)
+            }
             isSlowShutter = expNs > 33_333_333L
             val secs = expNs.toDouble() / 1_000_000_000.0
             val shutterLabel = if (secs >= 0.5) {
@@ -484,13 +561,14 @@ class Camera2Controller(
     }
 
     fun shouldUseRawForCurrentShot(): Boolean {
+        if (hardwareTier == HardwarePipelineTier.HIGH_SPEED_OPTICAL) return false
         if (!isRawSupported || rawImageReader == null) return false
-        if (!latestThermalHeadroom.isNaN() && latestThermalHeadroom >= 0.95f) return false
-        return when (captureSourceMode) {
-            CaptureSourceMode.AUTO_RAW -> lastLiveIso < 1200
-            CaptureSourceMode.FORCE_RAW -> true
-            CaptureSourceMode.PROCESSED -> false
-        }
+        if (!latestThermalHeadroom.isNaN() && latestThermalHeadroom >= 0.85f) return false
+        val nowMs = System.currentTimeMillis()
+        val isRapidBurst = (nowMs - lastCaptureTimestampMs) < 1250L || inFlightDngWrites.get() >= 1
+        lastCaptureTimestampMs = nowMs
+        if (isRapidBurst) return false
+        return lastLiveIso < 1200
     }
 
     fun captureStillNegative(): Boolean {
@@ -710,6 +788,47 @@ class Camera2Controller(
                 270 -> (1f - v) to u
                 else -> u to v
             }
+        }
+
+        fun buildAdaptiveFocalStops(
+            zoomRange: Range<Float>
+        ): Triple<List<AdaptiveFocalStop>, List<AdaptiveFocalStop>, String> {
+            val minZ = zoomRange.lower
+            val maxZ = zoomRange.upper
+            val hasUltraWide = minZ <= 0.65f
+            val has3xTele = maxZ >= 2.95f
+            val wideMM = 24
+
+            val nativeStops = buildList {
+                if (hasUltraWide) {
+                    val uwRatio = minZ.coerceIn(0.5f, 0.6f)
+                    val uwMM = (wideMM * uwRatio).roundToInt().coerceIn(12, 16)
+                    add(AdaptiveFocalStop("native_$uwMM", uwMM, uwRatio, "0.5×", true))
+                }
+                add(AdaptiveFocalStop("native_$wideMM", wideMM, 1.0f, "1×", true))
+                if (has3xTele) {
+                    add(AdaptiveFocalStop("native_72", 72, 3.0f, "3×", true))
+                } else if (maxZ >= 1.95f) {
+                    add(AdaptiveFocalStop("native_48", 48, 2.0f, "2×", true))
+                }
+            }
+
+            val classicStops = buildList {
+                if (hasUltraWide) {
+                    add(AdaptiveFocalStop("classic_13", 13, minZ.coerceIn(0.5f, 0.6f), "0.5×", true))
+                }
+                listOf(24, 28, 35, 50, 75).forEach { mm ->
+                    val ratio = mm.toFloat() / wideMM.toFloat()
+                    if (ratio <= maxZ.coerceAtMost(5.0f) && (mm < 75 || has3xTele)) {
+                        val nearNative = nativeStops.any { kotlin.math.abs(it.mm - mm) <= 3 }
+                        val tag = if (mm == wideMM) "1×" else String.format(Locale.US, "%.1f×", ratio)
+                        add(AdaptiveFocalStop("classic_$mm", mm, ratio, tag, nearNative))
+                    }
+                }
+            }
+
+            val summary = nativeStops.joinToString(" · ") { "${it.mm}mm (${it.lensTag})" }
+            return Triple(nativeStops, classicStops, summary)
         }
 
         /** Maps Android CameraCharacteristics.SENSOR_ORIENTATION degrees to standard EXIF/DNG orientation tags. */

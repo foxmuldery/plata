@@ -179,7 +179,117 @@ enum FramelineFocal: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-/// Three-stop combined Aperture × Shutter × Focus optical shortcut mounted coaxially on the shutter collar.
+/// True physical Shutter Speed Priority (Tv) dial stops for monochrome still & motion-blur photography.
+enum ShutterSpeedMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case s1_1000 = "1/1000"
+    case s1_250  = "1/250"
+    case auto    = "A"
+    case s1_15   = "1/15"
+    case s1_4    = "1/4"
+
+    var id: String { rawValue }
+    var shortLabel: String { rawValue }
+
+    /// Target hardware exposure duration in seconds (`nil` = continuous Auto Exposure `A`).
+    var targetDurationSeconds: Double? {
+        switch self {
+        case .s1_1000: return 1.0 / 1000.0
+        case .s1_250:  return 1.0 / 250.0
+        case .auto:    return nil
+        case .s1_15:   return 1.0 / 15.0
+        case .s1_4:    return 0.25
+        }
+    }
+
+    var isMotionBlurStop: Bool {
+        self == .s1_15 || self == .s1_4
+    }
+
+    /// Number of linear frames to temporally blend when bright daylight exceeds hardware min-ISO headroom (Virtual ND).
+    var virtualNDFrameCount: Int {
+        switch self {
+        case .s1_15: return 4
+        case .s1_4:  return 7
+        default:     return 1
+        }
+    }
+
+    var localizedTitle: String {
+        switch self {
+        case .s1_1000: return PlataL10n.translate("1/1000s · 极速凝固")
+        case .s1_250:  return PlataL10n.translate("1/250s · 精细街拍")
+        case .auto:    return PlataL10n.translate("A · 自动快门")
+        case .s1_15:   return PlataL10n.translate("1/15s · 动态拖影")
+        case .s1_4:    return PlataL10n.translate("1/4s · 慢门流光")
+        }
+    }
+}
+
+/// Dual focal-length wheel preset selectable in Body Settings (i).
+enum FocalLengthMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case classic = "CLASSIC"
+    case native  = "NATIVE"
+
+    var id: String { rawValue }
+
+    var shortBadge: String {
+        switch self {
+        case .classic: return PlataL10n.translate("常用焦段")
+        case .native:  return PlataL10n.translate("原生焦段")
+        }
+    }
+
+    var localizedTitle: String {
+        switch self {
+        case .classic: return PlataL10n.translate("经典常用焦段（自动就近切换本机物理镜头并精准等效）")
+        case .native:  return PlataL10n.translate("本机原生光学焦段（仅显示真实物理镜头，100% 零裁切）")
+        }
+    }
+}
+
+/// A single resolved focal stop on the adaptive multi-camera lens barrel wheel.
+struct AdaptiveFocalStop: Identifiable, Equatable, Hashable, Sendable {
+    let id: String
+    let mm: Int
+    /// Target `videoZoomFactor` on the active virtual/physical AVCaptureDevice.
+    let zoomFactor: CGFloat
+    /// Short physical lens tag e.g. "0.5×", "1×", "2×", "3×", "5×".
+    let lensTag: String
+    let isNativeOptical: Bool
+
+    var shortLabel: String { "\(mm)" }
+    var fullLabel: String { "\(mm)mm" }
+}
+
+/// Hardware-locked capture pipeline tier determined strictly by physical device RAM (zero manual user switches).
+enum HardwarePipelineTier: String, Sendable {
+    /// <= 4.5 GB RAM (iPhone XS / XS Max / XR / 11 / 12 / 13 / SE): hardcoded fast OPTICAL pipeline (~0.85s, zero Jetsam OOM).
+    case highSpeedOptical = "OPTICAL-LOCKED"
+    /// >= 6 GB RAM (iPhone 12 Pro / 13 Pro / 14–17): intelligent RAW single-shot + automatic burst/thermal/memory OPTICAL fallback.
+    case flagshipAdaptive = "FLAGSHIP-SMART"
+
+    static var current: HardwarePipelineTier {
+        ProcessInfo.processInfo.physicalMemory <= 4_800_000_000 ? .highSpeedOptical : .flagshipAdaptive
+    }
+
+    var localizedSummary: String {
+        switch self {
+        case .highSpeedOptical:
+            return PlataL10n.translate("高速光学管线（按本机内存自动锁定 · 极速出图零闪退）")
+        case .flagshipAdaptive:
+            return PlataL10n.translate("旗舰智能管线（单拍线性 RAW · 连拍/高温自动切高速流）")
+        }
+    }
+
+    var shortBadge: String {
+        switch self {
+        case .highSpeedOptical: return PlataL10n.translate("高速锁定")
+        case .flagshipAdaptive: return PlataL10n.translate("旗舰智能")
+        }
+    }
+}
+
+/// Three-stop combined Aperture × Shutter × Focus optical shortcut (kept for backward struct compatibility; unused on v2.7.0+ UI).
 enum OpticalApertureMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case shallow  = "f/1.4"
     case balanced = "P"
@@ -887,6 +997,10 @@ final class OpticalPreferences: ObservableObject {
     private let volumeShutterKey = "plata_volume_shutter_enabled_v1"
     private let horizonLevelKey = "plata_horizon_level_enabled_v1"
     private let dualCardExportKey = "plata_dual_card_export_enabled_v1"
+    private let focalLengthModeKey = "ag47_focal_length_mode_v1"
+
+    /// Hardware-tiered capture pipeline hardcoded strictly by device physical RAM.
+    let hardwarePipelineTier: HardwarePipelineTier = HardwarePipelineTier.current
 
     /// Default ON: caps auto-metering gain at 12.0× (+3.58 EV) so ORTHO 100 × R25 yields
     /// an authentic darkened silhouette instead of digital noise explosion.
@@ -950,6 +1064,13 @@ final class OpticalPreferences: ObservableObject {
         }
     }
 
+    /// Dual focal-length wheel preset: Classic street focal lengths mapped to nearest hardware lens vs Native 0-crop hardware lenses.
+    @Published var focalLengthMode: FocalLengthMode {
+        didSet {
+            UserDefaults.standard.set(focalLengthMode.rawValue, forKey: focalLengthModeKey)
+        }
+    }
+
     static let orientationModeDidChangeNotification = Notification.Name("PLATAOrientationModeDidChange")
 
     var activeMaxAutoGain: Float {
@@ -998,6 +1119,12 @@ final class OpticalPreferences: ObservableObject {
             self.dualCardExportEnabled = false
         } else {
             self.dualCardExportEnabled = UserDefaults.standard.bool(forKey: dualCardExportKey)
+        }
+        if let rawFocalMode = UserDefaults.standard.string(forKey: focalLengthModeKey),
+           let parsedFocalMode = FocalLengthMode(rawValue: rawFocalMode) {
+            self.focalLengthMode = parsedFocalMode
+        } else {
+            self.focalLengthMode = .classic
         }
     }
 }

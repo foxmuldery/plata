@@ -87,25 +87,27 @@ import com.plata.darkroom.model.OpticalApertureMode
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.SelfTimerMode
 import com.plata.darkroom.model.SnapFocusMode
+import com.plata.darkroom.model.AdaptiveFocalStop
+import com.plata.darkroom.model.ShutterSpeedMode
 import com.plata.darkroom.model.tr
 import com.plata.darkroom.model.trf
+import com.plata.darkroom.ui.components.AdaptiveLensBarrelFocalWheel
 import com.plata.darkroom.ui.components.BrushedSilverFilterRing
-import com.plata.darkroom.ui.components.CoaxialApertureShutterAssembly
 import com.plata.darkroom.ui.components.CrimsonPilotDot
+import com.plata.darkroom.ui.components.DarkroomEnlargerVectorIcon
 import com.plata.darkroom.ui.components.DiamondKnurledRoller
 import com.plata.darkroom.ui.components.FilmGridVectorIcon
-import com.plata.darkroom.ui.components.FlushArcFrameCounter
 import com.plata.darkroom.ui.components.HalfMoonEVDial
-import com.plata.darkroom.ui.components.HalfMoonFormatDial
+import com.plata.darkroom.ui.components.HalfMoonShutterDial
 import com.plata.darkroom.ui.components.LatheTurnedShutterButton
-import com.plata.darkroom.ui.components.LensBarrelFocalWheel
 import com.plata.darkroom.ui.components.MachinedPointerTriangle
+import com.plata.darkroom.ui.components.OpticalFilterGlassStrip
 import com.plata.darkroom.ui.components.OpticalGlassLensBead
 import com.plata.darkroom.ui.components.PlataGLViewport
 import com.plata.darkroom.ui.components.PlataMaterialColors
-import com.plata.darkroom.ui.components.SafelightBeaconVectorIcon
 import com.plata.darkroom.ui.components.SelfTimerVectorIcon
 import com.plata.darkroom.ui.components.SilverChromeTopPlateBackground
+import com.plata.darkroom.ui.components.UnifiedPrintLabSwitch
 import com.plata.darkroom.ui.components.VintageFilmMemoWindow
 import com.plata.darkroom.ui.components.VulcaniteLeatheretteBackground
 import com.plata.darkroom.ui.components.anodizedDeckBackground
@@ -136,6 +138,15 @@ fun CameraScreen(
     horizonIsLevel: Boolean,
     horizonIsFlat: Boolean,
     framelineFocal: FramelineFocal,
+    shutterSpeedMode: ShutterSpeedMode = ShutterSpeedMode.AUTO,
+    adaptiveFocalStops: List<AdaptiveFocalStop> = listOf(
+        AdaptiveFocalStop("classic_13", 13, 0.5f, "0.5×", true),
+        AdaptiveFocalStop("classic_24", 24, 1.0f, "1×", true),
+        AdaptiveFocalStop("classic_28", 28, 1.17f, "1.2×", false),
+        AdaptiveFocalStop("classic_35", 35, 1.46f, "1.5×", false),
+        AdaptiveFocalStop("classic_50", 50, 2.08f, "2.1×", false)
+    ),
+    activeFocalStop: AdaptiveFocalStop = AdaptiveFocalStop("classic_28", 28, 1.17f, "1.2×", false),
     opticalApertureMode: OpticalApertureMode = OpticalApertureMode.BALANCED,
     rollFrameCounter: Int = 14,
     snapFocusMode: SnapFocusMode,
@@ -153,6 +164,8 @@ fun CameraScreen(
     onCycleFormat: () -> Unit,
     onSelectFormat: (com.plata.darkroom.model.EaselAspectRatio) -> Unit,
     onSelectFrameline: (FramelineFocal) -> Unit,
+    onSelectShutterSpeedMode: (ShutterSpeedMode) -> Unit = {},
+    onSelectAdaptiveFocalStop: (AdaptiveFocalStop) -> Unit = {},
     onSelectOpticalApertureMode: (OpticalApertureMode) -> Unit = {},
     onTapFrameCounter: () -> Unit = {},
     onResetFrameCounter: () -> Unit = {},
@@ -1104,7 +1117,7 @@ fun CameraScreen(
                                         .border(0.9.dp, Color.White.copy(alpha = 0.18f), CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    SafelightBeaconVectorIcon(size = 18.dp)
+                                    DarkroomEnlargerVectorIcon(size = 18.dp)
                                 }
                             }
                         }
@@ -1278,6 +1291,13 @@ fun CameraScreen(
             }
         }
 
+        // v2.7.0 Variant 1: Ultra-slim 5-plate translucent optical glass filter carousel directly ABOVE viewfinder
+        OpticalFilterGlassStrip(
+            activeFilter = params.colorFilter,
+            audio = audio,
+            onSelectFilter = { nextFilter -> onSelectFilter(nextFilter) }
+        )
+
         // Massive edge-to-edge monochrome OpenGL ES 3.0 viewfinder (strictly bounded inside BoxWithConstraints so
         // square unfolded foldables like Galaxy Z Fold NEVER overflow SurfaceView over the Top Bar or Bottom Deck!)
         BoxWithConstraints(
@@ -1352,10 +1372,6 @@ fun CameraScreen(
                 )
 
                 ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
-                RangefinderBrightlineOverlay(
-                    focal = framelineFocal,
-                    modifier = Modifier.fillMaxSize()
-                )
                 if (horizonLevelEnabled && !horizonIsFlat) {
                     OpticalHorizonReticleOverlay(
                         rollDegrees = horizonRollDegrees,
@@ -1535,6 +1551,14 @@ fun CameraScreen(
                     evBias = evBias,
                     audio = audio,
                     onEvChange = onEvChange,
+                    activeFormat = params.aspectRatio,
+                    onSelectFormat = onSelectFormat,
+                    rollFrameCounter = rollFrameCounter,
+                    onResetFrameCounter = onResetFrameCounter,
+                    onOpenDarkroom = {
+                        isEvVernierOpen = false
+                        onOpenDarkroom()
+                    },
                     flashMode = flashMode,
                     selfTimerMode = selfTimerMode,
                     snapFocusMode = snapFocusMode,
@@ -1720,38 +1744,40 @@ fun CameraScreen(
                 }
         }
 
-        // v2.5.1 Variation 2 Mechanical Camera Deck (Two-Tone Lens Barrel + Twin Half-Moon Dials Framing Central Knurled Shutter)
+        // v2.7.0 Variant 1 Mechanical Camera Deck (Adaptive Multi-Cam Barrel + True Shutter Priority & EV Dials + Asymmetrical Print/Lab Switch)
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Upper Machined Dark-Anodized Metal Lens Strip: Wide Sleek Two-Tone Fluted Lens Barrel (28 · 35mm · 50)
+            // Upper Machined Dark-Anodized Metal Lens Strip: Dual-Mode Adaptive Multi-Camera Fluted Lens Barrel
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .anodizedDeckBackground(topHairline = true)
-                    .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 9.dp),
+                    .padding(start = 18.dp, end = 18.dp, top = 7.dp, bottom = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
-                LensBarrelFocalWheel(
-                    selectedFocal = framelineFocal,
+                AdaptiveLensBarrelFocalWheel(
+                    stops = adaptiveFocalStops,
+                    selectedStop = activeFocalStop,
                     audio = audio,
-                    onSelectFocal = { nextFocal -> onSelectFrameline(nextFocal) },
+                    onSelectStop = { nextStop -> onSelectAdaptiveFocalStop(nextStop) },
                     modifier = Modifier.widthIn(max = 500.dp).fillMaxWidth()
                 )
             }
 
-            // Lower Matte-Black Vulcanite Leatherette Camera Body (v2.6.0 Proposal 3 Coaxial 3-Stop Aperture Collar + Flush Arc Frame Counter):
-            // Twin Half-Moon Dials flank the centered 96dp knurled shutter with its coaxial f/1.4 · P · f/11 mechanical lever;
-            // Bottom row anchors PRINT (left), flush curved-dial Frame Counter (center), and ruby safelight dome (right).
+            // Lower Matte-Black Vulcanite Leatherette Camera Body (v2.7.0 Variant 1):
+            // Twin Half-Moon Dials (Left = True Shutter Priority Tv | Right = EV) flank the PURE unobstructed 96dp shutter;
+            // Bottom-Left anchors the asymmetrical unified [PRINT | LAB] dual-switch capsule while Bottom-Center & Bottom-Right
+            // stay 100% serene matte-black vulcanite negative space (ergonomic right-hand grip pad)!
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(226.dp)
+                    .height(214.dp)
             ) {
                 VulcaniteLeatheretteBackground(
                     topSeam = true,
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // MAIN ROW: Left Format Half-Moon Dial | Centered 96dp Coaxial Aperture-Shutter Assembly | Right EV Half-Moon Dial
+                // MAIN ROW: Left Shutter Speed Half-Moon Dial | Centered Pure 96dp Knurled Shutter | Right EV Half-Moon Dial
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1766,10 +1792,10 @@ fun CameraScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top
                     ) {
-                        HalfMoonFormatDial(
-                            activeFormat = params.aspectRatio,
+                        HalfMoonShutterDial(
+                            activeMode = shutterSpeedMode,
                             audio = audio,
-                            onSelectFormat = { nextFormat -> onSelectFormat(nextFormat) }
+                            onSelectMode = { nextShutter -> onSelectShutterSpeedMode(nextShutter) }
                         )
                         HalfMoonEVDial(
                             evBias = evBias,
@@ -1778,154 +1804,33 @@ fun CameraScreen(
                         )
                     }
 
-                    // CENTERED: 96dp Knurled-Rim Shutter + Coaxial 3-Stop Mechanical Collar Lever (f/1.4 · P · f/11)
-                    CoaxialApertureShutterAssembly(
-                        selectedMode = opticalApertureMode,
-                        audio = audio,
-                        onSelectMode = onSelectOpticalApertureMode,
-                        onShutterTap = {
+                    // CENTERED: Pure Unobstructed 96dp Knurled-Rim Brushed-Silver Concentric Shutter Button
+                    LatheTurnedShutterButton(
+                        outerDiameter = 96.dp,
+                        onClick = {
                             isDrawerOpen = false
                             isEvVernierOpen = false
                             onShutterPressed()
                         },
-                        modifier = Modifier.padding(top = 12.dp)
+                        modifier = Modifier.padding(top = 22.dp)
                     )
                 }
 
-                // BOTTOM ROW: PRINT (left) | Flush Curved-Dial Frame Counter (center) | Ruby Safelight Dome (right)
-                val bwFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
-                val pocketInteraction = remember { MutableInteractionSource() }
-                val darkroomInteraction = remember { MutableInteractionSource() }
+                // ASYMMETRICAL BOTTOM ROW: Bottom-Left Unified [PRINT | LAB] Dual-Switch Capsule | Right = Pure Serene Vulcanite Grip
                 Row(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .widthIn(max = 540.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .align(Alignment.BottomStart)
+                        .padding(start = 20.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // BOTTOM-LEFT: Recessed square B&W PRINT thumbnail pocket -> 1-Tap Direct Jump to Print Room (出片台)
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .machinedPressFeedback(pocketInteraction, pressedScale = 0.95f, pressTravelDp = 1.dp)
-                            .shadow(if (printQuickPulseActive) 6.dp else 3.dp, RoundedCornerShape(9.5.dp))
-                            .cncRecessedWell(
-                                cornerRadius = 9.5.dp,
-                                strokeColor = if (printQuickPulseActive) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.14f)
-                            )
-                            .clickable(interactionSource = pocketInteraction, indication = null) {
-                                audio.playFilterClick()
-                                onOpenPrintRoom()
-                            }
-                            .padding(3.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (currentNegative != null && !currentNegative.isRecycled) {
-                            Image(
-                                bitmap = currentNegative.asImageBitmap(),
-                                contentDescription = tr("一键进入出片台装裱与分享"),
-                                contentScale = ContentScale.Crop,
-                                colorFilter = bwFilter,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(6.dp))
-                            )
-                        } else {
-                            Text(
-                                text = "${negativeCount.coerceAtLeast(1)}",
-                                color = PlataMaterialColors.DimEngraving,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(if (printQuickPulseActive) PlataMaterialColors.CrimsonAccent else Color.Black.copy(alpha = 0.68f))
-                                .border(0.6.dp, Color.White.copy(alpha = if (printQuickPulseActive) 0.50f else 0.22f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.5.dp)
-                        ) {
-                            Text(
-                                text = "PRINT",
-                                color = Color.White,
-                                fontSize = 7.8.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 0.7.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    // BOTTOM-CENTER: Classic flush-inset curved-dial mechanical frame counter window (0..36, long-press resets roll)
-                    FlushArcFrameCounter(
-                        frameCount = rollFrameCounter,
-                        onTap = {
-                            audio.playDetentTick()
-                            onTapFrameCounter()
-                        },
-                        onLongPressReset = {
-                            audio.playFilmLoad()
-                            onResetFrameCounter()
-                        },
-                        modifier = Modifier.padding(top = 14.dp)
+                    UnifiedPrintLabSwitch(
+                        currentNegative = currentNegative,
+                        negativeCount = negativeCount,
+                        pulseActive = printQuickPulseActive,
+                        audio = audio,
+                        onOpenPrintRoom = onOpenPrintRoom,
+                        onOpenDarkroom = onOpenDarkroom
                     )
-
-                    // BOTTOM-RIGHT: Recessed Dark Ruby-Crimson Optical Glass Safelight Dome (Darkroom Entry)
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .machinedPressFeedback(darkroomInteraction, pressedScale = 0.94f, pressTravelDp = 1.5.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF0A0A0D))
-                            .border(
-                                1.4.dp,
-                                Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Black.copy(alpha = 0.95f))),
-                                CircleShape
-                            )
-                            .clickable(interactionSource = darkroomInteraction, indication = null) {
-                                audio.playSwitchSnap()
-                                onOpenDarkroom()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .shadow(4.dp, CircleShape)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.radialGradient(
-                                        0.00f to Color(0xFFA2181C),
-                                        0.52f to Color(0xFF6C0E12),
-                                        0.86f to Color(0xFF2C0608),
-                                        1.00f to Color(0xFF120304),
-                                        center = Offset(19f, 15f),
-                                        radius = 64f
-                                    )
-                                )
-                                .border(1.2.dp, Color.Black.copy(alpha = 0.85f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .offset(x = 8.dp, y = 5.dp)
-                                    .size(width = 18.dp, height = 8.dp)
-                                    .graphicsLayer(rotationZ = -24f)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(Color.White.copy(alpha = 0.36f), Color.Transparent)
-                                        )
-                                    )
-                            )
-                            SafelightBeaconVectorIcon(size = 15.dp)
-                        }
-                    }
                 }
             }
         }
@@ -2008,6 +1913,11 @@ private fun HorizontalEvVernierDrawer(
     evBias: Float,
     audio: PlataAudioHaptics,
     onEvChange: (Float) -> Unit,
+    activeFormat: com.plata.darkroom.model.EaselAspectRatio = com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4,
+    onSelectFormat: ((com.plata.darkroom.model.EaselAspectRatio) -> Unit)? = null,
+    rollFrameCounter: Int = 14,
+    onResetFrameCounter: (() -> Unit)? = null,
+    onOpenDarkroom: (() -> Unit)? = null,
     flashMode: CameraFlashMode? = null,
     selfTimerMode: SelfTimerMode? = null,
     snapFocusMode: SnapFocusMode? = null,
@@ -2022,16 +1932,13 @@ private fun HorizontalEvVernierDrawer(
     onOpenSuperSnap: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val isOffset = abs(evBias) > 0.05f
-    var trackWidthPx by remember { mutableFloatStateOf(300f) }
-    val latestEv by androidx.compose.runtime.rememberUpdatedState(evBias)
-
-    fun stepEvBy(delta: Float) {
-        val next = (((evBias + delta) * 10f).roundToInt() / 10f).coerceIn(-2.0f, 2.0f)
-        val snapped = if (abs(next) < 0.06f) 0f else next
-        if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
-        onEvChange(snapped)
-    }
+    val formats = listOf(
+        com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4,
+        com.plata.darkroom.model.EaselAspectRatio.RATIO_4_3,
+        com.plata.darkroom.model.EaselAspectRatio.RATIO_3_2,
+        com.plata.darkroom.model.EaselAspectRatio.RATIO_1_1,
+        com.plata.darkroom.model.EaselAspectRatio.RATIO_16_9
+    )
 
     Column(
         modifier = modifier
@@ -2045,214 +1952,65 @@ private fun HorizontalEvVernierDrawer(
                 ),
                 shape = RoundedCornerShape(16.dp)
             )
-            .padding(14.dp),
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CrimsonPilotDot(size = 5.5.dp, glow = isOffset)
-                Text(
-                    text = "EV · ${tr("曝光补偿")}",
-                    color = PlataMaterialColors.SatinSilverLight,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 0.9.sp
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 26.dp, height = 24.dp)
-                        .sculptedKeyBackground(cornerRadius = 6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { stepEvBy(-0.3f) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("−", color = PlataMaterialColors.SatinSilverLight, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                }
-                Text(
-                    text = String.format(Locale.US, "%+.1f", evBias),
-                    color = if (isOffset) PlataMaterialColors.CrimsonReadout else Color.White,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-                Box(
-                    modifier = Modifier
-                        .size(width = 26.dp, height = 24.dp)
-                        .sculptedKeyBackground(cornerRadius = 6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { stepEvBy(0.3f) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("+", color = PlataMaterialColors.SatinSilverLight, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                }
-                Box(
-                    modifier = Modifier
-                        .height(24.dp)
-                        .sculptedKeyBackground(cornerRadius = 6.dp, isCrimsonAccented = isOffset)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            audio.playVernierZero()
-                            onEvChange(0f)
-                        }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "0.0",
-                        color = if (isOffset) Color.White else PlataMaterialColors.DimEngraving,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Row 1: Low-frequency Aspect Ratio 5-key machined horizontal strip (ZERO duplicate EV slider!)
+        if (onSelectFormat != null) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf("-2", "-1", "0", "+1", "+2").forEach { lbl ->
-                    val isZero = lbl == "0"
-                    Text(
-                        text = lbl,
-                        color = if (isZero) PlataMaterialColors.CrimsonReadout else PlataMaterialColors.DimEngraving,
-                        fontSize = 10.sp,
-                        fontWeight = if (isZero) FontWeight.Bold else FontWeight.Medium,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.weight(1f),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                }
-            }
-
-            val thumbW = 44.dp
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onDoubleTap = {
-                                audio.playVernierZero()
-                                onEvChange(0f)
-                            },
-                            onTap = { tap ->
-                                val thumbPx = thumbW.toPx()
-                                val usable = (trackWidthPx - thumbPx).coerceAtLeast(1f)
-                                val raw = (((tap.x - thumbPx * 0.5f) / usable).coerceIn(0f, 1f)) * 4f - 2f
-                                val snapped = if (abs(raw) < 0.14f) 0f else (((raw * 3f).roundToInt() / 3f) * 10f).roundToInt() / 10f
-                                if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
-                                onEvChange(snapped.coerceIn(-2.0f, 2.0f))
-                            }
-                        )
-                    }
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures { change, dragAmount ->
-                            change.consume()
-                            val usable = (trackWidthPx - thumbW.toPx()).coerceAtLeast(1f)
-                            val nextRaw = (latestEv + (dragAmount / usable) * 4f).coerceIn(-2.0f, 2.0f)
-                            val snapped = if (abs(nextRaw) < 0.14f) {
-                                0f
-                            } else {
-                                (((nextRaw * 3f).roundToInt() / 3f) * 10f).roundToInt() / 10f
-                            }
-                            if (abs(snapped - latestEv) >= 0.05f) {
-                                if (snapped == 0f) audio.playVernierZero() else audio.playDetentTick()
-                                onEvChange(snapped.coerceIn(-2.0f, 2.0f))
-                            }
-                        }
-                    },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(11.dp)
-                        .align(Alignment.TopCenter)
-                ) {
-                    val thumbPx = thumbW.toPx()
-                    val usable = (size.width - thumbPx).coerceAtLeast(1f)
-                    for (i in 0..12) {
-                        val x = thumbPx * 0.5f + (i / 12f) * usable
-                        val isMajor = i % 3 == 0
-                        val isZero = i == 6
-                        val h = if (isZero) 11.dp.toPx() else if (isMajor) 8.dp.toPx() else 5.dp.toPx()
-                        drawLine(
-                            color = if (isZero) PlataMaterialColors.CrimsonAccent else Color.White.copy(alpha = if (isMajor) 0.55f else 0.24f),
-                            start = Offset(x, 0f),
-                            end = Offset(x, h),
-                            strokeWidth = if (isZero) 1.5.dp.toPx() else if (isMajor) 1.dp.toPx() else 0.7.dp.toPx()
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .offset(y = 6.dp)
-                        .cncRecessedWell(cornerRadius = 5.dp)
+                Text(
+                    text = tr("画幅"),
+                    color = PlataMaterialColors.DimEngraving,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(end = 3.dp)
                 )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .offset(y = 6.dp)
-                        .width(2.dp)
-                        .height(10.dp)
-                        .background(PlataMaterialColors.CrimsonAccent)
-                )
-
-                val frac = ((evBias + 2.0f) / 4.0f).coerceIn(0f, 1f)
-                val thumbPx = with(androidx.compose.ui.platform.LocalDensity.current) { thumbW.toPx() }
-                val usable = (trackWidthPx - thumbPx).coerceAtLeast(1f)
-                val offX = (frac * usable).roundToInt()
-
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(offX, 6.dp.roundToPx()) }
-                        .size(width = thumbW, height = 26.dp)
-                        .shadow(4.dp, RoundedCornerShape(6.dp))
-                        .clip(RoundedCornerShape(6.dp))
-                        .border(
-                            1.dp,
-                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.60f), Color.Black.copy(alpha = 0.85f))),
-                            RoundedCornerShape(6.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    DiamondKnurledRoller(
-                        scrollOffset = offX * 0.8f,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                formats.forEach { fmt ->
+                    val isSelected = activeFormat == fmt
                     Box(
                         modifier = Modifier
-                            .width(1.8.dp)
-                            .height(14.dp)
-                            .background(if (!isOffset) PlataMaterialColors.CrimsonAccent else Color.White)
-                    )
+                            .weight(1f)
+                            .height(34.dp)
+                            .sculptedKeyBackground(cornerRadius = 7.dp, isDepressed = isSelected)
+                            .clip(RoundedCornerShape(7.dp))
+                            .clickable {
+                                if (!isSelected) {
+                                    audio.playSwitchSnap()
+                                    onSelectFormat(fmt)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = fmt.label,
+                            color = if (isSelected) Color.White else PlataMaterialColors.EngravedLabel.copy(alpha = 0.76f),
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 4.dp, end = 4.dp)
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(PlataMaterialColors.CrimsonAccent)
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // Folded Low-Frequency & Pro Camera Tools (2 clean rows of 3)
+        // Row 2–3: Folded Low-Frequency & Pro Camera Tools (2 clean rows of 3)
         if (flashMode != null && selfTimerMode != null && snapFocusMode != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(0.7.dp)
-                    .background(Color.White.copy(alpha = 0.08f))
-            )
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     ProDrawerToolKey(
@@ -2317,6 +2075,78 @@ private fun HorizontalEvVernierDrawer(
                     ) {
                         audio.playSwitchSnap()
                         onOpenSuperSnap?.invoke()
+                    }
+                }
+            }
+        }
+
+        // Slim Footer Strip: Classic 36-EXP Roll Counter Readout + 1-Tap New Roll Reset
+        if (onResetFrameCounter != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "$rollFrameCounter",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = "/ 36 EXP",
+                        color = PlataMaterialColors.DimEngraving,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (onOpenDarkroom != null) {
+                        Row(
+                            modifier = Modifier
+                                .height(24.dp)
+                                .sculptedKeyBackground(cornerRadius = 6.dp, isCrimsonAccented = true)
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    audio.playFilterClick()
+                                    onOpenDarkroom()
+                                }
+                                .padding(horizontal = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DarkroomEnlargerVectorIcon(size = 11.5.dp)
+                            Text(
+                                text = tr("暗房 · LAB"),
+                                color = Color(0xFFFFD4CC),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .height(24.dp)
+                            .sculptedKeyBackground(cornerRadius = 6.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                audio.playFilmLoad()
+                                onResetFrameCounter()
+                            }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tr("新卷归零"),
+                            color = PlataMaterialColors.SatinSilverLight,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }

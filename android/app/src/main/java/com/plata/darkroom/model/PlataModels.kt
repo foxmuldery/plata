@@ -219,7 +219,82 @@ enum class SnapFocusMode(
     }
 }
 
-/** Three-stop combined Aperture × Shutter × Focus optical shortcut mounted coaxially on the shutter collar. */
+/** True physical Shutter Speed Priority (Tv) dial stops (`1/1000 · 1/250 · A · 1/15 · 1/4`). */
+enum class ShutterSpeedMode(
+    val code: String,
+    val labelZh: String,
+    val targetDurationNs: Long?,
+    val isMotionBlurStop: Boolean,
+    val virtualNDFrames: Int
+) {
+    S1_1000("1/1000", "1/1000s · 极速凝固", 1_000_000L, false, 1),
+    S1_250("1/250", "1/250s · 精细街拍", 4_000_000L, false, 1),
+    AUTO("A", "A · 自动快门", null, false, 1),
+    S1_15("1/15", "1/15s · 动态拖影", 66_666_667L, true, 4),
+    S1_4("1/4", "1/4s · 慢门流光", 250_000_000L, true, 7);
+
+    companion object {
+        fun fromCode(raw: String?): ShutterSpeedMode =
+            entries.firstOrNull { it.code == raw } ?: AUTO
+    }
+}
+
+/** Dual focal-length wheel preset selectable in Body Settings (i). */
+enum class FocalLengthMode(
+    val code: String,
+    val shortBadge: String,
+    val labelZh: String
+) {
+    CLASSIC("CLASSIC", "常用焦段", "经典常用焦段（自动就近切换本机物理镜头并精准等效）"),
+    NATIVE("NATIVE", "原生焦段", "本机原生光学焦段（仅显示真实物理镜头，100% 零裁切）");
+
+    companion object {
+        fun fromCode(raw: String?): FocalLengthMode =
+            entries.firstOrNull { it.code == raw } ?: CLASSIC
+    }
+}
+
+/** Single resolved focal stop on the adaptive multi-camera lens barrel wheel. */
+data class AdaptiveFocalStop(
+    val id: String,
+    val mm: Int,
+    val zoomRatio: Float,
+    val lensTag: String,
+    val isNativeOptical: Boolean
+) {
+    val shortLabel: String get() = "$mm"
+    val fullLabel: String get() = "${mm}mm"
+}
+
+/** Hardware-locked capture pipeline tier determined strictly by device physical RAM. */
+enum class HardwarePipelineTier(
+    val code: String,
+    val shortBadge: String,
+    val summaryZh: String
+) {
+    HIGH_SPEED_OPTICAL(
+        "OPTICAL-LOCKED",
+        "高速锁定",
+        "高速光学管线（按本机内存自动锁定 · 极速出图零闪退）"
+    ),
+    FLAGSHIP_ADAPTIVE(
+        "FLAGSHIP-SMART",
+        "旗舰智能",
+        "旗舰智能管线（单拍线性 RAW · 连拍/高温自动切高速流）"
+    );
+
+    companion object {
+        fun detect(context: android.content.Context): HardwarePipelineTier {
+            val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val memInfo = android.app.ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(memInfo)
+            val isLowRam = am?.isLowRamDevice == true || memInfo.totalMem <= 6_400_000_000L
+            return if (isLowRam) HIGH_SPEED_OPTICAL else FLAGSHIP_ADAPTIVE
+        }
+    }
+}
+
+/** Three-stop combined Aperture × Shutter × Focus optical shortcut (kept for backward struct compatibility; unused on v2.7.0+ UI). */
 enum class OpticalApertureMode(
     val code: String,
     val labelZh: String,

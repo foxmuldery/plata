@@ -13,9 +13,15 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -3136,6 +3142,633 @@ fun HalfMoonEVDial(
                     maxLines = 1
                 )
             }
+        }
+    }
+}
+
+/**
+ * v2.7.0 Variant 1: Ultra-slim 5-plate translucent coated optical glass filter carousel
+ * (`OFF · Y2 · O2 · R25 · G11`) mounted directly ABOVE the viewfinder to mirror the focal wheel below.
+ */
+@Composable
+fun OpticalFilterGlassStrip(
+    activeFilter: com.plata.darkroom.model.OpticalColorFilter,
+    audio: PlataAudioHaptics,
+    onSelectFilter: (com.plata.darkroom.model.OpticalColorFilter) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val filters = com.plata.darkroom.model.OpticalColorFilter.entries
+    val activeIdx = filters.indexOf(activeFilter).coerceAtLeast(0)
+    val latestOnSelect by rememberUpdatedState(onSelectFilter)
+    var lastIdx by remember { mutableIntStateOf(activeIdx) }
+    var stripWidthPx by remember { mutableFloatStateOf(320f) }
+
+    LaunchedEffect(activeIdx) { lastIdx = activeIdx }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color(0xFF0F1013))
+    ) {
+        // Razor-thin micro-knurled dark chrome upper rim echoing the focal barrel below
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.5.dp)
+        ) {
+            drawRect(Color(0xFF282A2F))
+            val ribs = 68
+            val step = size.width / ribs
+            for (i in 0 until ribs) {
+                val x = i * step
+                drawRect(Color.White.copy(alpha = 0.24f), topLeft = Offset(x, 0f), size = Size(step * 0.48f, size.height))
+                drawRect(Color.Black.copy(alpha = 0.62f), topLeft = Offset(x + step * 0.48f, 0f), size = Size(step * 0.52f, size.height))
+            }
+            drawLine(Color.Black.copy(alpha = 0.85f), Offset(0f, 0f), Offset(size.width, 0f), 0.8.dp.toPx())
+            drawLine(Color.Black.copy(alpha = 0.95f), Offset(0f, size.height), Offset(size.width, size.height), 0.8.dp.toPx())
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 4.5.dp)
+                .height(34.dp)
+                .onSizeChanged { stripWidthPx = it.width.toFloat().coerceAtLeast(100f) }
+                .pointerInput(Unit) {
+                    detectTapGestures { pos ->
+                        val slotW = (stripWidthPx / filters.size).coerceAtLeast(1f)
+                        val idx = (pos.x / slotW).toInt().coerceIn(0, filters.lastIndex)
+                        if (idx != lastIdx) {
+                            lastIdx = idx
+                            audio.playFilterClick()
+                            latestOnSelect(filters[idx])
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        val slotW = (stripWidthPx / filters.size).coerceAtLeast(1f)
+                        val idx = (change.position.x / slotW).toInt().coerceIn(0, filters.lastIndex)
+                        if (idx != lastIdx) {
+                            lastIdx = idx
+                            audio.playFilterClick()
+                            latestOnSelect(filters[idx])
+                        }
+                    }
+                }
+        ) {
+            // Deep recessed optical trough
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF0A0B0D))
+                    .border(
+                        0.9.dp,
+                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.95f), Color.White.copy(alpha = 0.16f))),
+                        RoundedCornerShape(14.dp)
+                    )
+            )
+
+            // 5 translucent coated optical glass filter slices
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                filters.forEach { filter ->
+                    val isSelected = (filter == activeFilter)
+                    val (topCol, midCol, botCol, rimCol) = when (filter) {
+                        com.plata.darkroom.model.OpticalColorFilter.OFF -> listOf(
+                            Color(0xD83D4046), Color(0xEA232529), Color(0xF5141518), Color.White.copy(alpha = 0.24f)
+                        )
+                        com.plata.darkroom.model.OpticalColorFilter.Y2 -> listOf(
+                            Color(0xDCB88F2E), Color(0xEB805E17), Color(0xF547330A), Color(0x80F2C74D)
+                        )
+                        com.plata.darkroom.model.OpticalColorFilter.O2 -> listOf(
+                            Color(0xEBC7611E), Color(0xF28F3B0F), Color(0xFA521F08), Color(0x8CFA8F3D)
+                        )
+                        com.plata.darkroom.model.OpticalColorFilter.R25 -> listOf(
+                            Color(0xE09E1F2E), Color(0xF06B121C), Color(0xF738080F), Color(0x7AE63D4D)
+                        )
+                        com.plata.darkroom.model.OpticalColorFilter.G11 -> listOf(
+                            Color(0xDC3D7A47), Color(0xED24522B), Color(0xF7122E17), Color(0x7370C27A)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(if (isSelected) 27.dp else 24.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Brush.verticalGradient(listOf(topCol, midCol, botCol)))
+                            .border(
+                                width = if (isSelected) 1.7.dp else 0.8.dp,
+                                brush = if (isSelected) {
+                                    Brush.linearGradient(listOf(Color(0xFFF0F0F2), Color(0xFF8F9299), Color(0xFFDCDDE0)))
+                                } else {
+                                    Brush.verticalGradient(listOf(rimCol, Color.Black.copy(alpha = 0.75f)))
+                                },
+                                shape = RoundedCornerShape(50)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Subtle top curved glass sheen
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .align(Alignment.TopCenter)
+                                .padding(horizontal = 4.dp, vertical = 1.5.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.White.copy(alpha = if (isSelected) 0.28f else 0.14f), Color.Transparent)
+                                    )
+                                )
+                        )
+                        Text(
+                            text = filter.code,
+                            color = if (isSelected) Color.White else Color.White.copy(alpha = 0.66f),
+                            fontSize = if (isSelected) 11.2.sp else 10.2.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // Tiny engraved crimson upward triangle pointer ▲ beneath the selected optical glass slice
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .align(Alignment.BottomCenter)
+                    .offset(y = 2.5.dp)
+            ) {
+                val slotW = size.width / filters.size
+                val cx = (activeIdx + 0.5f) * slotW
+                val baseY = size.height
+                val tri = Path().apply {
+                    moveTo(cx, baseY - 4.dp.toPx())
+                    lineTo(cx - 3.3.dp.toPx(), baseY)
+                    lineTo(cx + 3.3.dp.toPx(), baseY)
+                    close()
+                }
+                drawPath(tri, PlataMaterialColors.CrimsonAccent)
+            }
+        }
+    }
+}
+
+/**
+ * v2.7.0 Dynamic Multi-Camera 58-Flute Lens Barrel Focal Wheel (Classic & Native Dual-Mode).
+ */
+@Composable
+fun AdaptiveLensBarrelFocalWheel(
+    stops: List<com.plata.darkroom.model.AdaptiveFocalStop>,
+    selectedStop: com.plata.darkroom.model.AdaptiveFocalStop,
+    audio: PlataAudioHaptics,
+    onSelectStop: (com.plata.darkroom.model.AdaptiveFocalStop) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val safeStops = stops.ifEmpty { listOf(selectedStop) }
+    val targetIdx = safeStops.indexOfFirst { it.id == selectedStop.id }
+        .takeIf { it >= 0 }
+        ?: safeStops.indices.minByOrNull { abs(safeStops[it].mm - selectedStop.mm) }
+        ?: 0
+    val animPos = remember { Animatable(targetIdx.toFloat()) }
+    val scope = rememberCoroutineScope()
+    var isDragging by remember { mutableStateOf(false) }
+    var lastDetentIdx by remember { mutableIntStateOf(targetIdx) }
+    val latestStops by rememberUpdatedState(safeStops)
+    val latestOnSelect by rememberUpdatedState(onSelectStop)
+
+    LaunchedEffect(targetIdx, safeStops.size) {
+        if (!isDragging) {
+            lastDetentIdx = targetIdx
+            animPos.animateTo(targetIdx.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f))
+        }
+    }
+
+    val textPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .height(50.dp)
+            .clip(RoundedCornerShape(10.5.dp))
+            .background(Color(0xFF08090B))
+            .border(
+                width = 0.95.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.28f))
+                ),
+                shape = RoundedCornerShape(10.5.dp)
+            )
+            .padding(3.5.dp)
+            .clip(RoundedCornerShape(7.5.dp))
+            .border(1.dp, Color.Black.copy(alpha = 0.90f), RoundedCornerShape(7.5.dp))
+            .pointerInput(Unit) {
+                detectTapGestures { tap ->
+                    val list = latestStops
+                    val cur = animPos.value.roundToInt().coerceIn(0, list.lastIndex)
+                    val next = when {
+                        tap.x < size.width * 0.36f -> (cur - 1).coerceAtLeast(0)
+                        tap.x > size.width * 0.64f -> (cur + 1).coerceAtMost(list.lastIndex)
+                        else -> cur
+                    }
+                    if (next != cur) {
+                        lastDetentIdx = next
+                        audio.playFilterClick()
+                        latestOnSelect(list[next])
+                    }
+                    scope.launch { animPos.animateTo(next.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { isDragging = true },
+                    onDragEnd = {
+                        isDragging = false
+                        val list = latestStops
+                        val nearest = animPos.value.roundToInt().coerceIn(0, list.lastIndex)
+                        if (nearest != lastDetentIdx) {
+                            lastDetentIdx = nearest
+                            latestOnSelect(list[nearest])
+                        }
+                        scope.launch { animPos.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        val list = latestStops
+                        val nearest = animPos.value.roundToInt().coerceIn(0, list.lastIndex)
+                        scope.launch { animPos.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                    }
+                ) { change, dragAmount ->
+                    change.consume()
+                    val list = latestStops
+                    val denom = (size.width * 0.22f).coerceAtLeast(54.dp.toPx())
+                    val nextRaw = (animPos.value - dragAmount / denom).coerceIn(-0.15f, list.lastIndex + 0.15f)
+                    scope.launch { animPos.snapTo(nextRaw) }
+                    val nearest = nextRaw.roundToInt().coerceIn(0, list.lastIndex)
+                    if (nearest != lastDetentIdx) {
+                        lastDetentIdx = nearest
+                        audio.playFilterClick()
+                        latestOnSelect(list[nearest])
+                    }
+                }
+            }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val pos = animPos.value
+            val cx = size.width * 0.5f
+            val radius = size.width * 0.52f
+            val knurlH = size.height * 0.41f
+            val scaleH = size.height - knurlH
+
+            // 1) Upper brushed-silver 58-flute CNC ribs
+            drawRect(Color(0xFF707278), topLeft = Offset.Zero, size = Size(size.width, knurlH))
+            val ribCount = 58
+            val phaseFrac = (pos * 9f) % 1f
+            for (i in -2..(ribCount + 2)) {
+                val u = (i - phaseFrac) / ribCount
+                val theta = (u - 0.5f) * PI.toFloat()
+                if (abs(theta) >= PI.toFloat() * 0.49f) continue
+                val x = cx + sin(theta) * radius
+                val nextTheta = ((u + 1f / ribCount) - 0.5f) * PI.toFloat()
+                val ribW = abs(sin(nextTheta) - sin(theta)) * radius
+                val cosShade = cos(theta).coerceIn(0f, 1f)
+                val light = 0.26f + 0.66f * cosShade.pow(0.72f)
+                val bW = (light + 0.04f).coerceIn(0f, 0.93f)
+                val dW = (light * 0.66f).coerceIn(0.18f, 1f)
+                drawRect(Color(bW, bW, bW, 1f), topLeft = Offset(x - ribW * 0.48f, 0f), size = Size(ribW * 0.54f, knurlH))
+                drawRect(Color(dW, dW, dW, 1f), topLeft = Offset(x + ribW * 0.06f, 0f), size = Size(ribW * 0.46f, knurlH))
+            }
+            drawRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.28f), Color.White.copy(alpha = 0.14f), Color.Black.copy(alpha = 0.32f)),
+                    startY = 0f, endY = knurlH
+                ),
+                topLeft = Offset.Zero, size = Size(size.width, knurlH)
+            )
+
+            // 2) Lower satin black-chrome engraved scale band
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0.00f to Color(0xFF08090B),
+                    0.18f to Color(0xFF222429),
+                    0.50f to Color(0xFF3C3F46),
+                    0.82f to Color(0xFF222429),
+                    1.00f to Color(0xFF08090B)
+                ),
+                topLeft = Offset(0f, knurlH), size = Size(size.width, scaleH)
+            )
+            drawRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.45f)),
+                    startY = knurlH, endY = size.height
+                ),
+                topLeft = Offset(0f, knurlH), size = Size(size.width, scaleH)
+            )
+
+            drawRect(Color.Black.copy(alpha = 0.95f), topLeft = Offset(0f, knurlH - 0.8.dp.toPx()), size = Size(size.width, 1.8.dp.toPx()))
+            drawRect(Color.White.copy(alpha = 0.20f), topLeft = Offset(0f, knurlH + 1.dp.toPx()), size = Size(size.width, 0.55.dp.toPx()))
+
+            // Fixed crimson downward triangle index pointer
+            val triTop = knurlH + 1.5.dp.toPx()
+            val tri = Path().apply {
+                moveTo(cx, triTop + 4.4.dp.toPx())
+                lineTo(cx - 3.6.dp.toPx(), triTop)
+                lineTo(cx + 3.6.dp.toPx(), triTop)
+                close()
+            }
+            drawPath(tri, PlataMaterialColors.CrimsonAccent)
+
+            val radPerStop = if (safeStops.size <= 3) 0.54f else 0.42f
+            drawIntoCanvas { canvas ->
+                safeStops.forEachIndexed { idx, stop ->
+                    val dTheta = (idx - pos) * radPerStop
+                    if (abs(dTheta) >= PI.toFloat() * 0.45f) return@forEachIndexed
+                    val x = cx + sin(dTheta) * radius
+                    val cosA = cos(dTheta).coerceIn(0f, 1f)
+                    val isActive = abs(idx - pos) < 0.35f
+                    val txt = if (isActive) stop.fullLabel else stop.shortLabel
+                    val alpha = cosA.pow(1.25f) * (if (isActive) 0.98f else 0.66f)
+                    textPaint.textSize = (if (isActive) 13.sp else 11.sp).toPx()
+                    textPaint.isFakeBoldText = isActive
+                    textPaint.color = Color.White.copy(alpha = alpha).toArgb()
+                    val baseline = knurlH + scaleH * 0.56f - (textPaint.ascent() + textPaint.descent()) * 0.5f
+                    canvas.nativeCanvas.drawText(txt, x, baseline, textPaint)
+                }
+            }
+
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0.00f to Color.Black.copy(alpha = 0.88f),
+                    0.14f to Color.Black.copy(alpha = 0.24f),
+                    0.34f to Color.Transparent,
+                    0.66f to Color.Transparent,
+                    0.86f to Color.Black.copy(alpha = 0.24f),
+                    1.00f to Color.Black.copy(alpha = 0.88f)
+                )
+            )
+        }
+    }
+}
+
+/**
+ * v2.7.0 Left-Edge Exposed Half-Moon Physical Shutter Speed Priority (Tv) Dial
+ * (`1/1000 · 1/250 · A · 1/15 · 1/4`), symmetrical twin of HalfMoonEVDial.
+ */
+@Composable
+fun HalfMoonShutterDial(
+    activeMode: com.plata.darkroom.model.ShutterSpeedMode,
+    audio: PlataAudioHaptics,
+    onSelectMode: (com.plata.darkroom.model.ShutterSpeedMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val stops = com.plata.darkroom.model.ShutterSpeedMode.entries
+    val targetIdx = stops.indexOf(activeMode).coerceAtLeast(0)
+    val animIdx = remember { Animatable(targetIdx.toFloat()) }
+    val scope = rememberCoroutineScope()
+    var isDragging by remember { mutableStateOf(false) }
+    var lastDetent by remember { mutableIntStateOf(targetIdx) }
+    val latestOnSelect by rememberUpdatedState(onSelectMode)
+
+    LaunchedEffect(targetIdx) {
+        if (!isDragging) {
+            lastDetent = targetIdx
+            animIdx.animateTo(targetIdx.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f))
+        }
+    }
+
+    val textPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .size(width = 78.dp, height = 138.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { tap ->
+                    val cur = animIdx.value.roundToInt().coerceIn(0, stops.lastIndex)
+                    val next = if (tap.y < size.height * 0.5f) (cur - 1).coerceAtLeast(0) else (cur + 1).coerceAtMost(stops.lastIndex)
+                    if (next != cur) {
+                        lastDetent = next
+                        audio.playSwitchSnap()
+                        latestOnSelect(stops[next])
+                    }
+                    scope.launch { animIdx.animateTo(next.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                }
+            }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { isDragging = true },
+                    onDragEnd = {
+                        isDragging = false
+                        val nearest = animIdx.value.roundToInt().coerceIn(0, stops.lastIndex)
+                        if (nearest != lastDetent) {
+                            lastDetent = nearest
+                            latestOnSelect(stops[nearest])
+                        }
+                        scope.launch { animIdx.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        val nearest = animIdx.value.roundToInt().coerceIn(0, stops.lastIndex)
+                        scope.launch { animIdx.animateTo(nearest.toFloat(), spring(dampingRatio = 0.78f, stiffness = 480f)) }
+                    }
+                ) { change, dragAmount ->
+                    change.consume()
+                    val nextRaw = (animIdx.value - dragAmount / 28.dp.toPx()).coerceIn(-0.2f, stops.lastIndex + 0.2f)
+                    scope.launch { animIdx.snapTo(nextRaw) }
+                    val nearest = nextRaw.roundToInt().coerceIn(0, stops.lastIndex)
+                    if (nearest != lastDetent) {
+                        lastDetent = nearest
+                        audio.playSwitchSnap()
+                        latestOnSelect(stops[nearest])
+                    }
+                }
+            }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val pivot = Offset(-size.width * 0.08f, size.height * 0.5f)
+            val outerR = size.height * 0.49f
+            val gearR = outerR - 4.dp.toPx()
+            val faceR = gearR - 6.5.dp.toPx()
+            val continuous = animIdx.value
+
+            drawCircle(Color(0xFF0A0B0D), radius = outerR, center = pivot)
+            drawCircle(
+                brush = Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.28f), Color.Black.copy(alpha = 0.9f)),
+                    start = Offset(size.width, 0f), end = Offset(0f, size.height)
+                ),
+                radius = outerR, center = pivot, style = Stroke(1.4.dp.toPx())
+            )
+            drawCircle(
+                brush = Brush.linearGradient(
+                    listOf(Color(0xFFDBDEE4), Color(0xFF84878F), Color(0xFF474A51), Color(0xFFB8BBC2)),
+                    start = Offset.Zero, end = Offset(size.width, size.height)
+                ),
+                radius = gearR, center = pivot
+            )
+            val teeth = 56
+            val rotRad = continuous * 0.46f
+            for (i in 0 until teeth) {
+                val a = (i.toFloat() / teeth) * 2f * PI.toFloat() + rotRad
+                if (cos(a) <= -0.2f) continue
+                val p0 = Offset(pivot.x + cos(a) * (faceR + 0.5.dp.toPx()), pivot.y + sin(a) * (faceR + 0.5.dp.toPx()))
+                val p1 = Offset(pivot.x + cos(a) * gearR, pivot.y + sin(a) * gearR)
+                drawLine(Color.Black.copy(alpha = 0.58f), p0, p1, 1.15.dp.toPx())
+            }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFF2B2D33), Color(0xFF141518)),
+                    center = Offset(pivot.x + faceR * 0.35f, pivot.y - faceR * 0.2f),
+                    radius = faceR
+                ),
+                radius = faceR, center = pivot
+            )
+            drawCircle(Color.White.copy(alpha = 0.18f), radius = faceR, center = pivot, style = Stroke(0.75.dp.toPx()))
+
+            val hubR = faceR * 0.35f
+            drawCircle(
+                brush = Brush.linearGradient(
+                    listOf(Color(0xFFE6E8EC), Color(0xFF9EA2AA), Color(0xFF6B6E75), Color(0xFFC8CBD2)),
+                    start = Offset(pivot.x - hubR, pivot.y - hubR),
+                    end = Offset(pivot.x + hubR, pivot.y + hubR)
+                ),
+                radius = hubR, center = pivot
+            )
+            drawCircle(Color.Black.copy(alpha = 0.75f), radius = hubR, center = pivot, style = Stroke(1.dp.toPx()))
+
+            val radPerItem = 0.48f
+            val labelR = faceR * 0.69f
+            drawIntoCanvas { canvas ->
+                stops.forEachIndexed { idx, stop ->
+                    val delta = idx - continuous
+                    val angle = delta * radPerItem
+                    if (abs(angle) >= 1.28f) return@forEachIndexed
+                    val lx = pivot.x + cos(angle) * labelR
+                    val ly = pivot.y + sin(angle) * labelR
+                    val isActive = abs(delta) < 0.42f
+                    val isAuto = (stop == com.plata.darkroom.model.ShutterSpeedMode.AUTO)
+                    val alpha = cos(angle * 1.04f).coerceIn(0.26f, 1f)
+                    val fg = if (isAuto) {
+                        PlataMaterialColors.CrimsonReadout.copy(alpha = if (isActive) 1f else alpha * 0.85f)
+                    } else {
+                        if (isActive) Color.White else Color(0xFFC8CBD2).copy(alpha = alpha)
+                    }
+                    textPaint.textSize = (if (isAuto) (if (isActive) 14.sp else 12.sp) else (if (isActive) 11.2.sp else 9.4.sp)).toPx()
+                    textPaint.isFakeBoldText = isActive || isAuto
+                    textPaint.color = fg.toArgb()
+                    val baseline = ly - (textPaint.ascent() + textPaint.descent()) * 0.5f
+                    canvas.nativeCanvas.drawText(stop.code, lx, baseline, textPaint)
+                }
+            }
+
+            drawLine(
+                color = if (activeMode == com.plata.darkroom.model.ShutterSpeedMode.AUTO) Color.White.copy(alpha = 0.95f) else PlataMaterialColors.CrimsonAccent,
+                start = Offset(pivot.x + outerR + 2.dp.toPx(), pivot.y),
+                end = Offset(pivot.x + outerR + 8.5.dp.toPx(), pivot.y),
+                strokeWidth = 1.8.dp.toPx()
+            )
+        }
+    }
+}
+
+/**
+ * Asymmetrical Bottom-Left Pure Single `54×54dp` B&W Negative Thumbnail Pocket (Zero Mistap):
+ * Tap -> Print & Share Room (preview photo first, then 1-tap into Darkroom);
+ * Long-Press -> Pro shortcut straight to Silver-Gelatin Darkroom.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun UnifiedPrintLabSwitch(
+    currentNegative: Bitmap?,
+    negativeCount: Int,
+    pulseActive: Boolean,
+    audio: PlataAudioHaptics,
+    onOpenPrintRoom: () -> Unit,
+    onOpenDarkroom: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bwFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
+    val interaction = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .size(55.dp)
+            .machinedPressFeedback(interaction, pressedScale = 0.95f, pressTravelDp = 1.dp)
+            .shadow(if (pulseActive) 6.dp else 3.dp, RoundedCornerShape(10.dp))
+            .cncRecessedWell(
+                cornerRadius = 10.dp,
+                strokeColor = if (pulseActive) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.16f)
+            )
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = {
+                    audio.playFilterClick()
+                    onOpenPrintRoom()
+                },
+                onLongClick = {
+                    audio.playSwitchSnap()
+                    onOpenDarkroom()
+                }
+            )
+            .padding(3.5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (currentNegative != null && !currentNegative.isRecycled) {
+            Image(
+                bitmap = currentNegative.asImageBitmap(),
+                contentDescription = tr("轻点进入出片分享台，长按直达银盐暗房"),
+                contentScale = ContentScale.Crop,
+                colorFilter = bwFilter,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(7.dp))
+            )
+        } else {
+            Text(
+                text = "${negativeCount.coerceAtLeast(1)}",
+                color = PlataMaterialColors.DimEngraving,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(3.5.dp))
+                .background(if (pulseActive) PlataMaterialColors.CrimsonAccent else Color.Black.copy(alpha = 0.68f))
+                .border(0.6.dp, Color.White.copy(alpha = if (pulseActive) 0.55f else 0.24f), RoundedCornerShape(3.5.dp))
+                .padding(horizontal = 5.dp, vertical = 1.5.dp)
+        ) {
+            Text(
+                text = "PRINT",
+                color = Color.White,
+                fontSize = 7.6.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.7.sp,
+                maxLines = 1
+            )
         }
     }
 }

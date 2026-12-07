@@ -5,6 +5,7 @@ import UIKit
 /// Displays hardware/Metal telemetry, mechanical audio & haptic toggles,
 /// the latest 10 launch sessions, and one-tap diagnostic report export via UIActivityViewController.
 struct DiagnosticsAboutSheet: View {
+    var detectedLensSummary: String = "13mm · 24mm · 77mm"
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var recipeStore: RecipeStore
@@ -185,8 +186,13 @@ struct DiagnosticsAboutSheet: View {
                 )
                 hairlineDivider
                 specRow(
-                    label: "CAPTURE",
-                    value: "\(opticalPrefs.captureSourceMode.rawValue) · DNG \(opticalPrefs.saveRawDNGToPhotos ? "PAIRED" : "OFF") · \(opticalPrefs.screenOrientationMode.rawValue)"
+                    label: "LENSES",
+                    value: "\(detectedLensSummary) · \(opticalPrefs.focalLengthMode.shortBadge)"
+                )
+                hairlineDivider
+                specRow(
+                    label: "PIPELINE",
+                    value: "\(opticalPrefs.hardwarePipelineTier.rawValue) · \(opticalPrefs.screenOrientationMode.rawValue)"
                 )
                 hairlineDivider
                 specRow(
@@ -336,42 +342,36 @@ struct DiagnosticsAboutSheet: View {
 
                 hairlineDivider
 
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    showRawPipelineGuide = true
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "camera.aperture")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(PlataColors.satinSilverLight)
-                            .frame(width: 24)
+                focalLengthModeRow
 
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(l10n.t(.rawPipelineTitle))
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(PlataColors.engravedLabel)
-                            Text(
-                                opticalPrefs.captureSourceMode == .processed
-                                    ? l10n.tr("标准模式 · 快速省空间，前端反锐化")
-                                    : l10n.tr("高阶智能模式 · 日光直采线性 RAW，暗光自动护噪")
-                            )
-                                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
-                                .foregroundStyle(PlataColors.dimEngraving)
-                                .lineSpacing(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                hairlineDivider
 
-                        Spacer(minLength: 8)
+                HStack(spacing: 12) {
+                    Image(systemName: "cpu")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(PlataColors.satinSilverLight)
+                        .frame(width: 24)
 
-                        HStack(spacing: 4) {
-                            Text(opticalPrefs.captureSourceMode == .processed ? l10n.tr("标准") : l10n.tr("高阶智能"))
-                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                                .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.04))
-                            Text("›")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(PlataColors.satinSilverMid)
-                        }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(l10n.tr("硬件自适应采集管线"))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(PlataColors.engravedLabel)
+                        Text(opticalPrefs.hardwarePipelineTier.localizedSummary)
+                            .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                            .foregroundStyle(PlataColors.dimEngraving)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Text(opticalPrefs.hardwarePipelineTier.shortBadge)
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(
+                            opticalPrefs.hardwarePipelineTier == .flagshipAdaptive
+                                ? Color(red: 1.0, green: 0.84, blue: 0.04)
+                                : PlataColors.satinSilverLight
+                        )
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
                         .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -379,13 +379,9 @@ struct DiagnosticsAboutSheet: View {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .stroke(PlataColors.satinSilverDark, lineWidth: 0.8)
                         )
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(l10n.tr("原生 RAW 采集管线设置与原理详解"))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
 
                 hairlineDivider
 
@@ -433,27 +429,29 @@ struct DiagnosticsAboutSheet: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(l10n.trf("语言 · %@", l10n.language.nativeLabel))
 
-                hairlineDivider
+                if opticalPrefs.hardwarePipelineTier == .flagshipAdaptive {
+                    hairlineDivider
 
-                toggleRow(
-                    icon: "square.stack.3d.down.right.fill",
-                    title: l10n.tr("相册同步保留 DNG 底片"),
-                    subtitle: l10n.tr("启用 Bayer RAW / ProRAW 时配对写入无损 DNG"),
-                    isOn: Binding(
-                        get: { opticalPrefs.saveRawDNGToPhotos },
-                        set: { newValue in
-                            opticalPrefs.saveRawDNGToPhotos = newValue
-                            HapticEngine.shared.switchSnap()
-                            SoundEngine.shared.playSwitchSnap()
-                            LaunchDiagnosticsLogger.shared.log(
-                                category: "Settings",
-                                level: .info,
-                                "Paired RAW DNG Photos saving: \(newValue ? "ON" : "OFF")"
-                            )
-                            reloadSessions()
-                        }
+                    toggleRow(
+                        icon: "square.stack.3d.down.right.fill",
+                        title: l10n.tr("相册同步保留 DNG 底片"),
+                        subtitle: l10n.tr("旗舰机型单拍线性 RAW 时配对写入无损 DNG"),
+                        isOn: Binding(
+                            get: { opticalPrefs.saveRawDNGToPhotos },
+                            set: { newValue in
+                                opticalPrefs.saveRawDNGToPhotos = newValue
+                                HapticEngine.shared.switchSnap()
+                                SoundEngine.shared.playSwitchSnap()
+                                LaunchDiagnosticsLogger.shared.log(
+                                    category: "Settings",
+                                    level: .info,
+                                    "Paired RAW DNG Photos saving: \(newValue ? "ON" : "OFF")"
+                                )
+                                reloadSessions()
+                            }
+                        )
                     )
-                )
+                }
 
                 hairlineDivider
 
@@ -484,6 +482,66 @@ struct DiagnosticsAboutSheet: View {
                     .stroke(PlataColors.satinSilverDark, lineWidth: 0.9)
             )
         }
+    }
+
+    private var focalLengthModeRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: "camera.metering.center.weighted")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(PlataColors.satinSilverLight)
+                    .frame(width: 24)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(l10n.tr("焦段滚轮预设模式"))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(PlataColors.engravedLabel)
+                    Text(opticalPrefs.focalLengthMode.localizedTitle)
+                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            HStack(spacing: 6) {
+                ForEach(FocalLengthMode.allCases) { mode in
+                    let isSelected = opticalPrefs.focalLengthMode == mode
+                    Button {
+                        guard opticalPrefs.focalLengthMode != mode else { return }
+                        opticalPrefs.focalLengthMode = mode
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playSwitchSnap()
+                        LaunchDiagnosticsLogger.shared.log(
+                            category: "Settings",
+                            level: .info,
+                            "Focal length preset mode changed to \(mode.rawValue)"
+                        )
+                        reloadSessions()
+                    } label: {
+                        Text(mode.shortBadge)
+                            .font(.system(size: 11.5, weight: isSelected ? .bold : .medium, design: .monospaced))
+                            .foregroundStyle(isSelected ? Color.white : PlataColors.dimEngraving)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 32)
+                            .background(
+                                isSelected ? PlataColors.crimsonAccent.opacity(0.88) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(4)
+            .background(Color.black.opacity(0.50), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Color.white.opacity(0.10), lineWidth: 0.7)
+            )
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
     }
 
     private var orientationModeRow: some View {

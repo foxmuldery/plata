@@ -168,8 +168,23 @@ private fun PlataAppRoot(
     val negativeStorage = remember { NegativeStorage(context) }
     val superSnapRollStore = remember { SuperSnapRollStore(context) }
     val audio = remember { PlataAudioHaptics(context) }
-    val currentVersionName = "2.5.0"
-    val currentVersionCode = 35
+    val pkgInfo = remember(context) {
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+        }.getOrNull()
+    }
+    val currentVersionName = pkgInfo?.versionName ?: "2.7.0"
+    val currentVersionCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+        (pkgInfo?.longVersionCode ?: 39L).toInt()
+    } else {
+        @Suppress("DEPRECATION")
+        pkgInfo?.versionCode ?: 39
+    }
     val diagnostics = remember {
         LaunchDiagnosticsLogger.default(context, currentVersionName, "$currentVersionCode").also {
             it.startNewLaunchSession(context = context)
@@ -303,9 +318,35 @@ private fun PlataAppRoot(
 
     var shutterFlashCounter by remember { mutableIntStateOf(0) }
     val uiPrefs = remember { context.getSharedPreferences("ag47_camera_ui_prefs", android.content.Context.MODE_PRIVATE) }
-    var opticalApertureMode by remember {
-        mutableStateOf(OpticalApertureMode.fromCode(uiPrefs.getString("optical_aperture_mode", OpticalApertureMode.BALANCED.code)))
+    var shutterSpeedMode by remember { mutableStateOf(com.plata.darkroom.model.ShutterSpeedMode.AUTO) }
+    var focalLengthMode by remember {
+        mutableStateOf(com.plata.darkroom.model.FocalLengthMode.fromCode(uiPrefs.getString("focal_length_mode", "CLASSIC")))
     }
+    var nativeFocalStops by remember {
+        mutableStateOf(
+            listOf(
+                com.plata.darkroom.model.AdaptiveFocalStop("native_13", 13, 0.5f, "0.5×", true),
+                com.plata.darkroom.model.AdaptiveFocalStop("native_24", 24, 1.0f, "1×", true),
+                com.plata.darkroom.model.AdaptiveFocalStop("native_72", 72, 3.0f, "3×", true)
+            )
+        )
+    }
+    var classicFocalStops by remember {
+        mutableStateOf(
+            listOf(
+                com.plata.darkroom.model.AdaptiveFocalStop("classic_13", 13, 0.5f, "0.5×", true),
+                com.plata.darkroom.model.AdaptiveFocalStop("classic_24", 24, 1.0f, "1×", true),
+                com.plata.darkroom.model.AdaptiveFocalStop("classic_28", 28, 1.17f, "1.2×", false),
+                com.plata.darkroom.model.AdaptiveFocalStop("classic_35", 35, 1.46f, "1.5×", false),
+                com.plata.darkroom.model.AdaptiveFocalStop("classic_50", 50, 2.08f, "2.1×", false)
+            )
+        )
+    }
+    var activeFocalStop by remember {
+        mutableStateOf(com.plata.darkroom.model.AdaptiveFocalStop("classic_28", 28, 1.17f, "1.2×", false))
+    }
+    var detectedLensSummary by remember { mutableStateOf("13mm · 24mm · 72mm") }
+    var opticalApertureMode by remember { mutableStateOf(OpticalApertureMode.BALANCED) }
     var rollFrameCounter by remember {
         mutableIntStateOf(uiPrefs.getInt("roll_frame_counter", 14).coerceIn(0, 36))
     }
@@ -446,11 +487,30 @@ private fun PlataAppRoot(
                     isRawSensorSupported = rawCap
                     diagnostics.log("Camera2", "Capabilities: RAW_SENSOR=$rawCap, minFocusDiopters=${"%.2f".format(minDiopters)}")
                 }
+            },
+            onFocalCapabilitiesDetected = { nativeList, classicList, summary ->
+                scope.launch {
+                    if (nativeList.isNotEmpty()) nativeFocalStops = nativeList
+                    if (classicList.isNotEmpty()) classicFocalStops = classicList
+                    detectedLensSummary = summary
+                    val currentList = if (focalLengthMode == com.plata.darkroom.model.FocalLengthMode.NATIVE) nativeList else classicList
+                    val initial = currentList.firstOrNull { it.mm == 28 }
+                        ?: currentList.firstOrNull { it.mm == 24 }
+                        ?: currentList.firstOrNull()
+                    if (initial != null) {
+                        activeFocalStop = initial
+                    }
+                    diagnostics.log("Camera2", "Adaptive lenses detected: $summary")
+                }
             }
         ).also {
             it.updateFlashMode(flashMode)
             it.updateCaptureSourceMode(captureSourceMode, saveRawDngEnabled)
         }
+    }
+
+    LaunchedEffect(activeFocalStop) {
+        cameraController.updateZoomRatio(activeFocalStop.zoomRatio)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1168,6 +1228,9 @@ private fun PlataAppRoot(
                     saveRawDngEnabled = saveRawDngEnabled,
                     isRawSensorSupported = isRawSensorSupported,
                     screenOrientationMode = screenOrientationMode,
+                    focalLengthMode = focalLengthMode,
+                    detectedLensSummary = detectedLensSummary,
+                    hardwarePipelineTier = cameraController.hardwareTier,
                     appLanguage = appLanguage,
                     hasCalibrationOverrides = calibrationOverrides.isNotEmpty(),
                     sessions = diagnostics.recentSessions(),
@@ -1303,6 +1366,20 @@ private fun PlataAppRoot(
                             postBanner(PlataL10n.trf("界面方向 · %@", appLanguage, PlataL10n.tr(selected.shortBadge, appLanguage)))
                         }
                     },
+                    onSelectFocalLengthMode = { nextFocalMode ->
+                        if (focalLengthMode != nextFocalMode) {
+                            focalLengthMode = nextFocalMode
+                            uiPrefs.edit().putString("focal_length_mode", nextFocalMode.code).apply()
+                            val list = if (nextFocalMode == com.plata.darkroom.model.FocalLengthMode.NATIVE) nativeFocalStops else classicFocalStops
+                            val nearest = list.minByOrNull { kotlin.math.abs(it.mm - activeFocalStop.mm) } ?: list.firstOrNull()
+                            if (nearest != null) {
+                                activeFocalStop = nearest
+                                cameraController.updateZoomRatio(nearest.zoomRatio)
+                            }
+                            diagnostics.log("Settings", "Focal length preset mode changed to ${nextFocalMode.code}")
+                            postBanner(PlataL10n.trf("焦段模式 · %@", appLanguage, PlataL10n.tr(nextFocalMode.shortBadge, appLanguage)))
+                        }
+                    },
                     onUploadDiagnostics = {
                         if (isUploadingDiagnostics) return@DiagnosticsSheet
                         isUploadingDiagnostics = true
@@ -1373,7 +1450,10 @@ private fun PlataAppRoot(
                     horizonIsLevel = horizonIsLevel,
                     horizonIsFlat = horizonIsFlat,
                     framelineFocal = framelineFocal,
-                    opticalApertureMode = opticalApertureMode,
+                    shutterSpeedMode = shutterSpeedMode,
+                    adaptiveFocalStops = if (focalLengthMode == com.plata.darkroom.model.FocalLengthMode.NATIVE) nativeFocalStops else classicFocalStops,
+                    activeFocalStop = activeFocalStop,
+                    opticalApertureMode = OpticalApertureMode.BALANCED,
                     rollFrameCounter = rollFrameCounter,
                     snapFocusMode = snapFocusMode,
                     captureSourceMode = captureSourceMode,
@@ -1423,6 +1503,24 @@ private fun PlataAppRoot(
                     onSelectFrameline = { focal ->
                         framelineFocal = focal
                         postBanner(PlataL10n.trf("焦段 · %@", appLanguage, focal.code))
+                    },
+                    onSelectShutterSpeedMode = { nextShutter ->
+                        shutterSpeedMode = nextShutter
+                        cameraController.updateShutterSpeedMode(nextShutter)
+                        diagnostics.log("Camera", "Shutter Priority (Tv) set to ${nextShutter.code}")
+                        postBanner(PlataL10n.tr(nextShutter.labelZh, appLanguage))
+                    },
+                    onSelectAdaptiveFocalStop = { nextStop ->
+                        activeFocalStop = nextStop
+                        cameraController.updateZoomRatio(nextStop.zoomRatio)
+                        diagnostics.log("Camera", "Adaptive focal stop set to ${nextStop.fullLabel} (${nextStop.zoomRatio}x)")
+                        postBanner(
+                            if (nextStop.isNativeOptical) {
+                                PlataL10n.trf("原生镜头 · %@ (%@)", appLanguage, nextStop.fullLabel, nextStop.lensTag)
+                            } else {
+                                PlataL10n.trf("焦段 · %@", appLanguage, nextStop.fullLabel)
+                            }
+                        )
                     },
                     onSelectOpticalApertureMode = { nextMode ->
                         opticalApertureMode = nextMode

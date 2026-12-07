@@ -461,7 +461,70 @@ fun SelfTimerVectorIcon(
 }
 
 /**
- * Precision vector German darkroom crimson safelight beacon icon (1:1 iOS light.beacon.max.fill).
+ * Minimal precision vector silhouette of a classic German vertical silver-gelatin darkroom enlarger
+ * (lamp house + lens stage + projected light cone + easel baseboard + vertical support rail).
+ * Replaces alarm-siren beacon iconography cleanly.
+ */
+@Composable
+fun DarkroomEnlargerVectorIcon(
+    tint: Color = Color(0xFFFFC4BA),
+    size: Dp = 17.dp,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val cx = w * 0.5f
+
+        // Enlarger lamp housing
+        drawRoundRect(
+            color = tint.copy(alpha = 0.95f),
+            topLeft = Offset(cx - w * 0.24f, h * 0.08f),
+            size = Size(w * 0.48f, h * 0.24f),
+            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+        )
+        // Lens collar
+        drawRoundRect(
+            color = tint.copy(alpha = 0.85f),
+            topLeft = Offset(cx - w * 0.14f, h * 0.35f),
+            size = Size(w * 0.28f, h * 0.10f),
+            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+        )
+        // Projected light cone onto baseboard
+        val cone = Path().apply {
+            moveTo(cx - w * 0.11f, h * 0.47f)
+            lineTo(cx + w * 0.11f, h * 0.47f)
+            lineTo(cx + w * 0.34f, h * 0.80f)
+            lineTo(cx - w * 0.34f, h * 0.80f)
+            close()
+        }
+        drawPath(
+            path = cone,
+            brush = Brush.verticalGradient(
+                colors = listOf(tint.copy(alpha = 0.55f), tint.copy(alpha = 0.14f)),
+                startY = h * 0.47f,
+                endY = h * 0.80f
+            )
+        )
+        // Easel baseboard
+        drawRoundRect(
+            color = tint.copy(alpha = 0.92f),
+            topLeft = Offset(w * 0.10f, h * 0.82f),
+            size = Size(w * 0.80f, h * 0.11f),
+            cornerRadius = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx())
+        )
+        // Vertical support rail
+        drawLine(
+            color = tint.copy(alpha = 0.75f),
+            start = Offset(w * 0.80f, h * 0.20f),
+            end = Offset(w * 0.80f, h * 0.82f),
+            strokeWidth = 1.4.dp.toPx()
+        )
+    }
+}
+
+/**
+ * Precision vector German darkroom crimson safelight beacon icon (legacy alias kept for compile safety).
  */
 @Composable
 fun SafelightBeaconVectorIcon(

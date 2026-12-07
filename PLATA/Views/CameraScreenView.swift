@@ -23,16 +23,10 @@ struct CameraScreenView: View {
     @ObservedObject private var rollStore = SuperSnapRollStore.shared
     @Namespace private var filterRingNS
 
+    private static let serialPrintQueue = DispatchQueue(label: "com.ag47.print.serial", qos: .userInitiated)
     @State private var activeFilter: OpticalColorFilter = .off
     @State private var activeFormat: EaselFormat = .threeFour
     @State private var framelineFocal: FramelineFocal = .mm28
-    @State private var opticalApertureMode: OpticalApertureMode = {
-        if let raw = UserDefaults.standard.string(forKey: "ag47_optical_aperture_mode"),
-           let mode = OpticalApertureMode(rawValue: raw) {
-            return mode
-        }
-        return .balanced
-    }()
     @State private var opticalFocusPoint: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
     @AppStorage("ag47_roll_frame_counter") private var rollFrameCounter: Int = 14
     @State private var meterOverlay: ViewfinderMeterOverlay = .off
@@ -175,6 +169,12 @@ struct CameraScreenView: View {
             .onChange(of: shouldRunHorizonMonitor) { _, _ in
                 syncHorizonMonitorState()
             }
+            .onChange(of: opticalPrefs.focalLengthMode) { _, nextMode in
+                let stops = camera.activeFocalStops(for: nextMode)
+                if let nearest = stops.min(by: { abs($0.mm - camera.activeFocalStop.mm) < abs($1.mm - camera.activeFocalStop.mm) }) {
+                    camera.setAdaptiveFocalStop(nearest)
+                }
+            }
             .onChange(of: showDiagnosticsSheet) { _, isOpen in
                 if !isOpen {
                     camera.ensureRunning()
@@ -238,7 +238,7 @@ struct CameraScreenView: View {
             .environmentObject(recipeStore)
         }
         .sheet(isPresented: $showDiagnosticsSheet) {
-            DiagnosticsAboutSheet()
+            DiagnosticsAboutSheet(detectedLensSummary: camera.detectedLensSummary)
                 .environmentObject(recipeStore)
         }
         .fullScreenCover(isPresented: $showSuperSnap) {
@@ -317,12 +317,27 @@ struct CameraScreenView: View {
 
     private var portraitCameraBody: some View {
         VStack(spacing: 0) {
-            // Pure pitch-black frameless rangefinder telemetry bar (hides smoothly during iOS 18+ Camera Control fullscreen slide)
+            // Titanium-silver top plate (3 calm anchors: AG47 | 35mm Film Canister Window | Telemetry + Drawer + Info)
             pureTopTelemetryBar
                 .opacity(camera.isCameraControlsFullscreen ? 0.0 : 1.0)
                 .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
 
-            // Massive edge-to-edge monochrome live viewfinder + optional floating Film/Filter drawer
+            // v2.7.0 Variant 1: Ultra-slim 5-plate translucent optical glass filter carousel directly ABOVE viewfinder
+            OpticalFilterGlassStrip(
+                activeFilter: activeFilter,
+                onSelectFilter: { nextFilter in
+                    withAnimation(PlataMotion.resolve(PlataMotion.detentSlide, reduceMotion: reduceMotion)) {
+                        activeFilter = nextFilter
+                    }
+                    triggerFilterEdgeFeedback()
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Top glass filter strip set to \(nextFilter.rawValue)")
+                    showStatus(nextFilter.localizedTitle)
+                }
+            )
+            .opacity(camera.isCameraControlsFullscreen ? 0.0 : 1.0)
+            .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
+
+            // Massive edge-to-edge monochrome live viewfinder + optional floating Film / Slim Controls drawer
             ZStack(alignment: .bottom) {
                 viewfinderSection
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -634,10 +649,8 @@ struct CameraScreenView: View {
                                     )
                                 )
                                 .frame(width: 45, height: 45)
-                            Image(systemName: "light.beacon.max.fill")
-                                .font(.system(size: 17.5, weight: .medium))
-                                .foregroundStyle(Color(red: 236.0 / 255.0, green: 56.0 / 255.0, blue: 52.0 / 255.0))
-                                .shadow(color: PlataColors.crimsonAccent.opacity(0.85), radius: 6)
+                            DarkroomEnlargerGlyph(size: 18)
+                                .shadow(color: PlataColors.crimsonAccent.opacity(0.85), radius: 5)
                         }
                     }
                     .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 1.5))
@@ -839,10 +852,10 @@ struct CameraScreenView: View {
 
             // Right: Variation 2 clean 2-row dark-engraved telemetry & controls (1/500s above Sliders + Info)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(camera.shutterLabel)
+                Text(camera.isVirtualNDActive ? "\(camera.shutterSpeedMode.rawValue)s ND" : camera.shutterLabel)
                     .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                     .monospacedDigit()
-                    .foregroundStyle(darkEngraving.opacity(0.88))
+                    .foregroundStyle(camera.shutterSpeedMode != .auto ? PlataColors.crimsonAccent : darkEngraving.opacity(0.88))
                     .shadow(color: Color.white.opacity(0.4), radius: 0.2, y: 0.6)
                     .lineLimit(1)
                     .padding(.trailing, 3)
@@ -917,19 +930,13 @@ struct CameraScreenView: View {
                             useSpectralLUT: opticalPrefs.spectralEngineEnabled,
                             showHighlightZebra: meterOverlay == .zebra,
                             showZoneMap: meterOverlay == .zoneMap,
-                            opticalApertureMode: opticalApertureMode,
+                            opticalApertureMode: .balanced,
                             opticalFocusPoint: opticalFocusPoint
                         )
                     )
 
                     // Crisp classic rangefinder corner L-guides
                     ViewfinderCornerGuides()
-
-                    // Rangefinder optical bright-line framelines (35mm / 50mm semi-transparent outside preview)
-                    if framelineFocal != .mm28 {
-                        RangefinderBrightlineOverlay(focal: framelineFocal)
-                            .allowsHitTesting(false)
-                    }
 
                     // Precision Gyroscope Optical Horizon Level Reticle (hides cleanly when pointing flat down)
                     if opticalPrefs.horizonLevelEnabled && !horizonMonitor.isFlatOrInactive {
@@ -1279,43 +1286,45 @@ struct CameraScreenView: View {
         .shadow(color: .black.opacity(0.90), radius: 22, y: 10)
     }
 
-    // MARK: - v2.5.1 Variation 2 Mechanical Camera Deck (Two-Tone Lens Barrel + Twin Half-Moon Dials Framing Central Knurled Shutter)
+    // MARK: - v2.7.0 Variant 1 Mechanical Camera Deck (Adaptive Multi-Cam Barrel + True Shutter Priority & EV Dials + Serene Negative Space)
 
     private var cameraControlDeck: some View {
-        VStack(spacing: 0) {
-            // Upper Machined Dark-Anodized Metal Lens Strip: Wide Sleek Two-Tone Fluted Lens Barrel (28 · 35mm · 50)
-            LensBarrelFocalWheel(
-                selectedFocal: framelineFocal,
-                onSelectFocal: { nextFocal in
-                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                        framelineFocal = nextFocal
-                    }
-                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Focal lens barrel set to \(nextFocal.rawValue)")
-                    showStatus(l10n.trf("焦段 · %@", nextFocal.rawValue))
+        let activeStops = camera.activeFocalStops(for: opticalPrefs.focalLengthMode)
+        return VStack(spacing: 0) {
+            // Upper Machined Dark-Anodized Metal Lens Strip: Dual-Mode Adaptive Multi-Camera Fluted Lens Barrel
+            AdaptiveLensBarrelFocalWheel(
+                stops: activeStops,
+                selectedStop: camera.activeFocalStop,
+                onSelectStop: { nextStop in
+                    camera.setAdaptiveFocalStop(nextStop)
+                    showStatus(
+                        nextStop.isNativeOptical
+                            ? l10n.trf("原生镜头 · %@ (%@)", nextStop.fullLabel, nextStop.lensTag)
+                            : l10n.trf("焦段 · %@", nextStop.fullLabel)
+                    )
                 }
             )
             .padding(.horizontal, 18)
-            .padding(.top, 8)
-            .padding(.bottom, 9)
+            .padding(.top, 7)
+            .padding(.bottom, 8)
             .background(AnodizedDeckBackground(topHairline: true))
 
-            // Lower Matte-Black Vulcanite Leatherette Body (v2.6.0 Proposal 3 Coaxial 3-Stop Aperture Collar + Flush Arc Frame Counter):
-            // Twin Half-Moon Dials flank the centered 96pt knurled shutter with its coaxial f/1.4 · P · f/11 mechanical lever;
-            // Bottom row anchors PRINT (left), flush curved-dial Frame Counter (center), and ruby safelight dome (right).
+            // Lower Matte-Black Vulcanite Leatherette Body (v2.7.0 Variant 1):
+            // Symmetrical Twin Half-Moon Dials (Left = True Shutter Speed Priority Tv | Right = EV)
+            // framing the PURE, completely unobstructed 96pt knurled shutter button;
+            // Bottom-Left holds the asymmetrical unified [PRINT | LAB] dual-switch capsule while Bottom-Center & Bottom-Right
+            // remain 100% serene matte-black vulcanite leatherette negative space (ergonomic right-hand grip pad)!
             ZStack(alignment: .top) {
                 VulcaniteLeatheretteBackground(topSeam: true)
 
-                // MAIN ROW: Left Format Half-Moon Dial | Centered 96pt Coaxial Aperture-Shutter Assembly | Right EV Half-Moon Dial
+                // MAIN ROW: Left Shutter Speed Half-Moon Dial | Centered Pure 96pt Knurled Shutter | Right EV Half-Moon Dial
                 ZStack(alignment: .top) {
                     HStack(alignment: .top) {
-                        HalfMoonFormatDial(
-                            activeFormat: activeFormat,
-                            onSelectFormat: { nextFormat in
-                                withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                                    activeFormat = nextFormat
-                                }
-                                LaunchDiagnosticsLogger.shared.log(category: "Camera", "Format half-moon dial set to \(nextFormat.rawValue)")
-                                showStatus(l10n.trf("画幅 · %@", nextFormat.rawValue))
+                        HalfMoonShutterDial(
+                            activeMode: camera.shutterSpeedMode,
+                            onSelectMode: { nextShutter in
+                                camera.setShutterSpeedMode(nextShutter)
+                                showStatus(nextShutter.localizedTitle)
                             }
                         )
                         Spacer(minLength: 0)
@@ -1331,181 +1340,48 @@ struct CameraScreenView: View {
                     }
                     .padding(.top, 2)
 
-                    // CENTERED: 96pt Knurled-Rim Shutter + Coaxial 3-Stop Mechanical Collar Lever (f/1.4 · P · f/11)
-                    CoaxialApertureShutterAssembly(
-                        selectedMode: opticalApertureMode,
-                        onSelectMode: { nextMode in
-                            applyOpticalApertureMode(nextMode)
-                        },
-                        onShutterTap: {
-                            handleShutterTap()
-                        },
-                        shutterAccessibilityLabel: selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片")
-                    )
-                    .padding(.top, 12)
+                    // CENTERED: Pure Unobstructed 96pt Knurled-Rim Brushed-Silver Concentric Shutter Button (zero protruding levers!)
+                    Button {
+                        handleShutterTap()
+                    } label: {
+                        LatheTurnedShutterAssembly(outerDiameter: 96)
+                    }
+                    .buttonStyle(MachinedShutterButtonStyle())
+                    .padding(.top, 22)
+                    .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
                 }
                 .padding(.top, 4)
 
-                // BOTTOM ROW: PRINT (left) | Flush Curved-Dial Frame Counter (center) | Ruby Safelight Dome (right)
+                // ASYMMETRICAL BOTTOM ROW: Bottom-Left Unified [PRINT | LAB] Dual-Switch Capsule | Right = Pure Serene Vulcanite Grip
                 HStack(alignment: .center) {
-                    // BOTTOM-LEFT: Recessed square B&W PRINT thumbnail pocket -> 1-Tap Direct Jump to Print Room (出片台)
-                    Button {
-                        HapticEngine.shared.keyClick()
-                        SoundEngine.shared.playFilterClick()
-                        let img = latestThumb ?? resolvedFallbackImage()
-                        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room directly from camera thumbnail")
-                        if let onOpenPrintRoom {
-                            onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                        } else {
+                    UnifiedPrintLabSwitch(
+                        thumbImage: latestThumb,
+                        fallbackImage: starterPreview,
+                        negativeCount: negativeVault.negatives.count,
+                        pulseActive: printQuickPulseActive,
+                        onOpenPrintRoom: {
+                            let img = latestThumb ?? resolvedFallbackImage()
+                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from unified switch")
+                            if let onOpenPrintRoom {
+                                onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                            } else {
+                                onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                            }
+                        },
+                        onOpenDarkroom: {
+                            let img = latestThumb ?? resolvedFallbackImage()
+                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from unified switch")
                             onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
                         }
-                    } label: {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
-                                .fill(PlataColors.recessedWell)
-                                .frame(width: 52, height: 52)
-
-                            if let thumb = latestThumb {
-                                Image(uiImage: thumb)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 46, height: 46)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                    .saturation(0)
-                            } else if let preview = starterPreview {
-                                Image(uiImage: preview)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 46, height: 46)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                    .saturation(0)
-                                    .opacity(0.62)
-                            } else {
-                                Image(systemName: "photo")
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundStyle(PlataColors.dimEngraving)
-                            }
-
-                            Text("PRINT")
-                                .font(.system(size: 8.0, weight: .bold, design: .monospaced))
-                                .tracking(0.8)
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 5.5)
-                                .padding(.vertical, 2)
-                                .background(
-                                    (printQuickPulseActive ? PlataColors.crimsonAccent : Color.black.opacity(0.68)),
-                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(
-                                        printQuickPulseActive ? Color.white.opacity(0.50) : Color.white.opacity(0.22),
-                                        lineWidth: 0.6
-                                    )
-                                )
-                        }
-                        .cncRecessedWell(
-                            cornerRadius: 9.5,
-                            strokeColor: printQuickPulseActive ? PlataColors.crimsonAccent.opacity(0.92) : Color.white.opacity(0.14)
-                        )
-                        .shadow(color: printQuickPulseActive ? PlataColors.crimsonAccent.opacity(0.45) : .black.opacity(0.65), radius: printQuickPulseActive ? 6 : 3, y: 1.5)
-                    }
-                    .buttonStyle(MachinedButtonStyle(pressedScale: 0.95, pressTravelY: 1.0))
-                    .accessibilityLabel(l10n.tr("一键进入出片台装裱与分享"))
-
-                    Spacer()
-
-                    // BOTTOM-CENTER: Classic flush-inset curved-dial mechanical frame counter window (0..36, long-press resets roll)
-                    FlushArcFrameCounter(
-                        frameCount: rollFrameCounter,
-                        onTap: {
-                            HapticEngine.shared.dialTick()
-                            SoundEngine.shared.playDetentTick()
-                            showStatus(l10n.trf("胶卷计数 · %@ / 36（长按归零新卷）", "\(rollFrameCounter)"))
-                        },
-                        onLongPressReset: {
-                            HapticEngine.shared.longPressEngage()
-                            SoundEngine.shared.playFilmLoad()
-                            rollFrameCounter = 0
-                            showStatus(l10n.tr("新卷装入 · 计数器归零 0 / 36"))
-                        }
                     )
-                    .padding(.top, 14)
 
-                    Spacer()
-
-                    // BOTTOM-RIGHT: Recessed Dark Ruby-Crimson Optical Glass Safelight Dome (Darkroom Entry)
-                    Button {
-                        HapticEngine.shared.keyClick()
-                        SoundEngine.shared.playFilterClick()
-                        let img = latestThumb ?? resolvedFallbackImage()
-                        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from camera")
-                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                    } label: {
-                        ZStack {
-                            Circle()
-                                .fill(Color(white: 0.04))
-                                .frame(width: 54, height: 54)
-                                .overlay {
-                                    Circle()
-                                        .stroke(
-                                            LinearGradient(
-                                                colors: [Color.white.opacity(0.22), Color.black.opacity(0.95)],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            ),
-                                            lineWidth: 1.4
-                                        )
-                                }
-
-                            Circle()
-                                .fill(
-                                    RadialGradient(
-                                        stops: [
-                                            .init(color: Color(red: 162.0 / 255.0, green: 24.0 / 255.0, blue: 28.0 / 255.0), location: 0.00),
-                                            .init(color: Color(red: 108.0 / 255.0, green: 14.0 / 255.0, blue: 18.0 / 255.0), location: 0.52),
-                                            .init(color: Color(red: 44.0 / 255.0, green: 6.0 / 255.0, blue: 8.0 / 255.0), location: 0.86),
-                                            .init(color: Color(red: 18.0 / 255.0, green: 3.0 / 255.0, blue: 4.0 / 255.0), location: 1.00)
-                                        ],
-                                        center: UnitPoint(x: 0.44, y: 0.36),
-                                        startRadius: 2,
-                                        endRadius: 24
-                                    )
-                                )
-                                .frame(width: 44, height: 44)
-                                .overlay {
-                                    Ellipse()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [Color.white.opacity(0.36), Color.clear],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            )
-                                        )
-                                        .frame(width: 20, height: 10)
-                                        .rotationEffect(.degrees(-24))
-                                        .offset(x: -5, y: -11)
-                                }
-                                .overlay {
-                                    Image(systemName: "light.beacon.max.fill")
-                                        .font(.system(size: 14.5, weight: .medium))
-                                        .foregroundStyle(Color(red: 255.0 / 255.0, green: 120.0 / 255.0, blue: 112.0 / 255.0).opacity(0.68))
-                                        .shadow(color: PlataColors.crimsonAccent.opacity(0.9), radius: 5)
-                                }
-                                .overlay {
-                                    Circle()
-                                        .stroke(Color.black.opacity(0.85), lineWidth: 1.2)
-                                }
-                                .shadow(color: PlataColors.crimsonAccent.opacity(0.28), radius: 6)
-                        }
-                    }
-                    .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 1.5))
-                    .accessibilityLabel(l10n.tr("进入独立银盐放大机暗房"))
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 162)
+                .padding(.horizontal, 20)
+                .padding(.top, 152)
                 .padding(.bottom, 10)
             }
-            .frame(height: 226)
+            .frame(height: 214)
         }
     }
 
@@ -1715,161 +1591,59 @@ struct CameraScreenView: View {
         .accessibilityElement(children: .contain)
     }
 
-    // MARK: - Foldable Pro & Low-Frequency Shooting Tools Drawer (EV Vernier + Flash / Timer / Focus / AE / Meter / SNAP)
+    // MARK: - v2.7.0 Slimmed-Down Secondary Controls Drawer (ZERO Duplicate EV — Aspect Format + 6 Keys + 36 EXP Footer)
 
     private var collapsibleEVVernierDrawer: some View {
-        let isOffset = abs(camera.evBias) > 0.05
-        return VStack(spacing: 12) {
-            HStack {
-                HStack(spacing: 6) {
-                    CrimsonPilotDot(size: 5.5, glow: isOffset)
-                    Text("EV · \(l10n.tr("曝光补偿"))")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .tracking(1.0)
-                        .foregroundStyle(PlataColors.satinSilverLight)
-                }
-                Spacer()
-                HStack(spacing: 6) {
-                    Button { stepEV(by: -0.3) } label: {
-                        Text("−")
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .foregroundStyle(PlataColors.satinSilverLight)
-                            .frame(width: 26, height: 24)
-                            .background(SculptedKeyBackground(cornerRadius: 6))
-                    }
-                    .buttonStyle(MachinedButtonStyle())
+        let formats: [EaselFormat] = [.threeFour, .fourThree, .threeTwo, .square, .cinemaWide]
+        return VStack(spacing: 10) {
+            // Row 1: Low-frequency Aspect Ratio machined 5-key selector strip (moved off left wheel to prevent accidental swaps!)
+            HStack(spacing: 5) {
+                Text(l10n.tr("画幅"))
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(PlataColors.dimEngraving)
+                    .padding(.trailing, 3)
 
-                    Text(String(format: "%+.1f", camera.evBias))
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(isOffset ? PlataColors.crimsonReadout : .white)
-                        .frame(minWidth: 34)
-
-                    Button { stepEV(by: 0.3) } label: {
-                        Text("+")
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .foregroundStyle(PlataColors.satinSilverLight)
-                            .frame(width: 26, height: 24)
-                            .background(SculptedKeyBackground(cornerRadius: 6))
-                    }
-                    .buttonStyle(MachinedButtonStyle())
-
+                ForEach(formats) { fmt in
+                    let isSelected = activeFormat == fmt
                     Button {
-                        setEV(0.0, isZeroSnap: true)
-                        showStatus(l10n.tr("曝光补偿归零 · 0.0 EV"))
+                        guard activeFormat != fmt else { return }
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playSwitchSnap()
+                        withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                            activeFormat = fmt
+                        }
+                        LaunchDiagnosticsLogger.shared.log(category: "Camera", "Aspect format set from drawer to \(fmt.rawValue)")
+                        showStatus(l10n.trf("画幅 · %@", fmt.rawValue))
                     } label: {
-                        Text("0.0")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(isOffset ? .white : PlataColors.dimEngraving)
-                            .padding(.horizontal, 8)
-                            .frame(height: 24)
-                            .background(SculptedKeyBackground(cornerRadius: 6, isCrimsonAccented: isOffset))
-                    }
-                    .buttonStyle(MachinedButtonStyle())
-                }
-            }
-
-            VStack(spacing: 4) {
-                HStack {
-                    ForEach(["-2", "-1", "0", "+1", "+2"], id: \.self) { lbl in
-                        let isZero = lbl == "0"
-                        Text(lbl)
-                            .font(.system(size: 10, weight: isZero ? .bold : .medium, design: .monospaced))
-                            .foregroundStyle(isZero ? PlataColors.crimsonReadout : PlataColors.dimEngraving)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .padding(.horizontal, 8)
-
-                GeometryReader { trackGeo in
-                    let thumbW: CGFloat = 44
-                    let usableW = max(trackGeo.size.width - thumbW, 1)
-                    let frac = CGFloat((camera.evBias + 2.0) / 4.0)
-                    let thumbX = frac * usableW
-
-                    ZStack(alignment: .leading) {
-                        Canvas { ctx, _ in
-                            let steps = 12
-                            for i in 0...steps {
-                                let x = (thumbW * 0.5) + (CGFloat(i) / CGFloat(steps)) * usableW
-                                let isMajor = i % 3 == 0
-                                let isZero = i == 6
-                                let h: CGFloat = isZero ? 11 : (isMajor ? 8 : 5)
-                                var p = Path()
-                                p.move(to: CGPoint(x: x, y: 0))
-                                p.addLine(to: CGPoint(x: x, y: h))
-                                ctx.stroke(
-                                    p,
-                                    with: .color(isZero ? PlataColors.crimsonAccent : Color.white.opacity(isMajor ? 0.55 : 0.24)),
-                                    lineWidth: isZero ? 1.5 : (isMajor ? 1.0 : 0.7)
+                        ZStack(alignment: .topTrailing) {
+                            Text(fmt.rawValue)
+                                .font(.system(size: 11.5, weight: isSelected ? .bold : .medium, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(isSelected ? Color.white : PlataColors.engravedLabel.opacity(0.76))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 34)
+                                .background(
+                                    SculptedKeyBackground(
+                                        cornerRadius: 7,
+                                        isDepressed: isSelected,
+                                        isCrimsonAccented: false
+                                    )
                                 )
+                            if isSelected {
+                                Circle()
+                                    .fill(PlataColors.crimsonAccent)
+                                    .frame(width: 4.5, height: 4.5)
+                                    .padding(.top, 4.5)
+                                    .padding(.trailing, 5)
                             }
                         }
-                        .frame(height: 12)
-                        .frame(maxHeight: .infinity, alignment: .top)
-
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(Color.black)
-                            .frame(height: 10)
-                            .cncRecessedWell(cornerRadius: 5)
-                            .offset(y: 6)
-
-                        Rectangle()
-                            .fill(PlataColors.crimsonAccent)
-                            .frame(width: 2, height: 10)
-                            .offset(x: trackGeo.size.width * 0.5 - 1, y: 6)
-
-                        DiamondKnurledRoller(scrollOffset: thumbX * 0.8)
-                            .frame(width: thumbW, height: 26)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .stroke(
-                                        LinearGradient(
-                                            colors: [Color.white.opacity(0.60), Color.black.opacity(0.85)],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        ),
-                                        lineWidth: 1.0
-                                    )
-                            )
-                            .overlay(
-                                Rectangle()
-                                    .fill(abs(camera.evBias) < 0.05 ? PlataColors.crimsonAccent : Color.white)
-                                    .frame(width: 1.8, height: 14)
-                            )
-                            .shadow(color: .black.opacity(0.75), radius: 4, y: 2)
-                            .offset(x: thumbX, y: 6)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { val in
-                                let clampedX = min(max(val.location.x - thumbW * 0.5, 0), usableW)
-                                let rawEV = Float((clampedX / usableW) * 4.0 - 2.0)
-                                let snapped: Float
-                                if abs(rawEV) < 0.14 {
-                                    snapped = 0.0
-                                } else {
-                                    let idx = (rawEV / (1.0 / 3.0)).rounded()
-                                    let candidate = Float(idx) / 3.0
-                                    snapped = min(max((candidate * 10.0).rounded() / 10.0, -2.0), 2.0)
-                                }
-                                if abs(snapped - camera.evBias) >= 0.05 {
-                                    setEV(snapped, isZeroSnap: snapped == 0.0)
-                                }
-                            }
-                    )
+                    .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 0.6))
                 }
-                .frame(height: 44)
             }
 
-            // Divider between EV Vernier & Folded Low-Frequency / Pro Instrument Keys
-            Rectangle()
-                .fill(Color.white.opacity(0.08))
-                .frame(height: 0.7)
-
-            // 6 Folded Low-Frequency & Pro Camera Tools (2 clean rows of 3)
+            // Row 2–3: 6 Folded Low-Frequency & Pro Camera Tools (2 clean rows of 3)
             VStack(spacing: 7) {
                 HStack(spacing: 7) {
                     proDrawerToolKey(
@@ -1947,8 +1721,61 @@ struct CameraScreenView: View {
                     }
                 }
             }
+
+            // Slim Footer Strip: Classic 36-EXP Roll Counter Readout + 1-Tap New Roll Reset
+            HStack {
+                HStack(spacing: 4) {
+                    Text("\(rollFrameCounter)")
+                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                    Text("/ 36 EXP")
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                }
+
+                Spacer()
+
+                HStack(spacing: 8) {
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        isEVVernierOpen = false
+                        let img = latestThumb ?? resolvedFallbackImage()
+                        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Darkroom from slim drawer footer")
+                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                    } label: {
+                        HStack(spacing: 4) {
+                            DarkroomEnlargerGlyph(size: 11.5)
+                            Text(l10n.tr("暗房 · LAB"))
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(Color(red: 255.0 / 255.0, green: 212.0 / 255.0, blue: 204.0 / 255.0))
+                        }
+                        .padding(.horizontal, 9)
+                        .frame(height: 24)
+                        .background(SculptedKeyBackground(cornerRadius: 6, isCrimsonAccented: true))
+                    }
+                    .buttonStyle(MachinedButtonStyle())
+
+                    Button {
+                        HapticEngine.shared.longPressEngage()
+                        SoundEngine.shared.playFilmLoad()
+                        rollFrameCounter = 0
+                        showStatus(l10n.tr("新卷装入 · 计数器归零 0 / 36"))
+                    } label: {
+                        Text(l10n.tr("新卷归零"))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(PlataColors.satinSilverLight)
+                            .padding(.horizontal, 10)
+                            .frame(height: 24)
+                            .background(SculptedKeyBackground(cornerRadius: 6))
+                    }
+                    .buttonStyle(MachinedButtonStyle())
+                }
+            }
+            .padding(.top, 2)
         }
-        .padding(14)
+        .padding(12)
         .background(
             AnodizedDeckBackground(topHairline: true)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -2176,26 +2003,6 @@ struct CameraScreenView: View {
         }
     }
 
-    private func applyOpticalApertureMode(_ mode: OpticalApertureMode) {
-        opticalApertureMode = mode
-        UserDefaults.standard.set(mode.rawValue, forKey: "ag47_optical_aperture_mode")
-        switch mode {
-        case .shallow:
-            if camera.snapFocusMode != .af {
-                camera.setSnapFocus(.af)
-            }
-        case .balanced:
-            if camera.snapFocusMode != .af {
-                camera.setSnapFocus(.af)
-            }
-        case .deep:
-            // Hyperfocal 3m pan-focus lock for instant street/architecture clarity
-            camera.setSnapFocus(.m3_0)
-        }
-        LaunchDiagnosticsLogger.shared.log(category: "Camera", "Optical aperture mode set to \(mode.rawValue)")
-        showStatus("\(mode.rawValue) · \(mode.localizedTitle)")
-    }
-
     private func triggerSpotFocusAndMeter(at normPoint: CGPoint) {
         HapticEngine.shared.dialTick()
         SoundEngine.shared.playDetentTick()
@@ -2333,8 +2140,7 @@ struct CameraScreenView: View {
         let maxAutoGain = opticalPrefs.activeMaxAutoGain
         let useSpectral = opticalPrefs.spectralEngineEnabled
         let captureMode = opticalPrefs.captureSourceMode
-        let saveDNG = opticalPrefs.saveRawDNGToPhotos
-        let activeAperture = opticalApertureMode
+        let saveDNG = (camera.hardwareTier == .flagshipAdaptive) && opticalPrefs.saveRawDNGToPhotos
         let activeFocusPt = opticalFocusPoint
 
         // Advance classic 36-frame mechanical counter
@@ -2354,12 +2160,18 @@ struct CameraScreenView: View {
                 maxAutoGain: maxAutoGain,
                 useSpectralLUT: useSpectral,
                 isRawOpticalSource: bundle.usedRawPipeline,
-                opticalApertureMode: activeAperture,
+                opticalApertureMode: .balanced,
                 opticalFocusPoint: activeFocusPt
             )
-            let printImage = await Task.detached(priority: .userInitiated) {
-                MonochromeEngine.shared.renderFinalPrint(source: rawNegative, format: format, config: config)
-            }.value
+            // Strict serial 1-at-a-time Metal print queue + autoreleasepool prevents Jetsam OOM on rapid bursts!
+            let printImage: UIImage? = await withCheckedContinuation { cont in
+                Self.serialPrintQueue.async {
+                    let rendered: UIImage? = autoreleasepool {
+                        MonochromeEngine.shared.renderFinalPrint(source: rawNegative, format: format, config: config)
+                    }
+                    cont.resume(returning: rendered)
+                }
+            }
 
             _ = await negativeVault.saveNegativeAsync(image: rawNegative, stockId: stock.id, filter: filter, format: format)
 

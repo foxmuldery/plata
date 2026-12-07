@@ -533,7 +533,7 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         let activeId = activeSessionId()
 
         lines.append("========================================================================")
-        lines.append("PLATA — DIAGNOSTIC LAUNCH REPORT (LAST \(maxSessions) LAUNCHES)")
+        lines.append("AG47 — DIAGNOSTIC LAUNCH REPORT (LAST \(maxSessions) LAUNCHES)")
         lines.append("========================================================================")
         lines.append("Generated (UTC)   : \(Self.iso8601String(generatedAt))")
         lines.append("Generated (Local) : \(Self.localTimestampString(generatedAt))")
@@ -595,7 +595,7 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         }
 
         lines.append("========================================================================")
-        lines.append("END OF PLATA DIAGNOSTIC REPORT")
+        lines.append("END OF AG47 DIAGNOSTIC REPORT")
         lines.append("========================================================================")
         return lines.joined(separator: "\n") + "\n"
     }

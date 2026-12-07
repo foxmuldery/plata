@@ -154,14 +154,14 @@ class PlataSensitometryTest {
             val snap = logger.loadFirstLaunchSnapshot()
             assertTrue(snap != null && snap.totalLaunchCount == 12)
             val txt = logger.exportLastTenLaunchesText()
-            assertTrue(txt.contains("PLATA — DIAGNOSTIC LAUNCH REPORT"))
+            assertTrue(txt.contains("AG47 — DIAGNOSTIC LAUNCH REPORT"))
             assertTrue(txt.contains("[FIRST LAUNCH & HARDWARE SNAPSHOT]"))
             assertTrue(txt.contains("Total Launches     : 12"))
             assertTrue(txt.contains("Launch #12 configured"))
             assertFalse(txt.contains("Launch #1 configured"))
 
             val errTxt = logger.exportErrorReportText()
-            assertTrue(errTxt.contains("PLATA — ERROR & CRASH REPORT"))
+            assertTrue(errTxt.contains("AG47 — ERROR & CRASH REPORT"))
             assertTrue(errTxt.contains("Simulated warning"))
             assertFalse(errTxt.contains("Launch #12 configured"))
         } finally {
@@ -479,7 +479,7 @@ class PlataSensitometryTest {
             assertTrue(json.contains("\"triggerKind\":\"manual\""))
             assertTrue(json.contains("\"warningsCount\":1"))
             assertTrue(json.contains("\"errorsCount\":1"))
-            assertTrue(json.contains("PLATA — DIAGNOSTIC LAUNCH REPORT"))
+            assertTrue(json.contains("AG47 — DIAGNOSTIC LAUNCH REPORT"))
             assertTrue(json.contains("Simulated warning"))
 
             val normalized = logger.buildCloudPayloadJson(triggerKind = "bogus")
@@ -541,5 +541,21 @@ class PlataSensitometryTest {
             candidates.first()
         )
         assertTrue(candidates.contains(gh))
+    }
+
+    @Test
+    fun v270ShutterPriorityAndFocalModesAreCalibrated() {
+        val stops = com.plata.darkroom.model.ShutterSpeedMode.entries
+        assertEquals(listOf("1/1000", "1/250", "A", "1/15", "1/4"), stops.map { it.code })
+        assertEquals(null, com.plata.darkroom.model.ShutterSpeedMode.AUTO.targetDurationNs)
+        assertEquals(1_000_000L, com.plata.darkroom.model.ShutterSpeedMode.S1_1000.targetDurationNs)
+        assertEquals(250_000_000L, com.plata.darkroom.model.ShutterSpeedMode.S1_4.targetDurationNs)
+        assertTrue(com.plata.darkroom.model.ShutterSpeedMode.S1_15.isMotionBlurStop)
+        assertTrue(com.plata.darkroom.model.ShutterSpeedMode.S1_4.isMotionBlurStop)
+        assertFalse(com.plata.darkroom.model.ShutterSpeedMode.S1_250.isMotionBlurStop)
+        assertEquals(
+            listOf(com.plata.darkroom.model.FocalLengthMode.CLASSIC, com.plata.darkroom.model.FocalLengthMode.NATIVE),
+            com.plata.darkroom.model.FocalLengthMode.entries
+        )
     }
 }
