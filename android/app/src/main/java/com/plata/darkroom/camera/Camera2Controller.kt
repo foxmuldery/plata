@@ -69,6 +69,7 @@ class Camera2Controller(
     private var zoomRatioRange: Range<Float> = Range(1.0f, 4.0f)
     private var sensorIsoRange: Range<Int> = Range(50, 3200)
     private var sensorExposureRangeNs: Range<Long> = Range(100_000L, 500_000_000L)
+    private var supportsManualAeOff: Boolean = false
     private var isFlashAvailable: Boolean = false
     val hardwareTier: HardwarePipelineTier = HardwarePipelineTier.detect(context)
 
@@ -185,6 +186,11 @@ class Camera2Controller(
         }
         sensorIsoRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) ?: Range(50, 3200)
         sensorExposureRangeNs = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) ?: Range(100_000L, 500_000_000L)
+        val aeModes = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES) ?: intArrayOf()
+        supportsManualAeOff = aeModes.contains(CaptureRequest.CONTROL_AE_MODE_OFF) &&
+            sensorIsoRange.lower <= sensorIsoRange.upper &&
+            sensorExposureRangeNs.lower <= sensorExposureRangeNs.upper &&
+            sensorExposureRangeNs.lower > 0L
         val (nativeStops, classicStops, lensSummary) = buildAdaptiveFocalStops(zoomRatioRange)
         onFocalCapabilitiesDetected(nativeStops, classicStops, lensSummary)
         isFlashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
@@ -436,17 +442,22 @@ class Camera2Controller(
             )
         }
         val fixedDurNs = shutterSpeedMode.targetDurationNs
-        if (fixedDurNs != null && !isAeLocked) {
+        if (fixedDurNs != null && !isAeLocked && supportsManualAeOff) {
             // True physical Shutter Speed Priority (Tv): CONTROL_AE_MODE_OFF + exact SENSOR_EXPOSURE_TIME + EV-conserved ISO
-            val targetNs = fixedDurNs.coerceIn(sensorExposureRangeNs.lower, sensorExposureRangeNs.upper)
+            val minExp = sensorExposureRangeNs.lower.coerceAtLeast(10_000L)
+            val maxExp = sensorExposureRangeNs.upper.coerceAtLeast(minExp)
+            val minIso = sensorIsoRange.lower.coerceAtLeast(10)
+            val maxIso = sensorIsoRange.upper.coerceAtLeast(minIso)
+            val targetNs = fixedDurNs.coerceIn(minExp, maxExp)
             val evMult = Math.pow(2.0, exposureBiasEV.toDouble())
-            val idealIso = (lastAutoIsoBaseline.toDouble() * (lastAutoExpBaselineNs.toDouble() / targetNs.toDouble()) * evMult)
-            val overexposed = shutterSpeedMode.isMotionBlurStop && (idealIso < sensorIsoRange.lower * 0.65)
+            val rawIdealIso = lastAutoIsoBaseline.toDouble() * (lastAutoExpBaselineNs.toDouble() / targetNs.toDouble()) * evMult
+            val idealIso = if (rawIdealIso.isFinite()) rawIdealIso else minIso.toDouble()
+            val overexposed = shutterSpeedMode.isMotionBlurStop && (idealIso < minIso * 0.65)
             isVirtualNDActive = overexposed
-            val appliedIso = idealIso.roundToInt().coerceIn(sensorIsoRange.lower, sensorIsoRange.upper)
+            val appliedIso = idealIso.roundToInt().coerceIn(minIso, maxIso)
             val appliedDurNs = if (overexposed) {
-                (lastAutoIsoBaseline.toDouble() * lastAutoExpBaselineNs.toDouble() / sensorIsoRange.lower.toDouble() * evMult)
-                    .toLong().coerceIn(sensorExposureRangeNs.lower, targetNs)
+                val rawDur = lastAutoIsoBaseline.toDouble() * lastAutoExpBaselineNs.toDouble() / minIso.toDouble() * evMult
+                (if (rawDur.isFinite()) rawDur.toLong() else targetNs).coerceIn(minExp, targetNs)
             } else {
                 targetNs
             }
@@ -455,7 +466,7 @@ class Camera2Controller(
             builder.set(CaptureRequest.SENSOR_SENSITIVITY, appliedIso)
             builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
         } else {
-            isVirtualNDActive = false
+            isVirtualNDActive = (fixedDurNs != null && shutterSpeedMode.isMotionBlurStop)
             builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, computeAeCompSteps())
             builder.set(CaptureRequest.CONTROL_AE_LOCK, isAeLocked)
             if (isFlashAvailable) {

@@ -195,10 +195,44 @@ final class CameraSessionManager: NSObject, ObservableObject {
         }
     }
 
+    /// Hardware-safe custom exposure setter: verifies `isExposureModeSupported(.custom)` and clamps
+    /// BOTH `CMTime` (via exact `CMTimeMaximum`/`CMTimeMinimum`, avoiding float-rounding ObjC NSException)
+    /// and `ISO` strictly inside `activeFormat` bounds. Must be called on `sessionQueue` while locked.
+    @discardableResult
+    private nonisolated static func applySafeCustomExposure(
+        device: AVCaptureDevice,
+        targetSeconds: Double,
+        targetISO: Float
+    ) -> Bool {
+        guard device.isExposureModeSupported(.custom),
+              targetSeconds.isFinite, targetSeconds > 0,
+              targetISO.isFinite else {
+            return false
+        }
+        let minCM = device.activeFormat.minExposureDuration
+        let maxCM = device.activeFormat.maxExposureDuration
+        guard minCM.isNumeric, maxCM.isNumeric,
+              CMTimeCompare(maxCM, minCM) >= 0 else {
+            return false
+        }
+        let minISO = device.activeFormat.minISO
+        let maxISO = device.activeFormat.maxISO
+        guard minISO.isFinite, maxISO.isFinite, minISO > 0, maxISO >= minISO else {
+            return false
+        }
+        let rawCM = CMTimeMakeWithSeconds(targetSeconds, preferredTimescale: 1_000_000)
+        guard rawCM.isNumeric else { return false }
+        let safeCM = CMTimeMaximum(minCM, CMTimeMinimum(rawCM, maxCM))
+        let safeISO = min(max(targetISO, minISO), maxISO)
+        device.setExposureModeCustom(duration: safeCM, iso: safeISO, completionHandler: nil)
+        return true
+    }
+
     /// True physical Shutter Speed Priority (Tv) selector:
     /// - `A`: Continuous Auto Exposure with EV bias
     /// - `1/1000`, `1/250`, `1/15`, `1/4`: Custom hardware exposure duration + live damped auto-ISO metering
-    ///   (automatically engages Virtual ND multi-frame linear blend when bright sun exceeds min-ISO headroom).
+    ///   when `isExposureModeSupported(.custom)` is true; safely falls back to Virtual ND temporal motion-blur
+    ///   stacking (for `1/15` & `1/4`) + continuous AE on virtual multi-cameras that disallow `.custom` exposure.
     func setShutterSpeedMode(_ mode: ShutterSpeedMode) {
         let prev = shutterSpeedMode
         shutterSpeedMode = mode
@@ -210,32 +244,50 @@ final class CameraSessionManager: NSObject, ObservableObject {
             guard let self, let dev = self.videoDevice else { return }
             do {
                 try dev.lockForConfiguration()
+                defer { dev.unlockForConfiguration() }
+
                 if let targetSec = mode.targetDurationSeconds {
-                    let minDur = CMTimeGetSeconds(dev.activeFormat.minExposureDuration)
-                    let maxDur = CMTimeGetSeconds(dev.activeFormat.maxExposureDuration)
-                    let clampedSec = min(max(targetSec, minDur), maxDur)
-                    let curSec = max(CMTimeGetSeconds(dev.exposureDuration), 1e-5)
-                    let curISO = dev.iso
-                    // Conserve exposure value (EV) when transitioning into fixed shutter speed
-                    let evScale = pow(2.0, Double(self.targetEVBiasUnsafe))
-                    let estimatedISO = Float((Double(curISO) * (curSec / clampedSec)) * evScale)
-                    let minISO = dev.activeFormat.minISO
-                    let maxISO = dev.activeFormat.maxISO
-                    let clampedISO = min(max(estimatedISO, minISO), maxISO)
-                    let overexposed = mode.isMotionBlurStop && (estimatedISO < minISO * 0.45)
-                    self.needsVirtualNDUnsafe = overexposed
-                    let appliedDur: Double
-                    if overexposed {
-                        // Bright daylight slow-shutter guard: cap single-frame exposure so highlights never blow out;
-                        // temporal motion trails are synthesized cleanly in linear light via Virtual ND frame stacking!
-                        appliedDur = min(max((Double(curISO) * curSec / Double(minISO)) * evScale, minDur), clampedSec)
+                    if dev.isExposureModeSupported(.custom) {
+                        let minDur = max(CMTimeGetSeconds(dev.activeFormat.minExposureDuration), 1e-6)
+                        let maxDur = max(CMTimeGetSeconds(dev.activeFormat.maxExposureDuration), minDur)
+                        let clampedSec = min(max(targetSec, minDur), maxDur)
+                        let curSec = max(CMTimeGetSeconds(dev.exposureDuration), minDur)
+                        let curISO = max(dev.iso, dev.activeFormat.minISO)
+                        let evScale = pow(2.0, Double(self.targetEVBiasUnsafe))
+                        let estimatedISO = Float((Double(curISO) * (curSec / clampedSec)) * evScale)
+                        let minISO = dev.activeFormat.minISO
+                        let maxISO = dev.activeFormat.maxISO
+                        let clampedISO = min(max(estimatedISO.isFinite ? estimatedISO : minISO, minISO), maxISO)
+                        let overexposed = mode.isMotionBlurStop && (estimatedISO < minISO * 0.45)
+                        self.needsVirtualNDUnsafe = overexposed
+                        let appliedDur: Double
+                        if overexposed {
+                            appliedDur = min(max((Double(curISO) * curSec / Double(max(minISO, 1))) * evScale, minDur), clampedSec)
+                        } else {
+                            appliedDur = clampedSec
+                        }
+                        Self.applySafeCustomExposure(device: dev, targetSeconds: appliedDur, targetISO: clampedISO)
+                        Task { @MainActor [weak self] in
+                            self?.isVirtualNDActive = overexposed
+                        }
                     } else {
-                        appliedDur = clampedSec
-                    }
-                    let cmDur = CMTimeMakeWithSeconds(appliedDur, preferredTimescale: 1_000_000)
-                    dev.setExposureModeCustom(duration: cmDur, iso: clampedISO, completionHandler: nil)
-                    Task { @MainActor [weak self] in
-                        self?.isVirtualNDActive = overexposed
+                        // Virtual multi-cam (e.g. iPhone XS Max DualCamera) does not support `.custom` exposure:
+                        // Never call setExposureModeCustom (would throw ObjC NSInvalidArgumentException!).
+                        // Engage Virtual ND multi-frame linear motion blending for slow shutter stops (`1/15`, `1/4`)
+                        // and keep continuous AE active so shooting works smoothly with zero crashes.
+                        let useVirtualND = mode.isMotionBlurStop
+                        self.needsVirtualNDUnsafe = useVirtualND
+                        if dev.isExposureModeSupported(.continuousAutoExposure) {
+                            dev.exposureMode = .continuousAutoExposure
+                        }
+                        dev.setExposureTargetBias(self.targetEVBiasUnsafe, completionHandler: nil)
+                        LaunchDiagnosticsLogger.shared.log(
+                            category: "Camera",
+                            "Shutter \(mode.rawValue) safe-routed on virtual multi-cam (customExp=false, virtualND=\(useVirtualND))"
+                        )
+                        Task { @MainActor [weak self] in
+                            self?.isVirtualNDActive = useVirtualND
+                        }
                     }
                 } else {
                     self.needsVirtualNDUnsafe = false
@@ -247,7 +299,6 @@ final class CameraSessionManager: NSObject, ObservableObject {
                         self?.isVirtualNDActive = false
                     }
                 }
-                dev.unlockForConfiguration()
             } catch {
                 LaunchDiagnosticsLogger.shared.log(
                     category: "Camera",
@@ -983,7 +1034,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
             LaunchDiagnosticsLogger.shared.log(
                 category: "Camera",
                 level: .info,
-                "AVCaptureSession configured & started (device=\(device.localizedName), tier=\(self.hardwareTier.rawValue), lenses=[\(lensSummary)], bayerRAW=\(bayerAvail), proRAW=\(proRawAvail), zsl=\(pOut.isZeroShutterLagEnabled), responsive=\(pOut.isResponsiveCaptureEnabled), hasFlash=\(device.hasFlash), supportedFlash=[\(supportedModeNames)], thermal=\(ProcessInfo.processInfo.thermalState.rawValue))"
+                "AVCaptureSession configured & started (device=\(device.localizedName), tier=\(self.hardwareTier.rawValue), customExp=\(device.isExposureModeSupported(.custom)), lenses=[\(lensSummary)], bayerRAW=\(bayerAvail), proRAW=\(proRawAvail), zsl=\(pOut.isZeroShutterLagEnabled), responsive=\(pOut.isResponsiveCaptureEnabled), hasFlash=\(device.hasFlash), supportedFlash=[\(supportedModeNames)], thermal=\(ProcessInfo.processInfo.thermalState.rawValue))"
             )
 
             let initialStop = builtClassic.first(where: { $0.mm == 28 })
@@ -1241,40 +1292,39 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
         let now = CFAbsoluteTimeGetCurrent()
 
         // Live damped auto-ISO metering loop when hardware Shutter Speed Priority (Tv != A) is engaged (6 Hz)
+        // Dispatched safely onto sessionQueue + guarded by `isExposureModeSupported(.custom)` + exact CMTime clamp.
         let tvMode = activeShutterModeUnsafe
         if let targetSec = tvMode.targetDurationSeconds,
            now - lastTvMeterTimestamp >= 0.16,
-           let dev = self.videoDevice {
+           let dev = self.videoDevice,
+           dev.isExposureModeSupported(.custom) {
             lastTvMeterTimestamp = now
-            let offset = dev.exposureTargetOffset // positive = brighter than target, negative = darker
+            let offset = dev.exposureTargetOffset
             let desiredError = targetEVBiasUnsafe - offset
-            if abs(desiredError) > 0.08 {
+            if offset.isFinite && abs(desiredError) > 0.08 {
                 let minISO = dev.activeFormat.minISO
                 let maxISO = dev.activeFormat.maxISO
-                let minDur = CMTimeGetSeconds(dev.activeFormat.minExposureDuration)
-                let maxDur = CMTimeGetSeconds(dev.activeFormat.maxExposureDuration)
+                let minDur = max(CMTimeGetSeconds(dev.activeFormat.minExposureDuration), 1e-6)
+                let maxDur = max(CMTimeGetSeconds(dev.activeFormat.maxExposureDuration), minDur)
                 let clampedTargetDur = min(max(targetSec, minDur), maxDur)
                 let curDur = max(CMTimeGetSeconds(dev.exposureDuration), minDur)
-                let curISO = dev.iso
-                // Smooth damped proportional exposure tracking
+                let curISO = max(dev.iso, minISO)
                 let factor = pow(2.0, Double(max(-1.2, min(1.2, desiredError * 0.45))))
                 let idealISOAtTargetDur = Float(Double(curISO) * (curDur / clampedTargetDur) * factor)
                 let overexposed = tvMode.isMotionBlurStop && (idealISOAtTargetDur < minISO * 0.72)
                 needsVirtualNDUnsafe = overexposed
-                let nextISO = min(max(idealISOAtTargetDur, minISO), maxISO)
-                let nextDur: Double
-                if overexposed {
-                    nextDur = min(max(curDur * factor, minDur), clampedTargetDur)
-                } else {
-                    nextDur = clampedTargetDur
-                }
-                if (try? dev.lockForConfiguration()) != nil {
-                    dev.setExposureModeCustom(
-                        duration: CMTimeMakeWithSeconds(nextDur, preferredTimescale: 1_000_000),
-                        iso: nextISO,
-                        completionHandler: nil
-                    )
-                    dev.unlockForConfiguration()
+                let nextISO = min(max(idealISOAtTargetDur.isFinite ? idealISOAtTargetDur : minISO, minISO), maxISO)
+                let nextDur: Double = overexposed
+                    ? min(max(curDur * factor, minDur), clampedTargetDur)
+                    : clampedTargetDur
+                sessionQueue.async { [weak self] in
+                    guard let self, let liveDev = self.videoDevice,
+                          self.activeShutterModeUnsafe == tvMode,
+                          liveDev.isExposureModeSupported(.custom) else { return }
+                    if (try? liveDev.lockForConfiguration()) != nil {
+                        Self.applySafeCustomExposure(device: liveDev, targetSeconds: nextDur, targetISO: nextISO)
+                        liveDev.unlockForConfiguration()
+                    }
                 }
                 Task { @MainActor [weak self] in
                     if self?.isVirtualNDActive != overexposed {
