@@ -3165,7 +3165,14 @@ fun OpticalFilterGlassStrip(
     onSelectFilter: (com.plata.darkroom.model.OpticalColorFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val filters = com.plata.darkroom.model.OpticalColorFilter.entries
+    // Symmetrical barrel order with neutral UV centered: soft/portrait (G11 · Y2) on left, dramatic contrast (O2 · R25) on right.
+    val filters = listOf(
+        com.plata.darkroom.model.OpticalColorFilter.G11,
+        com.plata.darkroom.model.OpticalColorFilter.Y2,
+        com.plata.darkroom.model.OpticalColorFilter.OFF,
+        com.plata.darkroom.model.OpticalColorFilter.O2,
+        com.plata.darkroom.model.OpticalColorFilter.R25
+    )
     val targetIdx = filters.indexOf(activeFilter).coerceAtLeast(0)
     val animPos = remember { Animatable(targetIdx.toFloat()) }
     val scope = rememberCoroutineScope()

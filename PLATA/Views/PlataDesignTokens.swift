@@ -2352,7 +2352,8 @@ struct OpticalFilterGlassStrip: View {
     let activeFilter: OpticalColorFilter
     let onSelectFilter: (OpticalColorFilter) -> Void
 
-    private let filters = OpticalColorFilter.allCases
+    // Symmetrical barrel order with neutral UV centered: soft/portrait (G11 · Y2) on left, dramatic contrast (O2 · R25) on right.
+    private let filters: [OpticalColorFilter] = [.g11, .y2, .off, .o2, .r25]
     @State private var isCollapsed: Bool = false
     @State private var continuousPos: CGFloat = 0
     @State private var dragStartPos: CGFloat? = nil
