@@ -202,7 +202,21 @@ private fun PlataAppRoot(
     var diagnosticsUploadError by remember { mutableStateOf<String?>(null) }
     var screenOrientationMode by remember { mutableStateOf(recipeRepo.loadScreenOrientationMode()) }
     var appLanguage by remember { mutableStateOf(recipeRepo.loadAppLanguage()) }
-    var volumeShutterEnabled by remember { mutableStateOf(recipeRepo.isVolumeShutterEnabled()) }
+    var isFrontCamera by remember { mutableStateOf(false) }
+    var activeCameraMemorySlot by remember { mutableIntStateOf(0) }
+    var cameraMemorySlots by remember {
+        mutableStateOf(
+            listOf(
+                Triple("street_400", OpticalColorFilter.Y2, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4),
+                Triple("ortho_100", OpticalColorFilter.OFF, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4),
+                Triple("noir_1600", OpticalColorFilter.R25, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_2)
+            )
+        )
+    }
+    var cameraMemoryEvs by remember { mutableStateOf(listOf(0f, 0f, -0.3f)) }
+    var cameraMemoryFocals by remember { mutableStateOf(listOf(35, 50, 28)) }
+    val launchScreenExtra = remember { activity.intent?.getStringExtra("plata_launch_screen") }
+    var volumeShutterEnabled by remember { mutableStateOf(true) }
     var horizonLevelEnabled by remember { mutableStateOf(recipeRepo.isHorizonLevelEnabled()) }
     var dualCardExportEnabled by remember { mutableStateOf(recipeRepo.isDualCardExportEnabled()) }
     var selfTimerMode by remember { mutableStateOf(SelfTimerMode.OFF) }
@@ -234,7 +248,15 @@ private fun PlataAppRoot(
     var updateStatusText by remember { mutableStateOf<String?>(null) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
 
-    var surfaceMode by remember { mutableStateOf(AppSurfaceMode.CAMERA) }
+    var surfaceMode by remember {
+        mutableStateOf(
+            when (launchScreenExtra) {
+                "print" -> AppSurfaceMode.PRINT_ROOM
+                "darkroom" -> AppSurfaceMode.DARKROOM
+                else -> AppSurfaceMode.CAMERA
+            }
+        )
+    }
     var recipes by remember { mutableStateOf(recipeRepo.loadAllRecipes()) }
     var selectedRecipe by remember {
         val savedId = recipeRepo.loadSelectedRecipeId()
@@ -294,7 +316,7 @@ private fun PlataAppRoot(
     var cameraSurfaceTexture by remember { mutableStateOf<SurfaceTexture?>(null) }
     var glRendererRef by remember { mutableStateOf<PlataGLRenderer?>(null) }
 
-    var showFilmCatalog by remember { mutableStateOf(false) }
+    var showFilmCatalog by remember { mutableStateOf(launchScreenExtra == "catalog") }
     var showSuperSnap by remember { mutableStateOf(false) }
     var activeSuperSnapRoll by remember { mutableStateOf(superSnapRollStore.activeRoll) }
     var latestDevelopedRoll by remember { mutableStateOf(superSnapRollStore.developedRolls.firstOrNull()) }
@@ -303,7 +325,7 @@ private fun PlataAppRoot(
     var superSnapFocusStop by remember { mutableStateOf(SuperSnapFocusStop.DEFAULT) }
     var savedEvBeforeSuperSnap by remember { mutableStateOf<Float?>(null) }
     var pendingSuperSnapShot by remember { mutableStateOf<Pair<SuperSnapFocusStop, Boolean>?>(null) }
-    var showDiagnostics by remember { mutableStateOf(false) }
+    var showDiagnostics by remember { mutableStateOf(launchScreenExtra == "settings") }
     var showCalibrationLab by remember { mutableStateOf(false) }
     var showRawPipelineGuide by remember { mutableStateOf(false) }
     var showRecipeShareSheet by remember { mutableStateOf(false) }
@@ -1453,7 +1475,7 @@ private fun PlataAppRoot(
                     horizonIsFlat = horizonIsFlat,
                     framelineFocal = framelineFocal,
                     shutterSpeedMode = shutterSpeedMode,
-                    adaptiveFocalStops = if (focalLengthMode == com.plata.darkroom.model.FocalLengthMode.NATIVE) nativeFocalStops else classicFocalStops,
+                    adaptiveFocalStops = classicFocalStops.ifEmpty { nativeFocalStops },
                     activeFocalStop = activeFocalStop,
                     opticalApertureMode = OpticalApertureMode.BALANCED,
                     rollFrameCounter = rollFrameCounter,
@@ -1467,6 +1489,54 @@ private fun PlataAppRoot(
                     hasUpdateAvailable = availableUpdate != null,
                     statusBanner = statusBanner,
                     audio = audio,
+                    isFrontCamera = isFrontCamera,
+                    activeMemorySlotLabel = "M${activeCameraMemorySlot + 1}",
+                    initialWaistbandOpen = (launchScreenExtra == "waistband"),
+                    onToggleCameraPosition = {
+                        val nextFront = cameraController.toggleCameraPosition()
+                        isFrontCamera = nextFront
+                        shutterSpeedMode = com.plata.darkroom.model.ShutterSpeedMode.AUTO
+                        diagnostics.log("Camera", "Switched camera -> ${if (nextFront) "FRONT" else "BACK"}")
+                        postBanner(PlataL10n.tr(if (nextFront) "前置自拍镜头" else "后置光学镜头", appLanguage))
+                    },
+                    onCycleCameraMemory = {
+                        activeCameraMemorySlot = (activeCameraMemorySlot + 1) % 3
+                        val (stockId, filt, fmt) = cameraMemorySlots[activeCameraMemorySlot]
+                        val targetEv = cameraMemoryEvs[activeCameraMemorySlot]
+                        val targetMm = cameraMemoryFocals[activeCameraMemorySlot]
+                        val targetRecipe = recipes.firstOrNull { it.id == stockId } ?: selectedRecipe
+                        selectedRecipe = targetRecipe
+                        recipeRepo.saveSelectedRecipeId(targetRecipe.id)
+                        params = DarkroomParams.fromRecipe(
+                            recipe = targetRecipe,
+                            activeFilter = filt,
+                            aspectRatio = fmt,
+                            paperBorder = params.paperBorder,
+                            grainSeed = params.grainSeed,
+                            maxAutoGain = maxAutoGain,
+                            useSpectralLUT = spectralEngineEnabled
+                        ).copy(matStyle = params.effectiveMatStyle)
+                        evBias = targetEv
+                        cameraController.updateExposureBias(targetEv)
+                        if (!isFrontCamera) {
+                            val stops = classicFocalStops.ifEmpty { nativeFocalStops }
+                            val closest = stops.minByOrNull { kotlin.math.abs(it.mm - targetMm) }
+                            if (closest != null) {
+                                activeFocalStop = closest
+                                cameraController.updateZoomRatio(closest.zoomRatio)
+                            }
+                        }
+                        postBanner("M${activeCameraMemorySlot + 1} · ${targetRecipe.name} · ${targetMm}mm")
+                    },
+                    onSaveCameraMemory = {
+                        val idx = activeCameraMemorySlot
+                        cameraMemorySlots = cameraMemorySlots.toMutableList().also {
+                            it[idx] = Triple(selectedRecipe.id, params.colorFilter, params.aspectRatio)
+                        }
+                        cameraMemoryEvs = cameraMemoryEvs.toMutableList().also { it[idx] = evBias }
+                        cameraMemoryFocals = cameraMemoryFocals.toMutableList().also { it[idx] = activeFocalStop.mm }
+                        postBanner(PlataL10n.trf("已存至 M%d · %@", appLanguage, idx + 1, selectedRecipe.name))
+                    },
                     onSelectRecipe = { recipe ->
                         selectedRecipe = recipe
                         recipeRepo.saveSelectedRecipeId(recipe.id)

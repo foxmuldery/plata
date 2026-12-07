@@ -1,7 +1,7 @@
 package com.plata.darkroom.ui.diagnostics
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,23 +32,42 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.data.FirstLaunchSnapshot
 import com.plata.darkroom.data.LaunchSessionRecord
+import com.plata.darkroom.model.AppLanguage
 import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.FocalLengthMode
 import com.plata.darkroom.model.HardwarePipelineTier
 import com.plata.darkroom.model.ScreenOrientationMode
 import com.plata.darkroom.model.tr
 import com.plata.darkroom.model.trf
+import com.plata.darkroom.ui.components.CrimsonPilotDot
+import com.plata.darkroom.ui.components.MachinedKnurledToggleSwitch
+import com.plata.darkroom.ui.components.MachinedSlottedScrew
+import com.plata.darkroom.ui.components.cncRecessedWell
+import com.plata.darkroom.ui.components.sculptedKeyBackground
 import com.plata.darkroom.ui.theme.PlataColors
 import com.plata.darkroom.updater.UpdateReleaseInfo
 
+/**
+ * AG47 v2.9.0 Skeuomorphic Pure-Single-Language Settings Page.
+ * 100% Unified Camera Body Material System:
+ * - Matte pebbled vulcanite leatherette chassis background
+ * - Brushed satin titanium top plate with corner slotted micro-screws & crimson dot
+ * - Recessed dark-anodized panels & physical diamond-knurled brushed-steel sliding switches
+ * - Zero mixed Chinese/English headings; removed RAW/DNG, focal-mode, volume-shutter clutter
+ */
 @Composable
 fun DiagnosticsSheet(
     appVersion: String,
@@ -69,7 +87,7 @@ fun DiagnosticsSheet(
     focalLengthMode: FocalLengthMode = FocalLengthMode.CLASSIC,
     detectedLensSummary: String = "13mm · 24mm · 72mm",
     hardwarePipelineTier: HardwarePipelineTier = HardwarePipelineTier.FLAGSHIP_ADAPTIVE,
-    appLanguage: com.plata.darkroom.model.AppLanguage,
+    appLanguage: AppLanguage,
     hasCalibrationOverrides: Boolean,
     sessions: List<LaunchSessionRecord>,
     isCheckingUpdate: Boolean,
@@ -102,761 +120,709 @@ fun DiagnosticsSheet(
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
-    var expandedSessionId by remember { mutableStateOf(sessions.firstOrNull()?.sessionId) }
+    var expandedSessionId by remember { mutableStateOf<String?>(null) }
     var versionTapCount by remember { mutableIntStateOf(0) }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(PlataColors.ChassisBlack)
+            .background(Color(0xFF101114))
     ) {
-        // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "INSTRUMENT · OTA & DIAGNOSTICS",
-                color = PlataColors.TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 1.4.sp
-            )
-            Box(
-                modifier = Modifier
-                    .height(48.dp)
-                    .clickable {
-                        audio.playFilterClick()
-                        onDismiss()
+        // Matte Black Pebbled Vulcanite Leatherette Backdrop (identical to Camera Deck)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val step = 6.dp.toPx()
+            val cols = (size.width / step).toInt() + 1
+            val rows = (size.height / step).toInt() + 1
+            for (r in 0 until rows) {
+                for (c in 0 until cols) {
+                    val h = ((r * 73856093) xor (c * 19349663)) and 0xFF
+                    if (h < 95) {
+                        val alpha = if ((h and 1) == 0) 0.045f else 0.025f
+                        val col = if ((h and 2) == 0) Color.White.copy(alpha = alpha) else Color.Black.copy(alpha = alpha * 3f)
+                        drawCircle(
+                            color = col,
+                            radius = (1.15f + (h % 3) * 0.35f),
+                            center = Offset(c * step + (h % 4), r * step + ((h shr 2) % 4))
+                        )
                     }
-                    .padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = tr("关闭"), color = PlataColors.BrushedSilver, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
 
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // 1. Nameplate & OTA Online Update Card
-            item {
-                Column(
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Brushed Satin Titanium Top Header Bar
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFDFDFE3), Color(0xFFC5C7CC), Color(0xFFA9ACB3))
+                        )
+                    )
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(PlataColors.ChassisPanel)
-                        .border(0.9.dp, PlataColors.EtchedLine, RoundedCornerShape(12.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
-                            Column {
-                                Text(
-                                    text = "AG47",
-                                    color = Color.White,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                    letterSpacing = 4.sp
-                                )
-                                Text(
-                                    text = "SILVER GELATIN · MONOCHROME",
-                                    color = PlataColors.TextMuted,
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFamily = FontFamily.Monospace,
-                                    letterSpacing = 1.4.sp
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(PlataColors.ChassisRecessed)
-                                .border(0.8.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(6.dp))
-                                .clickable {
-                                    versionTapCount += 1
-                                    audio.playFilterClick()
-                                    if (versionTapCount >= 5) {
-                                        versionTapCount = 0
-                                        audio.playFilmLoad()
-                                        onOpenCalibrationLab()
-                                    }
-                                }
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            if (hasCalibrationOverrides) {
-                                Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
-                            }
-                            Text(
-                                text = "v$appVersion (Build $buildNumber)",
-                                color = PlataColors.BrushedSilver,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
+                        MachinedSlottedScrew(diameter = 11.dp)
+                        CrimsonPilotDot(size = 7.dp, glow = false)
+                        Text(
+                            text = "AG47 · ${tr("设置")}",
+                            color = Color(0xFF16171B),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.2.sp
+                        )
                     }
 
-                    SpecLine("UPDATE FEED", "GitHub Releases · foxmuldery/plata")
-                    SpecLine("HARDWARE", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
-                    SpecLine("SYSTEM", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                    SpecLine("OPENGL GPU", gpuRenderer)
-                    SpecLine(
-                        "SPECTRAL",
-                        if (spectralEngineEnabled) "81-λ (380–780 nm) · sRGB ICC" else "3-CH Custom Override · sRGB ICC"
-                    )
-                    SpecLine(
-                        "LENSES",
-                        "$detectedLensSummary · ${tr(focalLengthMode.shortBadge)}"
-                    )
-                    SpecLine(
-                        "PIPELINE",
-                        "${hardwarePipelineTier.code} · RAW_SENSOR ${if (isRawSensorSupported) "READY" else "OPTICAL"}"
-                    )
-                    SpecLine(
-                        "PAPER BOX",
-                        com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.PAPER_BOX_LABEL, appLanguage)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .shadow(2.dp, RoundedCornerShape(7.dp))
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xFFEDEDEF), Color(0xFFBFC2C8))
+                                    )
+                                )
+                                .border(0.9.dp, Color(0xFF6B6E75), RoundedCornerShape(7.dp))
+                                .clickable {
+                                    audio.playFilterClick()
+                                    onDismiss()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "✕",
+                                color = Color(0xFF18191D),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        MachinedSlottedScrew(diameter = 11.dp)
+                    }
+                }
+                // Machined top-plate bevel seam
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                )
+            }
 
-                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item { Spacer(modifier = Modifier.height(2.dp)) }
 
-                    // OTA Update Status + Action Row
-                    if (availableUpdate != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(PlataColors.MechanicalRedGlow))
+                // 1. Machined Version Nameplate & OTA Update Plate
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFF212328), Color(0xFF16171B)))
+                            )
+                            .border(0.9.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                CrimsonPilotDot(size = 8.dp, glow = true)
+                                Column {
+                                    Text(
+                                        text = tr("AG47 银盐相机"),
+                                        color = Color.White,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.8.sp
+                                    )
+                                    Text(
+                                        text = trf("版本 %@ · 构建 %@", appVersion, buildNumber),
+                                        color = PlataColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            }
+
+                            // 5-Tap Hidden Calibration Lab Nameplate Pill
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .cncRecessedWell(cornerRadius = 7.dp)
+                                    .clickable {
+                                        versionTapCount += 1
+                                        audio.playFilterClick()
+                                        if (versionTapCount >= 5) {
+                                            versionTapCount = 0
+                                            audio.playFilmLoad()
+                                            onOpenCalibrationLab()
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (hasCalibrationOverrides) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(PlataColors.MechanicalRed)
+                                    )
+                                }
                                 Text(
-                                    text = trf("发现新版本 v%@ (Build %@)", availableUpdate.versionName, availableUpdate.versionCode),
-                                    color = PlataColors.WarmGoldHighlight,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    text = "v$appVersion",
+                                    color = PlataColors.BrushedSilver,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontFamily = FontFamily.Monospace
                                 )
                             }
-                            if (availableUpdate.notes.isNotBlank()) {
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(0.7.dp)
+                                .background(Color.White.copy(alpha = 0.08f))
+                        )
+
+                        // Clean OTA Update Row
+                        if (availableUpdate != null) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    CrimsonPilotDot(size = 6.dp, glow = true)
+                                    Text(
+                                        text = trf("发现新版本 v%@ (Build %@)", availableUpdate.versionName, availableUpdate.versionCode),
+                                        color = PlataColors.WarmGoldHighlight,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (availableUpdate.notes.isNotBlank()) {
+                                    Text(
+                                        text = availableUpdate.notes,
+                                        color = PlataColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp
+                                    )
+                                }
+                                if (downloadProgress != null) {
+                                    LinearProgressIndicator(
+                                        progress = { downloadProgress.coerceIn(0f, 1f) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(3.dp)),
+                                        color = PlataColors.MechanicalRedGlow,
+                                        trackColor = Color(0xFF0C0D10)
+                                    )
+                                    Text(
+                                        text = trf("正在下载更新 · %@%%", (downloadProgress * 100).toInt()),
+                                        color = PlataColors.BrushedSilver,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(42.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                Brush.verticalGradient(listOf(Color(0xFFC8232C), Color(0xFF9F1820)))
+                                            )
+                                            .border(0.9.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                audio.playFilmLoad()
+                                                onInstallUpdate(availableUpdate)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = trf("下载并安装 v%@", availableUpdate.versionName),
+                                            color = Color.White,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = availableUpdate.notes,
+                                    text = updateStatusText ?: tr("支持联网检测最新测试版"),
                                     color = PlataColors.TextSecondary,
                                     fontSize = 11.sp,
-                                    lineHeight = 16.sp
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp)
                                 )
-                            }
-                            if (downloadProgress != null) {
-                                LinearProgressIndicator(
-                                    progress = { downloadProgress.coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                                    color = PlataColors.MechanicalRedGlow,
-                                    trackColor = PlataColors.ChassisRecessed
-                                )
-                                Text(
-                                    text = trf("正在下载并校验 SHA-256 · %@%%", (downloadProgress * 100).toInt()),
-                                    color = PlataColors.BrushedSilver,
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            } else {
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(44.dp)
+                                        .height(36.dp)
+                                        .sculptedKeyBackground(cornerRadius = 8.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF28181A))
-                                        .border(1.1.dp, PlataColors.MechanicalRed, RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            audio.playFilmLoad()
-                                            onInstallUpdate(availableUpdate)
-                                        },
+                                        .clickable(enabled = !isCheckingUpdate) {
+                                            audio.playFilterClick()
+                                            onCheckForUpdate()
+                                        }
+                                        .padding(horizontal = 12.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = trf("下载并联网安装 v%@", availableUpdate.versionName),
+                                        text = if (isCheckingUpdate) tr("检测中...") else tr("检查更新"),
                                         color = Color.White,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
                         }
-                    } else {
+                    }
+                }
+
+                // 2. Mechanical Instrument Controls Panel (Knurled Sliding Switches + Orientation + Language)
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFF1E2025), Color(0xFF15161A)))
+                            )
+                            .border(0.9.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        SkeuomorphicToggleRow(
+                            title = tr("机械音效"),
+                            subtitle = tr("快门、拨盘与暗房实录声效"),
+                            checked = soundEnabled,
+                            onCheckedChange = onToggleSound
+                        )
+                        PanelHairline()
+                        SkeuomorphicToggleRow(
+                            title = tr("精密触感"),
+                            subtitle = tr("棘轮刻度与快门阻尼震动"),
+                            checked = hapticsEnabled,
+                            onCheckedChange = onToggleHaptics
+                        )
+                        PanelHairline()
+                        SkeuomorphicToggleRow(
+                            title = tr("电子水平仪"),
+                            subtitle = tr("取景器中线水平归零微震提示"),
+                            checked = horizonLevelEnabled,
+                            onCheckedChange = onToggleHorizonLevel
+                        )
+                        PanelHairline()
+
+                        // Shooting Orientation 3-Way CNC Selector
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 11.dp),
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Text(
+                                text = tr("拍摄方向"),
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .cncRecessedWell(cornerRadius = 9.dp)
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val labels = mapOf(
+                                    ScreenOrientationMode.AUTO to tr("自动"),
+                                    ScreenOrientationMode.PORTRAIT to tr("竖屏"),
+                                    ScreenOrientationMode.LANDSCAPE to tr("横屏")
+                                )
+                                ScreenOrientationMode.entries.forEach { mode ->
+                                    val isSel = screenOrientationMode == mode
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(34.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(
+                                                if (isSel) {
+                                                    Brush.verticalGradient(listOf(Color(0xFFDADCE0), Color(0xFFB5B8BF)))
+                                                } else {
+                                                    Brush.verticalGradient(listOf(Color(0xFF1A1C21), Color(0xFF141519)))
+                                                }
+                                            )
+                                            .border(
+                                                width = if (isSel) 0.9.dp else 0.6.dp,
+                                                color = if (isSel) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.08f),
+                                                shape = RoundedCornerShape(6.dp)
+                                            )
+                                            .clickable {
+                                                if (!isSel) {
+                                                    audio.playSwitchSnap()
+                                                    onSelectScreenOrientationMode(mode)
+                                                }
+                                            },
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (isSel) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(PlataColors.MechanicalRed)
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                        }
+                                        Text(
+                                            text = labels[mode] ?: tr(mode.shortBadge),
+                                            color = if (isSel) Color(0xFF141518) else PlataColors.TextSecondary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        PanelHairline()
+
+                        // Pure Single-Language Selector Row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    audio.playSwitchSnap()
+                                    onCycleAppLanguage()
+                                }
+                                .padding(vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = tr("界面语言"),
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (appLanguage.code.equals("auto", ignoreCase = true) || appLanguage.code.equals("system", ignoreCase = true)) tr("跟随系统") else appLanguage.nativeLabel,
+                                    color = PlataColors.TextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .sculptedKeyBackground(cornerRadius = 7.dp)
+                                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = appLanguage.shortBadge,
+                                    color = PlataColors.WarmGoldHighlight,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Text(
+                                    text = "⇄",
+                                    color = PlataColors.BrushedSilver,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3. Beta Launch Diagnostics Panel (Retained for Beta Testing)
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFF1E2025), Color(0xFF141519)))
+                            )
+                            .border(0.9.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(12.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = updateStatusText ?: tr("支持联网检测与一键安装最新 APK"),
-                                color = PlataColors.TextSecondary,
-                                fontSize = 11.sp,
-                                modifier = Modifier.weight(1f).padding(end = 10.dp)
+                                text = tr("启动诊断记录"),
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold
                             )
+                            Text(
+                                text = trf("近 %@ 次", sessions.size),
+                                color = PlataColors.BrushedSilver,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+
+                        SkeuomorphicToggleRow(
+                            title = tr("异常自动上报"),
+                            subtitle = tr("遇报错时匿名上传近 10 次启动记录"),
+                            checked = autoUploadDiagnosticsEnabled,
+                            onCheckedChange = onToggleAutoUploadDiagnostics,
+                            compactVertical = true
+                        )
+
+                        // Recessed Dark-Glass Session Readout Well
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .cncRecessedWell(cornerRadius = 9.dp)
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            sessions.take(10).forEach { session ->
+                                val expanded = expandedSessionId == session.sessionId
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (expanded) Color(0xFF1C1E23) else Color(0xFF121317))
+                                        .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            audio.playDetentTick()
+                                            expandedSessionId = if (expanded) null else session.sessionId
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = session.startedAtIso.take(19).replace("T", " "),
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                        Text(
+                                            text = "v${session.appVersion} · E:${session.errorCount} W:${session.warningCount}",
+                                            color = if (session.errorCount > 0) PlataColors.MechanicalRedGlow else PlataColors.TextSecondary,
+                                            fontSize = 10.sp,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                    if (expanded) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        session.events.takeLast(14).forEach { ev ->
+                                            Text(
+                                                text = "[${ev.level}] [${ev.category}] ${ev.message}",
+                                                color = when (ev.level) {
+                                                    "FATAL", "ERROR" -> PlataColors.MechanicalRedGlow
+                                                    "WARN" -> PlataColors.AmberWarn
+                                                    else -> PlataColors.TextSecondary
+                                                },
+                                                fontSize = 9.5.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                lineHeight = 13.5.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (diagnosticsUploadReportId != null) {
                             Box(
                                 modifier = Modifier
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(PlataColors.ChassisElevated)
-                                    .border(0.9.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(8.dp))
-                                    .clickable(enabled = !isCheckingUpdate) {
-                                        audio.playFilterClick()
-                                        onCheckForUpdate()
-                                    }
-                                    .padding(horizontal = 12.dp),
+                                    .fillMaxWidth()
+                                    .cncRecessedWell(cornerRadius = 7.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (isCheckingUpdate) tr("检测中...") else tr("检查更新"),
-                                    color = Color.White,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    text = "✓ " + trf("已匿名上报 · 编号 #%@", diagnosticsUploadReportId),
+                                    color = PlataColors.WarmGoldHighlight,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = FontFamily.Monospace
                                 )
                             }
-                        }
-                    }
-                }
-            }
-
-            // 2. Permanent First-Launch Hardware & Install Snapshot
-            if (firstLaunchSnapshot != null) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(PlataColors.ChassisPanel)
-                            .border(0.9.dp, PlataColors.EtchedLine, RoundedCornerShape(12.dp))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = tr("FIRST LAUNCH SNAPSHOT · 首次启动档案"),
-                            color = PlataColors.TextMuted,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.sp
-                        )
-                        SpecLine("FIRST INSTALL", firstLaunchSnapshot.firstInstalledAtIso.take(19).replace("T", " "))
-                        SpecLine("FIRST VERSION", trf("v%@ (Build %@) · 累计启动 %@ 次", firstLaunchSnapshot.firstAppVersion, firstLaunchSnapshot.firstBuildNumber, firstLaunchSnapshot.totalLaunchCount))
-                        SpecLine("RAM / SCREEN", "${firstLaunchSnapshot.totalRamMb} MB · ${firstLaunchSnapshot.screenMetrics}")
-                        SpecLine("CAMERA2", firstLaunchSnapshot.cameraHardwareSummary)
-                    }
-                }
-            }
-
-            // 3. Instrument Feedback & Optical Toggles
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(PlataColors.ChassisPanel)
-                        .border(0.9.dp, PlataColors.EtchedLine, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    ToggleRow(
-                        title = tr("机械音效"),
-                        subtitle = tr("真实实录快门、拨盘、游标与暗房提示音"),
-                        checked = soundEnabled,
-                        onCheckedChange = onToggleSound
-                    )
-                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
-                    ToggleRow(
-                        title = tr("精密触感"),
-                        subtitle = tr("棘轮刻度与快门机械阻尼震动反馈"),
-                        checked = hapticsEnabled,
-                        onCheckedChange = onToggleHaptics
-                    )
-                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        } else if (diagnosticsUploadError != null) {
                             Text(
-                                text = tr("横屏操作界面模式"),
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = tr(screenOrientationMode.labelZh),
-                                color = PlataColors.TextSecondary,
-                                fontSize = 10.5.sp
+                                text = diagnosticsUploadError,
+                                color = PlataColors.MechanicalRedGlow,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                        // 3-position CNC mechanical selector so users pick exact mode directly (zero blind cycling)
+
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.Black.copy(alpha = 0.50f))
-                                .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            ScreenOrientationMode.entries.forEach { mode ->
-                                val isSelected = screenOrientationMode == mode
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(
-                                            if (isSelected) {
-                                                androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                    listOf(Color(0xFF3D4047), Color(0xFF24262E))
-                                                )
-                                            } else {
-                                                androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                    listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.25f))
-                                                )
-                                            }
-                                        )
-                                        .border(
-                                            width = if (isSelected) 0.9.dp else 0.6.dp,
-                                            color = if (isSelected) PlataColors.BrushedSilver.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f),
-                                            shape = RoundedCornerShape(6.dp)
-                                        )
-                                        .clickable {
-                                            if (!isSelected) {
-                                                audio.playSwitchSnap()
-                                                onSelectScreenOrientationMode(mode)
-                                            }
-                                        }
-                                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(5.5.dp)
-                                            .clip(androidx.compose.foundation.shape.CircleShape)
-                                            .background(
-                                                if (isSelected) PlataColors.MechanicalRed
-                                                else PlataColors.BrushedSilverDark.copy(alpha = 0.35f)
-                                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .sculptedKeyBackground(cornerRadius = 9.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable {
+                                        audio.playFilterClick()
+                                        onExportFullReport()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = tr("导出近 10 次记录"),
+                                    color = PlataColors.BrushedSilver,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(
+                                        Brush.verticalGradient(listOf(Color(0xFFC8232C), Color(0xFF9F1820)))
                                     )
-                                    Spacer(modifier = Modifier.width(5.dp))
+                                    .border(0.9.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(9.dp))
+                                    .clickable(enabled = !isUploadingDiagnostics) {
+                                        audio.playFilmLoad()
+                                        onUploadDiagnostics()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isUploadingDiagnostics) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(13.dp),
+                                            color = Color.White,
+                                            strokeWidth = 1.7.dp
+                                        )
+                                    }
                                     Text(
-                                        text = tr(mode.shortBadge),
-                                        color = if (isSelected) Color.White else PlataColors.TextSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        fontFamily = FontFamily.Monospace,
+                                        text = if (isUploadingDiagnostics) tr("上报中...") else tr("一键云端上报"),
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
                                 }
                             }
                         }
                     }
-                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
-                    // Dual Focal Length Mode Selector (Classic Street vs Native Zero-Crop Hardware Lenses)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = tr("焦段滚轮预设模式"),
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = tr(focalLengthMode.labelZh),
-                                color = PlataColors.TextSecondary,
-                                fontSize = 10.5.sp
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.Black.copy(alpha = 0.50f))
-                                .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            FocalLengthMode.entries.forEach { mode ->
-                                val isSelected = focalLengthMode == mode
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (isSelected) PlataColors.MechanicalRed.copy(alpha = 0.88f) else Color.Transparent)
-                                        .clickable {
-                                            if (!isSelected) {
-                                                audio.playSwitchSnap()
-                                                onSelectFocalLengthMode(mode)
-                                            }
-                                        }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = tr(mode.shortBadge),
-                                        color = if (isSelected) Color.White else PlataColors.TextSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
-                    // Hardware-locked capture pipeline readout (zero user switching confusion)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tr("硬件自适应采集管线"),
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = tr(hardwarePipelineTier.summaryZh),
-                                color = PlataColors.TextSecondary,
-                                fontSize = 10.5.sp
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(PlataColors.ChassisRecessed)
-                                .border(0.8.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 9.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = tr(hardwarePipelineTier.shortBadge),
-                                color = if (hardwarePipelineTier == HardwarePipelineTier.FLAGSHIP_ADAPTIVE) Color(0xFFFFD60A) else PlataColors.BrushedSilver,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                audio.playSwitchSnap()
-                                onCycleAppLanguage()
-                            }
-                            .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = com.plata.darkroom.model.PlataL10n.text(com.plata.darkroom.model.L10nKey.LANGUAGE_TITLE, appLanguage),
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = appLanguage.nativeLabel,
-                                color = PlataColors.TextSecondary,
-                                fontSize = 10.5.sp
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(PlataColors.ChassisRecessed)
-                                .border(0.8.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 9.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = appLanguage.shortBadge,
-                                color = PlataColors.WarmGoldHighlight,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
-                    ToggleRow(
-                        title = tr("相册同步保存 DNG 底片"),
-                        subtitle = tr("支持 Camera2 RAW_SENSOR 时同步写入带方向原生 DNG"),
-                        checked = saveRawDngEnabled,
-                        onCheckedChange = onToggleSaveRawDng
-                    )
-                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
-                    ToggleRow(
-                        title = tr("实体音量键盲拍快门"),
-                        subtitle = tr("街头按音量加/减键零延迟击发快门，不弹出音量条"),
-                        checked = volumeShutterEnabled,
-                        onCheckedChange = onToggleVolumeShutter
-                    )
-                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
-                    ToggleRow(
-                        title = tr("陀螺仪电子水平仪"),
-                        subtitle = tr("取景器中线 ±1° 归零触发精密微震动提示"),
-                        checked = horizonLevelEnabled,
-                        onCheckedChange = onToggleHorizonLevel
-                    )
-                    Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(PlataColors.EtchedLine))
-                    ToggleRow(
-                        title = tr("自动匿名上报错误日志"),
-                        subtitle = tr("遇到报错或内存警告时自动匿名上传近 10 次记录（0照片/0定位/0身份）"),
-                        checked = autoUploadDiagnosticsEnabled,
-                        onCheckedChange = onToggleAutoUploadDiagnostics
-                    )
-                }
-            }
-
-            // 4. Last 10 Launch Sessions
-            item {
-                Text(
-                    text = trf("LAUNCH DIAGNOSTICS · 近 %@ 次启动记录", sessions.size),
-                    color = PlataColors.TextMuted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.sp
-                )
-            }
-
-            items(sessions, key = { it.sessionId }) { session ->
-                val expanded = expandedSessionId == session.sessionId
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(PlataColors.ChassisPanel)
-                        .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(10.dp))
-                        .clickable {
-                            audio.playDetentTick()
-                            expandedSessionId = if (expanded) null else session.sessionId
-                        }
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = session.startedAtIso.take(19).replace("T", " "),
-                            color = Color.White,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(
-                            text = "v${session.appVersion} (${session.buildNumber}) · E:${session.errorCount} W:${session.warningCount}",
-                            color = if (session.errorCount > 0) PlataColors.MechanicalRedGlow else PlataColors.TextSecondary,
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                    if (expanded) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        session.events.takeLast(16).forEach { ev ->
-                            Text(
-                                text = "[${ev.level}] [${ev.category}] ${ev.message}",
-                                color = when (ev.level) {
-                                    "FATAL", "ERROR" -> PlataColors.MechanicalRedGlow
-                                    "WARN" -> PlataColors.AmberWarn
-                                    else -> PlataColors.TextSecondary
-                                },
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                lineHeight = 14.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            item { Spacer(modifier = Modifier.height(10.dp)) }
-        }
-
-        // Bottom Dual Action Dock: Local TXT Export + 1-Tap Anonymous Cloud Upload
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PlataColors.ChassisPanel)
-                .border(0.8.dp, PlataColors.EtchedLine)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (diagnosticsUploadReportId != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(PlataColors.ChassisRecessed)
-                        .border(0.8.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "✓ " + trf("已匿名上报 · 编号 #%@", diagnosticsUploadReportId),
-                        color = PlataColors.WarmGoldHighlight,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-            } else if (diagnosticsUploadError != null) {
-                Text(
-                    text = diagnosticsUploadError,
-                    color = PlataColors.MechanicalRedGlow,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(0.85f)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(PlataColors.ChassisElevated)
-                        .border(0.9.dp, PlataColors.BrushedSilverDark, RoundedCornerShape(10.dp))
-                        .clickable {
-                            audio.playFilterClick()
-                            onExportFullReport()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tr("本地导出 TXT"),
-                        color = PlataColors.BrushedSilver,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF28181A))
-                        .border(1.2.dp, PlataColors.MechanicalRed, RoundedCornerShape(10.dp))
-                        .clickable(enabled = !isUploadingDiagnostics) {
-                            audio.playFilmLoad()
-                            onUploadDiagnostics()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (isUploadingDiagnostics) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                color = Color.White,
-                                strokeWidth = 1.8.dp
-                            )
-                        }
-                        Text(
-                            text = if (isUploadingDiagnostics) tr("正在上传匿名诊断...") else tr("一键上报给开发者"),
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                }
+                item { Spacer(modifier = Modifier.height(16.dp)) }
             }
-
-            Text(
-                text = tr("仅上传匿名技术日志（设备型号、耗时与报错），绝不含照片、定位或个人身份"),
-                color = PlataColors.TextMuted,
-                fontSize = 9.5.sp,
-                fontFamily = FontFamily.Monospace,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 }
 
 @Composable
-private fun SpecLine(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            color = PlataColors.TextMuted,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
-        )
-        Spacer(modifier = Modifier.size(8.dp))
-        Text(
-            text = value,
-            color = PlataColors.TextPrimary,
-            fontSize = 10.5.sp,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1
-        )
-    }
+private fun PanelHairline() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(0.7.dp)
+            .background(Color.White.copy(alpha = 0.08f))
+    )
 }
 
 @Composable
-private fun ToggleRow(
+private fun SkeuomorphicToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    compactVertical: Boolean = false
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = if (compactVertical) 4.dp else 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(text = title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(text = subtitle, color = PlataColors.TextSecondary, fontSize = 10.5.sp)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                color = PlataColors.TextSecondary,
+                fontSize = 10.5.sp,
+                lineHeight = 14.sp
+            )
         }
-        com.plata.darkroom.ui.components.MechanicalCameraLeverSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange
+        MachinedKnurledToggleSwitch(
+            isOn = checked,
+            onToggle = onCheckedChange
         )
     }
 }

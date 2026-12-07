@@ -82,6 +82,10 @@ class Camera2Controller(
     @Volatile
     var isVirtualNDActive: Boolean = false
 
+    @Volatile
+    var isFrontCamera: Boolean = false
+        private set
+
     private var lastAutoIsoBaseline: Int = 200
     private var lastAutoExpBaselineNs: Long = 4_000_000L
     private var lastCaptureTimestampMs: Long = 0L
@@ -114,7 +118,23 @@ class Camera2Controller(
     var displayRotationDegrees: Int = 0
 
     fun effectiveCaptureOrientationDegrees(): Int =
-        ((sensorOrientation - displayRotationDegrees) % 360 + 360) % 360
+        if (isFrontCamera) {
+            ((sensorOrientation + displayRotationDegrees) % 360 + 360) % 360
+        } else {
+            ((sensorOrientation - displayRotationDegrees) % 360 + 360) % 360
+        }
+
+    fun toggleCameraPosition(): Boolean {
+        val st = activeSurfaceTexture
+        isFrontCamera = !isFrontCamera
+        shutterSpeedMode = ShutterSpeedMode.AUTO
+        isVirtualNDActive = false
+        if (st != null && !st.isReleased) {
+            stop()
+            start(st)
+        }
+        return isFrontCamera
+    }
 
     @Volatile
     var captureSourceMode: CaptureSourceMode = CaptureSourceMode.AUTO_RAW
@@ -167,10 +187,10 @@ class Camera2Controller(
         cameraHandler = Handler(thread.looper)
 
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val cameraId = selectBackCameraId(manager)
+        val cameraId = selectCameraId(manager, isFrontCamera)
         if (cameraId == null) {
             isStarting = false
-            onCameraError("未检测到可用后置镜头，已切换至底片模式")
+            onCameraError("未检测到可用镜头，已切换至底片模式")
             return
         }
 
@@ -191,7 +211,12 @@ class Camera2Controller(
             sensorIsoRange.lower <= sensorIsoRange.upper &&
             sensorExposureRangeNs.lower <= sensorExposureRangeNs.upper &&
             sensorExposureRangeNs.lower > 0L
-        val (nativeStops, classicStops, lensSummary) = buildAdaptiveFocalStops(zoomRatioRange)
+        val (nativeStops, classicStops, lensSummary) = if (isFrontCamera) {
+            val frontStop = AdaptiveFocalStop("front_24", 24, 1.0f, "1×", true)
+            Triple(listOf(frontStop), listOf(frontStop), "24mm (1×)")
+        } else {
+            buildAdaptiveFocalStops(zoomRatioRange)
+        }
         onFocalCapabilitiesDetected(nativeStops, classicStops, lensSummary)
         isFlashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
         sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
@@ -761,12 +786,13 @@ class Camera2Controller(
         cameraHandler = null
     }
 
-    private fun selectBackCameraId(manager: CameraManager): String? {
+    private fun selectCameraId(manager: CameraManager, front: Boolean): String? {
+        val targetFacing = if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
         return runCatching {
             manager.cameraIdList.firstOrNull { id ->
                 val facing = manager.getCameraCharacteristics(id)
                     .get(CameraCharacteristics.LENS_FACING)
-                facing == CameraCharacteristics.LENS_FACING_BACK
+                facing == targetFacing
             } ?: manager.cameraIdList.firstOrNull()
         }.getOrNull()
     }

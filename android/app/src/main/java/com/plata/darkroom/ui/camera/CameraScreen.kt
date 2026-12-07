@@ -92,7 +92,10 @@ import com.plata.darkroom.model.ShutterSpeedMode
 import com.plata.darkroom.model.tr
 import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.components.AdaptiveLensBarrelFocalWheel
+import com.plata.darkroom.ui.components.BrushedSilverAFMFSlider
 import com.plata.darkroom.ui.components.BrushedSilverFilterRing
+import com.plata.darkroom.ui.components.BrushedSilverWaistbandKey
+import com.plata.darkroom.ui.components.CameraSelfieFlipButton
 import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.DarkroomEnlargerVectorIcon
 import com.plata.darkroom.ui.components.DiamondKnurledRoller
@@ -101,6 +104,7 @@ import com.plata.darkroom.ui.components.HalfMoonEVDial
 import com.plata.darkroom.ui.components.HalfMoonShutterDial
 import com.plata.darkroom.ui.components.LatheTurnedShutterButton
 import com.plata.darkroom.ui.components.MachinedPointerTriangle
+import com.plata.darkroom.ui.components.MachinedSlottedScrew
 import com.plata.darkroom.ui.components.OpticalFilterGlassStrip
 import com.plata.darkroom.ui.components.OpticalGlassLensBead
 import com.plata.darkroom.ui.components.PlataGLViewport
@@ -159,6 +163,9 @@ fun CameraScreen(
     hasUpdateAvailable: Boolean,
     statusBanner: String?,
     audio: PlataAudioHaptics,
+    isFrontCamera: Boolean = false,
+    activeMemorySlotLabel: String = "M1",
+    initialWaistbandOpen: Boolean = false,
     onSelectRecipe: (FilmRecipe) -> Unit,
     onSelectFilter: (OpticalColorFilter) -> Unit,
     onCycleFormat: () -> Unit,
@@ -167,6 +174,9 @@ fun CameraScreen(
     onSelectShutterSpeedMode: (ShutterSpeedMode) -> Unit = {},
     onSelectAdaptiveFocalStop: (AdaptiveFocalStop) -> Unit = {},
     onSelectOpticalApertureMode: (OpticalApertureMode) -> Unit = {},
+    onToggleCameraPosition: () -> Unit = {},
+    onCycleCameraMemory: () -> Unit = {},
+    onSaveCameraMemory: () -> Unit = {},
     onTapFrameCounter: () -> Unit = {},
     onResetFrameCounter: () -> Unit = {},
     onCycleSnapFocus: () -> Unit,
@@ -193,7 +203,7 @@ fun CameraScreen(
 ) {
     var showShutterCurtain by remember { mutableStateOf(false) }
     var isDrawerOpen by remember { mutableStateOf(false) }
-    var isEvVernierOpen by remember { mutableStateOf(false) }
+    var isEvVernierOpen by remember { mutableStateOf(initialWaistbandOpen) }
     var printQuickPulseActive by remember { mutableStateOf(false) }
     var evWheelOffset by remember { mutableFloatStateOf(0f) }
     var evLastDetent by remember { mutableIntStateOf(0f.toInt()) }
@@ -1140,27 +1150,21 @@ fun CameraScreen(
                 .fillMaxSize()
                 .background(Color.Black)
         ) {
-        // Minimalist Leica Top Plate (3 calm anchors: Brand | Film & Filter Pill | Shutter + Foldable Tools + Settings)
-        val hasActiveProOverride = isAeLocked ||
-            flashMode == CameraFlashMode.ON ||
+        val hasActiveProOverride = flashMode == CameraFlashMode.ON ||
             selfTimerMode != SelfTimerMode.OFF ||
-            snapFocusMode != SnapFocusMode.AF ||
-            params.showHighlightZebra ||
-            params.showZoneMap
+            snapFocusMode != SnapFocusMode.AF
         val activeOverrideSummary = buildList {
             if (flashMode == CameraFlashMode.ON) add("FLASH ON")
             if (selfTimerMode != SelfTimerMode.OFF) add("TIMER ${selfTimerMode.shortLabel}")
-            if (snapFocusMode != SnapFocusMode.AF) add(snapFocusMode.shortLabel)
-            if (isAeLocked) add("AE·L")
-            if (params.showZoneMap) add("Z·M") else if (params.showHighlightZebra) add("ZEB")
+            if (snapFocusMode != SnapFocusMode.AF) add("MF")
         }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
-        // Variation 2 Two-Tone Brushed Titanium-Silver Metal Top Plate (dark laser-engraved AG47 | 3D Glass Film Canister Window | 1/500s + Sliders + Info)
+        // Brushed Titanium-Silver Top Plate: Left ● AG47 | Center Shorter Recessed Film-Back Window | Right Clean Sliders + Info (zero duplicate shutter text!)
         val darkEngraving = Color(0xFF141518)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
+                .height(54.dp)
         ) {
             SilverChromeTopPlateBackground(modifier = Modifier.fillMaxSize())
             Row(
@@ -1170,7 +1174,6 @@ fun CameraScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Left: Recessed glossy crimson enamel dot + sharp dark laser-engraved AG47
                 Row(
                     modifier = Modifier
                         .height(46.dp)
@@ -1193,98 +1196,77 @@ fun CameraScreen(
                     )
                 }
 
-                // Center: Vintage recessed glass Film Memo Window inset cleanly into silver top plate
+                // Center: Shorter flush-recessed 135 film-back inspection window (tap opens Film Cabinet directly!)
                 val topFilmInteraction = remember { MutableInteractionSource() }
                 VintageFilmMemoWindow(
                     stockCode = selectedRecipe.name,
                     iso = selectedRecipe.iso,
                     filter = params.colorFilter,
-                    isDrawerOpen = isDrawerOpen,
-                    modifier = Modifier.combinedClickable(
+                    isDrawerOpen = false,
+                    modifier = Modifier.clickable(
                         interactionSource = topFilmInteraction,
-                        indication = null,
-                        onClick = {
-                            audio.playFilterClick()
-                            if (!isDrawerOpen) isEvVernierOpen = false
-                            isDrawerOpen = !isDrawerOpen
-                        },
-                        onLongClick = {
-                            audio.playFilmLoad()
-                            isDrawerOpen = false
-                            isEvVernierOpen = false
-                            onOpenFilmCatalog()
-                        }
-                    )
+                        indication = null
+                    ) {
+                        audio.playFilmLoad()
+                        isDrawerOpen = false
+                        isEvVernierOpen = false
+                        onOpenFilmCatalog()
+                    }
                 )
 
-                // Right: Variation 2 clean 2-row dark-engraved telemetry & controls (1/500s above Sliders + Info)
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                // Right: Pure clean engraved controls (Sliders waistband toggle + Settings Info — zero duplicate shutter text!)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = liveShutterLabel,
-                        color = darkEngraving.copy(alpha = 0.88f),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        modifier = Modifier.padding(end = 3.dp)
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(width = 32.dp, height = 32.dp)
+                            .clip(RoundedCornerShape(6.5.dp))
+                            .background(if (isEvVernierOpen) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable { toggleEvVernier() },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 30.dp, height = 26.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (isEvVernierOpen) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
-                                .clickable { toggleEvVernier() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ProToolsSlidersIcon(
-                                tint = if (isEvVernierOpen || hasActiveProOverride) PlataMaterialColors.CrimsonAccent else darkEngraving,
-                                size = 15.dp
+                        ProToolsSlidersIcon(
+                            tint = if (isEvVernierOpen || hasActiveProOverride) PlataMaterialColors.CrimsonAccent else darkEngraving,
+                            size = 15.5.dp
+                        )
+                        if (hasActiveProOverride && !isEvVernierOpen) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 3.dp, end = 3.dp)
+                                    .size(5.5.dp)
+                                    .clip(CircleShape)
+                                    .background(PlataColors.MechanicalRedGlow)
                             )
-                            if (hasActiveProOverride && !isEvVernierOpen) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 2.dp, end = 2.dp)
-                                        .size(5.5.dp)
-                                        .clip(CircleShape)
-                                        .background(PlataColors.MechanicalRedGlow)
-                                )
-                            }
                         }
+                    }
 
-                        Box(
-                            modifier = Modifier
-                                .size(width = 28.dp, height = 26.dp)
-                                .clickable {
-                                    audio.playFilterClick()
-                                    onOpenDiagnostics()
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Outlined.Info,
-                                contentDescription = tr("诊断与联网更新"),
-                                tint = if (hasUpdateAvailable) PlataMaterialColors.CrimsonAccent else darkEngraving.copy(alpha = 0.88f),
-                                modifier = Modifier.size(14.5.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(width = 30.dp, height = 32.dp)
+                            .clickable {
+                                audio.playFilterClick()
+                                onOpenDiagnostics()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Outlined.Info,
+                            contentDescription = tr("设置"),
+                            tint = if (hasUpdateAvailable) PlataMaterialColors.CrimsonAccent else darkEngraving.copy(alpha = 0.88f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        if (hasUpdateAvailable) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 3.dp, end = 3.dp)
+                                    .size(5.5.dp)
+                                    .clip(CircleShape)
+                                    .background(PlataColors.MechanicalRedGlow)
                             )
-                            if (hasUpdateAvailable) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 2.dp, end = 2.dp)
-                                        .size(5.5.dp)
-                                        .clip(CircleShape)
-                                        .background(PlataColors.MechanicalRedGlow)
-                                )
-                            }
                         }
                     }
                 }
@@ -1528,245 +1510,170 @@ fun CameraScreen(
                         )
                     }
                 }
+                // Viewfinder stays 100% unobstructed — secondary silver controls swap in-place in the lower focal slot!
             }
-
-            // Expandable Full-Width Horizontal Knurled EV Vernier Ruler (-2.0 .. +2.0 EV)
-            androidx.compose.animation.AnimatedVisibility(
-                visible = isEvVernierOpen,
-                enter = slideInVertically(
-                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
-                    initialOffsetY = { it / 4 }
-                ) + fadeIn(animationSpec = tween(durationMillis = 150)),
-                exit = slideOutVertically(
-                    animationSpec = tween(durationMillis = 140),
-                    targetOffsetY = { it / 6 }
-                ) + fadeOut(animationSpec = tween(durationMillis = 120)),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-            ) {
-                HorizontalEvVernierDrawer(
-                    evBias = evBias,
-                    audio = audio,
-                    onEvChange = onEvChange,
-                    activeFormat = params.aspectRatio,
-                    onSelectFormat = onSelectFormat,
-                    rollFrameCounter = rollFrameCounter,
-                    onResetFrameCounter = onResetFrameCounter,
-                    onOpenDarkroom = {
-                        isEvVernierOpen = false
-                        onOpenDarkroom()
-                    },
-                    flashMode = flashMode,
-                    selfTimerMode = selfTimerMode,
-                    snapFocusMode = snapFocusMode,
-                    isAeLocked = isAeLocked,
-                    showHighlightZebra = params.showHighlightZebra,
-                    showZoneMap = params.showZoneMap,
-                    onCycleFlash = onCycleFlash,
-                    onCycleSelfTimer = onCycleSelfTimer,
-                    onCycleSnapFocus = onCycleSnapFocus,
-                    onToggleAeLock = onToggleAeLock,
-                    onToggleZebra = onToggleZebra,
-                    onOpenSuperSnap = {
-                        isEvVernierOpen = false
-                        isDrawerOpen = false
-                        onOpenSuperSnap()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            // 1:1 iOS Floating Sculpted Anodized Aluminum Collapsible Drawer anchored over the full viewfinder stage
-            // (hoisted outside the aspect-fitted SurfaceView Box so it NEVER clips on square foldables!)
-            androidx.compose.animation.AnimatedVisibility(
-                visible = isDrawerOpen,
-                enter = slideInVertically(
-                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
-                    initialOffsetY = { it / 4 }
-                ) + fadeIn(animationSpec = tween(durationMillis = 150)),
-                exit = slideOutVertically(
-                    animationSpec = tween(durationMillis = 140),
-                    targetOffsetY = { it / 6 }
-                ) + fadeOut(animationSpec = tween(durationMillis = 120)),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-            ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .shadow(18.dp, RoundedCornerShape(16.dp))
-                            .clip(RoundedCornerShape(16.dp))
-                            .anodizedDeckBackground(topHairline = true)
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.linearGradient(
-                                    listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.85f))
-                                ),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                CrimsonPilotDot(size = 5.5.dp, glow = false)
-                                Text(
-                                    text = "OPTICAL FILTER & EMULSION",
-                                    color = PlataMaterialColors.SatinSilverLight,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                    letterSpacing = 1.sp
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .height(30.dp)
-                                    .sculptedKeyBackground(cornerRadius = 7.dp, isCrimsonAccented = true)
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .clickable {
-                                        audio.playFilterClick()
-                                        isDrawerOpen = false
-                                        onOpenFilmCatalog()
-                                    }
-                                    .padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                FilmGridVectorIcon(tint = Color.White, size = 10.5.dp)
-                                Text(text = tr("胶卷盒与对比图"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-
-                        // 5 glossy optical glass marbles in deeply milled CNC capsule trough (codes engraved above)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp)
-                            ) {
-                                OpticalColorFilter.entries.forEach { f ->
-                                    val active = params.colorFilter == f
-                                    Text(
-                                        text = f.code,
-                                        color = if (active) Color.White else PlataMaterialColors.DimEngraving,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                        fontFamily = FontFamily.Monospace,
-                                        modifier = Modifier.weight(1f),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .cncRecessedWell(cornerRadius = 23.dp)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OpticalColorFilter.entries.forEach { f ->
-                                    val active = params.colorFilter == f
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(38.dp)
-                                            .clickable {
-                                                audio.playFilterClick()
-                                                onSelectFilter(f)
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (active) {
-                                            BrushedSilverFilterRing(diameter = 32.dp)
-                                        }
-                                        OpticalGlassLensBead(filter = f, diameter = 24.dp)
-                                    }
-                                }
-                            }
-                        }
-
-                        // Quick dual-line sculpted CNC film emulsion chips (crisp displayNameZh, zero truncation)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            items(recipes, key = { it.id }) { stock ->
-                                val active = stock.id == selectedRecipe.id
-                                Column(
-                                    modifier = Modifier
-                                        .width(102.dp)
-                                        .height(46.dp)
-                                        .sculptedKeyBackground(cornerRadius = 8.dp, isDepressed = active)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            audio.playFilmLoad()
-                                            onSelectRecipe(stock)
-                                        }
-                                        .padding(horizontal = 10.dp),
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Text(
-                                            text = stock.name,
-                                            color = if (active) Color.White else PlataMaterialColors.EngravedLabel,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
-                                            maxLines = 1
-                                        )
-                                        if (active) {
-                                            CrimsonPilotDot(size = 4.5.dp, glow = false)
-                                        }
-                                    }
-                                    Text(
-                                        text = if (stock.isCustom) tr("暗房配方") else tr(stock.displayNameZh),
-                                        color = PlataMaterialColors.DimEngraving,
-                                        fontSize = 10.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
         }
 
-        // v2.7.0 Variant 1 Mechanical Camera Deck (Adaptive Multi-Cam Barrel + True Shutter Priority & EV Dials + Asymmetrical Print/Lab Switch)
+        // v2.9.0 Mechanical Camera Deck (In-Place Dual-Mode Focal Barrel <-> Brushed Silver-Chrome 5-Instrument Waistband)
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Upper Machined Dark-Anodized Metal Lens Strip: Dual-Mode Adaptive Multi-Camera Fluted Lens Barrel
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .anodizedDeckBackground(topHairline = true)
-                    .padding(start = 18.dp, end = 18.dp, top = 7.dp, bottom = 8.dp),
+                    .height(64.dp),
                 contentAlignment = Alignment.Center
             ) {
-                AdaptiveLensBarrelFocalWheel(
-                    stops = adaptiveFocalStops,
-                    selectedStop = activeFocalStop,
-                    audio = audio,
-                    onSelectStop = { nextStop -> onSelectAdaptiveFocalStop(nextStop) },
-                    modifier = Modifier.widthIn(max = 500.dp).fillMaxWidth()
-                )
+                if (isEvVernierOpen) {
+                    // Unified Brushed Silver-Chrome 5-Instrument Waistband ([3:4] [⚡] [⏱] [AF•MF] [M1]) flush above black vulcanite!
+                    val isMF = snapFocusMode != SnapFocusMode.AF
+                    val darkInk = Color(0xFF141518)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        SilverChromeTopPlateBackground(modifier = Modifier.fillMaxSize())
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.85f)).align(Alignment.TopCenter))
+                        Box(modifier = Modifier.fillMaxWidth().height(1.5.dp).background(Color.Black.copy(alpha = 0.95f)).align(Alignment.BottomCenter))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            MachinedSlottedScrew(diameter = 8.5.dp, angleDegrees = -28f)
+
+                            BrushedSilverWaistbandKey(
+                                isActive = params.aspectRatio != com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4,
+                                showCrimsonDot = false,
+                                width = 42.dp,
+                                modifier = Modifier.clickable {
+                                    audio.playSwitchSnap()
+                                    onCycleFormat()
+                                }
+                            ) {
+                                Text(
+                                    text = params.aspectRatio.label,
+                                    color = darkInk,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
+                                )
+                            }
+
+                            BrushedSilverWaistbandKey(
+                                isActive = flashMode != CameraFlashMode.OFF && !isFrontCamera,
+                                showCrimsonDot = flashMode == CameraFlashMode.ON && !isFrontCamera,
+                                width = 40.dp,
+                                modifier = Modifier.clickable {
+                                    if (!isFrontCamera) {
+                                        audio.playSwitchSnap()
+                                        onCycleFlash()
+                                    }
+                                }
+                            ) {
+                                val flashIcon = when {
+                                    isFrontCamera -> Icons.Filled.FlashOff
+                                    flashMode == CameraFlashMode.AUTO -> Icons.Filled.FlashAuto
+                                    flashMode == CameraFlashMode.ON -> Icons.Filled.FlashOn
+                                    else -> Icons.Filled.FlashOff
+                                }
+                                Icon(
+                                    imageVector = flashIcon,
+                                    contentDescription = tr("闪光灯"),
+                                    tint = darkInk.copy(alpha = if (isFrontCamera) 0.30f else if (flashMode == CameraFlashMode.OFF) 0.52f else 0.96f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+
+                            BrushedSilverWaistbandKey(
+                                isActive = selfTimerMode != SelfTimerMode.OFF,
+                                showCrimsonDot = selfTimerMode != SelfTimerMode.OFF,
+                                width = 40.dp,
+                                modifier = Modifier.clickable {
+                                    audio.playSwitchSnap()
+                                    onCycleSelfTimer()
+                                }
+                            ) {
+                                if (selfTimerMode == SelfTimerMode.OFF) {
+                                    SelfTimerVectorIcon(tint = darkInk.copy(alpha = 0.64f), size = 15.dp)
+                                } else {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        SelfTimerVectorIcon(tint = darkInk, size = 11.dp)
+                                        Text(
+                                            text = selfTimerMode.shortLabel,
+                                            color = darkInk,
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Black,
+                                            fontFamily = FontFamily.Monospace,
+                                            lineHeight = 8.sp
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            BrushedSilverAFMFSlider(
+                                isManualFocus = isMF,
+                                onToggle = {
+                                    audio.playSwitchSnap()
+                                    onCycleSnapFocus()
+                                }
+                            )
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            val mInteraction = remember { MutableInteractionSource() }
+                            BrushedSilverWaistbandKey(
+                                isActive = true,
+                                showCrimsonDot = true,
+                                width = 42.dp,
+                                modifier = Modifier.combinedClickable(
+                                    interactionSource = mInteraction,
+                                    indication = null,
+                                    onClick = {
+                                        audio.playFilmLoad()
+                                        onCycleCameraMemory()
+                                    },
+                                    onLongClick = {
+                                        audio.playSwitchSnap()
+                                        onSaveCameraMemory()
+                                    }
+                                )
+                            ) {
+                                Text(
+                                    text = activeMemorySlotLabel,
+                                    color = darkInk,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
+                                )
+                            }
+
+                            MachinedSlottedScrew(diameter = 8.5.dp, angleDegrees = 42f)
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .anodizedDeckBackground(topHairline = true)
+                            .padding(horizontal = 18.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AdaptiveLensBarrelFocalWheel(
+                            stops = adaptiveFocalStops,
+                            selectedStop = activeFocalStop,
+                            audio = audio,
+                            onSelectStop = { nextStop -> onSelectAdaptiveFocalStop(nextStop) },
+                            modifier = Modifier.widthIn(max = 500.dp).fillMaxWidth()
+                        )
+                    }
+                }
             }
 
-            // Lower Matte-Black Vulcanite Leatherette Camera Body (v2.7.0 Variant 1):
-            // Twin Half-Moon Dials (Left = True Shutter Priority Tv | Right = EV) flank the PURE unobstructed 96dp shutter;
-            // Bottom-Left anchors the asymmetrical unified [PRINT | LAB] dual-switch capsule while Bottom-Center & Bottom-Right
-            // stay 100% serene matte-black vulcanite negative space (ergonomic right-hand grip pad)!
+            // Lower Matte-Black Vulcanite Leatherette Body:
+            // Left Shutter Dial | Center 96dp Concentric Shutter | Right EV Dial;
+            // Bottom Row: Bottom-Left [PRINT] | Center Pure Matte Vulcanite Breathing Space | Bottom-Right [Selfie Flip]!
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1777,7 +1684,6 @@ fun CameraScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // MAIN ROW: Left Shutter Speed Half-Moon Dial | Centered Pure 96dp Knurled Shutter | Right EV Half-Moon Dial
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1805,7 +1711,6 @@ fun CameraScreen(
                         )
                     }
 
-                    // CENTERED: Pure Unobstructed 96dp Knurled-Rim Brushed-Silver Concentric Shutter Button
                     LatheTurnedShutterButton(
                         outerDiameter = 96.dp,
                         onClick = {
@@ -1817,11 +1722,13 @@ fun CameraScreen(
                     )
                 }
 
-                // ASYMMETRICAL BOTTOM ROW: Bottom-Left Unified [PRINT | LAB] Dual-Switch Capsule | Right = Pure Serene Vulcanite Grip
+                // BOTTOM ROW: Bottom-Left [PRINT] | Center Pure Matte Black Vulcanite | Bottom-Right Circular [Selfie Flip]
                 Row(
                     modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 20.dp, bottom = 12.dp),
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     UnifiedPrintLabSwitch(
@@ -1831,6 +1738,12 @@ fun CameraScreen(
                         audio = audio,
                         onOpenPrintRoom = onOpenPrintRoom,
                         onOpenDarkroom = onOpenDarkroom
+                    )
+
+                    CameraSelfieFlipButton(
+                        isFrontCamera = isFrontCamera,
+                        audio = audio,
+                        onTap = onToggleCameraPosition
                     )
                 }
             }

@@ -1281,12 +1281,14 @@ final class MonochromeEngine: @unchecked Sendable {
             if horizontalSprockets {
                 let holeW = CGFloat(sprocketBand) * 0.42
                 let holeH = CGFloat(sprocketBand) * 0.50
-                let pitch = holeW * 1.95
-                let count = max(6, Int(CGFloat(canvasW) / pitch))
-                let totalSpan = CGFloat(count - 1) * pitch + holeW
-                let startX = (CGFloat(canvasW) - totalSpan) * 0.5
+                let targetPitch = holeW * 1.95
+                let safeInset = holeW * 0.65
+                let usableSpan = max(holeW, CGFloat(canvasW) - safeInset * 2)
+                let count = max(6, Int(floor((usableSpan - holeW) / targetPitch)) + 1)
+                let actualPitch = count > 1 ? (usableSpan - holeW) / CGFloat(count - 1) : 0
+                let startX = safeInset
                 for i in 0..<count {
-                    let x = startX + CGFloat(i) * pitch
+                    let x = startX + CGFloat(i) * actualPitch
                     for yCenter in [CGFloat(sprocketBand) * 0.42, CGFloat(canvasH) - CGFloat(sprocketBand) * 0.42] {
                         let r = CGRect(x: x, y: yCenter - holeH * 0.5, width: holeW, height: holeH)
                         let p = UIBezierPath(roundedRect: r, cornerRadius: holeW * 0.22)
@@ -1303,12 +1305,14 @@ final class MonochromeEngine: @unchecked Sendable {
             } else {
                 let holeW = CGFloat(sprocketBand) * 0.48
                 let holeH = CGFloat(sprocketBand) * 0.36
-                let pitch = holeH * 1.95
-                let count = max(6, Int(CGFloat(canvasH) / pitch))
-                let totalSpan = CGFloat(count - 1) * pitch + holeH
-                let startY = (CGFloat(canvasH) - totalSpan) * 0.5
+                let targetPitch = holeH * 1.95
+                let safeInset = holeH * 0.65
+                let usableSpan = max(holeH, CGFloat(canvasH) - safeInset * 2)
+                let count = max(6, Int(floor((usableSpan - holeH) / targetPitch)) + 1)
+                let actualPitch = count > 1 ? (usableSpan - holeH) / CGFloat(count - 1) : 0
+                let startY = safeInset
                 for i in 0..<count {
-                    let y = startY + CGFloat(i) * pitch
+                    let y = startY + CGFloat(i) * actualPitch
                     for xCenter in [CGFloat(sprocketBand) * 0.42, CGFloat(canvasW) - CGFloat(sprocketBand) * 0.42] {
                         let r = CGRect(x: xCenter - holeW * 0.5, y: y, width: holeW, height: holeH)
                         let p = UIBezierPath(roundedRect: r, cornerRadius: holeH * 0.24)

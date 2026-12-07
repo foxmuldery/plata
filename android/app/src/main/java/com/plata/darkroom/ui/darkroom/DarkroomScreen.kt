@@ -236,8 +236,7 @@ fun DarkroomScreen(
                 .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Row 0: Unified Master Silver Preset Selector + Pure Neutral Negative Reset + Optical Filter Bead Cycler
-            val isPureNegative = params.baseRecipeId == "neutral_ref"
+            // Row 0: Unified Master Silver Preset Selector + Optical Filter Bead Cycler (AG47 v2.9.0 streamlined)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
@@ -255,47 +254,19 @@ fun DarkroomScreen(
                             audio.playFilterClick()
                             onOpenFilmCatalog()
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (isPureNegative) "PURE · ${tr("纯净底片")}" else params.baseRecipeName,
+                        text = params.baseRecipeName,
                         color = Color.White,
-                        fontSize = 10.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1
                     )
                     Text(text = "⇅", color = PlataMaterialColors.DimEngraving, fontSize = 10.sp)
-                }
-
-                // Pure Neutral Negative Reset (craft custom silver recipe from scratch)
-                val pureInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .machinedPressFeedback(pureInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
-                        .sculptedKeyBackground(
-                            cornerRadius = 9.dp,
-                            isDepressed = isPureNegative,
-                            accentBorderColor = if (isPureNegative) PlataColors.WarmGoldHighlight.copy(alpha = 0.88f) else null
-                        )
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable(interactionSource = pureInteraction, indication = null) {
-                            audio.playSwitchSnap()
-                            onResetToPureNegative()
-                        }
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tr("纯净底片"),
-                        color = if (isPureNegative) PlataColors.WarmGoldHighlight else PlataMaterialColors.SatinSilverLight,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
                 }
 
                 // Optical Contrast Filter Glass Bead Cycler
@@ -310,9 +281,9 @@ fun DarkroomScreen(
                             audio.playFilterClick()
                             onCycleColorFilter()
                         }
-                        .padding(horizontal = 9.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OpticalGlassLensBead(filter = params.colorFilter, diameter = 13.dp)
                     Text(
@@ -410,8 +381,7 @@ fun DarkroomScreen(
                 onValueChange = onParameterValueChange
             )
 
-            // Row 3: 3-Way Sliding Silver Toning Switch | Nested CNC RECIPE Pill | Crimson-Ringed PRINT Room Trigger
-            val recipeInteraction = remember { MutableInteractionSource() }
+            // Row 3: 3-Way Sliding Silver Toning Switch | Crimson-Ringed PRINT Room Trigger (RECIPE tucked in top enlarger bar)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -422,44 +392,6 @@ fun DarkroomScreen(
                     audio = audio,
                     onSelect = onSelectPaperTone
                 )
-
-                Box(
-                    modifier = Modifier
-                        .machinedPressFeedback(recipeInteraction, pressedScale = 0.96f, pressTravelDp = 1.dp)
-                        .cncRecessedWell(cornerRadius = 24.dp)
-                        .padding(3.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(82.dp)
-                            .height(42.dp)
-                            .sculptedKeyBackground(cornerRadius = 21.dp)
-                            .clip(RoundedCornerShape(21.dp))
-                            .clickable(interactionSource = recipeInteraction, indication = null) {
-                                audio.playFilterClick()
-                                onOpenRecipeShareSheet()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "RECIPE",
-                                color = PlataMaterialColors.SatinSilverLight,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 0.6.sp
-                            )
-                            Text(
-                                text = tr("配方卡"),
-                                color = PlataMaterialColors.SatinSilverLight,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-                }
 
                 ExposeShutterButton(
                     isExposing = false,
@@ -495,6 +427,10 @@ fun DarkroomScreen(
                             onPickFromGallery = {
                                 audio.playFilterClick()
                                 onPickFromGallery()
+                            },
+                            onOpenRecipeShareSheet = {
+                                audio.playFilterClick()
+                                onOpenRecipeShareSheet()
                             }
                         )
                     } else {
@@ -536,16 +472,31 @@ fun DarkroomScreen(
                                     fontFamily = FontFamily.Monospace
                                 )
                             }
-                            Text(
-                                text = tr("导入"),
-                                color = PlataColors.TextPrimary.copy(alpha = 0.88f),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.clickable {
-                                    audio.playFilterClick()
-                                    onPickFromGallery()
-                                }
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = tr("配方"),
+                                    color = PlataColors.BrushedSilver,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clickable {
+                                        audio.playFilterClick()
+                                        onOpenRecipeShareSheet()
+                                    }
+                                )
+                                Text(
+                                    text = tr("导入"),
+                                    color = PlataColors.TextPrimary.copy(alpha = 0.88f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.clickable {
+                                        audio.playFilterClick()
+                                        onPickFromGallery()
+                                    }
+                                )
+                            }
                         }
                     }
 
@@ -577,6 +528,10 @@ fun DarkroomScreen(
                     onPickFromGallery = {
                         audio.playFilterClick()
                         onPickFromGallery()
+                    },
+                    onOpenRecipeShareSheet = {
+                        audio.playFilterClick()
+                        onOpenRecipeShareSheet()
                     }
                 )
                 easelAndStrip(Modifier.fillMaxWidth().weight(1f))

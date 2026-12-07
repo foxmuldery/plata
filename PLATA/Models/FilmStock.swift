@@ -1758,3 +1758,111 @@ final class RecipeStore: ObservableObject {
         }
     }
 }
+
+/// Persistent camera body memory preset (M1 / M2 / M3) capturing the active shooting configuration.
+struct CameraMemoryPreset: Codable, Equatable, Sendable {
+    var slotIndex: Int // 0 = M1, 1 = M2, 2 = M3
+    var stockId: String
+    var filterRaw: String
+    var formatRaw: String
+    var evBias: Float
+    var focalMM: Int
+    var flashModeRaw: String
+    var timerSec: Int
+    var isManualFocus: Bool
+
+    var label: String { "M\(slotIndex + 1)" }
+
+    var resolvedFilter: OpticalColorFilter {
+        OpticalColorFilter(rawValue: filterRaw) ?? .off
+    }
+
+    var resolvedFormat: EaselFormat {
+        EaselFormat(rawValue: formatRaw) ?? .threeFour
+    }
+
+    var resolvedTimer: SelfTimerMode {
+        SelfTimerMode(rawValue: timerSec) ?? .off
+    }
+
+    static let defaults: [CameraMemoryPreset] = [
+        CameraMemoryPreset(
+            slotIndex: 0,
+            stockId: "street_400",
+            filterRaw: OpticalColorFilter.y2.rawValue,
+            formatRaw: EaselFormat.threeFour.rawValue,
+            evBias: 0.0,
+            focalMM: 35,
+            flashModeRaw: "AUTO",
+            timerSec: 0,
+            isManualFocus: false
+        ),
+        CameraMemoryPreset(
+            slotIndex: 1,
+            stockId: "ortho_100",
+            filterRaw: OpticalColorFilter.off.rawValue,
+            formatRaw: EaselFormat.threeFour.rawValue,
+            evBias: 0.0,
+            focalMM: 50,
+            flashModeRaw: "OFF",
+            timerSec: 0,
+            isManualFocus: false
+        ),
+        CameraMemoryPreset(
+            slotIndex: 2,
+            stockId: "noir_1600",
+            filterRaw: OpticalColorFilter.r25.rawValue,
+            formatRaw: EaselFormat.threeTwo.rawValue,
+            evBias: -0.3,
+            focalMM: 28,
+            flashModeRaw: "OFF",
+            timerSec: 0,
+            isManualFocus: false
+        )
+    ]
+}
+
+@MainActor
+final class CameraMemoryStore: ObservableObject {
+    static let shared = CameraMemoryStore()
+
+    private let storageKey = "ag47_camera_memory_presets_v290"
+    private let activeSlotKey = "ag47_camera_memory_active_slot_v290"
+
+    @Published var slots: [CameraMemoryPreset] = CameraMemoryPreset.defaults
+    @Published var activeSlotIndex: Int = 0
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: storageKey),
+           let decoded = try? JSONDecoder().decode([CameraMemoryPreset].self, from: data),
+           decoded.count == 3 {
+            self.slots = decoded
+        }
+        let savedIdx = UserDefaults.standard.integer(forKey: activeSlotKey)
+        if (0..<3).contains(savedIdx) {
+            self.activeSlotIndex = savedIdx
+        }
+    }
+
+    var activePreset: CameraMemoryPreset {
+        slots[min(max(activeSlotIndex, 0), slots.count - 1)]
+    }
+
+    func cycleNext() -> CameraMemoryPreset {
+        activeSlotIndex = (activeSlotIndex + 1) % slots.count
+        UserDefaults.standard.set(activeSlotIndex, forKey: activeSlotKey)
+        return activePreset
+    }
+
+    func saveCurrent(_ preset: CameraMemoryPreset) {
+        let idx = min(max(preset.slotIndex, 0), slots.count - 1)
+        var updated = preset
+        updated.slotIndex = idx
+        slots[idx] = updated
+        activeSlotIndex = idx
+        UserDefaults.standard.set(activeSlotIndex, forKey: activeSlotKey)
+        if let encoded = try? JSONEncoder().encode(slots) {
+            UserDefaults.standard.set(encoded, forKey: storageKey)
+        }
+    }
+}

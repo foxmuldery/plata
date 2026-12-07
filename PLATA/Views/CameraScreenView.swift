@@ -21,6 +21,7 @@ struct CameraScreenView: View {
     @StateObject private var camera = CameraSessionManager()
     @StateObject private var horizonMonitor = HorizonLevelMonitor()
     @ObservedObject private var rollStore = SuperSnapRollStore.shared
+    @ObservedObject private var cameraMemory = CameraMemoryStore.shared
     @Namespace private var filterRingNS
 
     private static let serialPrintQueue = DispatchQueue(label: "com.ag47.print.serial", qos: .userInitiated)
@@ -157,10 +158,13 @@ struct CameraScreenView: View {
                 }
                 #if DEBUG
                 let args = ProcessInfo.processInfo.arguments
-                if args.contains("-PLATA_PREVIEW_CATALOG") {
+                let env = ProcessInfo.processInfo.environment
+                if args.contains("-PLATA_PREVIEW_CATALOG") || env["PLATA_LAUNCH_CATALOG"] == "1" {
                     showFilmCatalog = true
-                } else if args.contains("-PLATA_PREVIEW_DRAWER") {
-                    isFilmFilterDrawerOpen = true
+                } else if args.contains("-PLATA_PREVIEW_DRAWER") || env["PLATA_LAUNCH_WAISTBAND"] == "1" {
+                    isEVVernierOpen = true
+                } else if env["PLATA_LAUNCH_SETTINGS"] == "1" {
+                    showDiagnosticsSheet = true
                 } else if args.contains("-PLATA_PREVIEW_DARKROOM") {
                     onOpenDarkroom(latestThumb ?? resolvedFallbackImage(), recipeStore.selectedStock, activeFilter, effectiveFormat)
                 }
@@ -215,7 +219,7 @@ struct CameraScreenView: View {
             .background {
                 if !ProcessInfo.processInfo.isiOSAppOnMac {
                     VolumeShutterBridgeView(
-                        isEnabled: opticalPrefs.volumeShutterEnabled && !showFilmCatalog && !showDiagnosticsSheet
+                        isEnabled: !showFilmCatalog && !showDiagnosticsSheet
                     ) {
                         handleShutterTap()
                     }
@@ -337,38 +341,9 @@ struct CameraScreenView: View {
             .opacity(camera.isCameraControlsFullscreen ? 0.0 : 1.0)
             .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
 
-            // Massive edge-to-edge monochrome live viewfinder + optional floating Film / Slim Controls drawer
-            ZStack(alignment: .bottom) {
-                viewfinderSection
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                if isFilmFilterDrawerOpen {
-                    collapsibleFilmFilterDrawer
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 10)
-                        .transition(
-                            reduceMotion
-                                ? .opacity
-                                : .asymmetric(
-                                    insertion: .move(edge: .bottom).combined(with: .opacity),
-                                    removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .bottom))
-                                )
-                        )
-                } else if isEVVernierOpen {
-                    collapsibleEVVernierDrawer
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 10)
-                        .transition(
-                            reduceMotion
-                                ? .opacity
-                                : .asymmetric(
-                                    insertion: .move(edge: .bottom).combined(with: .opacity),
-                                    removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .bottom))
-                                )
-                        )
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Massive edge-to-edge monochrome live viewfinder (100% unobstructed — silver controls swap in-place in the lower focal slot!)
+            viewfinderSection
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Photo-realistic sculpted matte-black anodized aluminum camera deck
             cameraControlDeck
@@ -779,21 +754,16 @@ struct CameraScreenView: View {
     // MARK: - Pure Pitch-Black Minimalist Leica Top Plate (3 Calm Anchors)
 
     private var hasActiveProToolOverride: Bool {
-        camera.isAELocked
-            || camera.flashMode == .on
+        camera.flashMode == .on
             || selfTimerMode != .off
             || camera.snapFocusMode != .af
-            || meterOverlay != .off
     }
 
     private var activeProToolSummary: String? {
         var parts: [String] = []
         if camera.flashMode == .on { parts.append("FLASH ON") }
         if selfTimerMode != .off { parts.append("TIMER \(selfTimerMode.shortLabel)") }
-        if camera.snapFocusMode != .af { parts.append(camera.snapFocusMode.shortLabel) }
-        if camera.isAELocked { parts.append("AE·L") }
-        if meterOverlay == .zebra { parts.append("ZEB") }
-        if meterOverlay == .zoneMap { parts.append("Z·M") }
+        if camera.snapFocusMode != .af { parts.append("MF") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -822,92 +792,74 @@ struct CameraScreenView: View {
 
             Spacer(minLength: 4)
 
-            // Center: Vintage recessed glass Film Memo Window inset cleanly into silver top plate
+            // Center: Shorter flush-recessed 135 Film-Back Inspection Window (tap opens physical 35mm Film Cabinet!)
             VintageFilmMemoWindow(
                 stockCode: recipeStore.selectedStock.code,
                 iso: recipeStore.selectedStock.iso,
                 filter: activeFilter,
-                isDrawerOpen: isFilmFilterDrawerOpen
+                isDrawerOpen: showFilmCatalog
             )
-            .frame(minHeight: 46)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
             .onTapGesture {
-                HapticEngine.shared.keyClick()
-                SoundEngine.shared.playFilterClick()
-                withAnimation(PlataMotion.resolve(PlataMotion.drawerOpen, reduceMotion: reduceMotion)) {
-                    if !isFilmFilterDrawerOpen { isEVVernierOpen = false }
-                    isFilmFilterDrawerOpen.toggle()
-                }
-            }
-            .onLongPressGesture(minimumDuration: 0.36) {
                 HapticEngine.shared.switchSnap()
                 SoundEngine.shared.playFilmLoad()
                 isFilmFilterDrawerOpen = false
                 isEVVernierOpen = false
                 showFilmCatalog = true
             }
-            .accessibilityLabel("\(recipeStore.selectedStock.code)，ISO \(recipeStore.selectedStock.iso)，滤镜 \(activeFilter.rawValue)，轻点换卷，长按进胶卷陈列室")
+            .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
 
             Spacer(minLength: 4)
 
-            // Right: Variation 2 clean 2-row dark-engraved telemetry & controls (1/500s above Sliders + Info)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(camera.isVirtualNDActive ? "\(camera.shutterSpeedMode.rawValue)s ND" : camera.shutterLabel)
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(camera.shutterSpeedMode != .auto ? PlataColors.crimsonAccent : darkEngraving.opacity(0.88))
-                    .shadow(color: Color.white.opacity(0.4), radius: 0.2, y: 0.6)
-                    .lineLimit(1)
-                    .padding(.trailing, 3)
-
-                HStack(spacing: 4) {
-                    Button {
-                        toggleEVVernierDrawer()
-                    } label: {
-                        ZStack(alignment: .topTrailing) {
-                            Image(systemName: "slider.horizontal.3")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(
-                                    (isEVVernierOpen || hasActiveProToolOverride)
-                                        ? PlataColors.crimsonAccent
-                                        : darkEngraving
-                                )
-                                .frame(width: 30, height: 26)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(isEVVernierOpen ? Color.black.opacity(0.12) : Color.clear)
-                                )
-                            if hasActiveProToolOverride && !isEVVernierOpen {
-                                Circle()
-                                    .fill(PlataColors.crimsonAccent)
-                                    .frame(width: 5.5, height: 5.5)
-                                    .offset(x: -2, y: 2)
-                            }
+            // Right: Pure clean engraved controls (Sliders waistband toggle + Settings Info — ZERO duplicate shutter text!)
+            HStack(spacing: 6) {
+                Button {
+                    toggleEVVernierDrawer()
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(
+                                (isEVVernierOpen || hasActiveProToolOverride)
+                                    ? PlataColors.crimsonAccent
+                                    : darkEngraving
+                            )
+                            .frame(width: 32, height: 32)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                    .fill(isEVVernierOpen ? Color.black.opacity(0.12) : Color.clear)
+                            )
+                        if hasActiveProToolOverride && !isEVVernierOpen {
+                            Circle()
+                                .fill(PlataColors.crimsonAccent)
+                                .frame(width: 5.5, height: 5.5)
+                                .offset(x: -3, y: 3)
                         }
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(l10n.tr("展开曝光补偿与高阶拍摄工具"))
-
-                    Button {
-                        HapticEngine.shared.keyClick()
-                        SoundEngine.shared.playFilterClick()
-                        showDiagnosticsSheet = true
-                    } label: {
-                        Image(systemName: "info.circle")
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(darkEngraving.opacity(0.88))
-                            .frame(width: 28, height: 26)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(l10n.tr("机身设置与诊断"))
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(l10n.tr("展开或收起拉丝钛银副控制条"))
+
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    showDiagnosticsSheet = true
+                } label: {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundStyle(darkEngraving.opacity(0.88))
+                        .frame(width: 30, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(l10n.tr("机身设置与诊断"))
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
-        .frame(height: 58)
+        .frame(height: 54)
         .background(SilverChromeTopPlateBackground())
     }
 
@@ -1289,31 +1241,40 @@ struct CameraScreenView: View {
     // MARK: - v2.7.0 Variant 1 Mechanical Camera Deck (Adaptive Multi-Cam Barrel + True Shutter Priority & EV Dials + Serene Negative Space)
 
     private var cameraControlDeck: some View {
-        let activeStops = camera.activeFocalStops(for: opticalPrefs.focalLengthMode)
+        let activeStops = camera.activeFocalStops(for: .classic)
         return VStack(spacing: 0) {
-            // Upper Machined Dark-Anodized Metal Lens Strip: Dual-Mode Adaptive Multi-Camera Fluted Lens Barrel
-            AdaptiveLensBarrelFocalWheel(
-                stops: activeStops,
-                selectedStop: camera.activeFocalStop,
-                onSelectStop: { nextStop in
-                    camera.setAdaptiveFocalStop(nextStop)
-                    showStatus(
-                        nextStop.isNativeOptical
-                            ? l10n.trf("原生镜头 · %@ (%@)", nextStop.fullLabel, nextStop.lensTag)
-                            : l10n.trf("焦段 · %@", nextStop.fullLabel)
+            // v2.9.0 In-Place Dual-Mode Waistband Slot (fixed 66pt height — ZERO layout shift!):
+            // Closed: Luxury Dark-Gunmetal Fluted Lens Barrel Focal Wheel
+            // Open:   Brushed Silver-Chrome 5-Instrument Titanium Waistband ([3:4] [⚡] [⏱] [AF•MF] [M1]) flush above black vulcanite!
+            ZStack {
+                if isEVVernierOpen {
+                    brushedSilverControlWaistband
+                        .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                } else {
+                    AdaptiveLensBarrelFocalWheel(
+                        stops: activeStops,
+                        selectedStop: camera.activeFocalStop,
+                        onSelectStop: { nextStop in
+                            camera.setAdaptiveFocalStop(nextStop)
+                            showStatus(
+                                nextStop.isNativeOptical
+                                    ? l10n.trf("原生镜头 · %@ (%@)", nextStop.fullLabel, nextStop.lensTag)
+                                    : l10n.trf("焦段 · %@", nextStop.fullLabel)
+                            )
+                        }
                     )
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 6)
+                    .background(AnodizedDeckBackground(topHairline: true))
+                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
                 }
-            )
-            .padding(.horizontal, 18)
-            .padding(.top, 7)
-            .padding(.bottom, 8)
-            .background(AnodizedDeckBackground(topHairline: true))
+            }
+            .frame(height: 64)
+            .animation(PlataMotion.resolve(PlataMotion.drawerOpen, reduceMotion: reduceMotion), value: isEVVernierOpen)
 
-            // Lower Matte-Black Vulcanite Leatherette Body (v2.7.0 Variant 1):
-            // Symmetrical Twin Half-Moon Dials (Left = True Shutter Speed Priority Tv | Right = EV)
-            // framing the PURE, completely unobstructed 96pt knurled shutter button;
-            // Bottom-Left holds the asymmetrical unified [PRINT | LAB] dual-switch capsule while Bottom-Center & Bottom-Right
-            // remain 100% serene matte-black vulcanite leatherette negative space (ergonomic right-hand grip pad)!
+            // Lower Matte-Black Vulcanite Leatherette Body:
+            // Symmetrical Twin Half-Moon Dials + Pure 96pt Concentric Shutter;
+            // Bottom Row: Left [PRINT] | Center 100% Pure Matte Vulcanite Negative Space | Right Circular [Selfie Flip]!
             ZStack(alignment: .top) {
                 VulcaniteLeatheretteBackground(topSeam: true)
 
@@ -1342,7 +1303,7 @@ struct CameraScreenView: View {
                     }
                     .padding(.top, 2)
 
-                    // CENTERED: Pure Unobstructed 96pt Knurled-Rim Brushed-Silver Concentric Shutter Button (zero protruding levers!)
+                    // CENTERED: Pure Unobstructed 96pt Knurled-Rim Brushed-Silver Concentric Shutter Button
                     Button {
                         handleShutterTap()
                     } label: {
@@ -1354,7 +1315,7 @@ struct CameraScreenView: View {
                 }
                 .padding(.top, 4)
 
-                // ASYMMETRICAL BOTTOM ROW: Bottom-Left Unified [PRINT | LAB] Dual-Switch Capsule | Right = Pure Serene Vulcanite Grip
+                // BOTTOM ROW: Bottom-Left [PRINT] | Center Pure Matte Vulcanite Breathing Space | Bottom-Right Circular [Selfie Flip]
                 HStack(alignment: .center) {
                     UnifiedPrintLabSwitch(
                         thumbImage: latestThumb,
@@ -1378,6 +1339,11 @@ struct CameraScreenView: View {
                     )
 
                     Spacer(minLength: 0)
+
+                    CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
+                        camera.toggleCameraPosition()
+                        showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 152)
@@ -1385,6 +1351,173 @@ struct CameraScreenView: View {
             }
             .frame(height: 214)
         }
+    }
+
+    // MARK: - v2.9.0 Unified Brushed Silver-Chrome 5-Instrument Waistband ([3:4] [⚡] [⏱] [AF•MF] [M1])
+
+    private var brushedSilverControlWaistband: some View {
+        let isMF = (camera.snapFocusMode != .af)
+        let activeMemory = cameraMemory.activePreset
+        return HStack(spacing: 8) {
+            MachinedSlottedScrew(diameter: 8.5, angleDegrees: -28)
+
+            // 1. Single-Key Aspect Ratio Cycle ([3:4])
+            Button {
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playSwitchSnap()
+                withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                    activeFormat = activeFormat.next()
+                }
+                LaunchDiagnosticsLogger.shared.log(category: "Camera", "Aspect format cycled to \(activeFormat.rawValue)")
+                showStatus(l10n.trf("画幅 · %@", activeFormat.rawValue))
+            } label: {
+                BrushedSilverWaistbandKey(isActive: activeFormat != .threeFour, showCrimsonDot: false, size: 42) {
+                    Text(activeFormat.rawValue)
+                        .font(.system(size: 11.5, weight: .black, design: .monospaced))
+                        .monospacedDigit()
+                }
+            }
+            .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 0.7))
+            .accessibilityLabel(l10n.trf("画幅 · %@", activeFormat.rawValue))
+
+            // 2. Pure Symbol Flash Cycle ([⚡])
+            Button {
+                guard camera.isFlashSupported else {
+                    showStatus(l10n.tr("当前镜头不支持闪光灯"))
+                    return
+                }
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playSwitchSnap()
+                camera.cycleFlashMode()
+                showStatus(l10n.trf("闪光灯 · %@", camera.flashMode.localizedTitle))
+            } label: {
+                BrushedSilverWaistbandKey(
+                    isActive: camera.flashMode != .off && camera.isFlashSupported,
+                    showCrimsonDot: camera.flashMode == .on && camera.isFlashSupported,
+                    size: 40
+                ) {
+                    ZStack(alignment: .bottomTrailing) {
+                        Image(systemName: camera.isFlashSupported ? camera.flashMode.sfSymbolName : "bolt.slash.fill")
+                            .font(.system(size: 14.5, weight: .bold))
+                            .opacity(camera.isFlashSupported ? (camera.flashMode == .off ? 0.55 : 0.96) : 0.32)
+                    }
+                }
+            }
+            .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 0.7))
+            .accessibilityLabel(l10n.trf("闪光灯 · %@", camera.flashMode.localizedTitle))
+
+            // 3. Pure Symbol Self-Timer Cycle ([⏱])
+            Button {
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playSwitchSnap()
+                selfTimerMode = selfTimerMode.next()
+                if selfTimerMode == .off {
+                    cancelSelfTimer(silent: true)
+                }
+                showStatus(selfTimerMode.localizedTitle)
+            } label: {
+                BrushedSilverWaistbandKey(
+                    isActive: selfTimerMode != .off,
+                    showCrimsonDot: selfTimerMode != .off,
+                    size: 40
+                ) {
+                    if selfTimerMode == .off {
+                        Image(systemName: "timer")
+                            .font(.system(size: 14.5, weight: .bold))
+                            .opacity(0.65)
+                    } else {
+                        VStack(spacing: 0.5) {
+                            Image(systemName: "timer")
+                                .font(.system(size: 11.0, weight: .bold))
+                            Text(selfTimerMode.shortLabel)
+                                .font(.system(size: 8.2, weight: .black, design: .monospaced))
+                                .monospacedDigit()
+                        }
+                    }
+                }
+            }
+            .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 0.7))
+            .accessibilityLabel(selfTimerMode.localizedTitle)
+
+            Spacer(minLength: 2)
+
+            // 4. Physical Knurled AF / MF Sliding Toggle Switch
+            BrushedSilverAFMFSlider(isManualFocus: isMF) {
+                let nextMode: SnapFocusMode = isMF ? .af : .m3_0
+                camera.setSnapFocus(nextMode)
+                showStatus(nextMode == .af ? l10n.tr("自动对焦 · AF") : l10n.tr("手动锁焦 · MF"))
+            }
+
+            Spacer(minLength: 2)
+
+            // 5. Camera Body Memory Preset Key ([M1] — Tap cycles M1/M2/M3, Long-Press saves current setup!)
+            BrushedSilverWaistbandKey(isActive: true, showCrimsonDot: true, size: 42) {
+                Text(activeMemory.label)
+                    .font(.system(size: 12.0, weight: .black, design: .monospaced))
+                    .monospacedDigit()
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playFilmLoad()
+                let nextPreset = cameraMemory.cycleNext()
+                applyCameraMemoryPreset(nextPreset)
+            }
+            .onLongPressGesture(minimumDuration: 0.45) {
+                HapticEngine.shared.filmLoadConfirm()
+                SoundEngine.shared.playSwitchSnap()
+                saveCurrentIntoActiveMemorySlot()
+            }
+            .accessibilityLabel(l10n.trf("机身记忆预设 %@，轻点切换，长按覆盖保存", activeMemory.label))
+
+            MachinedSlottedScrew(diameter: 8.5, angleDegrees: 42)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(SilverChromeTopPlateBackground())
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color.black.opacity(0.85)).frame(height: 1.0)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.black.opacity(0.95)).frame(height: 1.5)
+        }
+    }
+
+    private func applyCameraMemoryPreset(_ preset: CameraMemoryPreset) {
+        if recipeStore.stocks.contains(where: { $0.id == preset.stockId }) {
+            recipeStore.selectStock(preset.stockId)
+        }
+        activeFilter = preset.resolvedFilter
+        activeFormat = preset.resolvedFormat
+        setEV(preset.evBias, isZeroSnap: abs(preset.evBias) < 0.05)
+        if !camera.isFrontCamera {
+            camera.selectFocalStopClosest(to: preset.focalMM)
+        }
+        if let fMode = CameraFlashMode(rawValue: preset.flashModeRaw) {
+            camera.setFlashMode(fMode)
+        }
+        selfTimerMode = preset.resolvedTimer
+        camera.setSnapFocus(preset.isManualFocus ? .m3_0 : .af)
+        LaunchDiagnosticsLogger.shared.log(category: "Camera", "Recalled memory preset \(preset.label): \(preset.stockId), \(preset.filterRaw), \(preset.focalMM)mm")
+        showStatus(l10n.trf("%@ · %@ · %dmm", preset.label, recipeStore.selectedStock.code, preset.focalMM))
+    }
+
+    private func saveCurrentIntoActiveMemorySlot() {
+        let idx = cameraMemory.activeSlotIndex
+        let snapshot = CameraMemoryPreset(
+            slotIndex: idx,
+            stockId: recipeStore.selectedStockId,
+            filterRaw: activeFilter.rawValue,
+            formatRaw: activeFormat.rawValue,
+            evBias: camera.evBias,
+            focalMM: camera.activeFocalStop.mm,
+            flashModeRaw: camera.flashMode.rawValue,
+            timerSec: selfTimerMode.rawValue,
+            isManualFocus: camera.snapFocusMode != .af
+        )
+        cameraMemory.saveCurrent(snapshot)
+        LaunchDiagnosticsLogger.shared.log(category: "Camera", "Saved current setup into \(snapshot.label): \(snapshot.stockId), \(snapshot.focalMM)mm")
+        showStatus(l10n.trf("已存至 %@ · %@", snapshot.label, recipeStore.selectedStock.code))
     }
 
     // MARK: - Machined CNC Focal Length Switch (28 / 35 / 50mm)

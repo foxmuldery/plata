@@ -616,8 +616,11 @@ object PlataOffscreenExporter {
             val holeW = sprocketBand * 0.42f
             val holeH = sprocketBand * 0.50f
             val pitch = holeW * 1.95f
-            val count = maxOf(6, (totalW / pitch).toInt())
-            val startX = (totalW - ((count - 1) * pitch + holeW)) * 0.5f
+            val safeInset = maxOf(endPad.toFloat() * 0.72f, holeW * 0.55f)
+            val usableW = (totalW - safeInset * 2f).coerceAtLeast(holeW)
+            val count = maxOf(4, kotlin.math.floor(((usableW - holeW) / pitch).toDouble()).toInt() + 1)
+            val spanW = (count - 1) * pitch + holeW
+            val startX = (totalW - spanW) * 0.5f
             for (i in 0 until count) {
                 val x = startX + i * pitch
                 for (yc in listOf(sprocketBand * 0.42f, totalH - sprocketBand * 0.42f)) {
@@ -632,8 +635,11 @@ object PlataOffscreenExporter {
             val holeW = sprocketBand * 0.48f
             val holeH = sprocketBand * 0.36f
             val pitch = holeH * 1.95f
-            val count = maxOf(6, (totalH / pitch).toInt())
-            val startY = (totalH - ((count - 1) * pitch + holeH)) * 0.5f
+            val safeInset = maxOf(endPad.toFloat() * 0.72f, holeH * 0.55f)
+            val usableH = (totalH - safeInset * 2f).coerceAtLeast(holeH)
+            val count = maxOf(4, kotlin.math.floor(((usableH - holeH) / pitch).toDouble()).toInt() + 1)
+            val spanH = (count - 1) * pitch + holeH
+            val startY = (totalH - spanH) * 0.5f
             for (i in 0 until count) {
                 val y = startY + i * pitch
                 for (xc in listOf(sprocketBand * 0.42f, totalW - sprocketBand * 0.42f)) {

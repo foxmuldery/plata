@@ -120,7 +120,7 @@ fun PrintRoomScreen(
     onBackToDarkroom: () -> Unit,
     onBackToCamera: () -> Unit
 ) {
-    BackHandler { onBackToDarkroom() }
+    BackHandler { onBackToCamera() }
 
     var activeTab by remember { mutableStateOf(PrintStudioTab.MOUNT) }
     var isSpecAccordionOpen by remember { mutableStateOf(false) }
@@ -246,13 +246,13 @@ fun PrintRoomScreen(
                     .height(38.dp)
                     .clickable {
                         audio.playFilterClick()
-                        onBackToDarkroom()
+                        onBackToCamera()
                     },
                 contentAlignment = Alignment.CenterStart
             ) {
                 Text(
-                    text = tr("‹ 暗房"),
-                    color = warmIvory.copy(alpha = 0.86f),
+                    text = tr("‹ 相机"),
+                    color = warmIvory.copy(alpha = 0.88f),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -278,22 +278,7 @@ fun PrintRoomScreen(
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .height(38.dp)
-                    .clickable {
-                        audio.playFilterClick()
-                        onBackToCamera()
-                    },
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Text(
-                    text = tr("相机"),
-                    color = engravedMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            Spacer(modifier = Modifier.width(42.dp))
         }
         Box(
             modifier = Modifier
@@ -409,13 +394,13 @@ fun PrintRoomScreen(
                                 .padding(horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            SprocketRow(isTop = true, stockCode = params.baseRecipeName)
+                            SprocketRow(isTop = true, stockCode = params.baseRecipeName, stripWidth = photoW)
                             CroppedPhotoViewport(
                                 Modifier
                                     .size(width = photoW, height = photoH)
                                     .border(0.6.dp, Color.White.copy(alpha = 0.10f))
                             )
-                            SprocketRow(isTop = false, stockCode = params.baseRecipeName)
+                            SprocketRow(isTop = false, stockCode = params.baseRecipeName, stripWidth = photoW)
                         }
                     } else {
                         Row(
@@ -427,13 +412,13 @@ fun PrintRoomScreen(
                                 .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            SprocketCol(leading = true)
+                            SprocketCol(leading = true, stripHeight = photoH)
                             CroppedPhotoViewport(
                                 Modifier
                                     .size(width = photoW, height = photoH)
                                     .border(0.6.dp, Color.White.copy(alpha = 0.10f))
                             )
-                            SprocketCol(leading = false)
+                            SprocketCol(leading = false, stripHeight = photoH)
                         }
                     }
                 }
@@ -625,17 +610,17 @@ fun PrintRoomScreen(
                 Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(warmHairline.copy(alpha = 0.15f)))
             }
 
-            // Engraved Top Tab Seam: [ ● 装帧版式 | 裁切与旋转 ]   +   Live Ratio/Angle Readout
+            // Engraved Top Tab Seam: [ ● 装帧版式 | 裁切旋转 ]   +   Prominent Machined Brushed-Metal [ 暗房精修 ] Hero CTA
             Column(modifier = Modifier.padding(horizontal = hPad)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         listOf(
                             PrintStudioTab.MOUNT to tr("装帧版式"),
-                            PrintStudioTab.CROP to tr("裁切与旋转")
+                            PrintStudioTab.CROP to tr("裁切旋转")
                         ).forEach { (tab, title) ->
                             val isSel = (activeTab == tab)
                             Column(
@@ -665,12 +650,12 @@ fun PrintRoomScreen(
                                         color = if (isSel) warmIvory else engravedMuted,
                                         fontSize = 12.5.sp,
                                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                        letterSpacing = 0.5.sp
+                                        letterSpacing = 0.4.sp
                                     )
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .width(58.dp)
+                                        .width(56.dp)
                                         .height(1.5.dp)
                                         .background(if (isSel) warmIvory.copy(alpha = 0.88f) else Color.Transparent)
                                 )
@@ -678,16 +663,58 @@ fun PrintRoomScreen(
                         }
                     }
 
-                    Text(
-                        text = cropSummaryReadout,
-                        color = engravedMuted,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 0.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    // Prominent High-Contrast Brushed-Silver Machined Darkroom Enlarger Hero Button
+                    Row(
+                        modifier = Modifier
+                            .padding(bottom = 4.dp)
+                            .height(34.dp)
+                            .shadow(4.dp, RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color(0xFFEAECEF),
+                                        Color(0xFFCDD1D7),
+                                        Color(0xFFB3B8C0)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(Color.White.copy(alpha = 0.90f), Color(0xFF565A62))
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onBackToDarkroom()
+                            }
+                            .padding(horizontal = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(PlataColors.MechanicalRed)
+                        )
+                        Text(
+                            text = tr("暗房精修"),
+                            color = Color(0xFF141518),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "›",
+                            color = Color(0xFF282A30),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
                 Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(warmHairline.copy(alpha = 0.12f)))
             }
@@ -1096,28 +1123,45 @@ fun PrintRoomScreen(
 }
 
 @Composable
-private fun SprocketCol(leading: Boolean) {
-    Column(
+private fun SprocketCol(leading: Boolean, stripHeight: androidx.compose.ui.unit.Dp) {
+    // Dynamic safe-inset integer-count centered 35mm sprocket holes: ZERO half-cut holes at any aspect ratio
+    Canvas(
         modifier = Modifier
             .width(22.dp)
-            .padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .height(stripHeight)
     ) {
-        repeat(8) {
-            Box(
-                modifier = Modifier
-                    .size(width = 10.dp, height = 7.5.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color(0xFF242427))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(2.dp))
+        val holeW = 9.5.dp.toPx()
+        val holeH = 7.dp.toPx()
+        val gap = 6.5.dp.toPx()
+        val pitch = holeH + gap
+        val safeInset = 5.dp.toPx()
+        val usableH = (size.height - safeInset * 2f).coerceAtLeast(holeH)
+        val count = maxOf(3, kotlin.math.floor(((usableH - holeH) / pitch).toDouble()).toInt() + 1)
+        val spanH = (count - 1) * pitch + holeH
+        val startY = (size.height - spanH) * 0.5f
+        val x = (size.width - holeW) * 0.5f
+        val r = 2.dp.toPx()
+        for (i in 0 until count) {
+            val y = startY + i * pitch
+            drawRoundRect(
+                color = Color(0xFF242427),
+                topLeft = Offset(x, y),
+                size = androidx.compose.ui.geometry.Size(holeW, holeH),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r)
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.18f),
+                topLeft = Offset(x, y),
+                size = androidx.compose.ui.geometry.Size(holeW, holeH),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.6.dp.toPx())
             )
         }
     }
 }
 
 @Composable
-private fun SprocketRow(isTop: Boolean, stockCode: String) {
+private fun SprocketRow(isTop: Boolean, stockCode: String, stripWidth: androidx.compose.ui.unit.Dp) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (!isTop) {
             Text(
@@ -1128,18 +1172,37 @@ private fun SprocketRow(isTop: Boolean, stockCode: String) {
                 letterSpacing = 0.8.sp
             )
         }
-        Row(
-            modifier = Modifier.height(16.dp).padding(vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // Dynamic safe-inset integer-count centered 35mm sprocket holes: ZERO half-cut holes at any width
+        Canvas(
+            modifier = Modifier
+                .width(stripWidth)
+                .height(16.dp)
         ) {
-            repeat(9) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 8.5.dp, height = 10.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF242427))
-                        .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(2.dp))
+            val holeW = 8.dp.toPx()
+            val holeH = 9.5.dp.toPx()
+            val gap = 7.dp.toPx()
+            val pitch = holeW + gap
+            val safeInset = 5.dp.toPx()
+            val usableW = (size.width - safeInset * 2f).coerceAtLeast(holeW)
+            val count = maxOf(4, kotlin.math.floor(((usableW - holeW) / pitch).toDouble()).toInt() + 1)
+            val spanW = (count - 1) * pitch + holeW
+            val startX = (size.width - spanW) * 0.5f
+            val y = (size.height - holeH) * 0.5f
+            val r = 2.dp.toPx()
+            for (i in 0 until count) {
+                val x = startX + i * pitch
+                drawRoundRect(
+                    color = Color(0xFF242427),
+                    topLeft = Offset(x, y),
+                    size = androidx.compose.ui.geometry.Size(holeW, holeH),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r)
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.18f),
+                    topLeft = Offset(x, y),
+                    size = androidx.compose.ui.geometry.Size(holeW, holeH),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.6.dp.toPx())
                 )
             }
         }

@@ -576,19 +576,57 @@ struct DarkroomScreenView: View {
 
                 Spacer()
 
-                let importLabel = l10n.t(.importPhoto)
-                PhotosPicker(selection: $pickerItem, matching: .images) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "photo.badge.plus")
-                            .font(.system(size: 12))
-                        Text(importLabel)
-                            .font(.system(size: 12, weight: .medium))
+                HStack(spacing: 14) {
+                    // Quiet top-right Recipe Save / QR Share trigger (tucked out of bottom mechanical console)
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        if storeManager.isDarkroomUnlocked {
+                            let previewCfg = MonochromeRenderConfig(
+                                params: params,
+                                filter: filter,
+                                bypassRaw: false,
+                                zoom: zoom,
+                                pan: pan,
+                                grainSeed: negativeGrainSeed,
+                                maxAutoGain: opticalPrefs.activeMaxAutoGain,
+                                useSpectralLUT: opticalPrefs.spectralEngineEnabled,
+                                dodgeBurnPrimitives: []
+                            )
+                            recipeCardPreviewImage = MonochromeEngine.shared.renderFinalPrint(
+                                source: sourceImage,
+                                format: format,
+                                config: previewCfg,
+                                longEdge: 640
+                            )
+                            showRecipeShareSheet = true
+                        } else {
+                            showPaywall = true
+                        }
+                    } label: {
+                        Image(systemName: "qrcode")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
+                            .frame(width: 34, height: 44)
+                            .contentShape(Rectangle())
                     }
-                    .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
-                    .frame(minWidth: 56, minHeight: 44, alignment: .trailing)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(l10n.tr("保存或分享配方"))
+
+                    let importLabel = l10n.t(.importPhoto)
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "photo.badge.plus")
+                                .font(.system(size: 12))
+                            Text(importLabel)
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
+                        .frame(minWidth: 52, minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(l10n.t(.importPhoto))
                 }
-                .accessibilityLabel(l10n.t(.importPhoto))
             }
             .padding(.horizontal, 16)
             .padding(.top, 2)
@@ -819,25 +857,24 @@ struct DarkroomScreenView: View {
 
     private func mechanicalControlDeck(isLandscape: Bool) -> some View {
         let hPad: CGFloat = isLandscape ? 12 : 16
-        let isPureNegative = params.spectralProfileIndex == -1 && abs(params.baseContrast - 0.88) < 0.01 && params.grainStrength < 0.001
         return VStack(spacing: 11) {
-            // Row 0: Unified Master Silver Preset Selector + Pure Neutral Negative Reset + Optical Contrast Filter Override
+            // Row 0: Unified Master Silver Preset Selector + Optical Contrast Filter Override (clean, zero PURE button)
             HStack(spacing: isLandscape ? 6 : 8) {
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
                     showFilmCatalog = true
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Image(systemName: "film")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(PlataColors.satinSilverMid)
-                        Text(isPureNegative ? "PURE" : baseStock.code)
-                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        Text(baseStock.code)
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                        Text("· \(isPureNegative ? l10n.tr("纯净底片") : baseStock.displayName)")
-                            .font(.system(size: 10, weight: .regular))
+                        Text("· \(baseStock.displayName)")
+                            .font(.system(size: 10.5, weight: .regular))
                             .foregroundStyle(PlataColors.dimEngraving)
                             .lineLimit(1)
                         Spacer(minLength: 2)
@@ -845,7 +882,7 @@ struct DarkroomScreenView: View {
                             .font(.system(size: 8.5, weight: .semibold))
                             .foregroundStyle(PlataColors.dimEngraving)
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity)
                     .frame(height: 36)
                     .background(SculptedKeyBackground(cornerRadius: 9))
@@ -854,73 +891,6 @@ struct DarkroomScreenView: View {
                 }
                 .buttonStyle(MachinedButtonStyle())
                 .accessibilityLabel("切换银盐预设 \(baseStock.code)")
-
-                // Pure Neutral Negative Toggle (1st tap -> Pure Neutral base; 2nd tap -> restore previous film & filter module!)
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    let keepBorder = params.addDarkroomBorder
-                    let keepMat = params.effectiveMatStyle
-                    if isPureNegative {
-                        if let prev = savedLookBeforePure {
-                            var restored = prev.params
-                            restored.matStyle = keepMat
-                            restored.addDarkroomBorder = keepBorder
-                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                                baseStock = prev.stock
-                                params = restored
-                                filter = prev.filter
-                            }
-                            savedLookBeforePure = nil
-                            LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Restored previous film/filter module from pure negative (\(prev.stock.code), \(prev.filter.rawValue))")
-                            showStatus(l10n.trf("已恢复 · %@ (%@)", prev.stock.code, prev.filter.rawValue))
-                        } else {
-                            var restored = baseStock.params
-                            restored.matStyle = keepMat
-                            restored.addDarkroomBorder = keepBorder
-                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                                params = restored
-                                filter = baseStock.params.defaultFilter
-                            }
-                            showStatus(l10n.trf("已恢复 · %@", baseStock.code))
-                        }
-                    } else {
-                        savedLookBeforePure = (stock: baseStock, filter: filter, params: params)
-                        var pure = DarkroomRecipeParams.neutralDigitalReference
-                        pure.matStyle = keepMat
-                        pure.addDarkroomBorder = keepBorder
-                        withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                            params = pure
-                            filter = .off
-                        }
-                        LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Loaded pure neutral negative base")
-                        showStatus(l10n.tr("已切至纯净底片 · 再点一次恢复原滤镜胶卷"))
-                    }
-                } label: {
-                    Text(l10n.tr("纯净底片"))
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(isPureNegative ? Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0) : PlataColors.engravedLabel)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 10)
-                        .frame(height: 36)
-                        .background(
-                            SculptedKeyBackground(
-                                cornerRadius: 9,
-                                isDepressed: isPureNegative
-                            )
-                        )
-                        .overlay {
-                            if isPureNegative {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .stroke(Color(red: 248.0 / 255.0, green: 234.0 / 255.0, blue: 198.0 / 255.0).opacity(0.85), lineWidth: 1.0)
-                            }
-                        }
-                        .frame(minHeight: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(MachinedButtonStyle())
-                .accessibilityLabel(l10n.tr("纯净底片"))
 
                 // Enlarger Optical Contrast Filter Cycler (OFF / Y2 / O2 / R25 / G11)
                 Button {
@@ -1049,55 +1019,11 @@ struct DarkroomScreenView: View {
             PrecisionVernierSlider(value: activeBinding, label: activeKey.chineseLabel)
                 .padding(.horizontal, 16)
 
-            // Row 3: 3-Position Physical Sliding Silver Toning Switch | Recessed SAVE RECIPE Pill | Crimson-Ringed PRINT Room Trigger
-            HStack(alignment: .center, spacing: 10) {
+            // Row 3: 3-Position Physical Sliding Silver Toning Switch | Crimson-Ringed PRINT Room Trigger (RECIPE tucked cleanly into top enlarger bar!)
+            HStack(alignment: .center, spacing: 12) {
                 physicalSlidingToningSwitch
 
-                Spacer(minLength: 4)
-
-                // Recessed Matte-Black Pill SAVE / SHARE RECIPE Button
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    if storeManager.isDarkroomUnlocked {
-                        let previewCfg = MonochromeRenderConfig(
-                            params: params,
-                            filter: filter,
-                            bypassRaw: false,
-                            zoom: zoom,
-                            pan: pan,
-                            grainSeed: negativeGrainSeed,
-                            maxAutoGain: opticalPrefs.activeMaxAutoGain,
-                            useSpectralLUT: opticalPrefs.spectralEngineEnabled,
-                            dodgeBurnPrimitives: []
-                        )
-                        recipeCardPreviewImage = MonochromeEngine.shared.renderFinalPrint(
-                            source: sourceImage,
-                            format: format,
-                            config: previewCfg,
-                            longEdge: 640
-                        )
-                        showRecipeShareSheet = true
-                    } else {
-                        showPaywall = true
-                    }
-                } label: {
-                    VStack(spacing: 1) {
-                        Text("RECIPE")
-                        Text(l10n.t(.recipeCard))
-                    }
-                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                    .tracking(0.6)
-                    .foregroundStyle(PlataColors.satinSilverLight)
-                    .frame(width: 82, height: 42)
-                    .background(SculptedKeyBackground(cornerRadius: 21))
-                    .padding(3)
-                    .cncRecessedWell(cornerRadius: 24)
-                }
-                .buttonStyle(MachinedButtonStyle())
-                .accessibilityLabel("保存默认胶卷配方或生成暗房配方卡分享")
-
-                Spacer(minLength: 4)
+                Spacer(minLength: 8)
 
                 // Sculpted Brushed-Silver Circular PRINT Plunger -> Enters Dedicated 3rd Main Screen (Print Room)
                 Button {
@@ -2205,14 +2131,20 @@ private struct PrintRoomScreenView: View {
     private var topBar: some View {
         HStack {
             Button {
-                onBackToDarkroom()
+                HapticEngine.shared.keyClick()
+                SoundEngine.shared.playFilterClick()
+                onBackToCamera()
             } label: {
-                Text(l10n.tr("‹ 暗房"))
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(warmIvory.opacity(0.84))
-                    .shadow(color: .black.opacity(0.85), radius: 0.5, y: -0.5)
-                    .frame(minWidth: 56, minHeight: 38, alignment: .leading)
-                    .contentShape(Rectangle())
+                HStack(spacing: 3) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11.5, weight: .semibold))
+                    Text(l10n.tr("相机"))
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .foregroundStyle(warmIvory.opacity(0.88))
+                .shadow(color: .black.opacity(0.85), radius: 0.5, y: -0.5)
+                .frame(minWidth: 64, minHeight: 38, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
@@ -2224,26 +2156,20 @@ private struct PrintRoomScreenView: View {
                     .frame(width: 5.5, height: 5.5)
                     .shadow(color: PlataColors.crimsonAccent.opacity(0.55), radius: 2.5)
                 Text("AG47 · \(l10n.tr("装裱室"))")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .tracking(1.6)
+                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                    .tracking(1.4)
                     .foregroundStyle(warmIvory)
                     .shadow(color: .black.opacity(0.85), radius: 0.5, y: -0.5)
             }
 
             Spacer()
 
-            Button {
-                HapticEngine.shared.keyClick()
-                SoundEngine.shared.playFilterClick()
-                onBackToCamera()
-            } label: {
-                Text(l10n.t(.cameraBack))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(engravedMuted)
-                    .frame(minWidth: 56, minHeight: 38, alignment: .trailing)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            Text(cropSummaryReadout)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .tracking(0.4)
+                .foregroundStyle(engravedMuted)
+                .lineLimit(1)
+                .frame(minWidth: 64, minHeight: 38, alignment: .trailing)
         }
         .padding(.horizontal, 16)
         .padding(.top, 2)
@@ -2390,19 +2316,27 @@ private struct PrintRoomScreenView: View {
         }
     }
 
+    /// Complete, zero-clip vertical 135 sprocket strip (exact integer hole count centered symmetrically with safe end insets).
     private func sprocketTrackVertical(leading: Bool) -> some View {
-        VStack(spacing: 6) {
-            ForEach(0..<8, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: 2.2, style: .continuous)
-                    .fill(Color(red: 36.0 / 255.0, green: 36.0 / 255.0, blue: 39.0 / 255.0))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 2.2, style: .continuous)
-                            .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
-                    )
-                    .frame(width: 11, height: 8)
+        GeometryReader { geo in
+            Canvas { ctx, size in
+                let holeW: CGFloat = 10.5
+                let holeH: CGFloat = 7.8
+                let targetPitch: CGFloat = 15.0
+                let safeInset: CGFloat = holeH * 0.65
+                let usable = max(holeH, size.height - safeInset * 2)
+                let count = max(5, Int(floor((usable - holeH) / targetPitch)) + 1)
+                let pitch = count > 1 ? (usable - holeH) / CGFloat(count - 1) : 0
+                let cx = size.width * 0.5
+                for i in 0..<count {
+                    let y = safeInset + CGFloat(i) * pitch
+                    let rect = CGRect(x: cx - holeW * 0.5, y: y, width: holeW, height: holeH)
+                    let p = Path(roundedRect: rect, cornerRadius: 2.0)
+                    ctx.fill(p, with: .color(Color(red: 38.0 / 255.0, green: 38.0 / 255.0, blue: 41.0 / 255.0)))
+                    ctx.stroke(p, with: .color(Color.white.opacity(0.18)), lineWidth: 0.55)
+                }
             }
         }
-        .padding(.horizontal, 5)
         .overlay(alignment: leading ? .trailing : .leading) {
             Text(leading ? "AG47 · 14A" : "400 · 14A")
                 .font(.system(size: 5.5, weight: .semibold, design: .monospaced))
@@ -2415,19 +2349,27 @@ private struct PrintRoomScreenView: View {
         .frame(width: 24)
     }
 
+    /// Complete, zero-clip horizontal 135 sprocket strip (exact integer hole count centered symmetrically with safe end insets).
     private func sprocketTrackHorizontal(top: Bool) -> some View {
-        HStack(spacing: 8) {
-            ForEach(0..<9, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: 2.2, style: .continuous)
-                    .fill(Color(red: 36.0 / 255.0, green: 36.0 / 255.0, blue: 39.0 / 255.0))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 2.2, style: .continuous)
-                            .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
-                    )
-                    .frame(width: 9, height: 11)
+        GeometryReader { geo in
+            Canvas { ctx, size in
+                let holeW: CGFloat = 8.2
+                let holeH: CGFloat = 10.5
+                let targetPitch: CGFloat = 15.5
+                let safeInset: CGFloat = holeW * 0.65
+                let usable = max(holeW, size.width - safeInset * 2)
+                let count = max(6, Int(floor((usable - holeW) / targetPitch)) + 1)
+                let pitch = count > 1 ? (usable - holeW) / CGFloat(count - 1) : 0
+                let cy = size.height * 0.5
+                for i in 0..<count {
+                    let x = safeInset + CGFloat(i) * pitch
+                    let rect = CGRect(x: x, y: cy - holeH * 0.5, width: holeW, height: holeH)
+                    let p = Path(roundedRect: rect, cornerRadius: 2.0)
+                    ctx.fill(p, with: .color(Color(red: 38.0 / 255.0, green: 38.0 / 255.0, blue: 41.0 / 255.0)))
+                    ctx.stroke(p, with: .color(Color.white.opacity(0.18)), lineWidth: 0.55)
+                }
             }
         }
-        .padding(.vertical, 5)
         .overlay(alignment: top ? .bottomLeading : .topLeading) {
             Text(top ? "AG47 \(baseStock.code) · 14A ▸" : "13A      14      14A")
                 .font(.system(size: 5.5, weight: .semibold, design: .monospaced))
@@ -2610,22 +2552,56 @@ private struct PrintRoomScreenView: View {
     private func framingWorkbenchConsole(compact: Bool) -> some View {
         let hPad: CGFloat = compact ? 12 : 16
         return VStack(spacing: 11) {
-            // Top Engraved Tab Seam: [ ● 装帧版式 | 裁切与旋转 ]   +   Live Ratio/Angle Readout
-            HStack(spacing: 18) {
+            // Top Workbench Row: [ ● 装帧版式 | 裁切旋转 ]   +   PROMINENT Brushed-Metal [暗房精修 · LAB] Hero Button!
+            HStack(spacing: 14) {
                 workbenchTabButton(tab: .mount, title: l10n.tr("装帧版式"))
-                workbenchTabButton(tab: .crop, title: l10n.tr("裁切与旋转"))
+                workbenchTabButton(tab: .crop, title: l10n.tr("裁切旋转"))
 
-                Spacer(minLength: 8)
+                Spacer(minLength: 6)
 
-                Text(cropSummaryReadout)
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .tracking(0.6)
-                    .foregroundStyle(engravedMuted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    onBackToDarkroom()
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "slider.vertical.3")
+                            .font(.system(size: 12.5, weight: .bold))
+                            .foregroundStyle(PlataColors.crimsonReadout)
+                        Text(l10n.tr("暗房精修"))
+                            .font(.system(size: 12.5, weight: .bold))
+                            .tracking(0.4)
+                            .foregroundStyle(warmIvory)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(red: 62.0 / 255.0, green: 58.0 / 255.0, blue: 55.0 / 255.0), Color(red: 38.0 / 255.0, green: 35.0 / 255.0, blue: 33.0 / 255.0)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [warmHairline.opacity(0.55), PlataColors.crimsonAccent.opacity(0.55)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1.0
+                            )
+                    )
+                    .shadow(color: .black.opacity(0.55), radius: 5, y: 2)
+                }
+                .buttonStyle(MachinedButtonStyle())
+                .accessibilityLabel(l10n.tr("进入银盐暗房精修"))
             }
             .padding(.horizontal, hPad)
             .padding(.top, 10)
+            .padding(.bottom, 2)
             .overlay(alignment: .bottom) {
                 Rectangle()
                     .fill(warmHairline.opacity(0.12))

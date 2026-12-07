@@ -2,17 +2,21 @@ package com.plata.darkroom.ui.catalog
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,13 +25,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,22 +40,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.FilmRecipe
@@ -59,14 +76,46 @@ import com.plata.darkroom.model.tr
 import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.FilmBoxArtCard
+import com.plata.darkroom.ui.components.FilmBoxThumbnailCache
+import com.plata.darkroom.ui.components.MachinedSlottedScrew
 import com.plata.darkroom.ui.components.PlataGLViewport
 import com.plata.darkroom.ui.components.TonalZoneStrip
 import com.plata.darkroom.ui.components.anodizedDeckBackground
-import com.plata.darkroom.ui.components.cncRecessedWell
 import com.plata.darkroom.ui.components.sculptedKeyBackground
+import com.plata.darkroom.ui.components.studioBoxDrawableFor
 import com.plata.darkroom.ui.theme.PlataColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private enum class CabinetFilter(val labelKey: String) {
+    ALL("全部"),
+    FINE("低感细粒"),
+    STREET("经典街拍"),
+    HIGH_ISO("暗光电影"),
+    CUSTOM("我的配方");
+
+    fun matches(recipe: FilmRecipe): Boolean = when (this) {
+        ALL -> true
+        FINE -> !recipe.isCustom && recipe.iso <= 125
+        STREET -> !recipe.isCustom && recipe.iso in 126..400
+        HIGH_ISO -> !recipe.isCustom && recipe.iso > 400
+        CUSTOM -> recipe.isCustom
+    }
+}
+
+private enum class CabinetSort(val labelKey: String) {
+    DEFAULT("默认"),
+    ISO_ASC("ISO ↑"),
+    ISO_DESC("ISO ↓"),
+    GRAIN_DESC("颗粒 ↓");
+
+    fun next(): CabinetSort {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+}
 
 private class HorizontalSplitShape(private val fraction: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
@@ -75,6 +124,15 @@ private class HorizontalSplitShape(private val fraction: Float) : Shape {
     }
 }
 
+/**
+ * AG47 v2.9.0 Skeuomorphic 35mm Smoked-Walnut & Gunmetal Film Cabinet.
+ * - Top museum recessed live OpenGL A/B comparison lightbox (Portrait + Scenery master photo)
+ * - Slim gunmetal cabinet lip filter & sort utility rail
+ * - 4 film boxes per smoked-walnut shelf row with warm museum spotlights & riveted steel nameplates
+ * - Async pre-decoded box thumbnail cache for silky 60fps scrolling
+ * - Drag-to-Load onto the bottom magnetic crimson load bay
+ * - Tap any box to inspect full Film Datasheet Card with right-side crimson Load button
+ */
 @Composable
 fun FilmCatalogSheet(
     recipes: List<FilmRecipe>,
@@ -91,14 +149,47 @@ fun FilmCatalogSheet(
 ) {
     BackHandler { onDismiss() }
 
+    val appContext = LocalContext.current.applicationContext
+    val density = LocalDensity.current
+
+    // Pre-warm all box art thumbnails on background IO thread for 60fps shelf scrolling
+    LaunchedEffect(recipes) {
+        withContext(Dispatchers.IO) {
+            recipes.forEach { r ->
+                FilmBoxThumbnailCache.decodeSync(appContext, studioBoxDrawableFor(r), 220)
+            }
+        }
+    }
+
     var candidateId by remember { mutableStateOf(currentLoadedRecipe.id) }
+    var inspectedRecipeId by remember { mutableStateOf<String?>(null) }
+    var activeCategory by remember { mutableStateOf(CabinetFilter.ALL) }
+    var activeSort by remember { mutableStateOf(CabinetSort.DEFAULT) }
     var compareAgainstNeutral by remember { mutableStateOf(true) }
     var useUserPhoto by remember { mutableStateOf(false) }
     var splitRatio by remember { mutableFloatStateOf(0.50f) }
     var didHitCenter by remember { mutableStateOf(true) }
     var stageWidthPx by remember { mutableFloatStateOf(600f) }
 
+    // Drag-to-Load state (in root window coordinates)
+    var draggingRecipe by remember { mutableStateOf<FilmRecipe?>(null) }
+    var dragFingerRoot by remember { mutableStateOf(Offset.Zero) }
+    var dropBayBounds by remember { mutableStateOf(Rect.Zero) }
+    var isHoveringDropBay by remember { mutableStateOf(false) }
+
+    val filteredRecipes = remember(recipes, activeCategory, activeSort) {
+        val base = recipes.filter { activeCategory.matches(it) }
+        when (activeSort) {
+            CabinetSort.DEFAULT -> base
+            CabinetSort.ISO_ASC -> base.sortedBy { it.iso }
+            CabinetSort.ISO_DESC -> base.sortedByDescending { it.iso }
+            CabinetSort.GRAIN_DESC -> base.sortedByDescending { it.grainStrength }
+        }
+    }
+    val shelfRows = remember(filteredRecipes) { filteredRecipes.chunked(4) }
+
     val candidate = recipes.firstOrNull { it.id == candidateId } ?: currentLoadedRecipe
+    val inspectedRecipe = inspectedRecipeId?.let { id -> recipes.firstOrNull { it.id == id } }
     val previewBmp = if (useUserPhoto && userLatestPhoto != null) userLatestPhoto else samplePhoto
 
     val candidateFilter = if (candidate.defaultFilter != OpticalColorFilter.OFF) {
@@ -124,12 +215,17 @@ fun FilmCatalogSheet(
     }
 
     val comparisonStage: @Composable (Modifier) -> Unit = { stageMod ->
-        // Live OpenGL ES 3.0 A/B Split Comparison Stage
         Box(
             modifier = stageMod
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.Black)
-                .border(1.dp, PlataColors.EtchedLine, RoundedCornerShape(10.dp))
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.85f), Color.White.copy(alpha = 0.16f))
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                )
                 .onSizeChanged { stageWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .pointerInput(Unit) {
                     detectTapGestures(
@@ -157,14 +253,12 @@ fun FilmCatalogSheet(
                     }
                 }
         ) {
-            // Right / B Reference Layer
             PlataGLViewport(
                 bitmap = previewBmp,
                 params = rightParams,
                 useExternalCamera = false,
                 modifier = Modifier.fillMaxSize()
             )
-            // Left / A Candidate Layer clipped to splitRatio
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -179,14 +273,13 @@ fun FilmCatalogSheet(
                 )
             }
 
-            // Vertical divider line + knurled pill handle
             val dividerX = (stageWidthPx * splitRatio).roundToInt()
             Box(
                 modifier = Modifier
                     .offset { IntOffset(dividerX - 1, 0) }
                     .width(2.dp)
                     .fillMaxHeight()
-                    .background(Color.White.copy(alpha = 0.85f))
+                    .background(Color.White.copy(alpha = 0.88f))
             )
             Box(
                 modifier = Modifier
@@ -194,23 +287,42 @@ fun FilmCatalogSheet(
                     .offset { IntOffset(dividerX - 18.dp.roundToPx(), 0) }
                     .size(width = 36.dp, height = 28.dp)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(Color(0xDD202228))
-                    .border(1.dp, PlataColors.BrushedSilver, RoundedCornerShape(7.dp)),
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0xFFE0E2E6), Color(0xFFB4B7BE), Color(0xFF91949B)))
+                    )
+                    .border(0.9.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(7.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "◂▸",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "◀",
+                        color = Color(0xFF18191D),
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(1.2.dp)
+                            .height(14.dp)
+                            .background(Color(0xFF18191D).copy(alpha = 0.45f))
+                    )
+                    Text(
+                        text = "▶",
+                        color = Color(0xFF18191D),
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
             }
 
-            // Top A / B plaques
+            // Top A / B specimen plaques
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(10.dp),
+                    .padding(8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
@@ -218,7 +330,7 @@ fun FilmCatalogSheet(
                         .clip(RoundedCornerShape(5.dp))
                         .background(Color.Black.copy(alpha = 0.78f))
                         .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 7.dp, vertical = 3.5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -226,7 +338,7 @@ fun FilmCatalogSheet(
                     Text(
                         text = "A · ${candidate.name}",
                         color = Color.White,
-                        fontSize = 10.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
@@ -237,19 +349,18 @@ fun FilmCatalogSheet(
                         .clip(RoundedCornerShape(5.dp))
                         .background(Color.Black.copy(alpha = 0.78f))
                         .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 7.dp, vertical = 3.5.dp)
                 ) {
                     Text(
                         text = if (compareAgainstNeutral) "B · NEUTRAL B&W" else "B · ${currentLoadedRecipe.name}",
                         color = PlataColors.BrushedSilver,
-                        fontSize = 10.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
                 }
             }
 
-            // Optional source switch (Sample vs My Negative) at bottom-right
             if (userLatestPhoto != null) {
                 Box(
                     modifier = Modifier
@@ -262,106 +373,355 @@ fun FilmCatalogSheet(
                             audio.playSwitchSnap()
                             useUserPhoto = !useUserPhoto
                         }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 7.dp, vertical = 3.5.dp)
                 ) {
                     Text(
                         text = if (useUserPhoto) tr("我的底片 ⇄") else tr("标准样片 ⇄"),
                         color = PlataColors.BrushedSilver,
-                        fontSize = 9.5.sp
+                        fontSize = 9.sp
                     )
                 }
             }
         }
     }
 
-    val filmListColumn: @Composable (Modifier) -> Unit = { listMod ->
-        LazyColumn(
-            modifier = listMod,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    val cabinetUtilityRail: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF202227), Color(0xFF15161A))
+                    )
+                )
+                .border(0.6.dp, Color.White.copy(alpha = 0.08f))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item {
-                Text(
-                    text = tr("SILVER PRESETS · 10 款银盐黑白预设"),
-                    color = PlataColors.TextMuted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.sp
-                )
-            }
-            items(recipes.filter { !it.isCustom }, key = { it.id }) { stock ->
-                FilmCatalogRow(
-                    recipe = stock,
-                    isCandidate = stock.id == candidate.id,
-                    isLoaded = stock.id == currentLoadedRecipe.id,
-                    onClick = {
-                        audio.playDetentTick()
-                        candidateId = stock.id
-                    },
-                    onDelete = null
-                )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CabinetFilter.entries.forEach { cat ->
+                    val isSel = activeCategory == cat
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (isSel) Color(0xFF2D3037) else Color(0xFF101114))
+                            .border(
+                                width = if (isSel) 0.9.dp else 0.6.dp,
+                                color = if (isSel) PlataColors.BrushedSilver.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f),
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .clickable {
+                                audio.playFilterClick()
+                                activeCategory = cat
+                            }
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (isSel) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(PlataColors.MechanicalRed)
+                                )
+                            }
+                            Text(
+                                text = tr(cat.labelKey),
+                                color = if (isSel) Color.White else PlataColors.TextSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
 
-            val customs = recipes.filter { it.isCustom }
-            if (customs.isNotEmpty()) {
-                item {
-                    Spacer(modifier = Modifier.height(6.dp))
+            // Compact Sort Cycle Chip
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF1C1E23))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                    .clickable {
+                        audio.playSwitchSnap()
+                        activeSort = activeSort.next()
+                    }
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "⇅ ${tr(activeSort.labelKey)}",
+                    color = PlataColors.BrushedSilver,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+
+    val cabinetShelves: @Composable (Modifier) -> Unit = { listMod ->
+        // Smoked-Walnut & Gunmetal Multi-Shelf Physical Display Cabinet (4 boxes per shelf row)
+        Box(
+            modifier = listMod
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF171311), Color(0xFF110E0C), Color(0xFF0C0A09))
+                    )
+                )
+        ) {
+            if (shelfRows.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
-                        text = tr("DARKROOM CUSTOM RECIPES · 自定义暗房配方"),
+                        text = tr("暂无符合筛选条件的胶卷"),
                         color = PlataColors.TextMuted,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    itemsIndexed(
+                        items = shelfRows,
+                        key = { idx, row -> "shelf_${idx}_${row.joinToString("_") { it.id }}" }
+                    ) { _, rowRecipes ->
+                        SmokedWalnutShelfRow(
+                            rowRecipes = rowRecipes,
+                            candidateId = candidate.id,
+                            loadedId = currentLoadedRecipe.id,
+                            draggingId = draggingRecipe?.id,
+                            onTapRecipe = { stock ->
+                                audio.playDetentTick()
+                                candidateId = stock.id
+                                inspectedRecipeId = stock.id
+                            },
+                            onStartDrag = { stock, rootPos ->
+                                audio.playSwitchSnap()
+                                candidateId = stock.id
+                                draggingRecipe = stock
+                                dragFingerRoot = rootPos
+                                isHoveringDropBay = dropBayBounds.contains(rootPos)
+                            },
+                            onMoveDrag = { rootPos ->
+                                dragFingerRoot = rootPos
+                                val inside = dropBayBounds.contains(rootPos)
+                                if (inside != isHoveringDropBay) {
+                                    isHoveringDropBay = inside
+                                    if (inside) audio.playDetentTick()
+                                }
+                            },
+                            onEndDrag = {
+                                val dragged = draggingRecipe
+                                val shouldLoad = isHoveringDropBay && dragged != null
+                                draggingRecipe = null
+                                isHoveringDropBay = false
+                                if (shouldLoad && dragged != null) {
+                                    audio.playFilmLoad()
+                                    onSelectRecipe(dragged)
+                                    onDismiss()
+                                }
+                            }
+                        )
+                    }
+                    item {
+                        Text(
+                            text = tr("长按拖至底部装卷"),
+                            color = PlataColors.TextMuted.copy(alpha = 0.72f),
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val datasheetDetailCard: @Composable (FilmRecipe) -> Unit = { stock ->
+        val previewParams = remember(stock) { DarkroomParams.fromRecipe(stock) }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(listOf(Color(0xFF1F2126), Color(0xFF16171B)))
+                )
+                .border(0.8.dp, Color.White.copy(alpha = 0.14f))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (stock.id == currentLoadedRecipe.id) {
+                        CrimsonPilotDot(size = 5.5.dp, glow = true)
+                    }
+                    Text(
+                        text = stock.name,
+                        color = Color.White,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.sp
+                        maxLines = 1
                     )
-                }
-                items(customs, key = { it.id }) { custom ->
-                    FilmCatalogRow(
-                        recipe = custom,
-                        isCandidate = custom.id == candidate.id,
-                        isLoaded = custom.id == currentLoadedRecipe.id,
-                        onClick = {
-                            audio.playDetentTick()
-                            candidateId = custom.id
-                        },
-                        onDelete = { onDeleteCustomRecipe(custom.id) }
+                    Text(
+                        text = stock.isoLabel,
+                        color = PlataColors.WarmGoldHighlight,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
                     )
+                    Text(
+                        text = tr(stock.paperTone.labelZh),
+                        color = PlataColors.TextMuted,
+                        fontSize = 9.5.sp,
+                        maxLines = 1
+                    )
+                    if (stock.isCustom) {
+                        Text(
+                            text = tr("删除"),
+                            color = PlataColors.MechanicalRedGlow,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .clickable {
+                                    audio.playFilterClick()
+                                    onDeleteCustomRecipe(stock.id)
+                                    inspectedRecipeId = null
+                                }
+                        )
+                    }
                 }
+                Text(
+                    text = "${tr(stock.displayNameZh)} · ${tr(stock.subtitle)}",
+                    color = PlataColors.TextSecondary,
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                TonalZoneStrip(params = previewParams, modifier = Modifier.fillMaxWidth())
             }
 
-            item { Spacer(modifier = Modifier.height(10.dp)) }
+            // Prominent Crimson Load Film Button directly on the right side of the Datasheet Card
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(
+                            Brush.verticalGradient(listOf(Color(0xFFD22630), Color(0xFFA61922)))
+                        )
+                        .border(0.9.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(9.dp))
+                        .clickable {
+                            audio.playFilmLoad()
+                            onSelectRecipe(stock)
+                            onDismiss()
+                        }
+                        .padding(horizontal = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("装入胶卷"),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+                Text(
+                    text = tr("收起详情"),
+                    color = PlataColors.TextMuted,
+                    fontSize = 9.5.sp,
+                    modifier = Modifier.clickable {
+                        audio.playFilterClick()
+                        inspectedRecipeId = null
+                    }
+                )
+            }
         }
     }
 
     val bottomActionBar: @Composable () -> Unit = {
+        val activeDropTarget = draggingRecipe != null
+        val bayHighlighted = isHoveringDropBay && activeDropTarget
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { coords ->
+                    val b = coords.boundsInRoot()
+                    dropBayBounds = Rect(b.left - 24f, b.top - 48f, b.right + 24f, b.bottom + 48f)
+                }
                 .anodizedDeckBackground(topHairline = true)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .height(48.dp)
-                    .width(82.dp)
-                    .sculptedKeyBackground(cornerRadius = 10.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .height(46.dp)
+                    .width(76.dp)
+                    .sculptedKeyBackground(cornerRadius = 9.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .clickable {
                         audio.playFilterClick()
                         onDismiss()
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = tr("取消"), color = PlataColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(text = tr("取消"), color = PlataColors.TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
             }
 
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
-                    .sculptedKeyBackground(cornerRadius = 10.dp, isCrimsonAccented = true)
-                    .clip(RoundedCornerShape(10.dp))
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(
+                        if (bayHighlighted) {
+                            Brush.verticalGradient(listOf(Color(0xFFE02B35), Color(0xFFB31A23)))
+                        } else if (activeDropTarget) {
+                            Brush.verticalGradient(listOf(Color(0xFF42191D), Color(0xFF281013)))
+                        } else {
+                            Brush.verticalGradient(listOf(Color(0xFF311619), Color(0xFF1F0E11)))
+                        }
+                    )
+                    .border(
+                        width = if (bayHighlighted) 1.6.dp else 1.1.dp,
+                        color = if (bayHighlighted) Color.White.copy(alpha = 0.90f) else PlataColors.MechanicalRed,
+                        shape = RoundedCornerShape(9.dp)
+                    )
                     .clickable {
                         audio.playFilmLoad()
                         onSelectRecipe(candidate)
@@ -372,242 +732,407 @@ fun FilmCatalogSheet(
             ) {
                 CrimsonPilotDot(size = 7.dp, glow = true)
                 Spacer(modifier = Modifier.width(8.dp))
+                val dragged = draggingRecipe
+                val btnText = when {
+                    bayHighlighted && dragged != null -> trf("松手装入 · %@", dragged.name)
+                    activeDropTarget && dragged != null -> trf("拖至此装入 · %@", dragged.name)
+                    else -> trf("装入胶卷 · %@", candidate.name)
+                }
                 Text(
-                    text = trf("装入胶卷 · %@", candidate.name),
+                    text = btnText,
                     color = Color.White,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(PlataColors.ChassisBlack)
-    ) {
-        val isTwoColumn = maxWidth > maxHeight || (maxWidth >= 560.dp && maxHeight > 0.dp && (maxWidth / maxHeight) >= 0.72f)
+    Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF131110))
+        ) {
+            val isTwoColumn = maxWidth > maxHeight || (maxWidth >= 560.dp && maxHeight > 0.dp && (maxWidth / maxHeight) >= 0.72f)
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
-                    Column {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Brushed Gunmetal Cabinet Header Plate
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(listOf(Color(0xFF282A30), Color(0xFF1B1C20)))
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        MachinedSlottedScrew(diameter = 9.dp)
+                        CrimsonPilotDot(size = 6.dp, glow = true)
                         Text(
-                            text = "FILM CATALOG",
+                            text = "AG47 · ${tr("胶卷陈列柜")}",
                             color = Color.White,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.6.sp
-                        )
-                        Text(
-                            text = tr("实体胶卷盒 · 实时 OpenGL 风格对比"),
-                            color = PlataColors.TextSecondary,
-                            fontSize = 10.5.sp
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(PlataColors.ChassisElevated)
-                            .border(0.8.dp, PlataColors.WarmGoldHighlight.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                            .clickable {
-                                audio.playFilterClick()
-                                onOpenRecipeImport()
-                            }
-                            .padding(horizontal = 9.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            text = tr("导入配方"),
-                            color = PlataColors.WarmGoldHighlight,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold
+                            letterSpacing = 1.sp
                         )
                     }
 
-                    // Baseline toggle: Neutral B&W vs Current Stock
                     Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(PlataColors.ChassisRecessed)
-                            .border(0.8.dp, PlataColors.EtchedLine, RoundedCornerShape(8.dp))
-                            .padding(2.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf(false to tr("当前卷"), true to tr("中性灰")).forEach { (isNeutral, label) ->
-                            val active = compareAgainstNeutral == isNeutral
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (active) PlataColors.ChassisElevated else Color.Transparent)
-                                    .clickable {
-                                        audio.playSwitchSnap()
-                                        compareAgainstNeutral = isNeutral
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (active) Color.White else PlataColors.TextMuted,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
-                                )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(Color(0xFF1B1D22))
+                                .border(0.8.dp, PlataColors.WarmGoldHighlight.copy(alpha = 0.48f), RoundedCornerShape(7.dp))
+                                .clickable {
+                                    audio.playFilterClick()
+                                    onOpenRecipeImport()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 5.5.dp)
+                        ) {
+                            Text(
+                                text = tr("导入配方"),
+                                color = PlataColors.WarmGoldHighlight,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(Color(0xFF101114))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(7.dp))
+                                .padding(2.dp)
+                        ) {
+                            listOf(false to tr("当前卷"), true to tr("中性灰")).forEach { (isNeutral, label) ->
+                                val active = compareAgainstNeutral == isNeutral
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(if (active) Color(0xFF2B2D34) else Color.Transparent)
+                                        .clickable {
+                                            audio.playSwitchSnap()
+                                            compareAgainstNeutral = isNeutral
+                                        }
+                                        .padding(horizontal = 7.dp, vertical = 4.5.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (active) Color.White else PlataColors.TextMuted,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (isTwoColumn) {
-                // Two-Column Foldable / Landscape Exhibition Split: Left Massive Live A/B Stage | Right 3D Film Box Shelf
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Column(
+                if (isTwoColumn) {
+                    Row(
                         modifier = Modifier
-                            .weight(0.48f)
-                            .fillMaxHeight()
-                            .padding(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        comparisonStage(Modifier.fillMaxWidth().weight(1f))
-                        bottomActionBar()
+                        Column(
+                            modifier = Modifier
+                                .weight(0.45f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            comparisonStage(Modifier.fillMaxWidth().weight(1f))
+                            if (inspectedRecipe != null) {
+                                datasheetDetailCard(inspectedRecipe)
+                            }
+                            bottomActionBar()
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(0.55f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+                        ) {
+                            cabinetUtilityRail()
+                            cabinetShelves(Modifier.weight(1f).fillMaxWidth())
+                        }
                     }
-                    filmListColumn(
+                } else {
+                    comparisonStage(
                         Modifier
-                            .weight(0.52f)
-                            .fillMaxHeight()
+                            .fillMaxWidth()
+                            .height(198.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     )
+                    cabinetUtilityRail()
+                    cabinetShelves(Modifier.weight(1f).fillMaxWidth())
+                    if (inspectedRecipe != null) {
+                        datasheetDetailCard(inspectedRecipe)
+                    }
+                    bottomActionBar()
                 }
-            } else {
-                comparisonStage(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(214.dp)
-                        .padding(horizontal = 16.dp)
+            }
+        }
+
+        // Floating Drag-to-Load 3D Box Ghost overlay
+        val activeGhost = draggingRecipe
+        if (activeGhost != null) {
+            val ghostW = 86.dp
+            val ghostH = 66.dp
+            val halfW = with(density) { (ghostW / 2).roundToPx() }
+            val halfH = with(density) { (ghostH / 2).roundToPx() }
+            Box(
+                modifier = Modifier
+                    .zIndex(50f)
+                    .offset {
+                        IntOffset(
+                            (dragFingerRoot.x - halfW).roundToInt(),
+                            (dragFingerRoot.y - halfH - 28).roundToInt()
+                        )
+                    }
+                    .graphicsLayer {
+                        scaleX = if (isHoveringDropBay) 1.12f else 1.04f
+                        scaleY = if (isHoveringDropBay) 1.12f else 1.04f
+                        rotationZ = if (isHoveringDropBay) 0f else -4f
+                    }
+            ) {
+                FilmBoxArtCard(
+                    recipe = activeGhost,
+                    compact = true,
+                    fillContainer = true,
+                    modifier = Modifier
+                        .size(width = ghostW, height = ghostH)
+                        .border(
+                            width = 1.4.dp,
+                            color = if (isHoveringDropBay) PlataColors.MechanicalRed else Color.White.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(7.dp)
+                        )
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                filmListColumn(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                )
-                bottomActionBar()
             }
         }
     }
 }
 
 @Composable
-private fun FilmCatalogRow(
-    recipe: FilmRecipe,
-    isCandidate: Boolean,
-    isLoaded: Boolean,
-    onClick: () -> Unit,
-    onDelete: (() -> Unit)?
+private fun SmokedWalnutShelfRow(
+    rowRecipes: List<FilmRecipe>,
+    candidateId: String,
+    loadedId: String,
+    draggingId: String?,
+    onTapRecipe: (FilmRecipe) -> Unit,
+    onStartDrag: (FilmRecipe, Offset) -> Unit,
+    onMoveDrag: (Offset) -> Unit,
+    onEndDrag: () -> Unit
 ) {
-    val previewParams = remember(recipe) { DarkroomParams.fromRecipe(recipe) }
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .sculptedKeyBackground(
-                cornerRadius = 11.dp,
-                isDepressed = isCandidate,
-                accentBorderColor = if (isCandidate) Color.White.copy(alpha = 0.72f) else null
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF1D1714), Color(0xFF14100E))
+                )
             )
-            .clip(RoundedCornerShape(11.dp))
-            .clickable(onClick = onClick)
-            .padding(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .border(0.6.dp, Color(0x30C8A986), RoundedCornerShape(8.dp))
     ) {
-        FilmBoxArtCard(recipe = recipe)
+        // Warm recessed museum under-shelf spotlight bar
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0x28FFE4B8), Color.Transparent)
+                    )
+                )
+        )
 
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        // 4 Film Boxes seated cleanly on the shelf
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 7.dp)
+                .padding(top = 2.dp, bottom = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.Bottom
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = recipe.name,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    Text(
-                        text = recipe.isoLabel,
-                        color = PlataColors.TextMuted,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-                if (isLoaded) {
-                    Text(
-                        text = tr("• 已装入"),
-                        color = PlataColors.MechanicalRedGlow,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                } else if (onDelete != null) {
-                    Text(
-                        text = tr("删除"),
-                        color = PlataColors.TextMuted,
-                        fontSize = 10.sp,
-                        modifier = Modifier.clickable(onClick = onDelete)
-                    )
+            for (slot in 0 until 4) {
+                val stock = rowRecipes.getOrNull(slot)
+                if (stock != null) {
+                    val isSelected = stock.id == candidateId
+                    val isLoaded = stock.id == loadedId
+                    val isDragging = stock.id == draggingId
+                    var cellOriginRoot by remember(stock.id) { mutableStateOf(Offset.Zero) }
+                    var latestDragRoot by remember(stock.id) { mutableStateOf(Offset.Zero) }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .onGloballyPositioned { coords ->
+                                val b = coords.boundsInRoot()
+                                cellOriginRoot = Offset(b.left, b.top)
+                            }
+                            .pointerInput(stock.id) {
+                                detectTapGestures(onTap = { onTapRecipe(stock) })
+                            }
+                            .pointerInput(stock.id) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { localOffset ->
+                                        val rootPos = cellOriginRoot + localOffset
+                                        latestDragRoot = rootPos
+                                        onStartDrag(stock, rootPos)
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        latestDragRoot += dragAmount
+                                        onMoveDrag(latestDragRoot)
+                                    },
+                                    onDragEnd = { onEndDrag() },
+                                    onDragCancel = { onEndDrag() }
+                                )
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1.24f)
+                                .alpha(if (isDragging) 0.28f else 1f)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.border(1.3.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(7.dp))
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            FilmBoxArtCard(
+                                recipe = stock,
+                                compact = true,
+                                fillContainer = true,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (isLoaded) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(PlataColors.MechanicalRed)
+                                        .border(0.6.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+                                )
+                            }
+                        }
+
+                        // Soft shelf contact shadow
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.84f)
+                                .height(3.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f), Color.Transparent)
+                                    )
+                                )
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
+        }
 
-            Text(
-                text = "${tr(recipe.displayNameZh)} · ${tr(recipe.subtitle)}",
-                color = PlataColors.TextSecondary,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                maxLines = 2
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TonalZoneStrip(params = previewParams, modifier = Modifier.weight(1f))
-                Text(
-                    text = tr(recipe.paperTone.labelZh),
-                    color = PlataColors.BrushedSilverMid,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium
+        // Physical Smoked-Walnut Shelf Ledge with subtle bevel highlight + Riveted Brushed-Steel Nameplates ONLY
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF423125), Color(0xFF2B2018), Color(0xFF1B140F))
+                    )
                 )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color(0x45EED0AE))
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                for (slot in 0 until 4) {
+                    val stock = rowRecipes.getOrNull(slot)
+                    if (stock != null) {
+                        val isSelected = stock.id == candidateId
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(19.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        if (isSelected) listOf(Color(0xFF4B4F57), Color(0xFF2D3036))
+                                        else listOf(Color(0xFF2E3036), Color(0xFF1D1F23))
+                                    )
+                                )
+                                .border(
+                                    width = if (isSelected) 0.8.dp else 0.5.dp,
+                                    color = if (isSelected) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(3.dp)
+                                )
+                                .clickable { onTapRecipe(stock) }
+                                .padding(horizontal = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(2.5.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF7B7F88))
+                            )
+                            Text(
+                                text = stock.name,
+                                color = if (isSelected) Color.White else PlataColors.BrushedSilver,
+                                fontSize = 7.8.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(2.5.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF7B7F88))
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             }
         }
     }

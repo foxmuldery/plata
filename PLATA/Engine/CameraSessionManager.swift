@@ -95,6 +95,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
         id: "classic_28", mm: 28, zoomFactor: 2.33, lensTag: "1.2×", isNativeOptical: false
     )
     @Published var detectedLensSummary: String = "13mm · 24mm · 77mm"
+    @Published var isFrontCamera: Bool = false
     let hardwareTier: HardwarePipelineTier = HardwarePipelineTier.current
     /// Invoked on MainActor when the iPhone 16+ hardware Camera Control dial picks a built-in film stock index (0..5).
     var onHardwareFilmIndexSelected: ((Int) -> Void)?
@@ -127,6 +128,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
     private nonisolated(unsafe) let photoOutput = AVCapturePhotoOutput()
     private nonisolated(unsafe) var videoDevice: AVCaptureDevice?
     private nonisolated(unsafe) var isConfigured: Bool = false
+    private nonisolated(unsafe) var isFrontCameraUnsafe: Bool = false
     private nonisolated(unsafe) var activeRotationAngle: CGFloat = 90
     private nonisolated(unsafe) var lastTelemetryTimestamp: CFTimeInterval = 0
     private nonisolated(unsafe) var lastTvMeterTimestamp: CFTimeInterval = 0
@@ -168,8 +170,150 @@ final class CameraSessionManager: NSObject, ObservableObject {
     }
 
     func activeFocalStops(for mode: FocalLengthMode) -> [AdaptiveFocalStop] {
-        let list = (mode == .native) ? nativeFocalStops : classicFocalStops
+        if isFrontCamera {
+            return [AdaptiveFocalStop(id: "front_24", mm: 24, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true)]
+        }
+        // v2.9.0: Default unified classic focal range with native optical crimson dots.
+        let list = classicFocalStops.isEmpty ? nativeFocalStops : classicFocalStops
         return list.isEmpty ? [activeFocalStop] : list
+    }
+
+    func selectFocalStopClosest(to mm: Int) {
+        let candidates = activeFocalStops(for: .classic)
+        if let closest = candidates.min(by: { abs($0.mm - mm) < abs($1.mm - mm) }) {
+            setAdaptiveFocalStop(closest)
+        }
+    }
+
+    /// Switches seamlessly between Rear multi-cam and Front selfie camera with proper mirror preview & upright capture.
+    func toggleCameraPosition() {
+        let targetFront = !isFrontCamera
+        isFrontCamera = targetFront
+        isFrontCameraUnsafe = targetFront
+        LaunchDiagnosticsLogger.shared.log(category: "Camera", "Camera lens switched -> \(targetFront ? "FRONT (Selfie)" : "BACK")")
+
+        #if targetEnvironment(simulator)
+        if targetFront {
+            isFlashSupported = false
+            activeFocalStop = AdaptiveFocalStop(id: "front_24", mm: 24, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true)
+        } else {
+            isFlashSupported = true
+            activeFocalStop = classicFocalStops.first(where: { $0.mm == 28 }) ?? classicFocalStops.first ?? activeFocalStop
+        }
+        return
+        #else
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            let captureSession = self.session
+            let vOut = self.videoOutput
+            let pOut = self.photoOutput
+
+            let newDevice: AVCaptureDevice?
+            if targetFront {
+                let frontTypes: [AVCaptureDevice.DeviceType] = [.builtInTrueDepthCamera, .builtInWideAngleCamera]
+                newDevice = frontTypes.compactMap { AVCaptureDevice.default($0, for: .video, position: .front) }.first
+            } else {
+                let backTypes: [AVCaptureDevice.DeviceType] = [
+                    .builtInTripleCamera,
+                    .builtInDualWideCamera,
+                    .builtInDualCamera,
+                    .builtInWideAngleCamera
+                ]
+                newDevice = backTypes.compactMap { AVCaptureDevice.default($0, for: .video, position: .back) }.first
+            }
+
+            guard let device = newDevice,
+                  let newInput = try? AVCaptureDeviceInput(device: device) else {
+                LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "Unable to open \(targetFront ? "front" : "back") camera device")
+                Task { @MainActor [weak self] in
+                    self?.isFrontCamera = !targetFront
+                    self?.isFrontCameraUnsafe = !targetFront
+                }
+                return
+            }
+
+            captureSession.beginConfiguration()
+            for existing in captureSession.inputs {
+                captureSession.removeInput(existing)
+            }
+            if captureSession.canAddInput(newInput) {
+                captureSession.addInput(newInput)
+                self.videoDevice = device
+            } else {
+                captureSession.commitConfiguration()
+                return
+            }
+
+            let angle = self.activeRotationAngle
+            if let vConn = vOut.connection(with: .video) {
+                if vConn.isVideoRotationAngleSupported(angle) {
+                    vConn.videoRotationAngle = angle
+                }
+                if vConn.isVideoMirroringSupported {
+                    vConn.automaticallyAdjustsVideoMirroring = false
+                    vConn.isVideoMirrored = targetFront
+                }
+            }
+            if let pConn = pOut.connection(with: .video) {
+                if pConn.isVideoRotationAngleSupported(angle) {
+                    pConn.videoRotationAngle = angle
+                }
+                if pConn.isVideoMirroringSupported {
+                    pConn.automaticallyAdjustsVideoMirroring = false
+                    pConn.isVideoMirrored = false
+                }
+            }
+            captureSession.commitConfiguration()
+
+            let supportedFlashModes = pOut.supportedFlashModes
+            let flashAvailable = device.hasFlash && (supportedFlashModes.contains(.on) || supportedFlashModes.contains(.auto))
+
+            if targetFront {
+                let frontStop = AdaptiveFocalStop(id: "front_24", mm: 24, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true)
+                do {
+                    try device.lockForConfiguration()
+                    device.videoZoomFactor = device.minAvailableVideoZoomFactor
+                    if device.isExposureModeSupported(.continuousAutoExposure) {
+                        device.exposureMode = .continuousAutoExposure
+                    }
+                    device.setExposureTargetBias(self.targetEVBiasUnsafe, completionHandler: nil)
+                    device.unlockForConfiguration()
+                } catch {}
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.isFlashSupported = flashAvailable
+                    self.activeFocalStop = frontStop
+                    self.shutterSpeedMode = .auto
+                    self.isVirtualNDActive = false
+                }
+            } else {
+                let (builtNative, builtClassic, wideZoomFactor, lensSummary) = Self.buildAdaptiveFocalStops(for: device)
+                do {
+                    try device.lockForConfiguration()
+                    let initZoom = min(max(wideZoomFactor, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
+                    device.videoZoomFactor = initZoom
+                    if device.isExposureModeSupported(.continuousAutoExposure) {
+                        device.exposureMode = .continuousAutoExposure
+                    }
+                    device.setExposureTargetBias(self.targetEVBiasUnsafe, completionHandler: nil)
+                    device.unlockForConfiguration()
+                } catch {}
+                let initialStop = builtClassic.first(where: { $0.mm == 28 })
+                    ?? builtClassic.first(where: { $0.mm == 26 })
+                    ?? builtClassic.first(where: { $0.mm == 24 })
+                    ?? builtNative.first
+                    ?? AdaptiveFocalStop(id: "native_26", mm: 26, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true)
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.isFlashSupported = flashAvailable
+                    self.nativeFocalStops = builtNative
+                    self.classicFocalStops = builtClassic
+                    self.detectedLensSummary = lensSummary
+                    self.activeFocalStop = initialStop
+                }
+            }
+        }
+        #endif
     }
 
     func setAdaptiveFocalStop(_ stop: AdaptiveFocalStop) {
@@ -362,6 +506,10 @@ final class CameraSessionManager: NSObject, ObservableObject {
                vConn.isVideoRotationAngleSupported(targetAngle),
                vConn.videoRotationAngle != targetAngle {
                 vConn.videoRotationAngle = targetAngle
+                if vConn.isVideoMirroringSupported {
+                    vConn.automaticallyAdjustsVideoMirroring = false
+                    vConn.isVideoMirrored = self.isFrontCameraUnsafe
+                }
             }
             if let pConn = self.photoOutput.connection(with: .video),
                pConn.isVideoRotationAngleSupported(targetAngle),

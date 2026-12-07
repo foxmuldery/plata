@@ -662,7 +662,7 @@
   "自动": {
     "zh-Hant": "自動",
     "en": "Auto",
-    "ja": "オート",
+    "ja": "自動",
     "ko": "자동",
     "de": "Auto",
     "fr": "Auto",
@@ -3668,5 +3668,625 @@
     "fr": "Ouvrir EV et outils pro",
     "es": "Abrir EV y herramientas pro",
     "it": "Apri EV e strumenti pro"
+  },
+  "AG47 银盐相机": {
+    "zh-Hant": "AG47 銀鹽相機",
+    "en": "AG47 Silver Camera",
+    "ja": "AG47 銀塩カメラ",
+    "ko": "AG47 은염 카메라",
+    "de": "AG47 Silberkamera",
+    "fr": "Appareil Argentique AG47",
+    "es": "Cámara de Plata AG47",
+    "it": "Fotocamera Argentica AG47"
+  },
+  "设置": {
+    "zh-Hant": "設定",
+    "en": "Settings",
+    "ja": "設定",
+    "ko": "설정",
+    "de": "Einstellungen",
+    "fr": "Réglages",
+    "es": "Ajustes",
+    "it": "Impostazioni"
+  },
+  "胶卷陈列柜": {
+    "zh-Hant": "膠卷陳列櫃",
+    "en": "Film Cabinet",
+    "ja": "フィルムキャビネット",
+    "ko": "필름 진열장",
+    "de": "Filmschrank",
+    "fr": "Vitrine de Films",
+    "es": "Vitrina de Películas",
+    "it": "Vetrina Pellicole"
+  },
+  "装入胶卷": {
+    "zh-Hant": "裝入膠卷",
+    "en": "Load Film",
+    "ja": "フィルム装填",
+    "ko": "필름 장착",
+    "de": "Film einlegen",
+    "fr": "Charger le film",
+    "es": "Cargar película",
+    "it": "Carica pellicola"
+  },
+  "长按拖至底部装卷": {
+    "zh-Hant": "長按拖至底部裝卷",
+    "en": "Hold & drag a roll below to load",
+    "ja": "長押しで下へドラッグして装填",
+    "ko": "길게 눌러 아래로 끌어 장착",
+    "de": "Halten & zum Laden nach unten ziehen",
+    "fr": "Maintenir et glisser en bas pour charger",
+    "es": "Mantén y arrastra abajo para cargar",
+    "it": "Tieni premuto e trascina in basso per caricare"
+  },
+  "松手装入 · %@": {
+    "zh-Hant": "放手裝入 · %@",
+    "en": "Drop to Load · %@",
+    "ja": "離して装填 · %@",
+    "ko": "놓아서 장착 · %@",
+    "de": "Loslassen zum Laden · %@",
+    "fr": "Relâcher pour charger · %@",
+    "es": "Suelta para cargar · %@",
+    "it": "Rilascia per caricare · %@"
+  },
+  "拖至此装入 · %@": {
+    "zh-Hant": "拖至此裝入 · %@",
+    "en": "Drag Here to Load · %@",
+    "ja": "ここへドラッグして装填 · %@",
+    "ko": "여기로 끌어 장착 · %@",
+    "de": "Hierher ziehen · %@",
+    "fr": "Glisser ici · %@",
+    "es": "Arrastra aquí · %@",
+    "it": "Trascina qui · %@"
+  },
+  "低感细粒": {
+    "zh-Hant": "低感細粒",
+    "en": "Fine Grain",
+    "ja": "低感度微粒子",
+    "ko": "저감도 미립자",
+    "de": "Feinkorn",
+    "fr": "Grain Fin",
+    "es": "Grano Fino",
+    "it": "Grana Fine"
+  },
+  "经典街拍": {
+    "zh-Hant": "經典街拍",
+    "en": "Street",
+    "ja": "ストリート",
+    "ko": "스트리트",
+    "de": "Straße",
+    "fr": "Rue",
+    "es": "Calle",
+    "it": "Strada"
+  },
+  "暗光电影": {
+    "zh-Hant": "暗光電影",
+    "en": "Low Light",
+    "ja": "高感度・映画",
+    "ko": "저조도 시네",
+    "de": "Schwachlicht",
+    "fr": "Basse Lumière",
+    "es": "Poca Luz",
+    "it": "Scarsa Luce"
+  },
+  "我的配方": {
+    "zh-Hant": "我的配方",
+    "en": "My Recipes",
+    "ja": "マイレシピ",
+    "ko": "내 레시피",
+    "de": "Eigene Rezepte",
+    "fr": "Mes Recettes",
+    "es": "Mis Recetas",
+    "it": "Le Mie Ricette"
+  },
+  "默认": {
+    "zh-Hant": "預設",
+    "en": "Default",
+    "ja": "標準",
+    "ko": "기본",
+    "de": "Standard",
+    "fr": "Par défaut",
+    "es": "Predeterminado",
+    "it": "Predefinito"
+  },
+  "颗粒 ↓": {
+    "zh-Hant": "顆粒 ↓",
+    "en": "Grain ↓",
+    "ja": "粒子 ↓",
+    "ko": "입자 ↓",
+    "de": "Korn ↓",
+    "fr": "Grain ↓",
+    "es": "Grano ↓",
+    "it": "Grana ↓"
+  },
+  "收起详情": {
+    "zh-Hant": "收起詳情",
+    "en": "Hide Info",
+    "ja": "閉じる",
+    "ko": "접기",
+    "de": "Einklappen",
+    "fr": "Masquer",
+    "es": "Ocultar",
+    "it": "Nascondi"
+  },
+  "暂无符合筛选条件的胶卷": {
+    "zh-Hant": "暫無符合篩選條件的膠卷",
+    "en": "No matching films",
+    "ja": "該当するフィルムがありません",
+    "ko": "일치하는 필름이 없습니다",
+    "de": "Keine passenden Filme",
+    "fr": "Aucun film correspondant",
+    "es": "Sin películas coincidentes",
+    "it": "Nessuna pellicola trovata"
+  },
+  "当前筛选暂无胶卷": {
+    "zh-Hant": "目前篩選暫無膠卷",
+    "en": "No films in this category",
+    "ja": "この分類にフィルムはありません",
+    "ko": "이 분류에 필름이 없습니다",
+    "de": "Keine Filme in dieser Kategorie",
+    "fr": "Aucun film dans cette catégorie",
+    "es": "No hay películas en esta categoría",
+    "it": "Nessuna pellicola in questa categoria"
+  },
+  "前置自拍镜头": {
+    "zh-Hant": "前置自拍鏡頭",
+    "en": "Front Camera",
+    "ja": "フロントカメラ",
+    "ko": "전면 카메라",
+    "de": "Frontkamera",
+    "fr": "Caméra Frontale",
+    "es": "Cámara Frontal",
+    "it": "Fotocamera Anteriore"
+  },
+  "后置光学镜头": {
+    "zh-Hant": "後置光學鏡頭",
+    "en": "Rear Optical Lens",
+    "ja": "リア光学レンズ",
+    "ko": "후면 광학 렌즈",
+    "de": "Rückkamera-Optik",
+    "fr": "Optique Arrière",
+    "es": "Óptica Trasera",
+    "it": "Ottica Posteriore"
+  },
+  "暗房精修": {
+    "zh-Hant": "暗房精修",
+    "en": "Darkroom",
+    "ja": "暗室仕上げ",
+    "ko": "암실 정밀보정",
+    "de": "Dunkelkammer",
+    "fr": "Chambre Noire",
+    "es": "Cuarto Oscuro",
+    "it": "Camera Oscura"
+  },
+  "进入银盐暗房精修": {
+    "zh-Hant": "進入銀鹽暗房精修",
+    "en": "Open Silver Darkroom",
+    "ja": "銀塩暗室へ",
+    "ko": "은염 암실 열기",
+    "de": "Silber-Dunkelkammer öffnen",
+    "fr": "Ouvrir la chambre noire",
+    "es": "Abrir cuarto oscuro",
+    "it": "Apri camera oscura"
+  },
+  "裁切旋转": {
+    "zh-Hant": "裁切旋轉",
+    "en": "Crop & Rotate",
+    "ja": "トリミング",
+    "ko": "자르기·회전",
+    "de": "Zuschnitt",
+    "fr": "Recadrer",
+    "es": "Recorte",
+    "it": "Ritaglio"
+  },
+  "配方": {
+    "zh-Hant": "配方",
+    "en": "Recipe",
+    "ja": "レシピ",
+    "ko": "레시피",
+    "de": "Rezept",
+    "fr": "Recette",
+    "es": "Receta",
+    "it": "Ricetta"
+  },
+  "版本 %@ · 构建 %@": {
+    "zh-Hant": "版本 %@ · 建置 %@",
+    "en": "Version %@ · Build %@",
+    "ja": "バージョン %@ · ビルド %@",
+    "ko": "버전 %@ · 빌드 %@",
+    "de": "Version %@ · Build %@",
+    "fr": "Version %@ · Build %@",
+    "es": "Versión %@ · Comp. %@",
+    "it": "Versione %@ · Build %@"
+  },
+  "电子水平仪": {
+    "zh-Hant": "電子水平儀",
+    "en": "Electronic Level",
+    "ja": "電子水準器",
+    "ko": "전자 수평계",
+    "de": "Wasserwaage",
+    "fr": "Niveau Électronique",
+    "es": "Nivel Electrónico",
+    "it": "Livella Elettronica"
+  },
+  "拍摄方向": {
+    "zh-Hant": "拍攝方向",
+    "en": "Orientation",
+    "ja": "撮影方向",
+    "ko": "촬영 방향",
+    "de": "Ausrichtung",
+    "fr": "Orientation",
+    "es": "Orientación",
+    "it": "Orientamento"
+  },
+  "竖屏": {
+    "zh-Hant": "直向",
+    "en": "Portrait",
+    "ja": "縦向き",
+    "ko": "세로",
+    "de": "Hochformat",
+    "fr": "Portrait",
+    "es": "Vertical",
+    "it": "Verticale"
+  },
+  "横屏": {
+    "zh-Hant": "橫向",
+    "en": "Landscape",
+    "ja": "横向き",
+    "ko": "가로",
+    "de": "Querformat",
+    "fr": "Paysage",
+    "es": "Horizontal",
+    "it": "Orizzontale"
+  },
+  "界面语言": {
+    "zh-Hant": "介面語言",
+    "en": "Language",
+    "ja": "表示言語",
+    "ko": "언어",
+    "de": "Sprache",
+    "fr": "Langue",
+    "es": "Idioma",
+    "it": "Lingua"
+  },
+  "启动诊断记录": {
+    "zh-Hant": "啟動診斷記錄",
+    "en": "Launch Diagnostics",
+    "ja": "起動診断ログ",
+    "ko": "실행 진단 기록",
+    "de": "Startdiagnose",
+    "fr": "Diagnostics de Démarrage",
+    "es": "Diagnóstico de Inicio",
+    "it": "Diagnostica di Avvio"
+  },
+  "异常自动上报": {
+    "zh-Hant": "異常自動上報",
+    "en": "Auto Error Reporting",
+    "ja": "エラー自動送信",
+    "ko": "오류 자동 보고",
+    "de": "Automatischer Fehlerbericht",
+    "fr": "Rapport d'Erreurs Auto",
+    "es": "Informe Automático",
+    "it": "Segnalazione Automatica"
+  },
+  "导出近 10 次记录": {
+    "zh-Hant": "匯出近 10 次記錄",
+    "en": "Export Last 10",
+    "ja": "直近10回を出力",
+    "ko": "최근 10회 내보내기",
+    "de": "Letzte 10 exportieren",
+    "fr": "Exporter 10 sessions",
+    "es": "Exportar últimos 10",
+    "it": "Esporta ultimi 10"
+  },
+  "一键云端上报": {
+    "zh-Hant": "一鍵雲端上報",
+    "en": "Cloud Upload",
+    "ja": "クラウド送信",
+    "ko": "클라우드 전송",
+    "de": "Cloud-Upload",
+    "fr": "Envoyer au Cloud",
+    "es": "Subir a la Nube",
+    "it": "Invia al Cloud"
+  },
+  "上报中...": {
+    "zh-Hant": "上報中...",
+    "en": "Uploading...",
+    "ja": "送信中...",
+    "ko": "전송 중...",
+    "de": "Senden...",
+    "fr": "Envoi...",
+    "es": "Enviando...",
+    "it": "Invio..."
+  },
+  "近 %@ 次": {
+    "zh-Hant": "近 %@ 次",
+    "en": "Last %@",
+    "ja": "直近 %@ 回",
+    "ko": "최근 %@회",
+    "de": "Letzte %@",
+    "fr": "%@ dernières",
+    "es": "Últimos %@",
+    "it": "Ultimi %@"
+  },
+  "快门、拨盘与暗房实录声效": {
+    "zh-Hant": "快門、撥盤與暗房實錄聲效",
+    "en": "Recorded shutter, dial & darkroom acoustics",
+    "ja": "シャッター・ダイヤル・暗室の実録操作音",
+    "ko": "실제 녹음 셔터·다이얼·암실 사운드",
+    "de": "Echte Verschluss-, Rad- & Dunkelkammer-Klänge",
+    "fr": "Sons réels d'obturateur, molettes et labo",
+    "es": "Sonidos reales de obturador y cuarto oscuro",
+    "it": "Suoni reali di otturatore e camera oscura"
+  },
+  "快门、拨盘与滤镜机械声": {
+    "zh-Hant": "快門、撥盤與濾鏡機械聲",
+    "en": "Recorded shutter, dial & filter acoustics",
+    "ja": "シャッター・ダイヤル・フィルターの機械音",
+    "ko": "셔터·다이얼·필터 기계음",
+    "de": "Mechanische Verschluss-, Rad- & Filtergeräusche",
+    "fr": "Acoustique mécanique d'obturateur et filtres",
+    "es": "Acústica mecánica de obturador y filtros",
+    "it": "Acustica meccanica di otturatore e filtri"
+  },
+  "棘轮刻度与快门阻尼震动": {
+    "zh-Hant": "棘輪刻度與快門阻尼震動",
+    "en": "Detent ticks and shutter damping haptics",
+    "ja": "クリック感とシャッター振動フィードバック",
+    "ko": "래칫 눈금 및 셔터 댐핑 진동",
+    "de": "Rastklicks und Verschluss-Haptik",
+    "fr": "Crans tactiles et retour d'obturateur",
+    "es": "Clics mecánicos y respuesta háptica",
+    "it": "Scatti tattili e feedback otturatore"
+  },
+  "棘轮刻度与快门阻尼反馈": {
+    "zh-Hant": "棘輪刻度與快門阻尼回饋",
+    "en": "Detent ticks and shutter damping haptics",
+    "ja": "クリック感とシャッター振動フィードバック",
+    "ko": "래칫 눈금 및 셔터 댐핑 피드백",
+    "de": "Rastklicks und Verschluss-Haptik",
+    "fr": "Crans tactiles et retour d'obturateur",
+    "es": "Clics mecánicos y respuesta háptica",
+    "it": "Scatti tattili e feedback otturatore"
+  },
+  "取景器中线水平归零微震提示": {
+    "zh-Hant": "取景器中線水平歸零微震提示",
+    "en": "Subtle haptic tick when horizon aligns at 0°",
+    "ja": "水平0°一致時に繊細な振動でお知らせ",
+    "ko": "수평 0° 정렬 시 미세 진동 알림",
+    "de": "Dezentes Haptik-Signal bei 0°-Horizont",
+    "fr": "Vibration discrète lorsque l'horizon est à 0°",
+    "es": "Vibración sutil al nivelar el horizonte a 0°",
+    "it": "Vibrazione lieve con orizzonte a 0°"
+  },
+  "取景器水平归零微震提示": {
+    "zh-Hant": "取景器水平歸零微震提示",
+    "en": "Subtle haptic tick when horizon aligns at 0°",
+    "ja": "水平0°一致時に繊細な振動でお知らせ",
+    "ko": "수평 0° 정렬 시 미세 진동 알림",
+    "de": "Dezentes Haptik-Signal bei 0°-Horizont",
+    "fr": "Vibration discrète lorsque l'horizon est à 0°",
+    "es": "Vibración sutil al nivelar el horizonte a 0°",
+    "it": "Vibrazione lieve con orizzonte a 0°"
+  },
+  "遇报错时匿名上传近 10 次启动记录": {
+    "zh-Hant": "遇報錯時匿名上傳近 10 次啟動記錄",
+    "en": "Anonymously upload last 10 launch logs on error",
+    "ja": "エラー時に直近10回の起動ログを匿名送信",
+    "ko": "오류 시 최근 10회 실행 로그 익명 전송",
+    "de": "Bei Fehlern letzte 10 Startprotokolle anonym senden",
+    "fr": "Envoi anonyme des 10 derniers journaux en cas d'erreur",
+    "es": "Enviar anónimamente los últimos 10 registros si hay error",
+    "it": "Invia in modo anonimo gli ultimi 10 log in caso di errore"
+  },
+  "支持联网检测最新测试版": {
+    "zh-Hant": "支援聯網檢測最新測試版",
+    "en": "Check online for the latest beta build",
+    "ja": "最新のベータ版をオンラインで確認",
+    "ko": "최신 베타 빌드 온라인 확인",
+    "de": "Online nach der neuesten Beta-Version suchen",
+    "fr": "Vérifier en ligne la dernière version bêta",
+    "es": "Buscar en línea la última beta",
+    "it": "Controlla online l'ultima versione beta"
+  },
+  "下载并安装 v%@": {
+    "zh-Hant": "下載並安裝 v%@",
+    "en": "Download & Install v%@",
+    "ja": "v%@ をダウンロードしてインストール",
+    "ko": "v%@ 다운로드 및 설치",
+    "de": "v%@ laden & installieren",
+    "fr": "Télécharger et installer v%@",
+    "es": "Descargar e instalar v%@",
+    "it": "Scarica e installa v%@"
+  },
+  "正在下载更新 · %@%%": {
+    "zh-Hant": "正在下載更新 · %@%%",
+    "en": "Downloading Update · %@%%",
+    "ja": "アップデートをダウンロード中 · %@%%",
+    "ko": "업데이트 다운로드 중 · %@%%",
+    "de": "Update wird geladen · %@%%",
+    "fr": "Téléchargement · %@%%",
+    "es": "Descargando actualización · %@%%",
+    "it": "Download aggiornamento · %@%%"
+  },
+  "已存至 %@ · %@": {
+    "zh-Hant": "已存至 %@ · %@",
+    "en": "Saved to %@ · %@",
+    "ja": "%@ に保存 · %@",
+    "ko": "%@에 저장 · %@",
+    "de": "Gespeichert in %@ · %@",
+    "fr": "Enregistré dans %@ · %@",
+    "es": "Guardado en %@ · %@",
+    "it": "Salvato in %@ · %@"
+  },
+  "已存至 M%d · %@": {
+    "zh-Hant": "已存至 M%d · %@",
+    "en": "Saved to M%d · %@",
+    "ja": "M%d に保存 · %@",
+    "ko": "M%d에 저장 · %@",
+    "de": "Gespeichert in M%d · %@",
+    "fr": "Enregistré dans M%d · %@",
+    "es": "Guardado en M%d · %@",
+    "it": "Salvato in M%d · %@"
+  },
+  "手动锁焦 · MF": {
+    "zh-Hant": "手動鎖焦 · MF",
+    "en": "Manual Focus · MF",
+    "ja": "マニュアルフォーカス · MF",
+    "ko": "수동 초점 · MF",
+    "de": "Manueller Fokus · MF",
+    "fr": "Mise au point manuelle · MF",
+    "es": "Enfoque manual · MF",
+    "it": "Messa a fuoco manuale · MF"
+  },
+  "自动对焦 · AF": {
+    "zh-Hant": "自動對焦 · AF",
+    "en": "Auto Focus · AF",
+    "ja": "オートフォーカス · AF",
+    "ko": "자동 초점 · AF",
+    "de": "Autofokus · AF",
+    "fr": "Autofocus · AF",
+    "es": "Enfoque automático · AF",
+    "it": "Autofocus · AF"
+  },
+  "当前镜头不支持闪光灯": {
+    "zh-Hant": "目前鏡頭不支援閃光燈",
+    "en": "Flash unavailable on this lens",
+    "ja": "このレンズではフラッシュを使用できません",
+    "ko": "현재 렌즈는 플래시를 지원하지 않습니다",
+    "de": "Blitz für dieses Objektiv nicht verfügbar",
+    "fr": "Flash indisponible sur cet objectif",
+    "es": "Flash no disponible en este lente",
+    "it": "Flash non disponibile su questo obiettivo"
+  },
+  "展开或收起拉丝钛银副控制条": {
+    "zh-Hant": "展開或收起拉絲鈦銀副控制條",
+    "en": "Toggle brushed silver control bar",
+    "ja": "シルバーコントロールバーを開閉",
+    "ko": "실버 컨트롤 바 열기/닫기",
+    "de": "Silberne Steuerleiste umschalten",
+    "fr": "Afficher/masquer la barre argentée",
+    "es": "Mostrar/ocultar barra plateada",
+    "it": "Mostra/nascondi barra argentata"
+  },
+  "机身记忆预设 %@，轻点切换，长按覆盖保存": {
+    "zh-Hant": "機身記憶預設 %@，輕點切換，長按覆蓋儲存",
+    "en": "Memory slot %@: tap to cycle, hold to save",
+    "ja": "メモリー %@：タップで切替、長押しで保存",
+    "ko": "메모리 %@: 탭하여 전환, 길게 눌러 저장",
+    "de": "Speicherplatz %@: tippen zum Wechseln, halten zum Speichern",
+    "fr": "Mémoire %@ : toucher pour changer, maintenir pour enregistrer",
+    "es": "Memoria %@: toca para cambiar, mantén para guardar",
+    "it": "Memoria %@: tocca per cambiare, tieni premuto per salvare"
+  },
+  "本次": {
+    "zh-Hant": "本次",
+    "en": "Current",
+    "ja": "今回",
+    "ko": "현재",
+    "de": "Aktuell",
+    "fr": "Actuel",
+    "es": "Actual",
+    "it": "Attuale"
+  },
+  "暂无启动记录": {
+    "zh-Hant": "暫無啟動記錄",
+    "en": "No launch logs yet",
+    "ja": "起動ログはまだありません",
+    "ko": "실행 기록이 없습니다",
+    "de": "Noch keine Startprotokolle",
+    "fr": "Aucun journal disponible",
+    "es": "Sin registros aún",
+    "it": "Nessun log disponibile"
+  },
+  "保存或分享配方": {
+    "zh-Hant": "儲存或分享配方",
+    "en": "Save or Share Recipe",
+    "ja": "レシピを保存または共有",
+    "ko": "레시피 저장 또는 공유",
+    "de": "Rezept speichern oder teilen",
+    "fr": "Enregistrer ou partager la recette",
+    "es": "Guardar o compartir receta",
+    "it": "Salva o condividi ricetta"
+  },
+  "复原": {
+    "zh-Hant": "復原",
+    "en": "Reset",
+    "ja": "リセット",
+    "ko": "초기화",
+    "de": "Zurücksetzen",
+    "fr": "Réinitialiser",
+    "es": "Restablecer",
+    "it": "Ripristina"
+  },
+  "镜像": {
+    "zh-Hant": "鏡像",
+    "en": "Flip",
+    "ja": "反転",
+    "ko": "좌우반전",
+    "de": "Spiegeln",
+    "fr": "Miroir",
+    "es": "Reflejar",
+    "it": "Rifletti"
+  },
+  "水平": {
+    "zh-Hant": "水平",
+    "en": "Level",
+    "ja": "水平",
+    "ko": "수평",
+    "de": "Horizont",
+    "fr": "Niveau",
+    "es": "Nivel",
+    "it": "Livella"
+  },
+  "无展签": {
+    "zh-Hant": "無展簽",
+    "en": "No Plaque",
+    "ja": "キャプションなし",
+    "ko": "명판 없음",
+    "de": "Ohne Plakette",
+    "fr": "Sans cartel",
+    "es": "Sin ficha",
+    "it": "Senza targhetta"
+  },
+  "展签关": {
+    "zh-Hant": "展簽關",
+    "en": "Plaque Off",
+    "ja": "キャプションオフ",
+    "ko": "명판 끔",
+    "de": "Plakette aus",
+    "fr": "Cartel désactivé",
+    "es": "Ficha desactivada",
+    "it": "Targhetta off"
+  },
+  "胶卷色卡": {
+    "zh-Hant": "膠卷色卡",
+    "en": "Film & Swatch",
+    "ja": "フィルム＆色票",
+    "ko": "필름·톤바",
+    "de": "Film & Graukeil",
+    "fr": "Film & Nuancier",
+    "es": "Película y Escala",
+    "it": "Pellicola e Scala"
+  },
+  "暗房 · LAB": {
+    "zh-Hant": "暗房 · LAB",
+    "en": "DARKROOM · LAB",
+    "ja": "暗室 · LAB",
+    "ko": "암실 · LAB",
+    "de": "DUNKELKAMMER",
+    "fr": "CHAMBRE NOIRE",
+    "es": "CUARTO OSCURO",
+    "it": "CAMERA OSCURA"
+  },
+  "导出失败，请重试": {
+    "zh-Hant": "匯出失敗，請重試",
+    "en": "Export failed, please retry",
+    "ja": "書き出しに失敗しました",
+    "ko": "내보내기 실패, 다시 시도하세요",
+    "de": "Export fehlgeschlagen",
+    "fr": "Échec de l'exportation",
+    "es": "Error al exportar",
+    "it": "Esportazione non riuscita"
   }
 }
