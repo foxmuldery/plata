@@ -36,6 +36,7 @@ class NegativeStorage(private val context: Context) {
             "$STAGING_SESSION_PREFIX${UUID.randomUUID().toString().replace("-", "")}"
 
         private val processSessionLocks = HashMap<String, SessionStagingHandle>()
+        private val processCommitCoordinators = ProcessCommitCoordinatorRegistry()
 
         internal class SessionStagingHandle(
             val dir: File,
@@ -369,7 +370,8 @@ class NegativeStorage(private val context: Context) {
 
                         // Step 3d: Single atomic commit confirmation point — removing `.inflight_*`
                         // promotes `outFile` from unconfirmed to durably committed.
-                        if (!marker.delete() && marker.exists()) {
+                        // A missing output or marker is not a successful confirmation.
+                        if (!outFile.isFile || !marker.delete()) {
                             runCatching { outFile.delete() }
                             if (!outFile.exists()) {
                                 runCatching { marker.delete() }
@@ -402,24 +404,42 @@ class NegativeStorage(private val context: Context) {
         }
     }
 
-    private val coordinator = ImportCommitCoordinator()
+    /**
+     * The commit queue and its one-time recovery belong to the directory for the lifetime of
+     * the app process, not to an Activity. A replacement UI must never recover a live publish.
+     * The key uses the fixed app-private directory spelling without disk I/O under this lock.
+     */
+    internal class ProcessCommitCoordinatorRegistry(
+        private val newCoordinator: () -> ImportCommitCoordinator = { ImportCommitCoordinator() }
+    ) {
+        private val coordinators = HashMap<String, ImportCommitCoordinator>()
 
-    init {
-        coordinator.scheduleStartupRecovery(
-            destDirProvider = { negativesDir },
-            stagingRootDirProvider = { stagingRootDir },
-            activeSessionId = PROCESS_STAGING_SESSION_ID
-        )
+        @Synchronized
+        fun forDirectory(destDir: File, stagingRootDir: File): ImportCommitCoordinator {
+            val key = destDir.absolutePath
+            return coordinators.getOrPut(key) {
+                newCoordinator().also { coordinator ->
+                    coordinator.scheduleStartupRecovery(
+                        destDirProvider = { destDir },
+                        stagingRootDirProvider = { stagingRootDir }
+                    )
+                }
+            }
+        }
     }
+
+    private val filesRoot = context.filesDir
+    private val coordinator = processCommitCoordinators.forDirectory(
+        File(filesRoot, "negatives"),
+        File(filesRoot, "negatives_staging")
+    )
 
     fun beginImportGeneration(): Long = coordinator.beginGeneration()
 
     fun currentImportGeneration(): Long = coordinator.currentGeneration()
 
-    fun shutdown() = coordinator.shutdown()
-
     private val negativesDir: File
-        get() = File(context.filesDir, "negatives").apply {
+        get() = File(filesRoot, "negatives").apply {
             if (!exists()) mkdirs()
         }
 
@@ -429,7 +449,7 @@ class NegativeStorage(private val context: Context) {
      * `sess_<uuid>/` subdirectory so startup recovery only cleans dead processes' dirs.
      */
     private val stagingRootDir: File
-        get() = File(context.filesDir, "negatives_staging").apply {
+        get() = File(filesRoot, "negatives_staging").apply {
             if (!exists()) mkdirs()
         }
 

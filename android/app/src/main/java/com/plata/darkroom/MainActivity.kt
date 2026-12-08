@@ -716,7 +716,6 @@ private fun PlataAppRoot(
             selfTimerJob?.cancel()
             cameraController.stop()
             audio.release()
-            negativeStorage.shutdown()
         }
     }
 

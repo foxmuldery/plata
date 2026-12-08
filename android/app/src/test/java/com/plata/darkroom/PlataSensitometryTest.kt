@@ -1211,6 +1211,99 @@ class PlataSensitometryTest {
     }
 
     @Test
+    fun round10AuditA10RecreatedStorageSharesWriterAndDoesNotRecoverLivePublish() {
+        val root = kotlin.io.path.createTempDirectory("ag47_r10_recreated").toFile()
+        val dest = File(root, "negatives").apply { mkdirs() }
+        val stagingRoot = File(root, "negatives_staging").apply { mkdirs() }
+        val renamed = java.util.concurrent.CountDownLatch(1)
+        val allowConfirmation = java.util.concurrent.CountDownLatch(1)
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val timeout = java.util.concurrent.TimeUnit.SECONDS
+        val instances = java.util.concurrent.atomic.AtomicInteger()
+        val registry = com.plata.darkroom.data.NegativeStorage.ProcessCommitCoordinatorRegistry {
+            instances.incrementAndGet()
+            com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator(
+                publishFile = { src, dst ->
+                    if (!src.renameTo(dst)) false else {
+                        renamed.countDown()
+                        check(allowConfirmation.await(5, timeout))
+                        true
+                    }
+                }
+            )
+        }
+        val originalOwner = registry.forDirectory(dest, stagingRoot)
+        try {
+            val originals = (1..40).associateWith { index ->
+                File(dest, "NEG_original_${index}.jpg").apply {
+                    writeBytes(byteArrayOf(index.toByte()))
+                    assertTrue(setLastModified(1_700_000_000_000L + index * 1000))
+                }
+            }
+            // Use the active production session name so startup recovery cannot reap fixture staging.
+            val activeDir = File(stagingRoot, com.plata.darkroom.data.NegativeStorage.PROCESS_STAGING_SESSION_ID)
+                .apply { mkdirs() }
+            val payload = byteArrayOf(70, 71, 72, 73)
+            val staged = File(activeDir, "stage_recreate.tmp").apply { writeBytes(payload) }
+            val generation = originalOwner.beginGeneration()
+            val result = executor.submit<File?> {
+                originalOwner.commitStagedFile(staged, dest, expectedGeneration = generation)
+            }
+            assertTrue("Old writer must be suspended after real rename", renamed.await(5, timeout))
+            assertEquals(41, dest.listFiles()!!.count { it.name.startsWith("NEG_") })
+            assertEquals(1, dest.listFiles()!!.count { it.name.startsWith(".inflight_") })
+
+            // One more call is made by the replacement storage without stopping the old owner.
+            val replacement = registry.forDirectory(File(root, "negatives"), File(root, "negatives_staging"))
+            org.junit.Assert.assertSame(originalOwner, replacement)
+            assertEquals(1, instances.get())
+            assertEquals(generation, replacement.currentGeneration())
+            assertTrue(originals.values.all { it.exists() })
+
+            allowConfirmation.countDown()
+            val output = result.get(5, timeout)
+            assertNotNull(output)
+            org.junit.Assert.assertArrayEquals(payload, output!!.readBytes())
+            assertFalse(originals.getValue(1).exists())
+            for (index in 2..40) {
+                org.junit.Assert.assertArrayEquals(byteArrayOf(index.toByte()), originals.getValue(index).readBytes())
+            }
+            assertEquals(40, dest.listFiles()!!.count { com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it) })
+            assertTrue(dest.listFiles()!!.none { it.name.startsWith(".inflight_") })
+            assertTrue(activeDir.listFiles()!!.none { it.name.endsWith(".tmp") })
+        } finally {
+            allowConfirmation.countDown()
+            executor.shutdownNow()
+            executor.awaitTermination(5, timeout)
+            originalOwner.shutdown()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun round10AuditA10MissingConfirmationMarkerNeverReportsSuccessOrEvicts() {
+        val root = kotlin.io.path.createTempDirectory("ag47_r10_missing_marker").toFile()
+        val dest = File(root, "negatives").apply { mkdirs() }
+        val existing = File(dest, "NEG_existing.jpg").apply { writeBytes(byteArrayOf(1)) }
+        val staged = File(root, "stage.tmp").apply { writeBytes(byteArrayOf(2)) }
+        val coordinator = com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator(
+            publishFile = { src, dst ->
+                check(src.renameTo(dst))
+                check(com.plata.darkroom.data.NegativeStorage.inflightMarkerFor(dest, dst.name).delete())
+                true
+            }
+        )
+        try {
+            org.junit.Assert.assertNull(coordinator.commitStagedFile(staged, dest, maxKeep = 1))
+            assertEquals(listOf(existing), dest.listFiles()!!.toList())
+            org.junit.Assert.assertArrayEquals(byteArrayOf(1), existing.readBytes())
+        } finally {
+            coordinator.shutdown()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun round9AuditA10StartupRecoveryNeverDeletesActiveProcessStagingAndCleansDeadSession() {
         val dir = kotlin.io.path.createTempDirectory("ag47_r9_active_dir").toFile()
         val stagingRoot = kotlin.io.path.createTempDirectory("ag47_r9_staging_root").toFile()
