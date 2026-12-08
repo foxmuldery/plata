@@ -402,19 +402,21 @@ private fun PlataAppRoot(
         currentNegative = latest
         diagnostics.log("Storage", "Reference & latest negative loaded (${latest.width}x${latest.height})")
 
-        // Silent non-blocking startup OTA check against GitHub Releases feed
-        runCatching {
-            when (val res = PlataAppUpdater.checkForUpdate(currentVersionCode)) {
-                is UpdateCheckResult.UpdateAvailable -> {
-                    availableUpdate = res.release
-                    updateStatusText = PlataL10n.trf("发现新版本 v%@ (Build %@)", appLanguage, res.release.versionName, res.release.versionCode)
-                    diagnostics.log("Updater", "Update available: v${res.release.versionName} (b${res.release.versionCode})")
-                }
-                is UpdateCheckResult.UpToDate -> {
-                    updateStatusText = PlataL10n.trf("当前已是最新版本 v%@ (Build %@)", appLanguage, currentVersionName, currentVersionCode)
-                }
-                is UpdateCheckResult.Error -> {
-                    // Stay silent on offline launch
+        // Silent non-blocking startup OTA check against GitHub Releases feed (direct flavor only)
+        if (BuildConfig.ENABLE_SELF_UPDATER) {
+            runCatching {
+                when (val res = PlataAppUpdater.checkForUpdate(currentVersionCode)) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        availableUpdate = res.release
+                        updateStatusText = PlataL10n.trf("发现新版本 v%@ (Build %@)", appLanguage, res.release.versionName, res.release.versionCode)
+                        diagnostics.log("Updater", "Update available: v${res.release.versionName} (b${res.release.versionCode})")
+                    }
+                    is UpdateCheckResult.UpToDate -> {
+                        updateStatusText = PlataL10n.trf("当前已是最新版本 v%@ (Build %@)", appLanguage, currentVersionName, currentVersionCode)
+                    }
+                    is UpdateCheckResult.Error -> {
+                        // Stay silent on offline launch
+                    }
                 }
             }
         }
@@ -481,7 +483,7 @@ private fun PlataAppRoot(
                         currentNegative = savedBmp
                         negativeCount = negativeStorage.loadNegativeCount()
                         val exportParams = params.copy(grainSeed = capturedSeed, showOriginal = false)
-                        withContext(Dispatchers.IO) {
+                        val exportRes = withContext(Dispatchers.IO) {
                             runCatching {
                                 PlataOffscreenExporter.renderAndExportPrint(
                                     context = context,
@@ -490,8 +492,17 @@ private fun PlataAppRoot(
                                 )
                             }
                         }
-                        diagnostics.log("Capture", "Saved monochrome print ${params.baseRecipeName} (${params.colorFilter.code})")
-                        postBanner(PlataL10n.trf("已保存 · %@", appLanguage, params.baseRecipeName))
+                        if (exportRes.isSuccess) {
+                            diagnostics.log("Capture", "Saved monochrome print ${params.baseRecipeName} (${params.colorFilter.code})")
+                            postBanner(PlataL10n.trf("已保存 · %@", appLanguage, params.baseRecipeName))
+                        } else {
+                            val errMsg = exportRes.exceptionOrNull()?.message ?: "unknown"
+                            diagnostics.log("Capture", "Negative saved, but offscreen print export failed: $errMsg", level = "ERROR")
+                            postBanner(PlataL10n.tr("底片已入库，但成片渲染失败，请在暗房重冲", appLanguage))
+                        }
+                    } else {
+                        diagnostics.log("Capture", "Failed to decode/save captured JPEG negative", level = "ERROR")
+                        postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                     }
                 }
             },
@@ -734,13 +745,24 @@ private fun PlataAppRoot(
         if (granted) postBanner(PlataL10n.tr("已开启实时黑白取景", appLanguage)) else postBanner(PlataL10n.tr("未授予相机权限，保持样片模式", appLanguage))
     }
 
+    var importJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val importGeneration = remember { java.util.concurrent.atomic.AtomicLong(0L) }
+
     val galleryPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            scope.launch {
+            val gen = importGeneration.incrementAndGet()
+            importJob?.cancel()
+            importJob = scope.launch {
                 val imported = withContext(Dispatchers.IO) {
                     negativeStorage.importFromGalleryUri(uri)
+                }
+                if (importGeneration.get() != gen) {
+                    if (imported != null && imported !== currentNegative && imported !== samplePhoto) {
+                        imported.recycle()
+                    }
+                    return@launch
                 }
                 if (imported != null) {
                     currentNegative = imported
@@ -757,7 +779,7 @@ private fun PlataAppRoot(
                     diagnostics.log("Darkroom", "Imported gallery negative ${imported.width}x${imported.height}")
                     postBanner(PlataL10n.tr("已载入相册底片", appLanguage))
                 } else {
-                    postBanner(PlataL10n.tr("底片读取失败", appLanguage))
+                    postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
                 }
             }
         }
@@ -922,7 +944,7 @@ private fun PlataAppRoot(
                             maxAutoGain = maxAutoGain,
                             useSpectralLUT = spectralEngineEnabled
                         ).copy(
-                            chemistryMode = payload.resolvedChemistry(),
+                            chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
                             matStyle = payload.resolvedMatStyle(),
                             paperBorder = (payload.resolvedMatStyle() != PrintMatStyle.FULL_BLEED)
                         )
@@ -955,7 +977,7 @@ private fun PlataAppRoot(
                         scope.launch {
                             withContext(Dispatchers.IO) {
                                 val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
-                                PlataOffscreenExporter.saveStandaloneBitmapToGallery(context, card, "PLATA_CARD_${payload.displayTitle()}")
+                                PlataOffscreenExporter.saveStandaloneBitmapToGallery(context, card, "Ag47_CARD_${payload.displayTitle()}")
                                 card.recycle()
                             }
                             diagnostics.log("Darkroom", "Saved archival recipe card (${payload.displayTitle()})")
@@ -965,7 +987,7 @@ private fun PlataAppRoot(
                         scope.launch {
                             val res = withContext(Dispatchers.IO) {
                                 val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
-                                val out = PlataOffscreenExporter.saveStandaloneBitmapToGallery(context, card, "PLATA_CARD_${payload.displayTitle()}")
+                                val out = PlataOffscreenExporter.saveStandaloneBitmapToGallery(context, card, "Ag47_CARD_${payload.displayTitle()}")
                                 card.recycle()
                                 out
                             }
@@ -1055,7 +1077,7 @@ private fun PlataAppRoot(
                         runCatching {
                             val json = recipeRepo.exportCalibrationJson(appVersion = currentVersionName)
                             val dir = File(context.cacheDir, "diagnostics").apply { if (!exists()) mkdirs() }
-                            val file = File(dir, "PLATA_Calibration_v$currentVersionName.json")
+                            val file = File(dir, "Ag47_Calibration_v$currentVersionName.json")
                             file.writeText(json, Charsets.UTF_8)
                             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -1278,6 +1300,7 @@ private fun PlataAppRoot(
                         showCalibrationLab = true
                     },
                     onCheckForUpdate = {
+                        if (!BuildConfig.ENABLE_SELF_UPDATER) return@DiagnosticsSheet
                         isCheckingUpdate = true
                         updateStatusText = PlataL10n.tr("正在连接 GitHub Releases 更新源...", appLanguage)
                         scope.launch {
@@ -1301,8 +1324,9 @@ private fun PlataAppRoot(
                         }
                     },
                     onInstallUpdate = { release ->
+                        if (!BuildConfig.ENABLE_SELF_UPDATER) return@DiagnosticsSheet
                         if (!PlataAppUpdater.canRequestPackageInstalls(context)) {
-                            updateStatusText = PlataL10n.tr("请在系统设置中允许 PLATA 安装更新包后返回重试", appLanguage)
+                            updateStatusText = PlataL10n.tr("请在系统设置中允许 Ag47 安装更新包后返回重试", appLanguage)
                             diagnostics.log("Updater", "Requesting unknown-sources install permission")
                             runCatching { context.startActivity(PlataAppUpdater.buildInstallPermissionIntent(context)) }
                             return@DiagnosticsSheet
@@ -1324,7 +1348,12 @@ private fun PlataAppRoot(
                                 if (outcome.usedDelta) {
                                     updateStatusText = "增量合成校验通过（仅下载 $dlMb MB），正在唤起安装..."
                                 }
-                                PlataAppUpdater.launchApkInstaller(context, outcome.apkFile).onFailure { err ->
+                                PlataAppUpdater.launchApkInstaller(
+                                    context = context,
+                                    apkFile = outcome.apkFile,
+                                    expectedMinVersionCode = release.versionCode.toLong(),
+                                    expectedSignerCertSha256 = release.signerCertSha256.takeIf { it.isNotBlank() }
+                                ).onFailure { err ->
                                     updateStatusText = PlataL10n.trf("唤起系统安装器失败：%@", appLanguage, err.message ?: "")
                                     diagnostics.log("Updater", "Installer launch failed: ${err.message}", level = "ERROR")
                                 }
@@ -1901,10 +1930,9 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.tr(if (next) "亚当斯 Zone 0–X 六阶区域透视 · ON" else "区域透视 · OFF", appLanguage))
                     },
                     onCycleChemistryMode = {
-                        val next = params.chemistryMode.next()
                         activeMemorySlot = null
-                        params = params.copy(chemistryMode = next)
-                        postBanner(PlataL10n.tr(next.labelZh, appLanguage))
+                        params = params.copy(chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD)
+                        postBanner(PlataL10n.tr(com.plata.darkroom.model.DarkroomChemistryMode.STANDARD.labelZh, appLanguage))
                     },
                     onCycleExportPreset = {
                         val next = exportPreset.next()

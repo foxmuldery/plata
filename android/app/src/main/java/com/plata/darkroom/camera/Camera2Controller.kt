@@ -39,6 +39,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 class Camera2Controller(
@@ -161,6 +162,7 @@ class Camera2Controller(
 
     private val isCapturing = AtomicBoolean(false)
     private val inFlightDngWrites = AtomicInteger(0)
+    private val captureGeneration = AtomicLong(0L)
     private val dngWriteExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "PlataDngWriter").apply { isDaemon = true }
     }
@@ -168,8 +170,11 @@ class Camera2Controller(
     private var lastThermalPollMs: Long = 0L
 
     private val rawSyncLock = Any()
-    private var pendingRawImage: Image? = null
-    private var pendingRawResult: TotalCaptureResult? = null
+    private val pendingRawImages = LinkedHashMap<Long, Pair<Image, Long>>() // sensorTimestamp -> (Image, arrivedMs)
+    private val pendingRawResults = LinkedHashMap<Long, Pair<TotalCaptureResult, Long>>() // sensorTimestamp -> (Result, arrivedMs)
+    @Volatile
+    var lastRawFallbackReason: String? = null
+        private set
 
     @SuppressLint("MissingPermission")
     fun start(surfaceTexture: SurfaceTexture) {
@@ -602,14 +607,32 @@ class Camera2Controller(
     }
 
     fun shouldUseRawForCurrentShot(): Boolean {
-        if (hardwareTier == HardwarePipelineTier.HIGH_SPEED_OPTICAL) return false
-        if (!isRawSupported || rawImageReader == null) return false
-        if (!latestThermalHeadroom.isNaN() && latestThermalHeadroom >= 0.85f) return false
-        val nowMs = System.currentTimeMillis()
-        val isRapidBurst = (nowMs - lastCaptureTimestampMs) < 1250L || inFlightDngWrites.get() >= 1
-        lastCaptureTimestampMs = nowMs
-        if (isRapidBurst) return false
-        return lastLiveIso < 1200
+        lastRawFallbackReason = null
+        when (captureSourceMode) {
+            CaptureSourceMode.PROCESSED -> return false
+            CaptureSourceMode.FORCE_RAW -> {
+                if (!isRawSupported || rawImageReader == null) {
+                    lastRawFallbackReason = "设备或当前镜头不支持 Camera2 RAW_SENSOR，已自动降级为标准光学流"
+                    onCameraSuspended(lastRawFallbackReason!!)
+                    return false
+                }
+                if (inFlightDngWrites.get() >= 2) {
+                    lastRawFallbackReason = "RAW 写入队列繁忙，本帧降级为标准光学流"
+                    return false
+                }
+                return true
+            }
+            CaptureSourceMode.AUTO_RAW -> {
+                if (hardwareTier == HardwarePipelineTier.HIGH_SPEED_OPTICAL) return false
+                if (!isRawSupported || rawImageReader == null) return false
+                if (!latestThermalHeadroom.isNaN() && latestThermalHeadroom >= 0.85f) return false
+                val nowMs = System.currentTimeMillis()
+                val isRapidBurst = (nowMs - lastCaptureTimestampMs) < 1250L || inFlightDngWrites.get() >= 1
+                lastCaptureTimestampMs = nowMs
+                if (isRapidBurst) return false
+                return lastLiveIso < 1200
+            }
+        }
     }
 
     fun captureStillNegative(): Boolean {
@@ -617,8 +640,10 @@ class Camera2Controller(
         val session = captureSession ?: return false
         val rSurface = imageReader?.surface ?: return false
         if (!isCapturing.compareAndSet(false, true)) return false
-        val captureRaw = shouldUseRawForCurrentShot() && saveRawDngToGallery
+        val rawAllowed = shouldUseRawForCurrentShot()
+        val captureRaw = rawAllowed && (captureSourceMode == CaptureSourceMode.FORCE_RAW || saveRawDngToGallery)
         val rawSurface = if (captureRaw) rawImageReader?.surface else null
+        val shotGeneration = captureGeneration.get()
         return runCatching {
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(rSurface)
@@ -653,8 +678,8 @@ class Camera2Controller(
                         result: TotalCaptureResult
                     ) {
                         isCapturing.set(false)
-                        if (rawSurface != null) {
-                            onRawResultArrived(result)
+                        if (rawSurface != null && shotGeneration == captureGeneration.get()) {
+                            onRawResultArrived(result, shotGeneration)
                         }
                         // Re-assert repeating preview stream so Camera2 HAL never stalls after capture
                         applyRepeatingPreviewRequest()
@@ -666,7 +691,7 @@ class Camera2Controller(
                         failure: android.hardware.camera2.CaptureFailure
                     ) {
                         isCapturing.set(false)
-                        clearPendingRaw()
+                        pruneStalePendingRawLocked(System.currentTimeMillis(), forceAll = false)
                         applyRepeatingPreviewRequest()
                     }
                 },
@@ -675,48 +700,71 @@ class Camera2Controller(
             true
         }.getOrElse {
             isCapturing.set(false)
-            clearPendingRaw()
             false
         }
     }
 
+    private fun pruneStalePendingRawLocked(nowMs: Long, forceAll: Boolean) {
+        val imgIt = pendingRawImages.entries.iterator()
+        while (imgIt.hasNext()) {
+            val entry = imgIt.next()
+            if (forceAll || (nowMs - entry.value.second) > 5_000L || pendingRawImages.size > 3) {
+                runCatching { entry.value.first.close() }
+                imgIt.remove()
+            }
+        }
+        val resIt = pendingRawResults.entries.iterator()
+        while (resIt.hasNext()) {
+            val entry = resIt.next()
+            if (forceAll || (nowMs - entry.value.second) > 5_000L || pendingRawResults.size > 4) {
+                resIt.remove()
+            }
+        }
+    }
+
     private fun onRawImageArrived(image: Image) {
-        val resultToWrite: TotalCaptureResult?
+        val ts = image.timestamp
+        val nowMs = System.currentTimeMillis()
+        val shotGen = captureGeneration.get()
+        val matchedResult: TotalCaptureResult?
         synchronized(rawSyncLock) {
-            if (pendingRawResult != null) {
-                resultToWrite = pendingRawResult
-                pendingRawResult = null
+            pruneStalePendingRawLocked(nowMs, forceAll = false)
+            val found = pendingRawResults.remove(ts)
+            if (found != null) {
+                matchedResult = found.first
             } else {
-                // Drop oldest if queue backed up to guarantee zero OOM
-                pendingRawImage?.close()
-                pendingRawImage = image
-                resultToWrite = null
+                pendingRawImages.remove(ts)?.first?.let { runCatching { it.close() } }
+                pendingRawImages[ts] = image to nowMs
+                matchedResult = null
             }
         }
-        if (resultToWrite != null) {
-            writeDngAndCloseImage(image, resultToWrite)
+        if (matchedResult != null) {
+            writeDngAndCloseImage(image, matchedResult, shotGen)
         }
     }
 
-    private fun onRawResultArrived(result: TotalCaptureResult) {
-        val imageToWrite: Image?
+    private fun onRawResultArrived(result: TotalCaptureResult, shotGen: Long) {
+        val ts = result.get(android.hardware.camera2.CaptureResult.SENSOR_TIMESTAMP) ?: return
+        val nowMs = System.currentTimeMillis()
+        val matchedImage: Image?
         synchronized(rawSyncLock) {
-            if (pendingRawImage != null) {
-                imageToWrite = pendingRawImage
-                pendingRawImage = null
+            pruneStalePendingRawLocked(nowMs, forceAll = false)
+            val found = pendingRawImages.remove(ts)
+            if (found != null) {
+                matchedImage = found.first
             } else {
-                pendingRawResult = result
-                imageToWrite = null
+                pendingRawResults[ts] = result to nowMs
+                matchedImage = null
             }
         }
-        if (imageToWrite != null) {
-            writeDngAndCloseImage(imageToWrite, result)
+        if (matchedImage != null) {
+            writeDngAndCloseImage(matchedImage, result, shotGen)
         }
     }
 
-    private fun writeDngAndCloseImage(rawImage: Image, captureResult: TotalCaptureResult) {
+    private fun writeDngAndCloseImage(rawImage: Image, captureResult: TotalCaptureResult, shotGen: Long) {
         val chars = activeCharacteristics
-        if (chars == null) {
+        if (chars == null || shotGen != captureGeneration.get()) {
             runCatching { rawImage.close() }
             return
         }
@@ -728,34 +776,54 @@ class Camera2Controller(
         val captureOrient = effectiveCaptureOrientationDegrees()
         inFlightDngWrites.incrementAndGet()
         dngWriteExecutor.execute {
+            var pendingUri: android.net.Uri? = null
+            val resolver = context.contentResolver
             try {
                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                val dngName = "PLATA_RAW_$stamp.dng"
-                val resolver = context.contentResolver
+                val dngName = "Ag47_RAW_$stamp.dng"
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, dngName)
                     put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PLATA")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Ag47")
                         put(MediaStore.Images.Media.IS_PENDING, 1)
                     }
                 }
                 val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@execute
+                pendingUri = uri
+                var bytesWritten = 0L
+                val outStream = resolver.openOutputStream(uri)
+                    ?: throw java.io.IOException("Unable to open MediaStore output stream for DNG")
                 DngCreator(chars, captureResult).use { dngCreator ->
                     // Explicitly tag effective display-compensated orientation so desktop RAW editors stay upright
                     dngCreator.setOrientation(exifOrientationFromSensor(captureOrient))
-                    dngCreator.setDescription("PLATA Native RAW_SENSOR Negative (Zero-Sharpen)")
-                    resolver.openOutputStream(uri)?.use { out ->
-                        dngCreator.writeImage(out, rawImage)
+                    dngCreator.setDescription("Ag47 Native RAW_SENSOR Negative (Zero-Sharpen)")
+                    outStream.use { rawOut ->
+                        val countingOut = object : java.io.FilterOutputStream(rawOut) {
+                            override fun write(b: Int) {
+                                out.write(b)
+                                bytesWritten++
+                            }
+                            override fun write(b: ByteArray, off: Int, len: Int) {
+                                out.write(b, off, len)
+                                bytesWritten += len
+                            }
+                        }
+                        dngCreator.writeImage(countingOut, rawImage)
+                        countingOut.flush()
                     }
+                }
+                if (bytesWritten <= 0L) {
+                    throw java.io.IOException("DngCreator wrote 0 bytes")
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val complete = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
                     resolver.update(uri, complete, null, null)
                 }
+                pendingUri = null
                 onRawDngSaved(dngName)
             } catch (_: Throwable) {
-                // Self-healing: never fail the primary monochrome capture if OEM DngCreator throws
+                pendingUri?.let { orphan -> runCatching { resolver.delete(orphan, null, null) } }
             } finally {
                 runCatching { rawImage.close() }
                 inFlightDngWrites.decrementAndGet()
@@ -764,10 +832,9 @@ class Camera2Controller(
     }
 
     private fun clearPendingRaw() {
+        captureGeneration.incrementAndGet()
         synchronized(rawSyncLock) {
-            runCatching { pendingRawImage?.close() }
-            pendingRawImage = null
-            pendingRawResult = null
+            pruneStalePendingRawLocked(System.currentTimeMillis(), forceAll = true)
         }
     }
 

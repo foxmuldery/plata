@@ -230,17 +230,33 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             return true
         }
 
+        var isFloatAllocated = false
         val ok = if (useFloatFbo) {
-            tryAllocate(true) || tryAllocate(false)
+            if (tryAllocate(true)) {
+                isFloatAllocated = true
+                true
+            } else {
+                android.util.Log.w("PlataGLPipeline", "RGBA16F FBO allocation failed at ${safeW}x${safeH}; falling back to RGBA8")
+                tryAllocate(false)
+            }
         } else {
+            android.util.Log.i("PlataGLPipeline", "Using RGBA8 FBO pipeline at ${safeW}x${safeH} (EXT_color_buffer_float unavailable)")
             tryAllocate(false)
         }
         if (ok) {
             fboW = safeW
             fboH = safeH
+            activeFloatFbo = isFloatAllocated
+            if (isFloatAllocated) {
+                android.util.Log.i("PlataGLPipeline", "Allocated RGBA16F FBO pipeline at ${safeW}x${safeH}")
+            }
         }
         return ok
     }
+
+    @Volatile
+    var activeFloatFbo: Boolean = false
+        private set
 
     fun render(
         sourceTextureId: Int,
@@ -254,14 +270,14 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         params: DarkroomParams,
         effectiveGrainSeed: Float,
         targetFbo: Int = 0
-    ) {
+    ): Boolean {
         val safeW = max(targetWidth, 4)
         val safeH = max(targetHeight, 4)
 
         // Fast bypass for long-press RAW color comparison
         if (params.showOriginal) {
             val prog = if (isExternalOes) bypassProgramOes else bypassProgram2D
-            if (prog == 0) return
+            if (prog == 0) return false
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetFbo)
             GLES30.glViewport(0, 0, safeW, safeH)
             GLES30.glUseProgram(prog)
@@ -273,12 +289,12 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uTexture"), 0)
             GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(prog, "uTexMatrix"), 1, false, texMatrix, 0)
             drawQuad(quadBuffer)
-            return
+            return true
         }
 
         val baseProg = if (isExternalOes) baseProgramOes else baseProgram2D
-        if (baseProg == 0 || blurProgram == 0 || compositeProgram == 0) return
-        if (!ensureFbos(safeW, safeH)) return
+        if (baseProg == 0 || blurProgram == 0 || compositeProgram == 0) return false
+        if (!ensureFbos(safeW, safeH)) return false
 
         // PASS 1: Full-res Base (Linearize -> Spectral x Filter -> Log-Richards H&D + dY/dEV + Halation Energy)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbos[0])
@@ -455,6 +471,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         )
         uploadDodgeBurnUniforms(compositeProgram, params, showMask = params.showDodgeBurnMask)
         drawQuad(screenQuad)
+        return true
     }
 
     private fun drawQuad(buf: FloatBuffer) {

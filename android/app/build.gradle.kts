@@ -21,13 +21,58 @@ android {
         }
     }
 
+    flavorDimensions += "distribution"
+
+    productFlavors {
+        create("direct") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")
+            buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"direct\"")
+        }
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ENABLE_SELF_UPDATER", "false")
+            buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play\"")
+        }
+    }
+
+    val releaseKeystorePath = System.getenv("AG47_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    val releaseKeystorePassword = System.getenv("AG47_KEYSTORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("AG47_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("AG47_KEY_PASSWORD")
+
+    signingConfigs {
+        create("release") {
+            if (releaseKeystorePath != null &&
+                !releaseKeystorePassword.isNullOrEmpty() &&
+                !releaseKeyAlias.isNullOrEmpty() &&
+                !releaseKeyPassword.isNullOrEmpty()
+            ) {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
+            isDebuggable = false
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (releaseKeystorePath != null &&
+                !releaseKeystorePassword.isNullOrEmpty() &&
+                !releaseKeyAlias.isNullOrEmpty() &&
+                !releaseKeyPassword.isNullOrEmpty()
+            ) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             isMinifyEnabled = false
@@ -45,6 +90,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

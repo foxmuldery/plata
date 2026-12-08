@@ -119,11 +119,11 @@ enum RecipeShareCodec {
         var errorDescription: String? {
             switch self {
             case .invalidPayload:
-                return "未识别到有效的 PLATA 胶片配方口令或二维码"
+                return "未识别到有效的 Ag47 胶片配方口令或二维码"
             case .unsupportedVersion(let ver):
-                return "配方版本 v\(ver) 需要更新 PLATA 后导入"
+                return "配方版本 v\(ver) 需要更新 Ag47 后导入"
             case .qrNotFoundInImage:
-                return "图片中未检测到 PLATA 配方二维码，请确认二维码清晰完整"
+                return "图片中未检测到 Ag47 配方二维码，请确认二维码清晰完整"
             }
         }
     }

@@ -7,6 +7,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -293,26 +297,13 @@ fun PrintRoomScreen(
 
     @Composable
     fun CroppedPhotoViewport(modifier: Modifier) {
-        val effScale = cropTransform.effectiveScale(resolvedRatio)
         val effZoom = cropTransform.cropZoom.coerceIn(1f, 3f)
         val rotScale = cropTransform.straightenAutoScale(resolvedRatio)
         val srcAspect = displayNegative?.let { it.width.toFloat() / it.height.coerceAtLeast(1).toFloat() } ?: resolvedRatio
-        val coverW = if (srcAspect > resolvedRatio) (srcAspect / resolvedRatio) else 1f
-        val coverH = if (srcAspect < resolvedRatio) (resolvedRatio / srcAspect.coerceAtLeast(0.01f)) else 1f
-        val maxPanX = ((coverW * effScale - 1f) * 0.5f).coerceAtLeast(0f)
-        val maxPanY = ((coverH * effScale - 1f) * 0.5f).coerceAtLeast(0f)
-        val canDragPhoto = (activeTab == PrintStudioTab.CROP || maxPanX > 0.005f || maxPanY > 0.005f)
-        val glBounds = com.plata.darkroom.model.EaselPanBounds.compute(
-            imageAspect = srcAspect,
-            viewAspect = resolvedRatio,
-            zoom = effZoom
-        )
-        val (glPanX, glPanY) = glBounds.fromPrintCropPan(
-            cropPanX = cropTransform.cropPanX,
-            cropPanY = cropTransform.cropPanY,
-            zoom = effZoom
-        )
+        val canDragPhoto = (activeTab == PrintStudioTab.CROP || cropTransform.canPan(srcAspect, resolvedRatio))
+        val (glPanX, glPanY) = cropTransform.previewShaderPan(srcAspect, resolvedRatio)
         val cleanRenderParams = params.copy(
+            chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
             showOriginal = false,
             showHighlightZebra = false,
             showZoneMap = false,
@@ -334,20 +325,40 @@ fun PrintRoomScreen(
                 }
                 .pointerInput(activeTab, canDragPhoto, resolvedRatio, srcAspect) {
                     if (!canDragPhoto) return@pointerInput
-                    detectTransformGestures { _, pan, zoomChange, _ ->
-                        isAdjustingCrop = true
-                        val cur = latestCrop
-                        val nextZoom = if (activeTab == PrintStudioTab.CROP) {
-                            (cur.cropZoom * zoomChange).coerceIn(1f, 3f)
-                        } else {
-                            cur.cropZoom
+                    awaitEachGesture {
+                        try {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var moved = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.any { it.pressed }
+                                if (!pressed) break
+                                val zoomChange = event.calculateZoom()
+                                val pan = event.calculatePan()
+                                if (pan != Offset.Zero || (activeTab == PrintStudioTab.CROP && kotlin.math.abs(zoomChange - 1f) > 0.001f)) {
+                                    if (!moved) {
+                                        moved = true
+                                        isAdjustingCrop = true
+                                    }
+                                    val cur = latestCrop
+                                    val nextZoom = if (activeTab == PrintStudioTab.CROP) {
+                                        (cur.cropZoom * zoomChange).coerceIn(1f, 3f)
+                                    } else {
+                                        cur.cropZoom
+                                    }
+                                    val candidate = cur.copy(
+                                        cropZoom = nextZoom,
+                                        cropPanX = cur.cropPanX + pan.x / boxW,
+                                        cropPanY = cur.cropPanY + pan.y / boxH
+                                    )
+                                    val (clampedX, clampedY) = candidate.clampedPan(srcAspect, resolvedRatio)
+                                    latestOnCrop(candidate.copy(cropPanX = clampedX, cropPanY = clampedY))
+                                    event.changes.forEach { if (it.pressed) it.consume() }
+                                }
+                            }
+                        } finally {
+                            isAdjustingCrop = false
                         }
-                        val nextScale = nextZoom * cur.straightenAutoScale(resolvedRatio)
-                        val limX = ((coverW * nextScale - 1f) * 0.5f).coerceAtLeast(0f)
-                        val limY = ((coverH * nextScale - 1f) * 0.5f).coerceAtLeast(0f)
-                        val nx = (cur.cropPanX + pan.x / boxW).coerceIn(-limX, limX)
-                        val ny = (cur.cropPanY + pan.y / boxH).coerceIn(-limY, limY)
-                        latestOnCrop(cur.copy(cropZoom = nextZoom, cropPanX = nx, cropPanY = ny))
                     }
                 },
             contentAlignment = Alignment.Center
@@ -901,7 +912,10 @@ fun PrintRoomScreen(
                             warmIvory = warmIvory,
                             onChange = { nextDeg ->
                                 isAdjustingCrop = true
-                                onCropTransformChange(cropTransform.copy(straightenDegrees = nextDeg))
+                                val srcAspectNow = displayNegative?.let { it.width.toFloat() / it.height.coerceAtLeast(1).toFloat() } ?: resolvedRatio
+                                val candidate = cropTransform.copy(straightenDegrees = nextDeg)
+                                val (cx, cy) = candidate.clampedPan(srcAspectNow, resolvedRatio)
+                                onCropTransformChange(candidate.copy(cropPanX = cx, cropPanY = cy))
                             },
                             onFinished = { isAdjustingCrop = false },
                             modifier = Modifier.weight(1f)

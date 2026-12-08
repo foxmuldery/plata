@@ -16,8 +16,9 @@ import java.util.zip.GZIPInputStream
  *
  * Reconstructs the EXACT signed target APK byte-for-byte (preserving APK Signature Scheme v2/v3
  * untouched) by streaming COPY/INSERT opcodes from a GZIP-compressed `.agdelta` patch file against
- * the currently installed base APK (`context.applicationInfo.sourceDir`), with cryptographic SHA-256
- * verification on BOTH the base APK and the reconstructed target APK.
+ * the currently installed base APK (`context.applicationInfo.sourceDir`), with strict pre-deducted
+ * output-budget enforcement, explicit OP_END termination, trailing-byte rejection, and
+ * cryptographic SHA-256 verification on BOTH the base APK and the reconstructed target APK.
  */
 object ApkDeltaPatcher {
     private val MAGIC = byteArrayOf(
@@ -29,6 +30,8 @@ object ApkDeltaPatcher {
     private const val OP_INSERT = 2
     private const val OP_END = 3
     private const val IO_BUF_SIZE = 64 * 1024
+    const val MAX_TARGET_BYTES: Long = 64L * 1024L * 1024L
+    const val MAX_INSERT_CHUNK_BYTES: Int = 16 * 1024 * 1024
 
     fun sha256Hex(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -45,13 +48,15 @@ object ApkDeltaPatcher {
 
     /**
      * Applies [patchFile] onto [baseApk], writing the byte-exact reconstructed APK to [outApk].
-     * Throws on ANY magic, base-hash, bounds, size, or target-hash mismatch and cleans up [outApk].
+     * Throws on ANY magic, base-hash, bounds, budget, truncation, trailing-data, size, or
+     * target-hash mismatch and cleans up [outApk].
      */
     fun applyPatch(
         baseApk: File,
         patchFile: File,
         outApk: File,
         expectedTargetSha256: String? = null,
+        maxOutputBytes: Long = MAX_TARGET_BYTES,
         onProgress: (Float) -> Unit = {}
     ) {
         if (!baseApk.exists() || !baseApk.canRead()) {
@@ -59,6 +64,9 @@ object ApkDeltaPatcher {
         }
         if (!patchFile.exists() || patchFile.length() < HEADER_SIZE) {
             error("Delta patch file missing or truncated")
+        }
+        if (maxOutputBytes <= 0L || maxOutputBytes > MAX_TARGET_BYTES) {
+            error("Invalid maxOutputBytes budget: $maxOutputBytes")
         }
 
         try {
@@ -73,8 +81,8 @@ object ApkDeltaPatcher {
                 }
 
                 val targetSize = readLongBE(header, 8)
-                if (targetSize <= 0L || targetSize > 512L * 1024L * 1024L) {
-                    error("Unreasonable target APK size: $targetSize")
+                if (targetSize <= 0L || targetSize > maxOutputBytes) {
+                    error("Unreasonable target APK size: $targetSize (limit=$maxOutputBytes)")
                 }
 
                 val headerBaseSha = header.copyOfRange(16, 48).toHex()
@@ -94,22 +102,35 @@ object ApkDeltaPatcher {
 
                 val targetDigest = MessageDigest.getInstance("SHA-256")
                 val buf = ByteArray(IO_BUF_SIZE)
+                var remainingBudget = targetSize
                 var writtenTotal = 0L
                 val baseLen = baseApk.length()
+                var sawEnd = false
 
                 RandomAccessFile(baseApk, "r").use { baseRaf ->
                     DataInputStream(BufferedInputStream(GZIPInputStream(rawIn, IO_BUF_SIZE), IO_BUF_SIZE)).use { opIn ->
                         BufferedOutputStream(FileOutputStream(outApk), IO_BUF_SIZE).use { out ->
                             while (true) {
                                 val op = opIn.read()
-                                if (op == -1 || op == OP_END) break
+                                if (op == -1) {
+                                    throw EOFException("Truncated delta stream: missing explicit OP_END")
+                                }
+                                if (op == OP_END) {
+                                    sawEnd = true
+                                    break
+                                }
                                 when (op) {
                                     OP_COPY -> {
                                         val oldOffset = opIn.readLong()
                                         val length = opIn.readInt()
-                                        if (oldOffset < 0L || length < 0 || oldOffset + length.toLong() > baseLen) {
+                                        if (oldOffset < 0L || length <= 0 || oldOffset > baseLen || length.toLong() > baseLen - oldOffset) {
                                             error("OP_COPY out of bounds (offset=$oldOffset, len=$length, baseLen=$baseLen)")
                                         }
+                                        if (length.toLong() > remainingBudget) {
+                                            error("OP_COPY exceeds remaining output budget (len=$length, remaining=$remainingBudget)")
+                                        }
+                                        remainingBudget -= length.toLong()
+
                                         baseRaf.seek(oldOffset)
                                         var rem = length
                                         while (rem > 0) {
@@ -124,9 +145,14 @@ object ApkDeltaPatcher {
 
                                     OP_INSERT -> {
                                         val length = opIn.readInt()
-                                        if (length < 0 || length > 32 * 1024 * 1024) {
+                                        if (length <= 0 || length > MAX_INSERT_CHUNK_BYTES) {
                                             error("OP_INSERT invalid chunk length: $length")
                                         }
+                                        if (length.toLong() > remainingBudget) {
+                                            error("OP_INSERT exceeds remaining output budget (len=$length, remaining=$remainingBudget)")
+                                        }
+                                        remainingBudget -= length.toLong()
+
                                         var rem = length
                                         while (rem > 0) {
                                             val chunk = minOf(rem, buf.size)
@@ -141,16 +167,21 @@ object ApkDeltaPatcher {
                                     else -> error("Unknown delta opcode: $op")
                                 }
 
-                                if (targetSize > 0L) {
-                                    onProgress((writtenTotal.toFloat() / targetSize.toFloat()).coerceIn(0f, 1f))
-                                }
+                                onProgress((writtenTotal.toFloat() / targetSize.toFloat()).coerceIn(0f, 1f))
                             }
                             out.flush()
+                        }
+
+                        if (!sawEnd) {
+                            throw EOFException("Delta stream ended without OP_END")
+                        }
+                        if (opIn.read() != -1) {
+                            error("Trailing data detected after OP_END in delta stream")
                         }
                     }
                 }
 
-                if (writtenTotal != targetSize) {
+                if (remainingBudget != 0L || writtenTotal != targetSize) {
                     error("Rebuilt APK size mismatch: expected $targetSize, got $writtenTotal")
                 }
 

@@ -9,17 +9,17 @@
       "localizations": [
         {
           "description": "One-time permanent unlock for unlimited darkroom silver-gelatin printing beyond the complimentary 24-sheet trial paper box, custom film recipes, and recipe cards. Zero subscription.",
-          "displayName": "PLATA Darkroom Permanent Unlock",
+          "displayName": "Ag47 Darkroom Permanent Unlock",
           "locale": "en_US"
         },
         {
           "description": "在随箱附赠 24 张免费暗房试印相纸之外，一次性永久解锁无限量银盐暗房冲印、自定义默认配方与离线配方卡。绝无订阅。",
-          "displayName": "PLATA · 独立暗房永久买断",
+          "displayName": "Ag47 · 独立暗房永久买断",
           "locale": "zh_CN"
         }
       ],
       "productID": "com.plata.darkroom.pro",
-      "referenceName": "PLATA Darkroom One-Time Unlock",
+      "referenceName": "Ag47 Darkroom One-Time Unlock",
       "type": "NonConsumable"
     }
   ],

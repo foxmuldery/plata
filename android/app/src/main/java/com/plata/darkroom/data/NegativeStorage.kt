@@ -3,6 +3,7 @@ package com.plata.darkroom.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ColorSpace
 import android.graphics.Matrix
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
@@ -11,8 +12,14 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.sqrt
 
 class NegativeStorage(private val context: Context) {
+
+    companion object {
+        const val MAX_IMPORT_BYTES: Long = 50L * 1024L * 1024L
+        const val MAX_DECODE_PIXELS: Long = 16_000_000L
+    }
 
     private val negativesDir: File
         get() = File(context.filesDir, "negatives").apply {
@@ -34,7 +41,7 @@ class NegativeStorage(private val context: Context) {
         val outFile = File(negativesDir, "NEG_$stamp.jpg")
         FileOutputStream(outFile).use { it.write(jpegBytes) }
         val oriented = decodeOrientedBitmap(outFile.absolutePath, maxEdge = 2400) ?: return null
-        // Overwrite with orientation-normalized negative for consistent darkroom rendering
+        // Overwrite with orientation-normalized sRGB negative for consistent darkroom rendering
         FileOutputStream(outFile).use { fos ->
             oriented.compress(Bitmap.CompressFormat.JPEG, 95, fos)
         }
@@ -43,13 +50,27 @@ class NegativeStorage(private val context: Context) {
     }
 
     fun importFromGalleryUri(uri: Uri, maxEdge: Int = 2400): Bitmap? {
-        val tempFile = File(context.cacheDir, "import_temp_${System.currentTimeMillis()}.jpg")
+        val tempFile = File(context.cacheDir, "import_temp_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
         try {
-            context.contentResolver.openInputStream(uri)?.use { input ->
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(tempFile).use { output ->
-                    input.copyTo(output)
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_IMPORT_BYTES) {
+                            return null
+                        }
+                        output.write(buf, 0, read)
+                    }
+                    output.flush()
+                    total
                 }
             } ?: return null
+            if (copied <= 0L) return null
+
             val bitmap = decodeOrientedBitmap(tempFile.absolutePath, maxEdge) ?: return null
             saveSilentNegative(bitmap)
             return bitmap
@@ -90,13 +111,19 @@ class NegativeStorage(private val context: Context) {
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
         var sampleSize = 1
-        while ((bounds.outWidth / sampleSize) > maxEdge * 2 || (bounds.outHeight / sampleSize) > maxEdge * 2) {
+        while (
+            (bounds.outWidth / sampleSize) > maxEdge * 2 ||
+            (bounds.outHeight / sampleSize) > maxEdge * 2 ||
+            ((bounds.outWidth.toLong() / sampleSize) * (bounds.outHeight.toLong() / sampleSize)) > MAX_DECODE_PIXELS
+        ) {
             sampleSize *= 2
         }
 
         val decodeOpts = BitmapFactory.Options().apply {
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
+            // Enforce explicit sRGB working colorspace so wide-gamut inputs (Display P3) match GLSL sRGB EOTF
+            inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
         }
         val decoded = BitmapFactory.decodeFile(path, decodeOpts) ?: return null
 
@@ -125,9 +152,16 @@ class NegativeStorage(private val context: Context) {
         }
 
         val maxDim = maxOf(decoded.width, decoded.height)
-        if (maxDim > maxEdge) {
-            val scale = maxEdge.toFloat() / maxDim.toFloat()
-            matrix.postScale(scale, scale)
+        val totalPixels = decoded.width.toLong() * decoded.height.toLong()
+        val edgeScale = if (maxDim > maxEdge) maxEdge.toFloat() / maxDim.toFloat() else 1f
+        val areaScale = if (totalPixels > MAX_DECODE_PIXELS) {
+            sqrt(MAX_DECODE_PIXELS.toDouble() / totalPixels.toDouble()).toFloat()
+        } else {
+            1f
+        }
+        val finalScale = minOf(edgeScale, areaScale)
+        if (finalScale < 0.999f) {
+            matrix.postScale(finalScale, finalScale)
         }
 
         if (matrix.isIdentity) return decoded

@@ -180,18 +180,18 @@ object RecipeShareCodec {
 
     fun decode(rawText: String): PlataRecipePayload {
         val trimmed = rawText.trim()
-        require(trimmed.isNotEmpty()) { "未识别到有效的 PLATA 胶片配方口令或二维码" }
+        require(trimmed.isNotEmpty()) { "未识别到有效的 Ag47 胶片配方口令或二维码" }
 
         val token = urlRegex.find(trimmed)?.groupValues?.getOrNull(1)
             ?: codeRegex.find(trimmed)?.groupValues?.getOrNull(1)
             ?: if (rawTokenRegex.matches(trimmed)) trimmed else null
-            ?: throw IllegalArgumentException("未识别到有效的 PLATA 胶片配方口令或二维码")
+            ?: throw IllegalArgumentException("未识别到有效的 Ag47 胶片配方口令或二维码")
 
         val decodedBytes = Base64.getUrlDecoder().decode(token)
         val jsonStr = String(decodedBytes, Charsets.UTF_8)
         val fields = parseFlatJsonObject(jsonStr)
         val ver = fields["v"]?.toIntOrNull() ?: 1
-        require(ver <= 1) { "配方版本 v$ver 需要更新 PLATA 后导入" }
+        require(ver <= 1) { "配方版本 v$ver 需要更新 Ag47 后导入" }
 
         return PlataRecipePayload(
             v = ver,
@@ -315,7 +315,7 @@ object RecipeShareCodec {
         }.getOrNull()
 
         if (bmp !== source) bmp.recycle()
-        require(!resultText.isNullOrBlank()) { "图片中未检测到 PLATA 配方二维码，请确认二维码清晰完整" }
+        require(!resultText.isNullOrBlank()) { "图片中未检测到 Ag47 配方二维码，请确认二维码清晰完整" }
         return decode(resultText)
     }
 }
@@ -363,7 +363,7 @@ object DarkroomRecipeCardRenderer {
             textSize = 28f * s
             letterSpacing = 0.12f
         }
-        canvas.drawText("PLATA  ·  DARKROOM RECIPE SHEET", pad + 38f * s, 113f * s, monoBold)
+        canvas.drawText("Ag47  ·  DARKROOM RECIPE SHEET", pad + 38f * s, 113f * s, monoBold)
 
         val monoDim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.MONOSPACE
@@ -484,14 +484,14 @@ object DarkroomRecipeCardRenderer {
         qrBmp.recycle()
 
         val infoX = pad + qrBoxSize + 48f * s
-        canvas.drawText("IMPORT INTO PLATA · 离线扫码复刻", infoX, footerTop + 78f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        canvas.drawText("IMPORT INTO Ag47 · 离线扫码复刻", infoX, footerTop + 78f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             color = Color.rgb(240, 240, 240); textSize = 27f * s
         })
         val descPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(174, 174, 178); textSize = 24f * s
         }
-        canvas.drawText("打开 PLATA → 胶卷清单 → 导入配方 → 相册识码", infoX, footerTop + 128f * s, descPaint)
+        canvas.drawText("打开 Ag47 → 胶卷清单 → 导入配方 → 相册识码", infoX, footerTop + 128f * s, descPaint)
         canvas.drawText("直接载入此完整黑白暗房曲线与颗粒参数", infoX, footerTop + 164f * s, descPaint)
 
         val pillRect = RectF(infoX, footerTop + 210f * s, w - pad, footerTop + 266f * s)

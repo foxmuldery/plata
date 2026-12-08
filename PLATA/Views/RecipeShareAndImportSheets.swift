@@ -325,7 +325,7 @@ struct RecipeImportSheet: View {
                             .buttonStyle(.plain)
                         }
 
-                        TextField("PLATA-R1:...", text: $codeInput, axis: .vertical)
+                        TextField(l10n.tr("粘贴 Ag47 配方口令或完整配文"), text: $codeInput, axis: .vertical)
                             .lineLimit(2...4)
                             .font(.system(size: 12.5, design: .monospaced))
                             .foregroundStyle(PlataColors.engravedLabel)

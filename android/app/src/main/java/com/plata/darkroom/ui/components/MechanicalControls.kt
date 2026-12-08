@@ -64,6 +64,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -343,14 +347,21 @@ fun LatheTurnedShutterButton(
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val shutterDesc = tr("拍摄黑白照片")
     Box(
         modifier = modifier
             .size(outerDiameter + 6.dp)
             .machinedPressFeedback(interactionSource, pressedScale = 0.955f, pressTravelDp = 1.8.dp)
             .clip(CircleShape)
+            .semantics {
+                contentDescription = shutterDesc
+                role = Role.Button
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
+                onClickLabel = shutterDesc,
+                role = Role.Button,
                 onClick = onClick
             ),
         contentAlignment = Alignment.Center
@@ -4358,6 +4369,9 @@ fun UnifiedPrintLabSwitch(
 ) {
     val bwFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
     val interaction = remember { MutableInteractionSource() }
+    val printSwitchDesc = tr("轻点进入出片分享台，长按直达银盐暗房")
+    val openPrintLabel = tr("进入出片分享台")
+    val openDarkroomLabel = tr("进入银盐暗房")
 
     Box(
         modifier = modifier
@@ -4368,9 +4382,16 @@ fun UnifiedPrintLabSwitch(
                 cornerRadius = 10.dp,
                 strokeColor = if (pulseActive) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.16f)
             )
+            .semantics(mergeDescendants = true) {
+                contentDescription = printSwitchDesc
+                role = Role.Button
+            }
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
+                role = Role.Button,
+                onClickLabel = openPrintLabel,
+                onLongClickLabel = openDarkroomLabel,
                 onClick = {
                     audio.playFilterClick()
                     onOpenPrintRoom()

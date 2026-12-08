@@ -162,8 +162,9 @@ object PlataOffscreenExporter {
             drawH = outW / srcAspect.coerceAtLeast(0.01f)
         }
         val effScale = transform.effectiveScale(ratio)
+        val (clampedPanX, clampedPanY) = transform.clampedPan(srcAspect, ratio)
         canvas.save()
-        canvas.translate(outW * 0.5f + transform.cropPanX * outW, outH * 0.5f + transform.cropPanY * outH)
+        canvas.translate(outW * 0.5f + clampedPanX * outW, outH * 0.5f + clampedPanY * outH)
         canvas.rotate(transform.straightenDegrees)
         canvas.scale(effScale, effScale)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -257,11 +258,18 @@ object PlataOffscreenExporter {
         outHeight: Int
     ): Bitmap {
         val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        if (display == EGL14.EGL_NO_DISPLAY) {
+            error("EGL14.eglGetDisplay failed (EGL_NO_DISPLAY)")
+        }
         val version = IntArray(2)
-        EGL14.eglInitialize(display, version, 0, version, 1)
+        if (!EGL14.eglInitialize(display, version, 0, version, 1)) {
+            error("EGL14.eglInitialize failed (err=0x${Integer.toHexString(EGL14.eglGetError())})")
+        }
 
-        val configAttribs = intArrayOf(
-            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+        val configs = arrayOfNulls<EGLConfig>(1)
+        val numConfigs = IntArray(1)
+        val es3ConfigAttribs = intArrayOf(
+            EGL14.EGL_RENDERABLE_TYPE, android.opengl.EGLExt.EGL_OPENGL_ES3_BIT_KHR,
             EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
             EGL14.EGL_RED_SIZE, 8,
             EGL14.EGL_GREEN_SIZE, 8,
@@ -269,31 +277,62 @@ object PlataOffscreenExporter {
             EGL14.EGL_ALPHA_SIZE, 8,
             EGL14.EGL_NONE
         )
-        val configs = arrayOfNulls<EGLConfig>(1)
-        val numConfigs = IntArray(1)
-        EGL14.eglChooseConfig(display, configAttribs, 0, configs, 0, 1, numConfigs, 0)
-        val eglConfig = configs[0] ?: error("Unable to find matching EGLConfig")
+        var chosen = EGL14.eglChooseConfig(display, es3ConfigAttribs, 0, configs, 0, 1, numConfigs, 0) &&
+            numConfigs[0] > 0 && configs[0] != null
+        if (!chosen) {
+            val es2ConfigAttribs = intArrayOf(
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_RED_SIZE, 8,
+                EGL14.EGL_GREEN_SIZE, 8,
+                EGL14.EGL_BLUE_SIZE, 8,
+                EGL14.EGL_ALPHA_SIZE, 8,
+                EGL14.EGL_NONE
+            )
+            chosen = EGL14.eglChooseConfig(display, es2ConfigAttribs, 0, configs, 0, 1, numConfigs, 0) &&
+                numConfigs[0] > 0 && configs[0] != null
+        }
+        val eglConfig = if (chosen) configs[0] else null
+        if (eglConfig == null) {
+            EGL14.eglTerminate(display)
+            error("Unable to find matching EGL ES3/ES2 Pbuffer config")
+        }
 
         val ctxAttribs = intArrayOf(
             EGL14.EGL_CONTEXT_CLIENT_VERSION, 3,
             EGL14.EGL_NONE
         )
         val eglContext = EGL14.eglCreateContext(display, eglConfig, EGL14.EGL_NO_CONTEXT, ctxAttribs, 0)
+        if (eglContext == null || eglContext == EGL14.EGL_NO_CONTEXT) {
+            EGL14.eglTerminate(display)
+            error("EGL14.eglCreateContext(ES3) failed (err=0x${Integer.toHexString(EGL14.eglGetError())})")
+        }
         val surfaceAttribs = intArrayOf(
             EGL14.EGL_WIDTH, outWidth,
             EGL14.EGL_HEIGHT, outHeight,
             EGL14.EGL_NONE
         )
         val eglSurface = EGL14.eglCreatePbufferSurface(display, eglConfig, surfaceAttribs, 0)
-        EGL14.eglMakeCurrent(display, eglSurface, eglSurface, eglContext)
+        if (eglSurface == null || eglSurface == EGL14.EGL_NO_SURFACE) {
+            EGL14.eglDestroyContext(display, eglContext)
+            EGL14.eglTerminate(display)
+            error("EGL14.eglCreatePbufferSurface(${outWidth}x${outHeight}) failed (err=0x${Integer.toHexString(EGL14.eglGetError())})")
+        }
+        if (!EGL14.eglMakeCurrent(display, eglSurface, eglSurface, eglContext)) {
+            EGL14.eglDestroySurface(display, eglSurface)
+            EGL14.eglDestroyContext(display, eglContext)
+            EGL14.eglTerminate(display)
+            error("EGL14.eglMakeCurrent failed (err=0x${Integer.toHexString(EGL14.eglGetError())})")
+        }
 
         val pipeline = PlataGLPipeline(supportOes = false)
+        val texIds = IntArray(1)
         try {
             pipeline.initPrograms(context)
 
-            val texIds = IntArray(1)
             GLES30.glGenTextures(1, texIds, 0)
             val texId = texIds[0]
+            if (texId == 0) error("GLES30.glGenTextures failed")
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
@@ -333,7 +372,7 @@ object PlataOffscreenExporter {
                     position(0)
                 }
 
-            pipeline.render(
+            val renderedOk = pipeline.render(
                 sourceTextureId = texId,
                 isExternalOes = false,
                 texMatrix = texMatrix,
@@ -346,11 +385,18 @@ object PlataOffscreenExporter {
                 effectiveGrainSeed = params.grainSeed,
                 targetFbo = 0
             )
+            if (!renderedOk) {
+                error("Offscreen GLES30 pipeline render failed (shader or FBO allocation error)")
+            }
             GLES30.glFinish()
 
             val pixelBuffer = ByteBuffer.allocateDirect(outWidth * outHeight * 4)
                 .order(ByteOrder.nativeOrder())
             GLES30.glReadPixels(0, 0, outWidth, outHeight, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixelBuffer)
+            val glErr = GLES30.glGetError()
+            if (glErr != GLES30.GL_NO_ERROR) {
+                error("GLES30.glReadPixels failed (glErr=0x${Integer.toHexString(glErr)})")
+            }
             pixelBuffer.rewind()
 
             // Explicitly tag with sRGB ColorSpace (API 26+) so JPEG export embeds standard sRGB ICC cleanly
@@ -362,10 +408,11 @@ object PlataOffscreenExporter {
                 ColorSpace.get(ColorSpace.Named.SRGB)
             )
             outBitmap.copyPixelsFromBuffer(pixelBuffer)
-
-            GLES30.glDeleteTextures(1, texIds, 0)
             return outBitmap
         } finally {
+            if (texIds[0] != 0) {
+                GLES30.glDeleteTextures(1, texIds, 0)
+            }
             pipeline.release()
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             EGL14.eglDestroySurface(display, eglSurface)
@@ -800,7 +847,7 @@ object PlataOffscreenExporter {
     private fun writeDarkroomExif(file: File, params: DarkroomParams, preset: PrintExportPreset) {
         runCatching {
             val exif = ExifInterface(file.absolutePath)
-            val recipeSummary = "PLATA Film=${params.baseRecipeName}; Filter=${params.colorFilter.code}; " +
+            val recipeSummary = "Ag47 Film=${params.baseRecipeName}; Filter=${params.colorFilter.code}; " +
                 "Tone=${params.paperTone.code}; Preset=${preset.labelZh}; " +
                 "H=${"%.1f".format(Locale.US, params.highlights)}; " +
                 "S=${"%.1f".format(Locale.US, params.shadows)}; G=${"%.1f".format(Locale.US, params.grade)}; " +
@@ -823,7 +870,7 @@ object PlataOffscreenExporter {
 <?xpacket end="w"?>"""
 
             exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-            exif.setAttribute(ExifInterface.TAG_SOFTWARE, "Ag47 Darkroom 2.0.0")
+            exif.setAttribute(ExifInterface.TAG_SOFTWARE, "Ag47 Darkroom ${com.plata.darkroom.BuildConfig.VERSION_NAME}")
             exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, recipeSummary)
             exif.setAttribute(ExifInterface.TAG_USER_COMMENT, recipeSummary)
             exif.setAttribute(ExifInterface.TAG_XMP, xmpPacket)
@@ -848,21 +895,39 @@ object PlataOffscreenExporter {
                 put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PLATA")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Ag47")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
             }
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-            resolver.openOutputStream(uri)?.use { out ->
-                sourceFile.inputStream().use { input -> input.copyTo(out) }
+            var bytesCopied = 0L
+            val outStream = resolver.openOutputStream(uri)
+            if (outStream == null) {
+                runCatching { resolver.delete(uri, null, null) }
+                return null
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val complete = ContentValues().apply {
-                    put(MediaStore.Images.Media.IS_PENDING, 0)
+            try {
+                outStream.use { out ->
+                    sourceFile.inputStream().use { input ->
+                        bytesCopied = input.copyTo(out)
+                    }
+                    out.flush()
                 }
-                resolver.update(uri, complete, null, null)
+                if (bytesCopied <= 0L) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    return null
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val complete = ContentValues().apply {
+                        put(MediaStore.Images.Media.IS_PENDING, 0)
+                    }
+                    resolver.update(uri, complete, null, null)
+                }
+                uri
+            } catch (t: Throwable) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw t
             }
-            uri
         }.getOrNull()
     }
 
@@ -870,7 +935,7 @@ object PlataOffscreenExporter {
     fun saveStandaloneBitmapToGallery(
         context: Context,
         bitmap: Bitmap,
-        fileNamePrefix: String = "PLATA_RECIPE"
+        fileNamePrefix: String = "Ag47_RECIPE"
     ): PrintExportResult {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val safePrefix = fileNamePrefix.replace(Regex("[^A-Za-z0-9_\\-]"), "_").take(24)

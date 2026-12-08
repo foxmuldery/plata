@@ -4,22 +4,26 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class PlataUpdaterDeltaTest {
 
     @Test
-    fun deltaSelectionAndChinaDirectCandidates() {
+    fun deltaSelectionAndTrustedCandidatesOnly() {
         val d46 = DeltaPatchInfo(
             fromVersionCode = 46,
             fromSha256 = "8d9973ac0b1a8575d28e6198be37b57d210e6062543530bb90e3d94af1a26fc2",
-            patchUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.4-b47/PLATA-Android-delta-b46-to-b47.agdelta",
+            patchUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.4-b47/Ag47-Android-delta-b46-to-b47.agdelta",
             patchSha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             patchSizeBytes = 1209445L
         )
@@ -27,7 +31,7 @@ class PlataUpdaterDeltaTest {
             versionCode = 47,
             versionName = "2.9.4",
             releasedAt = "2026-12-08T00:00:00Z",
-            apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.4-b47/PLATA-Android-v2.9.4-Build47.apk",
+            apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.4-b47/Ag47-Android-v2.9.4-Build47.apk",
             sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             notes = "Delta OTA",
             sizeBytes = 19325422L,
@@ -38,99 +42,239 @@ class PlataUpdaterDeltaTest {
         assertEquals(null, release.deltaFor(42))
 
         val candidates = PlataAppUpdater.buildDownloadCandidates(d46.patchUrl)
-        assertTrue(
+        assertEquals(
             "China-direct proxy must be candidate #0 for .agdelta",
-            candidates.first() == "https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.4-b47/PLATA-Android-delta-b46-to-b47.agdelta"
+            "https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.4-b47/Ag47-Android-delta-b46-to-b47.agdelta",
+            candidates.first()
         )
         assertTrue(candidates.contains(d46.patchUrl))
+        assertTrue("Every candidate must pass trusted URL allowlist", candidates.all { PlataAppUpdater.isTrustedUpdateUrl(it) })
+        assertEquals("No untrusted third-party mirror proxies allowed", 2, candidates.size)
     }
 
     @Test
-    fun applyPatchReconstructsByteExactTargetAndRejectsTampering() {
+    fun updaterUrlAllowlistAndManifestFailClosedOnMissingSha() {
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://plata-diag.foxlaoy.com/ota/android/latest.json"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://github.com/foxmuldery/plata/releases/download/android-v2.9.5-b48/a.apk"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://objects.githubusercontent.com/some/path"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://release-assets.githubusercontent.com/some/path"))
+
+        assertFalse("HTTP must be rejected", PlataAppUpdater.isTrustedUpdateUrl("http://github.com/foxmuldery/plata/a.apk"))
+        assertFalse("Untrusted host must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://evil.example.com/a.apk"))
+        assertFalse("Third-party mirror must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://ghfast.top/https://github.com/a.apk"))
+        assertFalse("Userinfo must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://user:pass@github.com/a.apk"))
+        assertFalse("Non-443 port must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://github.com:8443/a.apk"))
+
+        val validSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        val validDeltaSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        val trustedApk = "https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.6-b49/Ag47.apk"
+        val trustedPatch = "https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.6-b49/d.agdelta"
+
+        // Blank or short SHA-256 MUST fail closed
+        assertNull(
+            "Manifest with blank SHA-256 must be rejected",
+            PlataAppUpdater.validateManifest(49, "2.9.6", "", trustedApk, "", "notes", 19_000_000L, emptyList())
+        )
+        assertNull(
+            "Manifest with malformed SHA-256 must be rejected",
+            PlataAppUpdater.validateManifest(49, "2.9.6", "", trustedApk, "not-a-sha", "notes", 19_000_000L, emptyList())
+        )
+
+        // Untrusted URL or oversized APK MUST fail closed
+        assertNull(
+            "Manifest with untrusted URL must be rejected",
+            PlataAppUpdater.validateManifest(49, "2.9.6", "", "https://evil.example.com/Ag47.apk", validSha, "notes", 19_000_000L, emptyList())
+        )
+        assertNull(
+            "Manifest exceeding 64MB cap must be rejected",
+            PlataAppUpdater.validateManifest(49, "2.9.6", "", trustedApk, validSha, "notes", 128L * 1024L * 1024L, emptyList())
+        )
+
+        // Valid manifest passes, while invalid delta entries (blank fromSha256 / untrusted patchUrl) are dropped
+        val badDelta = DeltaPatchInfo(48, "", trustedPatch, validDeltaSha, 1000L)
+        val untrustedDelta = DeltaPatchInfo(47, validSha, "https://evil.example.com/d.agdelta", validDeltaSha, 1000L)
+        val goodDelta = DeltaPatchInfo(46, validSha, trustedPatch, validDeltaSha, 1000L)
+        val validated = PlataAppUpdater.validateManifest(
+            versionCode = 49,
+            versionName = "2.9.6",
+            releasedAt = "2026-12-08T00:00:00Z",
+            apkUrl = trustedApk,
+            sha256 = validSha,
+            notes = "notes",
+            sizeBytes = 19_000_000L,
+            rawDeltas = listOf(badDelta, untrustedDelta, goodDelta)
+        )
+        assertNotNull(validated)
+        assertEquals("Only strictly valid allowlisted delta survives", 1, validated!!.deltas.size)
+        assertEquals(46, validated.deltas.first().fromVersionCode)
+    }
+
+    @Test
+    fun applyPatchReconstructsByteExactTargetAndRejectsBudgetTruncationAndTrailingData() {
         val tmpDir = createTempDir("ag47_delta_test")
         try {
             val baseBytes = ByteArray(16_384) { i -> ((i * 31 + 7) and 0xFF).toByte() }
             val prefix = baseBytes.copyOfRange(0, 6_000)
-            val inserted = "AG47-V294-NEW-DEX-BYTES".repeat(40).toByteArray()
+            val inserted = "AG47-V296-NEW-DEX-BYTES".repeat(40).toByteArray()
             val suffix = baseBytes.copyOfRange(8_000, 16_384)
             val targetBytes = prefix + inserted + suffix
 
             val baseFile = File(tmpDir, "base.apk").apply { writeBytes(baseBytes) }
-            val patchFile = File(tmpDir, "delta.agdelta")
-            val outFile = File(tmpDir, "rebuilt.apk")
-
             val baseSha = MessageDigest.getInstance("SHA-256").digest(baseBytes)
             val targetSha = MessageDigest.getInstance("SHA-256").digest(targetBytes)
             val targetShaHex = targetSha.joinToString("") { "%02x".format(it) }
 
-            val opPayload = ByteArrayOutputStream().use { bos ->
-                GZIPOutputStream(bos).use { gz ->
-                    DataOutputStream(gz).use { dos ->
-                        dos.writeByte(1) // OP_COPY prefix
-                        dos.writeLong(0L)
-                        dos.writeInt(prefix.size)
-                        dos.writeByte(2) // OP_INSERT middle
-                        dos.writeInt(inserted.size)
-                        dos.write(inserted)
-                        dos.writeByte(1) // OP_COPY suffix
-                        dos.writeLong(8_000L)
-                        dos.writeInt(suffix.size)
-                        dos.writeByte(3) // OP_END
+            fun writePatch(out: File, declaredTargetSize: Long, emitOps: (DataOutputStream) -> Unit) {
+                val opPayload = ByteArrayOutputStream().use { bos ->
+                    GZIPOutputStream(bos).use { gz ->
+                        DataOutputStream(gz).use { dos -> emitOps(dos) }
                     }
+                    bos.toByteArray()
                 }
-                bos.toByteArray()
+                ByteArrayOutputStream().use { patchBos ->
+                    DataOutputStream(patchBos).use { dos ->
+                        dos.write("AG47BDP1".toByteArray(Charsets.US_ASCII))
+                        dos.writeLong(declaredTargetSize)
+                        dos.write(baseSha)
+                        dos.write(targetSha)
+                        dos.write(opPayload)
+                    }
+                    out.writeBytes(patchBos.toByteArray())
+                }
             }
 
-            ByteArrayOutputStream().use { patchBos ->
-                DataOutputStream(patchBos).use { dos ->
-                    dos.write("AG47BDP1".toByteArray(Charsets.US_ASCII))
-                    dos.writeLong(targetBytes.size.toLong())
-                    dos.write(baseSha)
-                    dos.write(targetSha)
-                    dos.write(opPayload)
-                }
-                patchFile.writeBytes(patchBos.toByteArray())
+            // 1) Valid roundtrip
+            val validPatch = File(tmpDir, "valid.agdelta")
+            writePatch(validPatch, targetBytes.size.toLong()) { dos ->
+                dos.writeByte(1); dos.writeLong(0L); dos.writeInt(prefix.size)
+                dos.writeByte(2); dos.writeInt(inserted.size); dos.write(inserted)
+                dos.writeByte(1); dos.writeLong(8_000L); dos.writeInt(suffix.size)
+                dos.writeByte(3) // OP_END
             }
-
-            ApkDeltaPatcher.applyPatch(baseFile, patchFile, outFile, expectedTargetSha256 = targetShaHex)
+            val outFile = File(tmpDir, "rebuilt.apk")
+            ApkDeltaPatcher.applyPatch(baseFile, validPatch, outFile, expectedTargetSha256 = targetShaHex)
             assertArrayEquals(targetBytes, outFile.readBytes())
             assertEquals(targetShaHex, ApkDeltaPatcher.sha256Hex(outFile))
 
-            // Tampered base must fail & clean up output file
+            // 2) Truncated stream (missing explicit OP_END) MUST fail & delete output
+            val truncatedPatch = File(tmpDir, "truncated.agdelta")
+            writePatch(truncatedPatch, targetBytes.size.toLong()) { dos ->
+                dos.writeByte(1); dos.writeLong(0L); dos.writeInt(prefix.size)
+                dos.writeByte(2); dos.writeInt(inserted.size); dos.write(inserted)
+                dos.writeByte(1); dos.writeLong(8_000L); dos.writeInt(suffix.size)
+                // Omit OP_END!
+            }
+            val truncOut = File(tmpDir, "trunc_out.apk")
+            assertThrowsAndCleansUp(truncOut) {
+                ApkDeltaPatcher.applyPatch(baseFile, truncatedPatch, truncOut, expectedTargetSha256 = targetShaHex)
+            }
+
+            // 3) Trailing garbage after OP_END MUST fail & delete output
+            val trailingPatch = File(tmpDir, "trailing.agdelta")
+            writePatch(trailingPatch, targetBytes.size.toLong()) { dos ->
+                dos.writeByte(1); dos.writeLong(0L); dos.writeInt(prefix.size)
+                dos.writeByte(2); dos.writeInt(inserted.size); dos.write(inserted)
+                dos.writeByte(1); dos.writeLong(8_000L); dos.writeInt(suffix.size)
+                dos.writeByte(3) // OP_END
+                dos.writeByte(0x7F) // trailing garbage
+            }
+            val trailOut = File(tmpDir, "trail_out.apk")
+            assertThrowsAndCleansUp(trailOut) {
+                ApkDeltaPatcher.applyPatch(baseFile, trailingPatch, trailOut, expectedTargetSha256 = targetShaHex)
+            }
+
+            // 4) Output budget exceeded BEFORE writing MUST fail & delete output
+            val budgetPatch = File(tmpDir, "budget.agdelta")
+            writePatch(budgetPatch, 100L) { dos ->
+                dos.writeByte(1); dos.writeLong(0L); dos.writeInt(200) // exceeds 100L budget
+                dos.writeByte(3)
+            }
+            val budgetOut = File(tmpDir, "budget_out.apk")
+            assertThrowsAndCleansUp(budgetOut) {
+                ApkDeltaPatcher.applyPatch(baseFile, budgetPatch, budgetOut)
+            }
+
+            // 5) Tampered base APK MUST fail & delete output
             val tamperedBase = File(tmpDir, "tampered.apk").apply {
                 val copy = baseBytes.copyOf()
                 copy[100] = (copy[100].toInt() xor 0xFF).toByte()
                 writeBytes(copy)
             }
             val badOut = File(tmpDir, "bad_out.apk")
-            var threw = false
-            try {
-                ApkDeltaPatcher.applyPatch(tamperedBase, patchFile, badOut, expectedTargetSha256 = targetShaHex)
-            } catch (_: Throwable) {
-                threw = true
+            assertThrowsAndCleansUp(badOut) {
+                ApkDeltaPatcher.applyPatch(tamperedBase, validPatch, badOut, expectedTargetSha256 = targetShaHex)
             }
-            assertTrue("Tampered base APK must be rejected", threw)
-            assertFalse("Failed patch output must be deleted", badOut.exists())
         } finally {
             tmpDir.deleteRecursively()
         }
     }
 
     @Test
-    fun realPythonGeneratedDeltaPatchMatchesSignedTargetApkBitForBit() {
-        val baseApk = File("/Users/tusun/Downloads/plata/android/PLATA-Android-v2.9.2-Build45.apk")
-        val targetApk = File("/Users/tusun/Downloads/plata/android/PLATA-Android-v2.9.3-Build46.apk")
-        val realPatch = File("/tmp/test_45_to_46.agdelta")
-        if (!baseApk.exists() || !targetApk.exists() || !realPatch.exists()) return
-
-        val rebuilt = File("/tmp/test_kotlin_rebuilt_b46.apk")
+    fun deterministicSyntheticZipApkRoundtripBetweenPythonAndKotlin() {
+        val tmpDir = createTempDir("ag47_zip_delta_fixture")
         try {
+            val baseApk = File(tmpDir, "synthetic_base.apk")
+            val targetApk = File(tmpDir, "synthetic_target.apk")
+            val patchFile = File(tmpDir, "synthetic.agdelta")
+            val rebuiltApk = File(tmpDir, "synthetic_rebuilt.apk")
+
+            val sharedLut = ByteArray(16_384) { i -> ((i * 17 + 13) and 0xFF).toByte() }
+            val dexV1 = "AG47_DEX_V1_".repeat(400).toByteArray()
+            val dexV2 = "AG47_DEX_V2_UPDATED_".repeat(420).toByteArray()
+
+            writeDeterministicZip(baseApk, mapOf("assets/lut.bin" to sharedLut, "classes.dex" to dexV1))
+            writeDeterministicZip(targetApk, mapOf("assets/lut.bin" to sharedLut, "classes.dex" to dexV2))
+
+            // Locate scripts/apk_delta.py deterministically relative to Gradle working directory (android/ or android/app/)
+            val scriptCandidates = listOf(
+                File("../scripts/apk_delta.py"),
+                File("../../scripts/apk_delta.py"),
+                File("scripts/apk_delta.py")
+            )
+            val deltaScript = scriptCandidates.firstOrNull { it.exists() }
+            assertNotNull("scripts/apk_delta.py must be discoverable for deterministic roundtrip test", deltaScript)
+
+            val proc = ProcessBuilder(
+                "python3",
+                deltaScript!!.canonicalPath,
+                "make",
+                baseApk.absolutePath,
+                targetApk.absolutePath,
+                patchFile.absolutePath
+            ).redirectErrorStream(true).start()
+            val output = proc.inputStream.bufferedReader().readText()
+            assertEquals("apk_delta.py make must succeed: $output", 0, proc.waitFor())
+            assertTrue("Generated patch must exist and be smaller than target APK", patchFile.exists() && patchFile.length() < targetApk.length())
+
             val expectedSha = ApkDeltaPatcher.sha256Hex(targetApk)
-            ApkDeltaPatcher.applyPatch(baseApk, realPatch, rebuilt, expectedTargetSha256 = expectedSha)
-            assertEquals(targetApk.length(), rebuilt.length())
-            assertEquals(expectedSha, ApkDeltaPatcher.sha256Hex(rebuilt))
+            ApkDeltaPatcher.applyPatch(baseApk, patchFile, rebuiltApk, expectedTargetSha256 = expectedSha)
+            assertEquals(targetApk.length(), rebuiltApk.length())
+            assertEquals(expectedSha, ApkDeltaPatcher.sha256Hex(rebuiltApk))
+            assertArrayEquals(targetApk.readBytes(), rebuiltApk.readBytes())
         } finally {
-            rebuilt.delete()
+            tmpDir.deleteRecursively()
+        }
+    }
+
+    private fun assertThrowsAndCleansUp(outFile: File, block: () -> Unit) {
+        var threw = false
+        try {
+            block()
+        } catch (_: Throwable) {
+            threw = true
+        }
+        assertTrue("Expected delta patcher to reject invalid stream", threw)
+        assertFalse("Failed patch output must be deleted", outFile.exists())
+    }
+
+    private fun writeDeterministicZip(dest: File, entries: Map<String, ByteArray>) {
+        ZipOutputStream(FileOutputStream(dest)).use { zos ->
+            for ((name, bytes) in entries) {
+                val entry = ZipEntry(name).apply { time = 1_700_000_000_000L }
+                zos.putNextEntry(entry)
+                zos.write(bytes)
+                zos.closeEntry()
+            }
         }
     }
 }

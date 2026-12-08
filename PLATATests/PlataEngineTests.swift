@@ -1,4 +1,6 @@
 import AVFoundation
+import ImageIO
+import UIKit
 import XCTest
 @testable import PLATA
 
@@ -210,7 +212,7 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(jpeg[1], 0xD8)
         let ascii = String(decoding: jpeg, as: UTF8.self)
         XCTAssertTrue(ascii.contains("digitalCapture"), "Exported JPEG must embed IPTC/XMP digitalCapture provenance")
-        XCTAssertTrue(ascii.contains("PLATA STREET 400"), "Exported JPEG must embed PLATA recipe metadata")
+        XCTAssertTrue(ascii.contains("Ag47 STREET 400"), "Exported JPEG must embed Ag47 recipe metadata")
     }
 
     func testMCU16PxAlignmentAndNeutralSilverPurity() throws {
@@ -326,7 +328,7 @@ final class PlataEngineTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: exportURL) }
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: exportURL.path))
-        XCTAssertTrue(exportURL.lastPathComponent.hasPrefix("PLATA_Diagnostics_Last10Launches_"))
+        XCTAssertTrue(exportURL.lastPathComponent.hasPrefix("Ag47_Diagnostics_Last10Launches_"))
         XCTAssertEqual(exportURL.pathExtension, "txt")
 
         let reportText = try String(contentsOf: exportURL, encoding: .utf8)
@@ -1217,5 +1219,155 @@ final class PlataEngineTests: XCTestCase {
 
         // 4) Switching back from 16:9 to 3:4 clamps previous vertical pan cleanly back to zero
         XCTAssertEqual(matched.clamp(clamped), .zero)
+    }
+
+    func testAuditA04AsymmetricFlipRotateOrderAndStraightenCornerBounds() {
+        // 1) Asymmetric 4-quadrant bitmap golden test: TL=Red, TR=Green, BL=Blue, BR=Yellow.
+        // Unified cross-platform order p' = R(90° CW) · S_x · p (mirror first, then CW 90°):
+        // Expected result: TL=Yellow, TR=Green, BL=Blue, BR=Red!
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        fmt.preferredRange = .standard
+        let quadImg = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40), format: fmt).image { ctx in
+            let cg = ctx.cgContext
+            cg.setFillColor(UIColor(red: 1, green: 0, blue: 0, alpha: 1).cgColor)
+            cg.fill(CGRect(x: 0, y: 0, width: 20, height: 20))      // TL = Red
+            cg.setFillColor(UIColor(red: 0, green: 1, blue: 0, alpha: 1).cgColor)
+            cg.fill(CGRect(x: 20, y: 0, width: 20, height: 20))     // TR = Green
+            cg.setFillColor(UIColor(red: 0, green: 0, blue: 1, alpha: 1).cgColor)
+            cg.fill(CGRect(x: 0, y: 20, width: 20, height: 20))     // BL = Blue
+            cg.setFillColor(UIColor(red: 1, green: 1, blue: 0, alpha: 1).cgColor)
+            cg.fill(CGRect(x: 20, y: 20, width: 20, height: 20))    // BR = Yellow
+        }
+
+        let transformed = MonochromeEngine.applyQuarterRotationAndFlip(
+            quadImg,
+            quarterTurns: 1,
+            isFlippedHorizontal: true
+        )
+        guard let cg = transformed.cgImage else {
+            XCTFail("Transformed image missing CGImage")
+            return
+        }
+        let w = cg.width
+        let h = cg.height
+        var rgba = [UInt8](repeating: 0, count: w * h * 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(
+            data: &rgba,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: w * 4,
+            space: cs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+        ctx?.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+        func sample(_ x: Int, _ y: Int) -> (r: Int, g: Int, b: Int) {
+            let i = (y * w + x) * 4
+            return (Int(rgba[i]), Int(rgba[i + 1]), Int(rgba[i + 2]))
+        }
+        let tl = sample(10, 10) // Yellow (255, 255, 0)
+        let tr = sample(30, 10) // Green  (0, 255, 0)
+        let bl = sample(10, 30) // Blue   (0, 0, 255)
+        let br = sample(30, 30) // Red    (255, 0, 0)
+        XCTAssertGreaterThan(tl.r, 200); XCTAssertGreaterThan(tl.g, 200); XCTAssertLessThan(tl.b, 50)
+        XCTAssertLessThan(tr.r, 50);     XCTAssertGreaterThan(tr.g, 200); XCTAssertLessThan(tr.b, 50)
+        XCTAssertLessThan(bl.r, 50);     XCTAssertLessThan(bl.g, 50);     XCTAssertGreaterThan(bl.b, 200)
+        XCTAssertGreaterThan(br.r, 200); XCTAssertLessThan(br.g, 50);     XCTAssertLessThan(br.b, 50)
+
+        // 2) Exact audit counterexample: 1:1, 1.0x, 10°, panX=0.075 -> clamped to (0, 0), all 4 corners in [0, 1]^2
+        let corners: [(Double, Double)] = [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)]
+        var squareAt10 = PrintCropTransform(aspect: .square, straightenDegrees: 10.0, cropZoom: 1.0, cropPanX: 0.075, cropPanY: 0.0)
+        let sqClamped = squareAt10.clampedPan(srcAspect: 1.0, targetRatio: 1.0)
+        XCTAssertEqual(sqClamped.x, 0.0, accuracy: 1e-4)
+        XCTAssertEqual(sqClamped.y, 0.0, accuracy: 1e-4)
+        for (vx, vy) in corners {
+            let pt = squareAt10.inverseMapViewportPoint(vx: vx, vy: vy, srcAspect: 1.0, targetRatio: 1.0)
+            XCTAssertGreaterThanOrEqual(pt.u, -1e-6); XCTAssertLessThanOrEqual(pt.u, 1.0 + 1e-6)
+            XCTAssertGreaterThanOrEqual(pt.v, -1e-6); XCTAssertLessThanOrEqual(pt.v, 1.0 + 1e-6)
+        }
+
+        // 3) Zoomed 1.5x at 10° with panX=0.075 -> preserved, previewShaderPan == inverse center UV offset
+        squareAt10.cropZoom = 1.5
+        let zClamped = squareAt10.clampedPan(srcAspect: 1.0, targetRatio: 1.0)
+        XCTAssertEqual(zClamped.x, 0.075, accuracy: 1e-4)
+        let shaderPan = squareAt10.previewShaderPan(srcAspect: 1.0, targetRatio: 1.0)
+        let centerUV = squareAt10.inverseMapViewportPoint(vx: 0.0, vy: 0.0, srcAspect: 1.0, targetRatio: 1.0)
+        XCTAssertEqual(0.5 - Double(shaderPan.x), centerUV.u, accuracy: 1e-5)
+        XCTAssertEqual(0.5 - Double(shaderPan.y), centerUV.v, accuracy: 1e-5)
+        for (vx, vy) in corners {
+            let pt = squareAt10.inverseMapViewportPoint(vx: vx, vy: vy, srcAspect: 1.0, targetRatio: 1.0)
+            XCTAssertGreaterThanOrEqual(pt.u, -1e-6); XCTAssertLessThanOrEqual(pt.u, 1.0 + 1e-6)
+            XCTAssertGreaterThanOrEqual(pt.v, -1e-6); XCTAssertLessThanOrEqual(pt.v, 1.0 + 1e-6)
+        }
+    }
+
+    @MainActor
+    func testAuditA09NegativeVaultCorruptIndexPreservationAndAtomicWrite() throws {
+        let fm = FileManager.default
+        let corruptDir = fm.temporaryDirectory.appendingPathComponent("ag47_vault_corrupt_\(UUID().uuidString)", isDirectory: true)
+        let healthyDir = fm.temporaryDirectory.appendingPathComponent("ag47_vault_healthy_\(UUID().uuidString)", isDirectory: true)
+        defer {
+            try? fm.removeItem(at: corruptDir)
+            try? fm.removeItem(at: healthyDir)
+        }
+        try fm.createDirectory(at: corruptDir, withIntermediateDirectories: true)
+        let corruptPayload = Data("{corrupt-json-index".utf8)
+        let corruptIndexURL = corruptDir.appendingPathComponent("index.json")
+        try corruptPayload.write(to: corruptIndexURL)
+
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { ctx in
+            UIColor.gray.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+
+        // Corrupt index must enter read-only preserved state and NEVER overwrite index.json
+        let corruptVault = NegativeVault(vaultDirectory: corruptDir)
+        XCTAssertNotEqual(corruptVault.healthState, .healthy)
+        XCTAssertNil(corruptVault.saveNegative(image: img, stockId: "street400", filter: .off, format: .threeFour))
+        XCTAssertEqual(try Data(contentsOf: corruptIndexURL), corruptPayload, "Corrupt index.json must remain untouched on disk")
+
+        // Healthy vault commits index atomically and caps retention cleanly
+        let healthyVault = NegativeVault(vaultDirectory: healthyDir, maxStoredNegatives: 2)
+        XCTAssertEqual(healthyVault.healthState, .healthy)
+        XCTAssertNotNil(healthyVault.saveNegative(image: img, stockId: "s1", filter: .off, format: .threeFour))
+        XCTAssertNotNil(healthyVault.saveNegative(image: img, stockId: "s2", filter: .off, format: .threeFour))
+        XCTAssertNotNil(healthyVault.saveNegative(image: img, stockId: "s3", filter: .off, format: .threeFour))
+        XCTAssertEqual(healthyVault.negatives.count, 2)
+        XCTAssertEqual(healthyVault.negatives.first?.capturedStockId, "s3")
+
+        // Reloading from disk must see the exact committed 2 items
+        let reloaded = NegativeVault(vaultDirectory: healthyDir, maxStoredNegatives: 2)
+        XCTAssertEqual(reloaded.healthState, .healthy)
+        XCTAssertEqual(reloaded.negatives.count, 2)
+        XCTAssertEqual(reloaded.negatives.first?.capturedStockId, "s3")
+    }
+
+    func testAuditA02ExportMetadataBrandHygiene() throws {
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { ctx in
+            UIColor.darkGray.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+        }
+        let meta = PrintExportMetadata(stockCode: "STREET 400", filterCode: "R25", toningCode: "NEUTRAL", preset: .social1440)
+        guard let data = MonochromeEngine.shared.encodeColorManagedSRGBJPEG(img, quality: 0.9, metadata: meta) else {
+            XCTFail("Expected sRGB JPEG data")
+            return
+        }
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else {
+            XCTFail("Failed to read encoded JPEG metadata")
+            return
+        }
+        let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        let software = tiff?[kCGImagePropertyTIFFSoftware] as? String ?? ""
+        XCTAssertTrue(software.contains("Ag47"), "TIFF Software must brand Ag47: \(software)")
+        XCTAssertFalse(software.contains("PLATA"), "TIFF Software must not leak PLATA: \(software)")
+
+        let iptc = props[kCGImagePropertyIPTCDictionary] as? [CFString: Any]
+        let keywords = iptc?[kCGImagePropertyIPTCKeywords] as? [String] ?? []
+        XCTAssertTrue(keywords.contains("Ag47"))
+        XCTAssertFalse(keywords.contains("PLATA"))
     }
 }

@@ -374,52 +374,56 @@ struct CameraScreenView: View {
 
     private var landscapeCameraBody: some View {
         let activeStops = camera.activeFocalStops(for: opticalPrefs.focalLengthMode)
-        return HStack(spacing: 0) {
-            // LEFT OPTICAL STAGE (~69% width): Titanium Top Plate + Massive Viewfinder + Focal Wheel / Silver Waistband
-            VStack(spacing: 0) {
-                landscapeTopTitaniumPlate
-                    .opacity(camera.isCameraControlsFullscreen ? 0.0 : 1.0)
-                    .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
+        return GeometryReader { geo in
+            // Responsive right vulcanite grip: preserves ~69% optical viewfinder stage on compact landscape screens (e.g. 667pt)
+            let gripWidth = min(252.0, max(204.0, geo.size.width * 0.31))
+            HStack(spacing: 0) {
+                // LEFT OPTICAL STAGE (~69% width): Titanium Top Plate + Massive Viewfinder + Focal Wheel / Silver Waistband
+                VStack(spacing: 0) {
+                    landscapeTopTitaniumPlate
+                        .opacity(camera.isCameraControlsFullscreen ? 0.0 : 1.0)
+                        .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
 
-                viewfinderSection
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    viewfinderSection
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                ZStack {
-                    if isEVVernierOpen {
-                        brushedSilverControlWaistband
+                    ZStack {
+                        if isEVVernierOpen {
+                            brushedSilverControlWaistband
+                                .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                        } else {
+                            AdaptiveLensBarrelFocalWheel(
+                                stops: activeStops,
+                                selectedStop: camera.activeFocalStop,
+                                onSelectStop: { nextStop in
+                                    camera.setAdaptiveFocalStop(nextStop)
+                                    showStatus(
+                                        nextStop.isNativeOptical
+                                            ? l10n.trf("原生镜头 · %@ (%@)", nextStop.fullLabel, nextStop.lensTag)
+                                            : l10n.trf("焦段 · %@", nextStop.fullLabel)
+                                    )
+                                }
+                            )
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 5)
+                            .background(AnodizedDeckBackground(topHairline: true))
                             .transition(.opacity.combined(with: .scale(scale: 0.985)))
-                    } else {
-                        AdaptiveLensBarrelFocalWheel(
-                            stops: activeStops,
-                            selectedStop: camera.activeFocalStop,
-                            onSelectStop: { nextStop in
-                                camera.setAdaptiveFocalStop(nextStop)
-                                showStatus(
-                                    nextStop.isNativeOptical
-                                        ? l10n.trf("原生镜头 · %@ (%@)", nextStop.fullLabel, nextStop.lensTag)
-                                        : l10n.trf("焦段 · %@", nextStop.fullLabel)
-                                )
-                            }
-                        )
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 5)
-                        .background(AnodizedDeckBackground(topHairline: true))
-                        .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                        }
                     }
+                    .frame(height: 54)
+                    .padding(.bottom, 10)
+                    .background(Color.black)
+                    .animation(PlataMotion.resolve(PlataMotion.drawerOpen, reduceMotion: reduceMotion), value: isEVVernierOpen)
+                    .opacity(camera.isCameraControlsFullscreen ? 0.12 : 1.0)
+                    .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
                 }
-                .frame(height: 54)
-                .padding(.bottom, 10)
-                .background(Color.black)
-                .animation(PlataMotion.resolve(PlataMotion.drawerOpen, reduceMotion: reduceMotion), value: isEVVernierOpen)
-                .opacity(camera.isCameraControlsFullscreen ? 0.12 : 1.0)
-                .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // RIGHT MATTE-BLACK VULCANITE CAMERA GRIP (252pt): Twin Circular Dials Side-by-Side + Hero Shutter + Wide 35mm Film Window
-            landscapeRightVulcaniteGrip
-                .opacity(camera.isCameraControlsFullscreen ? 0.12 : 1.0)
-                .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
+                // RIGHT MATTE-BLACK VULCANITE CAMERA GRIP (responsive 204–252pt): Twin Circular Dials + Hero Shutter + Wide 35mm Film Window
+                landscapeRightVulcaniteGrip(width: gripWidth)
+                    .opacity(camera.isCameraControlsFullscreen ? 0.12 : 1.0)
+                    .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
+            }
         }
         .ignoresSafeArea(edges: [.horizontal, .bottom])
     }
@@ -469,8 +473,8 @@ struct CameraScreenView: View {
 
             Spacer(minLength: 6)
 
-            // Pure minimalist 2-icon engraved utility pair ([Sliders] [Info])
-            HStack(spacing: 6) {
+            // Pure minimalist 2-icon engraved utility pair ([Sliders] [Info]) with >=44pt ergonomic hit targets
+            HStack(spacing: 2) {
                 Button {
                     toggleEVVernierDrawer()
                 } label: {
@@ -482,7 +486,7 @@ struct CameraScreenView: View {
                                     ? PlataColors.crimsonAccent
                                     : darkEngraving
                             )
-                            .frame(width: 32, height: 32)
+                            .frame(width: 34, height: 34)
                             .background(
                                 RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                                     .fill(isEVVernierOpen ? Color.black.opacity(0.12) : Color.clear)
@@ -491,9 +495,10 @@ struct CameraScreenView: View {
                             Circle()
                                 .fill(PlataColors.crimsonAccent)
                                 .frame(width: 5.5, height: 5.5)
-                                .offset(x: -3, y: 3)
+                                .offset(x: -4, y: 4)
                         }
                     }
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -507,7 +512,7 @@ struct CameraScreenView: View {
                     Image(systemName: "info.circle")
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(darkEngraving.opacity(0.88))
-                        .frame(width: 30, height: 32)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -526,18 +531,21 @@ struct CameraScreenView: View {
         }
     }
 
-    private var landscapeRightVulcaniteGrip: some View {
-        ZStack {
+    private func landscapeRightVulcaniteGrip(width gripWidth: CGFloat) -> some View {
+        let isCompactGrip = gripWidth < 232
+        let dialDiameter: CGFloat = isCompactGrip ? 70 : 80
+        let memoWidth: CGFloat = isCompactGrip ? 168 : 186
+        return ZStack {
             VulcaniteLeatheretteBackground(topSeam: false)
 
             VStack(spacing: 0) {
                 // TOP ROW: Twin Complete Circular Knurled Camera Top-Deck Dials Side-by-Side (Shutter Speed + EV)
-                HStack(spacing: 16) {
+                HStack(spacing: isCompactGrip ? 10 : 16) {
                     FullRotaryShutterDial(
                         activeMode: camera.shutterSpeedMode,
                         liveShutterLabel: camera.shutterLabel,
                         isVirtualNDActive: camera.isVirtualNDActive,
-                        diameter: 80,
+                        diameter: dialDiameter,
                         onSelectMode: { nextShutter in
                             camera.setShutterSpeedMode(nextShutter)
                             showStatus(nextShutter.localizedTitle)
@@ -546,7 +554,7 @@ struct CameraScreenView: View {
 
                     FullRotaryEVDial(
                         evBias: camera.evBias,
-                        diameter: 80,
+                        diameter: dialDiameter,
                         onEVChange: { nextEV, isZero in
                             setEV(nextEV, isZeroSnap: isZero)
                             if isZero {
@@ -608,7 +616,7 @@ struct CameraScreenView: View {
                     iso: recipeStore.selectedStock.iso,
                     filter: activeFilter,
                     isDrawerOpen: showFilmCatalog,
-                    windowSize: CGSize(width: 186, height: 42),
+                    windowSize: CGSize(width: memoWidth, height: 42),
                     onDarkVulcanite: true
                 )
                 .contentShape(Rectangle())
@@ -624,7 +632,7 @@ struct CameraScreenView: View {
                 .padding(.bottom, 18)
             }
         }
-        .frame(width: 252)
+        .frame(width: gripWidth)
         .frame(maxHeight: .infinity)
         .overlay(alignment: .leading) {
             Rectangle().fill(Color.white.opacity(0.14)).frame(width: 0.8)
@@ -672,8 +680,8 @@ struct CameraScreenView: View {
 
             Spacer(minLength: 16)
 
-            // Right: Pure clean 2-icon engraved utility pair ([Sliders] [Info] — maximum satin titanium breathing room!)
-            HStack(spacing: 6) {
+            // Right: Pure clean 2-icon engraved utility pair ([Sliders] [Info] — >=44pt ergonomic hit targets)
+            HStack(spacing: 2) {
                 Button {
                     toggleEVVernierDrawer()
                 } label: {
@@ -685,7 +693,7 @@ struct CameraScreenView: View {
                                     ? PlataColors.crimsonAccent
                                     : darkEngraving
                             )
-                            .frame(width: 32, height: 32)
+                            .frame(width: 34, height: 34)
                             .background(
                                 RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                                     .fill(isEVVernierOpen ? Color.black.opacity(0.12) : Color.clear)
@@ -694,9 +702,10 @@ struct CameraScreenView: View {
                             Circle()
                                 .fill(PlataColors.crimsonAccent)
                                 .frame(width: 5.5, height: 5.5)
-                                .offset(x: -3, y: 3)
+                                .offset(x: -4, y: 4)
                         }
                     }
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -710,7 +719,7 @@ struct CameraScreenView: View {
                     Image(systemName: "info.circle")
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(darkEngraving.opacity(0.88))
-                        .frame(width: 30, height: 32)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1176,32 +1185,39 @@ struct CameraScreenView: View {
                 }
                 .padding(.top, 4)
 
-                // BOTTOM ROW: Bottom-Left [PRINT] | Center Pure Matte Vulcanite Breathing Space | Bottom-Right Circular [Selfie Flip]
-                HStack(alignment: .center) {
-                    UnifiedPrintLabSwitch(
-                        thumbImage: latestThumb,
-                        fallbackImage: starterPreview,
-                        negativeCount: negativeVault.negatives.count,
-                        pulseActive: printQuickPulseActive,
-                        onOpenPrintRoom: {
-                            let img = latestThumb ?? resolvedFallbackImage()
-                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from unified switch")
-                            if let onOpenPrintRoom {
-                                onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                            } else {
+                // BOTTOM ROW: True-center ZStack keeps 35mm Film-Back Memo Window on exact 0.0pt axis beneath Hero Shutter
+                ZStack(alignment: .center) {
+                    HStack(alignment: .center) {
+                        UnifiedPrintLabSwitch(
+                            thumbImage: latestThumb,
+                            fallbackImage: starterPreview,
+                            negativeCount: negativeVault.negatives.count,
+                            pulseActive: printQuickPulseActive,
+                            onOpenPrintRoom: {
+                                let img = latestThumb ?? resolvedFallbackImage()
+                                LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from unified switch")
+                                if let onOpenPrintRoom {
+                                    onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                                } else {
+                                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                                }
+                            },
+                            onOpenDarkroom: {
+                                let img = latestThumb ?? resolvedFallbackImage()
+                                LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from unified switch")
                                 onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
                             }
-                        },
-                        onOpenDarkroom: {
-                            let img = latestThumb ?? resolvedFallbackImage()
-                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from unified switch")
-                            onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                        )
+
+                        Spacer(minLength: 0)
+
+                        CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
+                            camera.toggleCameraPosition()
+                            showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
                         }
-                    )
+                    }
 
-                    Spacer(minLength: 0)
-
-                    // Bottom-Center: Authentic Wetzlar Camera-Back Machined-Steel 35mm Film Memo Window (dead-center on axis beneath Hero Shutter!)
+                    // Dead-center on exact vertical shutter axis (eliminates 55pt vs 52pt side-button offset)
                     VintageFilmMemoWindow(
                         stockCode: recipeStore.selectedStock.code,
                         iso: recipeStore.selectedStock.iso,
@@ -1219,13 +1235,6 @@ struct CameraScreenView: View {
                         showFilmCatalog = true
                     }
                     .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
-
-                    Spacer(minLength: 0)
-
-                    CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
-                        camera.toggleCameraPosition()
-                        showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
-                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 148)

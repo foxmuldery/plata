@@ -3687,7 +3687,15 @@ struct UnifiedPrintLabSwitch: View {
             SoundEngine.shared.playSwitchSnap()
             onOpenDarkroom()
         }
-        .accessibilityLabel("轻点进入出片分享台，长按直达银盐暗房")
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(PlataL10n.translate("出片分享台"))
+        .accessibilityHint(PlataL10n.translate("轻点进入出片分享台，长按直达银盐暗房"))
+        .accessibilityAction(named: Text(PlataL10n.translate("进入银盐暗房"))) {
+            HapticEngine.shared.longPressEngage()
+            SoundEngine.shared.playSwitchSnap()
+            onOpenDarkroom()
+        }
     }
 }
 

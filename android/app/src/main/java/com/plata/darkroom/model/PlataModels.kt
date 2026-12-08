@@ -404,6 +404,87 @@ data class PrintCropTransform(
     fun effectiveScale(ratio: Float): Float =
         cropZoom.coerceIn(1f, 3f) * straightenAutoScale(ratio)
 
+    /**
+     * Exact 4-corner inverse-transform pan bounds in rotated normalized source coordinates.
+     * Guarantees EVERY viewport corner `(±0.5, ±0.5)` maps strictly inside `[0, 1] × [0, 1]`
+     * of the oriented negative with ZERO uncovered corners at any straighten angle.
+     */
+    fun rotatedPanLimits(srcAspect: Float, targetRatio: Float): Pair<Double, Double> {
+        val safeSrc = srcAspect.toDouble().coerceAtLeast(0.01)
+        val rv = targetRatio.toDouble().coerceAtLeast(0.01)
+        val coverW = if (safeSrc > rv) (safeSrc / rv) else 1.0
+        val coverH = if (safeSrc < rv) (rv / safeSrc) else 1.0
+        val scale = effectiveScale(targetRatio).toDouble()
+        val rad = straightenDegrees.toDouble() * kotlin.math.PI / 180.0
+        val absC = kotlin.math.abs(kotlin.math.cos(rad))
+        val absS = kotlin.math.abs(kotlin.math.sin(rad))
+        val lx = ((scale * rv * coverW - (absC * rv + absS)) * 0.5).coerceAtLeast(0.0)
+        val ly = ((scale * coverH - (absS * rv + absC)) * 0.5).coerceAtLeast(0.0)
+        return lx to ly
+    }
+
+    fun canPan(srcAspect: Float, targetRatio: Float): Boolean {
+        val (lx, ly) = rotatedPanLimits(srcAspect, targetRatio)
+        return lx > 0.002 || ly > 0.002
+    }
+
+    /** Orthogonally projects `(cropPanX, cropPanY)` onto the exact 4-corner-safe rotated feasibility box. */
+    fun clampedPan(srcAspect: Float, targetRatio: Float): Pair<Float, Float> {
+        val rv = targetRatio.toDouble().coerceAtLeast(0.01)
+        val rad = straightenDegrees.toDouble() * kotlin.math.PI / 180.0
+        val c = kotlin.math.cos(rad)
+        val s = kotlin.math.sin(rad)
+        val (lx, ly) = rotatedPanLimits(srcAspect, targetRatio)
+        val px = cropPanX.toDouble() * rv
+        val py = cropPanY.toDouble()
+        val dx = (c * px + s * py).coerceIn(-lx, lx)
+        val dy = (-s * px + c * py).coerceIn(-ly, ly)
+        val outX = (c * dx - s * dy) / rv
+        val outY = s * dx + c * dy
+        return outX.toFloat() to outY.toFloat()
+    }
+
+    /**
+     * Exact GLSL shader UV pan matching `PlataOffscreenExporter.transformNegativeForPrint` 1:1 when
+     * the preview applies `graphicsLayer { scaleX = rotScale; scaleY = rotScale; rotationZ = straightenDegrees }`.
+     */
+    fun previewShaderPan(srcAspect: Float, targetRatio: Float): Pair<Float, Float> {
+        val safeSrc = srcAspect.toDouble().coerceAtLeast(0.01)
+        val rv = targetRatio.toDouble().coerceAtLeast(0.01)
+        val coverW = if (safeSrc > rv) (safeSrc / rv) else 1.0
+        val coverH = if (safeSrc < rv) (rv / safeSrc) else 1.0
+        val scaleX = 1.0 / coverW
+        val scaleY = 1.0 / coverH
+        val scale = effectiveScale(targetRatio).toDouble().coerceAtLeast(1.0)
+        val (clampedX, clampedY) = clampedPan(srcAspect, targetRatio)
+        val rad = straightenDegrees.toDouble() * kotlin.math.PI / 180.0
+        val c = kotlin.math.cos(rad)
+        val s = kotlin.math.sin(rad)
+        val dx = c * (clampedX.toDouble() * rv) + s * clampedY.toDouble()
+        val dy = -s * (clampedX.toDouble() * rv) + c * clampedY.toDouble()
+        return ((dx * scaleX) / (scale * rv)).toFloat() to ((dy * scaleY) / scale).toFloat()
+    }
+
+    /** Maps a normalized viewport point `(vx, vy) ∈ [-0.5, +0.5]^2` into oriented-negative UV `[0, 1]^2`. */
+    fun inverseMapViewportPoint(vx: Double, vy: Double, srcAspect: Float, targetRatio: Float): Pair<Double, Double> {
+        val safeSrc = srcAspect.toDouble().coerceAtLeast(0.01)
+        val rv = targetRatio.toDouble().coerceAtLeast(0.01)
+        val coverW = if (safeSrc > rv) (safeSrc / rv) else 1.0
+        val coverH = if (safeSrc < rv) (rv / safeSrc) else 1.0
+        val scale = effectiveScale(targetRatio).toDouble().coerceAtLeast(1.0)
+        val (clampedX, clampedY) = clampedPan(srcAspect, targetRatio)
+        val rad = straightenDegrees.toDouble() * kotlin.math.PI / 180.0
+        val c = kotlin.math.cos(rad)
+        val s = kotlin.math.sin(rad)
+        val relX = (vx - clampedX.toDouble()) * rv
+        val relY = vy - clampedY.toDouble()
+        val xs = (c * relX + s * relY) / scale
+        val ys = (-s * relX + c * relY) / scale
+        val u = 0.5 + xs / (rv * coverW)
+        val v = 0.5 + ys / coverH
+        return u to v
+    }
+
     fun rotatedClockwise(): PrintCropTransform =
         copy(quarterTurns = (normalizedQuarterTurns + 1) % 4)
 

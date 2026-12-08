@@ -222,7 +222,7 @@ fun RecipeShareSheet(
                             audio.playSwitchSnap()
                             val code = RecipeShareCodec.encodeShortCode(payload)
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("PLATA Recipe", code))
+                            cm?.setPrimaryClip(ClipData.newPlainText("Ag47 Recipe", code))
                             feedbackMsg = PlataL10n.tr("已复制离线配方口令（可贴入小红书正文）", currentLanguage)
                         },
                     contentAlignment = Alignment.Center
@@ -385,7 +385,7 @@ fun RecipeImportSheet(
                 },
                 minLines = 2,
                 maxLines = 4,
-                placeholder = { Text(tr("粘贴 PLATA-R1:... 或整段小红书配文"), color = PlataColors.TextMuted, fontSize = 12.sp) },
+                placeholder = { Text(tr("粘贴 Ag47 配方口令或整段小红书配文"), color = PlataColors.TextMuted, fontSize = 12.sp) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,

@@ -645,6 +645,86 @@ struct PrintCropTransform: Equatable, Codable, Sendable {
         CGFloat(max(1.0, min(3.0, cropZoom))) * straightenAutoScale(for: ratio)
     }
 
+    /// Exact 4-corner inverse-transform pan bounds in rotated normalized source coordinates.
+    /// Guarantees EVERY viewport corner `(±0.5, ±0.5)` maps strictly inside `[0, 1] × [0, 1]`
+    /// of the oriented negative with ZERO uncovered black/white corners at any straighten angle.
+    func rotatedPanLimits(srcAspect: CGFloat, targetRatio: CGFloat) -> (lx: Double, ly: Double) {
+        let safeSrc = max(Double(srcAspect), 0.01)
+        let rv = max(Double(targetRatio), 0.01)
+        let coverW = safeSrc > rv ? (safeSrc / rv) : 1.0
+        let coverH = safeSrc < rv ? (rv / safeSrc) : 1.0
+        let scale = Double(effectiveScale(for: targetRatio))
+        let rad = straightenDegrees * .pi / 180.0
+        let absC = abs(cos(rad))
+        let absS = abs(sin(rad))
+        let lx = max(0.0, (scale * rv * coverW - (absC * rv + absS)) * 0.5)
+        let ly = max(0.0, (scale * coverH - (absS * rv + absC)) * 0.5)
+        return (lx, ly)
+    }
+
+    func canPan(srcAspect: CGFloat, targetRatio: CGFloat) -> Bool {
+        let lim = rotatedPanLimits(srcAspect: srcAspect, targetRatio: targetRatio)
+        return lim.lx > 0.002 || lim.ly > 0.002
+    }
+
+    /// Orthogonally projects `(cropPanX, cropPanY)` onto the exact 4-corner-safe rotated feasibility box.
+    func clampedPan(srcAspect: CGFloat, targetRatio: CGFloat) -> (x: Float, y: Float) {
+        let rv = max(Double(targetRatio), 0.01)
+        let rad = straightenDegrees * .pi / 180.0
+        let c = cos(rad)
+        let s = sin(rad)
+        let lim = rotatedPanLimits(srcAspect: srcAspect, targetRatio: targetRatio)
+        let px = Double(cropPanX) * rv
+        let py = Double(cropPanY)
+        let dx = min(max(c * px + s * py, -lim.lx), lim.lx)
+        let dy = min(max(-s * px + c * py, -lim.ly), lim.ly)
+        let outX = (c * dx - s * dy) / rv
+        let outY = s * dx + c * dy
+        return (Float(outX), Float(outY))
+    }
+
+    /// Exact Metal shader UV pan matching `MonochromeEngine.transformNegativeForPrint` 1:1 when the
+    /// preview applies `.scaleEffect(rotScale).rotationEffect(.degrees(straightenDegrees))`.
+    func previewShaderPan(srcAspect: CGFloat, targetRatio: CGFloat) -> SIMD2<Float> {
+        let safeSrc = max(Double(srcAspect), 0.01)
+        let rv = max(Double(targetRatio), 0.01)
+        let coverW = safeSrc > rv ? (safeSrc / rv) : 1.0
+        let coverH = safeSrc < rv ? (rv / safeSrc) : 1.0
+        let scaleX = 1.0 / coverW
+        let scaleY = 1.0 / coverH
+        let scale = max(Double(effectiveScale(for: targetRatio)), 1.0)
+        let clamped = clampedPan(srcAspect: srcAspect, targetRatio: targetRatio)
+        let rad = straightenDegrees * .pi / 180.0
+        let c = cos(rad)
+        let s = sin(rad)
+        let dx = c * (Double(clamped.x) * rv) + s * Double(clamped.y)
+        let dy = -s * (Double(clamped.x) * rv) + c * Double(clamped.y)
+        return SIMD2<Float>(
+            Float((dx * scaleX) / (scale * rv)),
+            Float((dy * scaleY) / scale)
+        )
+    }
+
+    /// Maps a normalized viewport point `(vx, vy) ∈ [-0.5, +0.5]^2` into oriented-negative UV `[0, 1]^2`.
+    func inverseMapViewportPoint(vx: Double, vy: Double, srcAspect: CGFloat, targetRatio: CGFloat) -> (u: Double, v: Double) {
+        let safeSrc = max(Double(srcAspect), 0.01)
+        let rv = max(Double(targetRatio), 0.01)
+        let coverW = safeSrc > rv ? (safeSrc / rv) : 1.0
+        let coverH = safeSrc < rv ? (rv / safeSrc) : 1.0
+        let scale = max(Double(effectiveScale(for: targetRatio)), 1.0)
+        let clamped = clampedPan(srcAspect: srcAspect, targetRatio: targetRatio)
+        let rad = straightenDegrees * .pi / 180.0
+        let c = cos(rad)
+        let s = sin(rad)
+        let relX = (vx - Double(clamped.x)) * rv
+        let relY = vy - Double(clamped.y)
+        let xs = (c * relX + s * relY) / scale
+        let ys = (-s * relX + c * relY) / scale
+        let u = 0.5 + xs / (rv * coverW)
+        let v = 0.5 + ys / coverH
+        return (u, v)
+    }
+
     mutating func rotateClockwise() {
         quarterTurns = (normalizedQuarterTurns + 1) % 4
     }
@@ -1680,7 +1760,7 @@ final class RecipeStore: ObservableObject {
             schemaVersion: 1,
             appVersion: LaunchDiagnosticsLogger.appVersion,
             exportedAtISO8601: ISO8601DateFormatter().string(from: Date()),
-            notes: notes.isEmpty ? "PLATA Pro Photographer Sensitometric Calibration Profile" : notes,
+            notes: notes.isEmpty ? "Ag47 Pro Photographer Sensitometric Calibration Profile" : notes,
             stocks: map
         )
         let enc = JSONEncoder()

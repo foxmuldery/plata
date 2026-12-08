@@ -13,6 +13,7 @@ Usage:
 
 import gzip
 import hashlib
+import io
 import os
 import struct
 import sys
@@ -25,6 +26,8 @@ OP_COPY = 1
 OP_INSERT = 2
 OP_END = 3
 BLOCK_SIZE = 256
+MAX_TARGET_BYTES = 64 * 1024 * 1024
+MAX_INSERT_CHUNK_BYTES = 16 * 1024 * 1024
 
 
 def sha256_bytes(data: bytes) -> bytes:
@@ -238,10 +241,24 @@ def make_patch(old_path: str, new_path: str, out_path: str) -> dict:
     }
 
 
-def apply_patch_bytes(old_bytes: bytes, patch_blob: bytes) -> bytes:
+def _read_exact(stream, n: int, label: str) -> bytes:
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = stream.read(n - len(buf))
+        if not chunk:
+            raise ValueError(f"Truncated delta stream while reading {label}")
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def apply_patch_bytes(old_bytes: bytes, patch_blob: bytes, max_output_bytes: int = MAX_TARGET_BYTES) -> bytes:
     if len(patch_blob) < 80 or patch_blob[:8] != MAGIC:
         raise ValueError("Invalid AG47BDP1 patch magic")
+    if max_output_bytes <= 0 or max_output_bytes > MAX_TARGET_BYTES:
+        raise ValueError(f"Invalid max_output_bytes budget: {max_output_bytes}")
     target_size = struct.unpack_from(">Q", patch_blob, 8)[0]
+    if target_size <= 0 or target_size > max_output_bytes:
+        raise ValueError(f"Unreasonable target APK size: {target_size} (limit={max_output_bytes})")
     base_sha = patch_blob[16:48]
     target_sha = patch_blob[48:80]
 
@@ -249,28 +266,45 @@ def apply_patch_bytes(old_bytes: bytes, patch_blob: bytes) -> bytes:
     if actual_base_sha != base_sha:
         raise ValueError(f"Base APK SHA-256 mismatch: expected {base_sha.hex()}, got {actual_base_sha.hex()}")
 
-    stream = gzip.decompress(patch_blob[80:])
     out = bytearray()
-    pos = 0
-    n = len(stream)
-    while pos < n:
-        op = stream[pos]
-        pos += 1
-        if op == OP_COPY:
-            old_off, length = struct.unpack_from(">QI", stream, pos)
-            pos += 12
-            out.extend(old_bytes[old_off:old_off + length])
-        elif op == OP_INSERT:
-            length = struct.unpack_from(">I", stream, pos)[0]
-            pos += 4
-            out.extend(stream[pos:pos + length])
-            pos += length
-        elif op == OP_END:
-            break
-        else:
-            raise ValueError(f"Unknown opcode: {op}")
+    remaining_budget = target_size
+    base_len = len(old_bytes)
+    saw_end = False
 
-    if len(out) != target_size:
+    with gzip.GzipFile(fileobj=io.BytesIO(patch_blob[80:]), mode="rb") as gz:
+        while True:
+            op_b = gz.read(1)
+            if not op_b:
+                raise ValueError("Truncated delta stream: missing explicit OP_END")
+            op = op_b[0]
+            if op == OP_END:
+                saw_end = True
+                break
+            if op == OP_COPY:
+                old_off, length = struct.unpack(">QI", _read_exact(gz, 12, "OP_COPY args"))
+                if old_off < 0 or length <= 0 or old_off > base_len or length > base_len - old_off:
+                    raise ValueError(f"OP_COPY out of bounds (offset={old_off}, len={length}, baseLen={base_len})")
+                if length > remaining_budget:
+                    raise ValueError(f"OP_COPY exceeds remaining output budget (len={length}, remaining={remaining_budget})")
+                remaining_budget -= length
+                out.extend(old_bytes[old_off:old_off + length])
+            elif op == OP_INSERT:
+                length = struct.unpack(">I", _read_exact(gz, 4, "OP_INSERT length"))[0]
+                if length <= 0 or length > MAX_INSERT_CHUNK_BYTES:
+                    raise ValueError(f"OP_INSERT invalid chunk length: {length}")
+                if length > remaining_budget:
+                    raise ValueError(f"OP_INSERT exceeds remaining output budget (len={length}, remaining={remaining_budget})")
+                remaining_budget -= length
+                out.extend(_read_exact(gz, length, "OP_INSERT payload"))
+            else:
+                raise ValueError(f"Unknown opcode: {op}")
+
+        if not saw_end:
+            raise ValueError("Delta stream ended without OP_END")
+        if gz.read(1):
+            raise ValueError("Trailing data detected after OP_END in delta stream")
+
+    if remaining_budget != 0 or len(out) != target_size:
         raise ValueError(f"Rebuilt size mismatch: expected {target_size}, got {len(out)}")
     if sha256_bytes(bytes(out)) != target_sha:
         raise ValueError("Rebuilt APK SHA-256 verification failed")

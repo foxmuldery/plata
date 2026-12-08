@@ -720,12 +720,15 @@ final class MonochromeEngine: @unchecked Sendable {
         fmt.preferredRange = .standard
         return UIGraphicsImageRenderer(size: outSize, format: fmt).image { ctx in
             let cg = ctx.cgContext
+            // Unified cross-platform transform order: p' = R(turns * 90° CW) · S_x · p
+            // (horizontal mirror FIRST in source coordinates, THEN clockwise quarter-turn rotation).
+            // CoreGraphics CTM post-multiplies, so call rotate BEFORE scaleBy.
             cg.translateBy(x: outSize.width * 0.5, y: outSize.height * 0.5)
-            if isFlippedHorizontal {
-                cg.scaleBy(x: -1.0, y: 1.0)
-            }
             if turns != 0 {
                 cg.rotate(by: CGFloat(turns) * .pi * 0.5)
+            }
+            if isFlippedHorizontal {
+                cg.scaleBy(x: -1.0, y: 1.0)
             }
             source.draw(in: CGRect(x: -srcW * 0.5, y: -srcH * 0.5, width: srcW, height: srcH))
         }
@@ -767,6 +770,7 @@ final class MonochromeEngine: @unchecked Sendable {
         }
 
         let effScale = transform.effectiveScale(for: ratio)
+        let clampedPan = transform.clampedPan(srcAspect: srcAspect, targetRatio: ratio)
         let angleRad = CGFloat(transform.straightenDegrees) * .pi / 180.0
 
         let fmt = UIGraphicsImageRendererFormat()
@@ -776,8 +780,8 @@ final class MonochromeEngine: @unchecked Sendable {
             let cg = ctx.cgContext
             cg.interpolationQuality = .high
             cg.translateBy(
-                x: outSize.width * 0.5 + CGFloat(transform.cropPanX) * outSize.width,
-                y: outSize.height * 0.5 + CGFloat(transform.cropPanY) * outSize.height
+                x: outSize.width * 0.5 + CGFloat(clampedPan.x) * outSize.width,
+                y: outSize.height * 0.5 + CGFloat(clampedPan.y) * outSize.height
             )
             cg.rotate(by: angleRad)
             cg.scaleBy(x: effScale, y: effScale)
@@ -857,6 +861,15 @@ final class MonochromeEngine: @unchecked Sendable {
         cmdBuf.commit()
         cmdBuf.waitUntilCompleted()
 
+        guard cmdBuf.status == .completed else {
+            LaunchDiagnosticsLogger.shared.log(
+                category: "Metal",
+                level: .error,
+                "Offscreen Metal command buffer failed (status=\(cmdBuf.status.rawValue), error=\(cmdBuf.error?.localizedDescription ?? "unknown"))"
+            )
+            return nil
+        }
+
         let bytesPerRow = outW * 4
         var rawBytes = [UInt8](repeating: 0, count: bytesPerRow * outH)
         outTex.getBytes(&rawBytes, bytesPerRow: bytesPerRow, from: MTLRegionMake2D(0, 0, outW, outH), mipmapLevel: 0)
@@ -896,8 +909,8 @@ final class MonochromeEngine: @unchecked Sendable {
             return image.jpegData(compressionQuality: quality)
         }
 
-        let recipeDesc = "Stock: PLATA \(metadata.stockCode) | Filter: \(metadata.filterCode) | Toning: \(metadata.toningCode) | Export: \(metadata.preset.rawValue)"
-        let softwareTag = "PLATA Darkroom \(LaunchDiagnosticsLogger.appVersion)"
+        let recipeDesc = "Stock: Ag47 \(metadata.stockCode) | Filter: \(metadata.filterCode) | Toning: \(metadata.toningCode) | Export: \(metadata.preset.rawValue)"
+        let softwareTag = "Ag47 Darkroom \(LaunchDiagnosticsLogger.appVersion)"
 
         let props: [CFString: Any] = [
             kCGImageDestinationLossyCompressionQuality: quality,
@@ -912,7 +925,7 @@ final class MonochromeEngine: @unchecked Sendable {
             ],
             kCGImagePropertyIPTCDictionary: [
                 kCGImagePropertyIPTCCaptionAbstract: recipeDesc,
-                kCGImagePropertyIPTCKeywords: ["PLATA", "Monochrome", metadata.stockCode, metadata.filterCode, metadata.toningCode]
+                kCGImagePropertyIPTCKeywords: ["Ag47", "Monochrome", metadata.stockCode, metadata.filterCode, metadata.toningCode]
             ]
         ]
 
@@ -977,7 +990,7 @@ final class MonochromeEngine: @unchecked Sendable {
     ) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
-            throw NSError(domain: "PLATA.Photos", code: 1, userInfo: [NSLocalizedDescriptionKey: "请在系统设置中允许「PLATA」保存照片到相册。"])
+            throw NSError(domain: "PLATA.Photos", code: 1, userInfo: [NSLocalizedDescriptionKey: "请在系统设置中允许「Ag47」保存照片到相册。"])
         }
         let jpegData: Data? = await Task.detached(priority: .utility) { [self] in
             autoreleasepool {
@@ -996,7 +1009,7 @@ final class MonochromeEngine: @unchecked Sendable {
             // If user opted in to archive the untouched DNG negative, persist it cleanly in background
             // as an independent RAW asset so Photos never rejects mismatched dimensions with error 3300.
             if let dngData = pairedRawDNG, !dngData.isEmpty {
-                let rawFilename = "PLATA_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).dng"
+                let rawFilename = "Ag47_RAW_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).dng"
                 Task.detached(priority: .background) {
                     do {
                         try await PHPhotoLibrary.shared().performChanges {

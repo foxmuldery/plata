@@ -128,6 +128,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
     private nonisolated(unsafe) let photoOutput = AVCapturePhotoOutput()
     private nonisolated(unsafe) var videoDevice: AVCaptureDevice?
     private nonisolated(unsafe) var isConfigured: Bool = false
+    /// Explicit session intent tracked strictly on `sessionQueue` so interruptions/foregrounding
+    /// never restart the camera after the user paused or entered Darkroom/Print Room.
+    private nonisolated(unsafe) var desiredRunning: Bool = false
     private nonisolated(unsafe) var isFrontCameraUnsafe: Bool = false
     private nonisolated(unsafe) var activeRotationAngle: CGFloat = 90
     private nonisolated(unsafe) var lastTelemetryTimestamp: CFTimeInterval = 0
@@ -175,7 +178,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
             let errDesc = (note.userInfo?[AVCaptureSessionErrorKey] as? NSError)?.localizedDescription ?? "unknown"
             LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "AVCaptureSession runtime error: \(errDesc) — auto-recovering")
             self?.sessionQueue.async { [weak self] in
-                guard let self, self.isConfigured else { return }
+                guard let self, self.isConfigured, self.desiredRunning else { return }
                 if !self.session.isRunning {
                     self.session.startRunning()
                 }
@@ -186,9 +189,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
             object: session,
             queue: nil
         ) { [weak self] _ in
-            LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .info, "AVCaptureSession interruption ended — ensuring running")
+            LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .info, "AVCaptureSession interruption ended — checking desiredRunning")
             self?.sessionQueue.async { [weak self] in
-                guard let self, self.isConfigured else { return }
+                guard let self, self.isConfigured, self.desiredRunning else { return }
                 if !self.session.isRunning {
                     self.session.startRunning()
                 }
@@ -781,6 +784,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
         guard isAuthorized else { return }
         sessionQueue.async { [weak self] in
             guard let self else { return }
+            self.desiredRunning = true
             if self.isConfigured && !self.session.isRunning {
                 self.session.startRunning()
                 LaunchDiagnosticsLogger.shared.log(
@@ -796,6 +800,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
     func stop() {
         sessionQueue.async { [weak self] in
             guard let self else { return }
+            self.desiredRunning = false
             if self.session.isRunning {
                 self.session.stopRunning()
                 LaunchDiagnosticsLogger.shared.log(
@@ -982,22 +987,64 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     ? rawTypes.first { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) }
                     : nil
 
-                // Hardcoded Hardware-Tiered Pipeline Routing (v2.7.0 Anti-Jetsam Architecture):
-                // - <=4.5 GB RAM (.highSpeedOptical): permanently fast OPTICAL (~0.85s, 70% lower RAM, zero OOM)
-                // - >=6 GB RAM (.flagshipAdaptive): single-shot RAW; rapid burst / thermal>=serious / memory-warning -> instant OPTICAL
+                // CaptureSourceMode-driven routing with honest hardware capability fallback:
                 let selectedRawFormat: OSType?
                 let selectedIsProRaw: Bool
                 let pipelineTag: String
-                if self.hardwareTier == .highSpeedOptical {
+                switch mode {
+                case .processed:
                     selectedRawFormat = nil
                     selectedIsProRaw = false
-                    pipelineTag = "OPTICAL"
-                } else if thermal == .serious || thermal == .critical || recentMemoryWarning || isRapidBurst {
-                    selectedRawFormat = nil
-                    selectedIsProRaw = false
-                    pipelineTag = isRapidBurst ? "OPTICAL-BURST" : "OPTICAL-SAFE"
-                } else {
-                    if liveISO < 1200, let bf = bayerFormat {
+                    pipelineTag = "STANDARD"
+                case .bayerRAW:
+                    if let bf = bayerFormat {
+                        selectedRawFormat = bf
+                        selectedIsProRaw = false
+                        pipelineTag = "BAYER RAW"
+                    } else {
+                        selectedRawFormat = nil
+                        selectedIsProRaw = false
+                        pipelineTag = "STANDARD-FALLBACK"
+                        LaunchDiagnosticsLogger.shared.log(
+                            category: "Camera",
+                            level: .warning,
+                            "BAYER RAW unavailable on current lens/device; falling back to STANDARD"
+                        )
+                    }
+                case .proRAW:
+                    if let pf = proRawFormat {
+                        selectedRawFormat = pf
+                        selectedIsProRaw = true
+                        pipelineTag = "ProRAW"
+                    } else if let bf = bayerFormat {
+                        selectedRawFormat = bf
+                        selectedIsProRaw = false
+                        pipelineTag = "BAYER RAW-FALLBACK"
+                        LaunchDiagnosticsLogger.shared.log(
+                            category: "Camera",
+                            level: .warning,
+                            "ProRAW unavailable on current lens/device; falling back to BAYER RAW"
+                        )
+                    } else {
+                        selectedRawFormat = nil
+                        selectedIsProRaw = false
+                        pipelineTag = "STANDARD-FALLBACK"
+                        LaunchDiagnosticsLogger.shared.log(
+                            category: "Camera",
+                            level: .warning,
+                            "ProRAW/RAW unavailable on current lens/device; falling back to STANDARD"
+                        )
+                    }
+                case .autoRAW:
+                    if self.hardwareTier == .highSpeedOptical {
+                        selectedRawFormat = nil
+                        selectedIsProRaw = false
+                        pipelineTag = "OPTICAL"
+                    } else if thermal == .serious || thermal == .critical || recentMemoryWarning || isRapidBurst {
+                        selectedRawFormat = nil
+                        selectedIsProRaw = false
+                        pipelineTag = isRapidBurst ? "OPTICAL-BURST" : "OPTICAL-SAFE"
+                    } else if liveISO < 1200, let bf = bayerFormat {
                         selectedRawFormat = bf
                         selectedIsProRaw = false
                         pipelineTag = "BAYER RAW"
@@ -1100,6 +1147,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
             let pOut = self.photoOutput
             let fQueue = self.framesQueue
 
+            self.desiredRunning = true
             if self.isConfigured {
                 if !captureSession.isRunning {
                     captureSession.startRunning()
@@ -1226,6 +1274,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
             }
 
             self.isConfigured = true
+            self.desiredRunning = true
             captureSession.startRunning()
 
             LaunchDiagnosticsLogger.shared.log(

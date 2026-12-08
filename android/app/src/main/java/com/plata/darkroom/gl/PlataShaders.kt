@@ -481,7 +481,7 @@ float evalOrganicSilverGrain(vec2 filmCoord, float fineScale, float clumpMix, fl
     float fineUnit = max(fineScale, 0.65);
     mat2 rotFine = mat2(0.9438, 0.3305, -0.3305, 0.9438);
     float nFineRaw = simplexUnit2D(rotFine * (filmCoord / fineUnit) + offFine);
-    float fineAA = smoothstep(2.4, 0.55, filmUnitsPerPx / fineUnit);
+    float fineAA = 1.0 - smoothstep(0.55, 2.4, filmUnitsPerPx / fineUnit);
     float nFine = nFineRaw * mix(0.62, 1.0, fineAA);
 
     float m = clamp(morphology, 0.0, 1.0);

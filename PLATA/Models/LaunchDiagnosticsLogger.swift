@@ -292,7 +292,7 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         let report = buildTextReport(sessions: sessions, generatedAt: Date())
 
         let fileStamp = Self.filenameTimestamp(Date())
-        let fileName = "PLATA_Diagnostics_Last10Launches_\(fileStamp).txt"
+        let fileName = "Ag47_Diagnostics_Last10Launches_\(fileStamp).txt"
         let exportURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
 
         guard let data = report.data(using: .utf8) else {
@@ -302,12 +302,12 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         return exportURL
     }
 
-    /// Builds the strictly anonymous cloud upload payload for the latest up to 10 launch sessions.
+    /// Builds the privacy-scrubbed cloud upload payload (no session UUID, no local timezone, no file paths).
     func buildCloudPayload(triggerKind: String = "manual", userNote: String = "") -> CloudDiagnosticPayload {
         let sessions = recentSessions()
-        let fullText = buildTextReport(sessions: sessions, generatedAt: Date())
-        let boundedText = fullText.count > 105_000
-            ? String(fullText.prefix(105_000)) + "\n...[truncated at 105KB]\n"
+        let fullText = buildTextReport(sessions: sessions, generatedAt: Date(), redactIdentifiers: true)
+        let boundedText = fullText.count > 60_000
+            ? String(fullText.prefix(60_000)) + "\n...[truncated at 60KB]\n"
             : fullText
         let totalWarnings = sessions.reduce(0) { $0 + $1.warningCount }
         let totalErrors = sessions.reduce(0) { $0 + $1.errorCount }
@@ -323,7 +323,7 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
             triggerKind: normalizedTrigger,
             warningsCount: totalWarnings,
             errorsCount: totalErrors,
-            userNote: String(userNote.prefix(400)),
+            userNote: Self.scrubDiagnosticText(String(userNote.prefix(300))),
             reportText: boundedText
         )
     }
@@ -390,7 +390,7 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         do {
             _ = try await uploadLastTenLaunchesReport(
                 triggerKind: "auto_error",
-                userNote: "auto_prev_session:\(previous.id.prefix(8))"
+                userNote: "auto_prev_session"
             )
             UserDefaults.standard.set(previous.id, forKey: Self.lastAutoUploadedSessionDefaultsKey)
         } catch {
@@ -523,7 +523,29 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
 
     // MARK: - Formatting & Serialization
 
-    private func buildTextReport(sessions: [LaunchSessionRecord], generatedAt: Date) -> String {
+    private static func scrubDiagnosticText(_ input: String) -> String {
+        var text = input
+        // Redact UUIDs, absolute user/container paths, and email-like tokens
+        let patterns = [
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            "/var/mobile/Containers/[^\\s,);]+",
+            "/Users/[^\\s,);]+",
+            "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+        ]
+        for pattern in patterns {
+            if let regex = try? NSRegularExpression(pattern: pattern) {
+                let range = NSRange(text.startIndex..<text.endIndex, in: text)
+                text = regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "<redacted>")
+            }
+        }
+        return text
+    }
+
+    private func buildTextReport(
+        sessions: [LaunchSessionRecord],
+        generatedAt: Date,
+        redactIdentifiers: Bool = false
+    ) -> String {
         var lines: [String] = []
         lines.reserveCapacity(128)
 
@@ -535,10 +557,12 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         lines.append("========================================================================")
         lines.append("Ag47 — DIAGNOSTIC LAUNCH REPORT (LAST \(maxSessions) LAUNCHES)")
         lines.append("========================================================================")
-        lines.append("Generated (UTC)   : \(Self.iso8601String(generatedAt))")
-        lines.append("Generated (Local) : \(Self.localTimestampString(generatedAt))")
+        lines.append("Generated (UTC)   : \(redactIdentifiers ? String(Self.iso8601String(generatedAt).prefix(13)) + ":00Z" : Self.iso8601String(generatedAt))")
+        if !redactIdentifiers {
+            lines.append("Generated (Local) : \(Self.localTimestampString(generatedAt))")
+        }
         lines.append("App Version       : v\(Self.appVersion) (Build \(Self.buildNumber))")
-        lines.append("OS Version        : \(Self.iosVersion) (\(ProcessInfo.processInfo.operatingSystemVersionString))")
+        lines.append("OS Version        : \(redactIdentifiers ? Self.iosVersion : "\(Self.iosVersion) (\(ProcessInfo.processInfo.operatingSystemVersionString))")")
         lines.append("Device Identifier : \(Self.deviceModel)")
         lines.append("Metal GPU         : \(sessions.first?.metalDeviceName ?? Self.defaultMetalDeviceName)")
         lines.append("Sessions Included : \(sessions.count) / \(maxSessions)")
@@ -554,7 +578,8 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
             let label = String(format: "#%02d", idx + 1)
             for event in session.events where event.level == .error || event.level == .warning {
                 let offset = String(format: "+%06d ms", event.elapsedMs)
-                issueLines.append("[\(label)] [\(offset)] [\(event.level.paddedTag)] [\(event.category)] \(event.message)")
+                let msg = redactIdentifiers ? Self.scrubDiagnosticText(event.message) : event.message
+                issueLines.append("[\(label)] [\(offset)] [\(event.level.paddedTag)] [\(event.category)] \(msg)")
             }
         }
         if issueLines.isEmpty {
@@ -574,8 +599,12 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
                 lines.append("========================================================================")
                 lines.append("SESSION \(rank)\(liveTag)")
                 lines.append("------------------------------------------------------------------------")
-                lines.append("Session ID   : \(session.id)")
-                lines.append("Started At   : \(Self.localTimestampString(session.startedAt)) (\(Self.iso8601String(session.startedAt)))")
+                if !redactIdentifiers {
+                    lines.append("Session ID   : \(session.id)")
+                    lines.append("Started At   : \(Self.localTimestampString(session.startedAt)) (\(Self.iso8601String(session.startedAt)))")
+                } else {
+                    lines.append("Started (UTC): \(String(Self.iso8601String(session.startedAt).prefix(13))):00Z")
+                }
                 lines.append("Version      : v\(session.appVersion) (Build \(session.buildNumber))")
                 lines.append("Environment  : \(session.deviceModel) | \(session.iosVersion) | GPU: \(session.metalDeviceName)")
                 lines.append("Counts       : \(session.events.count) event(s), \(session.warningCount) warning(s), \(session.errorCount) error(s)")
@@ -586,8 +615,13 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
                 } else {
                     for event in session.events {
                         let offset = String(format: "+%06d ms", event.elapsedMs)
-                        let ts = Self.iso8601String(event.timestamp)
-                        lines.append("  [\(offset)] [\(ts)] [\(event.level.paddedTag)] [\(event.category)] \(event.message)")
+                        let msg = redactIdentifiers ? Self.scrubDiagnosticText(event.message) : event.message
+                        if redactIdentifiers {
+                            lines.append("  [\(offset)] [\(event.level.paddedTag)] [\(event.category)] \(msg)")
+                        } else {
+                            let ts = Self.iso8601String(event.timestamp)
+                            lines.append("  [\(offset)] [\(ts)] [\(event.level.paddedTag)] [\(event.category)] \(msg)")
+                        }
                     }
                 }
                 lines.append("")

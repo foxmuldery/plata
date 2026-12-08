@@ -1,3 +1,4 @@
+import ImageIO
 import PhotosUI
 import StoreKit
 import SwiftUI
@@ -169,6 +170,8 @@ struct DarkroomScreenView: View {
     @State private var statusBanner: String?
 
     @State private var pickerItem: PhotosPickerItem?
+    @State private var importTask: Task<Void, Never>? = nil
+    @State private var importGeneration: UInt64 = 0
     @State private var showFilmCatalog: Bool = false
     @State private var showRecipeShareSheet: Bool = false
     @State private var recipeCardPreviewImage: UIImage?
@@ -287,23 +290,48 @@ struct DarkroomScreenView: View {
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let img = UIImage(data: data) {
-                    await MainActor.run {
-                        sourceImage = img
-                        negativeGrainSeed = Float.random(in: 1.0...999.0)
-                        zoom = 1.0
-                        pan = .zero
-                        lastExportedPrintImage = nil
-                        printSavedBanner = nil
-                        HapticEngine.shared.filmLoadConfirm()
-                        SoundEngine.shared.playFilmLoad()
-                        LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Imported external negative into darkroom")
-                        showStatus(l10n.tr("已载入新底片"))
+            importTask?.cancel()
+            importGeneration &+= 1
+            let capturedGeneration = importGeneration
+            importTask = Task {
+                guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+                guard !Task.isCancelled else { return }
+                let decoded: UIImage? = await Task.detached(priority: .userInitiated) {
+                    autoreleasepool {
+                        guard let src = CGImageSourceCreateWithData(data as CFData, nil) else {
+                            return UIImage(data: data)
+                        }
+                        let opts: [CFString: Any] = [
+                            kCGImageSourceCreateThumbnailFromImageAlways: true,
+                            kCGImageSourceCreateThumbnailWithTransform: true,
+                            kCGImageSourceShouldCacheImmediately: true,
+                            kCGImageSourceThumbnailMaxPixelSize: 4096
+                        ]
+                        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else {
+                            return UIImage(data: data)
+                        }
+                        return UIImage(cgImage: cg, scale: 1.0, orientation: .up)
                     }
+                }.value
+                guard !Task.isCancelled, let img = decoded else { return }
+                await MainActor.run {
+                    guard self.importGeneration == capturedGeneration else { return }
+                    sourceImage = img
+                    negativeGrainSeed = Float.random(in: 1.0...999.0)
+                    zoom = 1.0
+                    pan = .zero
+                    lastExportedPrintImage = nil
+                    printSavedBanner = nil
+                    HapticEngine.shared.filmLoadConfirm()
+                    SoundEngine.shared.playFilmLoad()
+                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Imported external negative into darkroom (\(Int(img.size.width))x\(Int(img.size.height)))")
+                    showStatus(l10n.tr("已载入新底片"))
                 }
             }
+        }
+        .onDisappear {
+            importTask?.cancel()
+            importTask = nil
         }
         .sheet(isPresented: $showRecipeShareSheet) {
             RecipeShareSheet(
@@ -920,7 +948,7 @@ struct DarkroomScreenView: View {
                                 if pressing {
                                     rawHoldTask?.cancel()
                                     rawHoldTask = Task {
-                                        try? await Task.sleep(nanoseconds: 200_000_000)
+                                        try? await Task.sleep(nanoseconds: 220_000_000)
                                         guard !Task.isCancelled else { return }
                                         await MainActor.run {
                                             guard !isDraggingEasel, dragStartPan == nil, pinchStartZoom == nil else { return }
@@ -2848,27 +2876,13 @@ private struct PrintRoomScreenView: View {
         GeometryReader { geo in
             let w = max(1, geo.size.width)
             let h = max(1, geo.size.height)
-            let effScale = cropTransform.effectiveScale(for: resolvedRatio)
             let effZoom = max(1.0, min(3.0, cropTransform.cropZoom))
             let rotScale = cropTransform.straightenAutoScale(for: resolvedRatio)
             let srcW = max(1, displaySourceImage.size.width * displaySourceImage.scale)
             let srcH = max(1, displaySourceImage.size.height * displaySourceImage.scale)
             let srcAspect = srcW / srcH
-            let coverW: CGFloat = srcAspect > resolvedRatio ? (srcAspect / resolvedRatio) : 1.0
-            let coverH: CGFloat = srcAspect < resolvedRatio ? (resolvedRatio / max(srcAspect, 0.01)) : 1.0
-            let maxPanX = max(0, (coverW * effScale - 1.0) * 0.5)
-            let maxPanY = max(0, (coverH * effScale - 1.0) * 0.5)
-            let canDragPhoto = (activeTab == .crop || maxPanX > 0.005 || maxPanY > 0.005)
-            let glBounds = EaselPanGeometry.compute(
-                imageAspect: Float(srcAspect),
-                viewAspect: Float(resolvedRatio),
-                zoom: effZoom
-            )
-            let glPan = glBounds.fromPrintCropPan(
-                cropPanX: cropTransform.cropPanX,
-                cropPanY: cropTransform.cropPanY,
-                zoom: effZoom
-            )
+            let canDragPhoto = (activeTab == .crop || cropTransform.canPan(srcAspect: srcAspect, targetRatio: resolvedRatio))
+            let glPan = cropTransform.previewShaderPan(srcAspect: srcAspect, targetRatio: resolvedRatio)
 
             ZStack {
                 MonochromeMetalView(
@@ -2921,14 +2935,17 @@ private struct PrintRoomScreenView: View {
                     .onChanged { val in
                         guard canDragPhoto else { return }
                         if dragStartPan == nil {
-                            dragStartPan = CGPoint(x: CGFloat(cropTransform.cropPanX), y: CGFloat(cropTransform.cropPanY))
+                            let curClamped = cropTransform.clampedPan(srcAspect: srcAspect, targetRatio: resolvedRatio)
+                            dragStartPan = CGPoint(x: CGFloat(curClamped.x), y: CGFloat(curClamped.y))
                             isAdjustingCrop = true
                         }
                         let start = dragStartPan ?? .zero
-                        let nx = min(max(start.x + val.translation.width / w, -maxPanX), maxPanX)
-                        let ny = min(max(start.y + val.translation.height / h, -maxPanY), maxPanY)
-                        cropTransform.cropPanX = Float(nx)
-                        cropTransform.cropPanY = Float(ny)
+                        var candidate = cropTransform
+                        candidate.cropPanX = Float(start.x + val.translation.width / w)
+                        candidate.cropPanY = Float(start.y + val.translation.height / h)
+                        let clamped = candidate.clampedPan(srcAspect: srcAspect, targetRatio: resolvedRatio)
+                        cropTransform.cropPanX = clamped.x
+                        cropTransform.cropPanY = clamped.y
                     }
                     .onEnded { _ in
                         dragStartPan = nil
@@ -2945,7 +2962,12 @@ private struct PrintRoomScreenView: View {
                         }
                         let base = pinchStartZoom ?? 1.0
                         let nextZoom = min(max(base * Float(mag), 1.0), 3.0)
+                        var candidate = cropTransform
+                        candidate.cropZoom = nextZoom
+                        let clamped = candidate.clampedPan(srcAspect: srcAspect, targetRatio: resolvedRatio)
                         cropTransform.cropZoom = nextZoom
+                        cropTransform.cropPanX = clamped.x
+                        cropTransform.cropPanY = clamped.y
                     }
                     .onEnded { _ in
                         pinchStartZoom = nil
@@ -3519,6 +3541,15 @@ private struct PrintRoomScreenView: View {
                     warmIvory: warmIvory,
                     engravedMuted: engravedMuted
                 )
+                .onChange(of: cropTransform.straightenDegrees) { _, _ in
+                    let srcW = max(1, displaySourceImage.size.width * displaySourceImage.scale)
+                    let srcH = max(1, displaySourceImage.size.height * displaySourceImage.scale)
+                    let clamped = cropTransform.clampedPan(srcAspect: srcW / srcH, targetRatio: resolvedRatio)
+                    if abs(clamped.x - cropTransform.cropPanX) > 0.0001 || abs(clamped.y - cropTransform.cropPanY) > 0.0001 {
+                        cropTransform.cropPanX = clamped.x
+                        cropTransform.cropPanY = clamped.y
+                    }
+                }
 
                 Text(abs(cropTransform.straightenDegrees) < 0.05 ? "0.0°" : String(format: "%+.1f°", cropTransform.straightenDegrees))
                     .font(.system(size: 9.5, weight: .semibold, design: .monospaced))

@@ -474,9 +474,9 @@ fun CameraScreen(
         }
 
         if (isTwoColumn) {
-            // v2.9.3 Authentic Rangefinder Landscape Layout (Left Optical Stage + Right 252dp Vulcanite Grip with Twin Circular Top-Deck Dials Side-by-Side!)
+            // v2.9.3 Authentic Rangefinder Landscape Layout (Responsive Right Vulcanite Grip keeping ~69% optical stage)
             val darkEngraving = Color(0xFF141518)
-            val gripW = if (maxWidth < 660.dp) 228.dp else 252.dp
+            val gripW = (maxWidth * 0.31f).coerceIn(196.dp, 252.dp)
             Row(modifier = Modifier.fillMaxSize()) {
                 // LEFT OPTICAL STAGE (~69%): Brushed Titanium Top Plate (● Ag47 | Optical Filter Strip | Sliders · Info) + Viewfinder + Focal Wheel / Silver Waistband
                 Column(
@@ -488,7 +488,7 @@ fun CameraScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp)
+                            .height(48.dp)
                     ) {
                         SilverChromeTopPlateBackground(modifier = Modifier.fillMaxSize())
                         Box(
@@ -501,13 +501,13 @@ fun CameraScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .height(40.dp)
+                                    .height(44.dp)
                                     .clickable {
                                         audio.playFilterClick()
                                         onOpenDiagnostics()
@@ -527,32 +527,35 @@ fun CameraScreen(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.weight(1f))
-
                             Box(
                                 modifier = Modifier
-                                    .widthIn(max = 360.dp)
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .border(0.8.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(7.dp))
-                            ) {
-                                OpticalFilterGlassStrip(
-                                    activeFilter = params.colorFilter,
-                                    audio = audio,
-                                    onSelectFilter = { nextFilter -> onSelectFilter(nextFilter) },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    .weight(1f)
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(width = 32.dp, height = 32.dp)
-                                        .clip(RoundedCornerShape(6.5.dp))
+                                        .widthIn(max = 360.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .border(0.8.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(7.dp))
+                                ) {
+                                    OpticalFilterGlassStrip(
+                                        activeFilter = params.colorFilter,
+                                        audio = audio,
+                                        onSelectFilter = { nextFilter -> onSelectFilter(nextFilter) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 48.dp, height = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
                                         .background(if (isEvVernierOpen) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
                                         .clickable { toggleEvVernier() },
                                     contentAlignment = Alignment.Center
@@ -565,7 +568,7 @@ fun CameraScreen(
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
-                                                .padding(top = 3.dp, end = 3.dp)
+                                                .padding(top = 10.dp, end = 10.dp)
                                                 .size(5.5.dp)
                                                 .clip(CircleShape)
                                                 .background(PlataColors.MechanicalRedGlow)
@@ -575,7 +578,7 @@ fun CameraScreen(
 
                                 Box(
                                     modifier = Modifier
-                                        .size(width = 30.dp, height = 32.dp)
+                                        .size(width = 48.dp, height = 48.dp)
                                         .clickable {
                                             audio.playFilterClick()
                                             onOpenDiagnostics()
@@ -592,7 +595,7 @@ fun CameraScreen(
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
-                                                .padding(top = 3.dp, end = 3.dp)
+                                                .padding(top = 10.dp, end = 10.dp)
                                                 .size(5.5.dp)
                                                 .clip(CircleShape)
                                                 .background(PlataColors.MechanicalRedGlow)
@@ -923,15 +926,15 @@ fun CameraScreen(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // Right: Pure clean 2-icon engraved utility pair ([Sliders] [Info] — maximum satin titanium breathing room!)
+                // Right: Pure clean 2-icon engraved utility pair ([Sliders] [Info] — >=48dp ergonomic hit targets)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 32.dp, height = 32.dp)
-                            .clip(RoundedCornerShape(6.5.dp))
+                            .size(width = 48.dp, height = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(if (isEvVernierOpen) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable { toggleEvVernier() },
                         contentAlignment = Alignment.Center
@@ -944,7 +947,7 @@ fun CameraScreen(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(top = 3.dp, end = 3.dp)
+                                    .padding(top = 10.dp, end = 10.dp)
                                     .size(5.5.dp)
                                     .clip(CircleShape)
                                     .background(PlataColors.MechanicalRedGlow)
@@ -954,7 +957,7 @@ fun CameraScreen(
 
                     Box(
                         modifier = Modifier
-                            .size(width = 30.dp, height = 32.dp)
+                            .size(width = 48.dp, height = 48.dp)
                             .clickable {
                                 audio.playFilterClick()
                                 onOpenDiagnostics()
@@ -971,7 +974,7 @@ fun CameraScreen(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(top = 3.dp, end = 3.dp)
+                                    .padding(top = 10.dp, end = 10.dp)
                                     .size(5.5.dp)
                                     .clip(CircleShape)
                                     .background(PlataColors.MechanicalRedGlow)
@@ -1278,14 +1281,12 @@ fun CameraScreen(
                     )
                 }
 
-                // BOTTOM ROW: Symmetrical Trio — Left [PRINT] | Dead-Center Wetzlar 35mm Film-Back Memo Window | Right [Selfie Flip]
-                Row(
+                // BOTTOM ROW: True-center Box keeps 35mm Film-Back Memo Window on exact 0.0dp axis beneath Hero Shutter
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
                 ) {
                     UnifiedPrintLabSwitch(
                         currentNegative = currentNegative,
@@ -1293,7 +1294,8 @@ fun CameraScreen(
                         pulseActive = printQuickPulseActive,
                         audio = audio,
                         onOpenPrintRoom = onOpenPrintRoom,
-                        onOpenDarkroom = onOpenDarkroom
+                        onOpenDarkroom = onOpenDarkroom,
+                        modifier = Modifier.align(Alignment.CenterStart)
                     )
 
                     val bottomFilmInteraction = remember { MutableInteractionSource() }
@@ -1305,21 +1307,24 @@ fun CameraScreen(
                         width = 148.dp,
                         height = 44.dp,
                         onDarkVulcanite = true,
-                        modifier = Modifier.clickable(
-                            interactionSource = bottomFilmInteraction,
-                            indication = null
-                        ) {
-                            audio.playFilmLoad()
-                            isDrawerOpen = false
-                            isEvVernierOpen = false
-                            onOpenFilmCatalog()
-                        }
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .clickable(
+                                interactionSource = bottomFilmInteraction,
+                                indication = null
+                            ) {
+                                audio.playFilmLoad()
+                                isDrawerOpen = false
+                                isEvVernierOpen = false
+                                onOpenFilmCatalog()
+                            }
                     )
 
                     CameraSelfieFlipButton(
                         isFrontCamera = isFrontCamera,
                         audio = audio,
-                        onTap = onToggleCameraPosition
+                        onTap = onToggleCameraPosition,
+                        modifier = Modifier.align(Alignment.CenterEnd)
                     )
                 }
             }

@@ -92,7 +92,7 @@ class LaunchDiagnosticsLogger(
                     now,
                     "Lifecycle",
                     "INFO",
-                    "PLATA Android v$appVersion (Build $buildNumber) launch #${snapshot.totalLaunchCount}"
+                    "Ag47 Android v$appVersion (Build $buildNumber) launch #${snapshot.totalLaunchCount}"
                 )
             )
         )
@@ -240,19 +240,53 @@ class LaunchDiagnosticsLogger(
     fun exportReportUri(context: Context, errorsOnly: Boolean = false): Uri {
         val dir = File(context.cacheDir, "prints").apply { if (!exists()) mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val prefix = if (errorsOnly) "PLATA_ErrorReport_" else "PLATA_Diagnostics_Last10Launches_"
+        val prefix = if (errorsOnly) "Ag47_ErrorReport_" else "Ag47_Diagnostics_Last10Launches_"
         val outFile = File(dir, "$prefix$stamp.txt")
         val content = if (errorsOnly) exportErrorReportText() else exportLastTenLaunchesText()
         outFile.writeText(content, Charsets.UTF_8)
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
     }
 
-    /** Builds the strictly anonymous JSON payload for PLATA's Cloudflare diagnostics collector. */
+    private fun scrubDiagnosticText(raw: String): String {
+        return raw
+            .replace(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"), "<redacted>")
+            .replace(Regex("/storage/emulated/[^\\s,);]+"), "<redacted>")
+            .replace(Regex("/data/user/[^\\s,);]+"), "<redacted>")
+            .replace(Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"), "<redacted>")
+    }
+
+    private fun buildRedactedCloudReportText(sessions: List<LaunchSessionRecord>): String {
+        val sb = StringBuilder()
+        sb.appendLine("============================================================")
+        sb.appendLine("Ag47 — DIAGNOSTIC LAUNCH REPORT (LAST 10 LAUNCHES)")
+        sb.appendLine("Generated (UTC)   : ${isoNow().take(13)}:00Z")
+        sb.appendLine("App Version       : v$appVersion (Build $buildNumber)")
+        sb.appendLine("Sessions Included : ${sessions.size} / $maxSessions")
+        sb.appendLine("============================================================")
+        sb.appendLine()
+        val totalWarnings = sessions.sumOf { it.warningCount }
+        val totalErrors = sessions.sumOf { it.errorCount }
+        sb.appendLine("ERROR & WARNING SUMMARY: Errors/Fatal=$totalErrors, Warnings=$totalWarnings")
+        sb.appendLine()
+        sessions.forEachIndexed { idx, s ->
+            sb.appendLine("------------------------------------------------------------")
+            sb.appendLine("Launch #${idx + 1} | ${s.startedAtIso.take(13)}:00Z | v${s.appVersion} (${s.buildNumber})")
+            sb.appendLine("Device: ${s.deviceModel} | ${s.osVersion} | GPU: ${s.gpuRenderer}")
+            sb.appendLine("Warnings: ${s.warningCount}, Errors/Fatal: ${s.errorCount}")
+            s.events.forEach { ev ->
+                sb.appendLine("  [${ev.level}] [${ev.category}] ${scrubDiagnosticText(ev.message)}")
+            }
+            sb.appendLine()
+        }
+        return sb.toString()
+    }
+
+    /** Builds the privacy-scrubbed JSON payload for Ag47's Cloudflare diagnostics collector. */
     fun buildCloudPayloadJson(triggerKind: String = "manual", userNote: String = ""): String {
         val sessions = recentSessions()
-        val fullText = exportLastTenLaunchesText()
-        val boundedText = if (fullText.length > 105_000) {
-            fullText.take(105_000) + "\n...[truncated at 105KB]\n"
+        val fullText = buildRedactedCloudReportText(sessions)
+        val boundedText = if (fullText.length > 60_000) {
+            fullText.take(60_000) + "\n...[truncated at 60KB]\n"
         } else {
             fullText
         }
@@ -275,7 +309,7 @@ class LaunchDiagnosticsLogger(
             append("\"triggerKind\":\"").append(normalizedTrigger).append("\",")
             append("\"warningsCount\":").append(totalWarnings).append(',')
             append("\"errorsCount\":").append(totalErrors).append(',')
-            append("\"userNote\":\"").append(jsonEsc(userNote.take(400))).append("\",")
+            append("\"userNote\":\"").append(jsonEsc(scrubDiagnosticText(userNote.take(300)))).append("\",")
             append("\"reportText\":\"").append(jsonEsc(boundedText)).append("\"")
             append('}')
         }
@@ -336,7 +370,7 @@ class LaunchDiagnosticsLogger(
 
         uploadLastTenLaunchesReport(
             triggerKind = "auto_error",
-            userNote = "auto_prev_session:${previous.sessionId.take(12)}"
+            userNote = "auto_prev_session"
         ).onSuccess {
             prefs.edit().putString(KEY_LAST_AUTO_UPLOADED_SESSION, previous.sessionId).apply()
         }

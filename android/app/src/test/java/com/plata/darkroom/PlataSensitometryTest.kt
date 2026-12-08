@@ -24,6 +24,7 @@ import com.plata.darkroom.model.SnapFocusMode
 import com.plata.darkroom.model.ViewfinderMeterOverlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -622,5 +623,65 @@ class PlataSensitometryTest {
         val (mx, my) = matched.clamp(cx, cy)
         assertEquals(0.0f, mx, 0.0001f)
         assertEquals(0.0f, my, 0.0001f)
+    }
+
+    @Test
+    fun auditA04StraightenFourCornerPanClampAndPreviewParity() {
+        val corners = listOf(-0.5 to -0.5, 0.5 to -0.5, -0.5 to 0.5, 0.5 to 0.5)
+
+        // 1) Exact audit counterexample: 1:1 photo, 1.0x, 10 deg straighten, panX = 0.075 -> MUST clamp to (0, 0) with all 4 corners in [0, 1]^2
+        val squareAt10 = com.plata.darkroom.model.PrintCropTransform(
+            aspect = com.plata.darkroom.model.PrintCropAspect.SQUARE,
+            straightenDegrees = 10f,
+            cropZoom = 1.0f,
+            cropPanX = 0.075f,
+            cropPanY = 0.0f
+        )
+        val (sqX, sqY) = squareAt10.clampedPan(srcAspect = 1.0f, targetRatio = 1.0f)
+        assertEquals(0.0f, sqX, 1e-4f)
+        assertEquals(0.0f, sqY, 1e-4f)
+        for ((vx, vy) in corners) {
+            val (u, v) = squareAt10.inverseMapViewportPoint(vx, vy, srcAspect = 1.0f, targetRatio = 1.0f)
+            assertTrue("u=$u out of [0,1]", u >= -1e-6 && u <= 1.0 + 1e-6)
+            assertTrue("v=$v out of [0,1]", v >= -1e-6 && v <= 1.0 + 1e-6)
+        }
+
+        // 2) Zoomed 1.5x at 10 deg with panX = 0.075 -> pan is preserved, previewShaderPan == inverse center UV offset, all 4 corners strictly in [0, 1]^2
+        val zoomedAt10 = squareAt10.copy(cropZoom = 1.5f)
+        val (zx, zy) = zoomedAt10.clampedPan(srcAspect = 1.0f, targetRatio = 1.0f)
+        assertEquals(0.075f, zx, 1e-4f)
+        assertEquals(0.0f, zy, 1e-4f)
+        val (glPx, glPy) = zoomedAt10.previewShaderPan(srcAspect = 1.0f, targetRatio = 1.0f)
+        val (centerU, centerV) = zoomedAt10.inverseMapViewportPoint(0.0, 0.0, srcAspect = 1.0f, targetRatio = 1.0f)
+        assertEquals(0.5 - glPx, centerU, 1e-5)
+        assertEquals(0.5 - glPy, centerV, 1e-5)
+        for ((vx, vy) in corners) {
+            val (u, v) = zoomedAt10.inverseMapViewportPoint(vx, vy, srcAspect = 1.0f, targetRatio = 1.0f)
+            assertTrue("u=$u out of [0,1]", u >= -1e-6 && u <= 1.0 + 1e-6)
+            assertTrue("v=$v out of [0,1]", v >= -1e-6 && v <= 1.0 + 1e-6)
+        }
+
+        // 3) Anisotropic 3:4 photo -> 1:1 crop at 1.0x, 10 deg, extreme pan (0.5, 0.5) -> clamped safely inside [0, 1]^2
+        val aniso = com.plata.darkroom.model.PrintCropTransform(
+            aspect = com.plata.darkroom.model.PrintCropAspect.SQUARE,
+            straightenDegrees = 10f,
+            cropZoom = 1.0f,
+            cropPanX = 0.5f,
+            cropPanY = 0.5f
+        )
+        assertTrue(aniso.canPan(srcAspect = 0.75f, targetRatio = 1.0f))
+        for ((vx, vy) in corners) {
+            val (u, v) = aniso.inverseMapViewportPoint(vx, vy, srcAspect = 0.75f, targetRatio = 1.0f)
+            assertTrue("aniso u=$u out of [0,1]", u >= -1e-6 && u <= 1.0 + 1e-6)
+            assertTrue("aniso v=$v out of [0,1]", v >= -1e-6 && v <= 1.0 + 1e-6)
+        }
+    }
+
+    @Test
+    fun auditA02RecipeErrorMessagesUseAg47NotPlata() {
+        val err = runCatching { com.plata.darkroom.data.RecipeShareCodec.decode("") }.exceptionOrNull()
+        assertNotNull(err)
+        assertTrue(err!!.message!!.contains("Ag47"))
+        assertFalse(err.message!!.contains("PLATA"))
     }
 }

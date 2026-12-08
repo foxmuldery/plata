@@ -315,7 +315,7 @@ object ContactSheetPosterRenderer {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             letterSpacing = 0.10f
         }
-        c.drawText("PLATA · 35MM CONTACT SHEET", sidePad, 82f, titlePaint)
+        c.drawText("Ag47 · 35MM CONTACT SHEET", sidePad, 82f, titlePaint)
 
         val df = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         val picks = roll.frames.count { it.mark == ChinagraphMark.KEEPER || it.mark == ChinagraphMark.PRINT }
@@ -427,18 +427,18 @@ object ContactSheetPosterRenderer {
             textSize = 15f
             typeface = Typeface.MONOSPACE
         }
-        c.drawText("PLATA DARKROOM · ZONE-FOCUS STREET PROOF · NO AI SHARPENING", sidePad, totalH - 34f, footerPaint)
+        c.drawText("Ag47 DARKROOM · ZONE-FOCUS STREET PROOF · NO AI SHARPENING", sidePad, totalH - 34f, footerPaint)
         return out
     }
 
     fun savePosterToGallery(context: Context, poster: Bitmap): Boolean {
         return runCatching {
-            val fileName = "PLATA_ContactSheet_${System.currentTimeMillis()}.jpg"
+            val fileName = "Ag47_ContactSheet_${System.currentTimeMillis()}.jpg"
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PLATA")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Ag47")
                 }
             }
             val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false

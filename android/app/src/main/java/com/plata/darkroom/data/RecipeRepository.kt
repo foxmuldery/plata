@@ -80,7 +80,7 @@ class RecipeRepository(context: Context) {
             put("schemaVersion", 1)
             put("appVersion", appVersion)
             put("exportedAtISO8601", sdf.format(java.util.Date()))
-            put("notes", notes.ifBlank { "PLATA Pro Photographer Sensitometric Calibration Profile" })
+            put("notes", notes.ifBlank { "Ag47 Pro Photographer Sensitometric Calibration Profile" })
             put("stocks", stocksObj)
         }.toString(2)
     }
@@ -95,7 +95,7 @@ class RecipeRepository(context: Context) {
             map[base.id] = parseCalibratedRecipe(base, obj)
             count++
         }
-        require(count > 0) { "未在 JSON 中找到有效的 PLATA 胶卷校准条目" }
+        require(count > 0) { "未在 JSON 中找到有效的 Ag47 胶卷校准条目" }
         persistCalibrationOverrides(map)
         return count
     }

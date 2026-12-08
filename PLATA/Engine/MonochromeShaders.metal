@@ -366,7 +366,7 @@ static inline float evalOrganicSilverGrain(
     const float2x2 rotFine = float2x2(float2(0.9438f, 0.3305f), float2(-0.3305f, 0.9438f));
     float nFineRaw = simplexUnit2D(rotFine * pFine + offFine);
     // Band-limit fine octave gently when sub-pixel so live viewfinder never shimmers harshly
-    float fineAA = smoothstep(2.4f, 0.55f, filmUnitsPerDisplayPx / fineUnit);
+    float fineAA = 1.0f - smoothstep(0.55f, 2.4f, filmUnitsPerDisplayPx / fineUnit);
     float nFine = nFineRaw * mix(0.62f, 1.0f, fineAA);
 
     // 2. Domain-warped organic developed silver clumps (rotated 37.4 deg + irregular crystal fusion warp)
