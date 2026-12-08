@@ -168,7 +168,7 @@ CERT_SHA256="$(echo "$SIGN_OUT" | grep -m1 'Signer #1 certificate SHA-256 digest
 SIGNER_DN="$(echo "$SIGN_OUT" | grep -m1 'Signer #1 certificate DN:' || true)"
 
 BADGING="$("$AAPT2" dump badging "$APK_OUT")"
-PKG_NAME="$(echo "$BADGING" | grep -m1 "^package:" | sed -E "s/.*name='([^']+)'.*/\1/")"
+PKG_NAME="$(echo "$BADGING" | grep -m1 "^package:" | sed -E "s/^package:[[:space:]]+name='([^']+)'.*/\1/")"
 APK_VER_CODE="$(echo "$BADGING" | grep -m1 "^package:" | sed -E "s/.*versionCode='([^']+)'.*/\1/")"
 
 if [[ "$PKG_NAME" != "com.plata.darkroom" ]]; then
