@@ -7,11 +7,16 @@ import android.graphics.ColorSpace
 import android.graphics.Matrix
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
+import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -23,6 +28,91 @@ class NegativeStorage(private val context: Context) {
         const val MAX_IMPORT_BYTES: Long = 50L * 1024L * 1024L
         const val MAX_DECODE_PIXELS: Long = 16_000_000L
         internal const val INFLIGHT_MARKER_PREFIX = ".inflight_"
+        internal const val STAGING_SESSION_PREFIX = "sess_"
+        internal const val SESSION_LOCK_FILE = ".session.lock"
+
+        /** Unique staging session directory owned exclusively by the current live OS process. */
+        internal val PROCESS_STAGING_SESSION_ID: String =
+            "$STAGING_SESSION_PREFIX${UUID.randomUUID().toString().replace("-", "")}"
+
+        private val processSessionLocks = HashMap<String, SessionStagingHandle>()
+
+        internal class SessionStagingHandle(
+            val dir: File,
+            val sessionId: String,
+            private val raf: RandomAccessFile,
+            private val lock: FileLock
+        ) : Closeable {
+            override fun close() {
+                runCatching { lock.release() }
+                runCatching { raf.close() }
+            }
+        }
+
+        /**
+         * Creates and locks a dedicated per-session staging subdirectory `<stagingRoot>/<sessionId>/`
+         * holding an OS-level advisory lock on `.session.lock` so startup recovery in any process
+         * can distinguish live active staging directories from terminated-process orphans.
+         */
+        internal fun acquireSessionStagingDir(
+            stagingRootDir: File,
+            sessionId: String
+        ): SessionStagingHandle {
+            if (!stagingRootDir.exists()) stagingRootDir.mkdirs()
+            val dir = File(stagingRootDir, sessionId)
+            if (!dir.exists()) dir.mkdirs()
+            val lockFile = File(dir, SESSION_LOCK_FILE)
+            val raf = RandomAccessFile(lockFile, "rw")
+            val lock = try {
+                raf.channel.tryLock() ?: error("Session staging dir $sessionId is locked by another process")
+            } catch (t: Throwable) {
+                runCatching { raf.close() }
+                throw t
+            }
+            return SessionStagingHandle(dir = dir, sessionId = sessionId, raf = raf, lock = lock)
+        }
+
+        internal fun obtainProcessSessionStagingDir(
+            stagingRootDir: File,
+            sessionId: String = PROCESS_STAGING_SESSION_ID
+        ): File {
+            if (!stagingRootDir.exists()) stagingRootDir.mkdirs()
+            val key = "${runCatching { stagingRootDir.canonicalPath }.getOrElse { stagingRootDir.absolutePath }}::$sessionId"
+            synchronized(processSessionLocks) {
+                val existing = processSessionLocks[key]
+                if (existing != null) {
+                    if (!existing.dir.exists()) existing.dir.mkdirs()
+                    return existing.dir
+                }
+                val handle = runCatching { acquireSessionStagingDir(stagingRootDir, sessionId) }.getOrNull()
+                if (handle != null) {
+                    processSessionLocks[key] = handle
+                    return handle.dir
+                }
+                return File(stagingRootDir, sessionId).apply { if (!exists()) mkdirs() }
+            }
+        }
+
+        private fun isDeadSessionDirAndClean(sessionDir: File): Boolean {
+            val lockFile = File(sessionDir, SESSION_LOCK_FILE)
+            return try {
+                RandomAccessFile(lockFile, "rw").use { raf ->
+                    val probeLock = try {
+                        raf.channel.tryLock()
+                    } catch (_: OverlappingFileLockException) {
+                        null
+                    }
+                    if (probeLock == null) {
+                        // Currently locked by a live process/session — MUST NOT delete!
+                        return false
+                    }
+                    runCatching { probeLock.release() }
+                }
+                sessionDir.deleteRecursively()
+            } catch (_: Throwable) {
+                false
+            }
+        }
 
         internal fun inflightMarkerFor(destDir: File, fileName: String): File =
             File(destDir, "$INFLIGHT_MARKER_PREFIX$fileName")
@@ -41,13 +131,16 @@ class NegativeStorage(private val context: Context) {
 
         /**
          * Crash-recovery cleanup for any unconfirmed publish left behind if an earlier process
-         * terminated between `renameTo(NEG_*.jpg)` and commit confirmation/rollback.
-         * Always deletes the unconfirmed `NEG_*.jpg` BEFORE deleting its `.inflight_*` marker so
-         * even an interrupted recovery can never expose an unconfirmed file as committed.
+         * terminated between `renameTo(NEG_*.jpg)` and commit confirmation/rollback, PLUS cleanup
+         * of staging directories confirmed to belong to terminated processes.
+         * - Always deletes the unconfirmed `NEG_*.jpg` BEFORE deleting its `.inflight_*` marker.
+         * - NEVER deletes the current process's active session staging directory (`activeSessionId`)
+         *   or any session directory whose `.session.lock` is still held by a live process.
          */
         internal fun recoverUnconfirmedPublishesInDir(
             destDir: File,
-            stagingDir: File? = null
+            stagingRootDir: File? = null,
+            activeSessionId: String = PROCESS_STAGING_SESSION_ID
         ): Int {
             var cleaned = 0
             destDir.listFiles()?.forEach { marker ->
@@ -68,9 +161,17 @@ class NegativeStorage(private val context: Context) {
                     }
                 }
             }
-            stagingDir?.listFiles()?.forEach { tmp ->
-                if (tmp.isFile && tmp.name.endsWith(".tmp")) {
-                    runCatching { tmp.delete() }
+            stagingRootDir?.listFiles()?.forEach { entry ->
+                when {
+                    entry.isDirectory && entry.name.startsWith(STAGING_SESSION_PREFIX) -> {
+                        if (entry.name != activeSessionId) {
+                            isDeadSessionDirAndClean(entry)
+                        }
+                    }
+                    // Legacy flat `.tmp` files directly under `negatives_staging/` from pre-session builds
+                    entry.isFile && entry.name.endsWith(".tmp") -> {
+                        runCatching { entry.delete() }
+                    }
                 }
             }
             return cleaned
@@ -126,33 +227,46 @@ class NegativeStorage(private val context: Context) {
                 latestGeneration.get() == expectedGeneration
         }
 
-        private fun ensureRecoveredOnSerialThread(destDir: File, stagingDir: File? = null): Int {
+        private fun ensureRecoveredOnSerialThread(
+            destDir: File,
+            stagingRootDir: File? = null,
+            activeSessionId: String = PROCESS_STAGING_SESSION_ID
+        ): Int {
             val key = runCatching { destDir.canonicalPath }.getOrElse { destDir.absolutePath }
             if (recoveredDirs.add(key)) {
-                return recoverUnconfirmedPublishesInDir(destDir, stagingDir)
+                return recoverUnconfirmedPublishesInDir(destDir, stagingRootDir, activeSessionId)
             }
             return 0
         }
 
         fun scheduleStartupRecovery(
             destDirProvider: () -> File,
-            stagingDirProvider: () -> File
+            stagingRootDirProvider: () -> File,
+            activeSessionId: String = PROCESS_STAGING_SESSION_ID
         ) {
             runCatching {
                 serialExecutor.execute {
                     runCatching {
-                        ensureRecoveredOnSerialThread(destDirProvider(), stagingDirProvider())
+                        ensureRecoveredOnSerialThread(
+                            destDir = destDirProvider(),
+                            stagingRootDir = stagingRootDirProvider(),
+                            activeSessionId = activeSessionId
+                        )
                     }
                 }
             }
         }
 
-        fun recoverUnconfirmed(destDir: File, stagingDir: File? = null): Int {
+        fun recoverUnconfirmed(
+            destDir: File,
+            stagingRootDir: File? = null,
+            activeSessionId: String = PROCESS_STAGING_SESSION_ID
+        ): Int {
             return try {
                 serialExecutor.submit(Callable<Int> {
                     val key = runCatching { destDir.canonicalPath }.getOrElse { destDir.absolutePath }
                     recoveredDirs.add(key)
-                    recoverUnconfirmedPublishesInDir(destDir, stagingDir)
+                    recoverUnconfirmedPublishesInDir(destDir, stagingRootDir, activeSessionId)
                 }).get()
             } catch (_: Throwable) {
                 0
@@ -293,7 +407,8 @@ class NegativeStorage(private val context: Context) {
     init {
         coordinator.scheduleStartupRecovery(
             destDirProvider = { negativesDir },
-            stagingDirProvider = { stagingDir }
+            stagingRootDirProvider = { stagingRootDir },
+            activeSessionId = PROCESS_STAGING_SESSION_ID
         )
     }
 
@@ -309,13 +424,17 @@ class NegativeStorage(private val context: Context) {
         }
 
     /**
-     * Dedicated staging directory on the same filesystem (`filesDir`) as `negatives/` so atomic
-     * `renameTo()` succeeds while in-flight `.tmp` files are NEVER visible to eviction or loaders.
+     * Root staging directory on the same filesystem (`filesDir`) as `negatives/`.
+     * Each OS process writes active staging files strictly inside its own locked
+     * `sess_<uuid>/` subdirectory so startup recovery only cleans dead processes' dirs.
      */
-    private val stagingDir: File
+    private val stagingRootDir: File
         get() = File(context.filesDir, "negatives_staging").apply {
             if (!exists()) mkdirs()
         }
+
+    private val stagingDir: File
+        get() = obtainProcessSessionStagingDir(stagingRootDir, PROCESS_STAGING_SESSION_ID)
 
     /**
      * Stages JPEG encoding to an isolated `.tmp` file in `negatives_staging/` OUTSIDE the commit lock,

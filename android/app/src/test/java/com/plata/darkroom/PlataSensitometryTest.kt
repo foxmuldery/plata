@@ -1209,6 +1209,97 @@ class PlataSensitometryTest {
             staging.deleteRecursively()
         }
     }
+
+    @Test
+    fun round9AuditA10StartupRecoveryNeverDeletesActiveProcessStagingAndCleansDeadSession() {
+        val dir = kotlin.io.path.createTempDirectory("ag47_r9_active_dir").toFile()
+        val stagingRoot = kotlin.io.path.createTempDirectory("ag47_r9_staging_root").toFile()
+        val currentSessionId = "${com.plata.darkroom.data.NegativeStorage.STAGING_SESSION_PREFIX}live_current"
+        val otherLiveSessionId = "${com.plata.darkroom.data.NegativeStorage.STAGING_SESSION_PREFIX}live_peer"
+        val deadSessionId = "${com.plata.darkroom.data.NegativeStorage.STAGING_SESSION_PREFIX}dead_prev"
+
+        val coordinator = com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator()
+        val liveHandle = com.plata.darkroom.data.NegativeStorage.acquireSessionStagingDir(stagingRoot, currentSessionId)
+        val peerHandle = com.plata.darkroom.data.NegativeStorage.acquireSessionStagingDir(stagingRoot, otherLiveSessionId)
+        try {
+            val baseTime = 1_700_000_000_000L
+            for (i in 1..40) {
+                val f = File(dir, String.format(java.util.Locale.US, "NEG_20261208_0004%02d_000.jpg", i))
+                f.writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), i.toByte()))
+                f.setLastModified(baseTime + i * 1000L)
+            }
+
+            // Create a dead terminated process's session dir (lock acquired then closed -> kernel-unlocked)
+            val deadHandle = com.plata.darkroom.data.NegativeStorage.acquireSessionStagingDir(stagingRoot, deadSessionId)
+            val deadOrphan = File(deadHandle.dir, "stage_neg_dead.tmp").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            deadHandle.close()
+            assertTrue(deadOrphan.exists())
+
+            // Create a legacy flat orphan `.tmp` directly in stagingRoot
+            val legacyFlatOrphan = File(stagingRoot, "stage_neg_legacy.tmp").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+            assertTrue(legacyFlatOrphan.exists())
+
+            // Peer live session also has an open/active temp file
+            val peerActiveTmp = File(peerHandle.dir, "stage_neg_peer.tmp").apply { writeBytes(byteArrayOf(7, 8, 9)) }
+
+            // Exact Round 9 repro sequence:
+            // 1. Open active staging file in current process's session dir and start writing
+            val activeTmp = File(liveHandle.dir, "stage_neg_active.tmp")
+            val payloadPart1 = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+            val payloadPart2 = byteArrayOf(0x11, 0x22, 0x33, 0x44, 0xFF.toByte(), 0xD9.toByte())
+            val expectedBytes = payloadPart1 + payloadPart2
+
+            java.io.FileOutputStream(activeTmp).use { fos ->
+                fos.write(payloadPart1)
+                fos.flush()
+
+                // 2. While active staging stream is OPEN, startup recovery scan runs!
+                coordinator.recoverUnconfirmed(
+                    destDir = dir,
+                    stagingRootDir = stagingRoot,
+                    activeSessionId = currentSessionId
+                )
+
+                // Active staging file & peer locked session MUST survive; dead session & legacy flat tmp MUST be cleaned
+                assertTrue("Active open staging file in current session MUST NOT be deleted by recovery", activeTmp.exists())
+                assertTrue("Other locked live session MUST NOT be deleted by recovery", peerActiveTmp.exists())
+                assertFalse("Dead terminated process session dir MUST be cleaned by recovery", deadHandle.dir.exists())
+                assertFalse("Legacy flat orphan .tmp MUST be cleaned by recovery", legacyFlatOrphan.exists())
+
+                // 3. Finish writing JPEG payload and close stream
+                fos.write(payloadPart2)
+                fos.flush()
+            }
+
+            // 4. Commit active staging file — MUST succeed and persist exact bytes!
+            val gen = coordinator.beginGeneration()
+            val committed = coordinator.commitStagedFile(
+                stagedFile = activeTmp,
+                destDir = dir,
+                expectedGeneration = gen,
+                maxKeep = 40
+            )
+            assertNotNull("Active staged negative written across startup recovery MUST commit successfully", committed)
+            assertTrue(committed!!.exists())
+            org.junit.Assert.assertArrayEquals(expectedBytes, committed.readBytes())
+            assertEquals(40, dir.listFiles()?.count { com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it) })
+
+            // 5. Once peerHandle closes (process exits), a subsequent recovery cleans it cleanly
+            peerHandle.close()
+            coordinator.recoverUnconfirmed(
+                destDir = dir,
+                stagingRootDir = stagingRoot,
+                activeSessionId = currentSessionId
+            )
+            assertFalse("Peer session dir must be cleaned once its lock is released on process exit", peerHandle.dir.exists())
+        } finally {
+            liveHandle.close()
+            peerHandle.close()
+            coordinator.shutdown()
+            dir.deleteRecursively()
+            stagingRoot.deleteRecursively()
+        }
+    }
 }
 
 /**
