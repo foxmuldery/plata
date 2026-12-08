@@ -4368,21 +4368,24 @@ fun UnifiedPrintLabSwitch(
     audio: PlataAudioHaptics,
     onOpenPrintRoom: () -> Unit,
     onOpenDarkroom: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    outerSize: Dp = 55.dp
 ) {
     val bwFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
     val interaction = remember { MutableInteractionSource() }
     val printSwitchDesc = tr("轻点进入出片分享台，长按直达银盐暗房")
     val openPrintLabel = tr("进入出片分享台")
     val openDarkroomLabel = tr("进入银盐暗房")
+    val outerCorner = if (outerSize < 48.dp) 8.5.dp else 10.dp
+    val innerCorner = if (outerSize < 48.dp) 6.dp else 7.dp
 
     Box(
         modifier = modifier
-            .size(55.dp)
+            .size(outerSize)
             .machinedPressFeedback(interaction, pressedScale = 0.95f, pressTravelDp = 1.dp)
-            .shadow(if (pulseActive) 6.dp else 3.dp, RoundedCornerShape(10.dp))
+            .shadow(if (pulseActive) 6.dp else 3.dp, RoundedCornerShape(outerCorner))
             .cncRecessedWell(
-                cornerRadius = 10.dp,
+                cornerRadius = outerCorner,
                 strokeColor = if (pulseActive) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.16f)
             )
             .semantics(mergeDescendants = true) {
@@ -4415,7 +4418,7 @@ fun UnifiedPrintLabSwitch(
                 colorFilter = bwFilter,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(innerCorner))
             )
         } else {
             Text(

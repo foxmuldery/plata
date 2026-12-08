@@ -842,12 +842,32 @@ fun CameraScreen(
                             )
                         }
 
-                        // Middle Hero Row: Lower-Left [PRINT] directly above the left side of the 35mm film window
-                        // + Hero 94dp Lathe-Turned Silver Shutter with generous right-edge Vulcanite palm-rest margin!
+                        // Middle Hero Row: Solitary 94dp Lathe-Turned Silver Shutter positioned on the core-left natural thumb arc,
+                        // leaving the entire right grip edge clear matte-black Vulcanite for palm rest!
+                        val bottomPrintSize = 44.dp
+                        val bottomMemoWidth = 142.dp
+                        val bottomRowWidth = bottomPrintSize + 8.dp + bottomMemoWidth
                         Row(
-                            modifier = Modifier.padding(end = 18.dp),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.Bottom
+                            modifier = Modifier.width(bottomRowWidth),
+                            horizontalArrangement = Arrangement.Start,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LatheTurnedShutterButton(
+                                outerDiameter = 94.dp,
+                                isCountdownActive = selfTimerRemaining > 0,
+                                onClick = {
+                                    isDrawerOpen = false
+                                    isEvVernierOpen = false
+                                    onShutterPressed()
+                                }
+                            )
+                        }
+
+                        // Bottom Row: Flush-aligned [PRINT] (44×44dp) tucked directly beside the 35mm Film Memo Window (44dp tall)
+                        val landscapeFilmInteraction = remember { MutableInteractionSource() }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             UnifiedPrintLabSwitch(
                                 currentNegative = currentNegative,
@@ -855,42 +875,28 @@ fun CameraScreen(
                                 pulseActive = printQuickPulseActive,
                                 audio = audio,
                                 onOpenPrintRoom = onOpenPrintRoom,
-                                onOpenDarkroom = onOpenDarkroom
+                                onOpenDarkroom = onOpenDarkroom,
+                                outerSize = bottomPrintSize
                             )
-
-                            Box(modifier = Modifier.padding(bottom = 12.dp)) {
-                                LatheTurnedShutterButton(
-                                    outerDiameter = 94.dp,
-                                    isCountdownActive = selfTimerRemaining > 0,
-                                    onClick = {
-                                        isDrawerOpen = false
-                                        isEvVernierOpen = false
-                                        onShutterPressed()
-                                    }
-                                )
-                            }
+                            VintageFilmMemoWindow(
+                                stockCode = selectedRecipe.name,
+                                iso = selectedRecipe.iso,
+                                filter = params.colorFilter,
+                                isDrawerOpen = false,
+                                width = bottomMemoWidth,
+                                height = bottomPrintSize,
+                                onDarkVulcanite = true,
+                                modifier = Modifier.clickable(
+                                    interactionSource = landscapeFilmInteraction,
+                                    indication = null
+                                ) {
+                                    audio.playFilmLoad()
+                                    isDrawerOpen = false
+                                    isEvVernierOpen = false
+                                    onOpenFilmCatalog()
+                                }
+                            )
                         }
-
-                        // Bottom: Wide Machined-Steel Recessed 35mm Film-Back Memo Window
-                        val landscapeFilmInteraction = remember { MutableInteractionSource() }
-                        VintageFilmMemoWindow(
-                            stockCode = selectedRecipe.name,
-                            iso = selectedRecipe.iso,
-                            filter = params.colorFilter,
-                            isDrawerOpen = false,
-                            width = 186.dp,
-                            height = 42.dp,
-                            onDarkVulcanite = true,
-                            modifier = Modifier.clickable(
-                                interactionSource = landscapeFilmInteraction,
-                                indication = null
-                            ) {
-                                audio.playFilmLoad()
-                                isDrawerOpen = false
-                                isEvVernierOpen = false
-                                onOpenFilmCatalog()
-                            }
-                        )
                     }
                 }
             }

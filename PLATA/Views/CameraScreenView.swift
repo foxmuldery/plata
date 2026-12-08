@@ -554,7 +554,9 @@ struct CameraScreenView: View {
     private func landscapeRightVulcaniteGrip(width gripWidth: CGFloat) -> some View {
         let isCompactGrip = gripWidth < 232
         let dialDiameter: CGFloat = isCompactGrip ? 70 : 80
-        let memoWidth: CGFloat = isCompactGrip ? 168 : 186
+        let bottomPrintSize: CGFloat = 44
+        let bottomMemoWidth: CGFloat = isCompactGrip ? 132 : 146
+        let bottomRowWidth: CGFloat = bottomPrintSize + 8 + bottomMemoWidth
         return ZStack {
             VulcaniteLeatheretteBackground(topSeam: false)
 
@@ -588,14 +590,32 @@ struct CameraScreenView: View {
 
                 Spacer(minLength: 10)
 
-                // MIDDLE HERO ROW: Lower-Left [PRINT] directly above the left side of the 35mm film window
-                // + Hero 94pt Lathe-Turned Silver Shutter with generous right-edge Vulcanite palm-rest margin!
-                HStack(alignment: .bottom, spacing: isCompactGrip ? 12 : 16) {
+                // MIDDLE HERO ROW: Solitary 94pt Lathe-Turned Silver Shutter positioned on the core-left natural thumb arc,
+                // leaving the entire right grip edge clear matte-black Vulcanite for palm rest!
+                HStack(spacing: 0) {
+                    Button {
+                        handleShutterTap()
+                    } label: {
+                        LatheTurnedShutterAssembly(outerDiameter: 94)
+                    }
+                    .buttonStyle(MachinedShutterButtonStyle())
+                    .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
+
+                    Spacer(minLength: 0)
+                }
+                .frame(width: bottomRowWidth)
+                .padding(.trailing, 14)
+
+                Spacer(minLength: 10)
+
+                // BOTTOM ROW: Flush-aligned [PRINT] (44×44) tucked directly beside the 35mm Film Memo Window (44pt tall)
+                HStack(alignment: .center, spacing: 8) {
                     UnifiedPrintLabSwitch(
                         thumbImage: latestThumb,
                         fallbackImage: starterPreview,
                         negativeCount: negativeVault.negatives.count,
                         pulseActive: printQuickPulseActive,
+                        outerSize: bottomPrintSize,
                         onOpenPrintRoom: {
                             let img = latestThumb ?? resolvedFallbackImage()
                             LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from landscape camera")
@@ -612,37 +632,24 @@ struct CameraScreenView: View {
                         }
                     )
 
-                    Button {
-                        handleShutterTap()
-                    } label: {
-                        LatheTurnedShutterAssembly(outerDiameter: 94)
+                    VintageFilmMemoWindow(
+                        stockCode: recipeStore.selectedStock.code,
+                        iso: recipeStore.selectedStock.iso,
+                        filter: activeFilter,
+                        isDrawerOpen: showFilmCatalog,
+                        windowSize: CGSize(width: bottomMemoWidth, height: bottomPrintSize),
+                        onDarkVulcanite: true
+                    )
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playFilmLoad()
+                        isFilmFilterDrawerOpen = false
+                        isEVVernierOpen = false
+                        showFilmCatalog = true
                     }
-                    .buttonStyle(MachinedShutterButtonStyle())
-                    .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
-                    .padding(.bottom, 12)
+                    .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
                 }
-                .padding(.trailing, isCompactGrip ? 20 : 32)
-
-                Spacer(minLength: 10)
-
-                // BOTTOM: Wide Machined-Steel Recessed 35mm Film-Back Memo Window (crystal-clear stock readout!)
-                VintageFilmMemoWindow(
-                    stockCode: recipeStore.selectedStock.code,
-                    iso: recipeStore.selectedStock.iso,
-                    filter: activeFilter,
-                    isDrawerOpen: showFilmCatalog,
-                    windowSize: CGSize(width: memoWidth, height: 42),
-                    onDarkVulcanite: true
-                )
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playFilmLoad()
-                    isFilmFilterDrawerOpen = false
-                    isEVVernierOpen = false
-                    showFilmCatalog = true
-                }
-                .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
                 .padding(.trailing, 14)
                 .padding(.bottom, 18)
             }

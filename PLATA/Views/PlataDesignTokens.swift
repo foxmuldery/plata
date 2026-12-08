@@ -3633,21 +3633,25 @@ struct UnifiedPrintLabSwitch: View {
     let fallbackImage: UIImage?
     let negativeCount: Int
     let pulseActive: Bool
+    var outerSize: CGFloat = 55
     let onOpenPrintRoom: () -> Void
     let onOpenDarkroom: () -> Void
 
     var body: some View {
+        let innerSize = max(32, outerSize - 7)
+        let innerCorner: CGFloat = outerSize < 48 ? 6.0 : 7.5
+        let outerCorner: CGFloat = outerSize < 48 ? 8.5 : 10.0
         ZStack {
-            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+            RoundedRectangle(cornerRadius: innerCorner, style: .continuous)
                 .fill(Color(white: 0.08))
-                .frame(width: 48, height: 48)
+                .frame(width: innerSize, height: innerSize)
 
             if let img = thumbImage ?? fallbackImage {
                 Image(uiImage: img)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 48, height: 48)
-                    .clipShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+                    .frame(width: innerSize, height: innerSize)
+                    .clipShape(RoundedRectangle(cornerRadius: innerCorner, style: .continuous))
                     .saturation(0)
             } else {
                 Text("\(max(negativeCount, 1))")
@@ -3656,10 +3660,10 @@ struct UnifiedPrintLabSwitch: View {
             }
 
             Text("PRINT")
-                .font(.system(size: 7.6, weight: .bold, design: .monospaced))
-                .tracking(0.7)
+                .font(.system(size: outerSize < 48 ? 7.0 : 7.6, weight: .bold, design: .monospaced))
+                .tracking(0.6)
                 .foregroundStyle(.white)
-                .padding(.horizontal, 5)
+                .padding(.horizontal, outerSize < 48 ? 4 : 5)
                 .padding(.vertical, 1.5)
                 .background(
                     (pulseActive ? PlataColors.crimsonAccent : Color.black.opacity(0.68)),
@@ -3671,8 +3675,9 @@ struct UnifiedPrintLabSwitch: View {
                 )
         }
         .padding(3.5)
+        .frame(width: outerSize, height: outerSize)
         .cncRecessedWell(
-            cornerRadius: 10,
+            cornerRadius: outerCorner,
             strokeColor: pulseActive ? PlataColors.crimsonAccent.opacity(0.92) : Color.white.opacity(0.16)
         )
         .shadow(color: pulseActive ? PlataColors.crimsonAccent.opacity(0.38) : .black.opacity(0.68), radius: pulseActive ? 6 : 3, y: 1.5)
