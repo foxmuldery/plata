@@ -71,54 +71,59 @@ struct DiagnosticsAboutSheet: View {
 
     private var topBrushedTitaniumHeader: some View {
         let darkEngraving = Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0)
-        return HStack(spacing: 10) {
-            MachinedSlottedScrew(diameter: 9.5, angleDegrees: -34)
+        return ZStack {
+            // Centered "设置" title (strictly dead-center regardless of left brand badge / right close button widths)
+            Text(l10n.tr("设置"))
+                .font(.system(size: 15.5, weight: .bold))
+                .tracking(-0.3)
+                .foregroundStyle(darkEngraving)
+                .shadow(color: Color.white.opacity(0.45), radius: 0.3, y: 0.7)
 
-            Spacer(minLength: 4)
-
-            HStack(spacing: 7) {
-                CrimsonPilotDot(size: 7.5, glow: false, concave: true)
-                Text("Ag47 · \(l10n.tr("设置"))")
-                    .font(.system(size: 15, weight: .bold))
-                    .tracking(-0.35)
-                    .foregroundStyle(darkEngraving)
-                    .shadow(color: Color.white.opacity(0.45), radius: 0.3, y: 0.7)
-            }
-
-            Spacer(minLength: 4)
-
-            Button {
-                HapticEngine.shared.keyClick()
-                SoundEngine.shared.playFilterClick()
-                dismiss()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(white: 0.88), Color(white: 0.68)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 28, height: 28)
-                        .overlay(
-                            Circle()
-                                .stroke(Color.black.opacity(0.45), lineWidth: 0.85)
-                        )
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
+            HStack {
+                // Top-left red-dot + Ag47 badge strictly matching Camera top plate
+                HStack(spacing: 5.5) {
+                    CrimsonPilotDot(size: 7.5, glow: false, concave: true)
+                    Text("Ag47")
+                        .font(.system(size: 15.5, weight: .bold))
+                        .tracking(-0.4)
                         .foregroundStyle(darkEngraving)
+                        .shadow(color: Color.white.opacity(0.45), radius: 0.3, y: 0.7)
                 }
-                .frame(width: 36, height: 36)
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(l10n.tr("关闭"))
 
-            MachinedSlottedScrew(diameter: 9.5, angleDegrees: 48)
+                Spacer(minLength: 8)
+
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    dismiss()
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(white: 0.88), Color(white: 0.68)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 28, height: 28)
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.black.opacity(0.45), lineWidth: 0.85)
+                            )
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(darkEngraving)
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(l10n.tr("关闭"))
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, 8)
         }
-        .padding(.horizontal, 14)
         .frame(height: 54)
         .background(SilverChromeTopPlateBackground())
         .overlay(alignment: .bottom) {

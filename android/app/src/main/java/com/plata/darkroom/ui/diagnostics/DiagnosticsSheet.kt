@@ -153,7 +153,7 @@ fun DiagnosticsSheet(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Brushed Satin Titanium Top Header Bar
+            // Brushed Satin Titanium Top Header Bar (Exact Match to Camera Top Plate: Left ● Ag47 | Center 设置 | Right ✕)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -163,58 +163,72 @@ fun DiagnosticsSheet(
                         )
                     )
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .height(54.dp)
+                        .padding(start = 18.dp, end = 10.dp)
                 ) {
+                    // Top-left red-dot + Ag47 brand badge strictly matching Camera top plate
                     Row(
+                        modifier = Modifier.align(Alignment.CenterStart),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.5.dp)
                     ) {
-                        MachinedSlottedScrew(diameter = 11.dp)
-                        CrimsonPilotDot(size = 7.dp, glow = false)
+                        CrimsonPilotDot(size = 7.5.dp, glow = false, concave = true)
                         Text(
-                            text = "Ag47 · ${tr("设置")}",
-                            color = Color(0xFF16171B),
-                            fontSize = 14.5.sp,
+                            text = "Ag47",
+                            color = Color(0xFF141518),
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.SansSerif,
-                            letterSpacing = (-0.35).sp
+                            letterSpacing = (-0.4).sp,
+                            maxLines = 1
                         )
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    // Dead-center Settings title
+                    Text(
+                        text = tr("设置"),
+                        color = Color(0xFF141518),
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.SansSerif,
+                        letterSpacing = (-0.3).sp,
+                        maxLines = 1,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+
+                    // Right circular machined close button
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(44.dp)
+                            .clickable {
+                                audio.playFilterClick()
+                                onDismiss()
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
-                                .shadow(2.dp, RoundedCornerShape(7.dp))
-                                .clip(RoundedCornerShape(7.dp))
+                                .size(28.dp)
+                                .clip(CircleShape)
                                 .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color(0xFFEDEDEF), Color(0xFFBFC2C8))
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFFE0E0E3), Color(0xFFAEAFB4))
                                     )
                                 )
-                                .border(0.9.dp, Color(0xFF6B6E75), RoundedCornerShape(7.dp))
-                                .clickable {
-                                    audio.playFilterClick()
-                                    onDismiss()
-                                },
+                                .border(0.85.dp, Color.Black.copy(alpha = 0.45f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "✕",
-                                color = Color(0xFF18191D),
-                                fontSize = 13.sp,
+                                color = Color(0xFF141518),
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        MachinedSlottedScrew(diameter = 11.dp)
                     }
                 }
                 // Machined top-plate bevel seam
@@ -222,7 +236,7 @@ fun DiagnosticsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.5.dp)
-                        .background(Color.Black.copy(alpha = 0.55f))
+                        .background(Color.Black.copy(alpha = 0.85f))
                 )
             }
 
