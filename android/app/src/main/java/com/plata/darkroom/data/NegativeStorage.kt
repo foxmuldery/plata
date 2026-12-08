@@ -38,7 +38,54 @@ class NegativeStorage(private val context: Context) {
         }
     }
 
-    private val commitLock = Any()
+    /**
+     * Pure-JVM atomic generation & commit coordinator sharing ONE short critical section between
+     * generation advancement (on new gallery selection) and staged-file atomic rename + eviction.
+     * Heavy I/O & JPEG encoding always execute outside [lock].
+     */
+    internal class ImportCommitCoordinator {
+        private val lock = Any()
+        private var activeGeneration: Long = 0L
+
+        fun beginGeneration(): Long = synchronized(lock) {
+            ++activeGeneration
+        }
+
+        fun currentGeneration(): Long = synchronized(lock) {
+            activeGeneration
+        }
+
+        fun commitStagedFile(
+            stagedFile: File,
+            destDir: File,
+            expectedGeneration: Long? = null,
+            maxKeep: Int = 40
+        ): File? {
+            synchronized(lock) {
+                if (expectedGeneration != null && activeGeneration != expectedGeneration) {
+                    runCatching { stagedFile.delete() }
+                    return null
+                }
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+                var outFile = File(destDir, "NEG_$stamp.jpg")
+                if (outFile.exists()) {
+                    outFile = File(destDir, "NEG_${stamp}_${System.nanoTime() % 10000}.jpg")
+                }
+                if (!stagedFile.renameTo(outFile)) {
+                    runCatching { stagedFile.delete() }
+                    return null
+                }
+                trimCommittedNegativesInDir(destDir, maxKeep)
+                return outFile
+            }
+        }
+    }
+
+    private val coordinator = ImportCommitCoordinator()
+
+    fun beginImportGeneration(): Long = coordinator.beginGeneration()
+
+    fun currentImportGeneration(): Long = coordinator.currentGeneration()
 
     private val negativesDir: File
         get() = File(context.filesDir, "negatives").apply {
@@ -55,14 +102,14 @@ class NegativeStorage(private val context: Context) {
         }
 
     /**
-     * Stages JPEG encoding to an isolated `.tmp` file in `negatives_staging/`, verifies `compress()`
-     * + non-zero output, then enters a single [commitLock] boundary to re-verify [isStillCurrent]
-     * BEFORE atomically moving the file into `negatives/` as `NEG_*.jpg` and trimming committed files.
-     * Returns `null` (preserving existing negatives untouched) if encoding fails or stale.
+     * Stages JPEG encoding to an isolated `.tmp` file in `negatives_staging/` OUTSIDE the commit lock,
+     * verifies `compress()` + non-zero output, then enters the single shared [coordinator] critical
+     * section to atomically verify [expectedImportGeneration], rename into `negatives/NEG_*.jpg`,
+     * and trim committed files. Returns `null` (preserving existing negatives untouched) if stale/failed.
      */
     fun saveSilentNegative(
         bitmap: Bitmap,
-        isStillCurrent: () -> Boolean = { true }
+        expectedImportGeneration: Long? = null
     ): File? {
         val dir = negativesDir
         val tempFile = File(stagingDir, "stage_neg_${System.currentTimeMillis()}_${System.nanoTime()}.tmp")
@@ -76,20 +123,11 @@ class NegativeStorage(private val context: Context) {
                 tempFile.delete()
                 return null
             }
-            synchronized(commitLock) {
-                if (!isStillCurrent()) {
-                    tempFile.delete()
-                    return null
-                }
-                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-                val outFile = File(dir, "NEG_$stamp.jpg")
-                if (!tempFile.renameTo(outFile)) {
-                    tempFile.delete()
-                    return null
-                }
-                trimOldNegativesIfNeeded()
-                return outFile
-            }
+            return coordinator.commitStagedFile(
+                stagedFile = tempFile,
+                destDir = dir,
+                expectedGeneration = expectedImportGeneration
+            )
         } catch (_: Throwable) {
             if (tempFile.exists()) runCatching { tempFile.delete() }
             return null
@@ -112,14 +150,12 @@ class NegativeStorage(private val context: Context) {
             if (!encoded || !normTemp.exists() || normTemp.length() <= 0L) {
                 return null
             }
-            synchronized(commitLock) {
-                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-                val outFile = File(dir, "NEG_$stamp.jpg")
-                if (!normTemp.renameTo(outFile)) {
-                    return null
-                }
-                trimOldNegativesIfNeeded()
-            }
+            val committed = coordinator.commitStagedFile(
+                stagedFile = normTemp,
+                destDir = dir,
+                expectedGeneration = null
+            ) ?: return null
+            if (!committed.exists()) return null
             return oriented
         } catch (_: Throwable) {
             return null

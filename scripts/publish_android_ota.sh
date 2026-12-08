@@ -149,11 +149,11 @@ fi
 
 echo "==> Running unit tests (direct + play) and building Ag47 Android v${VER_NAME} (Build ${VER_CODE})..."
 cd "$ANDROID_DIR"
-GRADLE_EXTRA_FLAGS=()
+GRADLE_ARGS=(testDirectDebugUnitTest testPlayDebugUnitTest "$BUILD_TASK" --no-daemon)
 if [[ "${AG47_GRADLE_OFFLINE:-0}" == "1" ]]; then
-  GRADLE_EXTRA_FLAGS+=(--offline)
+  GRADLE_ARGS+=(--offline)
 fi
-"$HOME/.gradle/tools/gradle-8.7/bin/gradle" testDirectDebugUnitTest testPlayDebugUnitTest "$BUILD_TASK" --no-daemon "${GRADLE_EXTRA_FLAGS[@]}"
+"$HOME/.gradle/tools/gradle-8.7/bin/gradle" "${GRADLE_ARGS[@]}"
 
 if [[ ! -f "$BUILT_APK" ]]; then
   echo "ERROR: Built APK not found at $BUILT_APK" >&2

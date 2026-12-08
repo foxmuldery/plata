@@ -645,50 +645,85 @@ object PlataAppUpdater {
         "https://github.com/foxmuldery/plata/releases/download/$tag/plata-android-latest.json"
     )
 
-    private fun fetchManifestWithFallback(deadlineMs: Long): UpdateReleaseInfo? {
-        val pubKeyB64 = BuildConfig.OTA_MANIFEST_PUBKEY_B64.trim()
-        val requireSignature = !BuildConfig.DEBUG || pubKeyB64.isNotBlank()
+    internal fun selectHighestVerifiedManifest(
+        pubKeyB64: String,
+        requireSignature: Boolean,
+        parseManifest: (String) -> UpdateReleaseInfo? = ::parseManifestJson,
+        fetchBytes: (url: String, maxBytes: Int) -> ByteArray?
+    ): UpdateReleaseInfo? {
         if (requireSignature && pubKeyB64.isBlank()) {
             // Release builds MUST have a pinned ECDSA P-256 public key compiled in; fail closed.
             return null
         }
 
-        // Step 1: Discover candidate release tag from mutable latest pointer, then verify an
-        // immutable version-bound (manifest, .sig) pair so cutover cache skew cannot mismatch them.
-        val candidateTags = LinkedHashSet<String>()
-        for (manifestUrl in listOf(CHINA_DIRECT_MANIFEST_URL, MANIFEST_URL)) {
-            if (System.currentTimeMillis() >= deadlineMs) break
-            val manifestBytes = httpGetBytes(manifestUrl, MAX_MANIFEST_BYTES, deadlineMs) ?: continue
-            val preliminary = parseManifestJson(manifestBytes.toString(Charsets.UTF_8)) ?: continue
-            extractReleaseTag(preliminary.apkUrl)?.let { candidateTags.add(it) }
+        // Step 1: Discover ALL candidate tags across both mutable latest sources BEFORE deciding.
+        // Never early-return a verified older latest (e.g. b49) while a newer tag (e.g. b50) was discovered!
+        val discoveredTags = LinkedHashMap<String, Int>()
+        var verifiedMutableBest: UpdateReleaseInfo? = null
 
-            // Fast path: if mutable latest + .sig already verify cleanly, accept immediately.
-            if (!requireSignature) return preliminary
-            val sigBytes = httpGetBytes("$manifestUrl.sig", MAX_SIG_BYTES, deadlineMs)
-            if (sigBytes != null && verifyManifestSignature(manifestBytes, sigBytes.toString(Charsets.UTF_8).trim(), pubKeyB64)) {
-                return preliminary
+        for (manifestUrl in listOf(CHINA_DIRECT_MANIFEST_URL, MANIFEST_URL)) {
+            val manifestBytes = fetchBytes(manifestUrl, MAX_MANIFEST_BYTES) ?: continue
+            val preliminary = parseManifest(manifestBytes.toString(Charsets.UTF_8)) ?: continue
+            extractReleaseTag(preliminary.apkUrl)?.let { tag ->
+                val prev = discoveredTags[tag] ?: 0
+                if (preliminary.versionCode > prev) discoveredTags[tag] = preliminary.versionCode
+            }
+
+            val isVerified = if (!requireSignature) {
+                true
+            } else {
+                val sigBytes = fetchBytes("$manifestUrl.sig", MAX_SIG_BYTES)
+                sigBytes != null && verifyManifestSignature(
+                    manifestBytes,
+                    sigBytes.toString(Charsets.UTF_8).trim(),
+                    pubKeyB64
+                )
+            }
+            if (isVerified) {
+                val currentBest = verifiedMutableBest
+                if (currentBest == null || preliminary.versionCode > currentBest.versionCode) {
+                    verifiedMutableBest = preliminary
+                }
             }
         }
 
-        // Step 2: Immutable version-bound pair fetch (/ota/android/v/<tag>/manifest.json + .sig)
-        // resolves any transient latest/latest.sig cutover window cleanly.
-        for (tag in candidateTags) {
+        // Step 2: Sort all discovered tags descending by versionCode and verify immutable version-bound
+        // (manifest, .sig) pairs FIRST for any tag strictly newer than `verifiedMutableBest` (or when none verified yet).
+        val bestMutableCode = verifiedMutableBest?.versionCode ?: 0
+        val tagsToVerify = discoveredTags.entries
+            .sortedByDescending { it.value }
+            .filter { it.value > bestMutableCode }
+
+        for ((tag, _) in tagsToVerify) {
             for (versionedUrl in buildImmutableManifestUrls(tag)) {
-                if (System.currentTimeMillis() >= deadlineMs) break
-                val manifestBytes = httpGetBytes(versionedUrl, MAX_MANIFEST_BYTES, deadlineMs) ?: continue
+                val manifestBytes = fetchBytes(versionedUrl, MAX_MANIFEST_BYTES) ?: continue
                 if (requireSignature) {
-                    val sigBytes = httpGetBytes("$versionedUrl.sig", MAX_SIG_BYTES, deadlineMs) ?: continue
+                    val sigBytes = fetchBytes("$versionedUrl.sig", MAX_SIG_BYTES) ?: continue
                     if (!verifyManifestSignature(manifestBytes, sigBytes.toString(Charsets.UTF_8).trim(), pubKeyB64)) {
                         continue
                     }
                 }
-                val parsed = parseManifestJson(manifestBytes.toString(Charsets.UTF_8))
+                val parsed = parseManifest(manifestBytes.toString(Charsets.UTF_8))
                 if (parsed != null && extractReleaseTag(parsed.apkUrl) == tag) {
                     return parsed
                 }
             }
         }
-        return null
+
+        // Step 3: Only fall back to the highest verified mutable latest if no newer immutable tag verified.
+        return verifiedMutableBest
+    }
+
+    private fun fetchManifestWithFallback(deadlineMs: Long): UpdateReleaseInfo? {
+        val pubKeyB64 = BuildConfig.OTA_MANIFEST_PUBKEY_B64.trim()
+        val requireSignature = !BuildConfig.DEBUG || pubKeyB64.isNotBlank()
+        return selectHighestVerifiedManifest(
+            pubKeyB64 = pubKeyB64,
+            requireSignature = requireSignature
+        ) { url, maxBytes ->
+            if (System.currentTimeMillis() >= deadlineMs) null
+            else httpGetBytes(url, maxBytes, deadlineMs)
+        }
     }
 
     private fun httpGetBytes(urlStr: String, maxBytes: Int, deadlineMs: Long): ByteArray? = runCatching {

@@ -402,6 +402,91 @@ class PlataUpdaterDeltaTest {
         }
     }
 
+    @Test
+    fun round5AuditA11DualSourceCutoverPrefersVerifiedNewerImmutableTagOverStaleSignedLatest() {
+        val kpg = java.security.KeyPairGenerator.getInstance("EC")
+        kpg.initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
+        val kp = kpg.generateKeyPair()
+        val pubB64 = java.util.Base64.getEncoder().encodeToString(kp.public.encoded)
+        val sha49 = "1".repeat(64)
+        val sha50 = "2".repeat(64)
+
+        val manifest49 = """{"versionCode":49,"versionName":"2.9.6","releasedAt":"2026-12-08T00:00:00Z","apkUrl":"https://github.com/foxmuldery/plata/releases/download/android-v2.9.6-b49/Ag47-Android-v2.9.6-Build49.apk","sha256":"$sha49","sizeBytes":19000000,"notes":"b49"}""".toByteArray()
+        val manifest50 = """{"versionCode":50,"versionName":"2.9.7","releasedAt":"2026-12-08T01:00:00Z","apkUrl":"https://github.com/foxmuldery/plata/releases/download/android-v2.9.7-b50/Ag47-Android-v2.9.7-Build50.apk","sha256":"$sha50","sizeBytes":19100000,"notes":"b50"}""".toByteArray()
+
+        fun sign(data: ByteArray): ByteArray {
+            val s = java.security.Signature.getInstance("SHA256withECDSA")
+            s.initSign(kp.private)
+            s.update(data)
+            return java.util.Base64.getEncoder().encodeToString(s.sign()).toByteArray()
+        }
+        val sig49 = sign(manifest49)
+        val sig50 = sign(manifest50)
+
+        // Scenario 1: Source 1 (China proxy latest) has b50 manifest but stale b49.sig (cutover skew);
+        // Source 2 (GitHub latest) still serves valid signed b49;
+        // Immutable /v/android-v2.9.7-b50/manifest.json + .sig has valid signed b50 -> MUST return b50!
+        val responses = mapOf(
+            "https://plata-diag.foxlaoy.com/ota/android/latest.json" to manifest50,
+            "https://plata-diag.foxlaoy.com/ota/android/latest.json.sig" to sig49,
+            "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json" to manifest49,
+            "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json.sig" to sig49,
+            "https://plata-diag.foxlaoy.com/ota/android/v/android-v2.9.7-b50/manifest.json" to manifest50,
+            "https://plata-diag.foxlaoy.com/ota/android/v/android-v2.9.7-b50/manifest.json.sig" to sig50
+        )
+        val info49 = PlataAppUpdater.validateManifest(
+            versionCode = 49,
+            versionName = "2.9.6",
+            releasedAt = "2026-12-08T00:00:00Z",
+            apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.6-b49/Ag47-Android-v2.9.6-Build49.apk",
+            sha256 = sha49,
+            notes = "b49",
+            sizeBytes = 19_000_000L,
+            rawDeltas = emptyList()
+        )!!
+        val info50 = PlataAppUpdater.validateManifest(
+            versionCode = 50,
+            versionName = "2.9.7",
+            releasedAt = "2026-12-08T01:00:00Z",
+            apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.7-b50/Ag47-Android-v2.9.7-Build50.apk",
+            sha256 = sha50,
+            notes = "b50",
+            sizeBytes = 19_100_000L,
+            rawDeltas = emptyList()
+        )!!
+        val jvmParser: (String) -> UpdateReleaseInfo? = { raw ->
+            when {
+                raw.contains("\"versionCode\":50") -> info50
+                raw.contains("\"versionCode\":49") -> info49
+                else -> null
+            }
+        }
+
+        val picked = PlataAppUpdater.selectHighestVerifiedManifest(
+            pubKeyB64 = pubB64,
+            requireSignature = true,
+            parseManifest = jvmParser
+        ) { url, _ ->
+            responses[url]
+        }
+        assertNotNull("Must resolve valid b50 from immutable tag endpoint", picked)
+        assertEquals("Must NOT early-return stale signed b49 when valid b50 immutable tag exists", 50, picked!!.versionCode)
+
+        // Scenario 2: If b50 immutable pair fails signature verification, safely fall back to verified b49
+        val bad50Responses = responses + mapOf(
+            "https://plata-diag.foxlaoy.com/ota/android/v/android-v2.9.7-b50/manifest.json.sig" to sig49
+        )
+        val fallbackPicked = PlataAppUpdater.selectHighestVerifiedManifest(
+            pubKeyB64 = pubB64,
+            requireSignature = true,
+            parseManifest = jvmParser
+        ) { url, _ ->
+            bad50Responses[url]
+        }
+        assertNotNull("Must fall back cleanly to verified b49 when b50 fails signature", fallbackPicked)
+        assertEquals(49, fallbackPicked!!.versionCode)
+    }
+
     private fun assertThrowsAndCleansUp(outFile: File, block: () -> Unit) {
         var threw = false
         try {

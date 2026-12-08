@@ -828,4 +828,52 @@ class PlataSensitometryTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun round5AuditA10GenerationSwitchAndCommitShareSingleCriticalSection() {
+        val dir = kotlin.io.path.createTempDirectory("ag47_neg_race_test").toFile()
+        val staging = kotlin.io.path.createTempDirectory("ag47_neg_stage_test").toFile()
+        try {
+            val baseTime = 1_700_000_000_000L
+            for (i in 1..40) {
+                val f = File(dir, String.format(java.util.Locale.US, "NEG_20261208_0000%02d_000.jpg", i))
+                f.writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), i.toByte()))
+                f.setLastModified(baseTime + i * 1000L)
+            }
+            val coordinator = com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator()
+            val gen1 = coordinator.beginGeneration()
+            val stagedGen1 = File(staging, "stage_neg_gen1.tmp").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 99)) }
+
+            val readyToCommit = java.util.concurrent.CountDownLatch(1)
+            val generationSwitched = java.util.concurrent.CountDownLatch(1)
+            var workerResult: File? = File("sentinel")
+
+            val worker = Thread {
+                readyToCommit.countDown()
+                generationSwitched.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                workerResult = coordinator.commitStagedFile(
+                    stagedFile = stagedGen1,
+                    destDir = dir,
+                    expectedGeneration = gen1,
+                    maxKeep = 40
+                )
+            }
+            worker.start()
+            assertTrue(readyToCommit.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+            // Switch generation before worker enters commit critical section
+            val gen2 = coordinator.beginGeneration()
+            assertEquals(gen1 + 1L, gen2)
+            generationSwitched.countDown()
+            worker.join(5000)
+
+            org.junit.Assert.assertNull("Stale gen1 must NOT commit after gen2 began", workerResult)
+            assertFalse("Stale staged temp file must be cleaned up", stagedGen1.exists())
+            assertEquals(40, dir.listFiles()?.count { com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it) })
+            assertTrue("Oldest committed NEG #1 must NOT be evicted by stale gen1", File(dir, "NEG_20261208_000001_000.jpg").exists())
+        } finally {
+            dir.deleteRecursively()
+            staging.deleteRecursively()
+        }
+    }
 }

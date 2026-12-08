@@ -752,19 +752,19 @@ private fun PlataAppRoot(
     }
 
     var importJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val importGeneration = remember { java.util.concurrent.atomic.AtomicLong(0L) }
 
     val galleryPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            val gen = importGeneration.incrementAndGet()
+            // Generation increment shares the exact same commitLock critical section as NegativeStorage commit!
+            val gen = negativeStorage.beginImportGeneration()
             importJob?.cancel()
             importJob = scope.launch {
                 val imported = withContext(Dispatchers.IO) {
                     negativeStorage.decodeGalleryUriWithoutPersisting(uri)
                 }
-                if (importGeneration.get() != gen) {
+                if (negativeStorage.currentImportGeneration() != gen) {
                     if (imported != null && imported !== currentNegative && imported !== samplePhoto) {
                         imported.recycle()
                     }
@@ -772,11 +772,12 @@ private fun PlataAppRoot(
                 }
                 if (imported != null) {
                     val persistedFile = withContext(Dispatchers.IO) {
-                        negativeStorage.saveSilentNegative(imported) {
-                            importGeneration.get() == gen
-                        }
+                        negativeStorage.saveSilentNegative(
+                            bitmap = imported,
+                            expectedImportGeneration = gen
+                        )
                     }
-                    if (importGeneration.get() != gen) {
+                    if (negativeStorage.currentImportGeneration() != gen) {
                         if (imported !== currentNegative && imported !== samplePhoto) {
                             imported.recycle()
                         }
