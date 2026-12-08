@@ -344,10 +344,11 @@ fun OpticalGlassLensBead(
 fun LatheTurnedShutterButton(
     onClick: () -> Unit,
     outerDiameter: Dp = 90.dp,
+    isCountdownActive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val shutterDesc = tr("拍摄黑白照片")
+    val shutterDesc = tr(if (isCountdownActive) "取消自拍倒计时" else "拍摄黑白照片")
     Box(
         modifier = modifier
             .size(outerDiameter + 6.dp)
@@ -3675,12 +3676,16 @@ fun OpticalFilterGlassStrip(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                    .height(48.dp)
+                    .clickable {
+                        audio.playFilterClick()
+                        isCollapsed = false
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Row(
                     modifier = Modifier
-                        .height(21.dp)
+                        .height(24.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Brush.verticalGradient(listOf(Color(0xFF26282E), Color(0xFF121316), Color(0xFF1C1E22))))
                         .background(Brush.horizontalGradient(listOf(activeSpec.coating, Color.Transparent)))
@@ -3689,10 +3694,6 @@ fun OpticalFilterGlassStrip(
                             Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.22f))),
                             RoundedCornerShape(50)
                         )
-                        .clickable {
-                            audio.playFilterClick()
-                            isCollapsed = false
-                        }
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -3724,12 +3725,12 @@ fun OpticalFilterGlassStrip(
                 }
             }
         } else {
-            // v2.9.0: Ultra-slim 50%-shorter full-width symmetrical dark-gunmetal UV optical filter barrel (zero collapse button; tap active filter to collapse!)
+            // v2.9.0: Full-width symmetrical dark-gunmetal UV optical filter barrel with >=48dp touch height
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 3.dp)
-                    .height(28.dp)
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(7.5.dp))
                     .background(Color(0xFF08090B))
                     .border(
@@ -4407,7 +4408,7 @@ fun UnifiedPrintLabSwitch(
         if (currentNegative != null && !currentNegative.isRecycled) {
             Image(
                 bitmap = currentNegative.asImageBitmap(),
-                contentDescription = tr("轻点进入出片分享台，长按直达银盐暗房"),
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
                 colorFilter = bwFilter,
                 modifier = Modifier

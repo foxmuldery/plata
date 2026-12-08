@@ -225,12 +225,33 @@ object PlataOffscreenExporter {
 
         val printsDir = File(context.cacheDir, "prints").apply { if (!exists()) mkdirs() }
         val shareFile = File(printsDir, fileName)
-        FileOutputStream(shareFile).use { fos ->
-            finalBitmap.compress(Bitmap.CompressFormat.JPEG, exportPreset.jpegQuality, fos)
+        val compressedOk = try {
+            FileOutputStream(shareFile).use { fos ->
+                val ok = finalBitmap.compress(Bitmap.CompressFormat.JPEG, exportPreset.jpegQuality, fos)
+                fos.flush()
+                ok
+            }
+        } catch (t: Throwable) {
+            shareFile.delete()
+            finalBitmap.recycle()
+            throw t
+        }
+        if (!compressedOk || shareFile.length() <= 0L) {
+            shareFile.delete()
+            finalBitmap.recycle()
+            throw java.io.IOException("JPEG encode failed for $fileName")
         }
         writeDarkroomExif(shareFile, renderParams, exportPreset)
 
-        val galleryUri = if (saveToGallery) saveToMediaStore(context, shareFile, fileName) else null
+        val galleryUri = if (saveToGallery) {
+            saveToMediaStore(context, shareFile, fileName)
+                ?: run {
+                    finalBitmap.recycle()
+                    throw java.io.IOException("MediaStore gallery publish returned null for $fileName")
+                }
+        } else {
+            null
+        }
         val shareUri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
@@ -921,7 +942,11 @@ object PlataOffscreenExporter {
                     val complete = ContentValues().apply {
                         put(MediaStore.Images.Media.IS_PENDING, 0)
                     }
-                    resolver.update(uri, complete, null, null)
+                    val updatedRows = resolver.update(uri, complete, null, null)
+                    if (updatedRows <= 0) {
+                        runCatching { resolver.delete(uri, null, null) }
+                        return null
+                    }
                 }
                 uri
             } catch (t: Throwable) {

@@ -409,8 +409,10 @@ struct FilmCatalogSheet: View {
                 Image(systemName: "qrcode.viewfinder")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
-                    .frame(width: 30, height: 30)
+                    .frame(width: 32, height: 32)
                     .background(SculptedKeyBackground(cornerRadius: 7))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(MachinedButtonStyle())
             .accessibilityLabel(l10n.tr("导入配方"))
@@ -424,8 +426,10 @@ struct FilmCatalogSheet: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundStyle(PlataColors.satinSilverLight)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 32, height: 32)
                     .background(SculptedKeyBackground(cornerRadius: 7))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(MachinedButtonStyle())
             .accessibilityLabel(l10n.tr("取消"))

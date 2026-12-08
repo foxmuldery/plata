@@ -444,7 +444,7 @@ struct CameraScreenView: View {
                         .foregroundStyle(darkEngraving)
                         .shadow(color: Color.white.opacity(0.45), radius: 0.3, y: 0.7)
                 }
-                .frame(minHeight: 40, alignment: .leading)
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1186,56 +1186,62 @@ struct CameraScreenView: View {
                 .padding(.top, 4)
 
                 // BOTTOM ROW: True-center ZStack keeps 35mm Film-Back Memo Window on exact 0.0pt axis beneath Hero Shutter
-                ZStack(alignment: .center) {
-                    HStack(alignment: .center) {
-                        UnifiedPrintLabSwitch(
-                            thumbImage: latestThumb,
-                            fallbackImage: starterPreview,
-                            negativeCount: negativeVault.negatives.count,
-                            pulseActive: printQuickPulseActive,
-                            onOpenPrintRoom: {
-                                let img = latestThumb ?? resolvedFallbackImage()
-                                LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from unified switch")
-                                if let onOpenPrintRoom {
-                                    onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                                } else {
+                // and clamps memo width dynamically on narrow viewports (<298pt) so it never overlaps PRINT or Selfie.
+                GeometryReader { rowGeo in
+                    let memoW = min(148.0, max(100.0, rowGeo.size.width - 128.0))
+                    ZStack(alignment: .center) {
+                        HStack(alignment: .center) {
+                            UnifiedPrintLabSwitch(
+                                thumbImage: latestThumb,
+                                fallbackImage: starterPreview,
+                                negativeCount: negativeVault.negatives.count,
+                                pulseActive: printQuickPulseActive,
+                                onOpenPrintRoom: {
+                                    let img = latestThumb ?? resolvedFallbackImage()
+                                    LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from unified switch")
+                                    if let onOpenPrintRoom {
+                                        onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                                    } else {
+                                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                                    }
+                                },
+                                onOpenDarkroom: {
+                                    let img = latestThumb ?? resolvedFallbackImage()
+                                    LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from unified switch")
                                     onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
                                 }
-                            },
-                            onOpenDarkroom: {
-                                let img = latestThumb ?? resolvedFallbackImage()
-                                LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from unified switch")
-                                onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                            )
+
+                            Spacer(minLength: 0)
+
+                            CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
+                                camera.toggleCameraPosition()
+                                showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
                             }
-                        )
-
-                        Spacer(minLength: 0)
-
-                        CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
-                            camera.toggleCameraPosition()
-                            showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
                         }
-                    }
 
-                    // Dead-center on exact vertical shutter axis (eliminates 55pt vs 52pt side-button offset)
-                    VintageFilmMemoWindow(
-                        stockCode: recipeStore.selectedStock.code,
-                        iso: recipeStore.selectedStock.iso,
-                        filter: activeFilter,
-                        isDrawerOpen: showFilmCatalog,
-                        windowSize: CGSize(width: 148, height: 44),
-                        onDarkVulcanite: true
-                    )
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        HapticEngine.shared.switchSnap()
-                        SoundEngine.shared.playFilmLoad()
-                        isFilmFilterDrawerOpen = false
-                        isEVVernierOpen = false
-                        showFilmCatalog = true
+                        // Dead-center on exact vertical shutter axis (eliminates 55pt vs 52pt side-button offset)
+                        VintageFilmMemoWindow(
+                            stockCode: recipeStore.selectedStock.code,
+                            iso: recipeStore.selectedStock.iso,
+                            filter: activeFilter,
+                            isDrawerOpen: showFilmCatalog,
+                            windowSize: CGSize(width: memoW, height: 44),
+                            onDarkVulcanite: true
+                        )
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playFilmLoad()
+                            isFilmFilterDrawerOpen = false
+                            isEVVernierOpen = false
+                            showFilmCatalog = true
+                        }
+                        .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
                     }
-                    .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .frame(height: 56)
                 .padding(.horizontal, 20)
                 .padding(.top, 148)
                 .padding(.bottom, 10)
@@ -1702,7 +1708,7 @@ struct CameraScreenView: View {
                 Text("−")
                     .font(.system(size: 16, weight: .bold, design: .monospaced))
                     .foregroundStyle(camera.evBias <= -1.95 ? PlataColors.dimEngraving.opacity(0.38) : PlataColors.satinSilverLight)
-                    .frame(width: 34, height: 48)
+                    .frame(width: 44, height: 48)
                     .background(SculptedKeyBackground(cornerRadius: 7))
                     .contentShape(Rectangle())
             }
@@ -1771,7 +1777,7 @@ struct CameraScreenView: View {
                 Text("+")
                     .font(.system(size: 16, weight: .bold, design: .monospaced))
                     .foregroundStyle(camera.evBias >= 1.95 ? PlataColors.dimEngraving.opacity(0.38) : PlataColors.satinSilverLight)
-                    .frame(width: 34, height: 48)
+                    .frame(width: 44, height: 48)
                     .background(SculptedKeyBackground(cornerRadius: 7))
                     .contentShape(Rectangle())
             }
@@ -1779,7 +1785,7 @@ struct CameraScreenView: View {
             .accessibilityLabel("增加曝光补偿 +0.3 EV")
         }
         .padding(4)
-        .frame(width: 152, height: 56)
+        .frame(width: 168, height: 56)
         .cncRecessedWell(
             cornerRadius: 10,
             strokeColor: isEVVernierOpen
@@ -2371,7 +2377,8 @@ struct CameraScreenView: View {
                 }
             }
 
-            _ = await negativeVault.saveNegativeAsync(image: rawNegative, stockId: stock.id, filter: filter, format: format)
+            let savedNegative = await negativeVault.saveNegativeAsync(image: rawNegative, stockId: stock.id, filter: filter, format: format)
+            let vaultOk = (savedNegative != nil && negativeVault.lastPersistenceError == nil)
 
             if let printImage {
                 do {
@@ -2388,14 +2395,29 @@ struct CameraScreenView: View {
                     )
                     let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
                     LaunchDiagnosticsLogger.shared.log(category: "Capture", "Saved monochrome print \(stock.code) [\(bundle.pipelineTag)] (\(filter.rawValue), \(format.rawValue)) in \(ms)ms")
-                    let suffix = bundle.usedRawPipeline ? " · \(bundle.pipelineTag)" : ""
-                    showStatus(l10n.trf("已保存 · %@", "\(stock.code)\(suffix)"))
+                    if !vaultOk {
+                        showStatus(l10n.tr("成片已存相册 · 暗房底片入库失败"))
+                    } else if let fb = bundle.fallbackReason {
+                        showStatus("\(l10n.trf("已保存 · %@", stock.code)) (\(fb))")
+                    } else {
+                        let suffix = bundle.usedRawPipeline ? " · \(bundle.pipelineTag)" : ""
+                        showStatus(l10n.trf("已保存 · %@", "\(stock.code)\(suffix)"))
+                    }
                 } catch {
                     LaunchDiagnosticsLogger.shared.log(category: "Capture", level: .error, "Photo library save failed: \(error.localizedDescription)")
-                    showStatus(l10n.tr("底片已存暗房 · 请允许相册权限"))
+                    if vaultOk {
+                        showStatus(l10n.tr("底片已存暗房 · 请允许相册权限"))
+                    } else {
+                        showStatus(l10n.tr("底片保存失败，请重试"))
+                    }
                 }
             } else {
                 LaunchDiagnosticsLogger.shared.log(category: "Capture", level: .error, "Metal offscreen renderFinalPrint returned nil")
+                if vaultOk {
+                    showStatus(l10n.tr("底片已入库，但成片渲染失败，请在暗房重冲"))
+                } else {
+                    showStatus(l10n.tr("底片保存失败，请重试"))
+                }
             }
         }
     }

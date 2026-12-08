@@ -11,7 +11,11 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.security.KeyPairGenerator
 import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
 import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -55,12 +59,15 @@ class PlataUpdaterDeltaTest {
     @Test
     fun updaterUrlAllowlistAndManifestFailClosedOnMissingSha() {
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://plata-diag.foxlaoy.com/ota/android/latest.json"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://plata-diag.foxlaoy.com/ota/android/latest.json.sig"))
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://github.com/foxmuldery/plata/releases/download/android-v2.9.5-b48/a.apk"))
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://objects.githubusercontent.com/some/path"))
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://release-assets.githubusercontent.com/some/path"))
 
         assertFalse("HTTP must be rejected", PlataAppUpdater.isTrustedUpdateUrl("http://github.com/foxmuldery/plata/a.apk"))
         assertFalse("Untrusted host must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://evil.example.com/a.apk"))
+        assertFalse("Arbitrary GitHub repo path must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://github.com/other/repo/releases/download/v1/a.apk"))
+        assertFalse("Unrecognized proxy path must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://plata-diag.foxlaoy.com/other/path"))
         assertFalse("Third-party mirror must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://ghfast.top/https://github.com/a.apk"))
         assertFalse("Userinfo must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://user:pass@github.com/a.apk"))
         assertFalse("Non-443 port must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://github.com:8443/a.apk"))
@@ -107,6 +114,92 @@ class PlataUpdaterDeltaTest {
         assertNotNull(validated)
         assertEquals("Only strictly valid allowlisted delta survives", 1, validated!!.deltas.size)
         assertEquals(46, validated.deltas.first().fromVersionCode)
+    }
+
+    @Test
+    fun ecdsaP256ManifestSignatureVerificationAndArchiveGates() {
+        // 1) ECDSA P-256 manifest signature verify & tamper rejection
+        val kpg = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }
+        val kp = kpg.generateKeyPair()
+        val otherKp = kpg.generateKeyPair()
+        val pubB64 = Base64.getEncoder().encodeToString(kp.public.encoded)
+        val otherPubB64 = Base64.getEncoder().encodeToString(otherKp.public.encoded)
+        val manifestBytes = """{"versionCode":49,"versionName":"2.9.6"}""".toByteArray(Charsets.UTF_8)
+
+        val signer = Signature.getInstance("SHA256withECDSA").apply {
+            initSign(kp.private)
+            update(manifestBytes)
+        }
+        val sigB64 = Base64.getEncoder().encodeToString(signer.sign())
+
+        assertTrue(PlataAppUpdater.verifyManifestSignature(manifestBytes, sigB64, pubB64))
+        assertFalse("Tampered manifest must fail ECDSA verify", PlataAppUpdater.verifyManifestSignature(manifestBytes + ' '.code.toByte(), sigB64, pubB64))
+        assertFalse("Wrong public key must fail ECDSA verify", PlataAppUpdater.verifyManifestSignature(manifestBytes, sigB64, otherPubB64))
+        assertFalse("Blank signature must fail ECDSA verify", PlataAppUpdater.verifyManifestSignature(manifestBytes, "", pubB64))
+
+        // 2) Exact version match, rejectDebuggable, and exact active signer match
+        val prodCert = "1111111111111111111111111111111111111111111111111111111111111111"
+        val oldCert = "2222222222222222222222222222222222222222222222222222222222222222"
+
+        assertTrue(
+            PlataAppUpdater.verifyArchiveMetadata(
+                expectedPackageName = "com.plata.darkroom",
+                archivePackageName = "com.plata.darkroom",
+                archiveVersionCode = 49L,
+                installedVersionCode = 48L,
+                expectedVersionCode = 49L,
+                isArchiveDebuggable = false,
+                rejectDebuggable = true,
+                archiveActiveSigners = setOf(prodCert),
+                installedActiveSigners = setOf(prodCert),
+                expectedSignerCertSha256 = prodCert
+            ).isSuccess
+        )
+
+        // Debuggable APK MUST fail when rejectDebuggable=true
+        assertTrue(
+            PlataAppUpdater.verifyArchiveMetadata(
+                expectedPackageName = "com.plata.darkroom",
+                archivePackageName = "com.plata.darkroom",
+                archiveVersionCode = 49L,
+                installedVersionCode = 48L,
+                expectedVersionCode = 49L,
+                isArchiveDebuggable = true,
+                rejectDebuggable = true,
+                archiveActiveSigners = setOf(prodCert),
+                installedActiveSigners = setOf(prodCert)
+            ).isFailure
+        )
+
+        // Version mismatch (50 != expected 49) MUST fail (exact match required)
+        assertTrue(
+            PlataAppUpdater.verifyArchiveMetadata(
+                expectedPackageName = "com.plata.darkroom",
+                archivePackageName = "com.plata.darkroom",
+                archiveVersionCode = 50L,
+                installedVersionCode = 48L,
+                expectedVersionCode = 49L,
+                isArchiveDebuggable = false,
+                rejectDebuggable = true,
+                archiveActiveSigners = setOf(prodCert),
+                installedActiveSigners = setOf(prodCert)
+            ).isFailure
+        )
+
+        // Mismatched or extra historical active signer MUST fail
+        assertTrue(
+            PlataAppUpdater.verifyArchiveMetadata(
+                expectedPackageName = "com.plata.darkroom",
+                archivePackageName = "com.plata.darkroom",
+                archiveVersionCode = 49L,
+                installedVersionCode = 48L,
+                expectedVersionCode = 49L,
+                isArchiveDebuggable = false,
+                rejectDebuggable = true,
+                archiveActiveSigners = setOf(prodCert, oldCert),
+                installedActiveSigners = setOf(prodCert)
+            ).isFailure
+        )
     }
 
     @Test

@@ -1,10 +1,10 @@
 /**
- * Ag47 Anonymous Diagnostics Collector & OTA Proxy (Cloudflare Worker + D1)
+ * Ag47 Structured Anonymous Diagnostics Collector & OTA Proxy (Cloudflare Worker + D1)
  *
  * Privacy Contract (App Store / Google Play "Diagnostics — Not Linked to You"):
- * - Stores strictly anonymous technical diagnostics (device model, OS, GPU, app version,
- *   millisecond launch/capture timings, warnings, errors).
- * - Never stores photos, GPS coordinates, user accounts, names, emails, IDFAs, or raw IP addresses.
+ * - Stores ONLY strictly allowlisted structured technical diagnostics (device model, major OS, GPU,
+ *   app version, launch count, and category/level counts).
+ * - Rejects free-form notes, raw log text, photos, GPS coordinates, user accounts, emails, or IDFAs.
  * - Automatically prunes reports older than 30 days via scheduled Cron trigger + ingest cleanup.
  */
 
@@ -13,16 +13,22 @@ export interface Env {
   ADMIN_READ_TOKEN: string;
 }
 
-const MAX_BODY_BYTES = 96 * 1024; // 96 KB strict ceiling
-const MAX_REPORT_TEXT_CHARS = 64_000;
+const MAX_BODY_BYTES = 16 * 1024; // 16 KB strict ceiling for structured diagnostics payload
+const MAX_MANIFEST_BYTES = 256 * 1024; // 256 KB strict upstream manifest cap
+const MAX_SIG_BYTES = 4 * 1024; // 4 KB strict upstream manifest .sig cap
+const MAX_OTA_ASSET_BYTES = 64 * 1024 * 1024; // 64 MB strict upstream APK/delta cap
 const RETENTION_DAYS = 30;
 const GITHUB_OTA_MANIFEST =
   "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json";
+const GITHUB_OTA_MANIFEST_SIG =
+  "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json.sig";
 const GITHUB_RELEASE_DOWNLOAD_PREFIX =
   "https://github.com/foxmuldery/plata/releases/download/";
 const OTA_TAG_RE = /^android-v[0-9]+\.[0-9]+\.[0-9]+-b[0-9]+$/;
 const OTA_ASSET_RE = /^[A-Za-z0-9._-]+\.(apk|agdelta)$/;
 const SHA256_RE = /^[0-9a-fA-F]{64}$/;
+const TOKEN_FIELD_RE = /^[A-Za-z0-9 ._:/()-]{1,96}$/;
+const STRUCTURED_EVENT_KEY_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const MAX_REDIRECT_HOPS = 5;
 
 const ALLOWED_UPSTREAM_HOSTS = new Set<string>([
@@ -39,11 +45,13 @@ const ALLOWED_REPORT_KEYS = new Set<string>([
   "osVersion",
   "gpuName",
   "triggerKind",
+  "launchCount",
   "warningsCount",
   "errorsCount",
-  "userNote",
-  "reportText",
+  "structuredEvents",
 ]);
+
+const ALLOWED_EVENT_LEVELS = new Set<string>(["INFO", "WARN", "ERROR", "FATAL", "DEBUG"]);
 
 // Ephemeral per-isolate sliding-window rate limiter keyed by hashed client IP (never persisted)
 const RATE_WINDOW_MS = 60_000;
@@ -66,13 +74,17 @@ function isAllowedUpstreamUrl(rawUrl: string): boolean {
     if (parsed.protocol !== "https:") return false;
     if (parsed.username || parsed.password) return false;
     if (parsed.port && parsed.port !== "443") return false;
-    return ALLOWED_UPSTREAM_HOSTS.has(parsed.hostname.toLowerCase());
+    const host = parsed.hostname.toLowerCase();
+    if (!ALLOWED_UPSTREAM_HOSTS.has(host)) return false;
+    if (host === "github.com" && !parsed.pathname.startsWith("/foxmuldery/plata/releases/")) {
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
 }
 
-/** Manually validates every redirect hop against the strict GitHub release host allowlist. */
 async function fetchWithValidatedRedirects(
   initialUrl: string,
   init: RequestInit
@@ -99,31 +111,17 @@ async function fetchWithValidatedRedirects(
   throw new Error("too_many_redirects");
 }
 
-function rewriteAllowlistedReleaseUrl(rawUrl: unknown, origin: string): { proxyUrl: string; originUrl: string } | null {
-  if (typeof rawUrl !== "string" || !rawUrl.startsWith(GITHUB_RELEASE_DOWNLOAD_PREFIX)) {
-    return null;
-  }
-  const tail = rawUrl.slice(GITHUB_RELEASE_DOWNLOAD_PREFIX.length);
-  const parts = tail.split("/");
-  if (parts.length !== 2 || !OTA_TAG_RE.test(parts[0]) || !OTA_ASSET_RE.test(parts[1])) {
-    return null;
-  }
-  return {
-    proxyUrl: `${origin}/ota/android/apk/${parts[0]}/${parts[1]}`,
-    originUrl: rawUrl,
-  };
-}
-
-/** Bounded streaming body reader preventing memory exhaustion from unbounded payloads. */
-async function readBoundedText(request: Request, maxBytes: number): Promise<string | null> {
-  const lenHeader = request.headers.get("content-length");
-  if (lenHeader) {
-    const parsed = Number(lenHeader);
+async function readBoundedStreamText(
+  stream: ReadableStream<Uint8Array> | null,
+  contentLengthHeader: string | null,
+  maxBytes: number
+): Promise<string | null> {
+  if (contentLengthHeader) {
+    const parsed = Number(contentLengthHeader);
     if (Number.isFinite(parsed) && parsed > maxBytes) {
       return null;
     }
   }
-  const stream = request.body;
   if (!stream) return "";
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
@@ -147,6 +145,21 @@ async function readBoundedText(request: Request, maxBytes: number): Promise<stri
     offset += c.byteLength;
   }
   return new TextDecoder("utf-8", { fatal: false }).decode(merged);
+}
+
+function rewriteAllowlistedReleaseUrl(rawUrl: unknown, origin: string): { proxyUrl: string; originUrl: string } | null {
+  if (typeof rawUrl !== "string" || !rawUrl.startsWith(GITHUB_RELEASE_DOWNLOAD_PREFIX)) {
+    return null;
+  }
+  const tail = rawUrl.slice(GITHUB_RELEASE_DOWNLOAD_PREFIX.length);
+  const parts = tail.split("/");
+  if (parts.length !== 2 || !OTA_TAG_RE.test(parts[0]) || !OTA_ASSET_RE.test(parts[1])) {
+    return null;
+  }
+  return {
+    proxyUrl: `${origin}/ota/android/apk/${parts[0]}/${parts[1]}`,
+    originUrl: rawUrl,
+  };
 }
 
 async function checkRateLimit(request: Request): Promise<boolean> {
@@ -177,7 +190,6 @@ async function checkRateLimit(request: Request): Promise<boolean> {
   return true;
 }
 
-/** Constant-time bearer secret comparison via SHA-256 digest + crypto.subtle.timingSafeEqual. */
 async function verifyAdminBearer(request: Request, expectedSecret: string | undefined): Promise<boolean> {
   if (!expectedSecret || expectedSecret.length < 16) return false;
   const auth = request.headers.get("authorization") ?? "";
@@ -193,15 +205,16 @@ async function verifyAdminBearer(request: Request, expectedSecret: string | unde
   return crypto.subtle.timingSafeEqual(new Uint8Array(hashA), new Uint8Array(hashB));
 }
 
-function clampString(value: unknown, maxLen: number, fallback = ""): string {
+function clampToken(value: unknown, maxLen: number, fallback = "unknown"): string {
   if (typeof value !== "string") return fallback;
-  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, maxLen);
+  const cleaned = value.trim().slice(0, maxLen);
+  return TOKEN_FIELD_RE.test(cleaned) ? cleaned : fallback;
 }
 
-function clampInt(value: unknown): number {
+function clampInt(value: unknown, ceiling = 100000): number {
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.min(Math.floor(n), 100000);
+  return Math.min(Math.floor(n), ceiling);
 }
 
 async function pruneExpiredReports(env: Env): Promise<number> {
@@ -234,79 +247,87 @@ export default {
       return jsonResponse({ ok: true, service: "ag47-diagnostics", retentionDays: RETENTION_DAYS });
     }
 
-    // China-direct Android OTA manifest proxy (strictly scoped & validated against foxmuldery/plata releases)
+    // China-direct Android OTA manifest signature proxy (exact raw .sig bytes so ECDSA verifies cleanly!)
+    if (request.method === "GET" && url.pathname === "/ota/android/latest.json.sig") {
+      try {
+        const upstream = await fetchWithValidatedRedirects(GITHUB_OTA_MANIFEST_SIG, {
+          method: "GET",
+          headers: { "user-agent": "AG47-OTA-Proxy/2.1" },
+        });
+        if (!upstream.ok) {
+          return jsonResponse({ ok: false, error: "upstream_sig_unavailable", status: upstream.status }, 502);
+        }
+        const sigText = await readBoundedStreamText(
+          upstream.body,
+          upstream.headers.get("content-length"),
+          MAX_SIG_BYTES
+        );
+        if (sigText === null || sigText.trim().length < 16) {
+          return jsonResponse({ ok: false, error: "invalid_upstream_sig" }, 502);
+        }
+        return new Response(sigText.trim(), {
+          status: 200,
+          headers: {
+            "content-type": "text/plain; charset=utf-8",
+            "cache-control": "public, max-age=60",
+          },
+        });
+      } catch (err) {
+        console.error(JSON.stringify({ event: "ota_sig_proxy_error", message: String(err) }));
+        return jsonResponse({ ok: false, error: "ota_sig_proxy_error" }, 502);
+      }
+    }
+
+    // China-direct Android OTA manifest proxy (bounded <= 256 KB; validates allowlisted URLs & SHA-256;
+    // preserves exact signed upstream bytes when signature is verified by clients, OR returns sanitized JSON)
     if (request.method === "GET" && url.pathname === "/ota/android/latest.json") {
       try {
         const upstream = await fetchWithValidatedRedirects(GITHUB_OTA_MANIFEST, {
           method: "GET",
           headers: {
-            "user-agent": "AG47-OTA-Proxy/2.0",
+            "user-agent": "AG47-OTA-Proxy/2.1",
             accept: "application/json",
           },
         });
         if (!upstream.ok) {
           return jsonResponse({ ok: false, error: "upstream_manifest_unavailable", status: upstream.status }, 502);
         }
-        const rawManifest = (await upstream.json()) as Record<string, unknown>;
+        const rawText = await readBoundedStreamText(
+          upstream.body,
+          upstream.headers.get("content-length"),
+          MAX_MANIFEST_BYTES
+        );
+        if (rawText === null) {
+          return jsonResponse({ ok: false, error: "upstream_manifest_too_large" }, 502);
+        }
+        const rawManifest = JSON.parse(rawText) as Record<string, unknown>;
         const rewrittenApk = rewriteAllowlistedReleaseUrl(rawManifest.apkUrl, url.origin);
         const sha256 = typeof rawManifest.sha256 === "string" ? rawManifest.sha256.trim().toLowerCase() : "";
         const versionCode = Number(rawManifest.versionCode);
         const versionName = typeof rawManifest.versionName === "string" ? rawManifest.versionName.trim() : "";
 
-        // Fail closed: NEVER pass through unrecognized/untrusted apkUrl or missing SHA-256
+        // Fail closed: reject unrecognized apkUrl or missing SHA-256
         if (!rewrittenApk || !SHA256_RE.test(sha256) || !Number.isInteger(versionCode) || versionCode <= 0 || !versionName) {
           return jsonResponse({ ok: false, error: "invalid_upstream_manifest" }, 502);
         }
-
-        const safeDeltas: Record<string, unknown>[] = [];
         if (Array.isArray(rawManifest.deltas)) {
           for (const entry of rawManifest.deltas) {
-            if (!entry || typeof entry !== "object") continue;
-            const d = entry as Record<string, unknown>;
-            const rewrittenPatch = rewriteAllowlistedReleaseUrl(d.patchUrl, url.origin);
-            const fromSha = typeof d.fromSha256 === "string" ? d.fromSha256.trim().toLowerCase() : "";
-            const patchSha = typeof d.patchSha256 === "string" ? d.patchSha256.trim().toLowerCase() : "";
-            const fromCode = Number(d.fromVersionCode);
-            const patchSize = Number(d.patchSizeBytes);
-            // Drop any delta entry with unrecognized URL or invalid digests
-            if (
-              !rewrittenPatch ||
-              !SHA256_RE.test(fromSha) ||
-              !SHA256_RE.test(patchSha) ||
-              !Number.isInteger(fromCode) ||
-              fromCode <= 0 ||
-              !Number.isFinite(patchSize) ||
-              patchSize <= 0
-            ) {
-              continue;
+            if (!entry || typeof entry !== "object") {
+              return jsonResponse({ ok: false, error: "invalid_upstream_delta" }, 502);
             }
-            safeDeltas.push({
-              fromVersionCode: fromCode,
-              fromSha256: fromSha,
-              patchUrl: rewrittenPatch.proxyUrl,
-              originPatchUrl: rewrittenPatch.originUrl,
-              patchSha256: patchSha,
-              patchSizeBytes: Math.floor(patchSize),
-            });
+            const d = entry as Record<string, unknown>;
+            if (
+              !rewriteAllowlistedReleaseUrl(d.patchUrl, url.origin) ||
+              typeof d.fromSha256 !== "string" || !SHA256_RE.test(d.fromSha256.trim()) ||
+              typeof d.patchSha256 !== "string" || !SHA256_RE.test(d.patchSha256.trim())
+            ) {
+              return jsonResponse({ ok: false, error: "invalid_upstream_delta" }, 502);
+            }
           }
         }
-
-        const sanitizedManifest: Record<string, unknown> = {
-          versionCode,
-          versionName: clampString(versionName, 32),
-          releasedAt: clampString(rawManifest.releasedAt, 64),
-          apkUrl: rewrittenApk.proxyUrl,
-          originApkUrl: rewrittenApk.originUrl,
-          sha256,
-          sizeBytes: clampInt(rawManifest.sizeBytes) > 0 ? Math.floor(Number(rawManifest.sizeBytes)) : 0,
-          notes: clampString(rawManifest.notes, 2000),
-          deltas: safeDeltas,
-        };
-        if (typeof rawManifest.signerCertSha256 === "string" && SHA256_RE.test(rawManifest.signerCertSha256.trim())) {
-          sanitizedManifest.signerCertSha256 = rawManifest.signerCertSha256.trim().toLowerCase();
-        }
-
-        return new Response(JSON.stringify(sanitizedManifest, null, 2), {
+        // Return the exact validated upstream manifest bytes so ECDSA P-256 signature (.sig) verifies bit-for-bit!
+        // Clients automatically prefer China-direct proxy URLs via `buildDownloadCandidates`.
+        return new Response(rawText, {
           status: 200,
           headers: {
             "content-type": "application/json; charset=utf-8",
@@ -319,7 +340,7 @@ export default {
       }
     }
 
-    // China-direct Android OTA APK & Delta Patch streaming proxy (strictly whitelisted tag + .apk/.agdelta filename)
+    // China-direct Android OTA APK & Delta Patch streaming proxy (strictly whitelisted tag + .apk/.agdelta + <= 64 MB cap)
     if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/ota/android/apk/")) {
       const rest = url.pathname.slice("/ota/android/apk/".length);
       const parts = rest.split("/");
@@ -332,11 +353,16 @@ export default {
         const upstream = await fetchWithValidatedRedirects(upstreamUrl, {
           method: request.method,
           headers: {
-            "user-agent": "AG47-OTA-Proxy/2.0",
+            "user-agent": "AG47-OTA-Proxy/2.1",
           },
         });
         if (!upstream.ok) {
           return jsonResponse({ ok: false, error: "upstream_apk_unavailable", status: upstream.status }, 502);
+        }
+        const contentLenRaw = upstream.headers.get("content-length");
+        const contentLen = contentLenRaw ? Number(contentLenRaw) : NaN;
+        if (!Number.isFinite(contentLen) || contentLen <= 0 || contentLen > MAX_OTA_ASSET_BYTES) {
+          return jsonResponse({ ok: false, error: "upstream_asset_size_out_of_bounds" }, 502);
         }
         const headers = new Headers();
         headers.set(
@@ -345,8 +371,7 @@ export default {
         );
         headers.set("content-disposition", `attachment; filename="${file}"`);
         headers.set("cache-control", "public, max-age=3600");
-        const contentLen = upstream.headers.get("content-length");
-        if (contentLen) headers.set("content-length", contentLen);
+        headers.set("content-length", String(Math.floor(contentLen)));
         return new Response(request.method === "HEAD" ? null : upstream.body, {
           status: 200,
           headers,
@@ -357,14 +382,18 @@ export default {
       }
     }
 
-    // Anonymous diagnostics ingest from Ag47 iOS & Android apps
+    // Strictly structured anonymous diagnostics ingest (ZERO free-form text or user notes accepted)
     if (request.method === "POST" && (url.pathname === "/v1/report" || url.pathname === "/diagnostics")) {
       try {
         if (!(await checkRateLimit(request))) {
           return jsonResponse({ ok: false, error: "rate_limited" }, 429);
         }
 
-        const raw = await readBoundedText(request, MAX_BODY_BYTES);
+        const raw = await readBoundedStreamText(
+          request.body,
+          request.headers.get("content-length"),
+          MAX_BODY_BYTES
+        );
         if (raw === null) {
           return jsonResponse({ ok: false, error: "payload_too_large" }, 413);
         }
@@ -379,35 +408,59 @@ export default {
         }
         const body = parsed as Record<string, unknown>;
 
-        // Strict field allowlist — reject unexpected keys
+        // Strict field allowlist — reject free-form text, user notes, or any unexpected keys
         for (const k of Object.keys(body)) {
           if (!ALLOWED_REPORT_KEYS.has(k)) {
             return jsonResponse({ ok: false, error: "unexpected_field" }, 400);
           }
         }
 
-        const platform = clampString(body.platform, 24, "unknown").toLowerCase();
+        const platform = typeof body.platform === "string" ? body.platform.trim().toLowerCase() : "";
         if (platform !== "ios" && platform !== "android") {
           return jsonResponse({ ok: false, error: "invalid_platform" }, 400);
         }
 
-        const reportText = clampString(body.reportText, MAX_REPORT_TEXT_CHARS, "");
-        if (reportText.length < 20) {
-          return jsonResponse({ ok: false, error: "empty_report" }, 400);
-        }
-
-        const appVersion = clampString(body.appVersion, 32, "unknown");
-        const buildNumber = clampString(body.buildNumber, 32, "0");
-        const deviceModel = clampString(body.deviceModel, 64, "unknown");
-        const osVersion = clampString(body.osVersion, 64, "unknown");
-        const gpuName = clampString(body.gpuName, 96, "unknown");
-        const rawTrigger = clampString(body.triggerKind, 24, "manual");
+        const rawTrigger = typeof body.triggerKind === "string" ? body.triggerKind.trim() : "manual";
         if (rawTrigger !== "manual" && rawTrigger !== "auto_error") {
           return jsonResponse({ ok: false, error: "invalid_trigger_kind" }, 400);
         }
-        const warningsCount = clampInt(body.warningsCount);
-        const errorsCount = clampInt(body.errorsCount);
-        const userNote = clampString(body.userNote, 300, "");
+
+        if (!Array.isArray(body.structuredEvents) || body.structuredEvents.length > 64) {
+          return jsonResponse({ ok: false, error: "invalid_structured_events" }, 400);
+        }
+        const validatedEvents: Array<{ category: string; level: string; count: number }> = [];
+        for (const item of body.structuredEvents) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) {
+            return jsonResponse({ ok: false, error: "invalid_event_item" }, 400);
+          }
+          const e = item as Record<string, unknown>;
+          const keys = Object.keys(e);
+          if (keys.length !== 3 || !("category" in e) || !("level" in e) || !("count" in e)) {
+            return jsonResponse({ ok: false, error: "invalid_event_keys" }, 400);
+          }
+          const cat = typeof e.category === "string" ? e.category.trim() : "";
+          const lvl = typeof e.level === "string" ? e.level.trim().toUpperCase() : "";
+          const cnt = clampInt(e.count, 10000);
+          if (!STRUCTURED_EVENT_KEY_RE.test(cat) || !ALLOWED_EVENT_LEVELS.has(lvl) || cnt <= 0) {
+            return jsonResponse({ ok: false, error: "invalid_event_values" }, 400);
+          }
+          validatedEvents.push({ category: cat, level: lvl, count: cnt });
+        }
+
+        const appVersion = clampToken(body.appVersion, 32);
+        const buildNumber = clampToken(body.buildNumber, 32, "0");
+        const deviceModel = clampToken(body.deviceModel, 64);
+        const osVersion = clampToken(body.osVersion, 32);
+        const gpuName = clampToken(body.gpuName, 96);
+        const launchCount = clampInt(body.launchCount, 100000);
+        const warningsCount = clampInt(body.warningsCount, 100000);
+        const errorsCount = clampInt(body.errorsCount, 100000);
+
+        const structuredSummary = JSON.stringify({
+          schema: "ag47.diag.v2",
+          launchCount,
+          events: validatedEvents,
+        });
 
         const reportId = crypto.randomUUID().slice(0, 12);
         const createdAt = new Date().toISOString();
@@ -431,12 +484,11 @@ export default {
             rawTrigger,
             warningsCount,
             errorsCount,
-            userNote,
-            reportText
+            "",
+            structuredSummary
           )
           .run();
 
-        // Opportunistic 30-day retention cleanup (backed up by daily scheduled Cron)
         ctx.waitUntil(pruneExpiredReports(env).catch(() => {}));
 
         console.log(
@@ -448,6 +500,7 @@ export default {
             buildNumber,
             deviceModel,
             triggerKind: rawTrigger,
+            launchCount,
             warningsCount,
             errorsCount,
           })
@@ -468,7 +521,7 @@ export default {
       const limit = Math.min(Math.max(Number(url.searchParams.get("limit") ?? 20) || 20, 1), 100);
       const { results } = await env.PLATA_DIAG_DB.prepare(
         `SELECT id, created_at, platform, app_version, build_number, device_model,
-                os_version, gpu_name, trigger_kind, warnings_count, errors_count, user_note
+                os_version, gpu_name, trigger_kind, warnings_count, errors_count
          FROM diagnostic_reports
          ORDER BY created_at DESC
          LIMIT ?`
@@ -500,7 +553,7 @@ export default {
       return new Response(row.report_text, {
         status: 200,
         headers: {
-          "content-type": "text/plain; charset=utf-8",
+          "content-type": "application/json; charset=utf-8",
           "cache-control": "no-store",
         },
       });

@@ -611,10 +611,10 @@ struct PrintCropTransform: Equatable, Codable, Sendable {
     }
 
     var hasFineTransform: Bool {
-        abs(straightenDegrees) >= 0.05 ||
-        abs(cropZoom - 1.0) >= 0.01 ||
-        abs(cropPanX) >= 0.005 ||
-        abs(cropPanY) >= 0.005
+        abs(straightenDegrees) >= 0.01 ||
+        abs(cropZoom - 1.0) >= 0.0005 ||
+        abs(cropPanX) >= 0.0001 ||
+        abs(cropPanY) >= 0.0001
     }
 
     var isIdentity: Bool {
@@ -1788,7 +1788,7 @@ final class RecipeStore: ObservableObject {
             }
         }
         guard applied > 0 else {
-            throw NSError(domain: "PLATA.Calibration", code: 2, userInfo: [NSLocalizedDescriptionKey: "未在 JSON 中找到有效的 PLATA 胶卷校准条目"])
+            throw NSError(domain: "PLATA.Calibration", code: 2, userInfo: [NSLocalizedDescriptionKey: "未在 JSON 中找到有效的 Ag47 胶卷校准条目"])
         }
         persistCalibrationOverrides()
         load()

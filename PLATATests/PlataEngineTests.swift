@@ -957,21 +957,23 @@ final class PlataEngineTests: XCTestCase {
         logger.log(category: "Camera", level: .warning, "Simulated low memory warning")
         logger.log(category: "Export", level: .error, "Simulated write failure")
 
-        let payload = logger.buildCloudPayload(triggerKind: "manual", userNote: "beta-check")
+        let payload = logger.buildCloudPayload(triggerKind: "manual")
         XCTAssertEqual(payload.platform, "ios")
         XCTAssertEqual(payload.triggerKind, "manual")
         XCTAssertEqual(payload.gpuName, "Apple A12 GPU")
+        XCTAssertEqual(payload.launchCount, 1)
         XCTAssertEqual(payload.warningsCount, 1)
         XCTAssertEqual(payload.errorsCount, 1)
-        XCTAssertEqual(payload.userNote, "beta-check")
-        XCTAssertTrue(payload.reportText.contains("Ag47 — DIAGNOSTIC LAUNCH REPORT"))
-        XCTAssertTrue(payload.reportText.contains("Simulated low memory warning"))
+        XCTAssertTrue(payload.structuredEvents.contains(where: { $0.category == "Camera" && $0.level == "WARN" && $0.count == 1 }))
+        XCTAssertTrue(payload.structuredEvents.contains(where: { $0.category == "Export" && $0.level == "ERROR" && $0.count == 1 }))
 
-        // Verify JSON serialization produces expected Cloudflare Worker keys
+        // Verify JSON serialization produces strictly allowlisted Cloudflare Worker keys (zero free-form text)
         let data = try JSONEncoder().encode(payload)
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(obj["platform"] as? String, "ios")
         XCTAssertEqual(obj["triggerKind"] as? String, "manual")
+        XCTAssertNil(obj["reportText"])
+        XCTAssertNil(obj["userNote"])
         XCTAssertEqual(obj["warningsCount"] as? Int, 1)
         XCTAssertEqual(obj["errorsCount"] as? Int, 1)
 
@@ -1369,5 +1371,88 @@ final class PlataEngineTests: XCTestCase {
         let keywords = iptc?[kCGImagePropertyIPTCKeywords] as? [String] ?? []
         XCTAssertTrue(keywords.contains("Ag47"))
         XCTAssertFalse(keywords.contains("PLATA"))
+    }
+
+    func testRound2AuditA02NineLanguageBundleZeroPlataLeak() throws {
+        let bundleURL = try XCTUnwrap(Bundle.main.url(forResource: "plata_l10n_9lang", withExtension: "json"))
+        let raw = try String(contentsOf: bundleURL, encoding: .utf8)
+        XCTAssertFalse(raw.contains("PLATA"), "9-language L10n bundle must contain zero user-visible PLATA leaks")
+        // Verify new A17 localized strings exist across all languages
+        let dict = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: [String: String]])
+        for requiredKey in ["出片分享台", "进入出片分享台", "进入银盐暗房", "拍摄黑白照片", "取消自拍倒计时"] {
+            let translations = try XCTUnwrap(dict[requiredKey], "Missing L10n key: \(requiredKey)")
+            XCTAssertEqual(translations.count, 8, "Key \(requiredKey) must provide all 8 non-zh-Hans translations")
+        }
+    }
+
+    func testRound2AuditA04SmallPan0049TriggersTransformAndShiftsPixels() {
+        // 4:3 negative cropped to 1:1 with cropPanX = 0.0049 (previously below .005 deadzone!)
+        let crop = PrintCropTransform(aspect: .square, cropZoom: 1.0, cropPanX: 0.0049, cropPanY: 0.0)
+        XCTAssertTrue(crop.hasFineTransform, "cropPanX = 0.0049 must trigger hasFineTransform (no 0.005 deadzone)")
+
+        // Render a vertical split negative (left half black, right half white) at 400x300 (4:3)
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        fmt.preferredRange = .standard
+        let split = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300), format: fmt).image { ctx in
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 200, height: 300))
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 200, y: 0, width: 200, height: 300))
+        }
+        let shifted = MonochromeEngine.transformNegativeForPrint(split, baseFormat: .square, transform: crop, targetLongEdge: 400)
+        // With panX = +0.0049 on 400px square, boundary moves right by ~2px so x=200 (was white) is now dark!
+        guard let cg = shifted.cgImage else { XCTFail("Missing CGImage"); return }
+        var px = [UInt8](repeating: 0, count: 4)
+        let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        ctx?.draw(cg, in: CGRect(x: -200, y: -200, width: cg.width, height: cg.height))
+        XCTAssertLessThan(Int(px[0]), 64, "Exported pixel at x=200 must reflect +0.0049 pan shift")
+    }
+
+    @MainActor
+    func testRound2AuditA09VaultWriteFailurePreservesPriorNegativesAndSurfacesError() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("ag47_vault_ro_\(UUID().uuidString)", isDirectory: true)
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+            try? fm.removeItem(at: dir)
+        }
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+
+        let vault = NegativeVault(vaultDirectory: dir, maxStoredNegatives: 1)
+        let first = try XCTUnwrap(vault.saveNegative(image: img, stockId: "first_keep", filter: .off, format: .threeFour))
+        let firstImageURL = dir.appendingPathComponent(first.filename)
+        XCTAssertTrue(fm.fileExists(atPath: firstImageURL.path))
+
+        // Make vault directory read-only so subsequent write/atomic index commit fails cleanly
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        let second = vault.saveNegative(image: img, stockId: "second_fail", filter: .off, format: .threeFour)
+        XCTAssertNil(second, "Write into read-only vault must return nil")
+        XCTAssertNotNil(vault.lastPersistenceError, "Failure must populate lastPersistenceError")
+        XCTAssertEqual(vault.negatives.count, 1, "Existing negative list must remain intact")
+        XCTAssertEqual(vault.negatives.first?.capturedStockId, "first_keep")
+        XCTAssertTrue(fm.fileExists(atPath: firstImageURL.path), "Existing negative file must NOT be deleted on failed save")
+    }
+
+    func testRound2AuditA12StructuredCloudPayloadHasNoFreeFormText() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ag47_diag_struct_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let logger = LaunchDiagnosticsLogger(storageDirectory: tempDir, maxSessions: 5)
+        logger.startNewLaunchSession(metalDeviceName: "Apple Test GPU")
+        logger.log(category: "Camera", level: .warning, "Sensitive secret /Users/alice/private.jpg test@example.com")
+
+        let payload = logger.buildCloudPayload(triggerKind: "manual")
+        let encoded = try JSONEncoder().encode(payload)
+        let jsonStr = String(decoding: encoded, as: UTF8.self)
+        XCTAssertFalse(jsonStr.contains("reportText"))
+        XCTAssertFalse(jsonStr.contains("userNote"))
+        XCTAssertFalse(jsonStr.contains("alice"))
+        XCTAssertFalse(jsonStr.contains("test@example.com"))
+        XCTAssertTrue(jsonStr.contains("structuredEvents"))
+        XCTAssertEqual(payload.warningsCount, 1)
     }
 }

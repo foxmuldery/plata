@@ -49,7 +49,12 @@ class NegativeStorage(private val context: Context) {
         return oriented
     }
 
-    fun importFromGalleryUri(uri: Uri, maxEdge: Int = 2400): Bitmap? {
+    /**
+     * Copies (<= 50 MB) and decodes a gallery URI into a bounded sRGB Bitmap (<= 16 MP) WITHOUT
+     * persisting to `negatives/` or trimming older negatives. Caller verifies generation before
+     * committing via [saveSilentNegative].
+     */
+    fun decodeGalleryUriWithoutPersisting(uri: Uri, maxEdge: Int = 2400): Bitmap? {
         val tempFile = File(context.cacheDir, "import_temp_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
         try {
             val copied = context.contentResolver.openInputStream(uri)?.use { input ->
@@ -71,14 +76,18 @@ class NegativeStorage(private val context: Context) {
             } ?: return null
             if (copied <= 0L) return null
 
-            val bitmap = decodeOrientedBitmap(tempFile.absolutePath, maxEdge) ?: return null
-            saveSilentNegative(bitmap)
-            return bitmap
+            return decodeOrientedBitmap(tempFile.absolutePath, maxEdge)
         } catch (_: Exception) {
             return null
         } finally {
             tempFile.delete()
         }
+    }
+
+    fun importFromGalleryUri(uri: Uri, maxEdge: Int = 2400): Bitmap? {
+        val bitmap = decodeGalleryUriWithoutPersisting(uri, maxEdge) ?: return null
+        saveSilentNegative(bitmap)
+        return bitmap
     }
 
     fun loadLatestNegative(): Bitmap? {

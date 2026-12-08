@@ -721,13 +721,13 @@
   },
   "拍摄黑白照片": {
     "zh-Hant": "拍攝黑白照片",
-    "en": "Capture Monochrome",
-    "ja": "モノクロ撮影",
+    "en": "Capture monochrome photo",
+    "ja": "モノクロ写真を撮影",
     "ko": "흑백 사진 촬영",
-    "de": "Schwarzweiß aufnehmen",
-    "fr": "Déclencher",
-    "es": "Tomar foto B/N",
-    "it": "Scatta in B/N"
+    "de": "Schwarzweißfoto aufnehmen",
+    "fr": "Prendre une photo monochrome",
+    "es": "Capturar foto monocroma",
+    "it": "Scatta foto monocromatica"
   },
   "进入独立银盐放大机暗房": {
     "zh-Hant": "進入獨立銀鹽放大機暗房",
@@ -831,11 +831,11 @@
   },
   "取消自拍倒计时": {
     "zh-Hant": "取消自拍倒數計時",
-    "en": "Cancel Self-Timer",
-    "ja": "タイマー中止",
-    "ko": "타이머 취소",
-    "de": "Timer abbrechen",
-    "fr": "Annuler retardateur",
+    "en": "Cancel self-timer countdown",
+    "ja": "セルフタイマーをキャンセル",
+    "ko": "셀프 타이머 취소",
+    "de": "Selbstauslöser abbrechen",
+    "fr": "Annuler le retardateur",
     "es": "Cancelar temporizador",
     "it": "Annulla autoscatto"
   },
@@ -2699,16 +2699,6 @@
     "es": "Copia a la plata lista",
     "it": "Stampa ai sali d'argento pronta"
   },
-  "高清成片已写入系统相册（Pictures/PLATA）。": {
-    "zh-Hant": "高畫質成片已寫入系統相簿（Pictures/PLATA）。",
-    "en": "High-res print saved to Pictures/PLATA.",
-    "ja": "高解像度プリントを Pictures/PLATA に保存しました。",
-    "ko": "고해상도 인화물이 Pictures/PLATA에 저장되었습니다.",
-    "de": "Hochauflösender Abzug in Pictures/PLATA gesichert.",
-    "fr": "Tirage HD enregistré dans Pictures/PLATA.",
-    "es": "Copia HD guardada en Pictures/PLATA.",
-    "it": "Stampa HD salvata in Pictures/PLATA."
-  },
   "返回暗房": {
     "zh-Hant": "返回暗房",
     "en": "Back to Darkroom",
@@ -3466,7 +3456,7 @@
     "ko": "SILVER PRESETS · 10종 은염 프리셋",
     "de": "SILVER PRESETS · 10 SILBER-STILE",
     "fr": "SILVER PRESETS · 10 STYLES ARGENTIQUES",
-    "es": "SILVER PRESETS · 10 ESTILOS A LA PLATA",
+    "es": "SILVER PRESETS · 10 ESTILOS ARGÉNTICOS",
     "it": "SILVER PRESETS · 10 STILI ARGENTICI"
   },
   "已恢复中心连续对焦": {
@@ -4605,5 +4595,185 @@
     "fr": "RECADRÉ · RESET",
     "es": "REENCUADRE · RESET",
     "it": "INQUADRATO · RESET"
+  },
+  "高清成片已写入系统相册（Pictures/Ag47）。": {
+    "zh-Hant": "高畫質成片已寫入系統相簿（Pictures/Ag47）。",
+    "en": "High-res print saved to Pictures/Ag47.",
+    "ja": "高解像度プリントを Pictures/Ag47 に保存しました。",
+    "ko": "고해상도 인화물이 Pictures/Ag47에 저장되었습니다.",
+    "de": "Hochauflösender Abzug in Pictures/Ag47 gesichert.",
+    "fr": "Tirage HD enregistré dans Pictures/Ag47.",
+    "es": "Copia HD guardada en Pictures/Ag47.",
+    "it": "Stampa HD salvata in Pictures/Ag47."
+  },
+  "未检测到 Ag47 配方二维码": {
+    "zh-Hant": "未偵測到 Ag47 配方二維碼",
+    "en": "No Ag47 recipe QR code detected",
+    "ja": "Ag47 レシピQRコードが検出されませんでした",
+    "ko": "Ag47 레시피 QR 코드를 찾지 못했습니다",
+    "de": "Kein Ag47-Rezept-QR-Code erkannt",
+    "fr": "Aucun QR code de recette Ag47 détecté",
+    "es": "No se detectó ningún código QR de receta Ag47",
+    "it": "Nessun codice QR ricetta Ag47 rilevato"
+  },
+  "分享 Ag47 暗房配方卡": {
+    "zh-Hant": "分享 Ag47 暗房配方卡",
+    "en": "Share Ag47 Darkroom Recipe Card",
+    "ja": "Ag47 暗室レシピカードを共有",
+    "ko": "Ag47 암실 레시피 카드 공유",
+    "de": "Ag47 Dunkelkammer-Rezeptkarte teilen",
+    "fr": "Partager la fiche recette Ag47",
+    "es": "Compartir tarjeta de receta Ag47",
+    "it": "Condividi scheda ricetta Ag47"
+  },
+  "导出 Ag47 专业校准 JSON": {
+    "zh-Hant": "匯出 Ag47 專業校準 JSON",
+    "en": "Export Ag47 Pro Calibration JSON",
+    "ja": "Ag47 プロ校正 JSON を書き出す",
+    "ko": "Ag47 프로 보정 JSON 내보내기",
+    "de": "Ag47 Pro-Kalibrierungs-JSON exportieren",
+    "fr": "Exporter le JSON de calibration Ag47",
+    "es": "Exportar JSON de calibración Ag47",
+    "it": "Esporta JSON di calibrazione Ag47"
+  },
+  "导出 Ag47 首次+近10次完整诊断日志": {
+    "zh-Hant": "匯出 Ag47 首次+近10次完整診斷日誌",
+    "en": "Export Ag47 Diagnostic Report (Last 10 Launches)",
+    "ja": "Ag47 診断ログ（直近10回）を書き出す",
+    "ko": "Ag47 진단 로그(최근 10회) 내보내기",
+    "de": "Ag47 Diagnosebericht (letzte 10 Starts) exportieren",
+    "fr": "Exporter le rapport de diagnostic Ag47",
+    "es": "Exportar registro de diagnóstico Ag47",
+    "it": "Esporta log diagnostico Ag47"
+  },
+  "导出 Ag47 错误与崩溃报告": {
+    "zh-Hant": "匯出 Ag47 錯誤與閃退報告",
+    "en": "Export Ag47 Error & Crash Report",
+    "ja": "Ag47 エラー・クラッシュ報告を書き出す",
+    "ko": "Ag47 오류 및 충돌 보고서 내보내기",
+    "de": "Ag47 Fehler- und Absturzbericht exportieren",
+    "fr": "Exporter le rapport d'erreurs Ag47",
+    "es": "Exportar informe de errores Ag47",
+    "it": "Esporta rapporto errori Ag47"
+  },
+  "出片分享台": {
+    "zh-Hant": "出片分享台",
+    "en": "Print Room",
+    "ja": "プリント室",
+    "ko": "인화실",
+    "de": "Abzugsstudio",
+    "fr": "Studio de tirage",
+    "es": "Sala de copias",
+    "it": "Sala stampa"
+  },
+  "进入出片分享台": {
+    "zh-Hant": "進入出片分享台",
+    "en": "Open Print Room",
+    "ja": "プリント室を開く",
+    "ko": "인화실 열기",
+    "de": "Abzugsstudio öffnen",
+    "fr": "Ouvrir le studio de tirage",
+    "es": "Abrir sala de copias",
+    "it": "Apri sala stampa"
+  },
+  "进入银盐暗房": {
+    "zh-Hant": "進入銀鹽暗房",
+    "en": "Open Silver-Gelatin Darkroom",
+    "ja": "銀塩暗室を開く",
+    "ko": "은염 암실 열기",
+    "de": "Dunkelkammer öffnen",
+    "fr": "Ouvrir la chambre noire",
+    "es": "Abrir cuarto oscuro",
+    "it": "Apri camera oscura"
+  },
+  "轻点进入出片分享台，长按直达银盐暗房": {
+    "zh-Hant": "輕點進入出片分享台，長按直達銀鹽暗房",
+    "en": "Tap to open Print Room, hold to enter Darkroom",
+    "ja": "タップでプリント室、長押しで暗室へ",
+    "ko": "탭하여 인화실, 길게 눌러 암실 열기",
+    "de": "Tippen für Abzugsstudio, halten für Dunkelkammer",
+    "fr": "Toucher pour tirage, maintenir pour chambre noire",
+    "es": "Toca para sala de copias, mantén para cuarto oscuro",
+    "it": "Tocca per sala stampa, tieni premuto per camera oscura"
+  },
+  "底片已入库，但成片渲染失败，请在暗房重冲": {
+    "zh-Hant": "底片已入庫，但成片算繪失敗，請在暗房重沖",
+    "en": "Negative saved, but print render failed — re-develop in Darkroom",
+    "ja": "ネガは保存済みですが現像に失敗しました。暗室で再処理してください",
+    "ko": "네거티브는 저장되었으나 인화 렌더링에 실패했습니다. 암실에서 다시 현상하세요",
+    "de": "Negativ gesichert, Abzug fehlgeschlagen — in der Dunkelkammer neu entwickeln",
+    "fr": "Négatif enregistré, échec du tirage — redéveloppez en chambre noire",
+    "es": "Negativo guardado, falló el revelado — procesa de nuevo en el cuarto oscuro",
+    "it": "Negativo salvato, stampa non riuscita — risviluppa in camera oscura"
+  },
+  "底片保存失败，请重试": {
+    "zh-Hant": "底片儲存失敗，請重試",
+    "en": "Failed to save negative, please retry",
+    "ja": "ネガの保存に失敗しました。再試行してください",
+    "ko": "네거티브 저장에 실패했습니다. 다시 시도하세요",
+    "de": "Negativ konnte nicht gespeichert werden",
+    "fr": "Échec de l'enregistrement du négatif",
+    "es": "Error al guardar el negativo",
+    "it": "Salvataggio del negativo non riuscito"
+  },
+  "底片读取失败或文件超限": {
+    "zh-Hant": "底片讀取失敗或檔案超限",
+    "en": "Failed to import negative or file exceeds size limit",
+    "ja": "ネガの読み込み失敗またはサイズ上限超過",
+    "ko": "네거티브 불러오기 실패 또는 파일 크기 초과",
+    "de": "Import fehlgeschlagen oder Datei zu groß",
+    "fr": "Échec de l'importation ou fichier trop volumineux",
+    "es": "Error al importar o archivo demasiado grande",
+    "it": "Importazione non riuscita o file troppo grande"
+  },
+  "粘贴 Ag47 配方口令或完整配文": {
+    "zh-Hant": "貼上 Ag47 配方口令或完整配文",
+    "en": "Paste Ag47 recipe code or full caption",
+    "ja": "Ag47 レシピコードまたは本文を貼り付け",
+    "ko": "Ag47 레시피 코드 또는 본문 붙여넣기",
+    "de": "Ag47-Rezeptcode oder Bildunterschrift einfügen",
+    "fr": "Coller un code recette Ag47 ou une légende",
+    "es": "Pega un código de receta Ag47 o texto completo",
+    "it": "Incolla codice ricetta Ag47 o didascalia"
+  },
+  "粘贴 Ag47 配方口令或整段小红书配文": {
+    "zh-Hant": "貼上 Ag47 配方口令或整段貼文",
+    "en": "Paste Ag47 recipe code or social post caption",
+    "ja": "Ag47 レシピコードまたは投稿本文を貼り付け",
+    "ko": "Ag47 레시피 코드 또는 게시물 텍스트 붙여넣기",
+    "de": "Ag47-Rezeptcode oder Beitragstext einfügen",
+    "fr": "Coller un code recette Ag47 ou un texte de publication",
+    "es": "Pega un código Ag47 o el texto de la publicación",
+    "it": "Incolla codice Ag47 o testo del post"
+  },
+  "手动或开启自动上报仅发送结构化机型、系统大版本、GPU 与异常分类计数（不含照片、定位或自由日志）": {
+    "zh-Hant": "手動或開啟自動上報僅傳送結構化機型、系統大版本、GPU 與異常分類計數（不含照片、定位或自由日誌）",
+    "en": "Manual or opt-in auto reports transmit only structured device model, major OS, GPU & error counts (no photos, GPS, or raw logs).",
+    "ja": "手動・自動送信では機種・OSメジャー版・GPU・エラー分類件数のみ送信されます（写真・位置情報・自由ログなし）。",
+    "ko": "수동 또는 자동 보고 시 기기 모델, 주요 OS 버전, GPU 및 오류 분류 수만 전송됩니다(사진·위치·원본 로그 제외).",
+    "de": "Manuelle oder optionale Berichte senden nur strukturierte Modell-, OS-, GPU- und Fehlerzählwerte (keine Fotos, kein GPS, keine Rohtexte).",
+    "fr": "Les rapports manuels ou automatiques envoient uniquement le modèle, la version majeure d'OS, le GPU et les compteurs d'erreurs (sans photos, GPS ni journaux bruts).",
+    "es": "Los informes manuales o automáticos solo envían modelo, versión principal de SO, GPU y recuentos de errores (sin fotos, GPS ni registros libres).",
+    "it": "I report manuali o automatici inviano solo modello, versione principale SO, GPU e conteggi errori (nessuna foto, GPS o log testuali)."
+  },
+  "可选：仅上传结构化版本、机型、系统大版本、GPU 与报错分类计数（零照片/零定位/零自由日志）": {
+    "zh-Hant": "可選：僅上傳結構化版本、機型、系統大版本、GPU 與報錯分類計數（零照片/零定位/零自由日誌）",
+    "en": "Optional: uploads only structured version, device, major OS, GPU & error category counts (zero photos/GPS/raw logs).",
+    "ja": "任意：構造化されたバージョン・機種・OS・GPU・エラー分類件数のみ送信（写真・GPS・自由ログなし）。",
+    "ko": "선택 사항: 구조화된 버전, 기기, OS, GPU 및 오류 분류 수만 전송(사진/GPS/원본 로그 없음).",
+    "de": "Optional: sendet nur strukturierte Versions-, Geräte-, OS-, GPU- und Fehlerzählwerte (ohne Fotos/GPS/Rohtexte).",
+    "fr": "Optionnel : envoie uniquement version, appareil, OS, GPU et compteurs d'erreurs structurés (zéro photo/GPS/journal brut).",
+    "es": "Opcional: solo envía versión, dispositivo, SO, GPU y recuentos estructurados (sin fotos/GPS/registros libres).",
+    "it": "Opzionale: invia solo versione, dispositivo, SO, GPU e conteggi strutturati (zero foto/GPS/log testuali)."
+  },
+  "请在系统设置中允许 Ag47 安装更新包后返回重试": {
+    "zh-Hant": "請在系統設定中允許 Ag47 安裝更新包後返回重試",
+    "en": "Allow Ag47 to install updates in System Settings, then return and retry",
+    "ja": "システム設定で Ag47 のアップデートインストールを許可してから再試行してください",
+    "ko": "시스템 설정에서 Ag47의 업데이트 설치를 허용한 후 다시 시도하세요",
+    "de": "Erlaube Ag47 in den Systemeinstellungen das Installieren von Updates und versuche es erneut",
+    "fr": "Autorisez Ag47 à installer des mises à jour dans les réglages système, puis réessayez",
+    "es": "Permite que Ag47 instale actualizaciones en Ajustes del sistema e inténtalo de nuevo",
+    "it": "Consenti ad Ag47 di installare aggiornamenti nelle Impostazioni di sistema e riprova"
   }
 }

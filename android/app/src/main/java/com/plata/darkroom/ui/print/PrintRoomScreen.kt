@@ -325,21 +325,29 @@ fun PrintRoomScreen(
                 }
                 .pointerInput(activeTab, canDragPhoto, resolvedRatio, srcAspect) {
                     if (!canDragPhoto) return@pointerInput
+                    val touchSlop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         try {
                             awaitFirstDown(requireUnconsumed = false)
-                            var moved = false
+                            var pastTouchSlop = false
+                            var zoomAccum = 1f
+                            var panAccum = Offset.Zero
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val pressed = event.changes.any { it.pressed }
                                 if (!pressed) break
                                 val zoomChange = event.calculateZoom()
                                 val pan = event.calculatePan()
-                                if (pan != Offset.Zero || (activeTab == PrintStudioTab.CROP && kotlin.math.abs(zoomChange - 1f) > 0.001f)) {
-                                    if (!moved) {
-                                        moved = true
+                                if (!pastTouchSlop) {
+                                    zoomAccum *= zoomChange
+                                    panAccum += pan
+                                    val zoomMotion = kotlin.math.abs(1f - zoomAccum) * 100f
+                                    if (panAccum.getDistance() > touchSlop || (activeTab == PrintStudioTab.CROP && zoomMotion > touchSlop)) {
+                                        pastTouchSlop = true
                                         isAdjustingCrop = true
                                     }
+                                }
+                                if (pastTouchSlop && (pan != Offset.Zero || (activeTab == PrintStudioTab.CROP && kotlin.math.abs(zoomChange - 1f) > 0.001f))) {
                                     val cur = latestCrop
                                     val nextZoom = if (activeTab == PrintStudioTab.CROP) {
                                         (cur.cropZoom * zoomChange).coerceIn(1f, 3f)

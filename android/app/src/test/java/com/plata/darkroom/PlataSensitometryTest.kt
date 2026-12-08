@@ -474,15 +474,19 @@ class PlataSensitometryTest {
             logger.log("Camera2", "Simulated warning", level = "WARN")
             logger.log("Export", "Simulated error", level = "ERROR")
 
-            val json = logger.buildCloudPayloadJson(triggerKind = "manual", userNote = "qa-pass")
+            val json = logger.buildCloudPayloadJson(triggerKind = "manual")
             assertTrue(json.contains("\"platform\":\"android\""))
             assertTrue(json.contains("\"appVersion\":\"1.9.4\""))
             assertTrue(json.contains("\"buildNumber\":\"23\""))
             assertTrue(json.contains("\"triggerKind\":\"manual\""))
+            assertTrue(json.contains("\"launchCount\":1"))
             assertTrue(json.contains("\"warningsCount\":1"))
             assertTrue(json.contains("\"errorsCount\":1"))
-            assertTrue(json.contains("Ag47 — DIAGNOSTIC LAUNCH REPORT"))
-            assertTrue(json.contains("Simulated warning"))
+            assertTrue(json.contains("\"structuredEvents\":["))
+            assertTrue(json.contains("\"category\":\"Camera2\",\"level\":\"WARN\",\"count\":1"))
+            assertFalse("Cloud payload must not transmit raw free-form log text", json.contains("Simulated warning"))
+            assertFalse("Cloud payload must not include reportText", json.contains("\"reportText\""))
+            assertFalse("Cloud payload must not include userNote", json.contains("\"userNote\""))
 
             val normalized = logger.buildCloudPayloadJson(triggerKind = "bogus")
             assertTrue(normalized.contains("\"triggerKind\":\"manual\""))
@@ -683,5 +687,34 @@ class PlataSensitometryTest {
         assertNotNull(err)
         assertTrue(err!!.message!!.contains("Ag47"))
         assertFalse(err.message!!.contains("PLATA"))
+    }
+
+    @Test
+    fun round2AuditA02NineLanguageBundleZeroPlataLeak() {
+        val candidates = listOf(
+            File("src/main/assets/plata_l10n_9lang.json"),
+            File("app/src/main/assets/plata_l10n_9lang.json")
+        )
+        val bundle = candidates.firstOrNull { it.exists() }
+        assertNotNull("9-language assets bundle must exist", bundle)
+        val raw = bundle!!.readText(Charsets.UTF_8)
+        assertFalse("9-language L10n bundle must contain zero PLATA leaks", raw.contains("PLATA"))
+        assertTrue(raw.contains("Pictures/Ag47"))
+        assertTrue(raw.contains("出片分享台"))
+        assertTrue(raw.contains("取消自拍倒计时"))
+    }
+
+    @Test
+    fun round2AuditA04SmallPan0049HasFineTransformAndSnap16Parity() {
+        val smallPan = com.plata.darkroom.model.PrintCropTransform(
+            aspect = com.plata.darkroom.model.PrintCropAspect.SQUARE,
+            cropZoom = 1.0f,
+            cropPanX = 0.0049f,
+            cropPanY = 0.0f
+        )
+        assertTrue("cropPanX = 0.0049 must trigger hasFineTransform", smallPan.hasFineTransform)
+        assertEquals(2400, PlataOffscreenExporter.snap16(2400))
+        assertEquals(1808, PlataOffscreenExporter.snap16(1801))
+        assertEquals(1792, PlataOffscreenExporter.snap16(1799))
     }
 }

@@ -464,6 +464,10 @@ struct DiagnosticsAboutSheet: View {
                     )
                 )
             }
+            Text(l10n.tr("手动或开启自动上报仅发送结构化机型、系统大版本、GPU 与异常分类计数（不含照片、定位或自由日志）"))
+                .font(.system(size: 10))
+                .foregroundStyle(PlataColors.dimEngraving.opacity(0.88))
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             // Recessed optical-glass readout well containing up to 10 launch sessions
             VStack(spacing: 0) {

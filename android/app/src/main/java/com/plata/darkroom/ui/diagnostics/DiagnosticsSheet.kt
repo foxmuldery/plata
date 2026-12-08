@@ -714,7 +714,7 @@ fun DiagnosticsSheet(
 
                         SkeuomorphicToggleRow(
                             title = tr("异常自动上报"),
-                            subtitle = tr("可选：仅在遇报错时上传脱敏后的设备型号、系统/GPU 与错误日志（不含照片或定位）"),
+                            subtitle = tr("可选：仅上传结构化版本、机型、系统大版本、GPU 与报错分类计数（零照片/零定位/零自由日志）"),
                             checked = autoUploadDiagnosticsEnabled,
                             onCheckedChange = onToggleAutoUploadDiagnostics,
                             compactVertical = true

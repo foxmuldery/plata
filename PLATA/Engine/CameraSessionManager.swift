@@ -9,6 +9,21 @@ struct CapturedNegativeBundle: @unchecked Sendable {
     let rawDNGData: Data?
     let usedRawPipeline: Bool
     let pipelineTag: String
+    let fallbackReason: String?
+
+    init(
+        negativeImage: UIImage,
+        rawDNGData: Data?,
+        usedRawPipeline: Bool,
+        pipelineTag: String,
+        fallbackReason: String? = nil
+    ) {
+        self.negativeImage = negativeImage
+        self.rawDNGData = rawDNGData
+        self.usedRawPipeline = usedRawPipeline
+        self.pipelineTag = pipelineTag
+        self.fallbackReason = fallbackReason
+    }
 }
 
 /// Hardware flash control mode for monochrome still capture.
@@ -117,6 +132,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
         let isProRaw: Bool
         let iso: Int
         let pipelineTag: String
+        let fallbackReason: String?
         let continuation: CheckedContinuation<CapturedNegativeBundle?, Never>
     }
 
@@ -987,17 +1003,26 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     ? rawTypes.first { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) }
                     : nil
 
-                // CaptureSourceMode-driven routing with honest hardware capability fallback:
+                // CaptureSourceMode-driven routing WITH thermal/memory/burst/hardware safety guards
+                // AND explicit user-visible fallbackReason whenever RAW degrades to standard optical flow:
                 let selectedRawFormat: OSType?
                 let selectedIsProRaw: Bool
                 let pipelineTag: String
+                var fallbackReason: String? = nil
+                let thermalOrMemSafeGuard = (thermal == .serious || thermal == .critical || recentMemoryWarning)
+
                 switch mode {
                 case .processed:
                     selectedRawFormat = nil
                     selectedIsProRaw = false
                     pipelineTag = "STANDARD"
                 case .bayerRAW:
-                    if let bf = bayerFormat {
+                    if self.hardwareTier == .highSpeedOptical || thermalOrMemSafeGuard || isRapidBurst {
+                        selectedRawFormat = nil
+                        selectedIsProRaw = false
+                        pipelineTag = isRapidBurst ? "OPTICAL-BURST" : "OPTICAL-SAFE"
+                        fallbackReason = isRapidBurst ? "连拍护稳，本帧切回标准光学" : "机身温控/内存护稳，已降级标准光学"
+                    } else if let bf = bayerFormat {
                         selectedRawFormat = bf
                         selectedIsProRaw = false
                         pipelineTag = "BAYER RAW"
@@ -1005,14 +1030,15 @@ final class CameraSessionManager: NSObject, ObservableObject {
                         selectedRawFormat = nil
                         selectedIsProRaw = false
                         pipelineTag = "STANDARD-FALLBACK"
-                        LaunchDiagnosticsLogger.shared.log(
-                            category: "Camera",
-                            level: .warning,
-                            "BAYER RAW unavailable on current lens/device; falling back to STANDARD"
-                        )
+                        fallbackReason = "当前镜头不支持 Bayer RAW，已降级标准光学"
                     }
                 case .proRAW:
-                    if let pf = proRawFormat {
+                    if self.hardwareTier == .highSpeedOptical || thermalOrMemSafeGuard || isRapidBurst {
+                        selectedRawFormat = nil
+                        selectedIsProRaw = false
+                        pipelineTag = isRapidBurst ? "OPTICAL-BURST" : "OPTICAL-SAFE"
+                        fallbackReason = isRapidBurst ? "连拍护稳，本帧切回标准光学" : "机身温控/内存护稳，已降级标准光学"
+                    } else if let pf = proRawFormat {
                         selectedRawFormat = pf
                         selectedIsProRaw = true
                         pipelineTag = "ProRAW"
@@ -1020,27 +1046,19 @@ final class CameraSessionManager: NSObject, ObservableObject {
                         selectedRawFormat = bf
                         selectedIsProRaw = false
                         pipelineTag = "BAYER RAW-FALLBACK"
-                        LaunchDiagnosticsLogger.shared.log(
-                            category: "Camera",
-                            level: .warning,
-                            "ProRAW unavailable on current lens/device; falling back to BAYER RAW"
-                        )
+                        fallbackReason = "当前镜头不支持 ProRAW，已改用 Bayer RAW"
                     } else {
                         selectedRawFormat = nil
                         selectedIsProRaw = false
                         pipelineTag = "STANDARD-FALLBACK"
-                        LaunchDiagnosticsLogger.shared.log(
-                            category: "Camera",
-                            level: .warning,
-                            "ProRAW/RAW unavailable on current lens/device; falling back to STANDARD"
-                        )
+                        fallbackReason = "当前镜头不支持 ProRAW，已降级标准光学"
                     }
                 case .autoRAW:
                     if self.hardwareTier == .highSpeedOptical {
                         selectedRawFormat = nil
                         selectedIsProRaw = false
                         pipelineTag = "OPTICAL"
-                    } else if thermal == .serious || thermal == .critical || recentMemoryWarning || isRapidBurst {
+                    } else if thermalOrMemSafeGuard || isRapidBurst {
                         selectedRawFormat = nil
                         selectedIsProRaw = false
                         pipelineTag = isRapidBurst ? "OPTICAL-BURST" : "OPTICAL-SAFE"
@@ -1057,6 +1075,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
                         selectedIsProRaw = false
                         pipelineTag = "OPTICAL"
                     }
+                }
+                if let reason = fallbackReason {
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "RAW fallback (\(mode.rawValue)): \(reason)")
                 }
 
                 let settings: AVCapturePhotoSettings
@@ -1110,6 +1131,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     isProRaw: selectedIsProRaw,
                     iso: liveISO,
                     pipelineTag: pipelineTag,
+                    fallbackReason: fallbackReason,
                     continuation: continuation
                 )
                 self.pendingLock.lock()
@@ -1673,6 +1695,7 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
         let wasProRaw = pending?.isProRaw ?? false
         let capturedISO = pending?.iso ?? 400
         let tag = pending?.pipelineTag ?? "OPTICAL"
+        let fbReason = pending?.fallbackReason
 
         rawDecodeQueue.async { [weak self] in
             guard let self else {
@@ -1695,7 +1718,8 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
                     negativeImage: img,
                     rawDNGData: wasRaw ? data : nil,
                     usedRawPipeline: wasRaw,
-                    pipelineTag: tag
+                    pipelineTag: tag,
+                    fallbackReason: fbReason
                 )
             }
 

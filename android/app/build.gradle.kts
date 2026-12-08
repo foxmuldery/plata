@@ -16,6 +16,9 @@ android {
         versionCode = 48
         versionName = "2.9.5"
 
+        val otaPubKeyB64 = (System.getenv("AG47_OTA_PUBKEY_B64") ?: "").replace("\"", "").trim()
+        buildConfigField("String", "OTA_MANIFEST_PUBKEY_B64", "\"$otaPubKeyB64\"")
+
         vectorDrawables {
             useSupportLibrary = true
         }

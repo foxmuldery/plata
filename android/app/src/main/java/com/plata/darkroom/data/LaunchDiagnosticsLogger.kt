@@ -281,50 +281,69 @@ class LaunchDiagnosticsLogger(
         return sb.toString()
     }
 
-    /** Builds the privacy-scrubbed JSON payload for Ag47's Cloudflare diagnostics collector. */
-    fun buildCloudPayloadJson(triggerKind: String = "manual", userNote: String = ""): String {
+    /** Builds the strictly structured JSON payload (ZERO free-form logs, ZERO user notes, ZERO IDs). */
+    fun buildCloudPayloadJson(triggerKind: String = "manual"): String {
         val sessions = recentSessions()
-        val fullText = buildRedactedCloudReportText(sessions)
-        val boundedText = if (fullText.length > 60_000) {
-            fullText.take(60_000) + "\n...[truncated at 60KB]\n"
-        } else {
-            fullText
-        }
         val totalWarnings = sessions.sumOf { it.warningCount }
         val totalErrors = sessions.sumOf { it.errorCount }
         val normalizedTrigger = if (triggerKind == "auto_error") "auto_error" else "manual"
         val latest = sessions.firstOrNull()
-        val deviceModel = latest?.deviceModel ?: safeDeviceModel()
-        val osVersion = latest?.osVersion ?: safeOsVersion()
-        val gpuName = latest?.gpuRenderer ?: "OpenGL ES 3.0"
+        val deviceModel = (latest?.deviceModel ?: safeDeviceModel()).take(64)
+        val releaseMajor = runCatching { Build.VERSION.RELEASE }
+            .getOrNull()
+            ?.substringBefore('.')
+            ?.takeIf { it.isNotBlank() }
+            ?: Build.VERSION.SDK_INT.toString()
+        val osMajor = "Android $releaseMajor"
+        val gpuName = (latest?.gpuRenderer ?: "OpenGL ES 3.0").take(96)
 
-        return buildString(boundedText.length + 512) {
+        val buckets = LinkedHashMap<Pair<String, String>, Int>()
+        val allowedLevels = setOf("INFO", "WARN", "ERROR", "FATAL", "DEBUG")
+        for (s in sessions) {
+            for (ev in s.events) {
+                val safeCat = ev.category.replace(Regex("[^A-Za-z0-9_-]"), "").take(32).ifBlank { "General" }
+                val rawLvl = ev.level.uppercase(Locale.US)
+                val safeLvl = if (rawLvl in allowedLevels) rawLvl else "INFO"
+                val key = safeCat to safeLvl
+                buckets[key] = (buckets[key] ?: 0) + 1
+            }
+        }
+        val structuredList = buckets.entries
+            .sortedWith(compareBy({ it.key.first }, { it.key.second }))
+            .take(64)
+
+        return buildString(512) {
             append('{')
             append("\"platform\":\"android\",")
             append("\"appVersion\":\"").append(jsonEsc(appVersion)).append("\",")
             append("\"buildNumber\":\"").append(jsonEsc(buildNumber)).append("\",")
             append("\"deviceModel\":\"").append(jsonEsc(deviceModel)).append("\",")
-            append("\"osVersion\":\"").append(jsonEsc(osVersion)).append("\",")
+            append("\"osVersion\":\"").append(jsonEsc(osMajor)).append("\",")
             append("\"gpuName\":\"").append(jsonEsc(gpuName)).append("\",")
             append("\"triggerKind\":\"").append(normalizedTrigger).append("\",")
+            append("\"launchCount\":").append(sessions.size).append(',')
             append("\"warningsCount\":").append(totalWarnings).append(',')
             append("\"errorsCount\":").append(totalErrors).append(',')
-            append("\"userNote\":\"").append(jsonEsc(scrubDiagnosticText(userNote.take(300)))).append("\",")
-            append("\"reportText\":\"").append(jsonEsc(boundedText)).append("\"")
-            append('}')
+            append("\"structuredEvents\":[")
+            structuredList.forEachIndexed { idx, (k, count) ->
+                if (idx > 0) append(',')
+                append("{\"category\":\"").append(jsonEsc(k.first))
+                    .append("\",\"level\":\"").append(jsonEsc(k.second))
+                    .append("\",\"count\":").append(count).append('}')
+            }
+            append("]}")
         }
     }
 
     /**
-     * Uploads the anonymous last-10-launches diagnostic report to PLATA's Cloudflare collector.
+     * Uploads strictly structured anonymous diagnostic counts to Ag47's Cloudflare collector.
      * Must be invoked on a background IO dispatcher. Returns the short server-assigned report ID.
      */
     fun uploadLastTenLaunchesReport(
-        triggerKind: String = "manual",
-        userNote: String = ""
+        triggerKind: String = "manual"
     ): Result<String> = runCatching {
         val normalizedTrigger = if (triggerKind == "auto_error") "auto_error" else "manual"
-        val jsonBody = buildCloudPayloadJson(normalizedTrigger, userNote)
+        val jsonBody = buildCloudPayloadJson(normalizedTrigger)
         val conn = (java.net.URL(CLOUD_INGEST_URL).openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
@@ -368,10 +387,7 @@ class LaunchDiagnosticsLogger(
         val prefs = context.getSharedPreferences(AUTO_UPLOAD_PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.getString(KEY_LAST_AUTO_UPLOADED_SESSION, null) == previous.sessionId) return
 
-        uploadLastTenLaunchesReport(
-            triggerKind = "auto_error",
-            userNote = "auto_prev_session"
-        ).onSuccess {
+        uploadLastTenLaunchesReport(triggerKind = "auto_error").onSuccess {
             prefs.edit().putString(KEY_LAST_AUTO_UPLOADED_SESSION, previous.sessionId).apply()
         }
     }

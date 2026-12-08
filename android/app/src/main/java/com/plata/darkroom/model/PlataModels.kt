@@ -377,10 +377,10 @@ data class PrintCropTransform(
         get() = ((quarterTurns % 4) + 4) % 4
 
     val hasFineTransform: Boolean
-        get() = kotlin.math.abs(straightenDegrees) >= 0.05f ||
-            kotlin.math.abs(cropZoom - 1f) >= 0.01f ||
-            kotlin.math.abs(cropPanX) >= 0.005f ||
-            kotlin.math.abs(cropPanY) >= 0.005f
+        get() = kotlin.math.abs(straightenDegrees) >= 0.01f ||
+            kotlin.math.abs(cropZoom - 1f) >= 0.0005f ||
+            kotlin.math.abs(cropPanX) >= 0.0001f ||
+            kotlin.math.abs(cropPanY) >= 0.0001f
 
     val isIdentity: Boolean
         get() = aspect == PrintCropAspect.ORIGINAL &&

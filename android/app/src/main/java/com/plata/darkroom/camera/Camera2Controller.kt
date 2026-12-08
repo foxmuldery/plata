@@ -50,6 +50,7 @@ class Camera2Controller(
     private val onCameraError: (String) -> Unit,
     private val onCameraSuspended: (String) -> Unit = {},
     private val onRawDngSaved: (String) -> Unit = {},
+    private val onRawFallbackBanner: (String) -> Unit = {},
     private val onCapabilitiesDetected: (rawSupported: Boolean, minFocusDiopters: Float) -> Unit = { _, _ -> },
     private val onFocalCapabilitiesDetected: (nativeStops: List<AdaptiveFocalStop>, classicStops: List<AdaptiveFocalStop>, summary: String) -> Unit = { _, _, _ -> }
 ) {
@@ -256,7 +257,8 @@ class Camera2Controller(
 
         previewSurface = Surface(surfaceTexture)
         if (isRawSupported && largestRawSize != null) {
-            // Strict maxImages = 3 pipeline prevents 50MP+ OOM; every image is closed immediately in finally
+            // Capture generation at ImageReader creation time so stale callbacks from closed sessions are rejected
+            val readerGeneration = captureGeneration.get()
             rawImageReader = ImageReader.newInstance(
                 largestRawSize.width,
                 largestRawSize.height,
@@ -265,7 +267,7 @@ class Camera2Controller(
             ).apply {
                 setOnImageAvailableListener({ reader ->
                     val img = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-                    onRawImageArrived(img)
+                    onRawImageArrived(img, readerGeneration)
                 }, cameraHandler)
             }
         }
@@ -612,12 +614,15 @@ class Camera2Controller(
             CaptureSourceMode.PROCESSED -> return false
             CaptureSourceMode.FORCE_RAW -> {
                 if (!isRawSupported || rawImageReader == null) {
-                    lastRawFallbackReason = "设备或当前镜头不支持 Camera2 RAW_SENSOR，已自动降级为标准光学流"
-                    onCameraSuspended(lastRawFallbackReason!!)
+                    val reason = "当前镜头不支持 RAW_SENSOR，使用标准光学流显影（无 DNG 归档）"
+                    lastRawFallbackReason = reason
+                    onRawFallbackBanner(reason)
                     return false
                 }
                 if (inFlightDngWrites.get() >= 2) {
-                    lastRawFallbackReason = "RAW 写入队列繁忙，本帧降级为标准光学流"
+                    val reason = "DNG 归档队列繁忙，本帧仅保存标准光学成片"
+                    lastRawFallbackReason = reason
+                    onRawFallbackBanner(reason)
                     return false
                 }
                 return true
@@ -691,7 +696,9 @@ class Camera2Controller(
                         failure: android.hardware.camera2.CaptureFailure
                     ) {
                         isCapturing.set(false)
-                        pruneStalePendingRawLocked(System.currentTimeMillis(), forceAll = false)
+                        synchronized(rawSyncLock) {
+                            pruneStalePendingRawLocked(System.currentTimeMillis(), forceAll = false)
+                        }
                         applyRepeatingPreviewRequest()
                     }
                 },
@@ -702,6 +709,29 @@ class Camera2Controller(
             isCapturing.set(false)
             false
         }
+    }
+
+    private fun scheduleActiveRawEviction(timestampNs: Long, generation: Long) {
+        cameraHandler?.postDelayed({
+            synchronized(rawSyncLock) {
+                if (generation != captureGeneration.get()) {
+                    pruneStalePendingRawLocked(System.currentTimeMillis(), forceAll = true)
+                    return@synchronized
+                }
+                val nowMs = System.currentTimeMillis()
+                pendingRawImages[timestampNs]?.let { (img, arrivedMs) ->
+                    if (nowMs - arrivedMs >= 4_900L) {
+                        runCatching { img.close() }
+                        pendingRawImages.remove(timestampNs)
+                    }
+                }
+                pendingRawResults[timestampNs]?.let { (_, arrivedMs) ->
+                    if (nowMs - arrivedMs >= 4_900L) {
+                        pendingRawResults.remove(timestampNs)
+                    }
+                }
+            }
+        }, 5_000L)
     }
 
     private fun pruneStalePendingRawLocked(nowMs: Long, forceAll: Boolean) {
@@ -722,12 +752,16 @@ class Camera2Controller(
         }
     }
 
-    private fun onRawImageArrived(image: Image) {
+    private fun onRawImageArrived(image: Image, readerGen: Long) {
         val ts = image.timestamp
         val nowMs = System.currentTimeMillis()
-        val shotGen = captureGeneration.get()
         val matchedResult: TotalCaptureResult?
+        var parked = false
         synchronized(rawSyncLock) {
+            if (readerGen != captureGeneration.get()) {
+                runCatching { image.close() }
+                return
+            }
             pruneStalePendingRawLocked(nowMs, forceAll = false)
             val found = pendingRawResults.remove(ts)
             if (found != null) {
@@ -736,10 +770,14 @@ class Camera2Controller(
                 pendingRawImages.remove(ts)?.first?.let { runCatching { it.close() } }
                 pendingRawImages[ts] = image to nowMs
                 matchedResult = null
+                parked = true
             }
         }
+        if (parked) {
+            scheduleActiveRawEviction(ts, readerGen)
+        }
         if (matchedResult != null) {
-            writeDngAndCloseImage(image, matchedResult, shotGen)
+            writeDngAndCloseImage(image, matchedResult, readerGen)
         }
     }
 
@@ -747,7 +785,9 @@ class Camera2Controller(
         val ts = result.get(android.hardware.camera2.CaptureResult.SENSOR_TIMESTAMP) ?: return
         val nowMs = System.currentTimeMillis()
         val matchedImage: Image?
+        var parked = false
         synchronized(rawSyncLock) {
+            if (shotGen != captureGeneration.get()) return
             pruneStalePendingRawLocked(nowMs, forceAll = false)
             val found = pendingRawImages.remove(ts)
             if (found != null) {
@@ -755,7 +795,11 @@ class Camera2Controller(
             } else {
                 pendingRawResults[ts] = result to nowMs
                 matchedImage = null
+                parked = true
             }
+        }
+        if (parked) {
+            scheduleActiveRawEviction(ts, shotGen)
         }
         if (matchedImage != null) {
             writeDngAndCloseImage(matchedImage, result, shotGen)
@@ -818,7 +862,10 @@ class Camera2Controller(
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val complete = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                    resolver.update(uri, complete, null, null)
+                    val updatedRows = resolver.update(uri, complete, null, null)
+                    if (updatedRows <= 0) {
+                        throw java.io.IOException("MediaStore IS_PENDING clear updated 0 rows for $dngName")
+                    }
                 }
                 pendingUri = null
                 onRawDngSaved(dngName)

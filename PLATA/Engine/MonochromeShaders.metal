@@ -153,8 +153,10 @@ static inline float3 displayP3ToLinearSRGBSafe(float3 encoded, bool isDisplayP3)
         );
         lin = M_P3_to_sRGB * lin;
     }
-    // Critical physical non-negative clamp: prevents out-of-gamut P3 primaries from creating black blocks
-    return max(lin, float3(0.0f));
+    // Unified cross-platform SDR Linear-sRGB [0, 1] working domain:
+    // Matches Android's explicit sRGB-decoded Bitmap -> GLES sRGB EOTF domain so out-of-gamut
+    // Display P3 primaries never produce negative channels or >1.0 highlight divergence across platforms.
+    return clamp(lin, float3(0.0f), float3(1.0f));
 }
 
 // MARK: - Stage 2: Emulsion Spectral Sensitivity x Optical Contrast Filter

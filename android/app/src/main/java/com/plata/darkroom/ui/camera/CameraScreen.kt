@@ -507,7 +507,8 @@ fun CameraScreen(
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .height(44.dp)
+                                    .height(48.dp)
+                                    .widthIn(min = 48.dp)
                                     .clickable {
                                         audio.playFilterClick()
                                         onOpenDiagnostics()
@@ -849,6 +850,7 @@ fun CameraScreen(
 
                             LatheTurnedShutterButton(
                                 outerDiameter = 94.dp,
+                                isCountdownActive = selfTimerRemaining > 0,
                                 onClick = {
                                     isDrawerOpen = false
                                     isEvVernierOpen = false
@@ -1272,6 +1274,7 @@ fun CameraScreen(
 
                     LatheTurnedShutterButton(
                         outerDiameter = 96.dp,
+                        isCountdownActive = selfTimerRemaining > 0,
                         onClick = {
                             isDrawerOpen = false
                             isEvVernierOpen = false
@@ -1281,8 +1284,8 @@ fun CameraScreen(
                     )
                 }
 
-                // BOTTOM ROW: True-center Box keeps 35mm Film-Back Memo Window on exact 0.0dp axis beneath Hero Shutter
-                Box(
+                // BOTTOM ROW: True-center BoxWithConstraints keeps 35mm Film-Back Memo Window on exact 0.0dp axis beneath Hero Shutter
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
@@ -1299,12 +1302,13 @@ fun CameraScreen(
                     )
 
                     val bottomFilmInteraction = remember { MutableInteractionSource() }
+                    val portraitMemoWidth = (maxWidth - 128.dp).coerceIn(104.dp, 148.dp)
                     VintageFilmMemoWindow(
                         stockCode = selectedRecipe.name,
                         iso = selectedRecipe.iso,
                         filter = params.colorFilter,
                         isDrawerOpen = false,
-                        width = 148.dp,
+                        width = portraitMemoWidth,
                         height = 44.dp,
                         onDarkVulcanite = true,
                         modifier = Modifier

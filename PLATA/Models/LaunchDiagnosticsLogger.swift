@@ -90,6 +90,12 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         }
     }
 
+    struct StructuredDiagnosticEvent: Encodable, Equatable, Sendable {
+        let category: String
+        let level: String
+        let count: Int
+    }
+
     struct CloudDiagnosticPayload: Encodable, Equatable, Sendable {
         let platform: String
         let appVersion: String
@@ -98,10 +104,10 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         let osVersion: String
         let gpuName: String
         let triggerKind: String
+        let launchCount: Int
         let warningsCount: Int
         let errorsCount: Int
-        let userNote: String
-        let reportText: String
+        let structuredEvents: [StructuredDiagnosticEvent]
     }
 
     private struct CloudUploadResponse: Decodable {
@@ -302,40 +308,65 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         return exportURL
     }
 
-    /// Builds the privacy-scrubbed cloud upload payload (no session UUID, no local timezone, no file paths).
-    func buildCloudPayload(triggerKind: String = "manual", userNote: String = "") -> CloudDiagnosticPayload {
+    /// Builds the strictly structured cloud upload payload (zero free-form text, zero user notes, zero UUIDs/paths).
+    func buildCloudPayload(triggerKind: String = "manual") -> CloudDiagnosticPayload {
         let sessions = recentSessions()
-        let fullText = buildTextReport(sessions: sessions, generatedAt: Date(), redactIdentifiers: true)
-        let boundedText = fullText.count > 60_000
-            ? String(fullText.prefix(60_000)) + "\n...[truncated at 60KB]\n"
-            : fullText
         let totalWarnings = sessions.reduce(0) { $0 + $1.warningCount }
         let totalErrors = sessions.reduce(0) { $0 + $1.errorCount }
         let normalizedTrigger = (triggerKind == "auto_error") ? "auto_error" : "manual"
+
+        var bucketCounts: [String: (cat: String, lvl: String, count: Int)] = [:]
+        let allowedChars = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
+        for session in sessions {
+            for ev in session.events {
+                let rawCat = String(ev.category.unicodeScalars.filter { allowedChars.contains($0) }.prefix(32))
+                let safeCat = rawCat.isEmpty ? "General" : rawCat
+                let safeLvl: String = {
+                    switch ev.level {
+                    case .info: return "INFO"
+                    case .warning: return "WARN"
+                    case .error: return "ERROR"
+                    case .debug: return "DEBUG"
+                    }
+                }()
+                let key = "\(safeCat)|\(safeLvl)"
+                if let existing = bucketCounts[key] {
+                    bucketCounts[key] = (existing.cat, existing.lvl, existing.count + 1)
+                } else {
+                    bucketCounts[key] = (safeCat, safeLvl, 1)
+                }
+            }
+        }
+        let structured = bucketCounts.values
+            .sorted { ($0.cat, $0.lvl) < ($1.cat, $1.lvl) }
+            .prefix(64)
+            .map { StructuredDiagnosticEvent(category: $0.cat, level: $0.lvl, count: $0.count) }
+
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        let osMajorMinor = "iOS \(v.majorVersion).\(v.minorVersion)"
 
         return CloudDiagnosticPayload(
             platform: "ios",
             appVersion: Self.appVersion,
             buildNumber: Self.buildNumber,
             deviceModel: Self.deviceModel,
-            osVersion: Self.iosVersion,
+            osVersion: osMajorMinor,
             gpuName: sessions.first?.metalDeviceName ?? Self.defaultMetalDeviceName,
             triggerKind: normalizedTrigger,
+            launchCount: sessions.count,
             warningsCount: totalWarnings,
             errorsCount: totalErrors,
-            userNote: Self.scrubDiagnosticText(String(userNote.prefix(300))),
-            reportText: boundedText
+            structuredEvents: Array(structured)
         )
     }
 
-    /// Uploads the anonymous last-10-launches diagnostic report to PLATA's Cloudflare collector.
+    /// Uploads strictly structured anonymous diagnostic counts to Ag47's Cloudflare collector.
     /// Uses an ephemeral URLSession (zero cookies/cache/tracking) and returns the short report ID.
     func uploadLastTenLaunchesReport(
-        triggerKind: String = "manual",
-        userNote: String = ""
+        triggerKind: String = "manual"
     ) async throws -> String {
-        let payload = buildCloudPayload(triggerKind: triggerKind, userNote: userNote)
-        guard payload.reportText.count >= 20 else {
+        let payload = buildCloudPayload(triggerKind: triggerKind)
+        guard payload.launchCount > 0 else {
             throw DiagnosticUploadError.emptyReport
         }
 
@@ -388,10 +419,7 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         guard lastUploaded != previous.id else { return }
 
         do {
-            _ = try await uploadLastTenLaunchesReport(
-                triggerKind: "auto_error",
-                userNote: "auto_prev_session"
-            )
+            _ = try await uploadLastTenLaunchesReport(triggerKind: "auto_error")
             UserDefaults.standard.set(previous.id, forKey: Self.lastAutoUploadedSessionDefaultsKey)
         } catch {
             log(

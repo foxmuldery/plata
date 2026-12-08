@@ -1045,7 +1045,7 @@ fun DarkroomScreen(
             title = { Text(tr("银盐冲印完成"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tr("高清成片已写入系统相册（Pictures/PLATA）。"), color = PlataColors.TextPrimary, fontSize = 13.sp)
+                    Text(tr("高清成片已写入系统相册（Pictures/Ag47）。"), color = PlataColors.TextPrimary, fontSize = 13.sp)
                     Text(
                         text = "${exportResult.fileName} · ${exportResult.width}×${exportResult.height}",
                         color = PlataColors.TextSecondary,

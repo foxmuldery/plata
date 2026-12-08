@@ -520,7 +520,13 @@ private fun PlataAppRoot(
             },
             onRawDngSaved = { dngName ->
                 scope.launch {
-                    diagnostics.log("Capture", "Saved native Camera2 RAW_SENSOR DNG: $dngName")
+                    diagnostics.log("Capture", "Archived native Camera2 RAW_SENSOR DNG alongside JPEG develop: $dngName")
+                }
+            },
+            onRawFallbackBanner = { msg ->
+                scope.launch {
+                    diagnostics.log("Camera2", msg, level = "WARN")
+                    postBanner(msg)
                 }
             },
             onCapabilitiesDetected = { rawCap, minDiopters ->
@@ -730,7 +736,7 @@ private fun PlataAppRoot(
                     audio.playSwitchSnap()
                     postBanner(PlataL10n.trf("已识别配方二维码 · %@", appLanguage, payload.displayTitle()))
                 }.onFailure { err ->
-                    postBanner(err.message ?: PlataL10n.tr("未检测到 PLATA 配方二维码", appLanguage))
+                    postBanner(err.message ?: PlataL10n.tr("未检测到 Ag47 配方二维码", appLanguage))
                 }
             }
         }
@@ -756,7 +762,7 @@ private fun PlataAppRoot(
             importJob?.cancel()
             importJob = scope.launch {
                 val imported = withContext(Dispatchers.IO) {
-                    negativeStorage.importFromGalleryUri(uri)
+                    negativeStorage.decodeGalleryUriWithoutPersisting(uri)
                 }
                 if (importGeneration.get() != gen) {
                     if (imported != null && imported !== currentNegative && imported !== samplePhoto) {
@@ -765,6 +771,25 @@ private fun PlataAppRoot(
                     return@launch
                 }
                 if (imported != null) {
+                    val persistedOk = withContext(Dispatchers.IO) {
+                        runCatching {
+                            negativeStorage.saveSilentNegative(imported)
+                            true
+                        }.getOrDefault(false)
+                    }
+                    if (importGeneration.get() != gen) {
+                        if (imported !== currentNegative && imported !== samplePhoto) {
+                            imported.recycle()
+                        }
+                        return@launch
+                    }
+                    if (!persistedOk) {
+                        if (imported !== currentNegative && imported !== samplePhoto) {
+                            imported.recycle()
+                        }
+                        postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
+                        return@launch
+                    }
                     currentNegative = imported
                     negativeCount = negativeStorage.loadNegativeCount()
                     params = params.copy(
@@ -944,7 +969,8 @@ private fun PlataAppRoot(
                             maxAutoGain = maxAutoGain,
                             useSpectralLUT = spectralEngineEnabled
                         ).copy(
-                            chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
+                            // Preserve imported recipe's chemistry mode in Darkroom (Print Room normalizes explicitly)
+                            chemistryMode = payload.resolvedChemistry(),
                             matStyle = payload.resolvedMatStyle(),
                             paperBorder = (payload.resolvedMatStyle() != PrintMatStyle.FULL_BLEED)
                         )
@@ -996,7 +1022,7 @@ private fun PlataAppRoot(
                                 putExtra(Intent.EXTRA_STREAM, res.shareUri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 PLATA 暗房配方卡", appLanguage)))
+                            context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 暗房配方卡", appLanguage)))
                         }
                     },
                     onDismiss = { showRecipeShareSheet = false }
@@ -1085,7 +1111,7 @@ private fun PlataAppRoot(
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(intent, PlataL10n.tr("导出 PLATA 专业校准 JSON", appLanguage)))
+                            context.startActivity(Intent.createChooser(intent, PlataL10n.tr("导出 Ag47 专业校准 JSON", appLanguage)))
                         }.onFailure {
                             postBanner(PlataL10n.tr("导出校准 JSON 失败", appLanguage))
                         }
@@ -1351,7 +1377,7 @@ private fun PlataAppRoot(
                                 PlataAppUpdater.launchApkInstaller(
                                     context = context,
                                     apkFile = outcome.apkFile,
-                                    expectedMinVersionCode = release.versionCode.toLong(),
+                                    expectedVersionCode = release.versionCode.toLong(),
                                     expectedSignerCertSha256 = release.signerCertSha256.takeIf { it.isNotBlank() }
                                 ).onFailure { err ->
                                     updateStatusText = PlataL10n.trf("唤起系统安装器失败：%@", appLanguage, err.message ?: "")
@@ -1479,7 +1505,7 @@ private fun PlataAppRoot(
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(intent, PlataL10n.tr("导出 PLATA 首次+近10次完整诊断日志", appLanguage)))
+                            context.startActivity(Intent.createChooser(intent, PlataL10n.tr("导出 Ag47 首次+近10次完整诊断日志", appLanguage)))
                         }.onFailure {
                             postBanner(PlataL10n.tr("诊断日志导出失败", appLanguage))
                         }
@@ -1492,7 +1518,7 @@ private fun PlataAppRoot(
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(intent, PlataL10n.tr("导出 PLATA 错误与崩溃报告", appLanguage)))
+                            context.startActivity(Intent.createChooser(intent, PlataL10n.tr("导出 Ag47 错误与崩溃报告", appLanguage)))
                         }.onFailure {
                             postBanner(PlataL10n.tr("错误报告导出失败", appLanguage))
                         }

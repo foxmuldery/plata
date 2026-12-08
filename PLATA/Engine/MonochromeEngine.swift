@@ -584,6 +584,8 @@ final class MonochromeEngine: @unchecked Sendable {
     }
 
     /// Encodes the full 3-Pass 16-bit Float photochemical render pipeline onto `finalPass`.
+    /// Returns `true` ONLY when the final render pass actually encoded draw commands onto `finalPass`.
+    @discardableResult
     func encodePipeline(
         commandBuffer: MTLCommandBuffer,
         finalPass: MTLRenderPassDescriptor,
@@ -592,12 +594,12 @@ final class MonochromeEngine: @unchecked Sendable {
         viewSize: CGSize,
         config: MonochromeRenderConfig,
         scratch: MonochromePassScratch
-    ) {
-        guard let device else { return }
+    ) -> Bool {
+        guard let device else { return false }
 
         // Fast path: raw color comparison (long-press in Darkroom)
         if config.bypassRaw {
-            guard let bypassPipeline, let enc = commandBuffer.makeRenderCommandEncoder(descriptor: finalPass) else { return }
+            guard let bypassPipeline, let enc = commandBuffer.makeRenderCommandEncoder(descriptor: finalPass) else { return false }
             var uniforms = buildUniforms(
                 sourceTexture: sourceTexture,
                 isDisplayP3: isDisplayP3,
@@ -610,7 +612,7 @@ final class MonochromeEngine: @unchecked Sendable {
             enc.setFragmentBytes(&uniforms, length: MemoryLayout<MonochromeUniformsSwift>.stride, index: 0)
             enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             enc.endEncoding()
-            return
+            return true
         }
 
         let targetW = max(Int(viewSize.width.rounded()), 4)
@@ -624,7 +626,7 @@ final class MonochromeEngine: @unchecked Sendable {
               let halNarrowTex = scratch.halNarrowTex,
               let halE1Tex = scratch.halE1Tex,
               let halWideTex = scratch.halWideTex else {
-            return
+            return false
         }
 
         let halationActive = config.params.halationGlow > 0.001
@@ -687,16 +689,18 @@ final class MonochromeEngine: @unchecked Sendable {
         }
 
         // PASS 3: Full-res Composite (MTF DoG Acutance -> Linear Halation -> Beta-Bell Grain -> 3-Zone Toning)
-        if let enc = commandBuffer.makeRenderCommandEncoder(descriptor: finalPass) {
-            enc.setRenderPipelineState(compositePipeline)
-            enc.setFragmentTexture(baseTex, index: 0)
-            enc.setFragmentTexture(halNarrowTex, index: 1)
-            enc.setFragmentTexture(halWideTex, index: 2)
-            enc.setFragmentBytes(&uniforms, length: MemoryLayout<MonochromeUniformsSwift>.stride, index: 0)
-            enc.setFragmentBytes(&dbUniforms, length: MemoryLayout<DodgeBurnUniformsSwift>.stride, index: 1)
-            enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-            enc.endEncoding()
+        guard let enc = commandBuffer.makeRenderCommandEncoder(descriptor: finalPass) else {
+            return false
         }
+        enc.setRenderPipelineState(compositePipeline)
+        enc.setFragmentTexture(baseTex, index: 0)
+        enc.setFragmentTexture(halNarrowTex, index: 1)
+        enc.setFragmentTexture(halWideTex, index: 2)
+        enc.setFragmentBytes(&uniforms, length: MemoryLayout<MonochromeUniformsSwift>.stride, index: 0)
+        enc.setFragmentBytes(&dbUniforms, length: MemoryLayout<DodgeBurnUniformsSwift>.stride, index: 1)
+        enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        enc.endEncoding()
+        return true
     }
 
     /// Applies exact 90° quarter-turns and optional horizontal mirror flip to a source negative.
@@ -811,9 +815,9 @@ final class MonochromeEngine: @unchecked Sendable {
             return nil
         }
 
-        // Snap render dimensions to exact 16px MCU multiples for artifact-free YCbCr 4:2:0 JPEG encoding
+        // Snap render dimensions to exact 16px MCU multiples (matching Android PlataOffscreenExporter.snap16)
         func snap16(_ value: Int) -> Int {
-            max(16, (value / 16) * 16)
+            max(16, ((value + 8) / 16) * 16)
         }
         let ratio = cropTransform.resolvedRatio(baseFormat: format)
         let outW = snap16(ratio >= 1.0 ? longEdge : Int((CGFloat(longEdge) * ratio).rounded()))
@@ -848,7 +852,7 @@ final class MonochromeEngine: @unchecked Sendable {
         finalPass.colorAttachments[0].storeAction = .store
 
         let scratch = MonochromePassScratch()
-        encodePipeline(
+        let encoded = encodePipeline(
             commandBuffer: cmdBuf,
             finalPass: finalPass,
             sourceTexture: srcTex,
@@ -857,6 +861,14 @@ final class MonochromeEngine: @unchecked Sendable {
             config: exportConfig,
             scratch: scratch
         )
+        guard encoded else {
+            LaunchDiagnosticsLogger.shared.log(
+                category: "Metal",
+                level: .error,
+                "Offscreen Metal encodePipeline returned false (missing pipeline state or scratch FBO)"
+            )
+            return nil
+        }
 
         cmdBuf.commit()
         cmdBuf.waitUntilCompleted()

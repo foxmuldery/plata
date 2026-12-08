@@ -2,6 +2,22 @@ import ImageIO
 import PhotosUI
 import StoreKit
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// Streams picked PhotosPicker image directly to a bounded temporary file (zero unbounded full-RAM `Data` load).
+private struct StreamedPickedPhotoFile: Transferable {
+    let fileURL: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { received in
+            let ext = received.file.pathExtension.isEmpty ? "img" : received.file.pathExtension
+            let dest = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ag47_import_\(UUID().uuidString).\(ext)")
+            try FileManager.default.copyItem(at: received.file, to: dest)
+            return StreamedPickedPhotoFile(fileURL: dest)
+        }
+    }
+}
 
 enum DarkroomDialKey: String, CaseIterable, Identifiable {
     case highlights = "HIGHLIGHTS"
@@ -294,13 +310,26 @@ struct DarkroomScreenView: View {
             importGeneration &+= 1
             let capturedGeneration = importGeneration
             importTask = Task {
-                guard let data = try? await item.loadTransferable(type: Data.self) else { return }
-                guard !Task.isCancelled else { return }
-                let decoded: UIImage? = await Task.detached(priority: .userInitiated) {
-                    autoreleasepool {
-                        guard let src = CGImageSourceCreateWithData(data as CFData, nil) else {
-                            return UIImage(data: data)
+                guard let streamed = try? await item.loadTransferable(type: StreamedPickedPhotoFile.self) else {
+                    await MainActor.run {
+                        if self.importGeneration == capturedGeneration {
+                            showStatus(l10n.tr("底片读取失败或文件超限"))
                         }
+                    }
+                    return
+                }
+                let tempURL = streamed.fileURL
+                if Task.isCancelled {
+                    try? FileManager.default.removeItem(at: tempURL)
+                    return
+                }
+                let decoded: UIImage? = await Task.detached(priority: .userInitiated) {
+                    defer { try? FileManager.default.removeItem(at: tempURL) }
+                    return autoreleasepool {
+                        // Enforce 50 MB file cap + 4096px bounded ImageIO thumbnail decode (NO unbounded UIImage(data:) fallback)
+                        let fileSize = (try? tempURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                        guard fileSize > 0, fileSize <= 50 * 1024 * 1024 else { return nil }
+                        guard let src = CGImageSourceCreateWithURL(tempURL as CFURL, nil) else { return nil }
                         let opts: [CFString: Any] = [
                             kCGImageSourceCreateThumbnailFromImageAlways: true,
                             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -308,14 +337,18 @@ struct DarkroomScreenView: View {
                             kCGImageSourceThumbnailMaxPixelSize: 4096
                         ]
                         guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else {
-                            return UIImage(data: data)
+                            return nil
                         }
                         return UIImage(cgImage: cg, scale: 1.0, orientation: .up)
                     }
                 }.value
-                guard !Task.isCancelled, let img = decoded else { return }
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
                     guard self.importGeneration == capturedGeneration else { return }
+                    guard let img = decoded else {
+                        showStatus(l10n.tr("底片读取失败或文件超限"))
+                        return
+                    }
                     sourceImage = img
                     negativeGrainSeed = Float.random(in: 1.0...999.0)
                     zoom = 1.0

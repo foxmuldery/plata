@@ -2,6 +2,7 @@ package com.plata.darkroom.updater
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -15,11 +16,16 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.KeyFactory
 import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
 import java.util.UUID
 
 data class DeltaPatchInfo(
@@ -66,10 +72,10 @@ sealed class UpdateCheckResult {
 
 /**
  * Self-contained HTTPS OTA updater (direct distribution flavor only) backed by GitHub Releases
- * (`foxmuldery/plata`) with China-direct Cloudflare proxy, incremental binary delta patches
- * (`AG47BDP1`), fail-closed SHA-256 verification, strict HTTPS host allowlist on every redirect
- * hop, bounded transfer limits, and PackageManager archive package/version/signing-certificate
- * verification before launching the system installer.
+ * (`foxmuldery/plata`) with China-direct Cloudflare proxy, ECDSA P-256 manifest signature
+ * verification, incremental binary delta patches (`AG47BDP1`), fail-closed SHA-256 verification,
+ * strict HTTPS host + path allowlist on every redirect hop, aggregate transfer deadline & byte cap,
+ * and PackageManager archive exact-version / non-debuggable / current-active-signer verification.
  */
 object PlataAppUpdater {
 
@@ -85,10 +91,15 @@ object PlataAppUpdater {
 
     const val MAX_DOWNLOAD_BYTES: Long = 64L * 1024L * 1024L
     private const val MAX_MANIFEST_BYTES: Int = 256 * 1024
+    private const val MAX_SIG_BYTES: Int = 4 * 1024
     private const val MAX_REDIRECT_HOPS: Int = 5
-    private const val MAX_DOWNLOAD_DURATION_MS: Long = 180_000L
+    private const val MAX_TOTAL_OPERATION_MS: Long = 180_000L
 
     private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
+    private val CHINA_DIRECT_ASSET_PATH_RE =
+        Regex("^/ota/android/apk/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+\\.(apk|agdelta)$")
+    private val GITHUB_RELEASE_PATH_RE =
+        Regex("^/foxmuldery/plata/releases/(latest/download/[A-Za-z0-9._-]+|download/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+)$")
 
     internal val TRUSTED_HOSTS: Set<String> = setOf(
         "plata-diag.foxlaoy.com",
@@ -100,6 +111,10 @@ object PlataAppUpdater {
     internal fun isValidSha256(value: String?): Boolean =
         !value.isNullOrBlank() && SHA256_REGEX.matches(value.trim())
 
+    /**
+     * Validates HTTPS scheme, no userinfo, default port 443, trusted host allowlist, AND strict path
+     * prefix constraints per host (preventing arbitrary repo/path fetches on github.com or proxy).
+     */
     internal fun isTrustedUpdateUrl(rawUrl: String): Boolean {
         if (rawUrl.isBlank()) return false
         return runCatching {
@@ -108,7 +123,45 @@ object PlataAppUpdater {
             if (!url.userInfo.isNullOrEmpty()) return false
             if (url.port != -1 && url.port != 443) return false
             val host = url.host.lowercase()
-            host in TRUSTED_HOSTS
+            if (host !in TRUSTED_HOSTS) return false
+            val path = url.path ?: return false
+            if (path.contains("..")) return false
+            when (host) {
+                "plata-diag.foxlaoy.com" ->
+                    path == "/ota/android/latest.json" ||
+                        path == "/ota/android/latest.json.sig" ||
+                        CHINA_DIRECT_ASSET_PATH_RE.matches(path)
+                "github.com" ->
+                    GITHUB_RELEASE_PATH_RE.matches(path)
+                "objects.githubusercontent.com",
+                "release-assets.githubusercontent.com" ->
+                    path.startsWith("/") && path.length > 1
+                else -> false
+            }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Pure JCA `SHA256withECDSA` (P-256) manifest signature verification using a base64-encoded
+     * X.509 SubjectPublicKeyInfo public key (`publicKeySpkiB64`).
+     */
+    internal fun verifyManifestSignature(
+        manifestBytes: ByteArray,
+        signatureB64: String,
+        publicKeySpkiB64: String
+    ): Boolean {
+        val cleanSig = signatureB64.trim()
+        val cleanPub = publicKeySpkiB64.trim()
+        if (manifestBytes.isEmpty() || cleanSig.isBlank() || cleanPub.isBlank()) return false
+        return runCatching {
+            val pubBytes = Base64.getDecoder().decode(cleanPub)
+            val sigBytes = Base64.getDecoder().decode(cleanSig)
+            val keySpec = X509EncodedKeySpec(pubBytes)
+            val pubKey = KeyFactory.getInstance("EC").generatePublic(keySpec)
+            val verifier = Signature.getInstance("SHA256withECDSA")
+            verifier.initVerify(pubKey)
+            verifier.update(manifestBytes)
+            verifier.verify(sigBytes)
         }.getOrDefault(false)
     }
 
@@ -134,9 +187,9 @@ object PlataAppUpdater {
         if (!BuildConfig.ENABLE_SELF_UPDATER) {
             return@withContext UpdateCheckResult.Error("当前分发渠道不支持应用内更新")
         }
-        // Fail closed: ONLY accept verified signed-digest manifests (no empty-SHA GitHub API fallback)
-        val manifest = fetchManifestWithFallback()
-            ?: return@withContext UpdateCheckResult.Error("无法获取有效更新清单，请检查网络后重试")
+        val deadlineMs = System.currentTimeMillis() + 25_000L
+        val manifest = fetchManifestWithFallback(deadlineMs)
+            ?: return@withContext UpdateCheckResult.Error("无法获取已验证的更新清单，请检查网络后重试")
 
         if (manifest.versionCode > currentVersionCode) {
             UpdateCheckResult.UpdateAvailable(manifest)
@@ -145,10 +198,6 @@ object PlataAppUpdater {
         }
     }
 
-    /**
-     * Checks whether the installed APK can use a small incremental delta patch for [release].
-     * Performs strict local base SHA-256 verification before eligibility is granted.
-     */
     fun findEligibleDelta(
         context: Context,
         release: UpdateReleaseInfo,
@@ -169,11 +218,6 @@ object PlataAppUpdater {
         return delta
     }
 
-    /**
-     * Downloads the update using an incremental `.agdelta` patch whenever eligible, reconstructs the
-     * byte-exact signed APK locally, verifies mandatory SHA-256, and verifies PackageManager package
-     * name, versionCode, and signing certificate lineage before returning the APK.
-     */
     suspend fun downloadAndVerifyUpdate(
         context: Context,
         release: UpdateReleaseInfo,
@@ -194,10 +238,10 @@ object PlataAppUpdater {
             return@withContext Result.failure(IllegalArgumentException("目标版本号不高于当前已安装版本"))
         }
 
+        val deadlineMs = System.currentTimeMillis() + MAX_TOTAL_OPERATION_MS
         val updatesRoot = File(context.cacheDir, "updates").apply { if (!exists()) mkdirs() }
         cleanupStaleUpdateDirs(updatesRoot)
 
-        // Safe fixed internal filenames inside a unique per-session directory (NEVER interpolate versionName)
         val sessionDir = File(updatesRoot, "session-${UUID.randomUUID()}").apply { mkdirs() }
         val targetFile = File(sessionDir, "update.apk")
         val tempFile = File(sessionDir, "download.tmp")
@@ -214,12 +258,12 @@ object PlataAppUpdater {
                     var downloaded = false
                     var lastDeltaErr: Throwable? = null
                     val patchCandidates = buildDownloadCandidates(delta.patchUrl)
-                    if (patchCandidates.isEmpty()) error("增量补丁地址不在受信任域名白名单内")
+                    if (patchCandidates.isEmpty()) error("增量补丁地址不在受信任路径白名单内")
 
                     for (candidateUrl in patchCandidates) {
                         currentCoroutineContext().ensureActive()
                         try {
-                            downloadFile(candidateUrl, patchTempFile, delta.patchSizeBytes) { p ->
+                            downloadFile(candidateUrl, patchTempFile, delta.patchSizeBytes, deadlineMs) { p ->
                                 onProgress((p * 0.78f).coerceIn(0f, 0.78f))
                             }
                             val actualPatchSha = sha256Hex(patchTempFile)
@@ -253,7 +297,6 @@ object PlataAppUpdater {
                     }
                     patchTempFile.delete()
 
-                    // Double-check SHA-256 & archive package/version/signing-cert before committing
                     val rebuiltSha = sha256Hex(tempFile)
                     if (!rebuiltSha.equals(release.sha256.trim(), ignoreCase = true)) {
                         tempFile.delete()
@@ -262,7 +305,7 @@ object PlataAppUpdater {
                     verifyApkArchive(
                         context = context,
                         apkFile = tempFile,
-                        expectedMinVersionCode = release.versionCode.toLong(),
+                        expectedVersionCode = release.versionCode.toLong(),
                         expectedSignerCertSha256 = release.signerCertSha256.takeIf { isValidSha256(it) }
                     ).getOrThrow()
 
@@ -288,18 +331,18 @@ object PlataAppUpdater {
                 onStageText?.invoke("增量通道未命中，自动切换全量安装包...")
             }
 
-            // 2) Guaranteed Fallback: Full Signed APK Download + Mandatory SHA-256 + Cert Verification
+            // 2) Guaranteed Fallback: Full Signed APK Download + Mandatory SHA-256 + Exact Version + Active Signer Check
             var lastError: Throwable? = null
             val candidates = buildDownloadCandidates(release.apkUrl)
             if (candidates.isEmpty()) {
                 sessionDir.deleteRecursively()
-                return@withContext Result.failure(IllegalArgumentException("安装包地址不在受信任域名白名单内"))
+                return@withContext Result.failure(IllegalArgumentException("安装包地址不在受信任路径白名单内"))
             }
 
             for (candidateUrl in candidates) {
                 currentCoroutineContext().ensureActive()
                 try {
-                    downloadFile(candidateUrl, tempFile, release.sizeBytes, onProgress)
+                    downloadFile(candidateUrl, tempFile, release.sizeBytes, deadlineMs, onProgress)
                     val actualHash = sha256Hex(tempFile)
                     if (!actualHash.equals(release.sha256.trim(), ignoreCase = true)) {
                         tempFile.delete()
@@ -308,7 +351,7 @@ object PlataAppUpdater {
                     verifyApkArchive(
                         context = context,
                         apkFile = tempFile,
-                        expectedMinVersionCode = release.versionCode.toLong(),
+                        expectedVersionCode = release.versionCode.toLong(),
                         expectedSignerCertSha256 = release.signerCertSha256.takeIf { isValidSha256(it) }
                     ).getOrThrow()
 
@@ -337,7 +380,6 @@ object PlataAppUpdater {
         }
     }
 
-    /** Backward-compatible overload returning only the verified APK [File]. */
     suspend fun downloadAndVerifyApk(
         context: Context,
         release: UpdateReleaseInfo,
@@ -370,14 +412,62 @@ object PlataAppUpdater {
     }
 
     /**
-     * Verifies [apkFile] package name, versionCode, and signing certificate against the installed
-     * app BEFORE invoking the Android package installer.
+     * Pure deterministic archive metadata verification helper (unit-testable on JVM).
+     * Enforces: exact packageName match, EXACT manifest versionCode match, no downgrade,
+     * non-debuggable check (when [rejectDebuggable] is true), and EXACT active-signer digest match.
+     */
+    internal fun verifyArchiveMetadata(
+        expectedPackageName: String,
+        archivePackageName: String?,
+        archiveVersionCode: Long,
+        installedVersionCode: Long,
+        expectedVersionCode: Long,
+        isArchiveDebuggable: Boolean,
+        rejectDebuggable: Boolean,
+        archiveActiveSigners: Set<String>,
+        installedActiveSigners: Set<String>,
+        expectedSignerCertSha256: String? = null
+    ): Result<Unit> = runCatching {
+        if (archivePackageName != expectedPackageName) {
+            error("安装包包名不匹配：期望 $expectedPackageName，实际 $archivePackageName")
+        }
+        if (rejectDebuggable && isArchiveDebuggable) {
+            error("拒绝安装可调试包 (FLAG_DEBUGGABLE)")
+        }
+        if (expectedVersionCode > 0L && archiveVersionCode != expectedVersionCode) {
+            error("安装包版本号 ($archiveVersionCode) 与清单精确版本 ($expectedVersionCode) 不一致")
+        }
+        if (archiveVersionCode < installedVersionCode) {
+            error("拒绝降级安装：安装包版本 ($archiveVersionCode) 低于当前版本 ($installedVersionCode)")
+        }
+        if (archiveActiveSigners.isEmpty()) {
+            error("安装包缺少有效当前签名证书")
+        }
+        if (installedActiveSigners.isEmpty()) {
+            error("无法获取当前应用签名证书摘要")
+        }
+        // Require EXACT match of active signer set (no legacy history-only intersection!)
+        if (archiveActiveSigners != installedActiveSigners) {
+            error("安装包当前签名证书与已安装应用不一致，已拒绝安装")
+        }
+        if (!expectedSignerCertSha256.isNullOrBlank()) {
+            val expectedNorm = expectedSignerCertSha256.trim().lowercase()
+            if (expectedNorm !in archiveActiveSigners) {
+                error("安装包签名证书与清单声明摘要不一致")
+            }
+        }
+    }
+
+    /**
+     * Verifies [apkFile] package name, exact versionCode, non-debuggable flag, and CURRENT active
+     * signing certificate against the installed app BEFORE invoking the Android package installer.
      */
     fun verifyApkArchive(
         context: Context,
         apkFile: File,
-        expectedMinVersionCode: Long = 0L,
-        expectedSignerCertSha256: String? = null
+        expectedVersionCode: Long = 0L,
+        expectedSignerCertSha256: String? = null,
+        rejectDebuggable: Boolean = !BuildConfig.DEBUG
     ): Result<Unit> = runCatching {
         if (!apkFile.exists() || !apkFile.isFile || apkFile.length() <= 0L) {
             error("安装包文件不存在或为空")
@@ -387,52 +477,39 @@ object PlataAppUpdater {
         @Suppress("DEPRECATION")
         val archiveInfo: PackageInfo = pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
             ?: error("无法解析安装包元数据或签名信息")
-
-        if (archiveInfo.packageName != context.packageName) {
-            error("安装包包名不匹配：期望 ${context.packageName}，实际 ${archiveInfo.packageName}")
-        }
-
-        val archiveVersion = packageLongVersionCode(archiveInfo)
         val installedInfo = getInstalledPackageInfo(pm, context.packageName, flags)
             ?: error("无法读取当前已安装应用签名信息")
-        val installedVersion = packageLongVersionCode(installedInfo)
 
-        if (expectedMinVersionCode > 0L && archiveVersion < expectedMinVersionCode) {
-            error("安装包版本号 ($archiveVersion) 低于预期版本 ($expectedMinVersionCode)")
-        }
-        if (archiveVersion < installedVersion) {
-            error("拒绝降级安装：安装包版本 ($archiveVersion) 低于当前版本 ($installedVersion)")
-        }
-
-        val archiveDigests = extractSigningCertSha256Set(archiveInfo)
-        if (archiveDigests.isEmpty()) {
-            error("安装包缺少有效签名证书")
-        }
-        val installedDigests = extractSigningCertSha256Set(installedInfo)
-        if (installedDigests.isEmpty()) {
-            error("无法获取当前应用签名证书摘要")
-        }
-        if (archiveDigests.intersect(installedDigests).isEmpty()) {
-            error("安装包签名证书与当前应用不一致，已拒绝安装")
-        }
-        if (!expectedSignerCertSha256.isNullOrBlank()) {
-            val expectedNorm = expectedSignerCertSha256.trim().lowercase()
-            if (expectedNorm !in archiveDigests) {
-                error("安装包签名证书与清单声明摘要不一致")
-            }
-        }
+        val isDebuggable = ((archiveInfo.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        verifyArchiveMetadata(
+            expectedPackageName = context.packageName,
+            archivePackageName = archiveInfo.packageName,
+            archiveVersionCode = packageLongVersionCode(archiveInfo),
+            installedVersionCode = packageLongVersionCode(installedInfo),
+            expectedVersionCode = expectedVersionCode,
+            isArchiveDebuggable = isDebuggable,
+            rejectDebuggable = rejectDebuggable,
+            archiveActiveSigners = extractActiveSignerSha256Set(archiveInfo),
+            installedActiveSigners = extractActiveSignerSha256Set(installedInfo),
+            expectedSignerCertSha256 = expectedSignerCertSha256
+        ).getOrThrow()
     }
 
     fun launchApkInstaller(
         context: Context,
         apkFile: File,
-        expectedMinVersionCode: Long = 0L,
+        expectedVersionCode: Long = 0L,
         expectedSignerCertSha256: String? = null
     ): Result<Unit> = runCatching {
         if (!BuildConfig.ENABLE_SELF_UPDATER) {
             error("当前分发渠道已禁用应用内安装")
         }
-        verifyApkArchive(context, apkFile, expectedMinVersionCode, expectedSignerCertSha256).getOrThrow()
+        verifyApkArchive(
+            context = context,
+            apkFile = apkFile,
+            expectedVersionCode = expectedVersionCode,
+            expectedSignerCertSha256 = expectedSignerCertSha256
+        ).getOrThrow()
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
@@ -458,7 +535,6 @@ object PlataAppUpdater {
         val sha = sha256.trim().lowercase()
         val signerCert = signerCertSha256.trim().lowercase()
 
-        // Fail closed: require valid versionCode, versionName, trusted HTTPS apkUrl, and valid 64-hex SHA-256
         if (versionCode <= 0 || name.isBlank() || !isTrustedUpdateUrl(url) || !isValidSha256(sha)) {
             return null
         }
@@ -526,36 +602,49 @@ object PlataAppUpdater {
         )
     }.getOrNull()
 
-    private fun fetchManifestWithFallback(): UpdateReleaseInfo? {
-        // 1. China-direct custom domain first (fast & zero-VPN in Mainland China)
-        httpGetText(CHINA_DIRECT_MANIFEST_URL, timeoutMs = 7_000)?.let { text ->
-            parseManifestJson(text)?.let { return it }
+    private fun fetchManifestWithFallback(deadlineMs: Long): UpdateReleaseInfo? {
+        val pubKeyB64 = BuildConfig.OTA_MANIFEST_PUBKEY_B64.trim()
+        val requireSignature = !BuildConfig.DEBUG || pubKeyB64.isNotBlank()
+        if (requireSignature && pubKeyB64.isBlank()) {
+            // Release builds MUST have a pinned ECDSA P-256 public key compiled in; fail closed.
+            return null
         }
-        // 2. Direct GitHub Releases manifest (strictly trusted HTTPS host, no third-party proxies)
-        httpGetText(MANIFEST_URL, timeoutMs = 8_000)?.let { text ->
-            parseManifestJson(text)?.let { return it }
+
+        for (manifestUrl in listOf(CHINA_DIRECT_MANIFEST_URL, MANIFEST_URL)) {
+            if (System.currentTimeMillis() >= deadlineMs) break
+            val manifestBytes = httpGetBytes(manifestUrl, MAX_MANIFEST_BYTES, deadlineMs) ?: continue
+            if (requireSignature) {
+                val sigBytes = httpGetBytes("$manifestUrl.sig", MAX_SIG_BYTES, deadlineMs) ?: continue
+                val sigB64 = sigBytes.toString(Charsets.UTF_8).trim()
+                if (!verifyManifestSignature(manifestBytes, sigB64, pubKeyB64)) {
+                    continue
+                }
+            }
+            val parsed = parseManifestJson(manifestBytes.toString(Charsets.UTF_8))
+            if (parsed != null) return parsed
         }
         return null
     }
 
-    private fun httpGetText(urlStr: String, timeoutMs: Int): String? = runCatching {
-        val conn = openFollowedConnection(urlStr, timeoutMs)
+    private fun httpGetBytes(urlStr: String, maxBytes: Int, deadlineMs: Long): ByteArray? = runCatching {
+        val conn = openFollowedConnection(urlStr, deadlineMs)
         try {
             if (conn.responseCode in 200..299) {
                 val contentLen = conn.contentLengthLong
-                if (contentLen > MAX_MANIFEST_BYTES) error("Manifest too large: $contentLen")
+                if (contentLen > maxBytes) error("Response too large: $contentLen")
                 conn.inputStream.use { input ->
-                    val out = java.io.ByteArrayOutputStream()
+                    val out = ByteArrayOutputStream()
                     val buf = ByteArray(8 * 1024)
                     var total = 0
                     while (true) {
+                        if (System.currentTimeMillis() > deadlineMs) error("Aggregate OTA deadline exceeded")
                         val read = input.read(buf)
                         if (read <= 0) break
                         total += read
-                        if (total > MAX_MANIFEST_BYTES) error("Manifest exceeded $MAX_MANIFEST_BYTES bytes")
+                        if (total > maxBytes) error("Response exceeded $maxBytes bytes")
                         out.write(buf, 0, read)
                     }
-                    out.toString(Charsets.UTF_8.name())
+                    out.toByteArray()
                 }
             } else {
                 null
@@ -569,10 +658,10 @@ object PlataAppUpdater {
         urlStr: String,
         dest: File,
         fallbackLength: Long,
+        deadlineMs: Long,
         onProgress: (Float) -> Unit
     ) {
-        val startedMs = System.currentTimeMillis()
-        val conn = openFollowedConnection(urlStr, timeoutMs = 20_000)
+        val conn = openFollowedConnection(urlStr, deadlineMs)
         try {
             val code = conn.responseCode
             if (code !in 200..299) error("HTTP $code")
@@ -587,8 +676,8 @@ object PlataAppUpdater {
                 FileOutputStream(dest).use { output ->
                     while (true) {
                         currentCoroutineContext().ensureActive()
-                        if (System.currentTimeMillis() - startedMs > MAX_DOWNLOAD_DURATION_MS) {
-                            error("下载超时，请重试")
+                        if (System.currentTimeMillis() > deadlineMs) {
+                            error("下载总耗时超出安全上限，请重试")
                         }
                         val read = input.read(buf)
                         if (read <= 0) break
@@ -614,17 +703,20 @@ object PlataAppUpdater {
         }
     }
 
-    internal fun openFollowedConnection(urlStr: String, timeoutMs: Int): HttpURLConnection {
+    internal fun openFollowedConnection(urlStr: String, deadlineMs: Long): HttpURLConnection {
         var currentUrl = urlStr
         if (!isTrustedUpdateUrl(currentUrl)) {
             error("Untrusted update URL rejected: $currentUrl")
         }
         repeat(MAX_REDIRECT_HOPS + 1) { hop ->
+            val remainingMs = (deadlineMs - System.currentTimeMillis()).toInt()
+            if (remainingMs <= 0) error("Aggregate OTA deadline exceeded")
+            val perHopTimeout = minOf(remainingMs, 15_000).coerceAtLeast(1_000)
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
+                connectTimeout = perHopTimeout
+                readTimeout = perHopTimeout
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "Ag47-Android-Updater/2.0")
+                setRequestProperty("User-Agent", "Ag47-Android-Updater/2.1")
                 setRequestProperty("Accept", "application/json, application/octet-stream, */*")
             }
             val code = conn.responseCode
@@ -689,15 +781,15 @@ object PlataAppUpdater {
             info.versionCode.toLong()
         }
 
-    private fun extractSigningCertSha256Set(info: PackageInfo): Set<String> {
+    /**
+     * Returns ONLY the currently active APK signing certificate SHA-256 digest(s) (`apkContentsSigners`),
+     * never accepting arbitrary rotated/historical certificates from `signingCertificateHistory`.
+     */
+    private fun extractActiveSignerSha256Set(info: PackageInfo): Set<String> {
         val digest = MessageDigest.getInstance("SHA-256")
         val rawSigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val signingInfo = info.signingInfo ?: return emptySet()
-            if (signingInfo.hasMultipleSigners()) {
-                signingInfo.apkContentsSigners
-            } else {
-                signingInfo.signingCertificateHistory
-            }
+            signingInfo.apkContentsSigners
         } else {
             @Suppress("DEPRECATION")
             info.signatures
