@@ -635,6 +635,16 @@ object PlataAppUpdater {
         )
     }.getOrNull()
 
+    private val releaseTagRegex = Regex("""/(?:releases/download|ota/android/apk)/(android-[A-Za-z0-9._-]+)/""")
+
+    internal fun extractReleaseTag(apkUrl: String): String? =
+        releaseTagRegex.find(apkUrl)?.groupValues?.getOrNull(1)
+
+    internal fun buildImmutableManifestUrls(tag: String): List<String> = listOf(
+        "https://plata-diag.foxlaoy.com/ota/android/v/$tag/manifest.json",
+        "https://github.com/foxmuldery/plata/releases/download/$tag/plata-android-latest.json"
+    )
+
     private fun fetchManifestWithFallback(deadlineMs: Long): UpdateReleaseInfo? {
         val pubKeyB64 = BuildConfig.OTA_MANIFEST_PUBKEY_B64.trim()
         val requireSignature = !BuildConfig.DEBUG || pubKeyB64.isNotBlank()
@@ -643,18 +653,40 @@ object PlataAppUpdater {
             return null
         }
 
+        // Step 1: Discover candidate release tag from mutable latest pointer, then verify an
+        // immutable version-bound (manifest, .sig) pair so cutover cache skew cannot mismatch them.
+        val candidateTags = LinkedHashSet<String>()
         for (manifestUrl in listOf(CHINA_DIRECT_MANIFEST_URL, MANIFEST_URL)) {
             if (System.currentTimeMillis() >= deadlineMs) break
             val manifestBytes = httpGetBytes(manifestUrl, MAX_MANIFEST_BYTES, deadlineMs) ?: continue
-            if (requireSignature) {
-                val sigBytes = httpGetBytes("$manifestUrl.sig", MAX_SIG_BYTES, deadlineMs) ?: continue
-                val sigB64 = sigBytes.toString(Charsets.UTF_8).trim()
-                if (!verifyManifestSignature(manifestBytes, sigB64, pubKeyB64)) {
-                    continue
+            val preliminary = parseManifestJson(manifestBytes.toString(Charsets.UTF_8)) ?: continue
+            extractReleaseTag(preliminary.apkUrl)?.let { candidateTags.add(it) }
+
+            // Fast path: if mutable latest + .sig already verify cleanly, accept immediately.
+            if (!requireSignature) return preliminary
+            val sigBytes = httpGetBytes("$manifestUrl.sig", MAX_SIG_BYTES, deadlineMs)
+            if (sigBytes != null && verifyManifestSignature(manifestBytes, sigBytes.toString(Charsets.UTF_8).trim(), pubKeyB64)) {
+                return preliminary
+            }
+        }
+
+        // Step 2: Immutable version-bound pair fetch (/ota/android/v/<tag>/manifest.json + .sig)
+        // resolves any transient latest/latest.sig cutover window cleanly.
+        for (tag in candidateTags) {
+            for (versionedUrl in buildImmutableManifestUrls(tag)) {
+                if (System.currentTimeMillis() >= deadlineMs) break
+                val manifestBytes = httpGetBytes(versionedUrl, MAX_MANIFEST_BYTES, deadlineMs) ?: continue
+                if (requireSignature) {
+                    val sigBytes = httpGetBytes("$versionedUrl.sig", MAX_SIG_BYTES, deadlineMs) ?: continue
+                    if (!verifyManifestSignature(manifestBytes, sigBytes.toString(Charsets.UTF_8).trim(), pubKeyB64)) {
+                        continue
+                    }
+                }
+                val parsed = parseManifestJson(manifestBytes.toString(Charsets.UTF_8))
+                if (parsed != null && extractReleaseTag(parsed.apkUrl) == tag) {
+                    return parsed
                 }
             }
-            val parsed = parseManifestJson(manifestBytes.toString(Charsets.UTF_8))
-            if (parsed != null) return parsed
         }
         return null
     }

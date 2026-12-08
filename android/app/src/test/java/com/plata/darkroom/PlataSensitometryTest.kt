@@ -793,4 +793,39 @@ class PlataSensitometryTest {
             assertFalse("Missing JA translation for $key", ja == key)
         }
     }
+
+    @Test
+    fun round4AuditA10StagedTempFilesNeverEvictCommittedNegatives() {
+        val dir = kotlin.io.path.createTempDirectory("ag47_neg_evict_test").toFile()
+        try {
+            val baseTime = 1_700_000_000_000L
+            // Create 40 committed NEG_*.jpg files
+            for (i in 1..40) {
+                val f = File(dir, String.format(java.util.Locale.US, "NEG_20261208_0000%02d_000.jpg", i))
+                f.writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), i.toByte()))
+                f.setLastModified(baseTime + i * 1000L)
+            }
+            // Also plant stray .tmp and dot-prefixed temp files in the same directory
+            val stray1 = File(dir, ".tmp_neg_in_flight.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)); setLastModified(baseTime + 999_000L) }
+            val stray2 = File(dir, "stage_neg_999.tmp").apply { writeBytes(byteArrayOf(4, 5, 6)); setLastModified(baseTime + 999_500L) }
+            assertFalse(com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(stray1))
+            assertFalse(com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(stray2))
+
+            // Trimming at quota 40 must evict ZERO committed negatives despite stray temp files!
+            val evicted = com.plata.darkroom.data.NegativeStorage.trimCommittedNegativesInDir(dir, maxKeep = 40)
+            assertEquals("Staged/temp files must NEVER evict committed negatives", 0, evicted)
+            val remainingCommitted = dir.listFiles()?.count { com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it) } ?: 0
+            assertEquals(40, remainingCommitted)
+
+            // Adding a 41st real committed NEG_*.jpg evicts exactly 1 oldest committed negative
+            val newest = File(dir, "NEG_20261208_000041_000.jpg").apply { writeBytes(byteArrayOf(7, 8, 9)); setLastModified(baseTime + 50_000L) }
+            assertTrue(com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(newest))
+            val evictedAfter41 = com.plata.darkroom.data.NegativeStorage.trimCommittedNegativesInDir(dir, maxKeep = 40)
+            assertEquals(1, evictedAfter41)
+            assertFalse("Oldest committed NEG #1 should be evicted", File(dir, "NEG_20261208_000001_000.jpg").exists())
+            assertTrue("Newest committed NEG #41 must remain", newest.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

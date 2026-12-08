@@ -149,7 +149,11 @@ fi
 
 echo "==> Running unit tests (direct + play) and building Ag47 Android v${VER_NAME} (Build ${VER_CODE})..."
 cd "$ANDROID_DIR"
-"$HOME/.gradle/tools/gradle-8.7/bin/gradle" testDirectDebugUnitTest testPlayDebugUnitTest "$BUILD_TASK" --no-daemon --offline
+GRADLE_EXTRA_FLAGS=()
+if [[ "${AG47_GRADLE_OFFLINE:-0}" == "1" ]]; then
+  GRADLE_EXTRA_FLAGS+=(--offline)
+fi
+"$HOME/.gradle/tools/gradle-8.7/bin/gradle" testDirectDebugUnitTest testPlayDebugUnitTest "$BUILD_TASK" --no-daemon "${GRADLE_EXTRA_FLAGS[@]}"
 
 if [[ ! -f "$BUILT_APK" ]]; then
   echo "ERROR: Built APK not found at $BUILT_APK" >&2
@@ -195,11 +199,21 @@ if [[ "$IS_PRODUCTION" == "true" ]]; then
     echo "ERROR: Signing cert SHA-256 ($CERT_SHA256) != AG47_EXPECTED_CERT_SHA256 ($AG47_EXPECTED_CERT_SHA256)" >&2
     exit 1
   fi
-  # Assert exact AG47_OTA_PUBKEY_B64 is embedded inside compiled APK DEX bytecode
-  if ! unzip -p "$APK_OUT" 'classes*.dex' | grep -aFq "$EXPECTED_PUB_B64"; then
-    echo "ERROR: Built APK does NOT contain AG47_OTA_PUBKEY_B64 in classes*.dex!" >&2
-    exit 1
-  fi
+  # Assert exact AG47_OTA_PUBKEY_B64 is embedded inside compiled APK DEX bytecode (zero-SIGPIPE zipfile check)
+  python3 - "$APK_OUT" "$EXPECTED_PUB_B64" <<'PY'
+import sys, zipfile
+apk_path, needle = sys.argv[1], sys.argv[2].encode("utf-8")
+found = False
+with zipfile.ZipFile(apk_path, "r") as zf:
+    for name in zf.namelist():
+        if name.startswith("classes") and name.endswith(".dex"):
+            if needle in zf.read(name):
+                found = True
+                break
+if not found:
+    sys.stderr.write("ERROR: Built APK does NOT contain AG47_OTA_PUBKEY_B64 in classes*.dex!\n")
+    sys.exit(1)
+PY
   echo "==> Confirmed AG47_OTA_PUBKEY_B64 is embedded inside built APK DEX."
 fi
 echo "==> Assertions PASSED: pkg=$PKG_NAME versionCode=$APK_VER_CODE certSha256=$CERT_SHA256"

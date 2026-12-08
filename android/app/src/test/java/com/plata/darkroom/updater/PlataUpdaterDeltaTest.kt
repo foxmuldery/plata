@@ -387,6 +387,21 @@ class PlataUpdaterDeltaTest {
         )
     }
 
+    @Test
+    fun round4AuditA11ImmutableVersionedManifestUrlsAndTagExtraction() {
+        val ghUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.6-b49/Ag47-Android-v2.9.6-Build49.apk"
+        val proxyUrl = "https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.6-b49/Ag47-Android-v2.9.6-Build49.apk"
+        assertEquals("android-v2.9.6-b49", PlataAppUpdater.extractReleaseTag(ghUrl))
+        assertEquals("android-v2.9.6-b49", PlataAppUpdater.extractReleaseTag(proxyUrl))
+
+        val urls = PlataAppUpdater.buildImmutableManifestUrls("android-v2.9.6-b49")
+        assertEquals(2, urls.size)
+        for (u in urls) {
+            assertTrue("Immutable manifest URL must be trusted: $u", PlataAppUpdater.isTrustedUpdateUrl(u))
+            assertTrue("Immutable manifest .sig URL must be trusted: $u.sig", PlataAppUpdater.isTrustedUpdateUrl("$u.sig"))
+        }
+    }
+
     private fun assertThrowsAndCleansUp(outFile: File, block: () -> Unit) {
         var threw = false
         try {

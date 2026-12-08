@@ -19,6 +19,23 @@ class NegativeStorage(private val context: Context) {
     companion object {
         const val MAX_IMPORT_BYTES: Long = 50L * 1024L * 1024L
         const val MAX_DECODE_PIXELS: Long = 16_000_000L
+
+        internal fun isCommittedNegativeFile(file: File): Boolean =
+            file.isFile &&
+                !file.name.startsWith(".") &&
+                file.name.startsWith("NEG_") &&
+                file.extension.equals("jpg", ignoreCase = true)
+
+        internal fun trimCommittedNegativesInDir(dir: File, maxKeep: Int = 40): Int {
+            val files = dir.listFiles()
+                ?.filter { isCommittedNegativeFile(it) }
+                ?.sortedByDescending { it.lastModified() }
+                ?: return 0
+            if (files.size <= maxKeep) return 0
+            var deleted = 0
+            files.drop(maxKeep).forEach { if (it.delete()) deleted++ }
+            return deleted
+        }
     }
 
     private val commitLock = Any()
@@ -29,9 +46,18 @@ class NegativeStorage(private val context: Context) {
         }
 
     /**
-     * Stages JPEG encoding to a temporary file, verifies `compress()` + non-zero output,
-     * then enters a single [commitLock] boundary to re-verify [isStillCurrent] BEFORE
-     * atomically moving the file into `negatives/` and trimming older negatives.
+     * Dedicated staging directory on the same filesystem (`filesDir`) as `negatives/` so atomic
+     * `renameTo()` succeeds while in-flight `.tmp` files are NEVER visible to eviction or loaders.
+     */
+    private val stagingDir: File
+        get() = File(context.filesDir, "negatives_staging").apply {
+            if (!exists()) mkdirs()
+        }
+
+    /**
+     * Stages JPEG encoding to an isolated `.tmp` file in `negatives_staging/`, verifies `compress()`
+     * + non-zero output, then enters a single [commitLock] boundary to re-verify [isStillCurrent]
+     * BEFORE atomically moving the file into `negatives/` as `NEG_*.jpg` and trimming committed files.
      * Returns `null` (preserving existing negatives untouched) if encoding fails or stale.
      */
     fun saveSilentNegative(
@@ -39,7 +65,7 @@ class NegativeStorage(private val context: Context) {
         isStillCurrent: () -> Boolean = { true }
     ): File? {
         val dir = negativesDir
-        val tempFile = File(dir, ".tmp_neg_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
+        val tempFile = File(stagingDir, "stage_neg_${System.currentTimeMillis()}_${System.nanoTime()}.tmp")
         try {
             val encoded = FileOutputStream(tempFile).use { fos ->
                 val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)
@@ -72,8 +98,9 @@ class NegativeStorage(private val context: Context) {
 
     fun saveRawJpegNegative(jpegBytes: ByteArray): Bitmap? {
         val dir = negativesDir
-        val rawTemp = File(dir, ".tmp_raw_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
-        val normTemp = File(dir, ".tmp_norm_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
+        val stage = stagingDir
+        val rawTemp = File(stage, "stage_raw_${System.currentTimeMillis()}_${System.nanoTime()}.tmp")
+        val normTemp = File(stage, "stage_norm_${System.currentTimeMillis()}_${System.nanoTime()}.tmp")
         try {
             FileOutputStream(rawTemp).use { it.write(jpegBytes); it.flush() }
             val oriented = decodeOrientedBitmap(rawTemp.absolutePath, maxEdge = 2400) ?: return null
@@ -145,7 +172,7 @@ class NegativeStorage(private val context: Context) {
 
     fun loadLatestNegative(): Bitmap? {
         val latest = negativesDir.listFiles()
-            ?.filter { it.isFile && it.extension.equals("jpg", ignoreCase = true) }
+            ?.filter { isCommittedNegativeFile(it) }
             ?.maxByOrNull { it.lastModified() }
             ?: return null
         return decodeOrientedBitmap(latest.absolutePath, maxEdge = 2048)
@@ -153,18 +180,12 @@ class NegativeStorage(private val context: Context) {
 
     fun loadNegativeCount(): Int {
         return negativesDir.listFiles()
-            ?.count { it.isFile && it.extension.equals("jpg", ignoreCase = true) }
+            ?.count { isCommittedNegativeFile(it) }
             ?: 0
     }
 
     private fun trimOldNegativesIfNeeded(maxKeep: Int = 40) {
-        val files = negativesDir.listFiles()
-            ?.filter { it.isFile && it.extension.equals("jpg", ignoreCase = true) }
-            ?.sortedByDescending { it.lastModified() }
-            ?: return
-        if (files.size > maxKeep) {
-            files.drop(maxKeep).forEach { it.delete() }
-        }
+        trimCommittedNegativesInDir(negativesDir, maxKeep)
     }
 
     private fun decodeOrientedBitmap(path: String, maxEdge: Int): Bitmap? {
