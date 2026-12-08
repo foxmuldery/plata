@@ -473,8 +473,28 @@ struct CameraScreenView: View {
 
             Spacer(minLength: 6)
 
-            // Pure minimalist 2-icon engraved utility pair ([Sliders] [Info]) with >=44pt ergonomic hit targets
+            // Pure minimalist 3-icon engraved utility cluster ([Selfie] [Sliders] [Info]) with >=44pt ergonomic hit targets
             HStack(spacing: 2) {
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    camera.toggleCameraPosition()
+                    showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
+                } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath.camera")
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(camera.isFrontCamera ? PlataColors.crimsonAccent : darkEngraving)
+                        .frame(width: 34, height: 34)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                .fill(camera.isFrontCamera ? Color.black.opacity(0.12) : Color.clear)
+                        )
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(camera.isFrontCamera ? l10n.tr("切换至后置光学镜头") : l10n.tr("切换至前置自拍镜头"))
+
                 Button {
                     toggleEVVernierDrawer()
                 } label: {
@@ -568,36 +588,29 @@ struct CameraScreenView: View {
 
                 Spacer(minLength: 10)
 
-                // MIDDLE HERO ROW: Upper-Left [Selfie Flip] & Lower-Left [PRINT] flanking Hero 94pt Shutter,
-                // pulled inward to leave generous matte-black Vulcanite palm-rest margin along the right phone edge!
-                HStack(alignment: .center, spacing: isCompactGrip ? 10 : 14) {
-                    VStack(spacing: isCompactGrip ? 10 : 14) {
-                        CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
-                            camera.toggleCameraPosition()
-                            showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
-                        }
-
-                        UnifiedPrintLabSwitch(
-                            thumbImage: latestThumb,
-                            fallbackImage: starterPreview,
-                            negativeCount: negativeVault.negatives.count,
-                            pulseActive: printQuickPulseActive,
-                            onOpenPrintRoom: {
-                                let img = latestThumb ?? resolvedFallbackImage()
-                                LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from landscape camera")
-                                if let onOpenPrintRoom {
-                                    onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                                } else {
-                                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                                }
-                            },
-                            onOpenDarkroom: {
-                                let img = latestThumb ?? resolvedFallbackImage()
-                                LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from landscape camera")
+                // MIDDLE HERO ROW: Lower-Left [PRINT] directly above the left side of the 35mm film window
+                // + Hero 94pt Lathe-Turned Silver Shutter with generous right-edge Vulcanite palm-rest margin!
+                HStack(alignment: .bottom, spacing: isCompactGrip ? 12 : 16) {
+                    UnifiedPrintLabSwitch(
+                        thumbImage: latestThumb,
+                        fallbackImage: starterPreview,
+                        negativeCount: negativeVault.negatives.count,
+                        pulseActive: printQuickPulseActive,
+                        onOpenPrintRoom: {
+                            let img = latestThumb ?? resolvedFallbackImage()
+                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from landscape camera")
+                            if let onOpenPrintRoom {
+                                onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                            } else {
                                 onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
                             }
-                        )
-                    }
+                        },
+                        onOpenDarkroom: {
+                            let img = latestThumb ?? resolvedFallbackImage()
+                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from landscape camera")
+                            onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                        }
+                    )
 
                     Button {
                         handleShutterTap()
@@ -606,6 +619,7 @@ struct CameraScreenView: View {
                     }
                     .buttonStyle(MachinedShutterButtonStyle())
                     .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
+                    .padding(.bottom, 12)
                 }
                 .padding(.trailing, isCompactGrip ? 20 : 32)
 

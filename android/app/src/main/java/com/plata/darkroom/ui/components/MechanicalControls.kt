@@ -4585,6 +4585,57 @@ fun BrushedSilverAFMFSlider(
 }
 
 @Composable
+fun CameraSelfieFlipIcon(
+    tint: Color,
+    size: Dp = 19.dp,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = 1.45.dp.toPx()
+        val w = this.size.width
+        val h = this.size.height
+        val bodyTop = h * 0.28f
+        val bodyH = h * 0.58f
+        val bodyRect = androidx.compose.ui.geometry.Rect(w * 0.08f, bodyTop, w * 0.92f, bodyTop + bodyH)
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(bodyRect.left, bodyRect.top),
+            size = Size(bodyRect.width, bodyRect.height),
+            cornerRadius = CornerRadius(2.8.dp.toPx(), 2.8.dp.toPx()),
+            style = Stroke(sw)
+        )
+        val hump = Path().apply {
+            moveTo(w * 0.30f, bodyTop)
+            lineTo(w * 0.37f, h * 0.14f)
+            lineTo(w * 0.63f, h * 0.14f)
+            lineTo(w * 0.70f, bodyTop)
+        }
+        drawPath(hump, color = tint, style = Stroke(sw, join = androidx.compose.ui.graphics.StrokeJoin.Round, cap = StrokeCap.Round))
+        val cx = w * 0.50f
+        val cy = bodyTop + bodyH * 0.52f
+        val r = bodyH * 0.27f
+        drawArc(
+            color = tint,
+            startAngle = -155f,
+            sweepAngle = 125f,
+            useCenter = false,
+            topLeft = Offset(cx - r, cy - r),
+            size = Size(r * 2f, r * 2f),
+            style = Stroke(1.3.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawArc(
+            color = tint,
+            startAngle = 25f,
+            sweepAngle = 125f,
+            useCenter = false,
+            topLeft = Offset(cx - r, cy - r),
+            size = Size(r * 2f, r * 2f),
+            style = Stroke(1.3.dp.toPx(), cap = StrokeCap.Round)
+        )
+    }
+}
+
+@Composable
 fun CameraSelfieFlipButton(
     isFrontCamera: Boolean,
     audio: PlataAudioHaptics,

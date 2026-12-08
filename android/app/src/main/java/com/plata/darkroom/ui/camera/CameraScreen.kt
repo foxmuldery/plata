@@ -97,6 +97,7 @@ import com.plata.darkroom.ui.components.BrushedSilverAFMFSlider
 import com.plata.darkroom.ui.components.BrushedSilverFilterRing
 import com.plata.darkroom.ui.components.BrushedSilverWaistbandKey
 import com.plata.darkroom.ui.components.CameraSelfieFlipButton
+import com.plata.darkroom.ui.components.CameraSelfieFlipIcon
 import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.DarkroomEnlargerVectorIcon
 import com.plata.darkroom.ui.components.DiamondKnurledRoller
@@ -555,7 +556,24 @@ fun CameraScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(width = 48.dp, height = 48.dp)
+                                        .size(width = 44.dp, height = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isFrontCamera) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
+                                        .clickable {
+                                            audio.playFilterClick()
+                                            onToggleCameraPosition()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CameraSelfieFlipIcon(
+                                        tint = if (isFrontCamera) PlataMaterialColors.CrimsonAccent else darkEngraving,
+                                        size = 18.dp
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 44.dp, height = 48.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(if (isEvVernierOpen) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
                                         .clickable { toggleEvVernier() },
@@ -824,41 +842,33 @@ fun CameraScreen(
                             )
                         }
 
-                        // Middle Hero Row: Upper-Left [Selfie Flip] & Lower-Left [PRINT] flanking Hero 94dp Shutter,
-                        // pulled inward to leave generous matte-black Vulcanite palm-rest margin along the right phone edge!
+                        // Middle Hero Row: Lower-Left [PRINT] directly above the left side of the 35mm film window
+                        // + Hero 94dp Lathe-Turned Silver Shutter with generous right-edge Vulcanite palm-rest margin!
                         Row(
                             modifier = Modifier.padding(end = 18.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Bottom
                         ) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                CameraSelfieFlipButton(
-                                    isFrontCamera = isFrontCamera,
-                                    audio = audio,
-                                    onTap = onToggleCameraPosition
-                                )
-                                UnifiedPrintLabSwitch(
-                                    currentNegative = currentNegative,
-                                    negativeCount = negativeCount,
-                                    pulseActive = printQuickPulseActive,
-                                    audio = audio,
-                                    onOpenPrintRoom = onOpenPrintRoom,
-                                    onOpenDarkroom = onOpenDarkroom
+                            UnifiedPrintLabSwitch(
+                                currentNegative = currentNegative,
+                                negativeCount = negativeCount,
+                                pulseActive = printQuickPulseActive,
+                                audio = audio,
+                                onOpenPrintRoom = onOpenPrintRoom,
+                                onOpenDarkroom = onOpenDarkroom
+                            )
+
+                            Box(modifier = Modifier.padding(bottom = 12.dp)) {
+                                LatheTurnedShutterButton(
+                                    outerDiameter = 94.dp,
+                                    isCountdownActive = selfTimerRemaining > 0,
+                                    onClick = {
+                                        isDrawerOpen = false
+                                        isEvVernierOpen = false
+                                        onShutterPressed()
+                                    }
                                 )
                             }
-
-                            LatheTurnedShutterButton(
-                                outerDiameter = 94.dp,
-                                isCountdownActive = selfTimerRemaining > 0,
-                                onClick = {
-                                    isDrawerOpen = false
-                                    isEvVernierOpen = false
-                                    onShutterPressed()
-                                }
-                            )
                         }
 
                         // Bottom: Wide Machined-Steel Recessed 35mm Film-Back Memo Window
