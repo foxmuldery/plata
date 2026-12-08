@@ -22,12 +22,59 @@ class NegativeStorage(private val context: Context) {
     companion object {
         const val MAX_IMPORT_BYTES: Long = 50L * 1024L * 1024L
         const val MAX_DECODE_PIXELS: Long = 16_000_000L
+        internal const val INFLIGHT_MARKER_PREFIX = ".inflight_"
 
-        internal fun isCommittedNegativeFile(file: File): Boolean =
-            file.isFile &&
-                !file.name.startsWith(".") &&
-                file.name.startsWith("NEG_") &&
-                file.extension.equals("jpg", ignoreCase = true)
+        internal fun inflightMarkerFor(destDir: File, fileName: String): File =
+            File(destDir, "$INFLIGHT_MARKER_PREFIX$fileName")
+
+        internal fun isCommittedNegativeFile(file: File): Boolean {
+            if (!file.isFile ||
+                file.name.startsWith(".") ||
+                !file.name.startsWith("NEG_") ||
+                !file.extension.equals("jpg", ignoreCase = true)
+            ) {
+                return false
+            }
+            val parent = file.parentFile ?: return true
+            return !inflightMarkerFor(parent, file.name).exists()
+        }
+
+        /**
+         * Crash-recovery cleanup for any unconfirmed publish left behind if an earlier process
+         * terminated between `renameTo(NEG_*.jpg)` and commit confirmation/rollback.
+         * Always deletes the unconfirmed `NEG_*.jpg` BEFORE deleting its `.inflight_*` marker so
+         * even an interrupted recovery can never expose an unconfirmed file as committed.
+         */
+        internal fun recoverUnconfirmedPublishesInDir(
+            destDir: File,
+            stagingDir: File? = null
+        ): Int {
+            var cleaned = 0
+            destDir.listFiles()?.forEach { marker ->
+                if (marker.isFile && marker.name.startsWith(INFLIGHT_MARKER_PREFIX)) {
+                    val targetName = marker.name.removePrefix(INFLIGHT_MARKER_PREFIX)
+                    var targetStillExists = false
+                    if (targetName.isNotEmpty() && !targetName.contains('/') && !targetName.contains('\\')) {
+                        val unconfirmed = File(destDir, targetName)
+                        if (unconfirmed.exists()) {
+                            if (unconfirmed.delete()) {
+                                cleaned++
+                            }
+                            targetStillExists = unconfirmed.exists()
+                        }
+                    }
+                    if (!targetStillExists) {
+                        runCatching { marker.delete() }
+                    }
+                }
+            }
+            stagingDir?.listFiles()?.forEach { tmp ->
+                if (tmp.isFile && tmp.name.endsWith(".tmp")) {
+                    runCatching { tmp.delete() }
+                }
+            }
+            return cleaned
+        }
 
         internal fun trimCommittedNegativesInDir(
             dir: File,
@@ -46,16 +93,19 @@ class NegativeStorage(private val context: Context) {
     }
 
     /**
-     * Pure-JVM generation & commit coordinator backed by a single-threaded background FIFO
-     * serial queue plus a wait-free [AtomicLong] generation counter:
+     * Pure-JVM crash-consistent generation & commit coordinator backed by a single-threaded
+     * background FIFO serial queue plus a wait-free [AtomicLong] generation counter:
      * - [beginGeneration] & [currentGeneration] NEVER block the caller (safe on Android Main thread)
      *   even when disk `listFiles()` / `delete()` inside a prior commit is slow.
      * - Reversible preparation (claiming `stagedFile` into an internal hidden `.pending_*.tmp`
      *   outside `destDir` and computing `outFile`) executes BEFORE the explicit commit gate.
-     * - At the commit gate on the single background serial worker, the coordinator verifies that
-     *   [expectedGeneration] is still active before publishing into `destDir/NEG_*.jpg`, and
-     *   verifies again before eviction (rolling back `outFile` and skipping eviction if superseded
-     *   while the publish rename was in flight). Heavy JPEG encoding stays outside the serial queue.
+     * - Crash-safe publish writes and fsyncs `.inflight_<outFile.name>` in `destDir` BEFORE
+     *   renaming into `NEG_*.jpg`. While `.inflight_*` exists, [isCommittedNegativeFile] treats
+     *   `outFile` as unconfirmed (excluded from reads, counts, and eviction).
+     * - Final confirmation deletes `.inflight_*` ONLY after re-verifying generation validity; if
+     *   superseded in-flight (or if the process is killed before confirmation), `outFile` is
+     *   rolled back before `.inflight_*` is deleted (immediately or on next-process recovery)
+     *   and eviction is never triggered for an unconfirmed publish.
      */
     internal class ImportCommitCoordinator(
         private val listDirFiles: (File) -> Array<File>? = { it.listFiles() },
@@ -68,11 +118,45 @@ class NegativeStorage(private val context: Context) {
         }
         // Mutated and read exclusively on [serialExecutor]
         private var serialActiveGeneration: Long = 0L
+        private val recoveredDirs = HashSet<String>()
 
         private fun isGenerationActiveOnSerialThread(expectedGeneration: Long?): Boolean {
             if (expectedGeneration == null) return true
             return serialActiveGeneration == expectedGeneration &&
                 latestGeneration.get() == expectedGeneration
+        }
+
+        private fun ensureRecoveredOnSerialThread(destDir: File, stagingDir: File? = null): Int {
+            val key = runCatching { destDir.canonicalPath }.getOrElse { destDir.absolutePath }
+            if (recoveredDirs.add(key)) {
+                return recoverUnconfirmedPublishesInDir(destDir, stagingDir)
+            }
+            return 0
+        }
+
+        fun scheduleStartupRecovery(
+            destDirProvider: () -> File,
+            stagingDirProvider: () -> File
+        ) {
+            runCatching {
+                serialExecutor.execute {
+                    runCatching {
+                        ensureRecoveredOnSerialThread(destDirProvider(), stagingDirProvider())
+                    }
+                }
+            }
+        }
+
+        fun recoverUnconfirmed(destDir: File, stagingDir: File? = null): Int {
+            return try {
+                serialExecutor.submit(Callable<Int> {
+                    val key = runCatching { destDir.canonicalPath }.getOrElse { destDir.absolutePath }
+                    recoveredDirs.add(key)
+                    recoverUnconfirmedPublishesInDir(destDir, stagingDir)
+                }).get()
+            } catch (_: Throwable) {
+                0
+            }
         }
 
         fun beginGeneration(): Long {
@@ -98,7 +182,13 @@ class NegativeStorage(private val context: Context) {
             return try {
                 serialExecutor.submit(Callable<File?> {
                     var pendingFile: File? = null
+                    var inflightMarker: File? = null
+                    var publishedUnconfirmed: File? = null
                     try {
+                        // Recover any unconfirmed `.inflight_*` files left by a prior crashed process
+                        // BEFORE evaluating/committing/evicting in this directory.
+                        ensureRecoveredOnSerialThread(destDir)
+
                         // Fast fail before any preparation if already superseded
                         if (!isGenerationActiveOnSerialThread(expectedGeneration)) {
                             runCatching { stagedFile.delete() }
@@ -119,35 +209,71 @@ class NegativeStorage(private val context: Context) {
                         pendingFile = claimed
 
                         var outFile = File(destDir, "NEG_$stamp.jpg")
-                        if (outFile.exists()) {
+                        if (outFile.exists() || inflightMarkerFor(destDir, outFile.name).exists()) {
                             outFile = File(destDir, "NEG_${stamp}_${System.nanoTime() % 10000}.jpg")
                         }
 
                         beforePublish()
 
                         // Phase 2 (Explicit commit authorization gate): unapproved tasks must NOT
-                        // publish into `destDir` or evict any existing committed negative.
+                        // touch `destDir`, write a marker, publish, or evict any existing negative.
                         if (!isGenerationActiveOnSerialThread(expectedGeneration)) {
                             runCatching { claimed.delete() }
                             return@Callable null
                         }
 
-                        // Phase 3 (Atomic publish + in-flight supersede rollback before any eviction)
+                        // Phase 3 (Crash-safe two-phase publish):
+                        // Step 3a: Persist & fsync `.inflight_<name>` BEFORE renaming to `NEG_*.jpg`.
+                        // If the process is SIGKILL'd after renameTo, restarts ignore & roll back `outFile`.
+                        val marker = inflightMarkerFor(destDir, outFile.name)
+                        FileOutputStream(marker).use { fos ->
+                            fos.write("unconfirmed\n".toByteArray(Charsets.UTF_8))
+                            fos.flush()
+                            runCatching { fos.fd.sync() }
+                        }
+                        inflightMarker = marker
+
+                        // Step 3b: Move claimed file into `destDir/NEG_*.jpg` (still unconfirmed while marker exists)
                         if (!publishFile(claimed, outFile)) {
                             runCatching { claimed.delete() }
+                            runCatching { marker.delete() }
                             return@Callable null
                         }
                         pendingFile = null
+                        publishedUnconfirmed = outFile
+
+                        // Step 3c: Final confirmation gate. If superseded in-flight, roll back `outFile`
+                        // FIRST and delete `marker` ONLY once `outFile` is gone (preserving crash safety
+                        // even on partial rollback) and NEVER invoke eviction.
                         if (!isGenerationActiveOnSerialThread(expectedGeneration)) {
                             runCatching { outFile.delete() }
+                            if (!outFile.exists()) {
+                                runCatching { marker.delete() }
+                            }
                             return@Callable null
                         }
+
+                        // Step 3d: Single atomic commit confirmation point — removing `.inflight_*`
+                        // promotes `outFile` from unconfirmed to durably committed.
+                        if (!marker.delete() && marker.exists()) {
+                            runCatching { outFile.delete() }
+                            if (!outFile.exists()) {
+                                runCatching { marker.delete() }
+                            }
+                            return@Callable null
+                        }
+                        inflightMarker = null
+                        publishedUnconfirmed = null
 
                         trimCommittedNegativesInDir(destDir, maxKeep, listDirFiles)
                         outFile
                     } catch (_: Throwable) {
                         runCatching { stagedFile.delete() }
                         pendingFile?.let { runCatching { it.delete() } }
+                        publishedUnconfirmed?.let { runCatching { it.delete() } }
+                        if (publishedUnconfirmed?.exists() != true) {
+                            inflightMarker?.let { runCatching { it.delete() } }
+                        }
                         null
                     }
                 }).get()
@@ -163,6 +289,13 @@ class NegativeStorage(private val context: Context) {
     }
 
     private val coordinator = ImportCommitCoordinator()
+
+    init {
+        coordinator.scheduleStartupRecovery(
+            destDirProvider = { negativesDir },
+            stagingDirProvider = { stagingDir }
+        )
+    }
 
     fun beginImportGeneration(): Long = coordinator.beginGeneration()
 

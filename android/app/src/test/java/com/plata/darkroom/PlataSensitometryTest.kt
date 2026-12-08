@@ -1127,4 +1127,117 @@ class PlataSensitometryTest {
             }
         }
     }
+
+    @Test
+    fun round8AuditA10CrashAfterRenameBeforeRollbackRecoversCleanlyAndEvictsOnlyOne() {
+        val dir = kotlin.io.path.createTempDirectory("ag47_r8_crash_dir").toFile()
+        val staging = kotlin.io.path.createTempDirectory("ag47_r8_crash_stage").toFile()
+        try {
+            val baseTime = 1_700_000_000_000L
+            for (i in 1..40) {
+                val f = File(dir, String.format(java.util.Locale.US, "NEG_20261208_0003%02d_000.jpg", i))
+                f.writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), i.toByte()))
+                f.setLastModified(baseTime + i * 1000L)
+            }
+
+            // Spawn a REAL child JVM that supersedes gen1, performs renameTo(NEG_*.jpg),
+            // and immediately terminates with Runtime.getRuntime().halt(99) BEFORE rollback/confirmation!
+            val javaBin = File(System.getProperty("java.home"), "bin/java").absolutePath
+            val classpath = System.getProperty("java.class.path")
+            val proc = ProcessBuilder(
+                javaBin,
+                "-cp",
+                classpath,
+                "com.plata.darkroom.Round8CrashAfterRenameChildDriver",
+                dir.absolutePath,
+                staging.absolutePath
+            ).redirectErrorStream(true).start()
+            val childOutput = proc.inputStream.bufferedReader().readText()
+            val exitCode = proc.waitFor()
+            assertEquals("Child JVM must terminate via Runtime.halt(99); output=$childOutput", 99, exitCode)
+
+            // Verify crash actually left an unconfirmed NEG_*.jpg + its `.inflight_*` marker on disk
+            val rawNegCount = dir.listFiles()?.count {
+                it.isFile && it.name.startsWith("NEG_") && it.extension.equals("jpg", ignoreCase = true)
+            } ?: 0
+            val markerCount = dir.listFiles()?.count {
+                it.isFile && it.name.startsWith(com.plata.darkroom.data.NegativeStorage.INFLIGHT_MARKER_PREFIX)
+            } ?: 0
+            assertEquals("Crash must leave 41 raw NEG_*.jpg files (40 confirmed + 1 unconfirmed)", 41, rawNegCount)
+            assertEquals("Crash must leave 1 durable `.inflight_*` marker", 1, markerCount)
+
+            // Immediately on simulated restart (BEFORE recovery even runs!), readers/counters MUST see 40 (NOT 41)!
+            val committedBeforeRecovery = dir.listFiles()?.count {
+                com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it)
+            } ?: 0
+            assertEquals("Restarted process must see exactly 40 confirmed negatives before recovery", 40, committedBeforeRecovery)
+
+            // Next normal commit in fresh JVM #2 coordinator must auto-recover & delete the unconfirmed file,
+            // commit the new negative, and evict ONLY ONE oldest original negative (NEG #1), keeping NEG #2 intact!
+            val coordinator2 = com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator()
+            try {
+                val genNext = coordinator2.beginGeneration()
+                val stagedNext = File(staging, "stage_r8_next.tmp").apply {
+                    writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 77))
+                }
+                val committedNext = coordinator2.commitStagedFile(
+                    stagedFile = stagedNext,
+                    destDir = dir,
+                    expectedGeneration = genNext,
+                    maxKeep = 40
+                )
+                assertNotNull("Next normal commit after restart must succeed", committedNext)
+                assertTrue(committedNext!!.exists())
+
+                val finalRawNegs = dir.listFiles()?.filter {
+                    it.isFile && it.name.startsWith("NEG_") && it.extension.equals("jpg", ignoreCase = true)
+                } ?: emptyList()
+                val finalMarkers = dir.listFiles()?.filter {
+                    it.isFile && it.name.startsWith(com.plata.darkroom.data.NegativeStorage.INFLIGHT_MARKER_PREFIX)
+                } ?: emptyList()
+
+                assertEquals("Zero `.inflight_*` markers may remain after recovery + commit", 0, finalMarkers.size)
+                assertEquals("Directory must hold exactly 40 NEG_*.jpg files (unconfirmed file removed)", 40, finalRawNegs.size)
+                assertEquals(40, finalRawNegs.count { com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it) })
+                assertFalse("Oldest original NEG #1 should be evicted by the 1 valid new commit", File(dir, "NEG_20261208_000301_000.jpg").exists())
+                assertTrue("Second-oldest original NEG #2 MUST survive (only 1 evicted, NOT 2!)", File(dir, "NEG_20261208_000302_000.jpg").exists())
+            } finally {
+                coordinator2.shutdown()
+            }
+        } finally {
+            dir.deleteRecursively()
+            staging.deleteRecursively()
+        }
+    }
+}
+
+/**
+ * Helper entrypoint spawned in a separate child JVM by [PlataSensitometryTest.round8AuditA10CrashAfterRenameBeforeRollbackRecoversCleanlyAndEvictsOnlyOne]
+ * to exercise real process termination (`Runtime.halt`) between `renameTo(NEG_*.jpg)` and rollback/confirmation.
+ */
+object Round8CrashAfterRenameChildDriver {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val dir = File(args[0])
+        val staging = File(args[1])
+        lateinit var coordinator: com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator
+        coordinator = com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator(
+            publishFile = { src, dst ->
+                // Supersede gen1 right as rename runs, execute the real renameTo, then immediately halt JVM!
+                coordinator.beginGeneration()
+                val ok = src.renameTo(dst)
+                if (!ok) {
+                    Runtime.getRuntime().halt(98)
+                }
+                Runtime.getRuntime().halt(99)
+                true
+            }
+        )
+        val gen1 = coordinator.beginGeneration()
+        val staged1 = File(staging, "stage_r8_crash.tmp").apply {
+            writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 66))
+        }
+        coordinator.commitStagedFile(staged1, dir, expectedGeneration = gen1, maxKeep = 40)
+        Runtime.getRuntime().halt(97)
+    }
 }
