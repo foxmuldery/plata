@@ -568,17 +568,15 @@ struct CameraScreenView: View {
 
                 Spacer(minLength: 10)
 
-                // MIDDLE HERO ROW: Left Hero 94pt Lathe-Turned Silver Shutter (natural extended thumb arc) | Right Vertical Pair ([PRINT] + [Selfie Flip])
-                HStack(alignment: .center, spacing: 18) {
-                    Button {
-                        handleShutterTap()
-                    } label: {
-                        LatheTurnedShutterAssembly(outerDiameter: 94)
-                    }
-                    .buttonStyle(MachinedShutterButtonStyle())
-                    .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
+                // MIDDLE HERO ROW: Upper-Left [Selfie Flip] & Lower-Left [PRINT] flanking Hero 94pt Shutter,
+                // pulled inward to leave generous matte-black Vulcanite palm-rest margin along the right phone edge!
+                HStack(alignment: .center, spacing: isCompactGrip ? 10 : 14) {
+                    VStack(spacing: isCompactGrip ? 10 : 14) {
+                        CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
+                            camera.toggleCameraPosition()
+                            showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
+                        }
 
-                    VStack(spacing: 10) {
                         UnifiedPrintLabSwitch(
                             thumbImage: latestThumb,
                             fallbackImage: starterPreview,
@@ -599,14 +597,17 @@ struct CameraScreenView: View {
                                 onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
                             }
                         )
-
-                        CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
-                            camera.toggleCameraPosition()
-                            showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
-                        }
                     }
+
+                    Button {
+                        handleShutterTap()
+                    } label: {
+                        LatheTurnedShutterAssembly(outerDiameter: 94)
+                    }
+                    .buttonStyle(MachinedShutterButtonStyle())
+                    .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
                 }
-                .padding(.trailing, 14)
+                .padding(.trailing, isCompactGrip ? 20 : 32)
 
                 Spacer(minLength: 10)
 

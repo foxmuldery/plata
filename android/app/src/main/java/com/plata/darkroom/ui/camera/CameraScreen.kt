@@ -824,11 +824,32 @@ fun CameraScreen(
                             )
                         }
 
-                        // Middle Hero Row: Left Hero 94dp Lathe-Turned Silver Shutter (natural extended thumb arc) | Right Vertical Pair ([PRINT] + [Selfie Flip])
+                        // Middle Hero Row: Upper-Left [Selfie Flip] & Lower-Left [PRINT] flanking Hero 94dp Shutter,
+                        // pulled inward to leave generous matte-black Vulcanite palm-rest margin along the right phone edge!
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            modifier = Modifier.padding(end = 18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                CameraSelfieFlipButton(
+                                    isFrontCamera = isFrontCamera,
+                                    audio = audio,
+                                    onTap = onToggleCameraPosition
+                                )
+                                UnifiedPrintLabSwitch(
+                                    currentNegative = currentNegative,
+                                    negativeCount = negativeCount,
+                                    pulseActive = printQuickPulseActive,
+                                    audio = audio,
+                                    onOpenPrintRoom = onOpenPrintRoom,
+                                    onOpenDarkroom = onOpenDarkroom
+                                )
+                            }
+
                             LatheTurnedShutterButton(
                                 outerDiameter = 94.dp,
                                 isCountdownActive = selfTimerRemaining > 0,
@@ -838,25 +859,6 @@ fun CameraScreen(
                                     onShutterPressed()
                                 }
                             )
-
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                UnifiedPrintLabSwitch(
-                                    currentNegative = currentNegative,
-                                    negativeCount = negativeCount,
-                                    pulseActive = printQuickPulseActive,
-                                    audio = audio,
-                                    onOpenPrintRoom = onOpenPrintRoom,
-                                    onOpenDarkroom = onOpenDarkroom
-                                )
-                                CameraSelfieFlipButton(
-                                    isFrontCamera = isFrontCamera,
-                                    audio = audio,
-                                    onTap = onToggleCameraPosition
-                                )
-                            }
                         }
 
                         // Bottom: Wide Machined-Steel Recessed 35mm Film-Back Memo Window
