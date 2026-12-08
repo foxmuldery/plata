@@ -3210,7 +3210,23 @@ struct FullRotaryShutterDial: View {
     }
 
     var body: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 6) {
+            // Delicate machined recessed live shutter readout window directly ABOVE dial (zero thumb occlusion while turning!)
+            Text(readoutDisplay)
+                .font(.system(size: 8.6, weight: .semibold, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(isVirtualNDActive ? Color(red: 0.96, green: 0.74, blue: 0.36) : Color(white: 0.88))
+                .lineLimit(1)
+                .frame(width: 56, height: 18)
+                .background(
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .fill(Color(white: 0.05))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .stroke(Color.white.opacity(0.22), lineWidth: 0.8)
+                )
+
             ZStack {
                 Canvas { ctx, size in
                     let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
@@ -3354,22 +3370,6 @@ struct FullRotaryShutterDial: View {
                     }
                 }
             }
-
-            // Delicate machined recessed live shutter readout window directly beneath dial
-            Text(readoutDisplay)
-                .font(.system(size: 8.6, weight: .semibold, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(isVirtualNDActive ? Color(red: 0.96, green: 0.74, blue: 0.36) : Color(white: 0.88))
-                .lineLimit(1)
-                .frame(width: 56, height: 18)
-                .background(
-                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                        .fill(Color(white: 0.05))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                        .stroke(Color.white.opacity(0.22), lineWidth: 0.8)
-                )
         }
     }
 }
@@ -3387,7 +3387,23 @@ struct FullRotaryEVDial: View {
 
     var body: some View {
         let isOffset = abs(evBias) > 0.05
-        return VStack(spacing: 5) {
+        return VStack(spacing: 6) {
+            // Delicate machined recessed EV readout window directly ABOVE dial (zero thumb occlusion while turning!)
+            Text(String(format: "%@%.1f EV", evBias > 0.05 ? "+" : "", evBias))
+                .font(.system(size: 8.6, weight: .semibold, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(isOffset ? PlataColors.crimsonReadout : Color(white: 0.88))
+                .lineLimit(1)
+                .frame(width: 56, height: 18)
+                .background(
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .fill(Color(white: 0.05))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .stroke(isOffset ? PlataColors.crimsonAccent.opacity(0.65) : Color.white.opacity(0.22), lineWidth: 0.8)
+                )
+
             ZStack {
                 Canvas { ctx, size in
                     let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
@@ -3531,22 +3547,6 @@ struct FullRotaryEVDial: View {
                     }
                 }
             }
-
-            // Delicate machined recessed EV readout window directly beneath dial
-            Text(String(format: "%@%.1f EV", evBias > 0.05 ? "+" : "", evBias))
-                .font(.system(size: 8.6, weight: .semibold, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(isOffset ? PlataColors.crimsonReadout : Color(white: 0.88))
-                .lineLimit(1)
-                .frame(width: 56, height: 18)
-                .background(
-                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                        .fill(Color(white: 0.05))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                        .stroke(isOffset ? PlataColors.crimsonAccent.opacity(0.65) : Color.white.opacity(0.22), lineWidth: 0.8)
-                )
         }
     }
 }

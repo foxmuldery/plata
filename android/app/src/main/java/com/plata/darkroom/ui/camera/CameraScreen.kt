@@ -824,11 +824,21 @@ fun CameraScreen(
                             )
                         }
 
-                        // Middle Hero Row: Left Vertical Pair ([PRINT] + [Selfie Flip]) | Right Hero 94dp Lathe-Turned Silver Shutter
+                        // Middle Hero Row: Left Hero 94dp Lathe-Turned Silver Shutter (natural extended thumb arc) | Right Vertical Pair ([PRINT] + [Selfie Flip])
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(18.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            LatheTurnedShutterButton(
+                                outerDiameter = 94.dp,
+                                isCountdownActive = selfTimerRemaining > 0,
+                                onClick = {
+                                    isDrawerOpen = false
+                                    isEvVernierOpen = false
+                                    onShutterPressed()
+                                }
+                            )
+
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -847,16 +857,6 @@ fun CameraScreen(
                                     onTap = onToggleCameraPosition
                                 )
                             }
-
-                            LatheTurnedShutterButton(
-                                outerDiameter = 94.dp,
-                                isCountdownActive = selfTimerRemaining > 0,
-                                onClick = {
-                                    isDrawerOpen = false
-                                    isEvVernierOpen = false
-                                    onShutterPressed()
-                                }
-                            )
                         }
 
                         // Bottom: Wide Machined-Steel Recessed 35mm Film-Back Memo Window

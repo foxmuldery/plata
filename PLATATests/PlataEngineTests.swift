@@ -1468,4 +1468,18 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(payload.warningsCount, 1)
         XCTAssertEqual(payload.errorsCount, 1)
     }
+
+    func testFrontAndBackCameraLandscapeVideoRotationAngles() {
+        // Rear camera sensor 0° aligns with .landscapeRight (notch left), 180° with .landscapeLeft (notch right)
+        XCTAssertEqual(CameraSessionManager.videoRotationAngle(for: .portrait, isFrontCamera: false), 90)
+        XCTAssertEqual(CameraSessionManager.videoRotationAngle(for: .portraitUpsideDown, isFrontCamera: false), 270)
+        XCTAssertEqual(CameraSessionManager.videoRotationAngle(for: .landscapeRight, isFrontCamera: false), 0)
+        XCTAssertEqual(CameraSessionManager.videoRotationAngle(for: .landscapeLeft, isFrontCamera: false), 180)
+
+        // Front camera faces the opposite side -> 180° opposite in landscape so live preview & capture stay upright
+        XCTAssertEqual(CameraSessionManager.videoRotationAngle(for: .portrait, isFrontCamera: true), 90)
+        XCTAssertEqual(CameraSessionManager.videoRotationAngle(for: .portraitUpsideDown, isFrontCamera: true), 270)
+        XCTAssertEqual(CameraSessionManager.videoRotationAngle(for: .landscapeRight, isFrontCamera: true), 180)
+        XCTAssertEqual(CameraSessionManager.videoRotationAngle(for: .landscapeLeft, isFrontCamera: true), 0)
+    }
 }

@@ -568,8 +568,16 @@ struct CameraScreenView: View {
 
                 Spacer(minLength: 10)
 
-                // MIDDLE HERO ROW: Left Vertical Pair ([PRINT] + [Selfie Flip]) | Right Hero 94pt Lathe-Turned Silver Shutter
+                // MIDDLE HERO ROW: Left Hero 94pt Lathe-Turned Silver Shutter (natural extended thumb arc) | Right Vertical Pair ([PRINT] + [Selfie Flip])
                 HStack(alignment: .center, spacing: 18) {
+                    Button {
+                        handleShutterTap()
+                    } label: {
+                        LatheTurnedShutterAssembly(outerDiameter: 94)
+                    }
+                    .buttonStyle(MachinedShutterButtonStyle())
+                    .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
+
                     VStack(spacing: 10) {
                         UnifiedPrintLabSwitch(
                             thumbImage: latestThumb,
@@ -597,16 +605,8 @@ struct CameraScreenView: View {
                             showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
                         }
                     }
-
-                    Button {
-                        handleShutterTap()
-                    } label: {
-                        LatheTurnedShutterAssembly(outerDiameter: 94)
-                    }
-                    .buttonStyle(MachinedShutterButtonStyle())
-                    .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
                 }
-                .padding(.trailing, 16)
+                .padding(.trailing, 14)
 
                 Spacer(minLength: 10)
 

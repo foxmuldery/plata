@@ -148,6 +148,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
     /// never restart the camera after the user paused or entered Darkroom/Print Room.
     private nonisolated(unsafe) var desiredRunning: Bool = false
     private nonisolated(unsafe) var isFrontCameraUnsafe: Bool = false
+    private nonisolated(unsafe) var activeInterfaceOrientation: UIInterfaceOrientation = .portrait
     private nonisolated(unsafe) var activeRotationAngle: CGFloat = 90
     private nonisolated(unsafe) var lastTelemetryTimestamp: CFTimeInterval = 0
     private nonisolated(unsafe) var lastTvMeterTimestamp: CFTimeInterval = 0
@@ -304,7 +305,8 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 return
             }
 
-            let angle = self.activeRotationAngle
+            let angle = Self.videoRotationAngle(for: self.activeInterfaceOrientation, isFrontCamera: targetFront)
+            self.activeRotationAngle = angle
             if let vConn = vOut.connection(with: .video) {
                 vConn.isEnabled = true
                 if vConn.isVideoRotationAngleSupported(angle) {
@@ -555,25 +557,47 @@ final class CameraSessionManager: NSObject, ObservableObject {
         setSnapFocus(snapFocusMode.next())
     }
 
-    /// Synchronizes both live Metal video feed and still photo output rotation with the active UI orientation
-    /// so Portrait (90°), Landscape Right (0° — natural right-hand shutter), and Landscape Left (180°) stay 100% upright.
-    func updateInterfaceOrientation(_ orientation: UIInterfaceOrientation) {
-        let targetAngle: CGFloat
+    /// Computes the exact AVFoundation `videoRotationAngle` for a given `UIInterfaceOrientation` and lens position.
+    /// Rear camera sensor `0°` aligns with `.landscapeRight` (notch on left), whereas the opposing front-facing
+    /// sensor requires a 180° opposite angle in landscape (`.landscapeRight -> 180°`, `.landscapeLeft -> 0°`) so
+    /// both live viewfinder preview and captured stills stay 100% upright.
+    nonisolated static func videoRotationAngle(
+        for orientation: UIInterfaceOrientation,
+        isFrontCamera: Bool
+    ) -> CGFloat {
         switch orientation {
-        case .landscapeRight:     targetAngle = 0
-        case .landscapeLeft:      targetAngle = 180
-        case .portraitUpsideDown: targetAngle = 270
-        case .portrait:           targetAngle = 90
-        default:                  return
+        case .portrait:
+            return 90
+        case .portraitUpsideDown:
+            return 270
+        case .landscapeRight:
+            return isFrontCamera ? 180 : 0
+        case .landscapeLeft:
+            return isFrontCamera ? 0 : 180
+        default:
+            return 90
+        }
+    }
+
+    /// Synchronizes both live Metal video feed and still photo output rotation with the active UI orientation
+    /// for both rear and front cameras so Portrait and Landscape orientations stay 100% upright.
+    func updateInterfaceOrientation(_ orientation: UIInterfaceOrientation) {
+        switch orientation {
+        case .portrait, .portraitUpsideDown, .landscapeRight, .landscapeLeft:
+            break
+        default:
+            return
         }
         sessionQueue.async { [weak self] in
             guard let self else { return }
-            guard self.activeRotationAngle != targetAngle else { return }
+            self.activeInterfaceOrientation = orientation
+            let targetAngle = Self.videoRotationAngle(for: orientation, isFrontCamera: self.isFrontCameraUnsafe)
             self.activeRotationAngle = targetAngle
             if let vConn = self.videoOutput.connection(with: .video),
-               vConn.isVideoRotationAngleSupported(targetAngle),
-               vConn.videoRotationAngle != targetAngle {
-                vConn.videoRotationAngle = targetAngle
+               vConn.isVideoRotationAngleSupported(targetAngle) {
+                if vConn.videoRotationAngle != targetAngle {
+                    vConn.videoRotationAngle = targetAngle
+                }
                 if vConn.isVideoMirroringSupported {
                     vConn.automaticallyAdjustsVideoMirroring = false
                     vConn.isVideoMirrored = self.isFrontCameraUnsafe

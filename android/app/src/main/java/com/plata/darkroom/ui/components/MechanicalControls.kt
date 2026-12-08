@@ -2296,8 +2296,28 @@ fun FullRotaryShutterDial(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        // Machined recessed live shutter readout window ABOVE dial (zero thumb occlusion while turning!)
+        Box(
+            modifier = Modifier
+                .size(width = 56.dp, height = 18.dp)
+                .clip(RoundedCornerShape(4.5.dp))
+                .background(Color(0xFF0D0E10))
+                .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(4.5.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = readoutText,
+                color = Color(0xFFE0E2E6),
+                fontSize = 8.6.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
         Box(
             modifier = Modifier
                 .size(diameter)
@@ -2415,25 +2435,6 @@ fun FullRotaryShutterDial(
                 drawPath(tri, color = PlataMaterialColors.CrimsonAccent)
             }
         }
-
-        Box(
-            modifier = Modifier
-                .size(width = 56.dp, height = 18.dp)
-                .clip(RoundedCornerShape(4.5.dp))
-                .background(Color(0xFF0D0E10))
-                .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(4.5.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = readoutText,
-                color = Color(0xFFE0E2E6),
-                fontSize = 8.6.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
     }
 }
 
@@ -2474,8 +2475,32 @@ fun FullRotaryEVDial(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        // Machined recessed EV readout window ABOVE dial (zero thumb occlusion while turning!)
+        Box(
+            modifier = Modifier
+                .size(width = 56.dp, height = 18.dp)
+                .clip(RoundedCornerShape(4.5.dp))
+                .background(Color(0xFF0D0E10))
+                .border(
+                    0.8.dp,
+                    if (isOffset) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.22f),
+                    RoundedCornerShape(4.5.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = String.format(Locale.US, "%s%.1f EV", if (evBias > 0.05f) "+" else "", evBias),
+                color = if (isOffset) PlataMaterialColors.CrimsonReadout else Color(0xFFE0E2E6),
+                fontSize = 8.6.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
         Box(
             modifier = Modifier
                 .size(diameter)
@@ -2597,29 +2622,6 @@ fun FullRotaryEVDial(
                 }
                 drawPath(tri, color = PlataMaterialColors.CrimsonAccent)
             }
-        }
-
-        Box(
-            modifier = Modifier
-                .size(width = 56.dp, height = 18.dp)
-                .clip(RoundedCornerShape(4.5.dp))
-                .background(Color(0xFF0D0E10))
-                .border(
-                    0.8.dp,
-                    if (isOffset) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.22f),
-                    RoundedCornerShape(4.5.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = String.format(Locale.US, "%s%.1f EV", if (evBias > 0.05f) "+" else "", evBias),
-                color = if (isOffset) PlataMaterialColors.CrimsonReadout else Color(0xFFE0E2E6),
-                fontSize = 8.6.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false
-            )
         }
     }
 }
