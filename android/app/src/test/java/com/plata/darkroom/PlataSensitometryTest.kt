@@ -960,4 +960,171 @@ class PlataSensitometryTest {
             staging.deleteRecursively()
         }
     }
+
+    @Test
+    fun round7AuditA10SupersededTaskPausedAfterCheckBeforeRenameNeverCommitsOrEvicts() {
+        fun populate40Negatives(dir: File) {
+            val baseTime = 1_700_000_000_000L
+            for (i in 1..40) {
+                val f = File(dir, String.format(java.util.Locale.US, "NEG_20261208_0002%02d_000.jpg", i))
+                f.writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), i.toByte()))
+                f.setLastModified(baseTime + i * 1000L)
+            }
+        }
+
+        // Case A: Old task passed entry check & reversible preparation, paused right before commit gate (`beforePublish`)
+        run {
+            val dir = kotlin.io.path.createTempDirectory("ag47_r7_caseA_dir").toFile()
+            val staging = kotlin.io.path.createTempDirectory("ag47_r7_caseA_stage").toFile()
+            val pausedBeforeCommit = java.util.concurrent.CountDownLatch(1)
+            val releaseOldTask = java.util.concurrent.CountDownLatch(1)
+            val publishCalls = java.util.concurrent.atomic.AtomicInteger(0)
+            val hookCalls = java.util.concurrent.atomic.AtomicInteger(0)
+
+            val coordinator = com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator(
+                beforePublish = {
+                    if (hookCalls.incrementAndGet() == 1) {
+                        pausedBeforeCommit.countDown()
+                        releaseOldTask.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    }
+                },
+                publishFile = { src, dst ->
+                    publishCalls.incrementAndGet()
+                    src.renameTo(dst)
+                }
+            )
+            try {
+                populate40Negatives(dir)
+                val gen1 = coordinator.beginGeneration()
+                val staged1 = File(staging, "stage_r7_a1.tmp").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 11)) }
+
+                var res1: File? = File("sentinel")
+                val t1 = Thread { res1 = coordinator.commitStagedFile(staged1, dir, expectedGeneration = gen1, maxKeep = 40) }
+                t1.start()
+                assertTrue(pausedBeforeCommit.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+                val startNs = System.nanoTime()
+                val gen2 = coordinator.beginGeneration()
+                val mainElapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                assertEquals(gen1 + 1L, gen2)
+                assertTrue("Main thread must not block while old task is paused before publish", mainElapsedMs < 100L)
+
+                releaseOldTask.countDown()
+                t1.join(5000)
+
+                org.junit.Assert.assertNull("Superseded gen1 paused before commit gate must NOT commit", res1)
+                assertEquals("Unapproved gen1 must NEVER invoke publishFile on destDir", 0, publishCalls.get())
+                assertEquals(0, staging.listFiles()?.size ?: 0)
+                assertEquals(40, dir.listFiles()?.count { com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it) })
+                assertTrue("Oldest NEG #1 must NOT be evicted", File(dir, "NEG_20261208_000201_000.jpg").exists())
+
+                // Latest gen2 commits cleanly afterward
+                val staged2 = File(staging, "stage_r7_a2.tmp").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 22)) }
+                val res2 = coordinator.commitStagedFile(staged2, dir, expectedGeneration = gen2, maxKeep = 40)
+                assertNotNull(res2)
+                assertTrue(res2!!.exists())
+                assertEquals(1, publishCalls.get())
+                assertEquals(40, dir.listFiles()?.count { com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it) })
+            } finally {
+                releaseOldTask.countDown()
+                coordinator.shutdown()
+                dir.deleteRecursively()
+                staging.deleteRecursively()
+            }
+        }
+
+        // Case B: Old task paused inside custom File.renameTo(dest) override (exact Round 7 repro fixture)
+        run {
+            val dir = kotlin.io.path.createTempDirectory("ag47_r7_caseB_dir").toFile()
+            val staging = kotlin.io.path.createTempDirectory("ag47_r7_caseB_stage").toFile()
+            val enteredRename = java.util.concurrent.CountDownLatch(1)
+            val releaseRename = java.util.concurrent.CountDownLatch(1)
+            val publishCalls = java.util.concurrent.atomic.AtomicInteger(0)
+
+            val coordinator = com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator(
+                publishFile = { src, dst ->
+                    publishCalls.incrementAndGet()
+                    src.renameTo(dst)
+                }
+            )
+            try {
+                populate40Negatives(dir)
+                val gen1 = coordinator.beginGeneration()
+                val backing = File(staging, "stage_r7_b1.tmp").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 33)) }
+                val pausingStagedFile = object : File(backing.absolutePath) {
+                    override fun renameTo(dest: File): Boolean {
+                        enteredRename.countDown()
+                        releaseRename.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        return super.renameTo(dest)
+                    }
+                }
+
+                var res1: File? = File("sentinel")
+                val t1 = Thread { res1 = coordinator.commitStagedFile(pausingStagedFile, dir, expectedGeneration = gen1, maxKeep = 40) }
+                t1.start()
+                assertTrue(enteredRename.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+                val startNs = System.nanoTime()
+                val gen2 = coordinator.beginGeneration()
+                val mainElapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                assertEquals(gen1 + 1L, gen2)
+                assertTrue("Main thread must not block while stagedFile.renameTo is paused", mainElapsedMs < 100L)
+
+                releaseRename.countDown()
+                t1.join(5000)
+
+                org.junit.Assert.assertNull("Superseded gen1 paused in stagedFile.renameTo must NOT commit", res1)
+                assertEquals("Superseded gen1 must NEVER touch destDir via publishFile", 0, publishCalls.get())
+                assertEquals(0, staging.listFiles()?.size ?: 0)
+                assertEquals(40, dir.listFiles()?.count { com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it) })
+                assertTrue("Oldest NEG #1 must NOT be evicted", File(dir, "NEG_20261208_000201_000.jpg").exists())
+            } finally {
+                releaseRename.countDown()
+                coordinator.shutdown()
+                dir.deleteRecursively()
+                staging.deleteRecursively()
+            }
+        }
+
+        // Case C: Superseded literally in-flight inside publishFile rename syscall -> must roll back & NEVER evict
+        run {
+            val dir = kotlin.io.path.createTempDirectory("ag47_r7_caseC_dir").toFile()
+            val staging = kotlin.io.path.createTempDirectory("ag47_r7_caseC_stage").toFile()
+            val enteredPublish = java.util.concurrent.CountDownLatch(1)
+            val releasePublish = java.util.concurrent.CountDownLatch(1)
+
+            val coordinator = com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator(
+                publishFile = { src, dst ->
+                    enteredPublish.countDown()
+                    releasePublish.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    src.renameTo(dst)
+                }
+            )
+            try {
+                populate40Negatives(dir)
+                val gen1 = coordinator.beginGeneration()
+                val staged1 = File(staging, "stage_r7_c1.tmp").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 44)) }
+
+                var res1: File? = File("sentinel")
+                val t1 = Thread { res1 = coordinator.commitStagedFile(staged1, dir, expectedGeneration = gen1, maxKeep = 40) }
+                t1.start()
+                assertTrue(enteredPublish.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+                val gen2 = coordinator.beginGeneration()
+                assertEquals(gen1 + 1L, gen2)
+                releasePublish.countDown()
+                t1.join(5000)
+
+                org.junit.Assert.assertNull("In-flight superseded gen1 must roll back and return null", res1)
+                assertEquals(0, staging.listFiles()?.size ?: 0)
+                assertEquals(40, dir.listFiles()?.count { com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it) })
+                assertTrue("Oldest NEG #1 must NOT be evicted on rollback", File(dir, "NEG_20261208_000201_000.jpg").exists())
+            } finally {
+                releasePublish.countDown()
+                coordinator.shutdown()
+                dir.deleteRecursively()
+                staging.deleteRecursively()
+            }
+        }
+    }
 }

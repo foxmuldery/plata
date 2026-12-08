@@ -50,12 +50,17 @@ class NegativeStorage(private val context: Context) {
      * serial queue plus a wait-free [AtomicLong] generation counter:
      * - [beginGeneration] & [currentGeneration] NEVER block the caller (safe on Android Main thread)
      *   even when disk `listFiles()` / `delete()` inside a prior commit is slow.
-     * - Generation barriers and staged-file rename + eviction execute strictly in FIFO order on
-     *   the single background serial worker, preserving atomic generation checks without any
-     *   Main-thread monitor contention. Heavy JPEG encoding remains outside the serial queue.
+     * - Reversible preparation (claiming `stagedFile` into an internal hidden `.pending_*.tmp`
+     *   outside `destDir` and computing `outFile`) executes BEFORE the explicit commit gate.
+     * - At the commit gate on the single background serial worker, the coordinator verifies that
+     *   [expectedGeneration] is still active before publishing into `destDir/NEG_*.jpg`, and
+     *   verifies again before eviction (rolling back `outFile` and skipping eviction if superseded
+     *   while the publish rename was in flight). Heavy JPEG encoding stays outside the serial queue.
      */
     internal class ImportCommitCoordinator(
-        private val listDirFiles: (File) -> Array<File>? = { it.listFiles() }
+        private val listDirFiles: (File) -> Array<File>? = { it.listFiles() },
+        private val beforePublish: () -> Unit = {},
+        private val publishFile: (File, File) -> Boolean = { src, dst -> src.renameTo(dst) }
     ) {
         private val latestGeneration = AtomicLong(0L)
         private val serialExecutor = Executors.newSingleThreadExecutor { runnable ->
@@ -63,6 +68,12 @@ class NegativeStorage(private val context: Context) {
         }
         // Mutated and read exclusively on [serialExecutor]
         private var serialActiveGeneration: Long = 0L
+
+        private fun isGenerationActiveOnSerialThread(expectedGeneration: Long?): Boolean {
+            if (expectedGeneration == null) return true
+            return serialActiveGeneration == expectedGeneration &&
+                latestGeneration.get() == expectedGeneration
+        }
 
         fun beginGeneration(): Long {
             val gen = latestGeneration.incrementAndGet()
@@ -86,23 +97,59 @@ class NegativeStorage(private val context: Context) {
         ): File? {
             return try {
                 serialExecutor.submit(Callable<File?> {
-                    if (expectedGeneration != null &&
-                        (serialActiveGeneration != expectedGeneration || latestGeneration.get() != expectedGeneration)
-                    ) {
+                    var pendingFile: File? = null
+                    try {
+                        // Fast fail before any preparation if already superseded
+                        if (!isGenerationActiveOnSerialThread(expectedGeneration)) {
+                            runCatching { stagedFile.delete() }
+                            return@Callable null
+                        }
+
+                        // Phase 1 (Reversible preparation): claim stagedFile into an internal hidden
+                        // `.pending_*.tmp` in staging (never creating `NEG_*.jpg` in `destDir`) and
+                        // compute destination filename. `destDir` remains completely untouched here.
+                        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+                        val pendingDir = stagedFile.parentFile ?: destDir
+                        val claimed = File(pendingDir, ".pending_${stamp}_${System.nanoTime() % 100000}.tmp")
+                        if (!stagedFile.renameTo(claimed)) {
+                            runCatching { stagedFile.delete() }
+                            runCatching { claimed.delete() }
+                            return@Callable null
+                        }
+                        pendingFile = claimed
+
+                        var outFile = File(destDir, "NEG_$stamp.jpg")
+                        if (outFile.exists()) {
+                            outFile = File(destDir, "NEG_${stamp}_${System.nanoTime() % 10000}.jpg")
+                        }
+
+                        beforePublish()
+
+                        // Phase 2 (Explicit commit authorization gate): unapproved tasks must NOT
+                        // publish into `destDir` or evict any existing committed negative.
+                        if (!isGenerationActiveOnSerialThread(expectedGeneration)) {
+                            runCatching { claimed.delete() }
+                            return@Callable null
+                        }
+
+                        // Phase 3 (Atomic publish + in-flight supersede rollback before any eviction)
+                        if (!publishFile(claimed, outFile)) {
+                            runCatching { claimed.delete() }
+                            return@Callable null
+                        }
+                        pendingFile = null
+                        if (!isGenerationActiveOnSerialThread(expectedGeneration)) {
+                            runCatching { outFile.delete() }
+                            return@Callable null
+                        }
+
+                        trimCommittedNegativesInDir(destDir, maxKeep, listDirFiles)
+                        outFile
+                    } catch (_: Throwable) {
                         runCatching { stagedFile.delete() }
-                        return@Callable null
+                        pendingFile?.let { runCatching { it.delete() } }
+                        null
                     }
-                    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-                    var outFile = File(destDir, "NEG_$stamp.jpg")
-                    if (outFile.exists()) {
-                        outFile = File(destDir, "NEG_${stamp}_${System.nanoTime() % 10000}.jpg")
-                    }
-                    if (!stagedFile.renameTo(outFile)) {
-                        runCatching { stagedFile.delete() }
-                        return@Callable null
-                    }
-                    trimCommittedNegativesInDir(destDir, maxKeep, listDirFiles)
-                    outFile
                 }).get()
             } catch (_: Throwable) {
                 runCatching { stagedFile.delete() }
