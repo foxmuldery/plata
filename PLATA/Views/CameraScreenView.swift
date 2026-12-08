@@ -364,62 +364,51 @@ struct CameraScreenView: View {
         }
     }
 
-    // MARK: - v2.9.3 Authentic Rangefinder Landscape Layout (Real Camera Twin Circular Top Dials Side-by-Side on Right Grip!)
-    // Left ~69%: Full-Height Optical Stage (Top Silver Titanium Plate [● Ag47 | Optical Filter Strip | Sliders · Info]
-    //          + Massive Unobstructed Monochrome Viewfinder + Bottom Focal Wheel <-> Brushed-Silver 5-Key Waistband)
-    // Right ~31% (248pt Matte-Black Vulcanite Grip):
-    //          Top: Twin Complete Circular Knurled Camera Dials Side-by-Side (Shutter Speed + EV Compensation)
-    //          Middle: [PRINT] + [Selfie Flip] alongside Hero 94pt Concentric Silver Shutter
-    //          Bottom: Wide Machined-Steel 35mm Film-Back Memo Window (STREET 400 · ISO 400 · 36 EXP)
+    // MARK: - v2.9.6 Dual-Grip Balanced Rangefinder Landscape Layout (Approved Proposal B)
+    // Left Ergonomic Rail (82–94pt Anodized Deck): ● Ag47 + Vertical Focal Stop Ladder + Large Left-Thumb [PRINT]
+    // Center Optical Stage: Brushed Titanium Top Bar [Optical Filter Strip | Selfie · Sliders · Info]
+    //          + Enlarged Full-Height Unobstructed Monochrome Viewfinder (optional overlay Brushed-Silver Waistband)
+    // Right Matte-Black Vulcanite Grip (198–236pt):
+    //          Top: Twin Complete Circular Knurled Camera Dials Side-by-Side (Shutter Speed + EV Compensation, readouts above)
+    //          Middle: Centered 82–94pt Concentric Lathe-Turned Silver Shutter
+    //          Bottom: Full-Width Machined-Steel 35mm Film-Back Memo Window (STREET 400 · ISO 400 · 36 EXP)
 
     private var landscapeCameraBody: some View {
         let activeStops = camera.activeFocalStops(for: opticalPrefs.focalLengthMode)
         return GeometryReader { geo in
-            // Responsive right vulcanite grip: preserves ~69% optical viewfinder stage on compact landscape screens (e.g. 667pt)
-            let gripWidth = min(252.0, max(204.0, geo.size.width * 0.31))
+            let isCompactLandscape = geo.size.width < 760
+            let leftRailWidth: CGFloat = isCompactLandscape ? 82 : 94
+            let gripWidth = min(236.0, max(198.0, geo.size.width * 0.27))
             HStack(spacing: 0) {
-                // LEFT OPTICAL STAGE (~69% width): Titanium Top Plate + Massive Viewfinder + Focal Wheel / Silver Waistband
+                // LEFT ERGONOMIC RAIL: Brand + Vertical Focal Ladder + Large Left-Thumb [PRINT]
+                landscapeLeftControlRail(width: leftRailWidth, isCompact: isCompactLandscape, activeStops: activeStops)
+                    .opacity(camera.isCameraControlsFullscreen ? 0.12 : 1.0)
+                    .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
+
+                // CENTER OPTICAL STAGE: Titanium Top Plate + Enlarged Full-Height Unobstructed Viewfinder
                 VStack(spacing: 0) {
                     landscapeTopTitaniumPlate
                         .opacity(camera.isCameraControlsFullscreen ? 0.0 : 1.0)
                         .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
 
-                    viewfinderSection
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ZStack(alignment: .bottom) {
+                        viewfinderSection
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .padding(.vertical, 6)
 
-                    ZStack {
                         if isEVVernierOpen {
                             brushedSilverControlWaistband
-                                .transition(.opacity.combined(with: .scale(scale: 0.985)))
-                        } else {
-                            AdaptiveLensBarrelFocalWheel(
-                                stops: activeStops,
-                                selectedStop: camera.activeFocalStop,
-                                onSelectStop: { nextStop in
-                                    camera.setAdaptiveFocalStop(nextStop)
-                                    showStatus(
-                                        nextStop.isNativeOptical
-                                            ? l10n.trf("原生镜头 · %@ (%@)", nextStop.fullLabel, nextStop.lensTag)
-                                            : l10n.trf("焦段 · %@", nextStop.fullLabel)
-                                    )
-                                }
-                            )
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 5)
-                            .background(AnodizedDeckBackground(topHairline: true))
-                            .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                                .frame(height: 54)
+                                .padding(.bottom, 10)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
-                    .frame(height: 54)
-                    .padding(.bottom, 10)
-                    .background(Color.black)
                     .animation(PlataMotion.resolve(PlataMotion.drawerOpen, reduceMotion: reduceMotion), value: isEVVernierOpen)
-                    .opacity(camera.isCameraControlsFullscreen ? 0.12 : 1.0)
-                    .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
 
-                // RIGHT MATTE-BLACK VULCANITE CAMERA GRIP (responsive 204–252pt): Twin Circular Dials + Hero Shutter + Wide 35mm Film Window
+                // RIGHT MATTE-BLACK VULCANITE CAMERA GRIP: Twin Circular Dials + Centered Hero Shutter + Full-Width 35mm Film Window
                 landscapeRightVulcaniteGrip(width: gripWidth)
                     .opacity(camera.isCameraControlsFullscreen ? 0.12 : 1.0)
                     .animation(.easeInOut(duration: 0.18), value: camera.isCameraControlsFullscreen)
@@ -428,28 +417,126 @@ struct CameraScreenView: View {
         .ignoresSafeArea(edges: [.horizontal, .bottom])
     }
 
+    private func landscapeLeftControlRail(width railWidth: CGFloat, isCompact: Bool, activeStops: [AdaptiveFocalStop]) -> some View {
+        let printButtonSize: CGFloat = isCompact ? 46 : 52
+        return ZStack {
+            AnodizedDeckBackground(topHairline: false)
+            VStack(spacing: 0) {
+                // Top Brand Anchor level with the 44pt center titanium top plate
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    showDiagnosticsSheet = true
+                } label: {
+                    HStack(spacing: 4.5) {
+                        CrimsonPilotDot(size: 7.0, glow: false, concave: true)
+                        Text("Ag47")
+                            .font(.system(size: 14.5, weight: .bold))
+                            .tracking(-0.4)
+                            .foregroundStyle(PlataColors.engravedLabel)
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Ag47，点按打开机身设置与诊断")
+
+                Spacer(minLength: 6)
+
+                // Vertical CNC-Milled Focal Stop Ladder (Left-thumb selector)
+                VStack(spacing: isCompact ? 3 : 4) {
+                    ForEach(activeStops) { stop in
+                        let isSelected = stop.id == camera.activeFocalStop.id
+                        Button {
+                            HapticEngine.shared.keyClick()
+                            SoundEngine.shared.playFilterClick()
+                            camera.setAdaptiveFocalStop(stop)
+                            showStatus(
+                                stop.isNativeOptical
+                                    ? l10n.trf("原生镜头 · %@ (%@)", stop.fullLabel, stop.lensTag)
+                                    : l10n.trf("焦段 · %@", stop.fullLabel)
+                            )
+                        } label: {
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(
+                                        isSelected
+                                            ? PlataColors.crimsonAccent
+                                            : (stop.isNativeOptical
+                                                ? PlataColors.crimsonAccent.opacity(0.45)
+                                                : Color.white.opacity(0.20))
+                                    )
+                                    .frame(width: isSelected ? 5.5 : 3.5, height: isSelected ? 5.5 : 3.5)
+                                Text(isSelected ? "\(stop.shortLabel)mm" : stop.shortLabel)
+                                    .font(.system(size: isSelected ? 12.5 : 10.5, weight: isSelected ? .bold : .medium, design: .monospaced))
+                                    .monospacedDigit()
+                                    .foregroundStyle(isSelected ? Color.white : PlataColors.dimEngraving)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: isCompact ? 58 : 68, height: isCompact ? 29 : 32)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(isSelected ? Color.white.opacity(0.11) : Color.clear)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .stroke(isSelected ? Color.white.opacity(0.24) : Color.clear, lineWidth: 0.7)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(stop.fullLabel)
+                    }
+                }
+                .padding(.vertical, 8)
+                .padding(.horizontal, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.black.opacity(0.55))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.white.opacity(0.12), lineWidth: 0.7)
+                )
+
+                Spacer(minLength: 6)
+
+                // Large Left-Thumb Print Room / Darkroom Switch
+                UnifiedPrintLabSwitch(
+                    thumbImage: latestThumb,
+                    fallbackImage: starterPreview,
+                    negativeCount: negativeVault.negatives.count,
+                    pulseActive: printQuickPulseActive,
+                    outerSize: printButtonSize,
+                    onOpenPrintRoom: {
+                        let img = latestThumb ?? resolvedFallbackImage()
+                        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from landscape camera")
+                        if let onOpenPrintRoom {
+                            onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                        } else {
+                            onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                        }
+                    },
+                    onOpenDarkroom: {
+                        let img = latestThumb ?? resolvedFallbackImage()
+                        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from landscape camera")
+                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                    }
+                )
+                .padding(.bottom, 18)
+            }
+            .padding(.leading, 14)
+        }
+        .frame(width: railWidth)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(Color.white.opacity(0.14)).frame(width: 0.8)
+        }
+    }
+
     private var landscapeTopTitaniumPlate: some View {
         let darkEngraving = Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0)
         return HStack(spacing: 10) {
-            Button {
-                HapticEngine.shared.keyClick()
-                SoundEngine.shared.playFilterClick()
-                showDiagnosticsSheet = true
-            } label: {
-                HStack(spacing: 5.5) {
-                    CrimsonPilotDot(size: 7.5, glow: false, concave: true)
-                    Text("Ag47")
-                        .font(.system(size: 15.5, weight: .bold))
-                        .tracking(-0.4)
-                        .foregroundStyle(darkEngraving)
-                        .shadow(color: Color.white.opacity(0.45), radius: 0.3, y: 0.7)
-                }
-                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Ag47，点按打开机身设置与诊断")
-
             Spacer(minLength: 6)
 
             // 5-Plate Optical Glass Filter Carousel inlaid directly into the brushed titanium top deck
@@ -539,12 +626,11 @@ struct CameraScreenView: View {
                 .accessibilityLabel(l10n.tr("机身设置与诊断"))
             }
         }
-        .padding(.leading, 38)
-        .padding(.trailing, 14)
+        .padding(.horizontal, 14)
         .frame(height: 44)
         .background(
             SilverChromeTopPlateBackground()
-                .ignoresSafeArea(edges: [.top, .leading])
+                .ignoresSafeArea(edges: .top)
         )
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.black.opacity(0.85)).frame(height: 1.0)
@@ -552,17 +638,15 @@ struct CameraScreenView: View {
     }
 
     private func landscapeRightVulcaniteGrip(width gripWidth: CGFloat) -> some View {
-        let isCompactGrip = gripWidth < 232
-        let dialDiameter: CGFloat = isCompactGrip ? 70 : 80
-        let bottomPrintSize: CGFloat = 44
-        let bottomMemoWidth: CGFloat = isCompactGrip ? 132 : 146
-        let bottomRowWidth: CGFloat = bottomPrintSize + 8 + bottomMemoWidth
+        let isCompactGrip = gripWidth < 220
+        let dialDiameter: CGFloat = isCompactGrip ? 68 : 78
+        let shutterDiameter: CGFloat = isCompactGrip ? 82 : 94
         return ZStack {
             VulcaniteLeatheretteBackground(topSeam: false)
 
             VStack(spacing: 0) {
                 // TOP ROW: Twin Complete Circular Knurled Camera Top-Deck Dials Side-by-Side (Shutter Speed + EV)
-                HStack(spacing: isCompactGrip ? 10 : 16) {
+                HStack(spacing: isCompactGrip ? 10 : 14) {
                     FullRotaryShutterDial(
                         activeMode: camera.shutterSpeedMode,
                         liveShutterLabel: camera.shutterLabel,
@@ -586,73 +670,41 @@ struct CameraScreenView: View {
                     )
                 }
                 .padding(.top, 16)
-                .padding(.trailing, 14)
 
                 Spacer(minLength: 10)
 
-                // MIDDLE HERO ROW: Solitary 94pt Lathe-Turned Silver Shutter positioned on the core-left natural thumb arc,
-                // leaving the entire right grip edge clear matte-black Vulcanite for palm rest!
-                HStack(spacing: 0) {
-                    Button {
-                        handleShutterTap()
-                    } label: {
-                        LatheTurnedShutterAssembly(outerDiameter: 94)
-                    }
-                    .buttonStyle(MachinedShutterButtonStyle())
-                    .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
-
-                    Spacer(minLength: 0)
+                // MIDDLE HERO ROW: Centered Lathe-Turned Silver Shutter aligned on right grip's vertical axis
+                Button {
+                    handleShutterTap()
+                } label: {
+                    LatheTurnedShutterAssembly(outerDiameter: shutterDiameter)
                 }
-                .frame(width: bottomRowWidth)
-                .padding(.trailing, 14)
+                .buttonStyle(MachinedShutterButtonStyle())
+                .accessibilityLabel(selfTimerRemaining > 0 ? l10n.tr("取消自拍倒计时") : l10n.tr("拍摄黑白照片"))
 
                 Spacer(minLength: 10)
 
-                // BOTTOM ROW: Flush-aligned [PRINT] (44×44) tucked directly beside the 35mm Film Memo Window (44pt tall)
-                HStack(alignment: .center, spacing: 8) {
-                    UnifiedPrintLabSwitch(
-                        thumbImage: latestThumb,
-                        fallbackImage: starterPreview,
-                        negativeCount: negativeVault.negatives.count,
-                        pulseActive: printQuickPulseActive,
-                        outerSize: bottomPrintSize,
-                        onOpenPrintRoom: {
-                            let img = latestThumb ?? resolvedFallbackImage()
-                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from landscape camera")
-                            if let onOpenPrintRoom {
-                                onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                            } else {
-                                onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                            }
-                        },
-                        onOpenDarkroom: {
-                            let img = latestThumb ?? resolvedFallbackImage()
-                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from landscape camera")
-                            onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                        }
-                    )
-
-                    VintageFilmMemoWindow(
-                        stockCode: recipeStore.selectedStock.code,
-                        iso: recipeStore.selectedStock.iso,
-                        filter: activeFilter,
-                        isDrawerOpen: showFilmCatalog,
-                        windowSize: CGSize(width: bottomMemoWidth, height: bottomPrintSize),
-                        onDarkVulcanite: true
-                    )
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        HapticEngine.shared.switchSnap()
-                        SoundEngine.shared.playFilmLoad()
-                        isFilmFilterDrawerOpen = false
-                        isEVVernierOpen = false
-                        showFilmCatalog = true
-                    }
-                    .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
+                // BOTTOM ROW: Full-Width Machined-Steel 35mm Film Memo Window
+                VintageFilmMemoWindow(
+                    stockCode: recipeStore.selectedStock.code,
+                    iso: recipeStore.selectedStock.iso,
+                    filter: activeFilter,
+                    isDrawerOpen: showFilmCatalog,
+                    windowSize: CGSize(width: gripWidth - 42, height: 46),
+                    onDarkVulcanite: true
+                )
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playFilmLoad()
+                    isFilmFilterDrawerOpen = false
+                    isEVVernierOpen = false
+                    showFilmCatalog = true
                 }
-                .padding(.trailing, 14)
+                .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
                 .padding(.bottom, 18)
             }
+            .padding(.trailing, 14)
         }
         .frame(width: gripWidth)
         .frame(maxHeight: .infinity)

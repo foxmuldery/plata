@@ -475,11 +475,133 @@ fun CameraScreen(
         }
 
         if (isTwoColumn) {
-            // v2.9.3 Authentic Rangefinder Landscape Layout (Responsive Right Vulcanite Grip keeping ~69% optical stage)
+            // v2.9.7 Dual-Grip Balanced Rangefinder Landscape Layout (Approved Proposal B)
+            // Left Rail (82–94dp): ● Ag47 + Vertical Focal Stop Ladder + Large Left-Thumb [PRINT]
+            // Center Stage: Titanium Top Plate [Optical Filter Strip | Selfie · Sliders · Info] + Full-Height Enlarged Viewfinder
+            // Right Grip (198–236dp): Twin Circular Dials + Centered Hero Shutter + Full-Width 35mm Film Memo Window
             val darkEngraving = Color(0xFF141518)
-            val gripW = (maxWidth * 0.31f).coerceIn(196.dp, 252.dp)
+            val isCompactLandscape = maxWidth < 760.dp
+            val leftRailW = if (isCompactLandscape) 82.dp else 94.dp
+            val gripW = (maxWidth * 0.27f).coerceIn(198.dp, 236.dp)
+            val isCompactGrip = gripW < 220.dp
+            val dialDiameter = if (isCompactGrip) 68.dp else 78.dp
+            val shutterDiameter = if (isCompactGrip) 82.dp else 94.dp
+            val printButtonSize = if (isCompactLandscape) 46.dp else 52.dp
+
             Row(modifier = Modifier.fillMaxSize()) {
-                // LEFT OPTICAL STAGE (~69%): Brushed Titanium Top Plate (● Ag47 | Optical Filter Strip | Sliders · Info) + Viewfinder + Focal Wheel / Silver Waistband
+                // LEFT ERGONOMIC RAIL: Brand + Vertical CNC Focal Stop Ladder + Large [PRINT]
+                Box(
+                    modifier = Modifier
+                        .width(leftRailW)
+                        .fillMaxHeight()
+                        .anodizedDeckBackground(topHairline = false)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(0.8.dp)
+                            .fillMaxHeight()
+                            .background(Color.White.copy(alpha = 0.14f))
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 6.dp, end = 6.dp, bottom = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .widthIn(min = 48.dp)
+                                .clickable {
+                                    audio.playFilterClick()
+                                    onOpenDiagnostics()
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.5.dp)
+                        ) {
+                            CrimsonPilotDot(size = 7.dp, glow = false, concave = true)
+                            Text(
+                                text = "Ag47",
+                                color = PlataMaterialColors.EngravedLabel,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.SansSerif,
+                                letterSpacing = (-0.4).sp,
+                                maxLines = 1
+                            )
+                        }
+
+                        // Vertical CNC-Milled Focal Stop Ladder (Left-Thumb Selector)
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .border(0.7.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (isCompactLandscape) 3.dp else 4.dp)
+                        ) {
+                            adaptiveFocalStops.forEach { stop ->
+                                val isSelected = stop.id == activeFocalStop.id
+                                Row(
+                                    modifier = Modifier
+                                        .size(
+                                            width = if (isCompactLandscape) 58.dp else 68.dp,
+                                            height = if (isCompactLandscape) 29.dp else 32.dp
+                                        )
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (isSelected) Color.White.copy(alpha = 0.11f) else Color.Transparent)
+                                        .border(
+                                            width = 0.7.dp,
+                                            color = if (isSelected) Color.White.copy(alpha = 0.24f) else Color.Transparent,
+                                            shape = RoundedCornerShape(6.dp)
+                                        )
+                                        .clickable {
+                                            audio.playFilterClick()
+                                            onSelectAdaptiveFocalStop(stop)
+                                        },
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (isSelected) 5.5.dp else 3.5.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    isSelected -> PlataMaterialColors.CrimsonAccent
+                                                    stop.isNativeOptical -> PlataMaterialColors.CrimsonAccent.copy(alpha = 0.45f)
+                                                    else -> Color.White.copy(alpha = 0.20f)
+                                                }
+                                            )
+                                    )
+                                    Text(
+                                        text = if (isSelected) "${stop.shortLabel}mm" else stop.shortLabel,
+                                        color = if (isSelected) Color.White else PlataMaterialColors.DimEngraving,
+                                        fontSize = if (isSelected) 12.5.sp else 10.5.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        UnifiedPrintLabSwitch(
+                            currentNegative = currentNegative,
+                            negativeCount = negativeCount,
+                            pulseActive = printQuickPulseActive,
+                            audio = audio,
+                            onOpenPrintRoom = onOpenPrintRoom,
+                            onOpenDarkroom = onOpenDarkroom,
+                            outerSize = printButtonSize
+                        )
+                    }
+                }
+
+                // CENTER OPTICAL STAGE: Brushed Titanium Top Plate [Optical Filter Strip | Selfie · Sliders · Info] + Full-Height Viewfinder
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -506,29 +628,6 @@ fun CameraScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .widthIn(min = 48.dp)
-                                    .clickable {
-                                        audio.playFilterClick()
-                                        onOpenDiagnostics()
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.5.dp)
-                            ) {
-                                CrimsonPilotDot(size = 7.5.dp, glow = false, concave = true)
-                                Text(
-                                    text = "Ag47",
-                                    color = darkEngraving,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.SansSerif,
-                                    letterSpacing = (-0.4).sp,
-                                    maxLines = 1
-                                )
-                            }
-
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -625,13 +724,17 @@ fun CameraScreen(
                         }
                     }
 
-                    BoxWithConstraints(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center
                     ) {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                         val targetRatio = effectiveAspectRatio.ratio.coerceAtLeast(0.4f)
                         val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
                             (maxHeight * targetRatio).coerceAtMost(maxWidth)
@@ -792,13 +895,21 @@ fun CameraScreen(
                                 }
                             }
                         }
+                        }
+                        if (isEvVernierOpen) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp)
+                            ) {
+                                dualModeInstrumentBar(54.dp)
+                            }
+                        }
                     }
-
-                    // Bottom Center: Exact In-Place Swappable Focal Barrel <-> Brushed-Titanium 5-Instrument Waistband
-                    dualModeInstrumentBar(54.dp)
                 }
 
-                // RIGHT: Matte-Black Vulcanite Leatherette Grip Deck (Twin Circular Top-Deck Dials Side-by-Side + Hero 94dp Shutter + Wide 35mm Film Window!)
+                // RIGHT: Matte-Black Vulcanite Leatherette Grip Deck (Twin Circular Top-Deck Dials + Centered Hero Shutter + Full-Width 35mm Film Window)
                 Box(
                     modifier = Modifier
                         .width(gripW)
@@ -818,85 +929,61 @@ fun CameraScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(vertical = 14.dp, horizontal = 12.dp),
+                            .padding(top = 14.dp, bottom = 16.dp, start = 10.dp, end = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         // Top Row: Twin Complete Circular Knurled Camera Top-Deck Dials Side-by-Side (Shutter + EV)
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (isCompactGrip) 10.dp else 14.dp),
                             verticalAlignment = Alignment.Top
                         ) {
                             FullRotaryShutterDial(
                                 activeMode = shutterSpeedMode,
                                 audio = audio,
                                 liveShutterLabel = liveShutterLabel,
-                                diameter = 80.dp,
+                                diameter = dialDiameter,
                                 onSelectMode = { nextShutter -> onSelectShutterSpeedMode(nextShutter) }
                             )
                             FullRotaryEVDial(
                                 evBias = evBias,
                                 audio = audio,
-                                diameter = 80.dp,
+                                diameter = dialDiameter,
                                 onEvChange = onEvChange
                             )
                         }
 
-                        // Middle Hero Row: Solitary 94dp Lathe-Turned Silver Shutter positioned on the core-left natural thumb arc,
-                        // leaving the entire right grip edge clear matte-black Vulcanite for palm rest!
-                        val bottomPrintSize = 44.dp
-                        val bottomMemoWidth = 142.dp
-                        val bottomRowWidth = bottomPrintSize + 8.dp + bottomMemoWidth
-                        Row(
-                            modifier = Modifier.width(bottomRowWidth),
-                            horizontalArrangement = Arrangement.Start,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            LatheTurnedShutterButton(
-                                outerDiameter = 94.dp,
-                                isCountdownActive = selfTimerRemaining > 0,
-                                onClick = {
-                                    isDrawerOpen = false
-                                    isEvVernierOpen = false
-                                    onShutterPressed()
-                                }
-                            )
-                        }
+                        // Middle Hero Row: Centered Lathe-Turned Silver Shutter aligned on right grip's vertical axis
+                        LatheTurnedShutterButton(
+                            outerDiameter = shutterDiameter,
+                            isCountdownActive = selfTimerRemaining > 0,
+                            onClick = {
+                                isDrawerOpen = false
+                                isEvVernierOpen = false
+                                onShutterPressed()
+                            }
+                        )
 
-                        // Bottom Row: Flush-aligned [PRINT] (44×44dp) tucked directly beside the 35mm Film Memo Window (44dp tall)
+                        // Bottom Row: Full-Width Machined-Steel 35mm Film Memo Window
                         val landscapeFilmInteraction = remember { MutableInteractionSource() }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            UnifiedPrintLabSwitch(
-                                currentNegative = currentNegative,
-                                negativeCount = negativeCount,
-                                pulseActive = printQuickPulseActive,
-                                audio = audio,
-                                onOpenPrintRoom = onOpenPrintRoom,
-                                onOpenDarkroom = onOpenDarkroom,
-                                outerSize = bottomPrintSize
-                            )
-                            VintageFilmMemoWindow(
-                                stockCode = selectedRecipe.name,
-                                iso = selectedRecipe.iso,
-                                filter = params.colorFilter,
-                                isDrawerOpen = false,
-                                width = bottomMemoWidth,
-                                height = bottomPrintSize,
-                                onDarkVulcanite = true,
-                                modifier = Modifier.clickable(
-                                    interactionSource = landscapeFilmInteraction,
-                                    indication = null
-                                ) {
-                                    audio.playFilmLoad()
-                                    isDrawerOpen = false
-                                    isEvVernierOpen = false
-                                    onOpenFilmCatalog()
-                                }
-                            )
-                        }
+                        VintageFilmMemoWindow(
+                            stockCode = selectedRecipe.name,
+                            iso = selectedRecipe.iso,
+                            filter = params.colorFilter,
+                            isDrawerOpen = false,
+                            width = (gripW - 40.dp).coerceAtLeast(152.dp),
+                            height = 46.dp,
+                            onDarkVulcanite = true,
+                            modifier = Modifier.clickable(
+                                interactionSource = landscapeFilmInteraction,
+                                indication = null
+                            ) {
+                                audio.playFilmLoad()
+                                isDrawerOpen = false
+                                isEvVernierOpen = false
+                                onOpenFilmCatalog()
+                            }
+                        )
                     }
                 }
             }
