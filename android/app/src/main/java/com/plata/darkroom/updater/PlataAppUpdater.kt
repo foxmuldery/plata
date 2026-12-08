@@ -574,6 +574,10 @@ object PlataAppUpdater {
         if (sizeBytes < 0L || sizeBytes > MAX_DOWNLOAD_BYTES) {
             return null
         }
+        val tagBuildCode = extractReleaseTag(url)?.let { extractReleaseBuildCode(it) }
+        if (tagBuildCode != null && versionCode != tagBuildCode) {
+            return null
+        }
 
         val validDeltas = rawDeltas.mapNotNull { d ->
             val pUrl = d.patchUrl.trim()
@@ -636,9 +640,21 @@ object PlataAppUpdater {
     }.getOrNull()
 
     private val releaseTagRegex = Regex("""/(?:releases/download|ota/android/apk)/(android-[A-Za-z0-9._-]+)/""")
+    private val releaseTagBuildCodeRegex = Regex("""-b(\d+)$""")
 
     internal fun extractReleaseTag(apkUrl: String): String? =
         releaseTagRegex.find(apkUrl)?.groupValues?.getOrNull(1)
+
+    internal fun extractReleaseBuildCode(tag: String): Int? =
+        releaseTagBuildCodeRegex.find(tag)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+    internal fun matchesReleaseTagVersion(info: UpdateReleaseInfo, expectedTag: String): Boolean {
+        val apkTag = extractReleaseTag(info.apkUrl) ?: return false
+        if (apkTag != expectedTag) return false
+        val tagBuildCode = extractReleaseBuildCode(expectedTag)
+        if (tagBuildCode != null && info.versionCode != tagBuildCode) return false
+        return true
+    }
 
     internal fun buildImmutableManifestUrls(tag: String): List<String> = listOf(
         "https://plata-diag.foxlaoy.com/ota/android/v/$tag/manifest.json",
@@ -659,14 +675,17 @@ object PlataAppUpdater {
         // Step 1: Discover ALL candidate tags across both mutable latest sources BEFORE deciding.
         // Never early-return a verified older latest (e.g. b49) while a newer tag (e.g. b50) was discovered!
         val discoveredTags = LinkedHashMap<String, Int>()
-        var verifiedMutableBest: UpdateReleaseInfo? = null
+        var bestVerified: UpdateReleaseInfo? = null
 
         for (manifestUrl in listOf(CHINA_DIRECT_MANIFEST_URL, MANIFEST_URL)) {
             val manifestBytes = fetchBytes(manifestUrl, MAX_MANIFEST_BYTES) ?: continue
             val preliminary = parseManifest(manifestBytes.toString(Charsets.UTF_8)) ?: continue
-            extractReleaseTag(preliminary.apkUrl)?.let { tag ->
-                val prev = discoveredTags[tag] ?: 0
-                if (preliminary.versionCode > prev) discoveredTags[tag] = preliminary.versionCode
+            val preliminaryTag = extractReleaseTag(preliminary.apkUrl)
+            val tagConsistent = preliminaryTag == null || matchesReleaseTagVersion(preliminary, preliminaryTag)
+            if (!tagConsistent) continue
+            if (preliminaryTag != null) {
+                val prev = discoveredTags[preliminaryTag] ?: 0
+                if (preliminary.versionCode > prev) discoveredTags[preliminaryTag] = preliminary.versionCode
             }
 
             val isVerified = if (!requireSignature) {
@@ -680,21 +699,26 @@ object PlataAppUpdater {
                 )
             }
             if (isVerified) {
-                val currentBest = verifiedMutableBest
+                val currentBest = bestVerified
                 if (currentBest == null || preliminary.versionCode > currentBest.versionCode) {
-                    verifiedMutableBest = preliminary
+                    bestVerified = preliminary
                 }
             }
         }
 
         // Step 2: Sort all discovered tags descending by versionCode and verify immutable version-bound
-        // (manifest, .sig) pairs FIRST for any tag strictly newer than `verifiedMutableBest` (or when none verified yet).
-        val bestMutableCode = verifiedMutableBest?.versionCode ?: 0
+        // (manifest, .sig) pairs FIRST for any tag strictly newer than `bestVerified`.
+        // Bind the signed manifest's own `versionCode` to both the release tag AND monotonic non-downgrade
+        // against `bestVerified` so a misconfigured lower-version signed manifest can NEVER override a higher one.
+        val initialBestCode = bestVerified?.versionCode ?: 0
         val tagsToVerify = discoveredTags.entries
             .sortedByDescending { it.value }
-            .filter { it.value > bestMutableCode }
+            .filter { it.value > initialBestCode }
 
-        for ((tag, _) in tagsToVerify) {
+        for ((tag, discoveredCode) in tagsToVerify) {
+            if (discoveredCode <= (bestVerified?.versionCode ?: 0)) {
+                break
+            }
             for (versionedUrl in buildImmutableManifestUrls(tag)) {
                 val manifestBytes = fetchBytes(versionedUrl, MAX_MANIFEST_BYTES) ?: continue
                 if (requireSignature) {
@@ -703,15 +727,21 @@ object PlataAppUpdater {
                         continue
                     }
                 }
-                val parsed = parseManifest(manifestBytes.toString(Charsets.UTF_8))
-                if (parsed != null && extractReleaseTag(parsed.apkUrl) == tag) {
-                    return parsed
+                val parsed = parseManifest(manifestBytes.toString(Charsets.UTF_8)) ?: continue
+                if (!matchesReleaseTagVersion(parsed, tag)) {
+                    continue
+                }
+                if (parsed.versionCode > (bestVerified?.versionCode ?: 0)) {
+                    bestVerified = parsed
+                    if (parsed.versionCode >= discoveredCode) {
+                        return bestVerified
+                    }
                 }
             }
         }
 
-        // Step 3: Only fall back to the highest verified mutable latest if no newer immutable tag verified.
-        return verifiedMutableBest
+        // Step 3: Return the highest verified manifest across mutable and immutable sources.
+        return bestVerified
     }
 
     private fun fetchManifestWithFallback(deadlineMs: Long): UpdateReleaseInfo? {

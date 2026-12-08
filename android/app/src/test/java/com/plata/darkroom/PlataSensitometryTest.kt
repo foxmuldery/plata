@@ -833,6 +833,7 @@ class PlataSensitometryTest {
     fun round5AuditA10GenerationSwitchAndCommitShareSingleCriticalSection() {
         val dir = kotlin.io.path.createTempDirectory("ag47_neg_race_test").toFile()
         val staging = kotlin.io.path.createTempDirectory("ag47_neg_stage_test").toFile()
+        val coordinator = com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator()
         try {
             val baseTime = 1_700_000_000_000L
             for (i in 1..40) {
@@ -840,7 +841,6 @@ class PlataSensitometryTest {
                 f.writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), i.toByte()))
                 f.setLastModified(baseTime + i * 1000L)
             }
-            val coordinator = com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator()
             val gen1 = coordinator.beginGeneration()
             val stagedGen1 = File(staging, "stage_neg_gen1.tmp").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 99)) }
 
@@ -872,6 +872,90 @@ class PlataSensitometryTest {
             assertEquals(40, dir.listFiles()?.count { com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it) })
             assertTrue("Oldest committed NEG #1 must NOT be evicted by stale gen1", File(dir, "NEG_20261208_000001_000.jpg").exists())
         } finally {
+            coordinator.shutdown()
+            dir.deleteRecursively()
+            staging.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun round6AuditA10SlowDiskListFilesNeverBlocksMainThreadGenerationAdvance() {
+        val dir = kotlin.io.path.createTempDirectory("ag47_neg_slowio_test").toFile()
+        val staging = kotlin.io.path.createTempDirectory("ag47_neg_slowio_stage").toFile()
+        val enteredSlowListFiles = java.util.concurrent.CountDownLatch(1)
+        val allowSlowListFilesToFinish = java.util.concurrent.CountDownLatch(1)
+        val slowListInvocations = java.util.concurrent.atomic.AtomicInteger(0)
+
+        val coordinator = com.plata.darkroom.data.NegativeStorage.ImportCommitCoordinator(
+            listDirFiles = { target ->
+                if (slowListInvocations.incrementAndGet() == 1) {
+                    enteredSlowListFiles.countDown()
+                    // Simulate 500ms slow filesystem directory scan during first commit's trim
+                    allowSlowListFilesToFinish.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                }
+                target.listFiles()
+            }
+        )
+        try {
+            val baseTime = 1_700_000_000_000L
+            for (i in 1..40) {
+                val f = File(dir, String.format(java.util.Locale.US, "NEG_20261208_0001%02d_000.jpg", i))
+                f.writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), i.toByte()))
+                f.setLastModified(baseTime + i * 1000L)
+            }
+
+            // Start gen1 commit in background; it enters the 500ms paused listFiles()
+            val gen1 = coordinator.beginGeneration()
+            val stagedGen1 = File(staging, "stage_slow_gen1.tmp").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1)) }
+            var gen1Committed: File? = null
+            val slowCommitThread = Thread {
+                gen1Committed = coordinator.commitStagedFile(stagedGen1, dir, expectedGeneration = gen1, maxKeep = 40)
+            }
+            slowCommitThread.start()
+            assertTrue("Background serial commit must enter slow listFiles()", enteredSlowListFiles.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+            // While background serial worker is blocked inside 500ms listFiles(), simulated Main thread
+            // advances generation (gen2, then gen3) and reads currentGeneration() — MUST NOT BLOCK!
+            val startNs = System.nanoTime()
+            val gen2 = coordinator.beginGeneration()
+            val curAfterGen2 = coordinator.currentGeneration()
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+            assertEquals(gen1 + 1L, gen2)
+            assertEquals(gen2, curAfterGen2)
+            assertTrue("Main-thread beginGeneration/currentGeneration must NOT wait on 500ms disk trim (took ${elapsedMs}ms)", elapsedMs < 100L)
+
+            // Queue a stale gen2 commit behind slow gen1, then supersede it immediately with gen3 on Main
+            val stagedGen2 = File(staging, "stage_stale_gen2.tmp").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 2)) }
+            var gen2Committed: File? = File("sentinel")
+            val staleGen2Thread = Thread {
+                gen2Committed = coordinator.commitStagedFile(stagedGen2, dir, expectedGeneration = gen2, maxKeep = 40)
+            }
+            staleGen2Thread.start()
+
+            val gen3StartNs = System.nanoTime()
+            val gen3 = coordinator.beginGeneration()
+            val gen3ElapsedMs = (System.nanoTime() - gen3StartNs) / 1_000_000L
+            assertEquals(gen2 + 1L, gen3)
+            assertTrue("Subsequent Main-thread beginGeneration must also stay non-blocking (took ${gen3ElapsedMs}ms)", gen3ElapsedMs < 100L)
+
+            // Now let slow gen1 finish and submit gen3 commit in FIFO order
+            allowSlowListFilesToFinish.countDown()
+            slowCommitThread.join(5000)
+            staleGen2Thread.join(5000)
+
+            assertNotNull("Initial gen1 commit that started before gen2 should finish cleanly", gen1Committed)
+            org.junit.Assert.assertNull("Superseded gen2 commit must be rejected on serial worker", gen2Committed)
+            assertFalse("Superseded gen2 temp file must be deleted", stagedGen2.exists())
+
+            val stagedGen3 = File(staging, "stage_valid_gen3.tmp").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 3)) }
+            val gen3Committed = coordinator.commitStagedFile(stagedGen3, dir, expectedGeneration = gen3, maxKeep = 40)
+            assertNotNull("Latest gen3 must commit cleanly in FIFO order", gen3Committed)
+            assertTrue(gen3Committed!!.exists())
+            assertEquals(40, dir.listFiles()?.count { com.plata.darkroom.data.NegativeStorage.isCommittedNegativeFile(it) })
+        } finally {
+            allowSlowListFilesToFinish.countDown()
+            coordinator.shutdown()
             dir.deleteRecursively()
             staging.deleteRecursively()
         }

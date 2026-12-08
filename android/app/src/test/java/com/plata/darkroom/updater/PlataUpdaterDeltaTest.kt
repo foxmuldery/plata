@@ -487,6 +487,155 @@ class PlataUpdaterDeltaTest {
         assertEquals(49, fallbackPicked!!.versionCode)
     }
 
+    @Test
+    fun round6AuditA11SignedManifestVersionBoundToTagAndNeverDowngradesVerifiedCandidate() {
+        val kpg = KeyPairGenerator.getInstance("EC")
+        kpg.initialize(ECGenParameterSpec("secp256r1"))
+        val kp = kpg.generateKeyPair()
+        val pubB64 = Base64.getEncoder().encodeToString(kp.public.encoded)
+        val sha48 = "0".repeat(64)
+        val sha49 = "1".repeat(64)
+        val sha50 = "2".repeat(64)
+
+        fun sign(data: ByteArray): ByteArray {
+            val s = Signature.getInstance("SHA256withECDSA")
+            s.initSign(kp.private)
+            s.update(data)
+            return Base64.getEncoder().encodeToString(s.sign()).toByteArray()
+        }
+
+        // 1. validateManifest MUST fail closed when apkUrl release tag `-b50` disagrees with manifest `versionCode = 48`
+        assertNull(
+            "Manifest with versionCode=48 pointing at android-v2.9.7-b50 tag must be rejected",
+            PlataAppUpdater.validateManifest(
+                versionCode = 48,
+                versionName = "2.9.5",
+                releasedAt = "2026-12-08T00:00:00Z",
+                apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.7-b50/Ag47-Android-v2.9.5-Build48.apk",
+                sha256 = sha48,
+                notes = "misconfigured b48 under b50 tag",
+                sizeBytes = 19_000_000L,
+                rawDeltas = emptyList()
+            )
+        )
+
+        // 2. Misconfigured signed b48 under a non-`-b` tag MUST NOT override an already-verified b49 from Source 2
+        val manifest49 = """{"versionCode":49,"tag":"android-v2.9.6-b49"}""".toByteArray()
+        val manifest50Custom = """{"versionCode":50,"tag":"android-v2.9.7-rc"}""".toByteArray()
+        val manifest48CustomMisconfig = """{"versionCode":48,"tag":"android-v2.9.7-rc"}""".toByteArray()
+        val sig49 = sign(manifest49)
+        val sig48Custom = sign(manifest48CustomMisconfig)
+
+        val info49 = PlataAppUpdater.validateManifest(
+            versionCode = 49,
+            versionName = "2.9.6",
+            releasedAt = "2026-12-08T00:00:00Z",
+            apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.6-b49/Ag47-Android-v2.9.6-Build49.apk",
+            sha256 = sha49,
+            notes = "b49",
+            sizeBytes = 19_000_000L,
+            rawDeltas = emptyList()
+        )!!
+        val info50Custom = UpdateReleaseInfo(
+            versionCode = 50,
+            versionName = "2.9.7",
+            releasedAt = "2026-12-08T01:00:00Z",
+            apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.7-rc/Ag47-Android-v2.9.7-Build50.apk",
+            sha256 = sha50,
+            notes = "b50-rc",
+            sizeBytes = 19_100_000L
+        )
+        val info48CustomMisconfig = UpdateReleaseInfo(
+            versionCode = 48,
+            versionName = "2.9.5",
+            releasedAt = "2026-12-08T00:00:00Z",
+            apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.7-rc/Ag47-Android-v2.9.5-Build48.apk",
+            sha256 = sha48,
+            notes = "signed b48 under same tag",
+            sizeBytes = 18_900_000L
+        )
+
+        val downgradeResponses = mapOf(
+            "https://plata-diag.foxlaoy.com/ota/android/latest.json" to manifest50Custom,
+            "https://plata-diag.foxlaoy.com/ota/android/latest.json.sig" to sig49, // skew mismatch
+            "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json" to manifest49,
+            "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json.sig" to sig49,
+            // Both immutable endpoints accidentally serve validly-signed b48 carrying the same tag
+            "https://plata-diag.foxlaoy.com/ota/android/v/android-v2.9.7-rc/manifest.json" to manifest48CustomMisconfig,
+            "https://plata-diag.foxlaoy.com/ota/android/v/android-v2.9.7-rc/manifest.json.sig" to sig48Custom,
+            "https://github.com/foxmuldery/plata/releases/download/android-v2.9.7-rc/plata-android-latest.json" to manifest48CustomMisconfig,
+            "https://github.com/foxmuldery/plata/releases/download/android-v2.9.7-rc/plata-android-latest.json.sig" to sig48Custom
+        )
+        val customParser: (String) -> UpdateReleaseInfo? = { raw ->
+            when {
+                raw.contains("\"versionCode\":50") -> info50Custom
+                raw.contains("\"versionCode\":49") -> info49
+                raw.contains("\"versionCode\":48") -> info48CustomMisconfig
+                else -> null
+            }
+        }
+
+        val protectedPick = PlataAppUpdater.selectHighestVerifiedManifest(
+            pubKeyB64 = pubB64,
+            requireSignature = true,
+            parseManifest = customParser
+        ) { url, _ -> downgradeResponses[url] }
+        assertNotNull("Must retain verified b49 when immutable tag serves lower signed b48", protectedPick)
+        assertEquals("Signed b48 under discovered tag MUST NOT override verified b49", 49, protectedPick!!.versionCode)
+
+        // 3. When proxy immutable endpoint serves misconfigured signed b48 under `-b50` tag,
+        //    selectHighestVerifiedManifest MUST reject it and recover valid signed b50 from GitHub immutable endpoint!
+        val manifest50Tag = """{"versionCode":50,"tag":"android-v2.9.7-b50"}""".toByteArray()
+        val manifest48In50Tag = """{"versionCode":48,"tag":"android-v2.9.7-b50"}""".toByteArray()
+        val sig50Tag = sign(manifest50Tag)
+        val sig48In50Tag = sign(manifest48In50Tag)
+
+        val info50Tag = PlataAppUpdater.validateManifest(
+            versionCode = 50,
+            versionName = "2.9.7",
+            releasedAt = "2026-12-08T01:00:00Z",
+            apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.7-b50/Ag47-Android-v2.9.7-Build50.apk",
+            sha256 = sha50,
+            notes = "b50",
+            sizeBytes = 19_100_000L,
+            rawDeltas = emptyList()
+        )!!
+        val info48In50Tag = UpdateReleaseInfo(
+            versionCode = 48,
+            versionName = "2.9.5",
+            releasedAt = "2026-12-08T00:00:00Z",
+            apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.7-b50/Ag47-Android-v2.9.5-Build48.apk",
+            sha256 = sha48,
+            notes = "misconfigured b48 in b50 tag",
+            sizeBytes = 18_900_000L
+        )
+        val recoveryResponses = mapOf(
+            "https://plata-diag.foxlaoy.com/ota/android/latest.json" to manifest50Tag,
+            "https://plata-diag.foxlaoy.com/ota/android/latest.json.sig" to sig49,
+            "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json" to manifest49,
+            "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json.sig" to sig49,
+            "https://plata-diag.foxlaoy.com/ota/android/v/android-v2.9.7-b50/manifest.json" to manifest48In50Tag,
+            "https://plata-diag.foxlaoy.com/ota/android/v/android-v2.9.7-b50/manifest.json.sig" to sig48In50Tag,
+            "https://github.com/foxmuldery/plata/releases/download/android-v2.9.7-b50/plata-android-latest.json" to manifest50Tag,
+            "https://github.com/foxmuldery/plata/releases/download/android-v2.9.7-b50/plata-android-latest.json.sig" to sig50Tag
+        )
+        val recoveryParser: (String) -> UpdateReleaseInfo? = { raw ->
+            when {
+                raw.contains("\"versionCode\":50") -> info50Tag
+                raw.contains("\"versionCode\":49") -> info49
+                raw.contains("\"versionCode\":48") -> info48In50Tag
+                else -> null
+            }
+        }
+        val recoveredPick = PlataAppUpdater.selectHighestVerifiedManifest(
+            pubKeyB64 = pubB64,
+            requireSignature = true,
+            parseManifest = recoveryParser
+        ) { url, _ -> recoveryResponses[url] }
+        assertNotNull("Must recover valid b50 from GitHub immutable endpoint after rejecting misconfigured proxy b48", recoveredPick)
+        assertEquals(50, recoveredPick!!.versionCode)
+    }
+
     private fun assertThrowsAndCleansUp(outFile: File, block: () -> Unit) {
         var threw = false
         try {

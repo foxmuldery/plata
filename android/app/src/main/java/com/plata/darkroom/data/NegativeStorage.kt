@@ -12,6 +12,9 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.sqrt
 
 class NegativeStorage(private val context: Context) {
@@ -26,8 +29,12 @@ class NegativeStorage(private val context: Context) {
                 file.name.startsWith("NEG_") &&
                 file.extension.equals("jpg", ignoreCase = true)
 
-        internal fun trimCommittedNegativesInDir(dir: File, maxKeep: Int = 40): Int {
-            val files = dir.listFiles()
+        internal fun trimCommittedNegativesInDir(
+            dir: File,
+            maxKeep: Int = 40,
+            listDirFiles: (File) -> Array<File>? = { it.listFiles() }
+        ): Int {
+            val files = listDirFiles(dir)
                 ?.filter { isCommittedNegativeFile(it) }
                 ?.sortedByDescending { it.lastModified() }
                 ?: return 0
@@ -39,21 +46,37 @@ class NegativeStorage(private val context: Context) {
     }
 
     /**
-     * Pure-JVM atomic generation & commit coordinator sharing ONE short critical section between
-     * generation advancement (on new gallery selection) and staged-file atomic rename + eviction.
-     * Heavy I/O & JPEG encoding always execute outside [lock].
+     * Pure-JVM generation & commit coordinator backed by a single-threaded background FIFO
+     * serial queue plus a wait-free [AtomicLong] generation counter:
+     * - [beginGeneration] & [currentGeneration] NEVER block the caller (safe on Android Main thread)
+     *   even when disk `listFiles()` / `delete()` inside a prior commit is slow.
+     * - Generation barriers and staged-file rename + eviction execute strictly in FIFO order on
+     *   the single background serial worker, preserving atomic generation checks without any
+     *   Main-thread monitor contention. Heavy JPEG encoding remains outside the serial queue.
      */
-    internal class ImportCommitCoordinator {
-        private val lock = Any()
-        private var activeGeneration: Long = 0L
+    internal class ImportCommitCoordinator(
+        private val listDirFiles: (File) -> Array<File>? = { it.listFiles() }
+    ) {
+        private val latestGeneration = AtomicLong(0L)
+        private val serialExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "ag47-negative-commit").apply { isDaemon = true }
+        }
+        // Mutated and read exclusively on [serialExecutor]
+        private var serialActiveGeneration: Long = 0L
 
-        fun beginGeneration(): Long = synchronized(lock) {
-            ++activeGeneration
+        fun beginGeneration(): Long {
+            val gen = latestGeneration.incrementAndGet()
+            runCatching {
+                serialExecutor.execute {
+                    if (gen > serialActiveGeneration) {
+                        serialActiveGeneration = gen
+                    }
+                }
+            }
+            return gen
         }
 
-        fun currentGeneration(): Long = synchronized(lock) {
-            activeGeneration
-        }
+        fun currentGeneration(): Long = latestGeneration.get()
 
         fun commitStagedFile(
             stagedFile: File,
@@ -61,23 +84,34 @@ class NegativeStorage(private val context: Context) {
             expectedGeneration: Long? = null,
             maxKeep: Int = 40
         ): File? {
-            synchronized(lock) {
-                if (expectedGeneration != null && activeGeneration != expectedGeneration) {
-                    runCatching { stagedFile.delete() }
-                    return null
-                }
-                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-                var outFile = File(destDir, "NEG_$stamp.jpg")
-                if (outFile.exists()) {
-                    outFile = File(destDir, "NEG_${stamp}_${System.nanoTime() % 10000}.jpg")
-                }
-                if (!stagedFile.renameTo(outFile)) {
-                    runCatching { stagedFile.delete() }
-                    return null
-                }
-                trimCommittedNegativesInDir(destDir, maxKeep)
-                return outFile
+            return try {
+                serialExecutor.submit(Callable<File?> {
+                    if (expectedGeneration != null &&
+                        (serialActiveGeneration != expectedGeneration || latestGeneration.get() != expectedGeneration)
+                    ) {
+                        runCatching { stagedFile.delete() }
+                        return@Callable null
+                    }
+                    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+                    var outFile = File(destDir, "NEG_$stamp.jpg")
+                    if (outFile.exists()) {
+                        outFile = File(destDir, "NEG_${stamp}_${System.nanoTime() % 10000}.jpg")
+                    }
+                    if (!stagedFile.renameTo(outFile)) {
+                        runCatching { stagedFile.delete() }
+                        return@Callable null
+                    }
+                    trimCommittedNegativesInDir(destDir, maxKeep, listDirFiles)
+                    outFile
+                }).get()
+            } catch (_: Throwable) {
+                runCatching { stagedFile.delete() }
+                null
             }
+        }
+
+        fun shutdown() {
+            serialExecutor.shutdown()
         }
     }
 
@@ -86,6 +120,8 @@ class NegativeStorage(private val context: Context) {
     fun beginImportGeneration(): Long = coordinator.beginGeneration()
 
     fun currentImportGeneration(): Long = coordinator.currentGeneration()
+
+    fun shutdown() = coordinator.shutdown()
 
     private val negativesDir: File
         get() = File(context.filesDir, "negatives").apply {

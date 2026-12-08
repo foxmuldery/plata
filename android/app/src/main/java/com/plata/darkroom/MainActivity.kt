@@ -716,6 +716,7 @@ private fun PlataAppRoot(
             selfTimerJob?.cancel()
             cameraController.stop()
             audio.release()
+            negativeStorage.shutdown()
         }
     }
 
@@ -757,7 +758,7 @@ private fun PlataAppRoot(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            // Generation increment shares the exact same commitLock critical section as NegativeStorage commit!
+            // Wait-free generation advancement on Main thread; barriers + commits run in FIFO order on NegativeStorage's background serial queue.
             val gen = negativeStorage.beginImportGeneration()
             importJob?.cancel()
             importJob = scope.launch {
@@ -771,11 +772,13 @@ private fun PlataAppRoot(
                     return@launch
                 }
                 if (imported != null) {
-                    val persistedFile = withContext(Dispatchers.IO) {
-                        negativeStorage.saveSilentNegative(
+                    val (persistedFile, updatedCount) = withContext(Dispatchers.IO) {
+                        val persisted = negativeStorage.saveSilentNegative(
                             bitmap = imported,
                             expectedImportGeneration = gen
                         )
+                        val count = if (persisted != null) negativeStorage.loadNegativeCount() else null
+                        persisted to count
                     }
                     if (negativeStorage.currentImportGeneration() != gen) {
                         if (imported !== currentNegative && imported !== samplePhoto) {
@@ -791,7 +794,9 @@ private fun PlataAppRoot(
                         return@launch
                     }
                     currentNegative = imported
-                    negativeCount = negativeStorage.loadNegativeCount()
+                    if (updatedCount != null) {
+                        negativeCount = updatedCount
+                    }
                     params = params.copy(
                         zoom = 1.0f,
                         panX = 0f,
