@@ -4775,5 +4775,135 @@
     "fr": "Autorisez Ag47 à installer des mises à jour dans les réglages système, puis réessayez",
     "es": "Permite que Ag47 instale actualizaciones en Ajustes del sistema e inténtalo de nuevo",
     "it": "Consenti ad Ag47 di installare aggiornamenti nelle Impostazioni di sistema e riprova"
+  },
+  "连拍护稳，本帧切回标准光学": {
+    "zh-Hant": "連拍護穩，本幀切回標準光學",
+    "en": "Burst stability guard — switched to standard optical",
+    "ja": "連写保護のため標準光学モードに切替",
+    "ko": "연사 안정 보호: 표준 광학으로 전환",
+    "de": "Serienbild-Schutz: Standard-Optik verwendet",
+    "fr": "Protection rafale : basculé en optique standard",
+    "es": "Protección de ráfaga: cambiado a óptica estándar",
+    "it": "Protezione raffica: passaggio a ottica standard"
+  },
+  "机身温控/内存护稳，已降级标准光学": {
+    "zh-Hant": "機身溫控/記憶體護穩，已降級標準光學",
+    "en": "Thermal/memory guard — fell back to standard optical",
+    "ja": "温度/メモリ保護のため標準光学にフォールバック",
+    "ko": "발열/메모리 보호로 표준 광학으로 전환",
+    "de": "Temperatur-/Speicherschutz: Standard-Optik aktiv",
+    "fr": "Protection thermique/mémoire : optique standard",
+    "es": "Protección térmica/memoria: óptica estándar",
+    "it": "Protezione termica/memoria: ottica standard"
+  },
+  "当前镜头不支持 Bayer RAW，已降级标准光学": {
+    "zh-Hant": "目前鏡頭不支援 Bayer RAW，已降級標準光學",
+    "en": "Lens lacks Bayer RAW — fell back to standard optical",
+    "ja": "このレンズは Bayer RAW 非対応のため標準光学で撮影",
+    "ko": "현재 렌즈는 Bayer RAW 미지원: 표준 광학 전환",
+    "de": "Objektiv ohne Bayer RAW: Standard-Optik verwendet",
+    "fr": "Objectif sans Bayer RAW : optique standard utilisée",
+    "es": "Lente sin Bayer RAW: cambiado a óptica estándar",
+    "it": "Obiettivo senza Bayer RAW: ottica standard usata"
+  },
+  "当前镜头不支持 ProRAW，已改用 Bayer RAW": {
+    "zh-Hant": "目前鏡頭不支援 ProRAW，已改用 Bayer RAW",
+    "en": "Lens lacks ProRAW — switched to Bayer RAW",
+    "ja": "ProRAW 非対応のため Bayer RAW に切替",
+    "ko": "ProRAW 미지원: Bayer RAW로 전환",
+    "de": "Kein ProRAW unterstützt: Bayer RAW verwendet",
+    "fr": "ProRAW non pris en charge : Bayer RAW utilisé",
+    "es": "Sin soporte ProRAW: cambiado a Bayer RAW",
+    "it": "ProRAW non supportato: passaggio a Bayer RAW"
+  },
+  "当前镜头不支持 ProRAW，已降级标准光学": {
+    "zh-Hant": "目前鏡頭不支援 ProRAW，已降級標準光學",
+    "en": "Lens lacks ProRAW — fell back to standard optical",
+    "ja": "ProRAW 非対応のため標準光学にフォールバック",
+    "ko": "ProRAW 미지원: 표준 광학으로 전환",
+    "de": "Kein ProRAW unterstützt: Standard-Optik verwendet",
+    "fr": "ProRAW non pris en charge : optique standard",
+    "es": "Sin soporte ProRAW: cambiado a óptica estándar",
+    "it": "ProRAW non supportato: ottica standard usata"
+  },
+  "高感光自动护稳，本帧采用标准光学": {
+    "zh-Hant": "高感光自動護穩，本幀採用標準光學",
+    "en": "High-ISO auto guard — used standard optical",
+    "ja": "高感度自動保護のため標準光学で撮影",
+    "ko": "고감도 자동 보호: 표준 광학 사용",
+    "de": "Hoch-ISO-Schutz: Standard-Optik verwendet",
+    "fr": "Protection ISO élevé : optique standard utilisée",
+    "es": "Protección ISO alto: óptica estándar usada",
+    "it": "Protezione alti ISO: ottica standard usata"
+  },
+  "高速光学档，本帧采用标准光学": {
+    "zh-Hant": "高速光學檔，本幀採用標準光學",
+    "en": "High-speed optical tier — used standard optical",
+    "ja": "高速光学モードのため標準光学で撮影",
+    "ko": "고속 광학 모드: 표준 광학 사용",
+    "de": "Schnell-Optik-Stufe: Standard-Optik verwendet",
+    "fr": "Mode optique rapide : optique standard utilisée",
+    "es": "Modo óptico rápido: óptica estándar usada",
+    "it": "Modalità ottica rapida: ottica standard usata"
+  },
+  "当前镜头不支持 RAW_SENSOR，使用标准光学流显影（无 DNG 归档）": {
+    "zh-Hant": "目前鏡頭不支援 RAW_SENSOR，改用標準光學顯影（無 DNG 歸檔）",
+    "en": "Lens lacks RAW_SENSOR — developed via standard optical (no DNG)",
+    "ja": "RAW_SENSOR 非対応のため標準光学現像（DNG なし）",
+    "ko": "RAW_SENSOR 미지원: 표준 광학 현상(DNG 없음)",
+    "de": "Kein RAW_SENSOR: Standard-Optik entwickelt (ohne DNG)",
+    "fr": "Sans RAW_SENSOR : développement optique standard (sans DNG)",
+    "es": "Sin RAW_SENSOR: revelado óptico estándar (sin DNG)",
+    "it": "Senza RAW_SENSOR: sviluppo ottico standard (senza DNG)"
+  },
+  "DNG 归档队列繁忙，本帧仅保存标准光学成片": {
+    "zh-Hant": "DNG 歸檔佇列忙碌，本幀僅保存標準光學成片",
+    "en": "DNG archive queue busy — saved standard optical print only",
+    "ja": "DNG 保存キュー混雑のため標準光学のみ保存",
+    "ko": "DNG 저장 대기열 혼잡: 표준 광학만 저장",
+    "de": "DNG-Warteschlange voll: nur Standard-Abzug gespeichert",
+    "fr": "File DNG saturée : tirage optique standard uniquement",
+    "es": "Cola DNG ocupada: solo se guardó la copia óptica estándar",
+    "it": "Coda DNG occupata: salvata solo stampa ottica standard"
+  },
+  "DNG 归档写入失败，仅保留标准光学成片": {
+    "zh-Hant": "DNG 歸檔寫入失敗，僅保留標準光學成片",
+    "en": "DNG archive write failed — standard optical print kept",
+    "ja": "DNG の書き込みに失敗（標準光学成片のみ保持）",
+    "ko": "DNG 저장 실패: 표준 광학 결과물만 유지",
+    "de": "DNG-Speicherung fehlgeschlagen: Standard-Abzug erhalten",
+    "fr": "Échec d'écriture DNG : tirage optique standard conservé",
+    "es": "Error al guardar DNG: se conservó la copia óptica estándar",
+    "it": "Scrittura DNG fallita: mantenuta solo stampa ottica standard"
+  },
+  "主成片已存相册，但配方卡保存失败": {
+    "zh-Hant": "主成片已存相簿，但配方卡儲存失敗",
+    "en": "Main print saved to gallery, but recipe card failed",
+    "ja": "写真は保存されましたが、レシピカードの保存に失敗しました",
+    "ko": "사진은 갤러리에 저장되었으나 레시피 카드 저장 실패",
+    "de": "Abzug gespeichert, aber Rezeptkarte fehlgeschlagen",
+    "fr": "Tirage enregistré, mais échec de la carte recette",
+    "es": "Copia guardada en galería, pero falló la tarjeta de receta",
+    "it": "Stampa salvata in galleria, ma scheda ricetta fallita"
+  },
+  "配方卡保存失败，请重试": {
+    "zh-Hant": "配方卡儲存失敗，請重試",
+    "en": "Failed to save recipe card. Please try again.",
+    "ja": "レシピカードの保存に失敗しました。再試行してください。",
+    "ko": "레시피 카드 저장에 실패했습니다. 다시 시도해 주세요.",
+    "de": "Rezeptkarte konnte nicht gespeichert werden. Bitte erneut versuchen.",
+    "fr": "Échec de l'enregistrement de la carte recette. Veuillez réessayer.",
+    "es": "No se pudo guardar la tarjeta de receta. Inténtalo de nuevo.",
+    "it": "Impossibile salvare la scheda ricetta. Riprova."
+  },
+  "暗房配方卡分享准备失败，请重试": {
+    "zh-Hant": "暗房配方卡分享準備失敗，請重試",
+    "en": "Failed to prepare recipe card for sharing. Please try again.",
+    "ja": "レシピカードの共有準備に失敗しました。再試行してください。",
+    "ko": "레시피 카드 공유 준비에 실패했습니다. 다시 시도해 주세요.",
+    "de": "Rezeptkarte konnte nicht zum Teilen vorbereitet werden.",
+    "fr": "Échec de préparation du partage de la carte recette.",
+    "es": "No se pudo preparar la tarjeta de receta para compartir.",
+    "it": "Impossibile preparare la scheda ricetta per la condivisione."
   }
 }

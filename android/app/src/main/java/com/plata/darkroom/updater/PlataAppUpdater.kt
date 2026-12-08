@@ -15,15 +15,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.math.BigInteger
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
+import java.security.interfaces.ECPublicKey
+import java.security.spec.ECFieldFp
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import java.util.UUID
@@ -98,8 +102,18 @@ object PlataAppUpdater {
     private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
     private val CHINA_DIRECT_ASSET_PATH_RE =
         Regex("^/ota/android/apk/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+\\.(apk|agdelta)$")
+    private val CHINA_DIRECT_VERSIONED_MANIFEST_RE =
+        Regex("^/ota/android/v/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/manifest\\.json(\\.sig)?$")
     private val GITHUB_RELEASE_PATH_RE =
         Regex("^/foxmuldery/plata/releases/(latest/download/[A-Za-z0-9._-]+|download/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+)$")
+    private val GITHUB_CDN_ASSET_PATH_RE =
+        Regex("^/(github-production-release-asset-[0-9a-fA-F]+/[A-Za-z0-9._/%-]+|[A-Za-z0-9._/%-]+\\.(apk|agdelta|json|sig))$")
+
+    // Exact NIST P-256 (secp256r1 / prime256v1) domain parameters for strict curve enforcement
+    private val P256_P = BigInteger("FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF", 16)
+    private val P256_A = BigInteger("FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFC", 16)
+    private val P256_B = BigInteger("5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B", 16)
+    private val P256_ORDER = BigInteger("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16)
 
     internal val TRUSTED_HOSTS: Set<String> = setOf(
         "plata-diag.foxlaoy.com",
@@ -130,20 +144,21 @@ object PlataAppUpdater {
                 "plata-diag.foxlaoy.com" ->
                     path == "/ota/android/latest.json" ||
                         path == "/ota/android/latest.json.sig" ||
-                        CHINA_DIRECT_ASSET_PATH_RE.matches(path)
+                        CHINA_DIRECT_ASSET_PATH_RE.matches(path) ||
+                        CHINA_DIRECT_VERSIONED_MANIFEST_RE.matches(path)
                 "github.com" ->
                     GITHUB_RELEASE_PATH_RE.matches(path)
                 "objects.githubusercontent.com",
                 "release-assets.githubusercontent.com" ->
-                    path.startsWith("/") && path.length > 1
+                    GITHUB_CDN_ASSET_PATH_RE.matches(path)
                 else -> false
             }
         }.getOrDefault(false)
     }
 
     /**
-     * Pure JCA `SHA256withECDSA` (P-256) manifest signature verification using a base64-encoded
-     * X.509 SubjectPublicKeyInfo public key (`publicKeySpkiB64`).
+     * Pure JCA `SHA256withECDSA` manifest signature verification enforcing strict NIST P-256
+     * (`secp256r1` / `prime256v1`) domain parameters on the decoded X.509 SPKI public key.
      */
     internal fun verifyManifestSignature(
         manifestBytes: ByteArray,
@@ -157,9 +172,22 @@ object PlataAppUpdater {
             val pubBytes = Base64.getDecoder().decode(cleanPub)
             val sigBytes = Base64.getDecoder().decode(cleanSig)
             val keySpec = X509EncodedKeySpec(pubBytes)
-            val pubKey = KeyFactory.getInstance("EC").generatePublic(keySpec)
+            val rawKey = KeyFactory.getInstance("EC").generatePublic(keySpec)
+            val ecKey = rawKey as? ECPublicKey ?: return false
+            val params = ecKey.params ?: return false
+            val field = params.curve.field as? ECFieldFp ?: return false
+            // Strictly enforce NIST P-256 (reject P-384, P-521, secp256k1, or arbitrary curves)
+            if (field.fieldSize != 256 ||
+                field.p != P256_P ||
+                params.curve.a != P256_A ||
+                params.curve.b != P256_B ||
+                params.order != P256_ORDER ||
+                params.cofactor != 1
+            ) {
+                return false
+            }
             val verifier = Signature.getInstance("SHA256withECDSA")
-            verifier.initVerify(pubKey)
+            verifier.initVerify(ecKey)
             verifier.update(manifestBytes)
             verifier.verify(sigBytes)
         }.getOrDefault(false)
@@ -187,8 +215,13 @@ object PlataAppUpdater {
         if (!BuildConfig.ENABLE_SELF_UPDATER) {
             return@withContext UpdateCheckResult.Error("当前分发渠道不支持应用内更新")
         }
-        val deadlineMs = System.currentTimeMillis() + 25_000L
-        val manifest = fetchManifestWithFallback(deadlineMs)
+        val budgetMs = 25_000L
+        val deadlineMs = System.currentTimeMillis() + budgetMs
+        val manifest = runCatching {
+            withTimeout(budgetMs) {
+                fetchManifestWithFallback(deadlineMs)
+            }
+        }.getOrNull()
             ?: return@withContext UpdateCheckResult.Error("无法获取已验证的更新清单，请检查网络后重试")
 
         if (manifest.versionCode > currentVersionCode) {
@@ -662,44 +695,49 @@ object PlataAppUpdater {
         onProgress: (Float) -> Unit
     ) {
         val conn = openFollowedConnection(urlStr, deadlineMs)
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) error("HTTP $code")
-            val headerLen = conn.contentLengthLong
-            if (headerLen > MAX_DOWNLOAD_BYTES) {
-                error("远端文件大小 ($headerLen B) 超出安全上限 ($MAX_DOWNLOAD_BYTES B)")
-            }
-            val total = headerLen.takeIf { it > 0 } ?: fallbackLength
-            var copied = 0L
-            val buf = ByteArray(16 * 1024)
-            conn.inputStream.use { input ->
-                FileOutputStream(dest).use { output ->
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        if (System.currentTimeMillis() > deadlineMs) {
-                            error("下载总耗时超出安全上限，请重试")
-                        }
-                        val read = input.read(buf)
-                        if (read <= 0) break
-                        copied += read
-                        if (copied > MAX_DOWNLOAD_BYTES) {
-                            error("下载体积超出安全上限 ($MAX_DOWNLOAD_BYTES B)")
-                        }
-                        output.write(buf, 0, read)
-                        if (total > 0) {
-                            onProgress((copied.toFloat() / total.toFloat()).coerceIn(0f, 1f))
-                        }
-                    }
-                    output.flush()
+        val remainingBudget = (deadlineMs - System.currentTimeMillis()).coerceAtLeast(1L)
+        withTimeout(remainingBudget) {
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) error("HTTP $code")
+                val headerLen = conn.contentLengthLong
+                if (headerLen > MAX_DOWNLOAD_BYTES) {
+                    error("远端文件大小 ($headerLen B) 超出安全上限 ($MAX_DOWNLOAD_BYTES B)")
                 }
+                val total = headerLen.takeIf { it > 0 } ?: fallbackLength
+                var copied = 0L
+                val buf = ByteArray(16 * 1024)
+                conn.inputStream.use { input ->
+                    FileOutputStream(dest).use { output ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val remMs = deadlineMs - System.currentTimeMillis()
+                            if (remMs <= 0L) {
+                                error("下载总耗时超出安全上限，请重试")
+                            }
+                            conn.readTimeout = minOf(15_000, remMs.toInt()).coerceAtLeast(1_000)
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            copied += read
+                            if (copied > MAX_DOWNLOAD_BYTES) {
+                                error("下载体积超出安全上限 ($MAX_DOWNLOAD_BYTES B)")
+                            }
+                            output.write(buf, 0, read)
+                            if (total > 0) {
+                                onProgress((copied.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+                if (copied <= 0L) error("下载内容为空")
+                onProgress(1f)
+            } catch (t: Throwable) {
+                if (dest.exists()) dest.delete()
+                throw t
+            } finally {
+                conn.disconnect()
             }
-            if (copied <= 0L) error("下载内容为空")
-            onProgress(1f)
-        } catch (t: Throwable) {
-            if (dest.exists()) dest.delete()
-            throw t
-        } finally {
-            conn.disconnect()
         }
     }
 

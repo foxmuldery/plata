@@ -5,13 +5,16 @@ set -euo pipefail
 #
 # Production Release Mode (default):
 #   AG47_KEYSTORE_PATH=... AG47_KEYSTORE_PASSWORD=... AG47_KEY_ALIAS=... AG47_KEY_PASSWORD=... \
-#   AG47_EXPECTED_CERT_SHA256=... AG47_MANIFEST_SIGNING_KEY_PEM=... \
+#   AG47_EXPECTED_CERT_SHA256=... AG47_MANIFEST_SIGNING_KEY_PEM=... AG47_OTA_PUBKEY_B64=... \
 #     bash scripts/publish_android_ota.sh "<release_notes>"
-#   - Requires clean git working tree (binds tag to exact audited git commit)
-#   - Requires production keystore, expected signing cert SHA-256, and ECDSA P-256 manifest signing key
-#   - Refuses to overwrite ANY existing production release tag (strictly immutable releases)
-#   - Stages APK + deltas + manifest + manifest.sig in a draft release, verifies every staged asset size/SHA-256,
-#     and ONLY then promotes draft -> published latest
+#   - Requires clean git working tree & asserts no pre-existing tag conflicts with HEAD
+#   - Verifies AG47_MANIFEST_SIGNING_KEY_PEM is NIST P-256 (prime256v1) and derives exact SPKI == AG47_OTA_PUBKEY_B64
+#   - Verifies AG47_OTA_PUBKEY_B64 is actually embedded inside the built APK classes*.dex
+#   - Signs plata-android-latest.json and self-verifies with openssl dgst -sha256 -verify using the exact APK public key
+#   - Refuses to overwrite ANY existing release tag (strictly immutable releases)
+#   - Stages APK + deltas + manifest + .sig into a DRAFT release bound to HEAD, verifies targetCommitish == HEAD,
+#     verifies EVERY staged asset exact set, size, and SHA-256 (downloading draft asset when API omits digest),
+#     and ONLY then promotes draft -> published latest.
 #
 # Isolated Debug Beta Mode (legacy debug-signed internal testers ONLY):
 #   bash scripts/publish_android_ota.sh --allow-debug-beta "<release_notes>"
@@ -28,7 +31,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      sed -n '4,22p' "$0"
+      sed -n '4,24p' "$0"
       exit 0
       ;;
     *)
@@ -67,6 +70,9 @@ GIT_COMMIT="$(git rev-parse HEAD)"
 VER_NAME="$(grep 'versionName = ' "$ANDROID_DIR/app/build.gradle.kts" | sed -E 's/.*"([^"]+)".*/\1/')"
 VER_CODE="$(grep 'versionCode = ' "$ANDROID_DIR/app/build.gradle.kts" | sed -E 's/[^0-9]*([0-9]+).*/\1/')"
 
+TEMP_WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ag47_ota_work.XXXXXX")"
+trap 'rm -rf "$TEMP_WORK_DIR"' EXIT
+
 if [[ "$ALLOW_DEBUG_BETA" == "true" ]]; then
   IS_PRODUCTION=false
   TAG="android-beta-v${VER_NAME}-b${VER_CODE}"
@@ -81,7 +87,7 @@ else
     echo "ERROR: Production release requires a 100% clean git working tree! Commit or stash changes first." >&2
     exit 1
   fi
-  for req_var in AG47_KEYSTORE_PATH AG47_KEYSTORE_PASSWORD AG47_KEY_ALIAS AG47_KEY_PASSWORD AG47_EXPECTED_CERT_SHA256 AG47_MANIFEST_SIGNING_KEY_PEM; do
+  for req_var in AG47_KEYSTORE_PATH AG47_KEYSTORE_PASSWORD AG47_KEY_ALIAS AG47_KEY_PASSWORD AG47_EXPECTED_CERT_SHA256 AG47_MANIFEST_SIGNING_KEY_PEM AG47_OTA_PUBKEY_B64; do
     if [[ -z "${!req_var:-}" ]]; then
       echo "ERROR: Production release requires environment variable ${req_var} to be set." >&2
       exit 1
@@ -95,6 +101,23 @@ else
     echo "ERROR: AG47_MANIFEST_SIGNING_KEY_PEM does not exist: $AG47_MANIFEST_SIGNING_KEY_PEM" >&2
     exit 1
   fi
+
+  # Verify signing key is strictly NIST P-256 (prime256v1) and derived public key == AG47_OTA_PUBKEY_B64
+  DERIVED_PUB_PEM="$TEMP_WORK_DIR/derived_pub.pem"
+  openssl pkey -in "$AG47_MANIFEST_SIGNING_KEY_PEM" -pubout -out "$DERIVED_PUB_PEM"
+  CURVE_INFO="$(openssl ec -pubin -in "$DERIVED_PUB_PEM" -text -noout 2>/dev/null || true)"
+  if ! echo "$CURVE_INFO" | grep -qE "ASN1 OID: prime256v1|NIST CURVE: P-256"; then
+    echo "ERROR: AG47_MANIFEST_SIGNING_KEY_PEM MUST be a NIST P-256 (prime256v1) ECDSA key!" >&2
+    exit 1
+  fi
+  DERIVED_PUB_B64="$(openssl pkey -pubin -in "$DERIVED_PUB_PEM" -outform DER | openssl base64 -A)"
+  EXPECTED_PUB_B64="$(printf '%s' "$AG47_OTA_PUBKEY_B64" | tr -d '[:space:]')"
+  if [[ "$DERIVED_PUB_B64" != "$EXPECTED_PUB_B64" ]]; then
+    echo "ERROR: Derived public key from AG47_MANIFEST_SIGNING_KEY_PEM does NOT match AG47_OTA_PUBKEY_B64!" >&2
+    exit 1
+  fi
+  echo "==> Verified NIST P-256 signing keypair matches AG47_OTA_PUBKEY_B64."
+
   TAG="android-v${VER_NAME}-b${VER_CODE}"
   APK_NAME="Ag47-Android-v${VER_NAME}-Build${VER_CODE}.apk"
   MANIFEST_NAME="plata-android-latest.json"
@@ -108,10 +131,19 @@ MANIFEST_OUT="$ANDROID_DIR/$MANIFEST_NAME"
 MANIFEST_SIG_OUT="${MANIFEST_OUT}.sig"
 DELTA_DIR="$ANDROID_DIR/.deltas_b${VER_CODE}"
 
-# Strictly immutable releases: NEVER overwrite an existing release tag!
+# Strictly immutable releases & tag-to-commit binding: NEVER clobber existing tag or mismatch commit!
 if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
   echo "ERROR: GitHub release tag ${TAG} already exists! Immutable release policy forbids clobbering published tags." >&2
-  echo "Bump versionCode/versionName in android/app/build.gradle.kts before publishing." >&2
+  exit 1
+fi
+LOCAL_TAG_COMMIT="$(git rev-list -n 1 "$TAG" 2>/dev/null || true)"
+if [[ -n "$LOCAL_TAG_COMMIT" && "$LOCAL_TAG_COMMIT" != "$GIT_COMMIT" ]]; then
+  echo "ERROR: Local git tag ${TAG} already points to ${LOCAL_TAG_COMMIT} != HEAD (${GIT_COMMIT})!" >&2
+  exit 1
+fi
+REMOTE_TAG_COMMIT="$(git ls-remote --tags origin "refs/tags/${TAG}^{}" "refs/tags/${TAG}" 2>/dev/null | tail -n 1 | awk '{print $1}' || true)"
+if [[ -n "$REMOTE_TAG_COMMIT" && "$REMOTE_TAG_COMMIT" != "$GIT_COMMIT" ]]; then
+  echo "ERROR: Remote git tag ${TAG} already points to ${REMOTE_TAG_COMMIT} != HEAD (${GIT_COMMIT})!" >&2
   exit 1
 fi
 
@@ -125,7 +157,7 @@ if [[ ! -f "$BUILT_APK" ]]; then
 fi
 cp "$BUILT_APK" "$APK_OUT"
 
-echo "==> Running hard APK signing & manifest assertions..."
+echo "==> Running hard APK signing, manifest, and embedded P-256 public key assertions..."
 SIGN_OUT="$("$APKSIGNER" verify --verbose --print-certs "$APK_OUT")"
 echo "$SIGN_OUT"
 CERT_SHA256="$(echo "$SIGN_OUT" | grep -m1 'Signer #1 certificate SHA-256 digest:' | awk '{print $NF}')"
@@ -163,6 +195,12 @@ if [[ "$IS_PRODUCTION" == "true" ]]; then
     echo "ERROR: Signing cert SHA-256 ($CERT_SHA256) != AG47_EXPECTED_CERT_SHA256 ($AG47_EXPECTED_CERT_SHA256)" >&2
     exit 1
   fi
+  # Assert exact AG47_OTA_PUBKEY_B64 is embedded inside compiled APK DEX bytecode
+  if ! unzip -p "$APK_OUT" 'classes*.dex' | grep -aFq "$EXPECTED_PUB_B64"; then
+    echo "ERROR: Built APK does NOT contain AG47_OTA_PUBKEY_B64 in classes*.dex!" >&2
+    exit 1
+  fi
+  echo "==> Confirmed AG47_OTA_PUBKEY_B64 is embedded inside built APK DEX."
 fi
 echo "==> Assertions PASSED: pkg=$PKG_NAME versionCode=$APK_VER_CODE certSha256=$CERT_SHA256"
 
@@ -252,13 +290,18 @@ print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
 PY
 
 rm -f "$MANIFEST_SIG_OUT"
-if [[ -n "${AG47_MANIFEST_SIGNING_KEY_PEM:-}" && -f "${AG47_MANIFEST_SIGNING_KEY_PEM:-}" ]]; then
-  echo "==> Signing ${MANIFEST_NAME} with ECDSA P-256..."
-  openssl dgst -sha256 -sign "$AG47_MANIFEST_SIGNING_KEY_PEM" "$MANIFEST_OUT" | openssl base64 -A > "$MANIFEST_SIG_OUT"
+if [[ "$IS_PRODUCTION" == "true" ]]; then
+  echo "==> Signing ${MANIFEST_NAME} with NIST P-256 ECDSA and self-verifying with APK public key..."
+  RAW_SIG_BIN="$TEMP_WORK_DIR/manifest.sig.bin"
+  openssl dgst -sha256 -sign "$AG47_MANIFEST_SIGNING_KEY_PEM" -out "$RAW_SIG_BIN" "$MANIFEST_OUT"
+  openssl base64 -A -in "$RAW_SIG_BIN" -out "$MANIFEST_SIG_OUT"
   if [[ ! -s "$MANIFEST_SIG_OUT" ]]; then
     echo "ERROR: Manifest ECDSA signature file is empty!" >&2
     exit 1
   fi
+  openssl base64 -d -A -in "$MANIFEST_SIG_OUT" -out "$TEMP_WORK_DIR/manifest.sig.roundtrip.bin"
+  openssl dgst -sha256 -verify "$DERIVED_PUB_PEM" -signature "$TEMP_WORK_DIR/manifest.sig.roundtrip.bin" "$MANIFEST_OUT"
+  echo "==> ECDSA P-256 manifest signature self-verification PASSED."
 fi
 
 echo "==> Staging immutable release assets in DRAFT release ${TAG} (target=${GIT_COMMIT})..."
@@ -276,7 +319,7 @@ for p in "$DELTA_DIR"/*.agdelta; do
   fi
 done
 STAGED_FILES+=("$MANIFEST_OUT")
-if [[ -f "$MANIFEST_SIG_OUT" ]]; then
+if [[ "$IS_PRODUCTION" == "true" ]]; then
   STAGED_FILES+=("$MANIFEST_SIG_OUT")
 fi
 
@@ -284,30 +327,58 @@ for f in "${STAGED_FILES[@]}"; do
   gh release upload "$TAG" "$f" --repo "$REPO"
 done
 
-echo "==> Verifying EVERY staged draft asset name, byte size, and SHA-256 before promotion..."
-gh release view "$TAG" --repo "$REPO" --json assets,targetCommitish > "$DELTA_DIR/staged_release.json"
-python3 - "$DELTA_DIR/staged_release.json" "$GIT_COMMIT" "${STAGED_FILES[@]}" <<'PY'
-import hashlib, json, os, sys
+echo "==> Hard-verifying draft commit binding + exact asset set, sizes, and mandatory SHA-256 BEFORE promotion..."
+gh release view "$TAG" --repo "$REPO" --json assets,targetCommitish > "$TEMP_WORK_DIR/staged_release.json"
+VERIFY_DL_DIR="$TEMP_WORK_DIR/draft_verify_dl"
+mkdir -p "$VERIFY_DL_DIR"
+python3 - "$TEMP_WORK_DIR/staged_release.json" "$GIT_COMMIT" "$TAG" "$REPO" "$VERIFY_DL_DIR" "${STAGED_FILES[@]}" <<'PY'
+import hashlib, json, os, subprocess, sys
 
-meta_path, expected_commit = sys.argv[1], sys.argv[2]
-local_files = sys.argv[3:]
+meta_path, expected_commit, tag, repo, dl_dir = sys.argv[1:6]
+local_files = sys.argv[6:]
 meta = json.load(open(meta_path, "r", encoding="utf-8"))
+
+actual_commit = (meta.get("targetCommitish") or "").strip()
+if actual_commit != expected_commit:
+    raise SystemExit(f"ERROR: Draft targetCommitish ({actual_commit}) != HEAD ({expected_commit})")
+
+expected_names = {os.path.basename(p) for p in local_files}
 remote_by_name = {a["name"]: a for a in meta.get("assets", [])}
+if set(remote_by_name.keys()) != expected_names:
+    raise SystemExit(f"ERROR: Staged asset set mismatch! expected={sorted(expected_names)}, remote={sorted(remote_by_name.keys())}")
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 for path in local_files:
     name = os.path.basename(path)
-    if name not in remote_by_name:
-        raise SystemExit(f"ERROR: Staged asset missing on GitHub draft release: {name}")
     r = remote_by_name[name]
     local_size = os.path.getsize(path)
     if int(r.get("size", -1)) != local_size:
         raise SystemExit(f"ERROR: Asset size mismatch for {name}: local={local_size}, remote={r.get('size')}")
-    digest = r.get("digest") or ""
+    local_sha = sha256_file(path)
+    digest = (r.get("digest") or "").strip()
     if digest.startswith("sha256:"):
-        h = hashlib.sha256(open(path, "rb").read()).hexdigest()
-        if digest.split(":", 1)[1].lower() != h.lower():
-            raise SystemExit(f"ERROR: Asset SHA-256 mismatch for {name}: local={h}, remote={digest}")
-print(f"==> Verified all {len(local_files)} staged draft assets cleanly.")
+        remote_sha = digest.split(":", 1)[1].lower()
+    else:
+        # NEVER skip SHA-256 check when API omits digest: download draft asset and hash bytes directly!
+        subprocess.run(
+            ["gh", "release", "download", tag, "--repo", repo, "--pattern", name, "--dir", dl_dir, "--clobber"],
+            check=True,
+        )
+        dl_path = os.path.join(dl_dir, name)
+        if not os.path.isfile(dl_path):
+            raise SystemExit(f"ERROR: Failed to download staged draft asset for SHA-256 verification: {name}")
+        remote_sha = sha256_file(dl_path)
+        os.remove(dl_path)
+    if remote_sha != local_sha.lower():
+        raise SystemExit(f"ERROR: Asset SHA-256 mismatch for {name}: local={local_sha}, remote={remote_sha}")
+
+print(f"==> Hard-verified targetCommitish={actual_commit} and all {len(local_files)} staged draft assets (exact set, size & SHA-256).")
 PY
 
 if [[ "$IS_PRODUCTION" == "true" ]]; then

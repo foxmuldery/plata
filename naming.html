@@ -202,13 +202,13 @@
     <div class="hardware-card">
       <div class="stage-label">
         <span>CAMERA TOP-PLATE ENGRAVING · 机身顶板铭文实测</span>
-        <span id="stageOriginTag">西班牙语 · 白银</span>
+        <span id="stageOriginTag">化学符号 · 银 Ag 序数 47</span>
       </div>
       <div class="top-plate-mockup">
         <div class="plate-left">
           <span class="dot" style="width:11px;height:11px;"></span>
           <div>
-            <div id="stageEn" class="plate-engraving">PLATA</div>
+            <div id="stageEn" class="plate-engraving">Ag47</div>
             <div id="stageCn" class="plate-cn">银盐 · MONOCHROME DARKROOM</div>
           </div>
         </div>
@@ -232,9 +232,9 @@
           </div>
         </div>
         <div class="store-meta">
-          <div id="storeEn" class="s-en">PLATA — B&amp;W Camera &amp; Darkroom</div>
-          <div id="storeCn" class="s-cn">PLATA 银盐 — 黑白相机与机械暗房</div>
-          <div id="storeIpa" class="s-ipa">读音参考：/ˈpla.ta/（西语原声）</div>
+          <div id="storeEn" class="s-en">Ag47 — B&amp;W Camera &amp; Darkroom</div>
+          <div id="storeCn" class="s-cn">Ag47 — 黑白相机与机械暗房</div>
+          <div id="storeIpa" class="s-ipa">读音参考：/ˌeɪ.dʒiː ˈfɔːr.ti ˈsev.ən/（英语原声）</div>
         </div>
       </div>
     </div>
@@ -256,8 +256,8 @@
   <div class="decision-info">
     <span class="dot"></span>
     <span>当前试看：</span>
-    <span id="decName" class="decision-name">PLATA</span>
-    <span id="decCn" style="color:var(--amber);font-size:12.5px;">银盐 / 普拉塔</span>
+    <span id="decName" class="decision-name">Ag47</span>
+    <span id="decCn" style="color:var(--amber);font-size:12.5px;">银盐黑白相机</span>
   </div>
   <button id="lockBtn" class="lock-btn">锁定此名称并复制确认指令</button>
 </div>
@@ -267,18 +267,18 @@
 
 const CANDIDATES = [
   {
-    id: 'plata', name: 'PLATA', cn: '银盐 / 普拉塔', category: 'intl',
-    origin: '西班牙语 · 白银', ipa: '/ˈpla.ta/（西语原声）',
-    storeEn: 'PLATA — B&W Camera & Darkroom', storeCn: 'PLATA 银盐 — 黑白相机与机械暗房',
-    audios: [{ key: 'plata_orig', label: '西语原声', text: 'Plata', lang: 'es-ES' }],
-    desc: '西班牙语“白银”，五个字母左右对称平衡，像一块精致的德系机身铭牌。最大优势是全球零发音门槛、气质既不浮夸也不冷冰冰，恰好落在德系精密相机与大众亲近感之间的甜点区；中文配「银盐」直接锁死黑白胶片心智。'
+    id: 'ag47', name: 'Ag47', cn: '银盐黑白相机', category: 'intl',
+    origin: '化学符号 · 银 Ag 序数 47', ipa: '/ˌeɪ.dʒiː ˈfɔːr.ti ˈsev.ən/（英语原声）',
+    storeEn: 'Ag47 — Silver Halide Camera', storeCn: 'Ag47 — 银盐黑白相机与机械暗房',
+    audios: [{ key: 'ag47_orig', label: '英语原声', text: 'A G forty seven', lang: 'en-GB' }],
+    desc: '元素周期表里“银”的化学符号 Ag 加原子序数 47，像刻在金属相机顶盖上的出厂序列号，极简、冷峻、毫不啰嗦，在桌面图标和机身顶栏上极具工业设计辨识度。'
   },
   {
     id: 'silber', name: 'SILBER', cn: '银盐 / 希尔伯', category: 'intl',
     origin: '德语 · 白银', ipa: '/ˈzɪlbɐ/（德语原声）',
     storeEn: 'SILBER — Monochrome Darkroom', storeCn: 'SILBER 银盐 — 德系黑白相机',
     audios: [{ key: 'silber_orig', label: '德语原声', text: 'Silber', lang: 'de-DE' }],
-    desc: '德语里的“白银”，和徕卡 × 博朗的德系工业设计血统契合度最高。读音贴近英文 Silver，全球用户看一眼就会念，却避开了 Silver 的烂大街重名坑，自带德国光学镜头的严谨工艺背书。'
+    desc: '德语里的“白银”，和精密德系光学工业设计血统契合度最高。读音贴近英文 Silver，全球用户看一眼就会念，却避开了 Silver 的重名坑，自带德国光学镜头的严谨工艺背书。'
   },
   {
     id: 'argen', name: 'ARGEN', cn: '银匣 / 雅银', category: 'intl',
@@ -306,14 +306,7 @@ const CANDIDATES = [
     origin: '摄影理论 · 区域曝光法', ipa: '/ˈzoʊ.nəl/（英语原声）',
     storeEn: 'ZONAL — Precision B&W Camera', storeCn: 'ZONAL 灰阶 — 精密黑白暗房',
     audios: [{ key: 'zonal_orig', label: '英语原声', text: 'Zonal', lang: 'en-GB' }],
-    desc: '致敬安塞尔·亚当斯经典的“区域曝光法（Zone System）”，气质极其理性、克制、工具导向，像博朗计算器或专业测光表上的型号名，强调精确控高光、低光、反差的硬核能力。'
-  },
-  {
-    id: 'ag47', name: 'AG47', cn: '47号银 / 银47', category: 'intl',
-    origin: '化学符号 · 银 Ag 序数 47', ipa: '/ˌeɪ.dʒiː ˈfɔːr.ti ˈsev.ən/（英语原声）',
-    storeEn: 'AG47 — Silver Halide Camera', storeCn: 'AG47 47号银 — 银盐黑白相机',
-    audios: [{ key: 'ag47_orig', label: '英语原声', text: 'A G forty seven', lang: 'en-GB' }],
-    desc: '元素周期表里“银”的化学符号 Ag 加原子序数 47，像刻在金属相机顶盖上的出厂序列号，极简、冷峻、毫不啰嗦，在桌面图标和机身顶栏上极具工业设计辨识度。'
+    desc: '致敬经典的“区域曝光法（Zone System）”，气质极其理性、克制、工具导向，像专业测光表上的型号名，强调精确控高光、低光、反差的硬核能力。'
   },
   {
     id: 'baimo', name: 'BAIMO', cn: '白墨', category: 'cn',
@@ -347,7 +340,7 @@ const CANDIDATES = [
   }
 ];
 
-let selectedId = 'plata';
+let selectedId = 'ag47';
 let activeFilter = 'all';
 let favs = new Set(JSON.parse(localStorage.getItem('plata_name_favs_v1') || '[]'));
 let currentAudio = null;

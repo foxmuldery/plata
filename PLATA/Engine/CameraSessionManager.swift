@@ -1058,10 +1058,12 @@ final class CameraSessionManager: NSObject, ObservableObject {
                         selectedRawFormat = nil
                         selectedIsProRaw = false
                         pipelineTag = "OPTICAL"
+                        fallbackReason = "高速光学档，本帧采用标准光学"
                     } else if thermalOrMemSafeGuard || isRapidBurst {
                         selectedRawFormat = nil
                         selectedIsProRaw = false
                         pipelineTag = isRapidBurst ? "OPTICAL-BURST" : "OPTICAL-SAFE"
+                        fallbackReason = isRapidBurst ? "连拍护稳，本帧切回标准光学" : "机身温控/内存护稳，已降级标准光学"
                     } else if liveISO < 1200, let bf = bayerFormat {
                         selectedRawFormat = bf
                         selectedIsProRaw = false
@@ -1074,6 +1076,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
                         selectedRawFormat = nil
                         selectedIsProRaw = false
                         pipelineTag = "OPTICAL"
+                        fallbackReason = (liveISO >= 1200 && bayerFormat != nil)
+                            ? "高感光自动护稳，本帧采用标准光学"
+                            : "当前镜头不支持 Bayer RAW，已降级标准光学"
                     }
                 }
                 if let reason = fallbackReason {

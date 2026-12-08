@@ -4,8 +4,17 @@ import StoreKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Streams picked PhotosPicker image directly to a bounded temporary file (zero unbounded full-RAM `Data` load).
+/// Streams picked PhotosPicker image directly to a strictly bounded temporary file
+/// (64 KB chunked copy, hard-aborts and cleans up as soon as cumulative bytes exceed 50 MB).
 private struct StreamedPickedPhotoFile: Transferable {
+    static let maxImportBytes = 50 * 1024 * 1024
+    static let copyChunkSize = 64 * 1024
+
+    enum ImportStreamError: Error {
+        case fileTooLarge
+        case emptyFile
+    }
+
     let fileURL: URL
 
     static var transferRepresentation: some TransferRepresentation {
@@ -13,8 +22,39 @@ private struct StreamedPickedPhotoFile: Transferable {
             let ext = received.file.pathExtension.isEmpty ? "img" : received.file.pathExtension
             let dest = FileManager.default.temporaryDirectory
                 .appendingPathComponent("ag47_import_\(UUID().uuidString).\(ext)")
-            try FileManager.default.copyItem(at: received.file, to: dest)
-            return StreamedPickedPhotoFile(fileURL: dest)
+            let fm = FileManager.default
+            if let attrs = try? fm.attributesOfItem(atPath: received.file.path),
+               let declaredSize = attrs[.size] as? Int,
+               declaredSize > maxImportBytes {
+                throw ImportStreamError.fileTooLarge
+            }
+            fm.createFile(atPath: dest.path, contents: nil)
+            do {
+                let reader = try FileHandle(forReadingFrom: received.file)
+                defer { try? reader.close() }
+                let writer = try FileHandle(forWritingTo: dest)
+                defer { try? writer.close() }
+
+                var totalBytes = 0
+                while true {
+                    let chunk = try autoreleasepool {
+                        try reader.read(upToCount: copyChunkSize) ?? Data()
+                    }
+                    if chunk.isEmpty { break }
+                    totalBytes += chunk.count
+                    if totalBytes > maxImportBytes {
+                        throw ImportStreamError.fileTooLarge
+                    }
+                    try writer.write(contentsOf: chunk)
+                }
+                guard totalBytes > 0 else {
+                    throw ImportStreamError.emptyFile
+                }
+                return StreamedPickedPhotoFile(fileURL: dest)
+            } catch {
+                try? fm.removeItem(at: dest)
+                throw error
+            }
         }
     }
 }

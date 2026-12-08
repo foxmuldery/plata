@@ -683,7 +683,8 @@ data class FilmRecipe(
     val grade: Float = 0.0f,
     val grain: Float = 0.0f,
     val paperTone: PaperTone = PaperTone.SILVER,
-    val defaultFilter: OpticalColorFilter = OpticalColorFilter.OFF
+    val defaultFilter: OpticalColorFilter = OpticalColorFilter.OFF,
+    val chemistryMode: DarkroomChemistryMode = DarkroomChemistryMode.STANDARD
 )
 
 data class DarkroomParams(
@@ -813,6 +814,7 @@ data class DarkroomParams(
             grain = recipe.grain,
             colorFilter = activeFilter,
             paperTone = recipe.paperTone,
+            chemistryMode = recipe.chemistryMode,
             aspectRatio = aspectRatio,
             paperBorder = paperBorder,
             showOriginal = false,

@@ -75,7 +75,7 @@ fun RecipeShareSheet(
     previewPrint: Bitmap?,
     audio: PlataAudioHaptics,
     onSaveToCamera: (String) -> Unit,
-    onSaveCardToGallery: (PlataRecipePayload) -> Unit,
+    onSaveCardToGallery: (PlataRecipePayload, (Boolean) -> Unit) -> Unit,
     onShareCard: (PlataRecipePayload) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -202,9 +202,14 @@ fun RecipeShareSheet(
                         .background(PlataColors.ChassisElevated)
                         .border(0.9.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
                         .clickable {
-                            audio.playDarkroomDone()
-                            onSaveCardToGallery(payload)
-                            feedbackMsg = PlataL10n.tr("暗房配方卡（1440×1920）已保存至相册", currentLanguage)
+                            onSaveCardToGallery(payload) { savedOk ->
+                                if (savedOk) {
+                                    audio.playDarkroomDone()
+                                    feedbackMsg = PlataL10n.tr("暗房配方卡（1440×1920）已保存至相册", currentLanguage)
+                                } else {
+                                    feedbackMsg = PlataL10n.tr("配方卡保存失败，请重试", currentLanguage)
+                                }
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) {

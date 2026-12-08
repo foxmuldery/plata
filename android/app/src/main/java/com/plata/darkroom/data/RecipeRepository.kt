@@ -4,6 +4,7 @@ import android.content.Context
 import com.plata.darkroom.model.BuiltInFilms
 import com.plata.darkroom.model.CameraFlashMode
 import com.plata.darkroom.model.CaptureSourceMode
+import com.plata.darkroom.model.DarkroomChemistryMode
 import com.plata.darkroom.model.DarkroomMemorySlot
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.EaselAspectRatio
@@ -293,7 +294,8 @@ class RecipeRepository(context: Context) {
             grade = params.grade,
             grain = params.grain,
             paperTone = params.paperTone,
-            defaultFilter = params.colorFilter
+            defaultFilter = params.colorFilter,
+            chemistryMode = params.chemistryMode
         )
         val existing = loadCustomRecipes().toMutableList()
         existing.add(0, recipe)
@@ -304,56 +306,7 @@ class RecipeRepository(context: Context) {
 
     fun loadCustomRecipes(): List<FilmRecipe> {
         val raw = prefs.getString(KEY_CUSTOM_RECIPES, null) ?: return emptyList()
-        return try {
-            val array = JSONArray(raw)
-            val result = mutableListOf<FilmRecipe>()
-            for (i in 0 until array.length()) {
-                val obj = array.getJSONObject(i)
-                val toneName = obj.optString("paperTone", PaperTone.SILVER.name)
-                result.add(
-                    FilmRecipe(
-                        id = obj.getString("id"),
-                        name = obj.getString("name"),
-                        displayNameZh = obj.optString("displayNameZh", obj.getString("name")),
-                        iso = obj.optInt("iso", 400),
-                        isoLabel = obj.optString("isoLabel", "CUSTOM"),
-                        subtitle = obj.optString("subtitle", "保存自独立银盐暗房的个人默认配方。"),
-                        isCustom = true,
-                        filmWeightR = obj.optDouble("filmWeightR", 0.21).toFloat(),
-                        filmWeightG = obj.optDouble("filmWeightG", 0.38).toFloat(),
-                        filmWeightB = obj.optDouble("filmWeightB", 0.41).toFloat(),
-                        blackFloor = obj.optDouble("blackFloor", 0.014).toFloat(),
-                        whiteCeil = obj.optDouble("whiteCeil", 0.978).toFloat(),
-                        pivotEV = obj.optDouble("pivotEV", 0.0).toFloat(),
-                        baseContrast = obj.optDouble("baseContrast", 1.02).toFloat(),
-                        nu = obj.optDouble("nu", 1.22).toFloat(),
-                        eps = obj.optDouble("eps", 0.0025).toFloat(),
-                        filmSoftness = obj.optDouble("filmSoftness", 0.16).toFloat(),
-                        callierQ = obj.optDouble("callierQ", 0.22).toFloat(),
-                        acutanceAmount = obj.optDouble("acutanceAmount", 0.20).toFloat(),
-                        acutanceRadius = obj.optDouble("acutanceRadius", 2.2).toFloat(),
-                        halationThresh = obj.optDouble("halationThresh", 0.92).toFloat(),
-                        halationGlow = obj.optDouble("halationGlow", 0.12).toFloat(),
-                        halationRadiusFrac = obj.optDouble("halationRadiusFrac", 0.008).toFloat(),
-                        grainStrength = obj.optDouble("grainStrength", 0.036).toFloat(),
-                        grainSize = obj.optDouble("grainSize", 1.5).toFloat(),
-                        grainClumpMix = obj.optDouble("grainClumpMix", 0.38).toFloat(),
-                        grainShadowFloor = obj.optDouble("grainShadowFloor", 0.124).toFloat(),
-                        grainMorphology = obj.optDouble("grainMorphology", 0.78).toFloat(),
-                        spectralProfileIndex = obj.optInt("spectralProfileIndex", -1),
-                        highlights = obj.optDouble("highlights", 0.0).toFloat(),
-                        shadows = obj.optDouble("shadows", 0.0).toFloat(),
-                        grade = obj.optDouble("grade", 0.0).toFloat(),
-                        grain = obj.optDouble("grain", 0.0).toFloat(),
-                        paperTone = runCatching { PaperTone.valueOf(toneName) }.getOrDefault(PaperTone.SILVER),
-                        defaultFilter = OpticalColorFilter.OFF
-                    )
-                )
-            }
-            result
-        } catch (_: Exception) {
-            emptyList()
-        }
+        return decodeCustomRecipesJson(raw)
     }
 
     fun saveCustomRecipe(name: String, baseIso: Int, params: DarkroomParams): FilmRecipe {
@@ -394,7 +347,8 @@ class RecipeRepository(context: Context) {
             grade = params.grade,
             grain = params.grain,
             paperTone = params.paperTone,
-            defaultFilter = OpticalColorFilter.OFF
+            defaultFilter = params.colorFilter,
+            chemistryMode = params.chemistryMode
         )
         val existing = loadCustomRecipes().toMutableList()
         existing.add(0, recipe)
@@ -412,45 +366,7 @@ class RecipeRepository(context: Context) {
     }
 
     private fun persistCustomRecipes(recipes: List<FilmRecipe>) {
-        val array = JSONArray()
-        for (r in recipes) {
-            array.put(JSONObject().apply {
-                put("id", r.id)
-                put("name", r.name)
-                put("displayNameZh", r.displayNameZh)
-                put("iso", r.iso)
-                put("isoLabel", r.isoLabel)
-                put("subtitle", r.subtitle)
-                put("filmWeightR", r.filmWeightR.toDouble())
-                put("filmWeightG", r.filmWeightG.toDouble())
-                put("filmWeightB", r.filmWeightB.toDouble())
-                put("blackFloor", r.blackFloor.toDouble())
-                put("whiteCeil", r.whiteCeil.toDouble())
-                put("pivotEV", r.pivotEV.toDouble())
-                put("baseContrast", r.baseContrast.toDouble())
-                put("nu", r.nu.toDouble())
-                put("eps", r.eps.toDouble())
-                put("filmSoftness", r.filmSoftness.toDouble())
-                put("callierQ", r.callierQ.toDouble())
-                put("acutanceAmount", r.acutanceAmount.toDouble())
-                put("acutanceRadius", r.acutanceRadius.toDouble())
-                put("halationThresh", r.halationThresh.toDouble())
-                put("halationGlow", r.halationGlow.toDouble())
-                put("halationRadiusFrac", r.halationRadiusFrac.toDouble())
-                put("grainStrength", r.grainStrength.toDouble())
-                put("grainSize", r.grainSize.toDouble())
-                put("grainClumpMix", r.grainClumpMix.toDouble())
-                put("grainShadowFloor", r.grainShadowFloor.toDouble())
-                put("grainMorphology", r.grainMorphology.toDouble())
-                put("spectralProfileIndex", r.spectralProfileIndex)
-                put("highlights", r.highlights.toDouble())
-                put("shadows", r.shadows.toDouble())
-                put("grade", r.grade.toDouble())
-                put("grain", r.grain.toDouble())
-                put("paperTone", r.paperTone.name)
-            })
-        }
-        prefs.edit().putString(KEY_CUSTOM_RECIPES, array.toString()).apply()
+        prefs.edit().putString(KEY_CUSTOM_RECIPES, encodeCustomRecipesJson(recipes)).apply()
     }
 
     // MARK: - 3 Persisted Darkroom Recipe Preset Slots (R1 / R2 / R3)
@@ -679,5 +595,189 @@ class RecipeRepository(context: Context) {
         val FREE_BUILTIN_STOCK_IDS = setOf("pan_50", "street_400", "noir_1600")
         val FREE_FILTER_CODES = setOf("OFF", "Y2")
         const val PRO_PRODUCT_ID = "com.plata.darkroom.pro"
+
+        private fun jsonEsc(s: String): String = buildString(s.length + 8) {
+            append('"')
+            for (ch in s) {
+                when (ch) {
+                    '\\' -> append("\\\\")
+                    '"' -> append("\\\"")
+                    '\n' -> append("\\n")
+                    '\r' -> append("\\r")
+                    '\t' -> append("\\t")
+                    else -> if (ch.code < 0x20) {
+                        append(String.format(java.util.Locale.US, "\\u%04x", ch.code))
+                    } else {
+                        append(ch)
+                    }
+                }
+            }
+            append('"')
+        }
+
+        /** Pure-Kotlin JSON serializer for custom recipes (works identically on Android runtime & local JVM tests). */
+        fun encodeCustomRecipesJson(recipes: List<FilmRecipe>): String = buildString(recipes.size * 384 + 4) {
+            append('[')
+            recipes.forEachIndexed { idx, r ->
+                if (idx > 0) append(',')
+                append('{')
+                append("\"id\":").append(jsonEsc(r.id)).append(',')
+                append("\"name\":").append(jsonEsc(r.name)).append(',')
+                append("\"displayNameZh\":").append(jsonEsc(r.displayNameZh)).append(',')
+                append("\"iso\":").append(r.iso).append(',')
+                append("\"isoLabel\":").append(jsonEsc(r.isoLabel)).append(',')
+                append("\"subtitle\":").append(jsonEsc(r.subtitle)).append(',')
+                append("\"filmWeightR\":").append(r.filmWeightR.toDouble()).append(',')
+                append("\"filmWeightG\":").append(r.filmWeightG.toDouble()).append(',')
+                append("\"filmWeightB\":").append(r.filmWeightB.toDouble()).append(',')
+                append("\"blackFloor\":").append(r.blackFloor.toDouble()).append(',')
+                append("\"whiteCeil\":").append(r.whiteCeil.toDouble()).append(',')
+                append("\"pivotEV\":").append(r.pivotEV.toDouble()).append(',')
+                append("\"baseContrast\":").append(r.baseContrast.toDouble()).append(',')
+                append("\"nu\":").append(r.nu.toDouble()).append(',')
+                append("\"eps\":").append(r.eps.toDouble()).append(',')
+                append("\"filmSoftness\":").append(r.filmSoftness.toDouble()).append(',')
+                append("\"callierQ\":").append(r.callierQ.toDouble()).append(',')
+                append("\"acutanceAmount\":").append(r.acutanceAmount.toDouble()).append(',')
+                append("\"acutanceRadius\":").append(r.acutanceRadius.toDouble()).append(',')
+                append("\"halationThresh\":").append(r.halationThresh.toDouble()).append(',')
+                append("\"halationGlow\":").append(r.halationGlow.toDouble()).append(',')
+                append("\"halationRadiusFrac\":").append(r.halationRadiusFrac.toDouble()).append(',')
+                append("\"grainStrength\":").append(r.grainStrength.toDouble()).append(',')
+                append("\"grainSize\":").append(r.grainSize.toDouble()).append(',')
+                append("\"grainClumpMix\":").append(r.grainClumpMix.toDouble()).append(',')
+                append("\"grainShadowFloor\":").append(r.grainShadowFloor.toDouble()).append(',')
+                append("\"grainMorphology\":").append(r.grainMorphology.toDouble()).append(',')
+                append("\"spectralProfileIndex\":").append(r.spectralProfileIndex).append(',')
+                append("\"highlights\":").append(r.highlights.toDouble()).append(',')
+                append("\"shadows\":").append(r.shadows.toDouble()).append(',')
+                append("\"grade\":").append(r.grade.toDouble()).append(',')
+                append("\"grain\":").append(r.grain.toDouble()).append(',')
+                append("\"paperTone\":").append(jsonEsc(r.paperTone.name)).append(',')
+                append("\"defaultFilter\":").append(jsonEsc(r.defaultFilter.name)).append(',')
+                append("\"chemistryMode\":").append(jsonEsc(r.chemistryMode.name))
+                append('}')
+            }
+            append(']')
+        }
+
+        /** Pure-Kotlin backward-compatible JSON deserializer for custom recipes (missing `chemistryMode` defaults to STANDARD). */
+        fun decodeCustomRecipesJson(raw: String): List<FilmRecipe> {
+            return runCatching {
+                val objects = parseFlatJsonObjectArray(raw)
+                objects.mapNotNull { obj ->
+                    val id = obj["id"] ?: return@mapNotNull null
+                    val name = obj["name"] ?: return@mapNotNull null
+                    val toneName = obj["paperTone"] ?: PaperTone.SILVER.name
+                    val filterName = obj["defaultFilter"] ?: OpticalColorFilter.OFF.name
+                    val chemName = obj["chemistryMode"] ?: DarkroomChemistryMode.STANDARD.name
+                    FilmRecipe(
+                        id = id,
+                        name = name,
+                        displayNameZh = obj["displayNameZh"] ?: name,
+                        iso = obj["iso"]?.toIntOrNull() ?: 400,
+                        isoLabel = obj["isoLabel"] ?: "CUSTOM",
+                        subtitle = obj["subtitle"] ?: "保存自独立银盐暗房的个人默认配方。",
+                        isCustom = true,
+                        filmWeightR = obj["filmWeightR"]?.toFloatOrNull() ?: 0.21f,
+                        filmWeightG = obj["filmWeightG"]?.toFloatOrNull() ?: 0.38f,
+                        filmWeightB = obj["filmWeightB"]?.toFloatOrNull() ?: 0.41f,
+                        blackFloor = obj["blackFloor"]?.toFloatOrNull() ?: 0.014f,
+                        whiteCeil = obj["whiteCeil"]?.toFloatOrNull() ?: 0.978f,
+                        pivotEV = obj["pivotEV"]?.toFloatOrNull() ?: 0.0f,
+                        baseContrast = obj["baseContrast"]?.toFloatOrNull() ?: 1.02f,
+                        nu = obj["nu"]?.toFloatOrNull() ?: 1.22f,
+                        eps = obj["eps"]?.toFloatOrNull() ?: 0.0025f,
+                        filmSoftness = obj["filmSoftness"]?.toFloatOrNull() ?: 0.16f,
+                        callierQ = obj["callierQ"]?.toFloatOrNull() ?: 0.22f,
+                        acutanceAmount = obj["acutanceAmount"]?.toFloatOrNull() ?: 0.20f,
+                        acutanceRadius = obj["acutanceRadius"]?.toFloatOrNull() ?: 2.2f,
+                        halationThresh = obj["halationThresh"]?.toFloatOrNull() ?: 0.92f,
+                        halationGlow = obj["halationGlow"]?.toFloatOrNull() ?: 0.12f,
+                        halationRadiusFrac = obj["halationRadiusFrac"]?.toFloatOrNull() ?: 0.008f,
+                        grainStrength = obj["grainStrength"]?.toFloatOrNull() ?: 0.036f,
+                        grainSize = obj["grainSize"]?.toFloatOrNull() ?: 1.5f,
+                        grainClumpMix = obj["grainClumpMix"]?.toFloatOrNull() ?: 0.38f,
+                        grainShadowFloor = obj["grainShadowFloor"]?.toFloatOrNull() ?: 0.124f,
+                        grainMorphology = obj["grainMorphology"]?.toFloatOrNull() ?: 0.78f,
+                        spectralProfileIndex = obj["spectralProfileIndex"]?.toIntOrNull() ?: -1,
+                        highlights = obj["highlights"]?.toFloatOrNull() ?: 0.0f,
+                        shadows = obj["shadows"]?.toFloatOrNull() ?: 0.0f,
+                        grade = obj["grade"]?.toFloatOrNull() ?: 0.0f,
+                        grain = obj["grain"]?.toFloatOrNull() ?: 0.0f,
+                        paperTone = runCatching { PaperTone.valueOf(toneName) }.getOrDefault(PaperTone.SILVER),
+                        defaultFilter = runCatching { OpticalColorFilter.valueOf(filterName) }
+                            .getOrElse { OpticalColorFilter.entries.firstOrNull { it.code.equals(filterName, true) } ?: OpticalColorFilter.OFF },
+                        chemistryMode = runCatching { DarkroomChemistryMode.valueOf(chemName) }
+                            .getOrElse { DarkroomChemistryMode.entries.firstOrNull { it.code.equals(chemName, true) } ?: DarkroomChemistryMode.STANDARD }
+                    )
+                }
+            }.getOrDefault(emptyList())
+        }
+
+        private fun parseFlatJsonObjectArray(json: String): List<Map<String, String>> {
+            val list = mutableListOf<Map<String, String>>()
+            var i = 0
+            val n = json.length
+            fun skipWs() { while (i < n && json[i].isWhitespace()) i++ }
+            fun readString(): String {
+                require(i < n && json[i] == '"') { "Expected JSON string" }
+                i++
+                val sb = StringBuilder()
+                while (i < n) {
+                    val ch = json[i++]
+                    if (ch == '"') return sb.toString()
+                    if (ch == '\\' && i < n) {
+                        when (val esc = json[i++]) {
+                            '"', '\\', '/' -> sb.append(esc)
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> if (i + 4 <= n) {
+                                sb.append(json.substring(i, i + 4).toInt(16).toChar())
+                                i += 4
+                            }
+                            else -> sb.append(esc)
+                        }
+                    } else {
+                        sb.append(ch)
+                    }
+                }
+                throw IllegalArgumentException("Unterminated JSON string")
+            }
+            skipWs()
+            require(i < n && json[i] == '[') { "Expected JSON array" }
+            i++
+            while (i < n) {
+                skipWs()
+                if (i < n && json[i] == ']') break
+                require(i < n && json[i] == '{') { "Expected JSON object" }
+                i++
+                val map = mutableMapOf<String, String>()
+                while (i < n) {
+                    skipWs()
+                    if (i < n && json[i] == '}') { i++; break }
+                    val key = readString()
+                    skipWs()
+                    require(i < n && json[i] == ':') { "Expected ':'" }
+                    i++
+                    skipWs()
+                    val value = if (i < n && json[i] == '"') {
+                        readString()
+                    } else {
+                        val start = i
+                        while (i < n && json[i] != ',' && json[i] != '}' && !json[i].isWhitespace()) i++
+                        json.substring(start, i)
+                    }
+                    map[key] = value
+                    skipWs()
+                    if (i < n && json[i] == ',') i++
+                }
+                list.add(map)
+                skipWs()
+                if (i < n && json[i] == ',') i++
+            }
+            return list
+        }
     }
 }

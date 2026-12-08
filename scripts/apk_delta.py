@@ -14,9 +14,11 @@ Usage:
 import gzip
 import hashlib
 import io
+import mmap
 import os
 import struct
 import sys
+import tempfile
 import time
 import zipfile
 from typing import Dict, List, Tuple
@@ -141,95 +143,124 @@ def merge_ops(ops: List[Tuple[int, int, int]]) -> List[Tuple[int, int, int]]:
 
 
 def make_patch(old_path: str, new_path: str, out_path: str) -> dict:
+    """Memory-mapped, streaming delta generator (zero full-APK heap copies)."""
     t0 = time.time()
-    with open(old_path, "rb") as f:
-        old_bytes = f.read()
-    with open(new_path, "rb") as f:
-        new_bytes = f.read()
+    base_size = os.path.getsize(old_path)
+    target_size = os.path.getsize(new_path)
+    if base_size <= 0 or target_size <= 0:
+        raise ValueError("Base and target APKs must be non-empty files")
+    if target_size > MAX_TARGET_BYTES:
+        raise ValueError(f"Target APK size {target_size} exceeds limit {MAX_TARGET_BYTES}")
 
-    base_sha = sha256_bytes(old_bytes)
-    target_sha = sha256_bytes(new_bytes)
+    base_sha = _sha256_file(old_path)
+    target_sha = _sha256_file(new_path)
 
-    old_spans = extract_zip_entry_spans(old_bytes, old_path)
-    new_spans = extract_zip_entry_spans(new_bytes, new_path)
+    with open(old_path, "rb") as old_f, open(new_path, "rb") as new_f:
+        with mmap.mmap(old_f.fileno(), 0, access=mmap.ACCESS_READ) as old_mm, \
+                mmap.mmap(new_f.fileno(), 0, access=mmap.ACCESS_READ) as new_mm:
+            old_spans = extract_zip_entry_spans(old_mm, old_path)
+            new_spans = extract_zip_entry_spans(new_mm, new_path)
 
-    # 1) Match identical ZIP entries directly (fast O(1) exact matches)
-    exact_regions: List[Tuple[int, int, int]] = []  # (new_start, old_start, length)
-    for key, (new_start, new_len) in new_spans.items():
-        old_match = old_spans.get(key)
-        if old_match is None:
-            continue
-        old_start, old_len = old_match
-        if old_len == new_len and old_bytes[old_start:old_start + old_len] == new_bytes[new_start:new_start + new_len]:
-            exact_regions.append((new_start, old_start, new_len))
+            # 1) Match identical ZIP entries directly using zero-copy memoryview slices
+            old_mv = memoryview(old_mm)
+            new_mv = memoryview(new_mm)
+            try:
+                exact_regions: List[Tuple[int, int, int]] = []  # (new_start, old_start, length)
+                for key, (new_start, new_len) in new_spans.items():
+                    old_match = old_spans.get(key)
+                    if old_match is None:
+                        continue
+                    old_start, old_len = old_match
+                    if old_len == new_len and old_mv[old_start:old_start + old_len] == new_mv[new_start:new_start + new_len]:
+                        exact_regions.append((new_start, old_start, new_len))
 
-    exact_regions.sort(key=lambda r: r[0])
+                exact_regions.sort(key=lambda r: r[0])
 
-    # Remove any overlapping exact regions defensively
-    clean_regions: List[Tuple[int, int, int]] = []
-    cursor = 0
-    for ns, os_, ln in exact_regions:
-        if ns < cursor:
-            continue
-        clean_regions.append((ns, os_, ln))
-        cursor = ns + ln
+                # Remove any overlapping exact regions defensively
+                clean_regions: List[Tuple[int, int, int]] = []
+                cursor = 0
+                for ns, os_, ln in exact_regions:
+                    if ns < cursor:
+                        continue
+                    clean_regions.append((ns, os_, ln))
+                    cursor = ns + ln
 
-    # 2) Build block index once for remaining gaps (changed DEX/resources/CD/signing block)
-    block_index = build_block_index(old_bytes, step=BLOCK_SIZE)
-    ops: List[Tuple[int, int, int]] = []
-    cur = 0
-    for ns, os_, ln in clean_regions:
-        if ns > cur:
-            diff_gap(old_bytes, new_bytes, cur, ns, block_index, ops)
-        ops.append((OP_COPY, os_, ln))
-        cur = ns + ln
-    if cur < len(new_bytes):
-        diff_gap(old_bytes, new_bytes, cur, len(new_bytes), block_index, ops)
+                # 2) Build block index once for remaining gaps (changed DEX/resources/CD/signing block)
+                block_index = build_block_index(old_mm, step=BLOCK_SIZE)
+                ops: List[Tuple[int, int, int]] = []
+                cur = 0
+                for ns, os_, ln in clean_regions:
+                    if ns > cur:
+                        diff_gap(old_mm, new_mm, cur, ns, block_index, ops)
+                    ops.append((OP_COPY, os_, ln))
+                    cur = ns + ln
+                if cur < target_size:
+                    diff_gap(old_mm, new_mm, cur, target_size, block_index, ops)
 
-    ops = merge_ops(ops)
+                ops = merge_ops(ops)
 
-    # 3) Serialize header (uncompressed) + GZIP-compressed opcode stream
-    raw_stream = bytearray()
-    copy_bytes = 0
-    insert_bytes = 0
-    for op, off, length in ops:
-        if op == OP_COPY:
-            raw_stream.append(OP_COPY)
-            raw_stream.extend(struct.pack(">QI", off, length))
-            copy_bytes += length
-        else:
-            # Split very large inserts into 1MB chunks so mobile reader uses bounded memory
-            rem = length
-            p = off
-            while rem > 0:
-                chunk = min(rem, 1024 * 1024)
-                raw_stream.append(OP_INSERT)
-                raw_stream.extend(struct.pack(">I", chunk))
-                raw_stream.extend(new_bytes[p:p + chunk])
-                p += chunk
-                rem -= chunk
-            insert_bytes += length
-    raw_stream.append(OP_END)
+                # 3) Stream header (uncompressed) + GZIP-compressed opcode stream directly to disk
+                header = MAGIC + struct.pack(">Q", target_size) + base_sha + target_sha
+                copy_bytes = 0
+                insert_bytes = 0
+                tmp_patch = f"{out_path}.tmp"
+                try:
+                    with open(tmp_patch, "wb") as out_f:
+                        out_f.write(header)
+                        with gzip.GzipFile(fileobj=out_f, mode="wb", compresslevel=9, mtime=0) as gz:
+                            for op, off, length in ops:
+                                if op == OP_COPY:
+                                    gz.write(struct.pack(">BQI", OP_COPY, off, length))
+                                    copy_bytes += length
+                                else:
+                                    # Split large inserts into <= 1MB chunks so mobile reader uses bounded memory
+                                    rem = length
+                                    p = off
+                                    while rem > 0:
+                                        chunk = min(rem, 1024 * 1024)
+                                        gz.write(struct.pack(">BI", OP_INSERT, chunk))
+                                        # Stream from mmap in 64KB slices to avoid large transient byte copies
+                                        sub_rem = chunk
+                                        sub_p = p
+                                        while sub_rem > 0:
+                                            step = min(sub_rem, 65536)
+                                            gz.write(new_mv[sub_p:sub_p + step])
+                                            sub_p += step
+                                            sub_rem -= step
+                                        p += chunk
+                                        rem -= chunk
+                                    insert_bytes += length
+                            gz.write(bytes((OP_END,)))
+                    os.replace(tmp_patch, out_path)
+                except Exception:
+                    if os.path.exists(tmp_patch):
+                        os.remove(tmp_patch)
+                    raise
+            finally:
+                old_mv.release()
+                new_mv.release()
 
-    compressed = gzip.compress(bytes(raw_stream), compresslevel=9, mtime=0)
-    header = MAGIC + struct.pack(">Q", len(new_bytes)) + base_sha + target_sha
-    patch_blob = header + compressed
-
-    # 4) Mandatory in-memory roundtrip verification before writing to disk
-    rebuilt = apply_patch_bytes(old_bytes, patch_blob)
-    if len(rebuilt) != len(new_bytes) or sha256_bytes(rebuilt) != target_sha:
-        raise RuntimeError("Delta patch self-verification FAILED (SHA-256 mismatch)!")
-
-    with open(out_path, "wb") as f:
-        f.write(patch_blob)
+    # 4) Mandatory streaming roundtrip verification on disk (bounded RAM)
+    fd, tmp_rebuilt = tempfile.mkstemp(prefix="ag47_delta_verify_", suffix=".apk")
+    os.close(fd)
+    try:
+        apply_patch_files(old_path, out_path, tmp_rebuilt)
+        if os.path.getsize(tmp_rebuilt) != target_size or _sha256_file(tmp_rebuilt) != target_sha:
+            if os.path.exists(out_path):
+                os.remove(out_path)
+            raise RuntimeError("Delta patch self-verification FAILED (SHA-256 mismatch)!")
+    finally:
+        if os.path.exists(tmp_rebuilt):
+            os.remove(tmp_rebuilt)
 
     elapsed = time.time() - t0
-    patch_sha = hashlib.sha256(patch_blob).hexdigest()
-    ratio = (len(patch_blob) / max(len(new_bytes), 1)) * 100.0
+    patch_size = os.path.getsize(out_path)
+    patch_sha = _sha256_file(out_path).hex()
+    ratio = (patch_size / max(target_size, 1)) * 100.0
     return {
-        "patchSize": len(patch_blob),
-        "targetSize": len(new_bytes),
-        "baseSize": len(old_bytes),
+        "patchSize": patch_size,
+        "targetSize": target_size,
+        "baseSize": base_size,
         "copyBytes": copy_bytes,
         "insertBytes": insert_bytes,
         "ratioPct": round(ratio, 2),

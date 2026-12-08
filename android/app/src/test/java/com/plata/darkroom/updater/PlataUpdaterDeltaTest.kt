@@ -61,8 +61,8 @@ class PlataUpdaterDeltaTest {
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://plata-diag.foxlaoy.com/ota/android/latest.json"))
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://plata-diag.foxlaoy.com/ota/android/latest.json.sig"))
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://github.com/foxmuldery/plata/releases/download/android-v2.9.5-b48/a.apk"))
-        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://objects.githubusercontent.com/some/path"))
-        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://release-assets.githubusercontent.com/some/path"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://objects.githubusercontent.com/github-production-release-asset-2e65be/123456/abcdef01"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://release-assets.githubusercontent.com/github-production-release-asset-2e65be/123456/a.apk"))
 
         assertFalse("HTTP must be rejected", PlataAppUpdater.isTrustedUpdateUrl("http://github.com/foxmuldery/plata/a.apk"))
         assertFalse("Untrusted host must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://evil.example.com/a.apk"))
@@ -347,6 +347,44 @@ class PlataUpdaterDeltaTest {
         } finally {
             tmpDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun round3AuditA01RejectsNonP256EcdsaCurveP384() {
+        val kpg = KeyPairGenerator.getInstance("EC")
+        kpg.initialize(ECGenParameterSpec("secp384r1"))
+        val kp = kpg.generateKeyPair()
+        val pubB64 = Base64.getEncoder().encodeToString(kp.public.encoded)
+        val payload = """{"versionCode":49,"versionName":"2.9.6"}""".toByteArray(Charsets.UTF_8)
+
+        val signer = Signature.getInstance("SHA256withECDSA")
+        signer.initSign(kp.private)
+        signer.update(payload)
+        val sigB64 = Base64.getEncoder().encodeToString(signer.sign())
+
+        assertFalse(
+            "Updater MUST strictly enforce NIST P-256 and reject P-384 signatures",
+            PlataAppUpdater.verifyManifestSignature(payload, sigB64, pubB64)
+        )
+    }
+
+    @Test
+    fun round3AuditA11TightenedCdnAndVersionedManifestUrls() {
+        assertTrue(
+            PlataAppUpdater.isTrustedUpdateUrl("https://plata-diag.foxlaoy.com/ota/android/v/android-v2.9.6-b49/manifest.json")
+        )
+        assertTrue(
+            PlataAppUpdater.isTrustedUpdateUrl("https://plata-diag.foxlaoy.com/ota/android/v/android-v2.9.6-b49/manifest.json.sig")
+        )
+        assertFalse(
+            PlataAppUpdater.isTrustedUpdateUrl("https://objects.githubusercontent.com/short")
+        )
+        assertFalse(
+            PlataAppUpdater.isTrustedUpdateUrl("https://objects.githubusercontent.com/github-production-release-asset/../../evil")
+        )
+        assertTrue(
+            PlataAppUpdater.isTrustedUpdateUrl("https://objects.githubusercontent.com/github-production-release-asset-2e65be/123456/abcdef0123456789")
+        )
     }
 
     private fun assertThrowsAndCleansUp(outFile: File, block: () -> Unit) {

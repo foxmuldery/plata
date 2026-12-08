@@ -1284,52 +1284,107 @@ fun CameraScreen(
                     )
                 }
 
-                // BOTTOM ROW: True-center BoxWithConstraints keeps 35mm Film-Back Memo Window on exact 0.0dp axis beneath Hero Shutter
+                // BOTTOM ROW: True-center BoxWithConstraints keeps 35mm Film-Back Memo Window on exact 0.0dp axis beneath Hero Shutter.
+                // Uses real side-control budget (2 * (55dp side control + 12dp safe gap) = 134dp);
+                // when available center width < 104dp (ultra-narrow viewport), cleanly reflows into 2 stacked rows.
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 20.dp, vertical = 12.dp)
                 ) {
-                    UnifiedPrintLabSwitch(
-                        currentNegative = currentNegative,
-                        negativeCount = negativeCount,
-                        pulseActive = printQuickPulseActive,
-                        audio = audio,
-                        onOpenPrintRoom = onOpenPrintRoom,
-                        onOpenDarkroom = onOpenDarkroom,
-                        modifier = Modifier.align(Alignment.CenterStart)
-                    )
-
                     val bottomFilmInteraction = remember { MutableInteractionSource() }
-                    val portraitMemoWidth = (maxWidth - 128.dp).coerceIn(104.dp, 148.dp)
-                    VintageFilmMemoWindow(
-                        stockCode = selectedRecipe.name,
-                        iso = selectedRecipe.iso,
-                        filter = params.colorFilter,
-                        isDrawerOpen = false,
-                        width = portraitMemoWidth,
-                        height = 44.dp,
-                        onDarkVulcanite = true,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .clickable(
-                                interactionSource = bottomFilmInteraction,
-                                indication = null
-                            ) {
-                                audio.playFilmLoad()
-                                isDrawerOpen = false
-                                isEvVernierOpen = false
-                                onOpenFilmCatalog()
-                            }
-                    )
+                    val availableCenterWidth = maxWidth - 134.dp
+                    val shouldStack = availableCenterWidth < 104.dp
+                    val portraitMemoWidth = if (shouldStack) {
+                        (maxWidth - 16.dp).coerceIn(104.dp, 148.dp)
+                    } else {
+                        availableCenterWidth.coerceAtMost(148.dp)
+                    }
 
-                    CameraSelfieFlipButton(
-                        isFrontCamera = isFrontCamera,
-                        audio = audio,
-                        onTap = onToggleCameraPosition,
-                        modifier = Modifier.align(Alignment.CenterEnd)
-                    )
+                    if (shouldStack) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            VintageFilmMemoWindow(
+                                stockCode = selectedRecipe.name,
+                                iso = selectedRecipe.iso,
+                                filter = params.colorFilter,
+                                isDrawerOpen = false,
+                                width = portraitMemoWidth,
+                                height = 44.dp,
+                                onDarkVulcanite = true,
+                                modifier = Modifier.clickable(
+                                    interactionSource = bottomFilmInteraction,
+                                    indication = null
+                                ) {
+                                    audio.playFilmLoad()
+                                    isDrawerOpen = false
+                                    isEvVernierOpen = false
+                                    onOpenFilmCatalog()
+                                }
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                UnifiedPrintLabSwitch(
+                                    currentNegative = currentNegative,
+                                    negativeCount = negativeCount,
+                                    pulseActive = printQuickPulseActive,
+                                    audio = audio,
+                                    onOpenPrintRoom = onOpenPrintRoom,
+                                    onOpenDarkroom = onOpenDarkroom
+                                )
+                                CameraSelfieFlipButton(
+                                    isFrontCamera = isFrontCamera,
+                                    audio = audio,
+                                    onTap = onToggleCameraPosition
+                                )
+                            }
+                        }
+                    } else {
+                        UnifiedPrintLabSwitch(
+                            currentNegative = currentNegative,
+                            negativeCount = negativeCount,
+                            pulseActive = printQuickPulseActive,
+                            audio = audio,
+                            onOpenPrintRoom = onOpenPrintRoom,
+                            onOpenDarkroom = onOpenDarkroom,
+                            modifier = Modifier.align(Alignment.CenterStart)
+                        )
+
+                        VintageFilmMemoWindow(
+                            stockCode = selectedRecipe.name,
+                            iso = selectedRecipe.iso,
+                            filter = params.colorFilter,
+                            isDrawerOpen = false,
+                            width = portraitMemoWidth,
+                            height = 44.dp,
+                            onDarkVulcanite = true,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .clickable(
+                                    interactionSource = bottomFilmInteraction,
+                                    indication = null
+                                ) {
+                                    audio.playFilmLoad()
+                                    isDrawerOpen = false
+                                    isEvVernierOpen = false
+                                    onOpenFilmCatalog()
+                                }
+                        )
+
+                        CameraSelfieFlipButton(
+                            isFrontCamera = isFrontCamera,
+                            audio = audio,
+                            onTap = onToggleCameraPosition,
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
+                    }
                 }
             }
         }

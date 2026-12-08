@@ -526,7 +526,7 @@ private fun PlataAppRoot(
             onRawFallbackBanner = { msg ->
                 scope.launch {
                     diagnostics.log("Camera2", msg, level = "WARN")
-                    postBanner(msg)
+                    postBanner(PlataL10n.tr(msg, appLanguage))
                 }
             },
             onCapabilitiesDetected = { rawCap, minDiopters ->
@@ -771,11 +771,10 @@ private fun PlataAppRoot(
                     return@launch
                 }
                 if (imported != null) {
-                    val persistedOk = withContext(Dispatchers.IO) {
-                        runCatching {
-                            negativeStorage.saveSilentNegative(imported)
-                            true
-                        }.getOrDefault(false)
+                    val persistedFile = withContext(Dispatchers.IO) {
+                        negativeStorage.saveSilentNegative(imported) {
+                            importGeneration.get() == gen
+                        }
                     }
                     if (importGeneration.get() != gen) {
                         if (imported !== currentNegative && imported !== samplePhoto) {
@@ -783,7 +782,7 @@ private fun PlataAppRoot(
                         }
                         return@launch
                     }
-                    if (!persistedOk) {
+                    if (persistedFile == null) {
                         if (imported !== currentNegative && imported !== samplePhoto) {
                             imported.recycle()
                         }
@@ -999,30 +998,59 @@ private fun PlataAppRoot(
                         diagnostics.log("Darkroom", "Saved custom recipe ${saved.name}")
                         postBanner(PlataL10n.trf("已存为默认配方「%@」", appLanguage, saved.name))
                     },
-                    onSaveCardToGallery = { payload ->
+                    onSaveCardToGallery = { payload, onComplete ->
                         scope.launch {
-                            withContext(Dispatchers.IO) {
+                            val savedOk = withContext(Dispatchers.IO) {
                                 val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
-                                PlataOffscreenExporter.saveStandaloneBitmapToGallery(context, card, "Ag47_CARD_${payload.displayTitle()}")
-                                card.recycle()
+                                try {
+                                    PlataOffscreenExporter.saveStandaloneBitmapToGallery(
+                                        context = context,
+                                        bitmap = card,
+                                        fileNamePrefix = "Ag47_CARD_${payload.displayTitle()}",
+                                        saveToGallery = true
+                                    )
+                                    true
+                                } catch (t: Throwable) {
+                                    diagnostics.log("Export", "Recipe card gallery save failed: ${t.message}", level = "ERROR")
+                                    false
+                                } finally {
+                                    card.recycle()
+                                }
                             }
-                            diagnostics.log("Darkroom", "Saved archival recipe card (${payload.displayTitle()})")
+                            if (savedOk) {
+                                diagnostics.log("Export", "Saved archival recipe card (${payload.displayTitle()})")
+                            }
+                            onComplete(savedOk)
                         }
                     },
                     onShareCard = { payload ->
                         scope.launch {
                             val res = withContext(Dispatchers.IO) {
                                 val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
-                                val out = PlataOffscreenExporter.saveStandaloneBitmapToGallery(context, card, "Ag47_CARD_${payload.displayTitle()}")
-                                card.recycle()
-                                out
+                                try {
+                                    PlataOffscreenExporter.saveStandaloneBitmapToGallery(
+                                        context = context,
+                                        bitmap = card,
+                                        fileNamePrefix = "Ag47_CARD_${payload.displayTitle()}",
+                                        saveToGallery = false
+                                    )
+                                } catch (t: Throwable) {
+                                    diagnostics.log("Export", "Recipe card share staging failed: ${t.message}", level = "ERROR")
+                                    null
+                                } finally {
+                                    card.recycle()
+                                }
                             }
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "image/jpeg"
-                                putExtra(Intent.EXTRA_STREAM, res.shareUri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            if (res != null) {
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/jpeg"
+                                    putExtra(Intent.EXTRA_STREAM, res.shareUri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 暗房配方卡", appLanguage)))
+                            } else {
+                                postBanner(PlataL10n.tr("暗房配方卡分享准备失败，请重试", appLanguage))
                             }
-                            context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 暗房配方卡", appLanguage)))
                         }
                     },
                     onDismiss = { showRecipeShareSheet = false }
@@ -2317,6 +2345,7 @@ private fun PlataAppRoot(
                                         cropTransform = snapshotCrop,
                                         saveToGallery = true
                                     )
+                                    var cardSavedOk = !dualCardExportEnabled
                                     if (dualCardExportEnabled) {
                                         val payload = PlataRecipePayload.fromParams(
                                             name = selectedRecipe.displayNameZh,
@@ -2330,27 +2359,39 @@ private fun PlataAppRoot(
                                         }.getOrNull()
                                         val cardBmp = DarkroomRecipeCardRenderer.renderCard(payload, exposedThumb ?: source)
                                         exposedThumb?.recycle()
-                                        PlataOffscreenExporter.saveStandaloneBitmapToGallery(
-                                            context = context,
-                                            bitmap = cardBmp,
-                                            fileNamePrefix = "Ag47_CARD_${selectedRecipe.name}"
-                                        )
-                                        cardBmp.recycle()
+                                        cardSavedOk = try {
+                                            PlataOffscreenExporter.saveStandaloneBitmapToGallery(
+                                                context = context,
+                                                bitmap = cardBmp,
+                                                fileNamePrefix = "Ag47_CARD_${selectedRecipe.name}",
+                                                saveToGallery = true
+                                            )
+                                            true
+                                        } catch (t: Throwable) {
+                                            diagnostics.log("Export", "Dual-card recipe export failed: ${t.message}", level = "ERROR")
+                                            false
+                                        } finally {
+                                            cardBmp.recycle()
+                                        }
                                     }
-                                    res
+                                    res to cardSavedOk
                                 }.getOrNull()
                             }
                             isExposing = false
                             if (result != null) {
+                                val (printRes, cardOk) = result
                                 recipeRepo.consumeFreePrintIfNeeded()
                                 audio.playDarkroomDone()
-                                diagnostics.log("PrintRoom", "Exposed gallery print ${result.fileName} (${result.width}x${result.height}, mat=${cleanParams.effectiveMatStyle.name}, aspect=${snapshotCrop.aspect.code}, plaque=${plaque.hasAnyContent}, dualCard=$dualCardExportEnabled)")
-                                exportResult = result
+                                diagnostics.log("PrintRoom", "Exposed gallery print ${printRes.fileName} (${printRes.width}x${printRes.height}, mat=${cleanParams.effectiveMatStyle.name}, aspect=${snapshotCrop.aspect.code}, plaque=${plaque.hasAnyContent}, dualCard=$dualCardExportEnabled, cardOk=$cardOk)")
+                                exportResult = printRes
                                 postBanner(
-                                    if (dualCardExportEnabled) {
-                                        PlataL10n.tr("双图流已存相册（成片 + 配方卡）", appLanguage)
-                                    } else {
-                                        PlataL10n.tr("已冲印保存至相册", appLanguage)
+                                    when {
+                                        dualCardExportEnabled && cardOk ->
+                                            PlataL10n.tr("双图流已存相册（成片 + 配方卡）", appLanguage)
+                                        dualCardExportEnabled && !cardOk ->
+                                            PlataL10n.tr("主成片已存相册，但配方卡保存失败", appLanguage)
+                                        else ->
+                                            PlataL10n.tr("已冲印保存至相册", appLanguage)
                                     }
                                 )
                             } else {

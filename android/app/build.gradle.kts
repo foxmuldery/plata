@@ -13,8 +13,8 @@ android {
         applicationId = "com.plata.darkroom"
         minSdk = 26
         targetSdk = 35
-        versionCode = 48
-        versionName = "2.9.5"
+        versionCode = 49
+        versionName = "2.9.6"
 
         val otaPubKeyB64 = (System.getenv("AG47_OTA_PUBKEY_B64") ?: "").replace("\"", "").trim()
         buildConfigField("String", "OTA_MANIFEST_PUBKEY_B64", "\"$otaPubKeyB64\"")
@@ -99,6 +99,22 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+// Fail directRelease builds loudly if AG47_OTA_PUBKEY_B64 is blank so no production APK ships without a pinned P-256 key.
+tasks.configureEach {
+    if (name.contains("DirectRelease", ignoreCase = true) &&
+        (name.startsWith("assemble") || name.startsWith("bundle") || name.startsWith("package"))
+    ) {
+        doFirst {
+            val pub = (System.getenv("AG47_OTA_PUBKEY_B64") ?: "").trim()
+            if (pub.isEmpty()) {
+                throw GradleException(
+                    "Refusing to build directRelease without AG47_OTA_PUBKEY_B64 (base64 X.509 SPKI NIST P-256 public key)."
+                )
+            }
         }
     }
 }

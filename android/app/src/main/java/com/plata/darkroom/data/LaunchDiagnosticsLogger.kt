@@ -286,24 +286,27 @@ class LaunchDiagnosticsLogger(
         val sessions = recentSessions()
         val totalWarnings = sessions.sumOf { it.warningCount }
         val totalErrors = sessions.sumOf { it.errorCount }
-        val normalizedTrigger = if (triggerKind == "auto_error") "auto_error" else "manual"
+        val normalizedTrigger = if (triggerKind == "auto_prev_session") "auto_prev_session" else "manual"
         val latest = sessions.firstOrNull()
-        val deviceModel = (latest?.deviceModel ?: safeDeviceModel()).take(64)
+        val deviceModel = (latest?.deviceModel ?: safeDeviceModel()).take(48)
         val releaseMajor = runCatching { Build.VERSION.RELEASE }
             .getOrNull()
             ?.substringBefore('.')
+            ?.filter { it.isDigit() }
             ?.takeIf { it.isNotBlank() }
             ?: Build.VERSION.SDK_INT.toString()
         val osMajor = "Android $releaseMajor"
-        val gpuName = (latest?.gpuRenderer ?: "OpenGL ES 3.0").take(96)
+        val gpuName = (latest?.gpuRenderer ?: "OpenGL ES 3.0").take(64)
 
         val buckets = LinkedHashMap<Pair<String, String>, Int>()
-        val allowedLevels = setOf("INFO", "WARN", "ERROR", "FATAL", "DEBUG")
         for (s in sessions) {
             for (ev in s.events) {
-                val safeCat = ev.category.replace(Regex("[^A-Za-z0-9_-]"), "").take(32).ifBlank { "General" }
-                val rawLvl = ev.level.uppercase(Locale.US)
-                val safeLvl = if (rawLvl in allowedLevels) rawLvl else "INFO"
+                val safeCat = canonicalCloudCategory(ev.category)
+                val safeLvl = when (ev.level.uppercase(Locale.US)) {
+                    "WARN" -> "WARN"
+                    "ERROR", "FATAL" -> "ERROR"
+                    else -> "INFO"
+                }
                 val key = safeCat to safeLvl
                 buckets[key] = (buckets[key] ?: 0) + 1
             }
@@ -314,7 +317,7 @@ class LaunchDiagnosticsLogger(
 
         return buildString(512) {
             append('{')
-            append("\"platform\":\"android\",")
+            append("\"platform\":\"Android\",")
             append("\"appVersion\":\"").append(jsonEsc(appVersion)).append("\",")
             append("\"buildNumber\":\"").append(jsonEsc(buildNumber)).append("\",")
             append("\"deviceModel\":\"").append(jsonEsc(deviceModel)).append("\",")
@@ -342,7 +345,7 @@ class LaunchDiagnosticsLogger(
     fun uploadLastTenLaunchesReport(
         triggerKind: String = "manual"
     ): Result<String> = runCatching {
-        val normalizedTrigger = if (triggerKind == "auto_error") "auto_error" else "manual"
+        val normalizedTrigger = if (triggerKind == "auto_prev_session") "auto_prev_session" else "manual"
         val jsonBody = buildCloudPayloadJson(normalizedTrigger)
         val conn = (java.net.URL(CLOUD_INGEST_URL).openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = "POST"
@@ -387,7 +390,7 @@ class LaunchDiagnosticsLogger(
         val prefs = context.getSharedPreferences(AUTO_UPLOAD_PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.getString(KEY_LAST_AUTO_UPLOADED_SESSION, null) == previous.sessionId) return
 
-        uploadLastTenLaunchesReport(triggerKind = "auto_error").onSuccess {
+        uploadLastTenLaunchesReport(triggerKind = "auto_prev_session").onSuccess {
             prefs.edit().putString(KEY_LAST_AUTO_UPLOADED_SESSION, previous.sessionId).apply()
         }
     }
@@ -565,6 +568,30 @@ class LaunchDiagnosticsLogger(
         const val CLOUD_INGEST_URL = "https://plata-diag.foxlaoy.com/v1/report"
         private const val AUTO_UPLOAD_PREFS_NAME = "plata_darkroom_prefs"
         private const val KEY_LAST_AUTO_UPLOADED_SESSION = "last_auto_uploaded_session_id_v1"
+
+        private val ALLOWED_CLOUD_CATEGORIES = setOf(
+            "Camera", "Darkroom", "PrintRoom", "Export", "Storage", "Updater",
+            "Audio", "Permissions", "Lifecycle", "Optical", "SuperSnap", "Other"
+        )
+
+        fun canonicalCloudCategory(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed in ALLOWED_CLOUD_CATEGORIES) return trimmed
+            return when (trimmed.lowercase(Locale.US)) {
+                "negativevault", "storage" -> "Storage"
+                "recipe", "darkroom" -> "Darkroom"
+                "printroom" -> "PrintRoom"
+                "camera", "camera2" -> "Camera"
+                "export" -> "Export"
+                "updater", "ota" -> "Updater"
+                "audio", "haptics" -> "Audio"
+                "permissions" -> "Permissions"
+                "optical", "metal", "gl" -> "Optical"
+                "supersnap" -> "SuperSnap"
+                "lifecycle", "app", "system", "diagnostics", "crash", "navigation", "settings", "ui" -> "Lifecycle"
+                else -> "Other"
+            }
+        }
 
         fun default(
             context: Context,

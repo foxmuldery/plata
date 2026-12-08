@@ -956,32 +956,62 @@ object PlataOffscreenExporter {
         }.getOrNull()
     }
 
-    /** Saves a standalone rendered bitmap (e.g. 1440x1920 Darkroom Recipe Card) to MediaStore & share cache. */
+    /**
+     * Strictly encodes and writes a standalone bitmap (e.g. 1440x1920 Darkroom Recipe Card)
+     * using atomic temp-file staging, verified `Bitmap.compress()` + non-zero size, and
+     * mandatory non-null MediaStore URI when `saveToGallery == true`.
+     * Throws IOException and cleans up orphan files on any write failure.
+     */
     fun saveStandaloneBitmapToGallery(
         context: Context,
         bitmap: Bitmap,
-        fileNamePrefix: String = "Ag47_RECIPE"
+        fileNamePrefix: String = "Ag47_RECIPE",
+        saveToGallery: Boolean = true
     ): PrintExportResult {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val safePrefix = fileNamePrefix.replace(Regex("[^A-Za-z0-9_\\-]"), "_").take(24)
         val fileName = "${safePrefix}_$stamp.jpg"
         val printsDir = File(context.cacheDir, "prints").apply { if (!exists()) mkdirs() }
+        val tempFile = File(printsDir, ".tmp_${System.nanoTime()}_$fileName")
         val shareFile = File(printsDir, fileName)
-        FileOutputStream(shareFile).use { fos ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+        var committedShareFile = false
+        try {
+            val ok = FileOutputStream(tempFile).use { fos ->
+                val compressed = bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                fos.flush()
+                compressed
+            }
+            if (!ok || !tempFile.exists() || tempFile.length() <= 0L) {
+                throw java.io.IOException("Failed to encode standalone JPEG: $fileName")
+            }
+            if (shareFile.exists()) shareFile.delete()
+            if (!tempFile.renameTo(shareFile)) {
+                tempFile.copyTo(shareFile, overwrite = true)
+                tempFile.delete()
+            }
+            committedShareFile = true
+            val galleryUri = if (saveToGallery) {
+                saveToMediaStore(context, shareFile, fileName)
+                    ?: throw java.io.IOException("Failed to commit standalone bitmap to MediaStore: $fileName")
+            } else {
+                null
+            }
+            val shareUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                shareFile
+            )
+            return PrintExportResult(
+                galleryUri = galleryUri,
+                shareUri = shareUri,
+                fileName = fileName,
+                width = bitmap.width,
+                height = bitmap.height
+            )
+        } catch (t: Throwable) {
+            if (tempFile.exists()) runCatching { tempFile.delete() }
+            if (committedShareFile && shareFile.exists()) runCatching { shareFile.delete() }
+            throw t
         }
-        val galleryUri = saveToMediaStore(context, shareFile, fileName)
-        val shareUri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            shareFile
-        )
-        return PrintExportResult(
-            galleryUri = galleryUri,
-            shareUri = shareUri,
-            fileName = fileName,
-            width = bitmap.width,
-            height = bitmap.height
-        )
     }
 }

@@ -308,25 +308,50 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         return exportURL
     }
 
+    private static let allowedCloudCategories: Set<String> = [
+        "Camera", "Darkroom", "PrintRoom", "Export", "Storage", "Updater",
+        "Audio", "Permissions", "Lifecycle", "Optical", "SuperSnap", "Other"
+    ]
+
+    static func canonicalCloudCategory(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if allowedCloudCategories.contains(trimmed) {
+            return trimmed
+        }
+        switch trimmed.lowercased() {
+        case "negativevault", "storage": return "Storage"
+        case "recipe", "darkroom": return "Darkroom"
+        case "printroom": return "PrintRoom"
+        case "camera", "camera2": return "Camera"
+        case "export": return "Export"
+        case "updater", "ota": return "Updater"
+        case "audio", "haptics": return "Audio"
+        case "permissions": return "Permissions"
+        case "optical", "metal", "gl": return "Optical"
+        case "supersnap": return "SuperSnap"
+        case "lifecycle", "app", "system", "diagnostics", "crash", "navigation", "settings", "ui":
+            return "Lifecycle"
+        default:
+            return "Other"
+        }
+    }
+
     /// Builds the strictly structured cloud upload payload (zero free-form text, zero user notes, zero UUIDs/paths).
     func buildCloudPayload(triggerKind: String = "manual") -> CloudDiagnosticPayload {
         let sessions = recentSessions()
         let totalWarnings = sessions.reduce(0) { $0 + $1.warningCount }
         let totalErrors = sessions.reduce(0) { $0 + $1.errorCount }
-        let normalizedTrigger = (triggerKind == "auto_error") ? "auto_error" : "manual"
+        let normalizedTrigger = (triggerKind == "auto_prev_session") ? "auto_prev_session" : "manual"
 
         var bucketCounts: [String: (cat: String, lvl: String, count: Int)] = [:]
-        let allowedChars = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
         for session in sessions {
             for ev in session.events {
-                let rawCat = String(ev.category.unicodeScalars.filter { allowedChars.contains($0) }.prefix(32))
-                let safeCat = rawCat.isEmpty ? "General" : rawCat
+                let safeCat = Self.canonicalCloudCategory(ev.category)
                 let safeLvl: String = {
                     switch ev.level {
-                    case .info: return "INFO"
+                    case .info, .debug: return "INFO"
                     case .warning: return "WARN"
                     case .error: return "ERROR"
-                    case .debug: return "DEBUG"
                     }
                 }()
                 let key = "\(safeCat)|\(safeLvl)"
@@ -343,14 +368,14 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
             .map { StructuredDiagnosticEvent(category: $0.cat, level: $0.lvl, count: $0.count) }
 
         let v = ProcessInfo.processInfo.operatingSystemVersion
-        let osMajorMinor = "iOS \(v.majorVersion).\(v.minorVersion)"
+        let osMajorOnly = "iOS \(v.majorVersion)"
 
         return CloudDiagnosticPayload(
-            platform: "ios",
+            platform: "iOS",
             appVersion: Self.appVersion,
             buildNumber: Self.buildNumber,
             deviceModel: Self.deviceModel,
-            osVersion: osMajorMinor,
+            osVersion: osMajorOnly,
             gpuName: sessions.first?.metalDeviceName ?? Self.defaultMetalDeviceName,
             triggerKind: normalizedTrigger,
             launchCount: sessions.count,
@@ -419,7 +444,7 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
         guard lastUploaded != previous.id else { return }
 
         do {
-            _ = try await uploadLastTenLaunchesReport(triggerKind: "auto_error")
+            _ = try await uploadLastTenLaunchesReport(triggerKind: "auto_prev_session")
             UserDefaults.standard.set(previous.id, forKey: Self.lastAutoUploadedSessionDefaultsKey)
         } catch {
             log(

@@ -6,7 +6,7 @@ import UIKit
 import Vision
 
 /// Compact (~90–120 byte), 100% offline cross-platform film recipe payload shared identically
-/// between PLATA iOS and PLATA Android via QR PNG, `PLATA-R1:...` short codes, and `plata://recipe?d=...`.
+/// between Ag47 iOS and Ag47 Android via QR PNG, `Ag47-R1:...` short codes (plus legacy `PLATA-R1:` / `PLATA1:` decode), and `plata://recipe?d=...`.
 struct PlataRecipePayload: Codable, Equatable, Sendable, Identifiable {
     var id: String { "\(v)_\(b)_\(n)_\(h)_\(s)_\(g)_\(r)_\(f)_\(t)_\(c)_\(m)" }
     var v: Int = 1
@@ -21,7 +21,7 @@ struct PlataRecipePayload: Codable, Equatable, Sendable, Identifiable {
     var c: String          // DarkroomChemistryMode rawValue ("STD"/"2-BATH"/"2-TRAY"/"SPLIT")
     var m: String          // PrintMatStyle short code ("FULL"/"MAT"/"CARRIER")
 
-    static let codePrefix = "PLATA-R1:"
+    static let codePrefix = "Ag47-R1:"
     static let urlPrefix = "plata://recipe?d="
 
     init(
@@ -139,7 +139,7 @@ enum RecipeShareCodec {
             .replacingOccurrences(of: "=", with: "")
     }
 
-    /// Short plain-text code suitable for Xiaohongshu / WeChat / IG captions (`PLATA-R1:...`).
+    /// Short plain-text code suitable for Xiaohongshu / WeChat / IG captions (`Ag47-R1:...`).
     static func encodeShortCode(_ payload: PlataRecipePayload) -> String {
         PlataRecipePayload.codePrefix + encodeToken(payload)
     }
@@ -149,7 +149,8 @@ enum RecipeShareCodec {
         PlataRecipePayload.urlPrefix + encodeToken(payload)
     }
 
-    /// Extracts and decodes a `PLATA-R1:...` code or `plata://recipe?d=...` link from arbitrary text
+    /// Extracts and decodes an `Ag47-R1:...` (or legacy `PLATA-R1:...` / `PLATA1:...`) code or
+    /// `plata://recipe?d=...` / `ag47://recipe?d=...` link from arbitrary text
     /// (including multi-line social media captions with hashtags and emojis).
     static func decode(from rawText: String) throws -> PlataRecipePayload {
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -157,8 +158,8 @@ enum RecipeShareCodec {
 
         var token: String?
 
-        // 1. Try URL parsing first (`plata://recipe?d=...`)
-        if let urlRange = trimmed.range(of: #"plata://recipe\?d=[A-Za-z0-9_\-]+"#, options: .regularExpression) {
+        // 1. Try URL parsing first (`plata://recipe?d=...` or `ag47://recipe?d=...`)
+        if let urlRange = trimmed.range(of: #"(?:ag47|plata)://recipe\?d=[A-Za-z0-9_\-]+"#, options: [.regularExpression, .caseInsensitive]) {
             let matched = String(trimmed[urlRange])
             if let comps = URLComponents(string: matched),
                let d = comps.queryItems?.first(where: { $0.name == "d" })?.value {
@@ -166,11 +167,13 @@ enum RecipeShareCodec {
             }
         }
 
-        // 2. Try `PLATA-R1:<token>` regex extraction from social captions
+        // 2. Try `Ag47-R1:<token>` (or legacy `PLATA-R1:<token>` / `PLATA1:<token>`) extraction from social captions
         if token == nil,
-           let codeRange = trimmed.range(of: #"PLATA-R1:[A-Za-z0-9_\-]+"#, options: .regularExpression) {
+           let codeRange = trimmed.range(of: #"(?:Ag47-R1|PLATA-R1|PLATA1):[A-Za-z0-9_\-]+"#, options: .regularExpression) {
             let matched = String(trimmed[codeRange])
-            token = String(matched.dropFirst(PlataRecipePayload.codePrefix.count))
+            if let colonIdx = matched.firstIndex(of: ":") {
+                token = String(matched[matched.index(after: colonIdx)...])
+            }
         }
 
         // 3. Fallback: accept raw base64url token directly

@@ -21,32 +21,85 @@ class NegativeStorage(private val context: Context) {
         const val MAX_DECODE_PIXELS: Long = 16_000_000L
     }
 
+    private val commitLock = Any()
+
     private val negativesDir: File
         get() = File(context.filesDir, "negatives").apply {
             if (!exists()) mkdirs()
         }
 
-    fun saveSilentNegative(bitmap: Bitmap): File {
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-        val outFile = File(negativesDir, "NEG_$stamp.jpg")
-        FileOutputStream(outFile).use { fos ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)
+    /**
+     * Stages JPEG encoding to a temporary file, verifies `compress()` + non-zero output,
+     * then enters a single [commitLock] boundary to re-verify [isStillCurrent] BEFORE
+     * atomically moving the file into `negatives/` and trimming older negatives.
+     * Returns `null` (preserving existing negatives untouched) if encoding fails or stale.
+     */
+    fun saveSilentNegative(
+        bitmap: Bitmap,
+        isStillCurrent: () -> Boolean = { true }
+    ): File? {
+        val dir = negativesDir
+        val tempFile = File(dir, ".tmp_neg_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
+        try {
+            val encoded = FileOutputStream(tempFile).use { fos ->
+                val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)
+                fos.flush()
+                ok
+            }
+            if (!encoded || !tempFile.exists() || tempFile.length() <= 0L) {
+                tempFile.delete()
+                return null
+            }
+            synchronized(commitLock) {
+                if (!isStillCurrent()) {
+                    tempFile.delete()
+                    return null
+                }
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+                val outFile = File(dir, "NEG_$stamp.jpg")
+                if (!tempFile.renameTo(outFile)) {
+                    tempFile.delete()
+                    return null
+                }
+                trimOldNegativesIfNeeded()
+                return outFile
+            }
+        } catch (_: Throwable) {
+            if (tempFile.exists()) runCatching { tempFile.delete() }
+            return null
         }
-        trimOldNegativesIfNeeded()
-        return outFile
     }
 
     fun saveRawJpegNegative(jpegBytes: ByteArray): Bitmap? {
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-        val outFile = File(negativesDir, "NEG_$stamp.jpg")
-        FileOutputStream(outFile).use { it.write(jpegBytes) }
-        val oriented = decodeOrientedBitmap(outFile.absolutePath, maxEdge = 2400) ?: return null
-        // Overwrite with orientation-normalized sRGB negative for consistent darkroom rendering
-        FileOutputStream(outFile).use { fos ->
-            oriented.compress(Bitmap.CompressFormat.JPEG, 95, fos)
+        val dir = negativesDir
+        val rawTemp = File(dir, ".tmp_raw_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
+        val normTemp = File(dir, ".tmp_norm_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
+        try {
+            FileOutputStream(rawTemp).use { it.write(jpegBytes); it.flush() }
+            val oriented = decodeOrientedBitmap(rawTemp.absolutePath, maxEdge = 2400) ?: return null
+            val encoded = FileOutputStream(normTemp).use { fos ->
+                val ok = oriented.compress(Bitmap.CompressFormat.JPEG, 95, fos)
+                fos.flush()
+                ok
+            }
+            if (!encoded || !normTemp.exists() || normTemp.length() <= 0L) {
+                return null
+            }
+            synchronized(commitLock) {
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+                val outFile = File(dir, "NEG_$stamp.jpg")
+                if (!normTemp.renameTo(outFile)) {
+                    return null
+                }
+                trimOldNegativesIfNeeded()
+            }
+            return oriented
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            if (rawTemp.exists()) runCatching { rawTemp.delete() }
+            if (normTemp.exists()) runCatching { normTemp.delete() }
         }
-        trimOldNegativesIfNeeded()
-        return oriented
     }
 
     /**

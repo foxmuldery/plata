@@ -1185,61 +1185,82 @@ struct CameraScreenView: View {
                 }
                 .padding(.top, 4)
 
-                // BOTTOM ROW: True-center ZStack keeps 35mm Film-Back Memo Window on exact 0.0pt axis beneath Hero Shutter
-                // and clamps memo width dynamically on narrow viewports (<298pt) so it never overlaps PRINT or Selfie.
+                // BOTTOM ROW: True-center ZStack keeps 35mm Film-Back Memo Window on exact 0.0pt axis beneath Hero Shutter.
+                // Computes real side-control budget (2 * (55pt side control + 12pt safe gap) = 134pt);
+                // when available center width < 104pt (ultra-narrow viewport), cleanly reflows into 2 stacked rows.
                 GeometryReader { rowGeo in
-                    let memoW = min(148.0, max(100.0, rowGeo.size.width - 128.0))
-                    ZStack(alignment: .center) {
-                        HStack(alignment: .center) {
-                            UnifiedPrintLabSwitch(
-                                thumbImage: latestThumb,
-                                fallbackImage: starterPreview,
-                                negativeCount: negativeVault.negatives.count,
-                                pulseActive: printQuickPulseActive,
-                                onOpenPrintRoom: {
-                                    let img = latestThumb ?? resolvedFallbackImage()
-                                    LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from unified switch")
-                                    if let onOpenPrintRoom {
-                                        onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                                    } else {
-                                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                                    }
-                                },
-                                onOpenDarkroom: {
-                                    let img = latestThumb ?? resolvedFallbackImage()
-                                    LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from unified switch")
-                                    onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                                }
-                            )
+                    let sideBudget: CGFloat = 134.0
+                    let availableCenter = rowGeo.size.width - sideBudget
+                    let shouldStack = availableCenter < 104.0
+                    let memoW: CGFloat = shouldStack
+                        ? min(148.0, max(104.0, rowGeo.size.width - 16.0))
+                        : min(148.0, availableCenter)
 
-                            Spacer(minLength: 0)
+                    let printSwitch = UnifiedPrintLabSwitch(
+                        thumbImage: latestThumb,
+                        fallbackImage: starterPreview,
+                        negativeCount: negativeVault.negatives.count,
+                        pulseActive: printQuickPulseActive,
+                        onOpenPrintRoom: {
+                            let img = latestThumb ?? resolvedFallbackImage()
+                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from unified switch")
+                            if let onOpenPrintRoom {
+                                onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                            } else {
+                                onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                            }
+                        },
+                        onOpenDarkroom: {
+                            let img = latestThumb ?? resolvedFallbackImage()
+                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from unified switch")
+                            onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
+                        }
+                    )
 
-                            CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
-                                camera.toggleCameraPosition()
-                                showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
+                    let selfieButton = CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
+                        camera.toggleCameraPosition()
+                        showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
+                    }
+
+                    let memoWindow = VintageFilmMemoWindow(
+                        stockCode: recipeStore.selectedStock.code,
+                        iso: recipeStore.selectedStock.iso,
+                        filter: activeFilter,
+                        isDrawerOpen: showFilmCatalog,
+                        windowSize: CGSize(width: memoW, height: 44),
+                        onDarkVulcanite: true
+                    )
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playFilmLoad()
+                        isFilmFilterDrawerOpen = false
+                        isEVVernierOpen = false
+                        showFilmCatalog = true
+                    }
+                    .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
+
+                    if shouldStack {
+                        VStack(spacing: 6) {
+                            memoWindow
+                            HStack(alignment: .center) {
+                                printSwitch
+                                Spacer(minLength: 8)
+                                selfieButton
                             }
                         }
-
-                        // Dead-center on exact vertical shutter axis (eliminates 55pt vs 52pt side-button offset)
-                        VintageFilmMemoWindow(
-                            stockCode: recipeStore.selectedStock.code,
-                            iso: recipeStore.selectedStock.iso,
-                            filter: activeFilter,
-                            isDrawerOpen: showFilmCatalog,
-                            windowSize: CGSize(width: memoW, height: 44),
-                            onDarkVulcanite: true
-                        )
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            HapticEngine.shared.switchSnap()
-                            SoundEngine.shared.playFilmLoad()
-                            isFilmFilterDrawerOpen = false
-                            isEVVernierOpen = false
-                            showFilmCatalog = true
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    } else {
+                        ZStack(alignment: .center) {
+                            HStack(alignment: .center) {
+                                printSwitch
+                                Spacer(minLength: 0)
+                                selfieButton
+                            }
+                            memoWindow
                         }
-                        .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(height: 56)
                 .padding(.horizontal, 20)
@@ -1466,8 +1487,11 @@ struct CameraScreenView: View {
                             .foregroundStyle(Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0))
                             .frame(width: 28, height: 28)
                             .background(Color.black.opacity(0.10), in: Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(l10n.tr("关闭"))
                     MachinedSlottedScrew(diameter: 9, angleDegrees: 42)
                 }
                 .padding(.horizontal, 14)
@@ -1632,6 +1656,7 @@ struct CameraScreenView: View {
                             isCrimsonAccented: false
                         )
                     )
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 0.6))
@@ -1639,7 +1664,7 @@ struct CameraScreenView: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(3.5)
+        .padding(.horizontal, 3.5)
         .frame(height: 44)
         .cncRecessedWell(cornerRadius: 10)
     }
@@ -2398,7 +2423,7 @@ struct CameraScreenView: View {
                     if !vaultOk {
                         showStatus(l10n.tr("成片已存相册 · 暗房底片入库失败"))
                     } else if let fb = bundle.fallbackReason {
-                        showStatus("\(l10n.trf("已保存 · %@", stock.code)) (\(fb))")
+                        showStatus("\(l10n.trf("已保存 · %@", stock.code)) (\(l10n.tr(fb)))")
                     } else {
                         let suffix = bundle.usedRawPipeline ? " · \(bundle.pipelineTag)" : ""
                         showStatus(l10n.trf("已保存 · %@", "\(stock.code)\(suffix)"))

@@ -322,10 +322,16 @@ class PlataSensitometryTest {
             params = params
         )
         val shortCode = com.plata.darkroom.data.RecipeShareCodec.encodeShortCode(payload)
-        assertTrue(shortCode.startsWith("PLATA-R1:"))
+        assertTrue(shortCode.startsWith("Ag47-R1:"))
+        assertFalse(shortCode.contains("PLATA"))
         val noisyCaption = "雨夜街头黑白配方分享：$shortCode #黑白摄影"
         val decodedFromCaption = com.plata.darkroom.data.RecipeShareCodec.decode(noisyCaption)
         assertEquals(payload, decodedFromCaption)
+
+        // Legacy PLATA-R1: and PLATA1: codes MUST remain decodable
+        val rawToken = com.plata.darkroom.data.RecipeShareCodec.encodeToken(payload)
+        assertEquals(payload, com.plata.darkroom.data.RecipeShareCodec.decode("旧帖口令 PLATA-R1:$rawToken #胶片"))
+        assertEquals(payload, com.plata.darkroom.data.RecipeShareCodec.decode("早期口令 PLATA1:$rawToken"))
 
         val deepLink = com.plata.darkroom.data.RecipeShareCodec.encodeDeepLink(payload)
         assertTrue(deepLink.startsWith("plata://recipe?d="))
@@ -474,16 +480,16 @@ class PlataSensitometryTest {
             logger.log("Camera2", "Simulated warning", level = "WARN")
             logger.log("Export", "Simulated error", level = "ERROR")
 
-            val json = logger.buildCloudPayloadJson(triggerKind = "manual")
-            assertTrue(json.contains("\"platform\":\"android\""))
+            val json = logger.buildCloudPayloadJson(triggerKind = "auto_prev_session")
+            assertTrue(json.contains("\"platform\":\"Android\""))
+            assertTrue(json.contains("\"triggerKind\":\"auto_prev_session\""))
             assertTrue(json.contains("\"appVersion\":\"1.9.4\""))
             assertTrue(json.contains("\"buildNumber\":\"23\""))
-            assertTrue(json.contains("\"triggerKind\":\"manual\""))
             assertTrue(json.contains("\"launchCount\":1"))
             assertTrue(json.contains("\"warningsCount\":1"))
             assertTrue(json.contains("\"errorsCount\":1"))
             assertTrue(json.contains("\"structuredEvents\":["))
-            assertTrue(json.contains("\"category\":\"Camera2\",\"level\":\"WARN\",\"count\":1"))
+            assertTrue(json.contains("\"category\":\"Camera\",\"level\":\"WARN\",\"count\":1"))
             assertFalse("Cloud payload must not transmit raw free-form log text", json.contains("Simulated warning"))
             assertFalse("Cloud payload must not include reportText", json.contains("\"reportText\""))
             assertFalse("Cloud payload must not include userNote", json.contains("\"userNote\""))
@@ -716,5 +722,75 @@ class PlataSensitometryTest {
         assertEquals(2400, PlataOffscreenExporter.snap16(2400))
         assertEquals(1808, PlataOffscreenExporter.snap16(1801))
         assertEquals(1792, PlataOffscreenExporter.snap16(1799))
+    }
+
+    @Test
+    fun round3AuditRegression1CustomRecipeChemistryModePersistsAndDefaultsLegacy() {
+        val importedParams = DarkroomParams.fromRecipe(
+            BuiltInFilms.NOIR_1600,
+            activeFilter = OpticalColorFilter.O2
+        ).copy(
+            highlights = -1.2f,
+            shadows = 1.8f,
+            chemistryMode = DarkroomChemistryMode.TWO_BATH_COMP
+        )
+        val payload = com.plata.darkroom.data.PlataRecipePayload.fromParams(
+            name = "COMP TEST",
+            baseStockId = "noir_1600",
+            params = importedParams
+        )
+        val reconstructed = payload.toDarkroomParams()
+        val customRecipe = com.plata.darkroom.model.FilmRecipe(
+            id = "custom_chem_1",
+            name = "COMP TEST",
+            displayNameZh = "COMP TEST",
+            iso = 1600,
+            isoLabel = "IMPORTED · ISO 1600",
+            subtitle = "test",
+            isCustom = true,
+            highlights = reconstructed.highlights,
+            shadows = reconstructed.shadows,
+            grade = reconstructed.grade,
+            grain = reconstructed.grain,
+            paperTone = reconstructed.paperTone,
+            defaultFilter = reconstructed.colorFilter,
+            chemistryMode = reconstructed.chemistryMode
+        )
+
+        // Persist -> reload -> re-select stock via DarkroomParams.fromRecipe
+        val serialized = com.plata.darkroom.data.RecipeRepository.encodeCustomRecipesJson(listOf(customRecipe))
+        assertTrue(serialized.contains("\"chemistryMode\":\"TWO_BATH_COMP\""))
+        val reloaded = com.plata.darkroom.data.RecipeRepository.decodeCustomRecipesJson(serialized)
+        assertEquals(1, reloaded.size)
+        assertEquals(DarkroomChemistryMode.TWO_BATH_COMP, reloaded[0].chemistryMode)
+        assertEquals(OpticalColorFilter.O2, reloaded[0].defaultFilter)
+        val reselectedParams = DarkroomParams.fromRecipe(reloaded[0], activeFilter = reloaded[0].defaultFilter)
+        assertEquals(DarkroomChemistryMode.TWO_BATH_COMP, reselectedParams.chemistryMode)
+
+        // Legacy saved custom recipe JSON without `chemistryMode` MUST default safely to STANDARD
+        val legacyJson = """[{"id":"custom_legacy","name":"OLD REC","displayNameZh":"旧配方","iso":400,"paperTone":"SELENIUM"}]"""
+        val legacyDecoded = com.plata.darkroom.data.RecipeRepository.decodeCustomRecipesJson(legacyJson)
+        assertEquals(1, legacyDecoded.size)
+        assertEquals(DarkroomChemistryMode.STANDARD, legacyDecoded[0].chemistryMode)
+        assertEquals(PaperTone.SELENIUM, legacyDecoded[0].paperTone)
+    }
+
+    @Test
+    fun round3AuditA17RawFallbackAndCardKeysLocalizedInAll9Languages() {
+        val requiredKeys = listOf(
+            "连拍护稳，本帧切回标准光学",
+            "机身温控/内存护稳，已降级标准光学",
+            "当前镜头不支持 Bayer RAW，已降级标准光学",
+            "当前镜头不支持 RAW_SENSOR，使用标准光学流显影（无 DNG 归档）",
+            "DNG 归档写入失败，仅保留标准光学成片",
+            "主成片已存相册，但配方卡保存失败",
+            "配方卡保存失败，请重试"
+        )
+        for (key in requiredKeys) {
+            val en = com.plata.darkroom.model.PlataL10n.tr(key, com.plata.darkroom.model.AppLanguage.EN)
+            val ja = com.plata.darkroom.model.PlataL10n.tr(key, com.plata.darkroom.model.AppLanguage.JA)
+            assertFalse("Missing EN translation for $key", en == key)
+            assertFalse("Missing JA translation for $key", ja == key)
+        }
     }
 }

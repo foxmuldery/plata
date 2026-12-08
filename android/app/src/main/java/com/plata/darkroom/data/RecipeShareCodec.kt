@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 
 /**
  * Compact (~90-120 byte), 100% offline cross-platform film recipe payload wire-compatible
- * with PLATA iOS via QR PNG, `PLATA-R1:...` short codes, and `plata://recipe?d=...`.
+ * with Ag47 iOS via QR PNG, `Ag47-R1:...` short codes (plus legacy `PLATA-R1:` / `PLATA1:` decode), and `plata://recipe?d=...`.
  */
 data class PlataRecipePayload(
     val v: Int = 1,
@@ -94,7 +94,7 @@ data class PlataRecipePayload(
     }
 
     companion object {
-        const val CODE_PREFIX = "PLATA-R1:"
+        const val CODE_PREFIX = "Ag47-R1:"
         const val URL_PREFIX = "plata://recipe?d="
 
         fun fromParams(name: String, baseStockId: String, params: DarkroomParams): PlataRecipePayload {
@@ -131,8 +131,8 @@ data class PlataRecipePayload(
 }
 
 object RecipeShareCodec {
-    private val urlRegex = Regex("""plata://recipe\?d=([A-Za-z0-9_\-]+)""")
-    private val codeRegex = Regex("""PLATA-R1:([A-Za-z0-9_\-]+)""")
+    private val urlRegex = Regex("""(?:ag47|plata)://recipe\?d=([A-Za-z0-9_\-]+)""", RegexOption.IGNORE_CASE)
+    private val codeRegex = Regex("""(?:Ag47-R1|PLATA-R1|PLATA1):([A-Za-z0-9_\-]+)""")
     private val rawTokenRegex = Regex("""^[A-Za-z0-9_\-]{20,}$""")
 
     fun encodeToken(payload: PlataRecipePayload): String {

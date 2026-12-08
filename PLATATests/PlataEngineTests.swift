@@ -216,7 +216,7 @@ final class PlataEngineTests: XCTestCase {
     }
 
     func testMCU16PxAlignmentAndNeutralSilverPurity() throws {
-        guard MonochromeEngine.shared.device != nil else { return }
+        try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
         let sample = PlataStarterPhoto.create(width: 640, height: 480)
         var params = FilmStock.builtInStocks[2].params // STREET 400 (SILVER)
         params.addDarkroomBorder = true
@@ -343,7 +343,7 @@ final class PlataEngineTests: XCTestCase {
     }
 
     func testMetal3PassPipelineRendersDistinctPhotochemicalStocksAndFilters() throws {
-        guard MonochromeEngine.shared.device != nil else { return }
+        try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
         let sample = PlataStarterPhoto.create(width: 1200, height: 900)
 
         let cases: [(String, FilmStock, OpticalColorFilter)] = [
@@ -417,7 +417,7 @@ final class PlataEngineTests: XCTestCase {
     }
 
     func testOrganicGrainChangesAcrossSeedsAndExportsZoomedMicrostructureSheet() throws {
-        guard MonochromeEngine.shared.device != nil else { return }
+        try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
         let sample = PlataStarterPhoto.create(width: 1200, height: 900)
         let grit = FilmStock.builtInStocks[5]
 
@@ -490,7 +490,7 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(pInf, 1.0, accuracy: 0.001)
 
         // Verify RAW optical source renders cleanly through Metal pipeline without over-softening
-        guard MonochromeEngine.shared.device != nil else { return }
+        try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
         let sample = PlataStarterPhoto.create(width: 960, height: 720)
         let street = FilmStock.builtInStocks[2]
         let cfg = MonochromeRenderConfig(
@@ -517,7 +517,7 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(PrintMatStyle.filedCarrier.next(), .filmStrip)
         XCTAssertEqual(PrintMatStyle.instantPlate.next(), .fullBleed)
 
-        guard MonochromeEngine.shared.device != nil else { return }
+        try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
         let sample = PlataStarterPhoto.create(width: 640, height: 480)
         let baseParams = FilmStock.builtInStocks[2].params
 
@@ -582,7 +582,7 @@ final class PlataEngineTests: XCTestCase {
     func testV145LinearDodgeBurnPreservesBlackPointAndEdgeLock() throws {
         XCTAssertEqual(MemoryLayout<DodgeBurnUniformsSwift>.stride, 1040, "DodgeBurnUniformsSwift must stay 16-byte aligned (1040 bytes)")
 
-        guard MonochromeEngine.shared.device != nil else { return }
+        try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
         let baseParams = FilmStock.builtInStocks[2].params
 
         // 1. Mid-gray patch: Burn darkens, Dodge brightens
@@ -735,12 +735,18 @@ final class PlataEngineTests: XCTestCase {
             params: customParams
         )
 
-        // 1. Short code round-trip inside a noisy Xiaohongshu social caption
+        // 1. Short code round-trip inside a noisy Xiaohongshu social caption (new Ag47-R1: + legacy PLATA-R1:/PLATA1: decode)
         let shortCode = RecipeShareCodec.encodeShortCode(payload)
-        XCTAssertTrue(shortCode.hasPrefix("PLATA-R1:"))
-        let socialCaption = "今天雨夜街头用 PLATA 扫街冲出来的黑白！配方口令放这里：\(shortCode) #黑白摄影 #胶片配方"
+        XCTAssertTrue(shortCode.hasPrefix("Ag47-R1:"))
+        XCTAssertFalse(shortCode.contains("PLATA"))
+        let socialCaption = "今天雨夜街头用 Ag47 扫街冲出来的黑白！配方口令放这里：\(shortCode) #黑白摄影 #胶片配方"
         let decodedFromCaption = try RecipeShareCodec.decode(from: socialCaption)
         XCTAssertEqual(decodedFromCaption, payload)
+
+        // Legacy PLATA-R1: and PLATA1: codes MUST remain decodable for existing community recipes
+        let rawToken = RecipeShareCodec.encodeToken(payload)
+        XCTAssertEqual(try RecipeShareCodec.decode(from: "旧帖口令 PLATA-R1:\(rawToken) #胶片"), payload)
+        XCTAssertEqual(try RecipeShareCodec.decode(from: "早期口令 PLATA1:\(rawToken)"), payload)
 
         // 2. plata:// deep link round-trip
         let deepLink = RecipeShareCodec.encodeDeepLink(payload)
@@ -958,7 +964,7 @@ final class PlataEngineTests: XCTestCase {
         logger.log(category: "Export", level: .error, "Simulated write failure")
 
         let payload = logger.buildCloudPayload(triggerKind: "manual")
-        XCTAssertEqual(payload.platform, "ios")
+        XCTAssertEqual(payload.platform, "iOS")
         XCTAssertEqual(payload.triggerKind, "manual")
         XCTAssertEqual(payload.gpuName, "Apple A12 GPU")
         XCTAssertEqual(payload.launchCount, 1)
@@ -970,7 +976,7 @@ final class PlataEngineTests: XCTestCase {
         // Verify JSON serialization produces strictly allowlisted Cloudflare Worker keys (zero free-form text)
         let data = try JSONEncoder().encode(payload)
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(obj["platform"] as? String, "ios")
+        XCTAssertEqual(obj["platform"] as? String, "iOS")
         XCTAssertEqual(obj["triggerKind"] as? String, "manual")
         XCTAssertNil(obj["reportText"])
         XCTAssertNil(obj["userNote"])
@@ -1444,15 +1450,22 @@ final class PlataEngineTests: XCTestCase {
         let logger = LaunchDiagnosticsLogger(storageDirectory: tempDir, maxSessions: 5)
         logger.startNewLaunchSession(metalDeviceName: "Apple Test GPU")
         logger.log(category: "Camera", level: .warning, "Sensitive secret /Users/alice/private.jpg test@example.com")
+        logger.log(category: "ArbitraryUserFreeTextCat", level: .error, "Should map strictly to Other")
 
-        let payload = logger.buildCloudPayload(triggerKind: "manual")
+        let payload = logger.buildCloudPayload(triggerKind: "auto_prev_session")
         let encoded = try JSONEncoder().encode(payload)
         let jsonStr = String(decoding: encoded, as: UTF8.self)
         XCTAssertFalse(jsonStr.contains("reportText"))
         XCTAssertFalse(jsonStr.contains("userNote"))
         XCTAssertFalse(jsonStr.contains("alice"))
         XCTAssertFalse(jsonStr.contains("test@example.com"))
+        XCTAssertFalse(jsonStr.contains("ArbitraryUserFreeTextCat"))
         XCTAssertTrue(jsonStr.contains("structuredEvents"))
+        XCTAssertEqual(payload.platform, "iOS")
+        XCTAssertEqual(payload.triggerKind, "auto_prev_session")
+        XCTAssertFalse(payload.osVersion.contains("."), "osVersion must be major-only (e.g. 'iOS 18'), got \(payload.osVersion)")
+        XCTAssertTrue(payload.structuredEvents.contains(where: { $0.category == "Other" && $0.level == "ERROR" && $0.count == 1 }))
         XCTAssertEqual(payload.warningsCount, 1)
+        XCTAssertEqual(payload.errorsCount, 1)
     }
 }
