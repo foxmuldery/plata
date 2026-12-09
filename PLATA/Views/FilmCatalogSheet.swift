@@ -812,25 +812,42 @@ struct FilmCatalogSheet: View {
         let filterChanged = candidateFilter != mountedFilter
 
         return VStack(spacing: 0) {
-            // Warm museum top-down illumination + 7 standing 3/4 CNC filter discs seated in milled shelf slots
+            // Warm museum top-down illumination + 7 standing ultra-thin translucent 3/4 CNC filter discs
             ZStack(alignment: .bottom) {
-                // Overhead warm museum cabinet falloff
+                // Warm museum cabinet backlight behind the translucent glass discs so wood grain & light shine THROUGH!
                 LinearGradient(
                     colors: [
-                        Color(red: 255.0 / 255.0, green: 236.0 / 255.0, blue: 204.0 / 255.0).opacity(0.11),
-                        Color.clear,
-                        Color.black.opacity(0.22)
+                        Color(red: 92.0 / 255.0, green: 66.0 / 255.0, blue: 46.0 / 255.0).opacity(0.62),
+                        Color(red: 58.0 / 255.0, green: 42.0 / 255.0, blue: 30.0 / 255.0).opacity(0.38),
+                        Color.black.opacity(0.24)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
-                // Receding dark titanium shelf floor plane catching colored optical caustic light
+                // Visible fine vertical walnut cabinet slats behind the glass so transparency reads immediately!
+                Canvas { ctx, size in
+                    let step: CGFloat = 11
+                    var x: CGFloat = 3
+                    var idx = 0
+                    while x < size.width {
+                        let light = (idx % 2 == 0)
+                        ctx.fill(
+                            Path(CGRect(x: x, y: 0, width: light ? 1.4 : 2.2, height: size.height)),
+                            with: .color(light ? Color(red: 196.0 / 255.0, green: 148.0 / 255.0, blue: 102.0 / 255.0).opacity(0.16) : Color.black.opacity(0.20))
+                        )
+                        x += step
+                        idx += 1
+                    }
+                }
+                .allowsHitTesting(false)
+
+                // Receding dark titanium shelf floor plane catching luminous colored optical caustic light
                 LinearGradient(
                     colors: [
-                        Color(white: 0.14).opacity(0.82),
-                        Color(white: 0.24).opacity(0.95),
-                        Color(white: 0.18)
+                        Color(white: 0.14).opacity(0.76),
+                        Color(white: 0.25).opacity(0.94),
+                        Color(white: 0.19)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -1533,7 +1550,8 @@ struct HorizontalSplitClip: Shape {
     }
 }
 
-/// Proposal D: Standing 3/4 CNC-Machined Optical Glass Filter Disc matching the front-left 3/4 cabinet perspective.
+/// Proposal D: Ultra-Thin Translucent Standing 3/4 CNC Optical Glass Filter Disc
+/// matching the reference crystal glass translucency, thin precision machined rim, and floor caustics.
 private struct StandingOpticalFilterDiscView: View {
     let filter: OpticalColorFilter
     let isSelected: Bool
@@ -1541,147 +1559,180 @@ private struct StandingOpticalFilterDiscView: View {
 
     private var causticColor: Color {
         switch filter {
-        case .off: return Color(red: 0.62, green: 0.84, blue: 0.90)
-        case .y2:  return Color(red: 0.96, green: 0.80, blue: 0.16)
-        case .o2:  return Color(red: 0.95, green: 0.48, blue: 0.10)
-        case .r25: return Color(red: 0.92, green: 0.14, blue: 0.16)
-        case .g11: return Color(red: 0.16, green: 0.78, blue: 0.34)
-        case .bm:  return Color(red: 0.86, green: 0.82, blue: 0.76)
-        case .st:  return Color(red: 0.80, green: 0.88, blue: 1.00)
+        case .off: return Color(red: 0.68, green: 0.90, blue: 0.96)
+        case .y2:  return Color(red: 1.00, green: 0.84, blue: 0.14)
+        case .o2:  return Color(red: 1.00, green: 0.50, blue: 0.10)
+        case .r25: return Color(red: 0.96, green: 0.12, blue: 0.16)
+        case .g11: return Color(red: 0.16, green: 0.86, blue: 0.36)
+        case .bm:  return Color(red: 0.90, green: 0.84, blue: 0.76)
+        case .st:  return Color(red: 0.86, green: 0.93, blue: 1.00)
         }
     }
 
-    private var glassFillColors: [Color] {
+    /// Fresnel optical radial colors: airy crystal-clear center -> deeper Beer-Lambert tinted rim.
+    private var glassRadialColors: [Color] {
         switch filter {
         case .off:
             return [
-                Color(red: 0.78, green: 0.92, blue: 0.96).opacity(0.30),
-                Color(red: 0.56, green: 0.74, blue: 0.78).opacity(0.16),
-                Color(red: 0.72, green: 0.90, blue: 0.94).opacity(0.28)
+                Color(red: 0.82, green: 0.95, blue: 0.98).opacity(0.06),
+                Color(red: 0.68, green: 0.88, blue: 0.92).opacity(0.13),
+                Color(red: 0.76, green: 0.94, blue: 0.98).opacity(0.28)
             ]
         case .y2:
             return [
-                Color(red: 0.98, green: 0.86, blue: 0.20).opacity(0.86),
-                Color(red: 0.76, green: 0.60, blue: 0.06).opacity(0.76),
-                Color(red: 0.92, green: 0.76, blue: 0.12).opacity(0.88)
+                Color(red: 1.00, green: 0.86, blue: 0.16).opacity(0.30),
+                Color(red: 0.94, green: 0.74, blue: 0.08).opacity(0.46),
+                Color(red: 0.82, green: 0.60, blue: 0.04).opacity(0.66)
             ]
         case .o2:
             return [
-                Color(red: 0.96, green: 0.52, blue: 0.14).opacity(0.88),
-                Color(red: 0.72, green: 0.28, blue: 0.04).opacity(0.80),
-                Color(red: 0.90, green: 0.44, blue: 0.10).opacity(0.90)
+                Color(red: 1.00, green: 0.52, blue: 0.10).opacity(0.32),
+                Color(red: 0.92, green: 0.40, blue: 0.06).opacity(0.48),
+                Color(red: 0.76, green: 0.28, blue: 0.03).opacity(0.68)
             ]
         case .r25:
             return [
-                Color(red: 0.88, green: 0.14, blue: 0.16).opacity(0.92),
-                Color(red: 0.46, green: 0.03, blue: 0.05).opacity(0.88),
-                Color(red: 0.76, green: 0.09, blue: 0.11).opacity(0.92)
+                Color(red: 0.92, green: 0.10, blue: 0.14).opacity(0.38),
+                Color(red: 0.74, green: 0.05, blue: 0.08).opacity(0.56),
+                Color(red: 0.52, green: 0.02, blue: 0.04).opacity(0.74)
             ]
         case .g11:
             return [
-                Color(red: 0.18, green: 0.74, blue: 0.34).opacity(0.88),
-                Color(red: 0.05, green: 0.36, blue: 0.14).opacity(0.84),
-                Color(red: 0.14, green: 0.62, blue: 0.28).opacity(0.90)
+                Color(red: 0.16, green: 0.78, blue: 0.34).opacity(0.30),
+                Color(red: 0.10, green: 0.60, blue: 0.22).opacity(0.48),
+                Color(red: 0.05, green: 0.40, blue: 0.14).opacity(0.68)
             ]
         case .bm:
             return [
-                Color(red: 0.78, green: 0.73, blue: 0.67).opacity(0.76),
-                Color(red: 0.52, green: 0.48, blue: 0.44).opacity(0.70),
-                Color(red: 0.66, green: 0.62, blue: 0.58).opacity(0.78)
+                Color(red: 0.84, green: 0.78, blue: 0.70).opacity(0.52),
+                Color(red: 0.68, green: 0.62, blue: 0.56).opacity(0.62),
+                Color(red: 0.52, green: 0.47, blue: 0.42).opacity(0.74)
             ]
         case .st:
             return [
-                Color(red: 0.86, green: 0.92, blue: 1.00).opacity(0.32),
-                Color(red: 0.60, green: 0.66, blue: 0.74).opacity(0.18),
-                Color(red: 0.84, green: 0.90, blue: 0.98).opacity(0.30)
+                Color(red: 0.90, green: 0.95, blue: 1.00).opacity(0.06),
+                Color(red: 0.78, green: 0.86, blue: 0.96).opacity(0.12),
+                Color(red: 0.86, green: 0.92, blue: 1.00).opacity(0.26)
             ]
+        }
+    }
+
+    private var rimRefractionTint: Color {
+        switch filter {
+        case .off: return Color(red: 0.76, green: 0.96, blue: 1.00)
+        case .y2:  return Color(red: 1.00, green: 0.92, blue: 0.42)
+        case .o2:  return Color(red: 1.00, green: 0.68, blue: 0.30)
+        case .r25: return Color(red: 1.00, green: 0.36, blue: 0.36)
+        case .g11: return Color(red: 0.42, green: 0.96, blue: 0.58)
+        case .bm:  return Color(red: 0.92, green: 0.88, blue: 0.82)
+        case .st:  return Color(red: 0.92, green: 0.96, blue: 1.00)
         }
     }
 
     var body: some View {
-        let faceWidth = discHeight * 0.84
-        let barrelOffset: CGFloat = 4.2
+        // Slim, realistic 3/4 optical glass wafer proportions (delicate & thin, NOT chunky!)
+        let faceWidth = discHeight * 0.80
+        let barrelOffset: CGFloat = 2.5
         let isBlackBarrel = (filter == .bm)
 
         ZStack(alignment: .bottom) {
-            // Soft colored optical caustic light pool projected onto the dark shelf floor
+            // Luminous colored optical caustic transmission glow spilled across the titanium deck
             Ellipse()
                 .fill(
                     RadialGradient(
                         colors: [
-                            causticColor.opacity(isSelected ? 0.78 : 0.44),
-                            causticColor.opacity(isSelected ? 0.34 : 0.16),
+                            causticColor.opacity(isSelected ? 0.86 : 0.54),
+                            causticColor.opacity(isSelected ? 0.38 : 0.18),
                             Color.clear
                         ],
                         center: .center,
-                        startRadius: 2,
-                        endRadius: discHeight * 0.64
+                        startRadius: 1,
+                        endRadius: discHeight * 0.68
                     )
                 )
-                .frame(width: faceWidth * 1.28, height: 15)
+                .frame(width: faceWidth * 1.38, height: 16)
                 .offset(x: -1, y: 5)
                 .allowsHitTesting(false)
 
-            // Milled recessed dark slot shadow in the titanium shelf floor
+            // Crisp razor-thin milled slot cut in the titanium shelf floor
             Capsule()
-                .fill(Color.black.opacity(0.86))
-                .frame(width: faceWidth * 0.90, height: 3.8)
-                .rotationEffect(.degrees(12))
-                .offset(x: 2, y: 2.5)
+                .fill(Color.black.opacity(0.84))
+                .frame(width: faceWidth * 0.86, height: 3.0)
+                .rotationEffect(.degrees(14))
+                .offset(x: 1.5, y: 2.2)
                 .allowsHitTesting(false)
 
-            // Standing 3/4 CNC Circular Filter Assembly (Hollow Ring Bezel so UV/ST/Color Glass is Genuinely Translucent!)
+            // Ultra-Thin Standing 3/4 CNC Filter Wafer Assembly
             ZStack {
-                // 3D Extruded Rear Knurled Metal Barrel Rim (hollow ring, gives unmistakable upright 3/4 depth)
+                // 1) Thin Rear Machined Rim (shows delicately THROUGH the translucent crystal glass!)
                 Ellipse()
                     .stroke(
                         LinearGradient(
                             colors: isBlackBarrel
-                                ? [Color(white: 0.30), Color(white: 0.14), Color(white: 0.08)]
+                                ? [Color(white: 0.24), Color(white: 0.10), Color(white: 0.06)]
                                 : isSelected
-                                    ? [Color(white: 0.88), Color(white: 0.48), Color(white: 0.28)]
-                                    : [Color(white: 0.68), Color(white: 0.36), Color(white: 0.20)],
+                                    ? [Color(white: 0.92), Color(white: 0.54), Color(white: 0.30)]
+                                    : [Color(white: 0.72), Color(white: 0.40), Color(white: 0.22)],
                             startPoint: .top,
                             endPoint: .bottom
                         ),
-                        lineWidth: 3.6
+                        lineWidth: 1.8
                     )
-                    .frame(width: faceWidth - 2.2, height: discHeight - 2.2)
-                    .offset(x: barrelOffset, y: 0.4)
+                    .frame(width: faceWidth - 1.2, height: discHeight - 1.2)
+                    .offset(x: barrelOffset, y: 0.3)
 
-                // Coated Optical Glass Disc Face (truly translucent over smoked-walnut cabinet backdrop!)
+                // 2) Crystalline Translucent Optical Glass Disc (airy center -> Beer-Lambert tinted rim!)
                 Ellipse()
                     .fill(
-                        LinearGradient(
-                            colors: glassFillColors,
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                        RadialGradient(
+                            colors: glassRadialColors,
+                            center: .init(x: 0.44, y: 0.42),
+                            startRadius: 2,
+                            endRadius: discHeight * 0.52
                         )
                     )
-                    .frame(width: faceWidth - 5.2, height: discHeight - 5.2)
+                    .frame(width: faceWidth - 2.0, height: discHeight - 2.0)
                     .overlay {
-                        // Subtle top-left diagonal optical specular reflection
+                        // Clean angled glass plane reflection sweep (classic optical coating sheen)
                         Ellipse()
                             .fill(
                                 LinearGradient(
                                     colors: [
-                                        Color.white.opacity(filter == .bm ? 0.26 : 0.46),
+                                        Color.white.opacity(filter == .bm ? 0.24 : 0.36),
                                         Color.white.opacity(0.08),
-                                        Color.clear
+                                        Color.clear,
+                                        rimRefractionTint.opacity(0.24)
                                     ],
                                     startPoint: .topLeading,
-                                    endPoint: .center
+                                    endPoint: .bottomTrailing
                                 )
                             )
-                            .padding(2)
+                            .padding(1)
                     }
                     .overlay {
-                        // ST (4-Point Cross-Screen): Laser-etched crisp optical diffraction crosshairs
+                        // Razor-crisp internal glass thickness refraction gleam along the inner edge
+                        Ellipse()
+                            .stroke(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(0.55),
+                                        rimRefractionTint.opacity(0.70),
+                                        Color.white.opacity(0.22)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1.0
+                            )
+                            .padding(1.0)
+                    }
+                    .overlay {
+                        // ST (4-Point Cross-Screen): Delicate hairline laser-etched diffraction lines
                         if filter == .st {
                             Canvas { ctx, size in
                                 let cx = size.width * 0.5
                                 let cy = size.height * 0.5
-                                let r = min(size.width, size.height) * 0.46
+                                let r = min(size.width, size.height) * 0.47
                                 var p = Path()
                                 p.move(to: CGPoint(x: cx - r, y: cy))
                                 p.addLine(to: CGPoint(x: cx + r, y: cy))
@@ -1691,44 +1742,39 @@ private struct StandingOpticalFilterDiscView: View {
                                 p.addLine(to: CGPoint(x: cx + r * 0.72, y: cy + r * 0.72))
                                 p.move(to: CGPoint(x: cx + r * 0.72, y: cy - r * 0.72))
                                 p.addLine(to: CGPoint(x: cx - r * 0.72, y: cy + r * 0.72))
-                                ctx.stroke(p, with: .color(Color.white.opacity(0.62)), lineWidth: 0.75)
+                                ctx.stroke(p, with: .color(Color.white.opacity(0.46)), lineWidth: 0.55)
                             }
                         } else if filter == .bm {
-                            // BM (Black Mist): Subtle micro-diffusion pearlescent fog glow
+                            // BM (Black Mist): Fine micro-frosted pearlescent mist
                             RadialGradient(
-                                colors: [Color.white.opacity(0.36), Color.clear],
-                                center: .init(x: 0.38, y: 0.36),
+                                colors: [Color.white.opacity(0.26), Color.clear],
+                                center: .init(x: 0.36, y: 0.34),
                                 startRadius: 1,
-                                endRadius: discHeight * 0.42
+                                endRadius: discHeight * 0.44
                             )
                             .clipShape(Ellipse())
                         }
                     }
 
-                // Inner Step-Down Retaining Groove (hollow dark stroke — never blocks clear glass translucency!)
-                Ellipse()
-                    .stroke(Color.black.opacity(0.70), lineWidth: 1.4)
-                    .frame(width: faceWidth - 4.8, height: discHeight - 4.8)
-
-                // Front Machined CNC Outer Bezel Ring (hollow metallic ring!)
+                // 3) Ultra-Thin Precision CNC Front Metal Ring (delicate 1.35pt machined silver/black bezel)
                 Ellipse()
                     .stroke(
                         LinearGradient(
                             colors: isBlackBarrel
-                                ? [Color(white: 0.36), Color(white: 0.16), Color(white: 0.08)]
+                                ? [Color(white: 0.34), Color(white: 0.14), Color(white: 0.06)]
                                 : isSelected
-                                    ? [Color(white: 0.96), Color(white: 0.62), Color(white: 0.34)]
-                                    : [Color(white: 0.76), Color(white: 0.44), Color(white: 0.24)],
+                                    ? [Color.white, Color(white: 0.74), Color(white: 0.38)]
+                                    : [Color(white: 0.86), Color(white: 0.52), Color(white: 0.26)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        lineWidth: 2.6
+                        lineWidth: isSelected ? 1.55 : 1.25
                     )
-                    .frame(width: faceWidth - 2.6, height: discHeight - 2.6)
+                    .frame(width: faceWidth - 1.2, height: discHeight - 1.2)
             }
-            .offset(x: -barrelOffset * 0.45, y: isSelected ? -4.0 : 0.0)
-            .scaleEffect(isSelected ? 1.07 : 1.0)
-            .shadow(color: .black.opacity(isSelected ? 0.72 : 0.55), radius: isSelected ? 6 : 3, y: 3)
+            .offset(x: -barrelOffset * 0.45, y: isSelected ? -4.5 : 0.0)
+            .scaleEffect(isSelected ? 1.08 : 1.0)
+            .shadow(color: .black.opacity(isSelected ? 0.52 : 0.36), radius: isSelected ? 5 : 2.5, y: 2.5)
             .animation(.spring(response: 0.24, dampingFraction: 0.78), value: isSelected)
         }
         .frame(height: discHeight + 10)
