@@ -1573,183 +1573,84 @@ private fun StandingOpticalFilterDisc(
     modifier: Modifier = Modifier
 ) {
     val liftY by animateDpAsState(
-        targetValue = if (isSelected) (-4.5).dp else 0.dp,
+        targetValue = if (isSelected) (-5.0).dp else 0.dp,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "discLift"
     )
     val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.08f else 1.0f,
+        targetValue = if (isSelected) 1.10f else 1.0f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "discScale"
     )
     val causticColor = when (filter) {
-        OpticalColorFilter.OFF -> Color(0xFFADE6F5)
+        OpticalColorFilter.OFF -> Color(0xFFADEAF5)
         OpticalColorFilter.Y2 -> Color(0xFFFFD624)
         OpticalColorFilter.O2 -> Color(0xFFFF801A)
-        OpticalColorFilter.R25 -> Color(0xFFF51F29)
-        OpticalColorFilter.G11 -> Color(0xFF29DB5C)
+        OpticalColorFilter.R25 -> Color(0xFFF5242E)
+        OpticalColorFilter.G11 -> Color(0xFF29E05C)
         OpticalColorFilter.BM -> Color(0xFFE6D6C2)
         OpticalColorFilter.ST -> Color(0xFFDBEDFF)
     }
-    val glassRadialColors = when (filter) {
-        OpticalColorFilter.OFF -> listOf(Color(0x10D1F2FA), Color(0x21ADE0EB), Color(0x47C2F0FA))
-        OpticalColorFilter.Y2 -> listOf(Color(0x4DFFDB29), Color(0x75F0BD14), Color(0xA8D1990A))
-        OpticalColorFilter.O2 -> listOf(Color(0x52FF851A), Color(0x7AEB660F), Color(0xADC24708))
-        OpticalColorFilter.R25 -> listOf(Color(0x61EB1A24), Color(0x8FBD0D14), Color(0xBD85050A))
-        OpticalColorFilter.G11 -> listOf(Color(0x4D29C757), Color(0x7A1A9938), Color(0xAD0D6624))
-        OpticalColorFilter.BM -> listOf(Color(0x85D6C7B3), Color(0x9EAD9E8F), Color(0xBD85786B))
-        OpticalColorFilter.ST -> listOf(Color(0x10E6F2FF), Color(0x1FC7DBF5), Color(0x42DBEBFF))
+    val spriteResId = when (filter) {
+        OpticalColorFilter.OFF -> R.drawable.filter_disc_uv
+        OpticalColorFilter.Y2 -> R.drawable.filter_disc_y2
+        OpticalColorFilter.O2 -> R.drawable.filter_disc_o2
+        OpticalColorFilter.R25 -> R.drawable.filter_disc_r25
+        OpticalColorFilter.G11 -> R.drawable.filter_disc_g11
+        OpticalColorFilter.BM -> R.drawable.filter_disc_bm
+        OpticalColorFilter.ST -> R.drawable.filter_disc_st
     }
-    val rimRefractionTint = when (filter) {
-        OpticalColorFilter.OFF -> Color(0xFFC2F5FF)
-        OpticalColorFilter.Y2 -> Color(0xFFFFEB6B)
-        OpticalColorFilter.O2 -> Color(0xFFFFAD4D)
-        OpticalColorFilter.R25 -> Color(0xFFFF5C5C)
-        OpticalColorFilter.G11 -> Color(0xFF6BF594)
-        OpticalColorFilter.BM -> Color(0xFFEBE0D1)
-        OpticalColorFilter.ST -> Color(0xFFEBF5FF)
-    }
-    val isBlackBarrel = (filter == OpticalColorFilter.BM)
 
     Box(
-        modifier = modifier.height(60.dp),
+        modifier = modifier.height(64.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
+        // Luminous colored optical caustic glow + crisp dark milled slot on the titanium deck
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .height(22.dp)
+                .align(Alignment.BottomCenter)
         ) {
-            val h = size.height
             val w = size.width
-            val discH = (h * 0.78f).coerceAtMost(w * 1.12f)
-            val faceW = discH * 0.80f
-            val liftPx = liftY.toPx()
-            val scaledH = discH * scale
-            val scaledW = faceW * scale
+            val h = size.height
             val cx = w * 0.5f
-            val baseY = h - 4.dp.toPx()
-            val barrelDx = 2.4.dp.toPx()
+            val baseY = h - 3.dp.toPx()
 
-            // 1) Luminous colored optical caustic glow pool on the shelf floor
             drawOval(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        causticColor.copy(alpha = if (isSelected) 0.86f else 0.54f),
-                        causticColor.copy(alpha = if (isSelected) 0.36f else 0.18f),
+                        causticColor.copy(alpha = if (isSelected) 0.88f else 0.54f),
+                        causticColor.copy(alpha = if (isSelected) 0.38f else 0.18f),
                         Color.Transparent
                     ),
-                    center = Offset(cx, baseY + 1.dp.toPx()),
-                    radius = faceW * 0.78f
+                    center = Offset(cx, baseY),
+                    radius = w * 0.58f
                 ),
-                topLeft = Offset(cx - faceW * 0.70f, baseY - 5.dp.toPx()),
-                size = Size(faceW * 1.40f, 14.dp.toPx())
+                topLeft = Offset(cx - w * 0.56f, baseY - 6.dp.toPx()),
+                size = Size(w * 1.12f, 14.dp.toPx())
             )
 
-            // 2) Crisp thin milled slot cut
             drawOval(
                 color = Color.Black.copy(alpha = 0.84f),
-                topLeft = Offset(cx - faceW * 0.42f, baseY - 1.5.dp.toPx()),
-                size = Size(faceW * 0.86f, 3.0.dp.toPx())
-            )
-
-            val topY = baseY - scaledH + liftPx
-            val frontLeft = cx - scaledW * 0.5f - barrelDx * 0.4f
-
-            // 3) Thin Rear Machined Rim (visible delicately THROUGH the translucent crystal glass!)
-            val rearStroke = 1.7.dp.toPx()
-            drawOval(
-                brush = Brush.verticalGradient(
-                    colors = if (isBlackBarrel) {
-                        listOf(Color(0xFF3D3F45), Color(0xFF1A1B1F), Color(0xFF101114))
-                    } else if (isSelected) {
-                        listOf(Color(0xFFEBEEF2), Color(0xFF8A8E96), Color(0xFF4D5057))
-                    } else {
-                        listOf(Color(0xFFB8BCC4), Color(0xFF666A73), Color(0xFF383A40))
-                    },
-                    startY = topY,
-                    endY = topY + scaledH
-                ),
-                topLeft = Offset(frontLeft + barrelDx + rearStroke * 0.5f, topY + 0.3.dp.toPx() + rearStroke * 0.5f),
-                size = Size((scaledW - rearStroke).coerceAtLeast(4f), (scaledH - rearStroke).coerceAtLeast(4f)),
-                style = Stroke(width = rearStroke)
-            )
-
-            // 4) Crystalline Translucent Optical Glass Disc (airy center -> Fresnel rim depth!)
-            val glassInset = 1.2.dp.toPx()
-            val gLeft = frontLeft + glassInset
-            val gTop = topY + glassInset
-            val gW = (scaledW - glassInset * 2f).coerceAtLeast(4f)
-            val gH = (scaledH - glassInset * 2f).coerceAtLeast(4f)
-            drawOval(
-                brush = Brush.radialGradient(
-                    colors = glassRadialColors,
-                    center = Offset(gLeft + gW * 0.44f, gTop + gH * 0.42f),
-                    radius = gH * 0.54f
-                ),
-                topLeft = Offset(gLeft, gTop),
-                size = Size(gW, gH)
-            )
-
-            // Diagonal optical coating reflection sweep + bottom-right rim caustic gleam
-            drawOval(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (filter == OpticalColorFilter.BM) 0.24f else 0.36f),
-                        Color.White.copy(alpha = 0.08f),
-                        Color.Transparent,
-                        rimRefractionTint.copy(alpha = 0.24f)
-                    ),
-                    start = Offset(gLeft, gTop),
-                    end = Offset(gLeft + gW, gTop + gH)
-                ),
-                topLeft = Offset(gLeft, gTop),
-                size = Size(gW, gH)
-            )
-
-            // Delicate internal glass thickness edge refraction stroke
-            drawOval(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.55f), rimRefractionTint.copy(alpha = 0.70f), Color.White.copy(alpha = 0.22f)),
-                    start = Offset(gLeft, gTop),
-                    end = Offset(gLeft + gW, gTop + gH)
-                ),
-                topLeft = Offset(gLeft + 0.6.dp.toPx(), gTop + 0.6.dp.toPx()),
-                size = Size((gW - 1.2.dp.toPx()).coerceAtLeast(4f), (gH - 1.2.dp.toPx()).coerceAtLeast(4f)),
-                style = Stroke(width = 0.95.dp.toPx())
-            )
-
-            // ST hairline laser-etched 4-point cross-screen diffraction lines
-            if (filter == OpticalColorFilter.ST) {
-                val gCx = gLeft + gW * 0.5f
-                val gCy = gTop + gH * 0.5f
-                val r = minOf(gW, gH) * 0.46f
-                val lineColor = Color.White.copy(alpha = 0.46f)
-                val sw = 0.55.dp.toPx()
-                drawLine(lineColor, Offset(gCx - r, gCy), Offset(gCx + r, gCy), strokeWidth = sw)
-                drawLine(lineColor, Offset(gCx, gCy - r), Offset(gCx, gCy + r), strokeWidth = sw)
-                drawLine(lineColor, Offset(gCx - r * 0.72f, gCy - r * 0.72f), Offset(gCx + r * 0.72f, gCy + r * 0.72f), strokeWidth = sw)
-                drawLine(lineColor, Offset(gCx + r * 0.72f, gCy - r * 0.72f), Offset(gCx - r * 0.72f, gCy + r * 0.72f), strokeWidth = sw)
-            }
-
-            // 5) Ultra-Thin Precision CNC Front Metal Ring (1.25-1.55dp hairline machined bezel!)
-            val frontStroke = (if (isSelected) 1.55 else 1.25).dp.toPx()
-            drawOval(
-                brush = Brush.linearGradient(
-                    colors = if (isBlackBarrel) {
-                        listOf(Color(0xFF57595E), Color(0xFF24262A), Color(0xFF101114))
-                    } else if (isSelected) {
-                        listOf(Color.White, Color(0xFFBDC0C7), Color(0xFF61646B))
-                    } else {
-                        listOf(Color(0xFFDBDDE2), Color(0xFF858991), Color(0xFF42454B))
-                    },
-                    start = Offset(frontLeft, topY),
-                    end = Offset(frontLeft + scaledW, topY + scaledH)
-                ),
-                topLeft = Offset(frontLeft + frontStroke * 0.5f, topY + frontStroke * 0.5f),
-                size = Size((scaledW - frontStroke).coerceAtLeast(4f), (scaledH - frontStroke).coerceAtLeast(4f)),
-                style = Stroke(width = frontStroke)
+                topLeft = Offset(cx - w * 0.31f, baseY - 2.dp.toPx()),
+                size = Size(w * 0.62f, 3.2.dp.toPx())
             )
         }
+
+        // Studio-rendered true-RGBA translucent optical glass & diamond-knurled CNC bezel sprite
+        Image(
+            painter = painterResource(id = spriteResId),
+            contentDescription = tr(filter.labelZh),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .offset(y = liftY)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+        )
     }
 }
