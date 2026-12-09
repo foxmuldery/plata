@@ -807,8 +807,8 @@ struct FilmCatalogSheet: View {
 
     private func standingFilterDiscShelf(compactLandscape: Bool) -> some View {
         let filters = OpticalColorFilter.allCases
-        let discHeight: CGFloat = compactLandscape ? 46 : 56
-        let deckHeight: CGFloat = compactLandscape ? 62 : 74
+        let discHeight: CGFloat = compactLandscape ? 42 : 50
+        let deckHeight: CGFloat = compactLandscape ? 60 : 72
         let filterChanged = candidateFilter != mountedFilter
 
         return VStack(spacing: 0) {
@@ -877,7 +877,7 @@ struct FilmCatalogSheet: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.bottom, compactLandscape ? 3 : 5)
+                .padding(.bottom, compactLandscape ? 5 : 7)
             }
             .frame(height: deckHeight)
 
@@ -1586,44 +1586,61 @@ private struct StandingOpticalFilterDiscView: View {
         let spriteSize = discHeight
 
         ZStack(alignment: .bottom) {
-            // Luminous colored optical caustic transmission glow spilled across the brushed titanium deck
+            // 1) Luminous colored optical caustic transmission glow spilled forward onto the brushed titanium deck
             Ellipse()
                 .fill(
                     RadialGradient(
                         colors: [
-                            causticColor.opacity(isSelected ? 0.88 : 0.54),
-                            causticColor.opacity(isSelected ? 0.38 : 0.18),
+                            causticColor.opacity(isSelected ? 0.90 : 0.56),
+                            causticColor.opacity(isSelected ? 0.40 : 0.18),
                             Color.clear
                         ],
                         center: .center,
                         startRadius: 1,
-                        endRadius: spriteSize * 0.48
+                        endRadius: spriteSize * 0.52
                     )
                 )
                 .frame(maxWidth: .infinity)
                 .frame(height: 15)
-                .offset(x: -1, y: 5)
+                .offset(x: 2, y: 5)
                 .allowsHitTesting(false)
 
-            // Crisp milled recessed slot cut in the titanium shelf floor
+            // 2) Milled recessed dark slot groove cut into the titanium deck (-14° matching flipped 3/4 orientation!)
             Capsule()
-                .fill(Color.black.opacity(0.84))
-                .frame(width: spriteSize * 0.54, height: 3.0)
-                .rotationEffect(.degrees(14))
-                .offset(x: 1, y: 1.5)
+                .fill(Color.black.opacity(0.92))
+                .frame(width: spriteSize * 0.60, height: 3.8)
+                .rotationEffect(.degrees(-14))
+                .offset(x: 0, y: 2.0)
                 .allowsHitTesting(false)
 
-            // Studio-rendered true-RGBA translucent optical glass & diamond-knurled CNC bezel sprite
+            // 3) Studio-rendered true-RGBA translucent optical glass & diamond-knurled CNC bezel sprite
+            // Bottom-flush 0px padding: unselected discs sit firmly seated INSIDE the milled slot; selected lifts out!
             Image(discAssetName)
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
                 .frame(maxWidth: .infinity)
                 .frame(height: spriteSize)
-                .offset(y: isSelected ? -5.0 : 0.0)
-                .scaleEffect(isSelected ? 1.09 : 1.0)
-                .shadow(color: .black.opacity(isSelected ? 0.58 : 0.38), radius: isSelected ? 5 : 2.5, y: 2.5)
+                .offset(y: isSelected ? -4.5 : 1.5)
+                .scaleEffect(isSelected ? 1.08 : 1.0, anchor: .bottom)
+                .shadow(color: .black.opacity(isSelected ? 0.62 : 0.44), radius: isSelected ? 5 : 2, y: isSelected ? 4 : 1)
                 .animation(.spring(response: 0.24, dampingFraction: 0.78), value: isSelected)
+
+            // 4) Subtle front titanium slot-lip occlusion catchlight over the very bottom contact point when seated!
+            if !isSelected {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(white: 0.34).opacity(0.85), Color(white: 0.16).opacity(0.90)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: spriteSize * 0.50, height: 1.8)
+                    .rotationEffect(.degrees(-14))
+                    .offset(x: 0.5, y: 3.3)
+                    .allowsHitTesting(false)
+            }
         }
         .frame(maxWidth: .infinity)
         .frame(height: spriteSize + 8)

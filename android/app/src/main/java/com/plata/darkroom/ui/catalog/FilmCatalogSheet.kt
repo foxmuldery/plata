@@ -1573,12 +1573,12 @@ private fun StandingOpticalFilterDisc(
     modifier: Modifier = Modifier
 ) {
     val liftY by animateDpAsState(
-        targetValue = if (isSelected) (-5.0).dp else 0.dp,
+        targetValue = if (isSelected) (-4.5).dp else 1.5.dp,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "discLift"
     )
     val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.10f else 1.0f,
+        targetValue = if (isSelected) 1.08f else 1.0f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "discScale"
     )
@@ -1602,10 +1602,10 @@ private fun StandingOpticalFilterDisc(
     }
 
     Box(
-        modifier = modifier.height(64.dp),
+        modifier = modifier.height(62.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        // Luminous colored optical caustic glow + crisp dark milled slot on the titanium deck
+        // 1) Luminous colored optical caustic glow + angled -14deg dark milled slot on the titanium deck
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1620,37 +1620,50 @@ private fun StandingOpticalFilterDisc(
             drawOval(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        causticColor.copy(alpha = if (isSelected) 0.88f else 0.54f),
-                        causticColor.copy(alpha = if (isSelected) 0.38f else 0.18f),
+                        causticColor.copy(alpha = if (isSelected) 0.90f else 0.56f),
+                        causticColor.copy(alpha = if (isSelected) 0.40f else 0.18f),
                         Color.Transparent
                     ),
-                    center = Offset(cx, baseY),
+                    center = Offset(cx + 2.dp.toPx(), baseY),
                     radius = w * 0.58f
                 ),
-                topLeft = Offset(cx - w * 0.56f, baseY - 6.dp.toPx()),
+                topLeft = Offset(cx - w * 0.54f, baseY - 6.dp.toPx()),
                 size = Size(w * 1.12f, 14.dp.toPx())
             )
 
             drawOval(
-                color = Color.Black.copy(alpha = 0.84f),
-                topLeft = Offset(cx - w * 0.31f, baseY - 2.dp.toPx()),
-                size = Size(w * 0.62f, 3.2.dp.toPx())
+                color = Color.Black.copy(alpha = 0.92f),
+                topLeft = Offset(cx - w * 0.30f, baseY - 2.dp.toPx()),
+                size = Size(w * 0.60f, 3.8.dp.toPx())
             )
         }
 
-        // Studio-rendered true-RGBA translucent optical glass & diamond-knurled CNC bezel sprite
+        // 2) Bottom-flush 0px-padding RGBA optical glass sprite: seated firmly IN slot when unselected, lifted when active!
         Image(
             painter = painterResource(id = spriteResId),
             contentDescription = tr(filter.labelZh),
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(50.dp)
                 .offset(y = liftY)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1.0f)
                 }
         )
+
+        // 3) Subtle front titanium slot-lip contact occlusion when seated
+        if (!isSelected) {
+            Box(
+                modifier = Modifier
+                    .padding(bottom = 1.dp)
+                    .fillMaxWidth(0.52f)
+                    .height(1.8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.verticalGradient(listOf(Color(0xD9585A60), Color(0xE6282A2E))))
+            )
+        }
     }
 }
