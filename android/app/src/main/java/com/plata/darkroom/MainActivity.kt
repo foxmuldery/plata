@@ -637,6 +637,9 @@ private fun PlataAppRoot(
                     if (grantedNow) {
                         isLiveCameraActive = true
                         cameraRestartNonce += 1
+                    } else {
+                        isLiveCameraActive = false
+                        cameraController.stop()
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> {

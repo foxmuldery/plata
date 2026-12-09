@@ -43,7 +43,6 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 class Camera2Controller(
@@ -59,16 +58,19 @@ class Camera2Controller(
     private val onFocalCapabilitiesDetected: (nativeStops: List<AdaptiveFocalStop>, classicStops: List<AdaptiveFocalStop>, summary: String) -> Unit = { _, _, _ -> }
 ) {
 
-    private var cameraThread: HandlerThread? = null
+    @Volatile
     private var cameraHandler: Handler? = null
-    private var cameraDevice: CameraDevice? = null
-    private var captureSession: CameraCaptureSession? = null
-    private var imageReader: ImageReader? = null
-    private var rawImageReader: ImageReader? = null
+    @Volatile
     private var activeCharacteristics: CameraCharacteristics? = null
-    private var previewSurface: Surface? = null
-    private var activeSurfaceTexture: SurfaceTexture? = null
-    private var isStarting = false
+    private val lifecycle = Camera2LifecycleCoordinator<
+        CameraDevice,
+        CameraCaptureSession,
+        ImageReader,
+        ImageReader,
+        Surface,
+        HandlerThread,
+        Runnable
+    >(maxTransientRetries = 2, baseRetryDelayMs = 280L)
 
     private var aeCompRange: Range<Int> = Range(0, 0)
     private var aeCompStep: Rational = Rational(1, 3)
@@ -131,7 +133,7 @@ class Camera2Controller(
         }
 
     fun toggleCameraPosition(): Boolean {
-        val st = activeSurfaceTexture
+        val st = lifecycle.currentActiveSurfaceToken() as? SurfaceTexture
         isFrontCamera = !isFrontCamera
         shutterSpeedMode = ShutterSpeedMode.AUTO
         isVirtualNDActive = false
@@ -167,11 +169,7 @@ class Camera2Controller(
 
     private val isCapturing = AtomicBoolean(false)
     private val inFlightDngWrites = AtomicInteger(0)
-    private val captureGeneration = AtomicLong(0L)
-    private val sessionGeneration = AtomicLong(0L)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var pendingRetryRunnable: Runnable? = null
-    private var transientRetryCount: Int = 0
     private val dngWriteExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "PlataDngWriter").apply { isDaemon = true }
     }
@@ -195,41 +193,129 @@ class Camera2Controller(
 
     @SuppressLint("MissingPermission")
     fun start(surfaceTexture: SurfaceTexture) {
-        startInternal(surfaceTexture, resetRetries = true)
+        startInternal(surfaceTexture, resetRetries = true, expectedRetrySessionGen = null)
+    }
+
+    private fun hasCameraPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    private fun disposeResources(
+        resources: Camera2LifecycleCoordinator.ResourceSet<
+            CameraDevice,
+            CameraCaptureSession,
+            ImageReader,
+            ImageReader,
+            Surface,
+            HandlerThread
+        >,
+        cancelledRetry: Runnable? = null
+    ) {
+        cancelledRetry?.let { mainHandler.removeCallbacks(it) }
+        val deadLooper = resources.handlerThread?.looper
+        if (deadLooper != null && cameraHandler?.looper === deadLooper) {
+            cameraHandler = null
+        }
+        runCatching { resources.session?.close() }
+        runCatching { resources.device?.close() }
+        runCatching { resources.imageReader?.close() }
+        runCatching { resources.rawImageReader?.close() }
+        runCatching { resources.previewSurface?.release() }
+        resources.handlerThread?.quitSafely()
+    }
+
+    private fun handleFailureOrError(
+        startGen: Long,
+        surfaceTexture: SurfaceTexture,
+        isTransient: Boolean,
+        incomingDevice: CameraDevice?,
+        retryStatusMessage: (Int) -> String,
+        suspendedMessage: String,
+        fatalMessage: String
+    ) {
+        val decision = lifecycle.onFailureOrError(
+            expectedSessionGen = startGen,
+            isTransient = isTransient,
+            isSurfaceReleased = surfaceTexture.isReleased,
+            hasPermission = hasCameraPermission(),
+            incomingDevice = incomingDevice
+        )
+        when (decision) {
+            is Camera2LifecycleCoordinator.FailureDecision.Ignored -> {
+                runCatching { decision.staleDeviceOnly?.close() }
+            }
+            is Camera2LifecycleCoordinator.FailureDecision.ScheduleRetry -> {
+                isCapturing.set(false)
+                clearPendingRawBuffers()
+                disposeResources(decision.resourcesToDispose, decision.cancelledRetry)
+                val retryTask = Runnable {
+                    startInternal(
+                        surfaceTexture = surfaceTexture,
+                        resetRetries = false,
+                        expectedRetrySessionGen = decision.expectedSessionGen
+                    )
+                }
+                if (lifecycle.registerPendingRetry(decision.expectedSessionGen, retryTask)) {
+                    mainHandler.postDelayed(retryTask, decision.delayMs)
+                    onCameraSuspended(retryStatusMessage(decision.attemptNumber))
+                }
+            }
+            is Camera2LifecycleCoordinator.FailureDecision.Suspended -> {
+                isCapturing.set(false)
+                clearPendingRawBuffers()
+                disposeResources(decision.resourcesToDispose, decision.cancelledRetry)
+                onCameraSuspended(suspendedMessage)
+            }
+            is Camera2LifecycleCoordinator.FailureDecision.Fatal -> {
+                isCapturing.set(false)
+                clearPendingRawBuffers()
+                disposeResources(decision.resourcesToDispose, decision.cancelledRetry)
+                onCameraError(fatalMessage)
+            }
+        }
     }
 
     @SuppressLint("MissingPermission")
-    private fun startInternal(surfaceTexture: SurfaceTexture, resetRetries: Boolean) {
-        if (surfaceTexture.isReleased) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            return
+    private fun startInternal(
+        surfaceTexture: SurfaceTexture,
+        resetRetries: Boolean,
+        expectedRetrySessionGen: Long?
+    ) {
+        val outcome = lifecycle.beginStart(
+            surfaceToken = surfaceTexture,
+            hasPermission = hasCameraPermission(),
+            isSurfaceReleased = surfaceTexture.isReleased,
+            resetRetries = resetRetries,
+            expectedRetrySessionGen = expectedRetrySessionGen
+        )
+        if (outcome.shouldClearPendingRaw) {
+            isCapturing.set(false)
+            clearPendingRawBuffers()
         }
-        if (activeSurfaceTexture === surfaceTexture && (isStarting || cameraDevice != null)) return
-        // If returning to camera with a brand-new SurfaceTexture, cleanly tear down any stale session first
-        if (activeSurfaceTexture !== surfaceTexture && (isStarting || cameraDevice != null)) {
-            stop()
+        if (!outcome.staleResourcesToDispose.isEmpty() || outcome.cancelledRetry != null) {
+            disposeResources(outcome.staleResourcesToDispose, outcome.cancelledRetry)
         }
-        pendingRetryRunnable?.let { mainHandler.removeCallbacks(it) }
-        pendingRetryRunnable = null
-        if (resetRetries) transientRetryCount = 0
-
-        val startGen = sessionGeneration.incrementAndGet()
-        activeSurfaceTexture = surfaceTexture
-        isStarting = true
-
-        val thread = HandlerThread("PlataCamera2Thread").also { it.start() }
-        cameraThread = thread
-        cameraHandler = Handler(thread.looper)
+        val ticket = outcome.ticket ?: return
+        val startGen = ticket.sessionGen
+        val readerCaptureGen = ticket.captureGen
 
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         val cameraId = selectCameraId(manager, isFrontCamera)
         if (cameraId == null) {
-            isStarting = false
+            disposeResources(lifecycle.abortStartBeforeOpen(startGen))
             onCameraError("未检测到可用镜头，已切换至底片模式")
             return
         }
 
-        val characteristics = manager.getCameraCharacteristics(cameraId)
+        val thread = HandlerThread("PlataCamera2Thread").also { it.start() }
+        val localHandler = Handler(thread.looper)
+
+        val characteristics = runCatching { manager.getCameraCharacteristics(cameraId) }.getOrNull()
+        if (characteristics == null) {
+            thread.quitSafely()
+            disposeResources(lifecycle.abortStartBeforeOpen(startGen))
+            onCameraError("无法读取相机特性，已切换至底片模式")
+            return
+        }
         activeCharacteristics = characteristics
         aeCompRange = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE) ?: Range(0, 0)
         aeCompStep = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP) ?: Rational(1, 3)
@@ -284,113 +370,144 @@ class Camera2Controller(
         surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
         onPreviewSizeSelected(previewSize.width, previewSize.height)
 
-        previewSurface = Surface(surfaceTexture)
-        if (isRawSupported && largestRawSize != null) {
-            // Capture generation at ImageReader creation time so stale callbacks from closed sessions are rejected
-            val readerGeneration = captureGeneration.get()
-            rawImageReader = ImageReader.newInstance(
-                largestRawSize.width,
-                largestRawSize.height,
-                ImageFormat.RAW_SENSOR,
-                3
+        var localPreviewSurface: Surface? = null
+        var localRawReader: ImageReader? = null
+        var localJpegReader: ImageReader? = null
+        try {
+            localPreviewSurface = Surface(surfaceTexture)
+            localRawReader = if (isRawSupported && largestRawSize != null) {
+                ImageReader.newInstance(
+                    largestRawSize.width,
+                    largestRawSize.height,
+                    ImageFormat.RAW_SENSOR,
+                    3
+                ).apply {
+                    setOnImageAvailableListener({ reader ->
+                        val img = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                        if (!lifecycle.isCallbackCurrent(startGen, readerCaptureGen)) {
+                            runCatching { img.close() }
+                            return@setOnImageAvailableListener
+                        }
+                        onRawImageArrived(img, startGen, readerCaptureGen)
+                    }, localHandler)
+                }
+            } else {
+                null
+            }
+            localJpegReader = ImageReader.newInstance(
+                captureSize.width,
+                captureSize.height,
+                ImageFormat.JPEG,
+                2
             ).apply {
                 setOnImageAvailableListener({ reader ->
-                    val img = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-                    onRawImageArrived(img, readerGeneration)
-                }, cameraHandler)
+                    val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                    try {
+                        if (!lifecycle.isCallbackCurrent(startGen, readerCaptureGen)) {
+                            return@setOnImageAvailableListener
+                        }
+                        val buffer = image.planes[0].buffer
+                        val bytes = ByteArray(buffer.remaining())
+                        buffer.get(bytes)
+                        if (!lifecycle.isCallbackCurrent(startGen, readerCaptureGen)) {
+                            return@setOnImageAvailableListener
+                        }
+                        onJpegCaptured(bytes)
+                    } finally {
+                        runCatching { image.close() }
+                    }
+                }, localHandler)
             }
+        } catch (allocErr: Throwable) {
+            runCatching { localJpegReader?.close() }
+            runCatching { localRawReader?.close() }
+            runCatching { localPreviewSurface?.release() }
+            thread.quitSafely()
+            disposeResources(lifecycle.abortStartBeforeOpen(startGen))
+            if (surfaceTexture.isReleased) {
+                onCameraSuspended("取景画面已切换，等待新画布就绪")
+            } else {
+                onCameraError("相机流初始化失败 (${allocErr.javaClass.simpleName})")
+            }
+            return
         }
-        imageReader = ImageReader.newInstance(
-            captureSize.width,
-            captureSize.height,
-            ImageFormat.JPEG,
-            2
-        ).apply {
-            setOnImageAvailableListener({ reader ->
-                val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-                try {
-                    val buffer = image.planes[0].buffer
-                    val bytes = ByteArray(buffer.remaining())
-                    buffer.get(bytes)
-                    onJpegCaptured(bytes)
-                } finally {
-                    image.close()
-                }
-            }, cameraHandler)
+
+        val attemptBundle = Camera2LifecycleCoordinator.ResourceSet<
+            CameraDevice,
+            CameraCaptureSession,
+            ImageReader,
+            ImageReader,
+            Surface,
+            HandlerThread
+        >(
+            imageReader = localJpegReader,
+            rawImageReader = localRawReader,
+            previewSurface = localPreviewSurface,
+            handlerThread = thread
+        )
+        val rejected = lifecycle.attachAttemptResources(startGen, attemptBundle)
+        if (rejected != null) {
+            disposeResources(rejected)
+            return
         }
+        cameraHandler = localHandler
 
         runCatching {
             manager.openCamera(
                 cameraId,
                 object : CameraDevice.StateCallback() {
                     override fun onOpened(camera: CameraDevice) {
-                        if (sessionGeneration.get() != startGen || surfaceTexture.isReleased) {
+                        if (!lifecycle.onDeviceOpened(startGen, camera, surfaceTexture.isReleased)) {
                             runCatching { camera.close() }
                             return
                         }
-                        isStarting = false
-                        transientRetryCount = 0
-                        cameraDevice = camera
                         createSession(camera, startGen)
                     }
 
                     override fun onDisconnected(camera: CameraDevice) {
-                        runCatching { camera.close() }
-                        if (sessionGeneration.get() != startGen) return
-                        isStarting = false
-                        cameraDevice = null
+                        val stopOutcome = lifecycle.onDeviceDisconnected(startGen)
+                        if (stopOutcome == null) {
+                            runCatching { camera.close() }
+                            return
+                        }
+                        isCapturing.set(false)
+                        clearPendingRawBuffers()
+                        val toDispose = if (stopOutcome.resourcesToDispose.device == null) {
+                            stopOutcome.resourcesToDispose.copy(device = camera)
+                        } else {
+                            stopOutcome.resourcesToDispose
+                        }
+                        disposeResources(toDispose, stopOutcome.cancelledRetry)
                     }
 
                     override fun onError(camera: CameraDevice, error: Int) {
-                        runCatching { camera.close() }
-                        if (sessionGeneration.get() != startGen) return
-                        isStarting = false
-                        cameraDevice = null
-                        // Transient OS/permission-dialog/fold revocations: auto-heal with bounded retry before suspending
-                        if (error == ERROR_CAMERA_DISABLED ||
+                        val isTransient = error == ERROR_CAMERA_DISABLED ||
                             error == ERROR_CAMERA_IN_USE ||
                             error == ERROR_MAX_CAMERAS_IN_USE
-                        ) {
-                            if (transientRetryCount < 2 && !surfaceTexture.isReleased) {
-                                transientRetryCount += 1
-                                val retryDelayMs = 280L * transientRetryCount
-                                val retryTask = Runnable {
-                                    if (sessionGeneration.get() == startGen && !surfaceTexture.isReleased) {
-                                        activeSurfaceTexture = null
-                                        startInternal(surfaceTexture, resetRetries = false)
-                                    }
-                                }
-                                pendingRetryRunnable = retryTask
-                                mainHandler.postDelayed(retryTask, retryDelayMs)
-                                onCameraSuspended("相机通道暂忙 ($error)，正在自动重试 (#$transientRetryCount)")
-                            } else {
-                                onCameraSuspended("系统锁屏/切后台或折叠切换暂挂相机 ($error)")
-                            }
-                        } else {
-                            onCameraError("相机硬件初始化失败 ($error)")
-                        }
+                        handleFailureOrError(
+                            startGen = startGen,
+                            surfaceTexture = surfaceTexture,
+                            isTransient = isTransient,
+                            incomingDevice = camera,
+                            retryStatusMessage = { attempt -> "相机通道暂忙 ($error)，正在自动重试 (#$attempt)" },
+                            suspendedMessage = "系统锁屏/切后台或折叠切换暂挂相机 ($error)",
+                            fatalMessage = "相机硬件初始化失败 ($error)"
+                        )
                     }
                 },
-                cameraHandler
+                localHandler
             )
         }.onFailure { err ->
-            if (sessionGeneration.get() != startGen) return
-            isStarting = false
-            // Some OEMs delay permission propagation by ~100-250ms right after GrantPermissionsActivity closes
-            if (transientRetryCount < 2 && !surfaceTexture.isReleased) {
-                transientRetryCount += 1
-                val retryTask = Runnable {
-                    if (sessionGeneration.get() == startGen && !surfaceTexture.isReleased) {
-                        activeSurfaceTexture = null
-                        startInternal(surfaceTexture, resetRetries = false)
-                    }
-                }
-                pendingRetryRunnable = retryTask
-                mainHandler.postDelayed(retryTask, 280L * transientRetryCount)
-                onCameraSuspended("等待系统相机服务就绪 (${err.javaClass.simpleName})，自动重试 (#$transientRetryCount)")
-            } else {
-                onCameraError("无法打开系统相机")
-            }
+            val isTransient = hasCameraPermission() && !surfaceTexture.isReleased
+            handleFailureOrError(
+                startGen = startGen,
+                surfaceTexture = surfaceTexture,
+                isTransient = isTransient,
+                incomingDevice = null,
+                retryStatusMessage = { attempt -> "等待系统相机服务就绪 (${err.javaClass.simpleName})，自动重试 (#$attempt)" },
+                suspendedMessage = "系统相机服务暂不可用 (${err.javaClass.simpleName})",
+                fatalMessage = "无法打开系统相机"
+            )
         }
     }
 
@@ -449,9 +566,10 @@ class Camera2Controller(
         val bottom = (cy + half).coerceIn(top + 1, array.height())
         activeMeteringRect = MeteringRectangle(left, top, right - left, bottom - top, 900)
 
-        val camera = cameraDevice ?: return
-        val session = captureSession ?: return
-        val pSurface = previewSurface ?: return
+        val camera = lifecycle.currentDevice() ?: return
+        val session = lifecycle.currentSession() ?: return
+        val pSurface = lifecycle.currentPreviewSurface() ?: return
+        val gen = lifecycle.currentSessionGeneration()
         runCatching {
             // 1. Fire one-shot AF trigger ONLY when in AF mode; always respect MF lock!
             val triggerReq = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
@@ -464,7 +582,7 @@ class Camera2Controller(
                     set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_START)
                 }
             }.build()
-            session.capture(triggerReq, previewCaptureCallback, cameraHandler)
+            session.capture(triggerReq, createPreviewCaptureCallback(gen), cameraHandler)
             // 2. Maintain repeating preview with the new spot metering region active
             applyRepeatingPreviewRequest()
         }
@@ -474,9 +592,10 @@ class Camera2Controller(
     fun resetCenterFocusAndMeter() {
         val keepManualFocus = (snapFocusMode != SnapFocusMode.AF)
         activeMeteringRect = null
-        val camera = cameraDevice ?: return
-        val session = captureSession ?: return
-        val pSurface = previewSurface ?: return
+        val camera = lifecycle.currentDevice() ?: return
+        val session = lifecycle.currentSession() ?: return
+        val pSurface = lifecycle.currentPreviewSurface() ?: return
+        val gen = lifecycle.currentSessionGeneration()
         runCatching {
             if (!keepManualFocus) {
                 val cancelReq = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
@@ -484,7 +603,7 @@ class Camera2Controller(
                     configureAeAndFlash(this, forStillCapture = false)
                     set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL)
                 }.build()
-                session.capture(cancelReq, previewCaptureCallback, cameraHandler)
+                session.capture(cancelReq, createPreviewCaptureCallback(gen), cameraHandler)
             }
             applyRepeatingPreviewRequest()
         }
@@ -595,87 +714,122 @@ class Camera2Controller(
     }
 
     private fun applyRepeatingPreviewRequest() {
-        val camera = cameraDevice ?: return
-        val session = captureSession ?: return
-        val pSurface = previewSurface ?: return
+        val camera = lifecycle.currentDevice() ?: return
+        val session = lifecycle.currentSession() ?: return
+        val pSurface = lifecycle.currentPreviewSurface() ?: return
+        val gen = lifecycle.currentSessionGeneration()
         runCatching {
             val req = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(pSurface)
                 configureAeAndFlash(this, forStillCapture = false)
             }.build()
-            session.setRepeatingRequest(req, previewCaptureCallback, cameraHandler)
+            session.setRepeatingRequest(req, createPreviewCaptureCallback(gen), cameraHandler)
         }
     }
 
-    private val previewCaptureCallback = object : CameraCaptureSession.CaptureCallback() {
-        override fun onCaptureCompleted(
-            session: CameraCaptureSession,
-            request: CaptureRequest,
-            result: TotalCaptureResult
-        ) {
-            val now = System.currentTimeMillis()
-            if (now - lastTelemetryMs < 260L) return
-            lastTelemetryMs = now
-            pollThermalHeadroomIfDue(now)
+    private fun createPreviewCaptureCallback(expectedSessionGen: Long) =
+        object : CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureCompleted(
+                session: CameraCaptureSession,
+                request: CaptureRequest,
+                result: TotalCaptureResult
+            ) {
+                if (lifecycle.currentSessionGeneration() != expectedSessionGen) return
+                // Only after a verified repeating preview frame completes do we reset the transient retry counter!
+                lifecycle.onStablePreviewFrame(expectedSessionGen)
 
-            val iso = result.get(TotalCaptureResult.SENSOR_SENSITIVITY) ?: 400
-            lastLiveIso = iso
-            val expNs = result.get(TotalCaptureResult.SENSOR_EXPOSURE_TIME) ?: 2_000_000L
-            lastExposureTimeNs = expNs
-            if (shutterSpeedMode == ShutterSpeedMode.AUTO) {
-                lastAutoIsoBaseline = iso.coerceAtLeast(25)
-                lastAutoExpBaselineNs = expNs.coerceAtLeast(100_000L)
+                val now = System.currentTimeMillis()
+                if (now - lastTelemetryMs < 260L) return
+                lastTelemetryMs = now
+                pollThermalHeadroomIfDue(now)
+
+                val iso = result.get(TotalCaptureResult.SENSOR_SENSITIVITY) ?: 400
+                lastLiveIso = iso
+                val expNs = result.get(TotalCaptureResult.SENSOR_EXPOSURE_TIME) ?: 2_000_000L
+                lastExposureTimeNs = expNs
+                if (shutterSpeedMode == ShutterSpeedMode.AUTO) {
+                    lastAutoIsoBaseline = iso.coerceAtLeast(25)
+                    lastAutoExpBaselineNs = expNs.coerceAtLeast(100_000L)
+                }
+                isSlowShutter = expNs > 33_333_333L
+                val secs = expNs.toDouble() / 1_000_000_000.0
+                val shutterLabel = if (secs >= 0.5) {
+                    String.format(java.util.Locale.US, "%.1fs", secs)
+                } else {
+                    val denom = (1.0 / secs.coerceAtLeast(1e-5)).roundToInt().coerceAtLeast(1)
+                    "1/${denom}s"
+                }
+                onTelemetryUpdate(iso, shutterLabel)
             }
-            isSlowShutter = expNs > 33_333_333L
-            val secs = expNs.toDouble() / 1_000_000_000.0
-            val shutterLabel = if (secs >= 0.5) {
-                String.format(java.util.Locale.US, "%.1fs", secs)
-            } else {
-                val denom = (1.0 / secs.coerceAtLeast(1e-5)).roundToInt().coerceAtLeast(1)
-                "1/${denom}s"
-            }
-            onTelemetryUpdate(iso, shutterLabel)
         }
-    }
 
     @Suppress("DEPRECATION")
     private fun createSession(camera: CameraDevice, startGen: Long) {
-        if (sessionGeneration.get() != startGen) return
-        val pSurface = previewSurface ?: return
-        val rSurface = imageReader?.surface ?: return
+        if (lifecycle.currentSessionGeneration() != startGen) return
+        val pSurface = lifecycle.currentPreviewSurface() ?: return
+        val rSurface = lifecycle.currentImageReader()?.surface ?: return
         val outputs = buildList {
             add(pSurface)
             add(rSurface)
-            rawImageReader?.surface?.let { add(it) }
+            lifecycle.currentRawImageReader()?.surface?.let { add(it) }
         }
         runCatching {
             camera.createCaptureSession(
                 outputs,
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
-                        if (sessionGeneration.get() != startGen) {
+                        if (!lifecycle.onSessionConfigured(startGen, session)) {
                             runCatching { session.close() }
                             return
                         }
-                        captureSession = session
                         applyRepeatingPreviewRequest()
                     }
 
                     override fun onConfigureFailed(session: CameraCaptureSession) {
-                        if (sessionGeneration.get() != startGen) return
+                        if (lifecycle.currentSessionGeneration() != startGen) return
                         // Self-healing fallback: if OEM HAL rejects concurrent RAW+JPEG+Preview session, retry without RAW
-                        if (rawImageReader != null) {
-                            runCatching { rawImageReader?.close() }
-                            rawImageReader = null
+                        val detachedRaw = lifecycle.detachRawReaderForFallback(startGen)
+                        if (detachedRaw != null) {
+                            runCatching { detachedRaw.close() }
                             isRawSupported = false
                             createSession(camera, startGen)
                         } else {
-                            onCameraError("取景通道配置失败")
+                            val activeSt = lifecycle.currentActiveSurfaceToken() as? SurfaceTexture
+                            if (activeSt != null) {
+                                handleFailureOrError(
+                                    startGen = startGen,
+                                    surfaceTexture = activeSt,
+                                    isTransient = false,
+                                    incomingDevice = camera,
+                                    retryStatusMessage = { "" },
+                                    suspendedMessage = "取景通道配置失败",
+                                    fatalMessage = "取景通道配置失败"
+                                )
+                            } else {
+                                stop()
+                                onCameraError("取景通道配置失败")
+                            }
                         }
                     }
                 },
                 cameraHandler
             )
+        }.onFailure { err ->
+            val activeSt = lifecycle.currentActiveSurfaceToken() as? SurfaceTexture
+            if (activeSt != null) {
+                handleFailureOrError(
+                    startGen = startGen,
+                    surfaceTexture = activeSt,
+                    isTransient = hasCameraPermission() && !activeSt.isReleased,
+                    incomingDevice = camera,
+                    retryStatusMessage = { attempt -> "取景会话建立异常 (${err.javaClass.simpleName})，自动重试 (#$attempt)" },
+                    suspendedMessage = "取景会话已暂挂 (${err.javaClass.simpleName})",
+                    fatalMessage = "无法建立取景会话"
+                )
+            } else {
+                stop()
+                onCameraSuspended("取景会话已中止")
+            }
         }
     }
 
@@ -684,7 +838,7 @@ class Camera2Controller(
         when (captureSourceMode) {
             CaptureSourceMode.PROCESSED -> return false
             CaptureSourceMode.FORCE_RAW -> {
-                if (!isRawSupported || rawImageReader == null) {
+                if (!isRawSupported || lifecycle.currentRawImageReader() == null) {
                     val reason = "当前镜头不支持 RAW_SENSOR，使用标准光学流显影（无 DNG 归档）"
                     lastRawFallbackReason = reason
                     onRawFallbackBanner(reason)
@@ -703,7 +857,7 @@ class Camera2Controller(
                     lastRawFallbackReason = "高速光学档，本帧采用标准光学"
                     return false
                 }
-                if (!isRawSupported || rawImageReader == null) {
+                if (!isRawSupported || lifecycle.currentRawImageReader() == null) {
                     lastRawFallbackReason = "当前镜头不支持 RAW_SENSOR，使用标准光学流显影（无 DNG 归档）"
                     return false
                 }
@@ -729,14 +883,15 @@ class Camera2Controller(
     }
 
     fun captureStillNegative(): Boolean {
-        val camera = cameraDevice ?: return false
-        val session = captureSession ?: return false
-        val rSurface = imageReader?.surface ?: return false
+        val camera = lifecycle.currentDevice() ?: return false
+        val session = lifecycle.currentSession() ?: return false
+        val rSurface = lifecycle.currentImageReader()?.surface ?: return false
         if (!isCapturing.compareAndSet(false, true)) return false
         val rawAllowed = shouldUseRawForCurrentShot()
         val captureRaw = rawAllowed && (captureSourceMode == CaptureSourceMode.FORCE_RAW || saveRawDngToGallery)
-        val rawSurface = if (captureRaw) rawImageReader?.surface else null
-        val shotGeneration = captureGeneration.get()
+        val rawSurface = if (captureRaw) lifecycle.currentRawImageReader()?.surface else null
+        val shotSessionGen = lifecycle.currentSessionGeneration()
+        val shotGeneration = lifecycle.currentCaptureGeneration()
         return runCatching {
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(rSurface)
@@ -771,8 +926,9 @@ class Camera2Controller(
                         result: TotalCaptureResult
                     ) {
                         isCapturing.set(false)
-                        if (rawSurface != null && shotGeneration == captureGeneration.get()) {
-                            onRawResultArrived(result, shotGeneration)
+                        if (!lifecycle.isCallbackCurrent(shotSessionGen, shotGeneration)) return
+                        if (rawSurface != null) {
+                            onRawResultArrived(result, shotSessionGen, shotGeneration)
                         }
                         // Re-assert repeating preview stream so Camera2 HAL never stalls after capture
                         applyRepeatingPreviewRequest()
@@ -784,6 +940,7 @@ class Camera2Controller(
                         failure: android.hardware.camera2.CaptureFailure
                     ) {
                         isCapturing.set(false)
+                        if (!lifecycle.isCallbackCurrent(shotSessionGen, shotGeneration)) return
                         synchronized(rawSyncLock) {
                             pruneStalePendingRawLocked(System.currentTimeMillis(), forceAll = false)
                         }
@@ -805,13 +962,13 @@ class Camera2Controller(
                 val nowMs = System.currentTimeMillis()
                 // Strictly generation-scoped eviction: NEVER touch entries belonging to any newer generation!
                 pendingRawImages[timestampNs]?.let { parked ->
-                    if (parked.generation == generation && (generation != captureGeneration.get() || nowMs - parked.arrivedMs >= 4_900L)) {
+                    if (parked.generation == generation && (generation != lifecycle.currentCaptureGeneration() || nowMs - parked.arrivedMs >= 4_900L)) {
                         runCatching { parked.image.close() }
                         pendingRawImages.remove(timestampNs)
                     }
                 }
                 pendingRawResults[timestampNs]?.let { parked ->
-                    if (parked.generation == generation && (generation != captureGeneration.get() || nowMs - parked.arrivedMs >= 4_900L)) {
+                    if (parked.generation == generation && (generation != lifecycle.currentCaptureGeneration() || nowMs - parked.arrivedMs >= 4_900L)) {
                         pendingRawResults.remove(timestampNs)
                     }
                 }
@@ -820,7 +977,7 @@ class Camera2Controller(
     }
 
     private fun pruneStalePendingRawLocked(nowMs: Long, forceAll: Boolean) {
-        val currentGen = captureGeneration.get()
+        val currentGen = lifecycle.currentCaptureGeneration()
         val imgIt = pendingRawImages.entries.iterator()
         while (imgIt.hasNext()) {
             val entry = imgIt.next()
@@ -840,14 +997,14 @@ class Camera2Controller(
         }
     }
 
-    private fun onRawImageArrived(image: Image, readerGen: Long) {
+    private fun onRawImageArrived(image: Image, sessionGen: Long, readerGen: Long) {
         val ts = image.timestamp
         val nowMs = System.currentTimeMillis()
         val matchedResult: TotalCaptureResult?
         val snapshot: RawWriteSnapshot?
         var parked = false
         synchronized(rawSyncLock) {
-            if (readerGen != captureGeneration.get()) {
+            if (!lifecycle.isCallbackCurrent(sessionGen, readerGen)) {
                 runCatching { image.close() }
                 return
             }
@@ -878,14 +1035,14 @@ class Camera2Controller(
         }
     }
 
-    private fun onRawResultArrived(result: TotalCaptureResult, shotGen: Long) {
+    private fun onRawResultArrived(result: TotalCaptureResult, sessionGen: Long, shotGen: Long) {
         val ts = result.get(android.hardware.camera2.CaptureResult.SENSOR_TIMESTAMP) ?: return
         val nowMs = System.currentTimeMillis()
         val matchedImage: Image?
         val snapshot: RawWriteSnapshot?
         var parked = false
         synchronized(rawSyncLock) {
-            if (shotGen != captureGeneration.get()) return
+            if (!lifecycle.isCallbackCurrent(sessionGen, shotGen)) return
             pruneStalePendingRawLocked(nowMs, forceAll = false)
             val found = pendingRawImages[ts]?.takeIf { it.generation == shotGen }
             if (found != null) {
@@ -913,7 +1070,7 @@ class Camera2Controller(
     }
 
     private fun writeDngAndCloseImage(rawImage: Image, captureResult: TotalCaptureResult, snapshot: RawWriteSnapshot) {
-        if (snapshot.generation != captureGeneration.get()) {
+        if (snapshot.generation != lifecycle.currentCaptureGeneration()) {
             runCatching { rawImage.close() }
             return
         }
@@ -929,7 +1086,7 @@ class Camera2Controller(
             val resolver = context.contentResolver
             var staleAborted = false
             try {
-                if (snapshot.generation != captureGeneration.get()) {
+                if (snapshot.generation != lifecycle.currentCaptureGeneration()) {
                     staleAborted = true
                     return@execute
                 }
@@ -972,7 +1129,7 @@ class Camera2Controller(
                     throw java.io.IOException("DngCreator wrote 0 bytes")
                 }
                 // Final generation gate right before publishing URI so a torn-down session can never publish stale DNG
-                if (snapshot.generation != captureGeneration.get()) {
+                if (snapshot.generation != lifecycle.currentCaptureGeneration()) {
                     staleAborted = true
                     runCatching { resolver.delete(uri, null, null) }
                     pendingUri = null
@@ -989,7 +1146,7 @@ class Camera2Controller(
                 onRawDngSaved(dngName)
             } catch (_: Throwable) {
                 pendingUri?.let { orphan -> runCatching { resolver.delete(orphan, null, null) } }
-                if (!staleAborted && snapshot.generation == captureGeneration.get()) {
+                if (!staleAborted && snapshot.generation == lifecycle.currentCaptureGeneration()) {
                     val reason = "DNG 归档写入失败，仅保留标准光学成片"
                     lastRawFallbackReason = reason
                     onRawFallbackBanner(reason)
@@ -1001,34 +1158,18 @@ class Camera2Controller(
         }
     }
 
-    private fun clearPendingRaw() {
-        captureGeneration.incrementAndGet()
+    private fun clearPendingRawBuffers() {
         synchronized(rawSyncLock) {
             pruneStalePendingRawLocked(System.currentTimeMillis(), forceAll = true)
         }
     }
 
     fun stop() {
-        sessionGeneration.incrementAndGet()
-        pendingRetryRunnable?.let { mainHandler.removeCallbacks(it) }
-        pendingRetryRunnable = null
-        isStarting = false
+        val stopOutcome = lifecycle.stop()
         isCapturing.set(false)
-        clearPendingRaw()
-        activeSurfaceTexture = null
-        runCatching { captureSession?.close() }
-        captureSession = null
-        runCatching { cameraDevice?.close() }
-        cameraDevice = null
-        runCatching { imageReader?.close() }
-        imageReader = null
-        runCatching { rawImageReader?.close() }
-        rawImageReader = null
-        runCatching { previewSurface?.release() }
-        previewSurface = null
-        cameraThread?.quitSafely()
-        cameraThread = null
+        clearPendingRawBuffers()
         cameraHandler = null
+        disposeResources(stopOutcome.resourcesToDispose, stopOutcome.cancelledRetry)
     }
 
     private fun selectCameraId(manager: CameraManager, front: Boolean): String? {
