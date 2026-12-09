@@ -127,6 +127,7 @@ fun PlataGLViewport(
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var ownedSurfaceTexture by remember { mutableStateOf<SurfaceTexture?>(null) }
+    var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
     val renderer = remember {
         PlataGLRenderer(
             appContext = appContext,
@@ -140,10 +141,12 @@ fun PlataGLViewport(
             },
             onGpuRendererDetected = onGpuRendererDetected?.let { cb ->
                 { name -> mainHandler.post { cb(name) } }
+            },
+            onFrameAvailable = {
+                glViewRef?.requestRender()
             }
         ).also { onRendererCreated?.invoke(it) }
     }
-    var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -167,6 +170,7 @@ fun PlataGLViewport(
         factory = { ctx ->
             GLSurfaceView(ctx).apply {
                 setEGLContextClientVersion(3)
+                preserveEGLContextOnPause = true
                 setRenderer(renderer)
                 renderMode = if (useExternalCamera) {
                     GLSurfaceView.RENDERMODE_CONTINUOUSLY
@@ -177,6 +181,7 @@ fun PlataGLViewport(
             }
         },
         update = { view ->
+            val wasExternal = renderer.useExternalCamera
             renderer.useExternalCamera = useExternalCamera
             renderer.updateParams(params)
             if (!useExternalCamera) {
@@ -187,10 +192,11 @@ fun PlataGLViewport(
             } else {
                 GLSurfaceView.RENDERMODE_WHEN_DIRTY
             }
-            if (view.renderMode != desiredMode) {
+            val modeChanged = (view.renderMode != desiredMode)
+            if (modeChanged) {
                 view.renderMode = desiredMode
             }
-            if (desiredMode == GLSurfaceView.RENDERMODE_WHEN_DIRTY) {
+            if (desiredMode == GLSurfaceView.RENDERMODE_WHEN_DIRTY || modeChanged || (!wasExternal && useExternalCamera)) {
                 view.requestRender()
             }
         }

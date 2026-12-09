@@ -1,8 +1,10 @@
 package com.plata.darkroom.camera
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
@@ -20,12 +22,14 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.util.Range
 import android.util.Rational
 import android.util.Size
 import android.view.Surface
+import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import com.plata.darkroom.model.AdaptiveFocalStop
 import com.plata.darkroom.model.CameraFlashMode
@@ -164,6 +168,10 @@ class Camera2Controller(
     private val isCapturing = AtomicBoolean(false)
     private val inFlightDngWrites = AtomicInteger(0)
     private val captureGeneration = AtomicLong(0L)
+    private val sessionGeneration = AtomicLong(0L)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingRetryRunnable: Runnable? = null
+    private var transientRetryCount: Int = 0
     private val dngWriteExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "PlataDngWriter").apply { isDaemon = true }
     }
@@ -187,12 +195,25 @@ class Camera2Controller(
 
     @SuppressLint("MissingPermission")
     fun start(surfaceTexture: SurfaceTexture) {
+        startInternal(surfaceTexture, resetRetries = true)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startInternal(surfaceTexture: SurfaceTexture, resetRetries: Boolean) {
         if (surfaceTexture.isReleased) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
         if (activeSurfaceTexture === surfaceTexture && (isStarting || cameraDevice != null)) return
         // If returning to camera with a brand-new SurfaceTexture, cleanly tear down any stale session first
         if (activeSurfaceTexture !== surfaceTexture && (isStarting || cameraDevice != null)) {
             stop()
         }
+        pendingRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingRetryRunnable = null
+        if (resetRetries) transientRetryCount = 0
+
+        val startGen = sessionGeneration.incrementAndGet()
         activeSurfaceTexture = surfaceTexture
         isStarting = true
 
@@ -303,27 +324,48 @@ class Camera2Controller(
                 cameraId,
                 object : CameraDevice.StateCallback() {
                     override fun onOpened(camera: CameraDevice) {
+                        if (sessionGeneration.get() != startGen || surfaceTexture.isReleased) {
+                            runCatching { camera.close() }
+                            return
+                        }
                         isStarting = false
+                        transientRetryCount = 0
                         cameraDevice = camera
-                        createSession(camera)
+                        createSession(camera, startGen)
                     }
 
                     override fun onDisconnected(camera: CameraDevice) {
+                        runCatching { camera.close() }
+                        if (sessionGeneration.get() != startGen) return
                         isStarting = false
-                        camera.close()
                         cameraDevice = null
                     }
 
                     override fun onError(camera: CameraDevice, error: Int) {
+                        runCatching { camera.close() }
+                        if (sessionGeneration.get() != startGen) return
                         isStarting = false
-                        camera.close()
                         cameraDevice = null
-                        // Transient OS/fold/screen-lock revocations should NOT pollute error diagnostics or kill recovery
+                        // Transient OS/permission-dialog/fold revocations: auto-heal with bounded retry before suspending
                         if (error == ERROR_CAMERA_DISABLED ||
                             error == ERROR_CAMERA_IN_USE ||
                             error == ERROR_MAX_CAMERAS_IN_USE
                         ) {
-                            onCameraSuspended("系统锁屏/切后台或折叠切换暂挂相机 ($error)")
+                            if (transientRetryCount < 2 && !surfaceTexture.isReleased) {
+                                transientRetryCount += 1
+                                val retryDelayMs = 280L * transientRetryCount
+                                val retryTask = Runnable {
+                                    if (sessionGeneration.get() == startGen && !surfaceTexture.isReleased) {
+                                        activeSurfaceTexture = null
+                                        startInternal(surfaceTexture, resetRetries = false)
+                                    }
+                                }
+                                pendingRetryRunnable = retryTask
+                                mainHandler.postDelayed(retryTask, retryDelayMs)
+                                onCameraSuspended("相机通道暂忙 ($error)，正在自动重试 (#$transientRetryCount)")
+                            } else {
+                                onCameraSuspended("系统锁屏/切后台或折叠切换暂挂相机 ($error)")
+                            }
                         } else {
                             onCameraError("相机硬件初始化失败 ($error)")
                         }
@@ -331,9 +373,24 @@ class Camera2Controller(
                 },
                 cameraHandler
             )
-        }.onFailure {
+        }.onFailure { err ->
+            if (sessionGeneration.get() != startGen) return
             isStarting = false
-            onCameraError("无法打开系统相机")
+            // Some OEMs delay permission propagation by ~100-250ms right after GrantPermissionsActivity closes
+            if (transientRetryCount < 2 && !surfaceTexture.isReleased) {
+                transientRetryCount += 1
+                val retryTask = Runnable {
+                    if (sessionGeneration.get() == startGen && !surfaceTexture.isReleased) {
+                        activeSurfaceTexture = null
+                        startInternal(surfaceTexture, resetRetries = false)
+                    }
+                }
+                pendingRetryRunnable = retryTask
+                mainHandler.postDelayed(retryTask, 280L * transientRetryCount)
+                onCameraSuspended("等待系统相机服务就绪 (${err.javaClass.simpleName})，自动重试 (#$transientRetryCount)")
+            } else {
+                onCameraError("无法打开系统相机")
+            }
         }
     }
 
@@ -582,7 +639,8 @@ class Camera2Controller(
     }
 
     @Suppress("DEPRECATION")
-    private fun createSession(camera: CameraDevice) {
+    private fun createSession(camera: CameraDevice, startGen: Long) {
+        if (sessionGeneration.get() != startGen) return
         val pSurface = previewSurface ?: return
         val rSurface = imageReader?.surface ?: return
         val outputs = buildList {
@@ -595,17 +653,22 @@ class Camera2Controller(
                 outputs,
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
+                        if (sessionGeneration.get() != startGen) {
+                            runCatching { session.close() }
+                            return
+                        }
                         captureSession = session
                         applyRepeatingPreviewRequest()
                     }
 
                     override fun onConfigureFailed(session: CameraCaptureSession) {
+                        if (sessionGeneration.get() != startGen) return
                         // Self-healing fallback: if OEM HAL rejects concurrent RAW+JPEG+Preview session, retry without RAW
                         if (rawImageReader != null) {
                             runCatching { rawImageReader?.close() }
                             rawImageReader = null
                             isRawSupported = false
-                            createSession(camera)
+                            createSession(camera, startGen)
                         } else {
                             onCameraError("取景通道配置失败")
                         }
@@ -946,6 +1009,9 @@ class Camera2Controller(
     }
 
     fun stop() {
+        sessionGeneration.incrementAndGet()
+        pendingRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingRetryRunnable = null
         isStarting = false
         isCapturing.set(false)
         clearPendingRaw()

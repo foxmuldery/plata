@@ -620,13 +620,20 @@ private fun PlataAppRoot(
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var isActivityResumed by remember { mutableStateOf(true) }
+    var cameraRestartNonce by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     isActivityResumed = true
-                    if (hasCameraPermission) {
+                    val grantedNow = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                        PackageManager.PERMISSION_GRANTED
+                    if (grantedNow != hasCameraPermission) {
+                        hasCameraPermission = grantedNow
+                    }
+                    if (grantedNow) {
                         isLiveCameraActive = true
+                        cameraRestartNonce += 1
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> {
@@ -648,6 +655,7 @@ private fun PlataAppRoot(
         isLiveCameraActive,
         hasCameraPermission,
         cameraSurfaceTexture,
+        cameraRestartNonce,
         showFilmCatalog,
         showDiagnostics
     ) {
@@ -805,7 +813,11 @@ private fun PlataAppRoot(
     ) { granted ->
         hasCameraPermission = granted
         isLiveCameraActive = granted
-        diagnostics.log("Camera2", "Camera permission result: $granted")
+        if (granted) {
+            isActivityResumed = true
+            cameraRestartNonce += 1
+        }
+        diagnostics.log("Camera2", "Camera permission result: $granted (st=${cameraSurfaceTexture != null})")
         if (granted) postBanner(PlataL10n.tr("已开启实时黑白取景", appLanguage)) else postBanner(PlataL10n.tr("未授予相机权限，保持样片模式", appLanguage))
     }
 

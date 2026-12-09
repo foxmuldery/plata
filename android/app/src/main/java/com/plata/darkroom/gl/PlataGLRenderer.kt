@@ -12,6 +12,7 @@ import com.plata.darkroom.model.DarkroomParams
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
@@ -20,7 +21,8 @@ import javax.microedition.khronos.opengles.GL10
 class PlataGLRenderer(
     private val appContext: Context? = null,
     private val onSurfaceTextureReady: ((SurfaceTexture) -> Unit)? = null,
-    private val onGpuRendererDetected: ((String) -> Unit)? = null
+    private val onGpuRendererDetected: ((String) -> Unit)? = null,
+    private val onFrameAvailable: (() -> Unit)? = null
 ) : GLSurfaceView.Renderer {
 
     private val paramsRef = AtomicReference(DarkroomParams())
@@ -30,8 +32,7 @@ class PlataGLRenderer(
     @Volatile
     var useExternalCamera: Boolean = false
 
-    @Volatile
-    private var hasNewCameraFrame: Boolean = false
+    private val hasNewCameraFrame = AtomicBoolean(false)
 
     private var surfaceWidth = 1
     private var surfaceHeight = 1
@@ -113,10 +114,18 @@ class PlataGLRenderer(
         GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
 
         if (onSurfaceTextureReady != null) {
+            cameraSurfaceTexture?.let { stale ->
+                runCatching {
+                    stale.setOnFrameAvailableListener(null)
+                    stale.release()
+                }
+            }
+            hasNewCameraFrame.set(false)
             val st = SurfaceTexture(textureOesId)
             st.setOnFrameAvailableListener {
-                hasNewCameraFrame = true
+                hasNewCameraFrame.set(true)
                 liveFrameCounter.incrementAndGet()
+                onFrameAvailable?.invoke()
             }
             cameraSurfaceTexture = st
             onSurfaceTextureReady.invoke(st)
@@ -145,8 +154,7 @@ class PlataGLRenderer(
 
         if (drawOes) {
             val st = cameraSurfaceTexture ?: return
-            if (hasNewCameraFrame) {
-                hasNewCameraFrame = false
+            if (hasNewCameraFrame.getAndSet(false)) {
                 runCatching { st.updateTexImage() }
             }
             st.getTransformMatrix(texMatrix)
