@@ -94,6 +94,7 @@ fun studioBoxDrawableFor(recipe: FilmRecipe): Int = when (recipe.id) {
     "cine_250" -> R.drawable.film_box_cine_250
     "noir_1600" -> R.drawable.film_box_noir_1600
     "grit_3200" -> R.drawable.film_box_grit_3200
+    "infra_400" -> R.drawable.film_box_infra_400
     "deep_sky_r25" -> R.drawable.film_box_deep_sky_r25
     "selenium_gallery" -> R.drawable.film_box_selenium_gallery
     "warm_baryta" -> R.drawable.film_box_warm_baryta

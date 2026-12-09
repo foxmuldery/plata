@@ -2016,6 +2016,13 @@ fun VintageFilmMemoWindow(
                 subInk = Color(0xFFD6D8DC),
                 isLightBody = false
             )
+            key.contains("INFRA") -> FilmCanisterLivery(
+                body = Color(0xFF1C1418),
+                accent = Color(0xFFB01C30),
+                ink = Color(0xFFF6F4F6),
+                subInk = Color(0xFFD6929E),
+                isLightBody = false
+            )
             key.contains("SELEN") -> FilmCanisterLivery(
                 body = Color(0xFF2E2634),
                 accent = Color(0xFFC4BACC),
@@ -2061,7 +2068,7 @@ fun VintageFilmMemoWindow(
         OpticalColorFilter.R25 -> PlataMaterialColors.CrimsonAccent
         OpticalColorFilter.G11 -> Color(0xFF33A34D)
         OpticalColorFilter.BM  -> Color(0xFFBDC4D1)
-        OpticalColorFilter.IR  -> Color(0xFF8F1438)
+        OpticalColorFilter.ST  -> Color(0xFFE0EBFF)
     }
 
     // Authentic Wetzlar camera-back recessed 35mm film memo window with twin brushed-steel retaining brackets:
@@ -3648,16 +3655,16 @@ fun OpticalFilterGlassStrip(
     onSelectFilter: (com.plata.darkroom.model.OpticalColorFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Symmetrical 7-plate barrel with neutral UV dead-center:
-    // Left (soft/portrait): BM · G11 · Y2  |  Center: UV  |  Right (contrast/infrared): O2 · R25 · IR
+    // Symmetrical 7-plate barrel with neutral UV dead-center (Left 3 + UV + Right 3):
+    // Left (optical fx + portrait): ST · BM · G11  |  Center: UV  |  Right (warm contrast ladder): Y2 · O2 · R25
     val filters = listOf(
+        com.plata.darkroom.model.OpticalColorFilter.ST,
         com.plata.darkroom.model.OpticalColorFilter.BM,
         com.plata.darkroom.model.OpticalColorFilter.G11,
-        com.plata.darkroom.model.OpticalColorFilter.Y2,
         com.plata.darkroom.model.OpticalColorFilter.OFF,
+        com.plata.darkroom.model.OpticalColorFilter.Y2,
         com.plata.darkroom.model.OpticalColorFilter.O2,
-        com.plata.darkroom.model.OpticalColorFilter.R25,
-        com.plata.darkroom.model.OpticalColorFilter.IR
+        com.plata.darkroom.model.OpticalColorFilter.R25
     )
     val targetIdx = filters.indexOf(activeFilter).coerceAtLeast(0)
     val animPos = remember { Animatable(targetIdx.toFloat()) }
@@ -3694,8 +3701,8 @@ fun OpticalFilterGlassStrip(
         com.plata.darkroom.model.OpticalColorFilter.BM -> FilterDotSpec(
             Color(0xFFDBE0EB), Color(0xFF575E6B), Color(0x33C7D1E0), "BM"
         )
-        com.plata.darkroom.model.OpticalColorFilter.IR -> FilterDotSpec(
-            Color(0xFFA81A3D), Color(0xFF380814), Color(0x42941433), "IR"
+        com.plata.darkroom.model.OpticalColorFilter.ST -> FilterDotSpec(
+            Color(0xFFF5FAFF), Color(0xFF708ABD), Color(0x3DC2D9FF), "ST"
         )
     }
 

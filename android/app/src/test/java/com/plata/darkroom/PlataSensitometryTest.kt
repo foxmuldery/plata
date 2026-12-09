@@ -34,10 +34,10 @@ class PlataSensitometryTest {
 
     @Test
     fun builtInStocksSpectralWeightsSumToOneAndSpanRange() {
-        assertEquals(7, BuiltInFilms.ALL.size)
+        assertEquals(8, BuiltInFilms.ALL.size)
         assertEquals(7, OpticalColorFilter.entries.size)
         assertTrue(OpticalColorFilter.BM.isBlackMist)
-        assertTrue(OpticalColorFilter.IR.isInfrared)
+        assertTrue(OpticalColorFilter.ST.isStarFilter)
         BuiltInFilms.ALL.forEach { stock ->
             val sum = stock.filmWeightR + stock.filmWeightG + stock.filmWeightB
             assertEquals("Spectral weights for ${stock.name} must sum to 1.0", 1.0f, sum, 0.001f)
@@ -54,6 +54,9 @@ class PlataSensitometryTest {
         assertEquals(PaperTone.SELENIUM, BuiltInFilms.CINE_250.paperTone)
         assertTrue(BuiltInFilms.GRIT_3200.blackFloor > 0.035f)
         assertEquals(com.plata.darkroom.model.GrainLumaMode.FULL_RANGE, BuiltInFilms.GRIT_3200.grainLumaMode)
+        assertEquals(-2, BuiltInFilms.INFRA_400.spectralProfileIndex)
+        assertEquals(0.0f, BuiltInFilms.INFRA_400.filmWeightB, 0.001f)
+        assertTrue(BuiltInFilms.INFRA_400.halationGlow > 0.35f)
 
         // Legacy retired emulsions remain losslessly decodable & gracefully migrate active selection
         assertNotNull(BuiltInFilms.findByIdIncludingLegacy("pan_50"))
@@ -481,8 +484,9 @@ class PlataSensitometryTest {
         assertEquals("Off", com.plata.darkroom.model.PlataL10n.tr("已关闭", com.plata.darkroom.model.AppLanguage.EN))
         assertEquals("Send Log to Dev", com.plata.darkroom.model.PlataL10n.tr("一键上报给开发者", com.plata.darkroom.model.AppLanguage.EN))
         assertEquals("BM Black Mist", com.plata.darkroom.model.PlataL10n.tr("BM 黑柔", com.plata.darkroom.model.AppLanguage.EN))
-        assertEquals("IR 720nm", com.plata.darkroom.model.PlataL10n.tr("IR 红外", com.plata.darkroom.model.AppLanguage.EN))
+        assertEquals("ST Star 4×", com.plata.darkroom.model.PlataL10n.tr("ST 星芒", com.plata.darkroom.model.AppLanguage.EN))
         assertEquals("Bare Mono 125", com.plata.darkroom.model.PlataL10n.tr("裸硅微雕 125", com.plata.darkroom.model.AppLanguage.EN))
+        assertEquals("Infrared 400", com.plata.darkroom.model.PlataL10n.tr("红外梦境 400", com.plata.darkroom.model.AppLanguage.EN))
     }
 
     @Test

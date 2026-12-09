@@ -5065,5 +5065,35 @@
     "fr": "Émulsion poussée basse lumière à voile fumé, gros grain organique sur toute la gamme et halo nocturne atmosphérique.",
     "es": "Emulsión forzada de noche con velo base ahumado, grano grueso orgánico en todo el rango y halo atmosférico nocturno.",
     "it": "Emulsione tirata da notte con velo di base fumé, grana grossa organica su tutta la gamma e alone notturno atmosferico."
+  },
+  "ST 星芒": {
+    "zh-Hant": "ST 星芒",
+    "en": "ST Star 4×",
+    "ja": "ST クロスフィルター",
+    "ko": "ST 스타 4×",
+    "de": "ST Sternfilter",
+    "fr": "ST Étoile 4×",
+    "es": "ST Estrella 4×",
+    "it": "ST Stella 4×"
+  },
+  "红外梦境 400": {
+    "zh-Hant": "紅外夢境 400",
+    "en": "Infrared 400",
+    "ja": "赤外線 400",
+    "ko": "적외선 400",
+    "de": "Infrarot 400",
+    "fr": "Infrarouge 400",
+    "es": "Infrarrojo 400",
+    "it": "Infrarosso 400"
+  },
+  "720nm 经典红外银盐倾向，树叶如雪发白、天空沉如墨砚，伴无防光晕层柔白光晕与空灵粗粒。": {
+    "zh-Hant": "720nm 經典紅外銀鹽傾向，樹葉如雪發白、天空沉如墨硯，伴無防光暈層柔白光暈與空靈粗粒。",
+    "en": "Classic 720nm infrared silver emulsion: snow-white foliage Wood Effect, obsidian ink skies, ethereal remjet-free highlight glow, and organic grain.",
+    "ja": "720nm赤外線銀塩調。雪のように白く輝く木々、漆黒の空、ハレーション防止層なしの柔らかな銀白グローと繊細な粒状。",
+    "ko": "클래식 720nm 적외선 은염 감성. 눈처럼 하얗게 빛나는 나뭇잎, 먹빛 하늘, 몽환적 화이트 할레이션과 유기적 입자.",
+    "de": "Klassische 720nm-Infrarot-Emulsion: schneeweißes Laub (Wood-Effekt), tiefschwarzer Himmel, ätherischer Lichthof und organisches Korn.",
+    "fr": "Émulsion infrarouge 720nm classique : feuillages blancs neigeux, ciel d'encre, halo aérien sans couche antihalo et grain organique.",
+    "es": "Emulsión infrarroja clásica de 720nm: follaje blanco níveo, cielos tinta negra, halo etéreo sin capa antihalo y grano orgánico.",
+    "it": "Emulsione infrarossa classica 720nm: fogliame bianco neve, cieli d'inchiostro, alone etereo e grana organica."
   }
 }

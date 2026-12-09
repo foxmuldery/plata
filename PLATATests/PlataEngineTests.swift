@@ -16,10 +16,10 @@ final class PlataEngineTests: XCTestCase {
 
     func testBuiltInStocksCoverFineToGrittyRangeAndSpectralSumToOne() {
         let stocks = FilmStock.builtInStocks
-        XCTAssertEqual(stocks.count, 7)
+        XCTAssertEqual(stocks.count, 8)
         XCTAssertEqual(OpticalColorFilter.allCases.count, 7)
         XCTAssertTrue(OpticalColorFilter.bm.isBlackMist)
-        XCTAssertTrue(OpticalColorFilter.ir.isInfrared)
+        XCTAssertTrue(OpticalColorFilter.st.isStarFilter)
         for stock in stocks {
             let w = stock.params.filmWeights
             XCTAssertEqual(w.x + w.y + w.z, 1.0, accuracy: 0.001, "Stock \(stock.code) spectral weights must sum to 1.0")
@@ -31,8 +31,9 @@ final class PlataEngineTests: XCTestCase {
               let frost100 = stocks.first(where: { $0.id == "frost_100" }),
               let street400 = stocks.first(where: { $0.id == "street_400" }),
               let cine250 = stocks.first(where: { $0.id == "cine_250" }),
-              let grit3200 = stocks.first(where: { $0.id == "grit_3200" }) else {
-            return XCTFail("Missing one or more of the 7 curated Ag47 master stocks")
+              let grit3200 = stocks.first(where: { $0.id == "grit_3200" }),
+              let infra400 = stocks.first(where: { $0.id == "infra_400" }) else {
+            return XCTFail("Missing one or more of the 8 curated Ag47 master stocks")
         }
         // Grain progression from clean MONO 125 to pushed GRIT 3200
         XCTAssertLessThan(monoM.params.grainStrength, grit3200.params.grainStrength)
@@ -54,6 +55,10 @@ final class PlataEngineTests: XCTestCase {
         // GRIT 3200: lifted smoky fog + full-range clumped grain
         XCTAssertGreaterThan(grit3200.params.blackFloor, 0.035)
         XCTAssertEqual(grit3200.params.grainLumaMode, .fullRange)
+        // INFRA 400: dedicated 720nm infrared silver emulsion (spectralProfileIndex == -2, ethereal halation)
+        XCTAssertEqual(infra400.params.spectralProfileIndex, -2)
+        XCTAssertEqual(infra400.params.filmWeightB, 0.0, accuracy: 0.001)
+        XCTAssertGreaterThan(infra400.params.halationGlow, 0.35)
         // Legacy retired stocks remain losslessly decodable & gracefully migrate active selection
         XCTAssertNotNil(FilmStock.findByIdIncludingLegacy("pan_50"))
         XCTAssertNotNil(FilmStock.findByIdIncludingLegacy("ortho_100"))
@@ -222,7 +227,7 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertFalse(store.hasCalibrationOverrides)
 
         let importedCount = try store.importCalibrationJSON(json)
-        XCTAssertEqual(importedCount, 7)
+        XCTAssertEqual(importedCount, 8)
         let restored = try XCTUnwrap(store.stocks.first(where: { $0.id == "street_400" }))
         XCTAssertEqual(restored.params.baseContrast, 1.24, accuracy: 0.001)
         XCTAssertEqual(restored.params.callierQ, 0.31, accuracy: 0.001)
@@ -377,6 +382,7 @@ final class PlataEngineTests: XCTestCase {
         let street = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "street_400" }))
         let cine = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "cine_250" }))
         let grit = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "grit_3200" }))
+        let infra = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "infra_400" }))
         let legacyOrtho = try XCTUnwrap(FilmStock.findByIdIncludingLegacy("ortho_100"))
 
         let cases: [(String, FilmStock, OpticalColorFilter)] = [
@@ -387,8 +393,9 @@ final class PlataEngineTests: XCTestCase {
             ("STREET 400 · OFF",  street,      .off),
             ("CINE 250 · OFF",    cine,        .off),
             ("GRIT 3200 · OFF",   grit,        .off),
+            ("INFRA 400 · OFF",   infra,       .off),
             ("MONO 125 · BM",     mono,        .bm),
-            ("MONO 125 · IR",     mono,        .ir),
+            ("MONO 125 · ST",     mono,        .st),
             ("ORTHO 100 · R25",   legacyOrtho, .r25)
         ]
 
@@ -405,7 +412,7 @@ final class PlataEngineTests: XCTestCase {
 
         // Verify legacy ORTHO 100 x R25 is physically darkened (-2.47 EV soft ceiling) vs STREET 400 x OFF
         let streetAvg = rendered[4].2
-        let orthoRedAvg = rendered[9].2
+        let orthoRedAvg = rendered[10].2
         XCTAssertLessThan(orthoRedAvg, streetAvg * 0.65, "ORTHO x R25 must be markedly darkened under 12x soft ceiling")
 
         // Verify HI-CON 400 crushed blacks + vignette yields darker average than INSTANT 640 lifted milky paper
@@ -951,23 +958,26 @@ final class PlataEngineTests: XCTestCase {
         // Verify reactive Model getters follow active language switches immediately
         let monoStock = FilmStock.builtInStocks.first(where: { $0.id == "mono_m" })!
         let streetStock = FilmStock.builtInStocks.first(where: { $0.id == "street_400" })!
+        let infraStock = FilmStock.builtInStocks.first(where: { $0.id == "infra_400" })!
         PlataL10n.shared.language = .en
         XCTAssertEqual(OpticalColorFilter.r25.localizedTitle, "R25 Red")
         XCTAssertEqual(OpticalColorFilter.bm.localizedTitle, "BM Black Mist")
-        XCTAssertEqual(OpticalColorFilter.ir.localizedTitle, "IR 720nm")
+        XCTAssertEqual(OpticalColorFilter.st.localizedTitle, "ST Star 4×")
         XCTAssertEqual(DarkroomChemistryMode.twoBathComp.shortZh, "2-Bath")
         XCTAssertEqual(PrintMatStyle.museumMat.shortZh, "Mat")
         XCTAssertEqual(SuperSnapRollFormat.roll36.shortLabel, "36 EXP")
         XCTAssertEqual(ScreenOrientationMode.landscape.shortBadge, "Landscape")
         XCTAssertEqual(monoStock.displayName, "Bare Mono 125")
         XCTAssertEqual(streetStock.displayName, "Reportage 400")
+        XCTAssertEqual(infraStock.displayName, "Infrared 400")
         XCTAssertNotEqual(streetStock.summary, "经典高蓝敏立方形银盐与舒展宽容中灰，全天候耐拉纪实基准。")
 
         PlataL10n.shared.language = .ja
         XCTAssertEqual(OpticalColorFilter.y2.localizedTitle, "Y2 黄フィルター")
         XCTAssertEqual(OpticalColorFilter.bm.localizedTitle, "BM ブラックミスト")
-        XCTAssertEqual(OpticalColorFilter.ir.localizedTitle, "IR 赤外線")
+        XCTAssertEqual(OpticalColorFilter.st.localizedTitle, "ST クロスフィルター")
         XCTAssertEqual(monoStock.displayName, "モノクローム 125")
+        XCTAssertEqual(infraStock.displayName, "赤外線 400")
 
         PlataL10n.shared.language = .zhHans
         XCTAssertEqual(streetStock.displayName, "纪实全色 400")
@@ -1691,25 +1701,26 @@ final class PlataEngineTests: XCTestCase {
                 ("scene03_night", "/Users/tusun/.gemini/antigravity/brain/ba0c3e5e-1054-41ee-9a72-fc9c891889c4/test_scene_03_night_color_1796780040265.jpg")
             ]
             let monoStock = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "mono_m" }))
-            let filters: [(String, OpticalColorFilter)] = [
-                ("UV", .off),
-                ("BM", .bm),
-                ("R25", .r25),
-                ("IR", .ir)
+            let infraStock = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "infra_400" }))
+            let cases: [(String, FilmStock, OpticalColorFilter)] = [
+                ("UV", monoStock, .off),
+                ("BM", monoStock, .bm),
+                ("ST", monoStock, .st),
+                ("INFRA400", infraStock, .off)
             ]
             for (sceneKey, srcPath) in scenes {
                 guard let img = UIImage(contentsOfFile: srcPath) else {
                     XCTFail("Missing test scene at \(srcPath)")
                     continue
                 }
-                for (fKey, filter) in filters {
-                    let cfg = MonochromeRenderConfig(params: monoStock.params, filter: filter, maxAutoGain: 12.0, useSpectralLUT: false)
+                for (cKey, stock, filter) in cases {
+                    let cfg = MonochromeRenderConfig(params: stock.params, filter: filter, maxAutoGain: 12.0, useSpectralLUT: false)
                     let rendered = try XCTUnwrap(
                         MonochromeEngine.shared.renderFinalPrint(source: img, format: .threeTwo, config: cfg, longEdge: 1440),
-                        "Failed Metal filter proof render for \(sceneKey) x \(fKey)"
+                        "Failed Metal Plan-B proof render for \(sceneKey) x \(cKey)"
                     )
                     let data = try XCTUnwrap(rendered.jpegData(compressionQuality: 0.93))
-                    try data.write(to: outURL.appendingPathComponent("\(sceneKey)__\(fKey).jpg"))
+                    try data.write(to: outURL.appendingPathComponent("\(sceneKey)__\(cKey).jpg"))
                 }
             }
         } else if MonochromeEngine.shared.device != nil {
@@ -1717,11 +1728,14 @@ final class PlataEngineTests: XCTestCase {
             let grCfg = MonochromeRenderConfig(params: candidates[2].1, filter: .off, maxAutoGain: 12.0, useSpectralLUT: false)
             let polCfg = MonochromeRenderConfig(params: candidates[3].1, filter: .off, maxAutoGain: 12.0, useSpectralLUT: false)
             let bmCfg = MonochromeRenderConfig(params: candidates[0].1, filter: .bm, maxAutoGain: 12.0, useSpectralLUT: false)
-            let irCfg = MonochromeRenderConfig(params: candidates[0].1, filter: .ir, maxAutoGain: 12.0, useSpectralLUT: false)
+            let stCfg = MonochromeRenderConfig(params: candidates[0].1, filter: .st, maxAutoGain: 12.0, useSpectralLUT: false)
+            let infraParams = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "infra_400" })).params
+            let irStockCfg = MonochromeRenderConfig(params: infraParams, filter: .off, maxAutoGain: 12.0, useSpectralLUT: false)
             XCTAssertNotNil(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeTwo, config: grCfg, longEdge: 480))
             XCTAssertNotNil(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeTwo, config: polCfg, longEdge: 480))
             XCTAssertNotNil(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeTwo, config: bmCfg, longEdge: 480))
-            XCTAssertNotNil(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeTwo, config: irCfg, longEdge: 480))
+            XCTAssertNotNil(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeTwo, config: stCfg, longEdge: 480))
+            XCTAssertNotNil(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeTwo, config: irStockCfg, longEdge: 480))
         }
     }
 }

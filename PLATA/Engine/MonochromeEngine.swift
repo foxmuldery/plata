@@ -522,7 +522,7 @@ final class MonochromeEngine: @unchecked Sendable {
 
         // Enable 81-wavelength spectral atlas when loaded, enabled, and matching a legacy/built-in stock's baseline RGB weights
         let stockIdx = p.spectralProfileIndex
-        var use81WL = isSpectralAtlasLoaded && config.useSpectralLUT && !config.filter.isInfrared && stockIdx >= 0 && stockIdx < 6
+        var use81WL = isSpectralAtlasLoaded && config.useSpectralLUT && !config.filter.isStarFilter && stockIdx >= 0 && stockIdx < 6
         if use81WL, stockIdx < SpectralAtlasLookup.stockIds.count,
            let baseStock = FilmStock.findByIdIncludingLegacy(SpectralAtlasLookup.stockIds[stockIdx]) {
             let base = baseStock.params
@@ -534,14 +534,18 @@ final class MonochromeEngine: @unchecked Sendable {
         }
         let tau81 = use81WL ? SpectralAtlasLookup.tau(stockIndex: stockIdx, filter: config.filter) : 1.0
 
-        // Physical Black Mist 1 (Tier E) optical diffusion glass: 800T-grade radiant highlight halo while preserving crisp unlit shadows
+        // Physical Black Mist 1 (Tier E) & 4-Point Cross-Screen Star Filter (ST) optical glass parameters
         let isBlackMist = config.filter.isBlackMist
+        let isStarFilter = config.filter.isStarFilter
         let baseSoftness = config.isRawOpticalSource ? min(p.filmSoftness * 0.35, 0.12) : p.filmSoftness
         let effSoftness = isBlackMist ? min(max(baseSoftness + 0.18, 0.18), 0.46) : baseSoftness
         let effAcutance = isBlackMist ? (p.acutanceAmount * 0.48) : p.acutanceAmount
-        let effHalThresh = isBlackMist ? min(p.halationThresh, 0.58) : p.halationThresh
-        let effHalGlow = isBlackMist ? min(max(p.halationGlow + 1.50, 1.65), 1.95) : p.halationGlow
-        let effHalRadius = isBlackMist ? max(p.halationRadiusFrac, 0.042) : p.halationRadiusFrac
+        let effHalThresh: Float = isBlackMist ? min(p.halationThresh, 0.58)
+            : (isStarFilter ? min(p.halationThresh, 0.72) : p.halationThresh)
+        let effHalGlow: Float = isBlackMist ? min(max(p.halationGlow + 1.50, 1.65), 1.95)
+            : (isStarFilter ? max(p.halationGlow, 0.24) : p.halationGlow)
+        let effHalRadius: Float = isBlackMist ? max(p.halationRadiusFrac, 0.042)
+            : (isStarFilter ? max(p.halationRadiusFrac, 0.010) : p.halationRadiusFrac)
 
         return MonochromeUniformsSwift(
             filmWeightsAndGain: SIMD4<Float>(p.filmWeightR, p.filmWeightG, p.filmWeightB, config.maxAutoGain),
@@ -640,9 +644,12 @@ final class MonochromeEngine: @unchecked Sendable {
         }
 
         let isBlackMist = config.filter.isBlackMist
-        let effHalGlow = isBlackMist ? min(max(config.params.halationGlow + 1.50, 1.65), 1.95) : config.params.halationGlow
-        let effHalRadius = isBlackMist ? max(config.params.halationRadiusFrac, 0.042) : config.params.halationRadiusFrac
-        let halationActive = effHalGlow > 0.001
+        let isStarFilter = config.filter.isStarFilter
+        let effHalGlow: Float = isBlackMist ? min(max(config.params.halationGlow + 1.50, 1.65), 1.95)
+            : (isStarFilter ? max(config.params.halationGlow, 0.24) : config.params.halationGlow)
+        let effHalRadius: Float = isBlackMist ? max(config.params.halationRadiusFrac, 0.042)
+            : (isStarFilter ? max(config.params.halationRadiusFrac, 0.010) : config.params.halationRadiusFrac)
+        let halationActive = effHalGlow > 0.001 || isStarFilter
         var uniforms = buildUniforms(
             sourceTexture: sourceTexture,
             isDisplayP3: isDisplayP3,
@@ -675,9 +682,9 @@ final class MonochromeEngine: @unchecked Sendable {
         if halationActive {
             let shortEdge = Float(min(targetW, targetH))
             let sigma1Px = max(effHalRadius * shortEdge, 1.5)
-            // Keep Pass 2a (baseTex -> 1/4 res) strictly Nyquist-bandlimited (<= 5.5 full-res px/tap)
-            // so thin 1-3px neon tubes & point lamps NEVER comb-alias into grid dots when amplified!
-            let narrowStepPx = min(sigma1Px / 2.2, 5.5)
+            // Keep Pass 2a (baseTex -> 1/4 res) strictly Nyquist-bandlimited (<= 5.5 full-res px/tap; <= 2.2px for razor-crisp ST star cores)
+            let narrowCap: Float = isStarFilter ? 2.2 : 5.5
+            let narrowStepPx = min(sigma1Px / 2.2, narrowCap)
             let narrowStepX = narrowStepPx / Float(targetW)
             let narrowStepY = narrowStepPx / Float(targetH)
             // Keep first 1/8-res pass <= 13 full-res px/tap (<= 1.6 eighth-res texels) for 100% smooth circular falloff

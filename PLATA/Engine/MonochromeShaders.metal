@@ -452,9 +452,9 @@ fragment float4 plataBasePassFragment(
         u.filmWeightsAndGain.w
     );
 
-    // 720nm Infrared Optical Glass mode (spectralTileAndTau.y > 4.5):
+    // 720nm Infrared Silver Emulsion mode (INFRA 400: spectralTileAndTau.x < -1.5):
     // Suppresses blue sky/water deeply while modeling chlorophyll Wood Effect reflectance on sunlit green foliage.
-    if (u.spectralTileAndTau.y > 4.5f) {
+    if (u.spectralTileAndTau.x < -1.5f) {
         float rgbSum = rgbLin.r + rgbLin.g + rgbLin.b + 0.02f;
         float skyExcess = max(rgbLin.b - max(rgbLin.r, rgbLin.g * 0.96f), 0.0f) / rgbSum;
         float skyMask = smoothstep(0.03f, 0.28f, skyExcess);
@@ -710,6 +710,35 @@ fragment float4 plataCompositePassFragment(
             outLin = 0.88f + 0.12f * tanh((outLin - 0.88f) / 0.18f);
         }
         y = srgbOETF1(clamp(outLin, 0.0f, 1.0f));
+    }
+
+    // Stage 4b: Physical 4-Point Cross-Screen Diffraction Star Filter (ST, spectralTileAndTau.y > 4.5)
+    if (u.spectralTileAndTau.y > 4.5f && u.toneHighAndReserved.w > 0.5f) {
+        float aspect = viewSize.x / max(viewSize.y, 1.0f);
+        // Two orthogonal 90-deg diffraction axes rotated 32 deg off-horizontal (authentic cross-screen glass angle)
+        float2 ax1 = float2( 0.84805f / aspect, 0.52992f);
+        float2 ax2 = float2(-0.52992f / aspect, 0.84805f);
+        float rayLen = 0.140f;
+        float starSum = 0.0f;
+        constexpr int STAR_TAPS = 16;
+        for (int i = 1; i <= STAR_TAPS; i++) {
+            float t = float(i) / float(STAR_TAPS);
+            float d = t * rayLen;
+            float w = exp(-t * 2.85f) * (1.0f - t * 0.20f);
+            float s1 = halNarrowTex.sample(linSampler, clamp(in.uv + ax1 * d, 0.0f, 1.0f)).r;
+            float s2 = halNarrowTex.sample(linSampler, clamp(in.uv - ax1 * d, 0.0f, 1.0f)).r;
+            float s3 = halNarrowTex.sample(linSampler, clamp(in.uv + ax2 * d, 0.0f, 1.0f)).r;
+            float s4 = halNarrowTex.sample(linSampler, clamp(in.uv - ax2 * d, 0.0f, 1.0f)).r;
+            starSum += (pow(max(s1, 0.0f), 1.45f) + pow(max(s2, 0.0f), 1.45f) +
+                        pow(max(s3, 0.0f), 1.45f) + pow(max(s4, 0.0f), 1.45f)) * w;
+        }
+        float starLin = (starSum / 3.4f) * 1.35f;
+        float yLinS = srgbEOTF1(y);
+        float outS = yLinS + starLin * (1.0f - 0.32f * yLinS);
+        if (outS > 0.90f) {
+            outS = 0.90f + 0.10f * tanh((outS - 0.90f) / 0.16f);
+        }
+        y = srgbOETF1(clamp(outS, 0.0f, 1.0f));
     }
 
     // Stage 5: True Negative-Locked, Slope- & Exposure-Coupled Organic Silver-Halide Grain

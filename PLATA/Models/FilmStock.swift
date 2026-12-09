@@ -11,12 +11,17 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
     case r25 = "R25"
     case g11 = "G11"
     case bm  = "BM"
-    case ir  = "IR"
+    case st  = "ST"
 
     var id: String { rawValue }
 
     var isBlackMist: Bool { self == .bm }
-    var isInfrared: Bool { self == .ir }
+    var isStarFilter: Bool { self == .st }
+
+    init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "OFF"
+        self = OpticalColorFilter(rawValue: raw) ?? .off
+    }
 
     var localizedTitle: String {
         switch self {
@@ -26,7 +31,7 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         case .r25: return PlataL10n.translate("R25 红镜")
         case .g11: return PlataL10n.translate("G11 绿镜")
         case .bm:  return PlataL10n.translate("BM 黑柔")
-        case .ir:  return PlataL10n.translate("IR 红外")
+        case .st:  return PlataL10n.translate("ST 星芒")
         }
     }
 
@@ -40,8 +45,8 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         case .o2:  return SIMD3<Float>(0.88, 0.36, 0.005) // Long-pass 555nm 50% knee (~2 EV factor)
         case .r25: return SIMD3<Float>(0.62, 0.02, 0.000) // Deep red long-pass 600nm 50% knee (~3 EV factor)
         case .g11: return SIMD3<Float>(0.16, 0.58, 0.10)  // 532nm bandpass portrait & foliage filter (~2 EV factor)
-        case .bm:  return SIMD3<Float>(1.00, 1.00, 1.00)  // 1/4 Black Mist optical diffusion glass (color-neutral)
-        case .ir:  return SIMD3<Float>(0.86, 0.24, 0.000) // 720nm Infrared optical glass (deep sky cut + chlorophyll Wood effect in shader)
+        case .bm:  return SIMD3<Float>(1.00, 1.00, 1.00)  // Black Mist 1 optical diffusion glass (color-neutral)
+        case .st:  return SIMD3<Float>(1.00, 1.00, 1.00)  // 4-Point Cross-Screen diffraction star glass (color-neutral)
         }
     }
 
@@ -53,7 +58,7 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         return raw / sum
     }
 
-    /// Row index in the 384x320 81-wavelength spectral chromaticity atlas (0..4; 5 flags 720nm Infrared shader mode).
+    /// Row index in the 384x320 81-wavelength spectral chromaticity atlas (0..4; 5 flags Pass 3 4-point Cross-Screen Star shader).
     var spectralRowIndex: Int {
         switch self {
         case .off, .bm: return 0
@@ -61,7 +66,7 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         case .o2:       return 2
         case .r25:      return 3
         case .g11:      return 4
-        case .ir:       return 5
+        case .st:       return 5
         }
     }
 
@@ -73,7 +78,7 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         case .r25: return Color(red: 0.78, green: 0.15, blue: 0.15)
         case .g11: return Color(red: 0.16, green: 0.56, blue: 0.28)
         case .bm:  return Color(red: 0.62, green: 0.64, blue: 0.68)
-        case .ir:  return Color(red: 0.42, green: 0.05, blue: 0.12)
+        case .st:  return Color(red: 0.86, green: 0.90, blue: 0.98)
         }
     }
 }
@@ -1518,7 +1523,8 @@ enum SpectralAtlasLookup {
         if let exact = loadedMetaTau[sid]?[filter.rawValue] {
             return exact
         }
-        return tauTable[stockIndex][filter.spectralRowIndex]
+        let row = min(max(filter.spectralRowIndex, 0), 4)
+        return tauTable[stockIndex][row]
     }
 }
 
@@ -1722,6 +1728,27 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
                 grainMorphology: 0.84, spectralProfileIndex: -1,
                 toning: .silver, defaultFilter: .off,
                 vignetteStrength: 0.48, grainLumaMode: .fullRange, baseTint: .neutral
+            )
+        ),
+        FilmStock(
+            id: "infra_400",
+            code: "INFRA 400",
+            displayName: "红外梦境 400",
+            iso: 400,
+            summary: "720nm 经典红外银盐倾向，树叶如雪发白、天空沉如墨砚，伴无防光晕层柔白光晕与空灵粗粒。",
+            isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
+                filmWeightR: 0.780, filmWeightG: 0.220, filmWeightB: 0.000,
+                blackFloor: 0.004, whiteCeil: 0.992, pivotEV: 0.02,
+                baseContrast: 1.24, nu: 1.12, eps: 0.0018,
+                filmSoftness: 0.14, callierQ: 0.18,
+                acutanceAmount: 0.16, acutanceRadius: 2.2,
+                halationThresh: 0.62, halationGlow: 0.42, halationRadiusFrac: 0.022,
+                grainStrength: 0.044, grainSize: 1.52, grainClumpMix: 0.48, grainShadowFloor: 0.14,
+                grainMorphology: 0.76, spectralProfileIndex: -2,
+                toning: .silver, defaultFilter: .off,
+                vignetteStrength: 0.34, grainLumaMode: .midtonePeak, baseTint: .neutral
             )
         )
     ]

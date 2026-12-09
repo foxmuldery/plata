@@ -319,7 +319,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             params.colorFilter.transR, params.colorFilter.transG, params.colorFilter.transB, 0f
         )
         val stockIdx = params.spectralProfileIndex
-        var use81WL = isSpectralAtlasLoaded && params.useSpectralLUT && !params.colorFilter.isInfrared && stockIdx in 0..5
+        var use81WL = isSpectralAtlasLoaded && params.useSpectralLUT && !params.colorFilter.isStarFilter && stockIdx in 0..5
         if (use81WL) {
             val legacyIds = listOf("pan_50", "ortho_100", "street_400", "cine_250", "noir_1600", "grit_3200")
             val base = BuiltInFilms.findByIdIncludingLegacy(legacyIds[stockIdx])
@@ -332,11 +332,24 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         }
         val tau81 = if (use81WL) SpectralAtlasLookup.tau(stockIdx, params.colorFilter) else 1.0f
 
-        // Physical Black Mist 1 (Tier E) optical diffusion glass: 800T-grade radiant highlight halo while preserving crisp unlit shadows
+        // Physical Black Mist 1 (Tier E) & 4-Point Cross-Screen Star Filter (ST) optical glass parameters
         val isBlackMist = params.colorFilter.isBlackMist
-        val effHalThresh = if (isBlackMist) minOf(params.halationThresh, 0.58f) else params.halationThresh
-        val effHalGlow = if (isBlackMist) minOf(maxOf(params.halationGlow + 1.50f, 1.65f), 1.95f) else params.halationGlow
-        val effHalRadius = if (isBlackMist) maxOf(params.halationRadiusFrac, 0.042f) else params.halationRadiusFrac
+        val isStarFilter = params.colorFilter.isStarFilter
+        val effHalThresh = when {
+            isBlackMist -> minOf(params.halationThresh, 0.58f)
+            isStarFilter -> minOf(params.halationThresh, 0.72f)
+            else -> params.halationThresh
+        }
+        val effHalGlow = when {
+            isBlackMist -> minOf(maxOf(params.halationGlow + 1.50f, 1.65f), 1.95f)
+            isStarFilter -> maxOf(params.halationGlow, 0.24f)
+            else -> params.halationGlow
+        }
+        val effHalRadius = when {
+            isBlackMist -> maxOf(params.halationRadiusFrac, 0.042f)
+            isStarFilter -> maxOf(params.halationRadiusFrac, 0.010f)
+            else -> params.halationRadiusFrac
+        }
         val effAcutance = if (isBlackMist) params.acutanceAmount * 0.48f else params.acutanceAmount
 
         GLES30.glUniform4f(
@@ -369,7 +382,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         drawQuad(quadBuffer)
 
         // PASS 2: Dual-Radius Separable 9-Tap Gaussian Halation Pyramid (1/4 narrow + 1/8 wide)
-        val halActive = effHalGlow > 0.001f
+        val halActive = effHalGlow > 0.001f || isStarFilter
         if (halActive) {
             val qW = max(safeW / 4, 2)
             val qH = max(safeH / 4, 2)
@@ -378,9 +391,9 @@ class PlataGLPipeline(private val supportOes: Boolean) {
 
             val shortEdge = min(safeW, safeH).toFloat()
             val sigma1Px = max(effHalRadius * shortEdge, 1.5f)
-            // Keep Pass 2a (base -> 1/4 res) strictly Nyquist-bandlimited (<= 5.5 full-res px/tap)
-            // so thin 1-3px neon tubes & point lamps NEVER comb-alias into grid dots when amplified!
-            val narrowStepPx = minOf(sigma1Px / 2.2f, 5.5f)
+            // Keep Pass 2a (base -> 1/4 res) strictly Nyquist-bandlimited (<= 5.5 full-res px/tap; <= 2.2px for razor-crisp ST star cores)
+            val narrowCap = if (isStarFilter) 2.2f else 5.5f
+            val narrowStepPx = minOf(sigma1Px / 2.2f, narrowCap)
             val narrowStepX = narrowStepPx / safeW.toFloat()
             val narrowStepY = narrowStepPx / safeH.toFloat()
             val wideStepPx = minOf(sigma1Px * 2.5f / 2.2f, 13.0f)
@@ -505,6 +518,13 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             params.opticalFocusX,
             params.opticalFocusY,
             params.opticalApertureMode.deepClarityBoost
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(compositeProgram, "uSpectralTileAndTau"),
+            stockIdx.toFloat(),
+            params.colorFilter.spectralRowIndex.toFloat(),
+            tau81,
+            if (use81WL) 1f else 0f
         )
         uploadDodgeBurnUniforms(compositeProgram, params, showMask = params.showDodgeBurnMask)
         drawQuad(screenQuad)

@@ -233,9 +233,9 @@ void main() {
         L_lin = max(dot(rgbLin, wRaw) * gain, 0.0);
     }
 
-    // 720nm Infrared Optical Glass mode (uSpectralTileAndTau.y > 4.5):
+    // 720nm Infrared Silver Emulsion mode (INFRA 400: uSpectralTileAndTau.x < -1.5):
     // Deeply suppresses blue sky/water while modeling chlorophyll Wood Effect reflectance on green foliage.
-    if (uSpectralTileAndTau.y > 4.5) {
+    if (uSpectralTileAndTau.x < -1.5) {
         float rgbSum = rgbLin.r + rgbLin.g + rgbLin.b + 0.02;
         float skyExcess = max(rgbLin.b - max(rgbLin.r, rgbLin.g * 0.96), 0.0) / rgbSum;
         float skyMask = smoothstep(0.03, 0.28, skyExcess);
@@ -373,6 +373,7 @@ uniform vec4 uToneHigh;            // xyz: high mult
 uniform vec4 uEmulsionCraft;       // x: filmSoftness, y: callierQ, z: grainMorphology (0=tab..1=cubic), w: showZebra
 uniform vec4 uDarkroomCraft;       // x: chemistryMode, y: showZoneMap, z: tpdfDither, w: reserved
 uniform vec4 uOpticalAperture;     // x: shallowBokehStrength (0..1), yz: normalized focusPoint UV, w: deepClarityBoost (0..0.35)
+uniform vec4 uSpectralTileAndTau;  // x: stockIdx, y: filterRowIndex (5 = ST 4-point star), z: tau81, w: use81WL
 uniform vec4 uDbHeader;            // x: count (0..32), y: showMaskOverlay, z: sigmaRangeEV (0.90), w: reserved
 uniform vec4 uDb0[32];
 uniform vec4 uDb1[32];
@@ -677,6 +678,33 @@ void main() {
             outLin = 0.88 + 0.12 * tanh((outLin - 0.88) / 0.18);
         }
         y = srgbOETF1(clamp(outLin, 0.0, 1.0));
+    }
+
+    // Stage 4b: Physical 4-Point Cross-Screen Diffraction Star Filter (ST, uSpectralTileAndTau.y > 4.5)
+    if (uSpectralTileAndTau.y > 4.5 && uAcutanceAndHal.w > 0.5) {
+        float aspect = viewSize.x / max(viewSize.y, 1.0);
+        vec2 ax1 = vec2( 0.84805 / aspect, 0.52992);
+        vec2 ax2 = vec2(-0.52992 / aspect, 0.84805);
+        float rayLen = 0.140;
+        float starSum = 0.0;
+        for (int i = 1; i <= 16; i++) {
+            float t = float(i) / 16.0;
+            float d = t * rayLen;
+            float w = exp(-t * 2.85) * (1.0 - t * 0.20);
+            float s1 = texture(uHalNarrowTex, clamp(vUv + ax1 * d, 0.0, 1.0)).r;
+            float s2 = texture(uHalNarrowTex, clamp(vUv - ax1 * d, 0.0, 1.0)).r;
+            float s3 = texture(uHalNarrowTex, clamp(vUv + ax2 * d, 0.0, 1.0)).r;
+            float s4 = texture(uHalNarrowTex, clamp(vUv - ax2 * d, 0.0, 1.0)).r;
+            starSum += (pow(max(s1, 0.0), 1.45) + pow(max(s2, 0.0), 1.45) +
+                        pow(max(s3, 0.0), 1.45) + pow(max(s4, 0.0), 1.45)) * w;
+        }
+        float starLin = (starSum / 3.4) * 1.35;
+        float yLinS = srgbEOTF1(y);
+        float outS = yLinS + starLin * (1.0 - 0.32 * yLinS);
+        if (outS > 0.90) {
+            outS = 0.90 + 0.10 * tanh((outS - 0.90) / 0.16);
+        }
+        y = srgbOETF1(clamp(outS, 0.0, 1.0));
     }
 
     // Stage 5: Negative-Locked, Slope- & Exposure-Coupled Organic Silver-Halide Grain

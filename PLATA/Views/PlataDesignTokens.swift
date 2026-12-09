@@ -1044,6 +1044,14 @@ struct VintageFilmMemoWindow: View {
                 subInk: Color(red: 214.0 / 255.0, green: 216.0 / 255.0, blue: 220.0 / 255.0),
                 isLightBody: false
             )
+        } else if key.contains("INFRA") {
+            return CanisterLivery(
+                body: Color(red: 28.0 / 255.0, green: 20.0 / 255.0, blue: 24.0 / 255.0),
+                accent: Color(red: 176.0 / 255.0, green: 28.0 / 255.0, blue: 48.0 / 255.0),
+                ink: Color(red: 246.0 / 255.0, green: 244.0 / 255.0, blue: 246.0 / 255.0),
+                subInk: Color(red: 214.0 / 255.0, green: 146.0 / 255.0, blue: 158.0 / 255.0),
+                isLightBody: false
+            )
         } else if key.contains("SELEN") {
             return CanisterLivery(
                 body: Color(red: 46.0 / 255.0, green: 38.0 / 255.0, blue: 52.0 / 255.0),
@@ -1095,7 +1103,7 @@ struct VintageFilmMemoWindow: View {
         case .r25: return PlataColors.crimsonAccent
         case .g11: return Color(red: 0.20, green: 0.64, blue: 0.30)
         case .bm:  return Color(red: 0.74, green: 0.77, blue: 0.82)
-        case .ir:  return Color(red: 0.56, green: 0.08, blue: 0.22)
+        case .st:  return Color(red: 0.88, green: 0.92, blue: 1.00)
         }
     }
 
@@ -2299,9 +2307,9 @@ struct OpticalFilterGlassStrip: View {
     let activeFilter: OpticalColorFilter
     let onSelectFilter: (OpticalColorFilter) -> Void
 
-    // Symmetrical 7-plate barrel with neutral UV dead-center:
-    // Left (soft/portrait): BM · G11 · Y2  |  Center: UV  |  Right (contrast/infrared): O2 · R25 · IR
-    private let filters: [OpticalColorFilter] = [.bm, .g11, .y2, .off, .o2, .r25, .ir]
+    // Symmetrical 7-plate barrel with neutral UV dead-center (Left 3 + UV + Right 3):
+    // Left (optical fx + portrait): ST · BM · G11  |  Center: UV  |  Right (warm contrast ladder): Y2 · O2 · R25
+    private let filters: [OpticalColorFilter] = [.st, .bm, .g11, .off, .y2, .o2, .r25]
     @State private var isCollapsed: Bool = false
     @State private var continuousPos: CGFloat = 0
     @State private var dragStartPos: CGFloat? = nil
@@ -2355,12 +2363,12 @@ struct OpticalFilterGlassStrip: View {
                 Color(red: 0.78, green: 0.82, blue: 0.88, opacity: 0.20),
                 "BM"
             )
-        case .ir:
+        case .st:
             return (
-                Color(red: 0.66, green: 0.10, blue: 0.24),
-                Color(red: 0.22, green: 0.03, blue: 0.08),
-                Color(red: 0.58, green: 0.08, blue: 0.20, opacity: 0.26),
-                "IR"
+                Color(red: 0.96, green: 0.98, blue: 1.00),
+                Color(red: 0.44, green: 0.54, blue: 0.74),
+                Color(red: 0.76, green: 0.85, blue: 1.00, opacity: 0.24),
+                "ST"
             )
         }
     }

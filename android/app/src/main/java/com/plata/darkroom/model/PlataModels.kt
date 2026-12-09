@@ -90,17 +90,17 @@ enum class OpticalColorFilter(
         transB = 1.00f,
         glassTint = Color(0xFF9EA3AD)
     ),
-    IR(
-        code = "IR",
-        labelZh = "IR 红外",
-        transR = 0.86f,
-        transG = 0.24f,
-        transB = 0.000f,
-        glassTint = Color(0xFF6B0D1F)
+    ST(
+        code = "ST",
+        labelZh = "ST 星芒",
+        transR = 1.00f,
+        transG = 1.00f,
+        transB = 1.00f,
+        glassTint = Color(0xFFDCE6FA)
     );
 
     val isBlackMist: Boolean get() = this == BM
-    val isInfrared: Boolean get() = this == IR
+    val isStarFilter: Boolean get() = this == ST
 
     val spectralRowIndex: Int
         get() = when (this) {
@@ -109,7 +109,7 @@ enum class OpticalColorFilter(
             O2 -> 2
             R25 -> 3
             G11 -> 4
-            IR -> 5
+            ST -> 5
         }
 
     fun next(): OpticalColorFilter {
@@ -1016,7 +1016,7 @@ object SpectralAtlasLookup {
 
     fun tau(stockIndex: Int, filter: OpticalColorFilter): Float {
         if (stockIndex !in 0..5) return 1.0f
-        return tauTable[stockIndex][filter.spectralRowIndex]
+        return tauTable[stockIndex][filter.spectralRowIndex.coerceIn(0, 4)]
     }
 }
 
@@ -1208,6 +1208,25 @@ object BuiltInFilms {
         vignetteStrength = 0.48f, grainLumaMode = GrainLumaMode.FULL_RANGE, baseTint = StockBaseTint.NEUTRAL
     )
 
+    val INFRA_400 = FilmRecipe(
+        id = "infra_400",
+        name = "INFRA 400",
+        displayNameZh = "红外梦境 400",
+        iso = 400,
+        isoLabel = "IR-720 · ISO 400",
+        subtitle = "720nm 经典红外银盐倾向，树叶如雪发白、天空沉如墨砚，伴无防光晕层柔白光晕与空灵粗粒。",
+        filmWeightR = 0.780f, filmWeightG = 0.220f, filmWeightB = 0.000f,
+        blackFloor = 0.004f, whiteCeil = 0.992f, pivotEV = 0.02f,
+        baseContrast = 1.24f, nu = 1.12f, eps = 0.0018f,
+        filmSoftness = 0.14f, callierQ = 0.18f,
+        acutanceAmount = 0.16f, acutanceRadius = 2.2f,
+        halationThresh = 0.62f, halationGlow = 0.42f, halationRadiusFrac = 0.022f,
+        grainStrength = 0.044f, grainSize = 1.52f, grainClumpMix = 0.48f, grainShadowFloor = 0.14f,
+        grainMorphology = 0.76f, spectralProfileIndex = -2,
+        paperTone = PaperTone.SILVER, defaultFilter = OpticalColorFilter.OFF,
+        vignetteStrength = 0.34f, grainLumaMode = GrainLumaMode.MIDTONE_PEAK, baseTint = StockBaseTint.NEUTRAL
+    )
+
     val DEEP_SKY_R25 = FilmRecipe(
         id = "deep_sky_r25",
         name = "SKY R25",
@@ -1295,7 +1314,8 @@ object BuiltInFilms {
         FROST_100,
         STREET_400,
         CINE_250,
-        GRIT_3200
+        GRIT_3200,
+        INFRA_400
     )
 
     val LEGACY_RETIRED: List<FilmRecipe> = listOf(
