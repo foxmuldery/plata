@@ -839,6 +839,7 @@ fun SteelEaselFrame(
     onDbDragStart: (Float, Float) -> Unit = { _, _ -> },
     onDbDragMove: (Float, Float) -> Unit = { _, _ -> },
     onDbDragEnd: () -> Unit = {},
+    onSwipeNegative: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var boxW by remember { mutableFloatStateOf(400f) }
@@ -854,6 +855,7 @@ fun SteelEaselFrame(
     val latestDbStart by rememberUpdatedState(onDbDragStart)
     val latestDbMove by rememberUpdatedState(onDbDragMove)
     val latestDbEnd by rememberUpdatedState(onDbDragEnd)
+    val latestOnSwipeNegative by rememberUpdatedState(onSwipeNegative)
 
     fun offsetToPhotoUV(pos: Offset): Pair<Float, Float> {
         val vw = innerW.coerceAtLeast(1f)
@@ -1003,11 +1005,21 @@ fun SteelEaselFrame(
                                 }
                             } else if (enteredTransform) {
                                 // Phase 2: Continuous 1-finger reframing & 2-finger pinch-zoom with exact anisotropic bounds
+                                // + horizontal negative swipe when non-panning (zoom == 1 & fitted aspect)
+                                var maxPointers = 1
+                                var didPanOrZoom = isDraggingEasel
+                                var lastPointerPos = downPos
+                                val swipeThresholdPx = 48.dp.toPx()
                                 try {
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val active = event.changes.filter { it.pressed }
-                                        if (active.isEmpty()) break
+                                        if (active.isEmpty()) {
+                                            event.changes.firstOrNull()?.let { lastPointerPos = it.position }
+                                            break
+                                        }
+                                        if (active.size > maxPointers) maxPointers = active.size
+                                        lastPointerPos = active.first().position
                                         val pan = event.calculatePan()
                                         val zoomChange = if (active.size >= 2) event.calculateZoom() else 1f
                                         val p = latestParams
@@ -1023,12 +1035,20 @@ fun SteelEaselFrame(
                                         val bounds = EaselPanBounds.compute(imgAspect, vw / vh, nextZoom)
                                         if (bounds.canPan || active.size >= 2) {
                                             if (!isDraggingEasel) isDraggingEasel = true
+                                            didPanOrZoom = true
                                             val (dpx, dpy) = bounds.dragDelta(pan.x, pan.y, vw, vh, nextZoom)
                                             val (nx, ny) = bounds.clamp(p.panX + dpx, p.panY + dpy)
                                             if (nextZoom != p.zoom || nx != p.panX || ny != p.panY) {
                                                 latestOnZoomPan(nextZoom, nx, ny)
                                             }
                                             active.forEach { it.consume() }
+                                        }
+                                    }
+                                    if (!didPanOrZoom && maxPointers == 1) {
+                                        val dx = lastPointerPos.x - downPos.x
+                                        val dy = lastPointerPos.y - downPos.y
+                                        if (kotlin.math.abs(dx) > swipeThresholdPx && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
+                                            latestOnSwipeNegative(if (dx < 0f) 1 else -1)
                                         }
                                     }
                                 } finally {
@@ -1086,7 +1106,7 @@ fun SteelEaselFrame(
                     )
                     Text(
                         text = if (params.zoom > 1.05f) {
-                            String.format(java.util.Locale.US, "1:1 GRAIN · %.1f×", params.zoom)
+                            String.format(java.util.Locale.US, "1:1 · %.1f×", params.zoom)
                         } else {
                             tr("已构图 · 复位")
                         },
@@ -1145,11 +1165,10 @@ fun SteelEaselFrame(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "RAW ORIGINAL",
+                        text = tr("彩色原底"),
                         color = Color.White,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontWeight = FontWeight.Bold
                     )
                 }
             } else if (params.triggersOpticalBlock()) {
@@ -1167,11 +1186,10 @@ fun SteelEaselFrame(
                 ) {
                     Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(PlataColors.AmberWarn))
                     Text(
-                        text = tr("OPTICAL BLOCK · 轻点切 Y2"),
+                        text = tr("光路阻断 · 切Y2"),
                         color = Color(0xFFFAD17A),
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
@@ -1480,12 +1498,11 @@ fun PaperToningSwitch(
     )
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = selectedTone.code,
+            text = tr(selectedTone.labelZh),
             color = PlataMaterialColors.EngravedLabel,
-            fontSize = 9.5.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 1.sp
+            letterSpacing = 1.2.sp
         )
         Spacer(modifier = Modifier.height(4.dp))
         Box(
@@ -1637,17 +1654,19 @@ fun ExposeShutterButton(
             Text(
                 text = if (isExposing) "..." else label,
                 color = Color(0xFF1A1A1E),
-                fontSize = 8.5.sp,
+                fontSize = if (subLabel != null) 11.5.sp else 8.5.sp,
                 fontWeight = FontWeight.ExtraBold,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.5.sp
+                lineHeight = 13.sp
             )
             if (!isExposing && !subLabel.isNullOrBlank()) {
                 Text(
                     text = subLabel,
-                    color = Color(0xFF1A1A1E),
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold
+                    color = Color(0xFF1A1A1E).copy(alpha = 0.62f),
+                    fontSize = 6.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 0.5.sp,
+                    lineHeight = 8.sp
                 )
             }
         }

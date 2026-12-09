@@ -561,18 +561,25 @@ class NegativeStorage(private val context: Context) {
         return bitmap
     }
 
-    fun loadLatestNegative(): Bitmap? {
-        val latest = negativesDir.listFiles()
+    fun listCommittedNegativeFiles(): List<File> {
+        return negativesDir.listFiles()
             ?.filter { isCommittedNegativeFile(it) }
-            ?.maxByOrNull { it.lastModified() }
-            ?: return null
+            ?.sortedWith(compareByDescending<File> { it.lastModified() }.thenByDescending { it.name })
+            ?: emptyList()
+    }
+
+    fun loadNegativeFile(file: File, maxEdge: Int = 2048): Bitmap? {
+        if (!file.isFile) return null
+        return decodeOrientedBitmap(file.absolutePath, maxEdge = maxEdge)
+    }
+
+    fun loadLatestNegative(): Bitmap? {
+        val latest = listCommittedNegativeFiles().firstOrNull() ?: return null
         return decodeOrientedBitmap(latest.absolutePath, maxEdge = 2048)
     }
 
     fun loadNegativeCount(): Int {
-        return negativesDir.listFiles()
-            ?.count { isCommittedNegativeFile(it) }
-            ?: 0
+        return listCommittedNegativeFiles().size
     }
 
     private fun trimOldNegativesIfNeeded(maxKeep: Int = 40) {

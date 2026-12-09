@@ -5095,5 +5095,95 @@
     "fr": "Émulsion infrarouge 720nm classique : feuillages blancs neigeux, ciel d'encre, halo aérien sans couche antihalo et grain organique.",
     "es": "Emulsión infrarroja clásica de 720nm: follaje blanco níveo, cielos tinta negra, halo etéreo sin capa antihalo y grano orgánico.",
     "it": "Emulsione infrarossa classica 720nm: fogliame bianco neve, cieli d'inchiostro, alone etereo e grana organica."
+  },
+  "已是最新底片": {
+    "zh-Hant": "已是最新底片",
+    "en": "Newest Negative",
+    "ja": "最新のネガです",
+    "ko": "가장 최근 네거티브",
+    "de": "Neuestes Negativ",
+    "fr": "Négatif le plus récent",
+    "es": "Negativo más reciente",
+    "it": "Negativo più recente"
+  },
+  "已是最早底片": {
+    "zh-Hant": "已是最早底片",
+    "en": "Oldest Negative",
+    "ja": "最古のネガです",
+    "ko": "가장 오래된 네거티브",
+    "de": "Ältestes Negativ",
+    "fr": "Négatif le plus ancien",
+    "es": "Negativo más antiguo",
+    "it": "Negativo più antico"
+  },
+  "底片 %@ / %@": {
+    "zh-Hant": "底片 %@ / %@",
+    "en": "Frame %@ / %@",
+    "ja": "コマ %@ / %@",
+    "ko": "필름 %@ / %@",
+    "de": "Bild %@ / %@",
+    "fr": "Vue %@ / %@",
+    "es": "Toma %@ / %@",
+    "it": "Fotogramma %@ / %@"
+  },
+  "彩色原底": {
+    "zh-Hant": "彩色原底",
+    "en": "RAW ORIGINAL",
+    "ja": "カラー原板",
+    "ko": "컬러 원본",
+    "de": "FARBORIGINAL",
+    "fr": "ORIGINAL COULEUR",
+    "es": "ORIGINAL COLOR",
+    "it": "ORIGINALE COLORE"
+  },
+  "高光细节": {
+    "zh-Hant": "高光細節",
+    "en": "HIGHLIGHTS",
+    "ja": "ハイライト",
+    "ko": "하이라이트",
+    "de": "LICHTER",
+    "fr": "HAUTES LUM.",
+    "es": "ALTAS LUCES",
+    "it": "ALTE LUCI"
+  },
+  "暗部层次": {
+    "zh-Hant": "暗部層次",
+    "en": "SHADOWS",
+    "ja": "シャドウ",
+    "ko": "섀도우",
+    "de": "SCHATTEN",
+    "fr": "OMBRES",
+    "es": "SOMBRAS",
+    "it": "OMBRE"
+  },
+  "相纸反差": {
+    "zh-Hant": "相紙反差",
+    "en": "GRADE",
+    "ja": "号数",
+    "ko": "계조 대비",
+    "de": "GRADATION",
+    "fr": "GRADE",
+    "es": "GRADO",
+    "it": "GRADO"
+  },
+  "银盐颗粒": {
+    "zh-Hant": "銀鹽顆粒",
+    "en": "GRAIN",
+    "ja": "粒状",
+    "ko": "은염 입자",
+    "de": "KORN",
+    "fr": "GRAIN",
+    "es": "GRANO",
+    "it": "GRANA"
+  },
+  "暗房配方 · R%@": {
+    "zh-Hant": "暗房配方 · R%@",
+    "en": "DARKROOM · R%@",
+    "ja": "暗室レシピ · R%@",
+    "ko": "암실 레시피 · R%@",
+    "de": "REZEPT · R%@",
+    "fr": "RECETTE · R%@",
+    "es": "RECETA · R%@",
+    "it": "RICETTA · R%@"
   }
 }

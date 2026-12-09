@@ -58,6 +58,7 @@ import com.plata.darkroom.model.DodgeBurnAction
 import com.plata.darkroom.model.DodgeBurnPrimitive
 import com.plata.darkroom.model.DodgeBurnTool
 import com.plata.darkroom.model.EaselAspectRatio
+import com.plata.darkroom.model.FilmRecipe
 import kotlin.math.hypot
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
@@ -126,9 +127,21 @@ fun DarkroomScreen(
     onOpenPrintRoom: () -> Unit,
     onExposePrint: () -> Unit = {},
     onDismissExportResult: () -> Unit = {},
-    onShareExportResult: (PrintExportResult) -> Unit = {}
+    onShareExportResult: (PrintExportResult) -> Unit = {},
+    stockDisplayName: String = params.baseRecipeName,
+    recipes: List<FilmRecipe> = emptyList(),
+    activeNegativeIndex: Int = 0,
+    negativeCount: Int = 0,
+    onStepNegative: (Int) -> Unit = {}
 ) {
     BackHandler { onBackToCamera() }
+
+    @Composable
+    fun resolvedStockTitle(recipeId: String, fallbackName: String): String {
+        val matched = recipes.firstOrNull { it.id == recipeId }
+            ?: com.plata.darkroom.model.BuiltInFilms.findByIdIncludingLegacy(recipeId)
+        return matched?.let { tr(it.displayNameZh) } ?: fallbackName
+    }
 
     var showSaveRecipeDialog by remember { mutableStateOf(false) }
     var showRecipeSlotsConfigurator by remember { mutableStateOf(false) }
@@ -166,7 +179,8 @@ fun DarkroomScreen(
                 onQuickFixOpticalBlock = {
                     audio.playFilterClick()
                     onQuickFixOpticalBlock()
-                }
+                },
+                onSwipeNegative = onStepNegative
             )
 
             if (!statusBanner.isNullOrEmpty()) {
@@ -190,12 +204,12 @@ fun DarkroomScreen(
             }
         }
 
-            // 3. Pure Centered Easel Format Strip (Ag47 v2.0.0 Zen Darkroom declutter)
+            // 3. Pure Centered Easel Format Strip + compact negative stepper pill when batch > 1
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (negativeCount > 1) 6.dp else 14.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 EaselAspectRatio.entries.forEach { ratio ->
@@ -209,7 +223,7 @@ fun DarkroomScreen(
                                 audio.playSwitchSnap()
                                 onSelectAspectRatio(ratio)
                             }
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = if (negativeCount > 1) 8.dp else 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -220,6 +234,53 @@ fun DarkroomScreen(
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1
                         )
+                    }
+                }
+                if (negativeCount > 1) {
+                    val clampedIdx = activeNegativeIndex.coerceIn(0, (negativeCount - 1).coerceAtLeast(0))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 24.dp, height = 28.dp)
+                                .clickable { onStepNegative(-1) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "‹",
+                                color = if (clampedIdx > 0) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving.copy(alpha = 0.35f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = "${clampedIdx + 1}/$negativeCount",
+                            color = PlataMaterialColors.EngravedLabel,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 24.dp, height = 28.dp)
+                                .clickable { onStepNegative(1) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "›",
+                                color = if (clampedIdx < negativeCount - 1) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving.copy(alpha = 0.35f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -262,14 +323,28 @@ fun DarkroomScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = params.baseRecipeName,
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = stockDisplayName,
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        if (stockDisplayName != params.baseRecipeName) {
+                            Text(
+                                text = "· ${params.baseRecipeName}",
+                                color = PlataMaterialColors.DimEngraving,
+                                fontSize = 9.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
+                        }
+                    }
                     Text(text = "⇅", color = PlataMaterialColors.DimEngraving, fontSize = 10.sp)
                 }
 
@@ -291,11 +366,10 @@ fun DarkroomScreen(
                 ) {
                     OpticalGlassLensBead(filter = params.colorFilter, diameter = 13.dp)
                     Text(
-                        text = params.colorFilter.code,
+                        text = tr(params.colorFilter.labelZh),
                         color = if (params.colorFilter == OpticalColorFilter.OFF) PlataMaterialColors.SatinSilverLight else Color.White,
                         fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
                 }
@@ -307,13 +381,13 @@ fun DarkroomScreen(
                     DarkroomParameter.entries.forEach { key ->
                         val isSel = selectedParameter == key
                         Text(
-                            text = key.code,
+                            text = tr(key.headerZh),
                             color = if (isSel) Color.White else PlataColors.TextMuted,
-                            fontSize = 8.5.sp,
-                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier.weight(1f),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 1
                         )
                     }
                 }
@@ -439,13 +513,12 @@ fun DarkroomScreen(
                                 lineHeight = 14.sp
                             )
                             Text(
-                                text = "RECIPE",
+                                text = tr("配方"),
                                 color = if (isSlotActive) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving,
-                                fontSize = 6.8.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.6.sp,
-                                lineHeight = 8.sp
+                                lineHeight = 10.sp
                             )
                         }
                         if (isSlotActive) {
@@ -462,8 +535,8 @@ fun DarkroomScreen(
 
                 ExposeShutterButton(
                     isExposing = false,
-                    label = "PRINT",
-                    subLabel = tr("出片"),
+                    label = tr("出片"),
+                    subLabel = "PRINT",
                     onClick = {
                         audio.playSwitchSnap()
                         onOpenPrintRoom()
@@ -652,12 +725,11 @@ fun DarkroomScreen(
                     ) {
                         CrimsonPilotDot(size = 6.dp, glow = saved != null)
                         Text(
-                            text = "MEMORY · M$slotIdx",
+                            text = trf("暗房配方 · R%@", slotIdx),
                             color = Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.2.sp
+                            letterSpacing = 0.8.sp
                         )
                     }
                     Text(
@@ -682,11 +754,10 @@ fun DarkroomScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "${saved.recipeName} · ${trf("滤镜 %@", saved.params.colorFilter.code)}",
+                                text = "${resolvedStockTitle(saved.recipeId, saved.recipeName)} · ${tr(saved.params.colorFilter.labelZh)}",
                                 color = Color.White,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = tr(saved.params.paperTone.labelZh),
@@ -767,11 +838,10 @@ fun DarkroomScreen(
                     ) {
                         Text(trf("当前暗房参数将存入 M%@：", slotIdx), color = PlataMaterialColors.DimEngraving, fontSize = 11.sp)
                         Text(
-                            text = "${params.baseRecipeName} · ${trf("滤镜 %@", params.colorFilter.code)} · ${tr(params.paperTone.labelZh)}",
+                            text = "$stockDisplayName · ${tr(params.colorFilter.labelZh)} · ${tr(params.paperTone.labelZh)}",
                             color = Color.White,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = trf(
@@ -896,11 +966,10 @@ fun DarkroomScreen(
                                     )
                                     if (saved != null) {
                                         Text(
-                                            text = "${saved.recipeName} · ${saved.params.colorFilter.code} · ${tr(saved.params.paperTone.labelZh)}",
+                                            text = "${resolvedStockTitle(saved.recipeId, saved.recipeName)} · ${tr(saved.params.colorFilter.labelZh)} · ${tr(saved.params.paperTone.labelZh)}",
                                             color = PlataMaterialColors.SatinSilverLight,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 10.8.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
                                         )
                                     } else {

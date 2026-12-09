@@ -50,13 +50,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -125,7 +130,11 @@ fun PrintRoomScreen(
     onExposePrint: () -> Unit,
     onShareCurrentPrint: () -> Unit,
     onBackToDarkroom: () -> Unit,
-    onBackToCamera: () -> Unit
+    onBackToCamera: () -> Unit,
+    activeNegativeIndex: Int = 0,
+    negativeCount: Int = 0,
+    onStepNegative: (Int) -> Unit = {},
+    onPickFromGallery: () -> Unit = {}
 ) {
     BackHandler { onBackToCamera() }
 
@@ -285,7 +294,22 @@ fun PrintRoomScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.width(42.dp))
+            Box(
+                modifier = Modifier
+                    .height(38.dp)
+                    .clickable {
+                        audio.playFilterClick()
+                        onPickFromGallery()
+                    },
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Text(
+                    text = "+ ${tr("导入")}",
+                    color = warmIvory.copy(alpha = 0.90f),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
         Box(
             modifier = Modifier
@@ -300,7 +324,7 @@ fun PrintRoomScreen(
         val effZoom = cropTransform.cropZoom.coerceIn(1f, 3f)
         val rotScale = cropTransform.straightenAutoScale(resolvedRatio)
         val srcAspect = displayNegative?.let { it.width.toFloat() / it.height.coerceAtLeast(1).toFloat() } ?: resolvedRatio
-        val canDragPhoto = (activeTab == PrintStudioTab.CROP || cropTransform.canPan(srcAspect, resolvedRatio))
+        val canDragPhoto = (activeTab == PrintStudioTab.CROP)
         val (glPanX, glPanY) = cropTransform.previewShaderPan(srcAspect, resolvedRatio)
         val cleanRenderParams = params.copy(
             chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
@@ -396,67 +420,297 @@ fun PrintRoomScreen(
         }
     }
 
+    val latestOnStepNegative by rememberUpdatedState(onStepNegative)
+
     val previewStage: @Composable (Modifier) -> Unit = { stageMod ->
+        val showStepper = negativeCount > 1
         Box(
-            modifier = stageMod.background(
-                Brush.verticalGradient(listOf(Color(0xFF282522), Color(0xFF1C1A18), Color(0xFF131211)))
-            )
+            modifier = stageMod
+                .background(
+                    Brush.verticalGradient(listOf(Color(0xFF282522), Color(0xFF1C1A18), Color(0xFF131211)))
+                )
+                .pointerInput(activeTab, negativeCount) {
+                    if (negativeCount <= 1 || activeTab != PrintStudioTab.MOUNT) return@pointerInput
+                    var accumDx = 0f
+                    var accumDy = 0f
+                    val swipeThreshold = 48.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        accumDx = 0f
+                        accumDy = 0f
+                        var pointerId = down.id
+                        var lastPos = down.position
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val active = event.changes.filter { it.pressed }
+                            if (active.isEmpty()) break
+                            if (active.size > 1) {
+                                accumDx = 0f
+                                break
+                            }
+                            val ch = active.firstOrNull { it.id == pointerId } ?: active.first()
+                            pointerId = ch.id
+                            val d = ch.position - lastPos
+                            lastPos = ch.position
+                            accumDx += d.x
+                            accumDy += d.y
+                        }
+                        if (abs(accumDx) > swipeThreshold && abs(accumDx) > abs(accumDy) * 1.35f) {
+                            latestOnStepNegative(if (accumDx < 0f) 1 else -1)
+                        }
+                    }
+                }
         ) {
-            // Overhead museum spotlight conical warm wall-wash beam illuminating the wall-hung print
+            // Soft-feathered Multi-Layer Architectural Museum Wall-Wash Beam (zero hard polygon edges)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val topCx = size.width * 0.5f
-                val lampY = 22.dp.toPx()
-                val cone = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(topCx - 16.dp.toPx(), lampY)
-                    lineTo(topCx + 16.dp.toPx(), lampY)
-                    lineTo(size.width * 0.94f, size.height * 0.92f)
-                    lineTo(size.width * 0.06f, size.height * 0.92f)
-                    close()
-                }
-                drawPath(
-                    path = cone,
-                    brush = Brush.verticalGradient(
-                        0.00f to Color(0x3DFFF0D2),
-                        0.38f to Color(0x1CF5E6CC),
-                        0.74f to Color(0x08EBDEC8),
-                        1.00f to Color.Transparent,
-                        startY = lampY,
-                        endY = size.height * 0.92f
+                val lampY = 34.dp.toPx()
+                // 3 nested ultra-soft feathered cones simulate optical volumetric diffusion smoothly
+                listOf(
+                    Triple(1.00f, 0.95f, 0.07f),
+                    Triple(0.84f, 0.88f, 0.09f),
+                    Triple(0.68f, 0.76f, 0.11f)
+                ).forEach { (spreadFrac, depthFrac, peakAlpha) ->
+                    val halfBottom = size.width * 0.5f * spreadFrac
+                    val cone = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(topCx - 16.dp.toPx(), lampY)
+                        lineTo(topCx + 16.dp.toPx(), lampY)
+                        lineTo(topCx + halfBottom, size.height * depthFrac)
+                        lineTo(topCx - halfBottom, size.height * depthFrac)
+                        close()
+                    }
+                    drawPath(
+                        path = cone,
+                        brush = Brush.verticalGradient(
+                            0.00f to Color(0xFFFFF0D0).copy(alpha = peakAlpha),
+                            0.40f to Color(0xFFF8E6C6).copy(alpha = peakAlpha * 0.44f),
+                            0.76f to Color(0xFFECDCC0).copy(alpha = peakAlpha * 0.12f),
+                            1.00f to Color.Transparent,
+                            startY = lampY,
+                            endY = size.height * depthFrac
+                        )
                     )
+                }
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.0f to Color(0x3BFFF3D6),
+                        0.40f to Color(0x18F8E8C8),
+                        1.0f to Color.Transparent,
+                        center = Offset(topCx, size.height * 0.13f),
+                        radius = maxOf(size.width, size.height) * 0.62f
+                    ),
+                    radius = maxOf(size.width, size.height) * 0.62f,
+                    center = Offset(topCx, size.height * 0.13f)
                 )
             }
 
-            // Sculpted Overhead Museum Gallery Track Pendant Spotlight Lamp
-            Column(
-                modifier = Modifier.align(Alignment.TopCenter),
-                horizontalAlignment = Alignment.CenterHorizontally
+            // Sculpted German Architectural Museum Track Spotlight (Track Rail + Power Adapter + Gimbal Yoke + 5-Fin CNC Heat-Sink Barrel + Fresnel Lens)
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .size(width = 152.dp, height = 44.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 5.5.dp, height = 9.dp)
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF28282C), Color(0xFF56565C), Color(0xFF1E1E22))))
+                val cx = size.width * 0.5f
+
+                // 1. Ceiling anodized aluminum track rail with recessed busbar hairline
+                val railW = 132.dp.toPx()
+                val railH = 5.5.dp.toPx()
+                val railLeft = cx - railW * 0.5f
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        0.00f to Color(0xFF242426),
+                        0.28f to Color(0xFF47474B),
+                        0.72f to Color(0xFF29292C),
+                        1.00f to Color(0xFF151517),
+                        startX = railLeft,
+                        endX = railLeft + railW
+                    ),
+                    topLeft = Offset(railLeft, 0f),
+                    size = Size(railW, railH),
+                    cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
                 )
-                Box(contentAlignment = Alignment.BottomCenter) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 40.dp, height = 12.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF242428), Color(0xFF525258), Color(0xFF1E1E22))))
-                            .border(0.7.dp, Color(0x6BD4B684), RoundedCornerShape(4.dp))
+                drawRect(
+                    color = Color.Black.copy(alpha = 0.75f),
+                    topLeft = Offset(cx - railW * 0.46f, 3.4.dp.toPx()),
+                    size = Size(railW * 0.92f, 1.4.dp.toPx())
+                )
+                drawLine(
+                    color = Color(0x52D6B884),
+                    start = Offset(cx - railW * 0.44f, 4.1.dp.toPx()),
+                    end = Offset(cx + railW * 0.44f, 4.1.dp.toPx()),
+                    strokeWidth = 0.5.dp.toPx()
+                )
+
+                // 2. Cylindrical track power adapter block
+                val adapterW = 24.dp.toPx()
+                val adapterH = 6.8.dp.toPx()
+                val adapterLeft = cx - adapterW * 0.5f
+                val adapterTop = 3.8.dp.toPx()
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        0.00f to Color(0xFF1C1C1F),
+                        0.32f to Color(0xFF4C4C52),
+                        0.68f to Color(0xFF29292D),
+                        1.00f to Color(0xFF121214),
+                        startX = adapterLeft,
+                        endX = adapterLeft + adapterW
+                    ),
+                    topLeft = Offset(adapterLeft, adapterTop),
+                    size = Size(adapterW, adapterH),
+                    cornerRadius = CornerRadius(1.8.dp.toPx(), 1.8.dp.toPx())
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.14f),
+                    topLeft = Offset(adapterLeft, adapterTop),
+                    size = Size(adapterW, adapterH),
+                    cornerRadius = CornerRadius(1.8.dp.toPx(), 1.8.dp.toPx()),
+                    style = Stroke(0.5.dp.toPx())
+                )
+
+                // 3. Machined pivot stem + U-shaped gimbal yoke
+                val stemW = 4.8.dp.toPx()
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color(0xFF333338), Color(0xFF8F8F96), Color(0xFF2E2E33)),
+                        startX = cx - stemW * 0.5f,
+                        endX = cx + stemW * 0.5f
+                    ),
+                    topLeft = Offset(cx - stemW * 0.5f, 10.2.dp.toPx()),
+                    size = Size(stemW, 4.6.dp.toPx())
+                )
+                val yokeHalf = 24.5.dp.toPx()
+                val yokePath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(cx - yokeHalf, 24.5.dp.toPx())
+                    lineTo(cx - yokeHalf, 15.2.dp.toPx())
+                    quadraticTo(cx - yokeHalf, 13.0.dp.toPx(), cx - yokeHalf + 4.5.dp.toPx(), 13.0.dp.toPx())
+                    lineTo(cx + yokeHalf - 4.5.dp.toPx(), 13.0.dp.toPx())
+                    quadraticTo(cx + yokeHalf, 13.0.dp.toPx(), cx + yokeHalf, 15.2.dp.toPx())
+                    lineTo(cx + yokeHalf, 24.5.dp.toPx())
+                }
+                drawPath(yokePath, Color(0xFF57575D), style = Stroke(2.3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(yokePath, Color.White.copy(alpha = 0.24f), style = Stroke(0.65.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+                // 4. Sculpted cylindrical anodized aluminum spotlight barrel + 5 CNC heat-sink ribs
+                val barrelW = 42.dp.toPx()
+                val barrelH = 19.5.dp.toPx()
+                val barrelLeft = cx - barrelW * 0.5f
+                val barrelTop = 15.0.dp.toPx()
+                val barrelCr = CornerRadius(4.2.dp.toPx(), 4.2.dp.toPx())
+                // Ambient drop shadow under barrel
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.55f),
+                    topLeft = Offset(barrelLeft, barrelTop + 2.5.dp.toPx()),
+                    size = Size(barrelW, barrelH),
+                    cornerRadius = barrelCr
+                )
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        0.00f to Color(0xFF171719),
+                        0.28f to Color(0xFF4D4D53),
+                        0.54f to Color(0xFF313136),
+                        0.80f to Color(0xFF1C1C20),
+                        1.00f to Color(0xFF101012),
+                        startX = barrelLeft,
+                        endX = barrelLeft + barrelW
+                    ),
+                    topLeft = Offset(barrelLeft, barrelTop),
+                    size = Size(barrelW, barrelH),
+                    cornerRadius = barrelCr
+                )
+                for (i in 0 until 5) {
+                    val fy = barrelTop + (2.6f + i * 2.25f).dp.toPx()
+                    drawLine(
+                        color = Color.Black.copy(alpha = 0.74f),
+                        start = Offset(barrelLeft + 1.2.dp.toPx(), fy),
+                        end = Offset(barrelLeft + barrelW - 1.2.dp.toPx(), fy),
+                        strokeWidth = 0.95.dp.toPx()
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(width = 28.dp, height = 3.2.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(Color(0xFFFFF4DA))
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.18f),
+                        start = Offset(barrelLeft + 2.2.dp.toPx(), fy + 0.85.dp.toPx()),
+                        end = Offset(barrelLeft + barrelW - 2.2.dp.toPx(), fy + 0.85.dp.toPx()),
+                        strokeWidth = 0.55.dp.toPx()
                     )
                 }
+                // Champagne-brass optical snoot collar ring
+                val collarY = barrelTop + barrelH - 3.6.dp.toPx()
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color(0xB8987E56), Color(0xEBE8CC96), Color(0xAD927850)),
+                        startX = barrelLeft,
+                        endX = barrelLeft + barrelW
+                    ),
+                    start = Offset(barrelLeft + 0.8.dp.toPx(), collarY),
+                    end = Offset(barrelLeft + barrelW - 0.8.dp.toPx(), collarY),
+                    strokeWidth = 1.15.dp.toPx()
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.16f),
+                    topLeft = Offset(barrelLeft, barrelTop),
+                    size = Size(barrelW, barrelH),
+                    cornerRadius = barrelCr,
+                    style = Stroke(0.65.dp.toPx())
+                )
+
+                // Twin slotted steel pivot tension screws
+                listOf(-1f, 1f).forEach { side ->
+                    val sx = cx + side * yokeHalf
+                    val sy = 24.4.dp.toPx()
+                    val r = 2.4.dp.toPx()
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color(0xFFDBDBDF), Color(0xFF6B6B71), Color(0xFF2E2E32)),
+                            center = Offset(sx - 0.6.dp.toPx(), sy - 0.6.dp.toPx()),
+                            radius = r * 1.2f
+                        ),
+                        radius = r,
+                        center = Offset(sx, sy)
+                    )
+                    drawCircle(Color.Black.copy(alpha = 0.75f), r, Offset(sx, sy), style = Stroke(0.5.dp.toPx()))
+                    drawLine(
+                        Color.Black.copy(alpha = 0.85f),
+                        Offset(sx - 1.3.dp.toPx(), sy - 0.5.dp.toPx()),
+                        Offset(sx + 1.3.dp.toPx(), sy + 0.5.dp.toPx()),
+                        strokeWidth = 0.65.dp.toPx()
+                    )
+                }
+
+                // 5. Recessed warm-tungsten Fresnel lens mouth + incandescent halo
+                val lensW = 31.dp.toPx()
+                val lensH = 4.0.dp.toPx()
+                val lensTop = barrelTop + barrelH - 1.6.dp.toPx()
+                drawOval(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xBBFFE8B0), Color(0x44FFD88A), Color.Transparent),
+                        center = Offset(cx, lensTop + 3.dp.toPx()),
+                        radius = 22.dp.toPx()
+                    ),
+                    topLeft = Offset(cx - 22.dp.toPx(), lensTop - 3.dp.toPx()),
+                    size = Size(44.dp.toPx(), 13.dp.toPx())
+                )
+                drawOval(
+                    brush = Brush.horizontalGradient(
+                        0.0f to Color(0xFFF2D49E),
+                        0.5f to Color(0xFFFFF9E8),
+                        1.0f to Color(0xFFF2D49E),
+                        startX = cx - lensW * 0.5f,
+                        endX = cx + lensW * 0.5f
+                    ),
+                    topLeft = Offset(cx - lensW * 0.5f, lensTop),
+                    size = Size(lensW, lensH)
+                )
+                drawOval(
+                    color = Color.White.copy(alpha = 0.75f),
+                    topLeft = Offset(cx - lensW * 0.5f + 3.5.dp.toPx(), lensTop + 0.7.dp.toPx()),
+                    size = Size(lensW - 7.dp.toPx(), lensH - 1.4.dp.toPx()),
+                    style = Stroke(0.55.dp.toPx())
+                )
             }
 
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 36.dp, end = 36.dp, top = 42.dp, bottom = 22.dp),
+                    .padding(start = 36.dp, end = 36.dp, top = 46.dp, bottom = if (showStepper) 36.dp else 18.dp),
                 contentAlignment = Alignment.Center
             ) {
             when (activeMat) {
@@ -704,6 +958,81 @@ fun PrintRoomScreen(
                     )
                 }
             }
+            }
+
+            // Subtle crop/straighten readout chip when in CROP tab or modified
+            if (activeTab == PrintStudioTab.CROP ||
+                cropTransform.aspect != PrintCropAspect.ORIGINAL ||
+                abs(cropTransform.straightenDegrees) >= 0.05f ||
+                cropTransform.normalizedQuarterTurns > 0
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 8.dp, end = 12.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(workbenchWell.copy(alpha = 0.76f))
+                        .border(0.6.dp, warmHairline.copy(alpha = 0.18f), RoundedCornerShape(50))
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = cropSummaryReadout,
+                        color = warmIvory.copy(alpha = 0.76f),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+
+            // Architectural Negative Batch Stepper Pill (‹ 1 / N ›)
+            if (showStepper) {
+                val clampedIdx = activeNegativeIndex.coerceIn(0, (negativeCount - 1).coerceAtLeast(0))
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(workbenchWell.copy(alpha = 0.84f))
+                        .border(0.7.dp, warmHairline.copy(alpha = 0.22f), RoundedCornerShape(50))
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 28.dp, height = 26.dp)
+                            .clickable { onStepNegative(-1) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "‹",
+                            color = if (clampedIdx > 0) warmIvory else engravedMuted.copy(alpha = 0.32f),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Text(
+                        text = "${clampedIdx + 1} / $negativeCount",
+                        color = warmIvory.copy(alpha = 0.88f),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 28.dp, height = 26.dp)
+                            .clickable { onStepNegative(1) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "›",
+                            color = if (clampedIdx < negativeCount - 1) warmIvory else engravedMuted.copy(alpha = 0.32f),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         }
     }

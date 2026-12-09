@@ -383,6 +383,8 @@ private fun PlataAppRoot(
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var isExposing by remember { mutableStateOf(false) }
     var exportResult by remember { mutableStateOf<PrintExportResult?>(null) }
+    var negativeFiles by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
+    var activeNegativeIndex by remember { mutableIntStateOf(0) }
 
     fun postBanner(msg: String) {
         statusBanner = msg
@@ -392,15 +394,68 @@ private fun PlataAppRoot(
         }
     }
 
+    fun stepNegative(delta: Int) {
+        scope.launch {
+            val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
+            negativeFiles = files
+            negativeCount = files.size
+            if (files.size <= 1) {
+                audio.playDetentTick()
+                postBanner(PlataL10n.tr(if (delta > 0) "已是最早底片" else "已是最新底片", appLanguage))
+                return@launch
+            }
+            val nextIdx = activeNegativeIndex + delta
+            if (nextIdx < 0) {
+                audio.playDetentTick()
+                postBanner(PlataL10n.tr("已是最新底片", appLanguage))
+                return@launch
+            }
+            if (nextIdx >= files.size) {
+                audio.playDetentTick()
+                postBanner(PlataL10n.tr("已是最早底片", appLanguage))
+                return@launch
+            }
+            val loaded = withContext(Dispatchers.IO) { negativeStorage.loadNegativeFile(files[nextIdx]) }
+            if (loaded == null) {
+                postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
+                return@launch
+            }
+            activeNegativeIndex = nextIdx
+            currentNegative = loaded
+            params = params.copy(
+                zoom = 1.0f,
+                panX = 0f,
+                panY = 0f,
+                grainSeed = Random.nextFloat() * 900f + 10f,
+                dodgeBurnPrimitives = emptyList(),
+                showDodgeBurnMask = false
+            )
+            printCropTransform = com.plata.darkroom.model.PrintCropTransform()
+            exportResult = null
+            audio.playFilmLoad()
+            postBanner(PlataL10n.trf("底片 %@ / %@", appLanguage, nextIdx + 1, files.size))
+        }
+    }
+
+    fun resolveRecipeTitle(recipeId: String, fallbackName: String): String {
+        val matched = recipes.firstOrNull { it.id == recipeId }
+            ?: com.plata.darkroom.model.BuiltInFilms.findByIdIncludingLegacy(recipeId)
+        return matched?.let { PlataL10n.tr(it.displayNameZh, appLanguage) } ?: fallbackName
+    }
+
     LaunchedEffect(Unit) {
-        val (ref, latest) = withContext(Dispatchers.IO) {
+        val (ref, latest, files) = withContext(Dispatchers.IO) {
             val r = SampleNegativeGenerator.loadReferencePhoto(context)
-            val l = negativeStorage.loadLatestNegative() ?: r
-            r to l
+            val fList = negativeStorage.listCommittedNegativeFiles()
+            val l = fList.firstOrNull()?.let { negativeStorage.loadNegativeFile(it) } ?: r
+            Triple(r, l, fList)
         }
         samplePhoto = ref
         currentNegative = latest
-        diagnostics.log("Storage", "Reference & latest negative loaded (${latest.width}x${latest.height})")
+        negativeFiles = files
+        negativeCount = files.size
+        activeNegativeIndex = 0
+        diagnostics.log("Storage", "Reference & latest negative loaded (${latest.width}x${latest.height}, vault=${files.size})")
 
         // Silent non-blocking startup OTA check against GitHub Releases feed (direct flavor only)
         if (BuildConfig.ENABLE_SELF_UPDATER) {
@@ -481,7 +536,10 @@ private fun PlataAppRoot(
                     }
                     if (savedBmp != null) {
                         currentNegative = savedBmp
-                        negativeCount = negativeStorage.loadNegativeCount()
+                        val updatedFiles = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
+                        negativeFiles = updatedFiles
+                        negativeCount = updatedFiles.size
+                        activeNegativeIndex = 0
                         val exportParams = params.copy(grainSeed = capturedSeed, showOriginal = false)
                         val exportRes = withContext(Dispatchers.IO) {
                             runCatching {
@@ -793,9 +851,12 @@ private fun PlataAppRoot(
                         return@launch
                     }
                     currentNegative = imported
-                    if (updatedCount != null) {
-                        negativeCount = updatedCount
-                    }
+                    val updatedFiles = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
+                    negativeFiles = updatedFiles
+                    negativeCount = updatedFiles.size
+                    activeNegativeIndex = 0
+                    printCropTransform = com.plata.darkroom.model.PrintCropTransform()
+                    exportResult = null
                     params = params.copy(
                         zoom = 1.0f,
                         panX = 0f,
@@ -2083,22 +2144,28 @@ private fun PlataAppRoot(
                                 useSpectralLUT = spectralEngineEnabled
                             )
                             activeMemorySlot = slotIdx
+                            val stockTitle = resolveRecipeTitle(saved.recipeId, saved.recipeName)
+                            val filterTitle = PlataL10n.tr(saved.params.colorFilter.labelZh, appLanguage)
                             diagnostics.log("Darkroom", "Recalled R$slotIdx (${saved.recipeName})")
-                            postBanner("R$slotIdx · ${saved.recipeName} · ${saved.params.colorFilter.code} · ${PlataL10n.tr("长按R设定", appLanguage)}")
+                            postBanner("R$slotIdx · $stockTitle · $filterTitle · ${PlataL10n.tr("长按R设定", appLanguage)}")
                         } else {
                             audio.playFilmLoad()
                             memorySlots = recipeRepo.saveMemorySlot(slotIdx, params)
                             activeMemorySlot = slotIdx
+                            val stockTitle = resolveRecipeTitle(params.baseRecipeId, params.baseRecipeName)
+                            val filterTitle = PlataL10n.tr(params.colorFilter.labelZh, appLanguage)
                             diagnostics.log("Darkroom", "Saved R$slotIdx (${params.baseRecipeName})")
-                            postBanner(PlataL10n.trf("已存入 R%@ · %@", appLanguage, slotIdx, params.baseRecipeName))
+                            postBanner(PlataL10n.trf("已存入 R%@ · %@", appLanguage, slotIdx, "$stockTitle · $filterTitle"))
                         }
                     },
                     onMemorySlotOverwrite = { slotIdx ->
                         audio.playFilmLoad()
                         memorySlots = recipeRepo.saveMemorySlot(slotIdx, params)
                         activeMemorySlot = slotIdx
+                        val stockTitle = resolveRecipeTitle(params.baseRecipeId, params.baseRecipeName)
+                        val filterTitle = PlataL10n.tr(params.colorFilter.labelZh, appLanguage)
                         diagnostics.log("Darkroom", "Saved R$slotIdx (${params.baseRecipeName})")
-                        postBanner(PlataL10n.trf("已存入 R%@ · %@", appLanguage, slotIdx, params.baseRecipeName))
+                        postBanner(PlataL10n.trf("已存入 R%@ · %@", appLanguage, slotIdx, "$stockTitle · $filterTitle"))
                     },
                     onMemorySlotClear = { slotIdx ->
                         audio.playSwitchSnap()
@@ -2127,7 +2194,9 @@ private fun PlataAppRoot(
                                         useSpectralLUT = spectralEngineEnabled
                                     )
                                     activeMemorySlot = 1
-                                    postBanner("R1 · ${saved.recipeName} · ${saved.params.colorFilter.code} · ${PlataL10n.tr("长按R设定", appLanguage)}")
+                                    val stockTitle = resolveRecipeTitle(saved.recipeId, saved.recipeName)
+                                    val filterTitle = PlataL10n.tr(saved.params.colorFilter.labelZh, appLanguage)
+                                    postBanner("R1 · $stockTitle · $filterTitle · ${PlataL10n.tr("长按R设定", appLanguage)}")
                                 }
                             }
                             1 -> {
@@ -2147,7 +2216,9 @@ private fun PlataAppRoot(
                                         useSpectralLUT = spectralEngineEnabled
                                     )
                                     activeMemorySlot = 2
-                                    postBanner("R2 · ${saved.recipeName} · ${saved.params.colorFilter.code} · ${PlataL10n.tr("长按R设定", appLanguage)}")
+                                    val stockTitle = resolveRecipeTitle(saved.recipeId, saved.recipeName)
+                                    val filterTitle = PlataL10n.tr(saved.params.colorFilter.labelZh, appLanguage)
+                                    postBanner("R2 · $stockTitle · $filterTitle · ${PlataL10n.tr("长按R设定", appLanguage)}")
                                 }
                             }
                             2 -> {
@@ -2167,7 +2238,9 @@ private fun PlataAppRoot(
                                         useSpectralLUT = spectralEngineEnabled
                                     )
                                     activeMemorySlot = 3
-                                    postBanner("R3 · ${saved.recipeName} · ${saved.params.colorFilter.code} · ${PlataL10n.tr("长按R设定", appLanguage)}")
+                                    val stockTitle = resolveRecipeTitle(saved.recipeId, saved.recipeName)
+                                    val filterTitle = PlataL10n.tr(saved.params.colorFilter.labelZh, appLanguage)
+                                    postBanner("R3 · $stockTitle · $filterTitle · ${PlataL10n.tr("长按R设定", appLanguage)}")
                                 }
                             }
                             else -> {
@@ -2271,7 +2344,12 @@ private fun PlataAppRoot(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐冲印", appLanguage)))
-                    }
+                    },
+                    stockDisplayName = resolveRecipeTitle(params.baseRecipeId, params.baseRecipeName),
+                    recipes = recipes,
+                    activeNegativeIndex = activeNegativeIndex,
+                    negativeCount = negativeFiles.size,
+                    onStepNegative = { delta -> stepNegative(delta) }
                 )
             }
 
@@ -2291,6 +2369,14 @@ private fun PlataAppRoot(
                     exportResult = exportResult,
                     statusBanner = statusBanner,
                     audio = audio,
+                    activeNegativeIndex = activeNegativeIndex,
+                    negativeCount = negativeFiles.size,
+                    onStepNegative = { delta -> stepNegative(delta) },
+                    onPickFromGallery = {
+                        galleryPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
                     onSelectMatStyle = { style ->
                         params = params.copy(
                             matStyle = style,

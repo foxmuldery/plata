@@ -130,6 +130,7 @@ struct PLATAApp: App {
                     onBackToCamera: { activeDarkroomSession = nil }
                 )
                 .environmentObject(recipeStore)
+                .environmentObject(negativeVault)
                 .environmentObject(storeManager)
             }
             .sheet(item: $incomingRecipePayload) { payload in
@@ -151,6 +152,8 @@ struct PLATAApp: App {
                     #if DEBUG
                     if ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1" {
                         OrientationController.shared.apply(.landscape)
+                    } else if ProcessInfo.processInfo.environment["PLATA_LAUNCH_PORTRAIT"] == "1" {
+                        OrientationController.shared.apply(.portrait)
                     } else {
                         OrientationController.shared.apply(OpticalPreferences.shared.screenOrientationMode)
                     }
@@ -182,6 +185,14 @@ struct PLATAApp: App {
             .onAppear {
                 if ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1" {
                     OrientationController.shared.apply(.landscape)
+                } else if ProcessInfo.processInfo.environment["PLATA_LAUNCH_PORTRAIT"] == "1" {
+                    OrientationController.shared.apply(.portrait)
+                }
+                if ProcessInfo.processInfo.environment["PLATA_SEED_BATCH"] == "1", negativeVault.negatives.count < 3 {
+                    let seedImg = PlataStarterPhoto.create()
+                    for _ in negativeVault.negatives.count..<3 {
+                        _ = negativeVault.saveNegative(image: seedImg, stockId: recipeStore.selectedStock.id, filter: .off, format: .threeFour)
+                    }
                 }
                 if ProcessInfo.processInfo.environment["PLATA_LAUNCH_DARKROOM"] == "1", activeDarkroomSession == nil {
                     let darkFormat: EaselFormat = (ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1") ? .threeTwo : .threeFour

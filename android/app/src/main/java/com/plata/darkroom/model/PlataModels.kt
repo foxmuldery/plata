@@ -580,12 +580,13 @@ enum class ViewfinderMeterOverlay(
 
 enum class DarkroomParameter(
     val code: String,
-    val labelZh: String
+    val labelZh: String,
+    val headerZh: String
 ) {
-    HIGHLIGHTS("HIGHLIGHTS", "高光"),
-    SHADOWS("SHADOWS", "低光"),
-    GRADE("GRADE", "反差"),
-    GRAIN("GRAIN", "颗粒")
+    HIGHLIGHTS("HIGHLIGHTS", "高光", "高光细节"),
+    SHADOWS("SHADOWS", "低光", "暗部层次"),
+    GRADE("GRADE", "反差", "相纸反差"),
+    GRAIN("GRAIN", "颗粒", "银盐颗粒")
 }
 
 /** Physical enlarger local exposure manipulation tool shapes. */

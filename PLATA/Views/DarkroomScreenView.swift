@@ -75,6 +75,15 @@ enum DarkroomDialKey: String, CaseIterable, Identifiable {
         case .grain:      return PlataL10n.translate("颗粒")
         }
     }
+
+    var localizedHeader: String {
+        switch self {
+        case .highlights: return PlataL10n.translate("高光细节")
+        case .shadows:    return PlataL10n.translate("暗部层次")
+        case .grade:      return PlataL10n.translate("相纸反差")
+        case .grain:      return PlataL10n.translate("银盐颗粒")
+        }
+    }
 }
 
 /// Persisted custom darkroom memory preset slot (M1 / M2 / M3).
@@ -130,35 +139,35 @@ final class DarkroomMemoryStore: ObservableObject {
     }
 
     private func seedDefaultStarterSlots() {
-        let street = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) ?? FilmStock.builtInStocks[2]
-        let ortho = FilmStock.builtInStocks.first(where: { $0.id == "ortho_100" }) ?? FilmStock.builtInStocks[1]
-        let noir = FilmStock.builtInStocks.first(where: { $0.id == "noir_1600" }) ?? FilmStock.builtInStocks[4]
+        let mono = FilmStock.builtInStocks.first(where: { $0.id == "mono_m" }) ?? FilmStock.builtInStocks[0]
+        let street = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) ?? FilmStock.builtInStocks[min(4, FilmStock.builtInStocks.count - 1)]
+        let hiCon = FilmStock.builtInStocks.first(where: { $0.id == "street_hc" }) ?? FilmStock.builtInStocks[min(1, FilmStock.builtInStocks.count - 1)]
 
         var r1Params = street.params
-        r1Params.highlights = 0.8
-        r1Params.shadows = -1.2
-        r1Params.grade = 1.8
-        r1Params.grain = 0.6
+        r1Params.highlights = 0.6
+        r1Params.shadows = -0.8
+        r1Params.grade = 1.2
+        r1Params.grain = 0.4
         r1Params.toning = .silver
 
-        var r2Params = ortho.params
-        r2Params.highlights = -0.6
-        r2Params.shadows = 0.9
-        r2Params.grade = -0.4
-        r2Params.grain = -0.4
+        var r2Params = mono.params
+        r2Params.highlights = -0.5
+        r2Params.shadows = 0.8
+        r2Params.grade = -0.3
+        r2Params.grain = -0.3
         r2Params.toning = .selenium
 
-        var r3Params = noir.params
-        r3Params.highlights = 1.2
-        r3Params.shadows = -1.8
-        r3Params.grade = 2.4
-        r3Params.grain = 1.4
+        var r3Params = hiCon.params
+        r3Params.highlights = 1.0
+        r3Params.shadows = -1.4
+        r3Params.grade = 1.8
+        r3Params.grain = 0.9
         r3Params.toning = .warm
 
         slots = [
-            1: DarkroomMemorySlot(slotIndex: 1, stockId: street.id, stockCode: street.code, filter: .o2, params: r1Params),
-            2: DarkroomMemorySlot(slotIndex: 2, stockId: ortho.id, stockCode: ortho.code, filter: .g11, params: r2Params),
-            3: DarkroomMemorySlot(slotIndex: 3, stockId: noir.id, stockCode: noir.code, filter: .r25, params: r3Params)
+            1: DarkroomMemorySlot(slotIndex: 1, stockId: street.id, stockCode: street.code, filter: .off, params: r1Params),
+            2: DarkroomMemorySlot(slotIndex: 2, stockId: mono.id, stockCode: mono.code, filter: .off, params: r2Params),
+            3: DarkroomMemorySlot(slotIndex: 3, stockId: hiCon.id, stockCode: hiCon.code, filter: .off, params: r3Params)
         ]
         persist()
     }
@@ -185,6 +194,7 @@ struct DarkroomScreenView: View {
     @Environment(\.requestReview) private var requestReview
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var storeManager: StoreManager
+    @EnvironmentObject private var negativeVault: NegativeVault
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
     @ObservedObject private var l10n = PlataL10n.shared
     @ObservedObject private var memoryStore = DarkroomMemoryStore.shared
@@ -194,6 +204,8 @@ struct DarkroomScreenView: View {
     @State var filter: OpticalColorFilter
     @State var format: EaselFormat
     @State private var params: DarkroomRecipeParams
+    @State private var activeNegativeIndex: Int = 0
+    @State private var negativeRevision: Int = 0
 
     @State private var activeKey: DarkroomDialKey = .shadows
     @State private var activeMemorySlot: Int? = nil
@@ -290,6 +302,11 @@ struct DarkroomScreenView: View {
                         developingVeilOpacity: developingVeilOpacity,
                         printSavedBanner: printSavedBanner ?? statusBanner,
                         isLandscape: isLandscape,
+                        negativeIndex: activeNegativeIndex,
+                        negativeCount: negativeVault.negatives.count,
+                        negativeRevision: negativeRevision,
+                        pickerItem: $pickerItem,
+                        onStepNegative: { delta in stepNegative(delta: delta) },
                         onBackToDarkroom: {
                             HapticEngine.shared.keyClick()
                             SoundEngine.shared.playFilterClick()
@@ -391,14 +408,28 @@ struct DarkroomScreenView: View {
                     }
                     sourceImage = img
                     negativeGrainSeed = Float.random(in: 1.0...999.0)
+                    negativeRevision &+= 1
+                    activeNegativeIndex = 0
                     zoom = 1.0
                     pan = .zero
+                    cropTransform = PrintCropTransform()
                     lastExportedPrintImage = nil
                     printSavedBanner = nil
                     HapticEngine.shared.filmLoadConfirm()
                     SoundEngine.shared.playFilmLoad()
                     LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Imported external negative into darkroom (\(Int(img.size.width))x\(Int(img.size.height)))")
                     showStatus(l10n.tr("已载入新底片"))
+                    let snapStockId = baseStock.id
+                    let snapFilter = filter
+                    let snapFormat = format
+                    Task {
+                        _ = await negativeVault.saveNegativeAsync(
+                            image: img,
+                            stockId: snapStockId,
+                            filter: snapFilter,
+                            format: snapFormat
+                        )
+                    }
                 }
             }
         }
@@ -875,9 +906,9 @@ struct DarkroomScreenView: View {
                                     .allowsHitTesting(false)
 
                                 if bypassRaw {
-                                    Text("RAW ORIGINAL")
-                                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                                        .tracking(1.0)
+                                    Text(l10n.tr("彩色原底"))
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .tracking(0.8)
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 4)
@@ -898,8 +929,8 @@ struct DarkroomScreenView: View {
                                             Circle()
                                                 .fill(Color(red: 0.96, green: 0.64, blue: 0.14))
                                                 .frame(width: 5.5, height: 5.5)
-                                            Text("OPTICAL BLOCK · Y2")
-                                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                            Text(l10n.tr("光路阻断 · 切Y2"))
+                                                .font(.system(size: 9.5, weight: .bold))
                                                 .foregroundStyle(Color(red: 0.98, green: 0.78, blue: 0.36))
                                         }
                                         .padding(.horizontal, 8)
@@ -928,7 +959,7 @@ struct DarkroomScreenView: View {
                                             Image(systemName: zoom > 1.05 ? "scope" : "arrow.uturn.backward")
                                                 .font(.system(size: 9.5, weight: .bold))
                                                 .foregroundStyle(PlataColors.crimsonAccent)
-                                            Text(zoom > 1.05 ? String(format: "1:1 GRAIN · %.1f×", zoom) : l10n.tr("已构图 · 复位"))
+                                            Text(zoom > 1.05 ? String(format: "1:1 · %.1f×", zoom) : l10n.tr("已构图 · 复位"))
                                                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                                 .monospacedDigit()
                                                 .foregroundStyle(.white)
@@ -992,9 +1023,24 @@ struct DarkroomScreenView: View {
                                         )
                                         pan = bounds.clamp(start + delta)
                                     }
-                                    .onEnded { _ in
+                                    .onEnded { value in
+                                        let wasPanning = (dragStartPan != nil)
                                         dragStartPan = nil
                                         if pinchStartZoom == nil { isDraggingEasel = false }
+                                        if !wasPanning && negativeVault.negatives.count > 1 && !bypassRaw {
+                                            let bounds = EaselPanGeometry.compute(
+                                                imageAspect: sourceImageAspect,
+                                                viewAspect: viewAspect,
+                                                zoom: zoom
+                                            )
+                                            if !bounds.canPan {
+                                                let dx = value.translation.width
+                                                let dy = value.translation.height
+                                                if abs(dx) > 48 && abs(dx) > abs(dy) * 1.35 {
+                                                    stepNegative(delta: dx < 0 ? 1 : -1)
+                                                }
+                                            }
+                                        }
                                     }
                             )
                             .onTapGesture(count: 2) {
@@ -1067,8 +1113,8 @@ struct DarkroomScreenView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            // Pure centered Easel Aspect Ratio strip (v2.0.0 Zen Darkroom declutter)
-            HStack(spacing: 14) {
+            // Pure centered Easel Aspect Ratio strip + compact negative stepper pill when batch > 1
+            HStack(spacing: negativeVault.negatives.count > 1 ? 6 : 14) {
                 ForEach(EaselFormat.allCases) { f in
                     let isOn = format == f
                     Button {
@@ -1093,7 +1139,7 @@ struct DarkroomScreenView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(isOn ? Color.white : PlataColors.dimEngraving)
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, negativeVault.negatives.count > 1 ? 8 : 10)
                             .frame(minHeight: 36)
                             .background(
                                 isOn
@@ -1104,9 +1150,47 @@ struct DarkroomScreenView: View {
                     }
                     .buttonStyle(.plain)
                 }
+
+                if negativeVault.negatives.count > 1 {
+                    let count = negativeVault.negatives.count
+                    let clampedIdx = min(max(activeNegativeIndex, 0), max(0, count - 1))
+                    HStack(spacing: 4) {
+                        Button {
+                            stepNegative(delta: -1)
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(clampedIdx > 0 ? PlataColors.satinSilverLight : PlataColors.dimEngraving.opacity(0.35))
+                                .frame(width: 24, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Text("\(clampedIdx + 1)/\(count)")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(PlataColors.engravedLabel)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+
+                        Button {
+                            stepNegative(delta: 1)
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(clampedIdx < count - 1 ? PlataColors.satinSilverLight : PlataColors.dimEngraving.opacity(0.35))
+                                .frame(width: 24, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 4)
+                    .background(Color.white.opacity(0.06), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.6))
+                }
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
         }
     }
 
@@ -1126,12 +1210,12 @@ struct DarkroomScreenView: View {
                         Image(systemName: "film")
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(PlataColors.satinSilverMid)
-                        Text(baseStock.code)
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        Text(baseStock.displayName)
+                            .font(.system(size: 11.5, weight: .bold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                        Text("· \(baseStock.displayName)")
-                            .font(.system(size: 10.5, weight: .regular))
+                        Text("· \(baseStock.code)")
+                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                             .foregroundStyle(PlataColors.dimEngraving)
                             .lineLimit(1)
                         Spacer(minLength: 2)
@@ -1164,8 +1248,8 @@ struct DarkroomScreenView: View {
                 } label: {
                     HStack(spacing: 5) {
                         OpticalGlassLensBead(filter: filter, diameter: 13)
-                        Text(filter.rawValue)
-                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        Text(filter.localizedTitle)
+                            .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(filter == .off ? PlataColors.engravedLabel : .white)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
@@ -1187,11 +1271,11 @@ struct DarkroomScreenView: View {
                 HStack(spacing: 0) {
                     ForEach(DarkroomDialKey.allCases) { key in
                         let selected = activeKey == key
-                        Text(key.rawValue)
-                            .font(.system(size: 8.5, weight: selected ? .bold : .medium, design: .monospaced))
+                        Text(key.localizedHeader)
+                            .font(.system(size: 9.0, weight: selected ? .semibold : .regular))
                             .foregroundStyle(selected ? Color.white : PlataColors.dimEngraving)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                            .minimumScaleFactor(0.78)
                             .frame(maxWidth: .infinity)
                     }
                 }
@@ -1363,11 +1447,12 @@ struct DarkroomScreenView: View {
                             .overlay(Circle().stroke(Color.white.opacity(0.45), lineWidth: 0.8))
 
                         VStack(spacing: 0.5) {
-                            Text("PRINT")
-                                .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
-                                .tracking(0.5)
                             Text(l10n.tr("出片"))
-                                .font(.system(size: 8, weight: .bold))
+                                .font(.system(size: 11.5, weight: .heavy))
+                            Text("PRINT")
+                                .font(.system(size: 6.5, weight: .bold, design: .monospaced))
+                                .tracking(0.5)
+                                .opacity(0.62)
                         }
                         .foregroundStyle(Color(white: 0.10))
                     }
@@ -1397,9 +1482,9 @@ struct DarkroomScreenView: View {
         }()
 
         return VStack(spacing: 4) {
-            Text(params.toning.rawValue)
-                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                .tracking(1.0)
+            Text(params.toning.localizedTitle)
+                .font(.system(size: 10.0, weight: .bold))
+                .tracking(1.2)
                 .foregroundStyle(PlataColors.engravedLabel)
 
             // Deep milled horizontal pill trough with chunky brushed-silver sliding thumb lever
@@ -1483,8 +1568,8 @@ struct DarkroomScreenView: View {
                     Text(slotLabel)
                         .font(.system(size: 13.5, weight: .black, design: .monospaced))
                         .foregroundStyle(isSlotActive ? Color.white : PlataColors.satinSilverLight.opacity(0.76))
-                    Text("RECIPE")
-                        .font(.system(size: 6.8, weight: .bold, design: .monospaced))
+                    Text(l10n.tr("配方"))
+                        .font(.system(size: 8.5, weight: .semibold))
                         .tracking(0.6)
                         .foregroundStyle(isSlotActive ? PlataColors.satinSilverLight : PlataColors.dimEngraving)
                 }
@@ -1550,8 +1635,9 @@ struct DarkroomScreenView: View {
             filter = saved.filter
             params = nextParams
             activeMemorySlot = slotIdx
+            let stockName = resolvedStockName(for: saved)
             LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Recalled darkroom recipe R\(slotIdx) (\(saved.stockCode), \(saved.filter.rawValue))")
-            showStatus("R\(slotIdx) · \(saved.stockCode) · \(saved.filter.rawValue) · \(l10n.tr("长按R设定"))")
+            showStatus("R\(slotIdx) · \(stockName) · \(saved.filter.localizedTitle) · \(l10n.tr("长按R设定"))")
         } else {
             handleMemorySlotOverwrite(slotIdx)
         }
@@ -1619,8 +1705,8 @@ struct DarkroomScreenView: View {
                                         .font(.system(size: 13, weight: .black, design: .monospaced))
                                         .foregroundStyle(.white)
                                     if let saved {
-                                        Text("\(saved.stockCode) · \(saved.filter.rawValue) · \(saved.params.toning.localizedTitle)")
-                                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        Text("\(resolvedStockName(for: saved)) · \(saved.filter.localizedTitle) · \(saved.params.toning.localizedTitle)")
+                                            .font(.system(size: 11, weight: .semibold))
                                             .foregroundStyle(PlataColors.satinSilverLight)
                                             .lineLimit(1)
                                     } else {
@@ -1698,13 +1784,69 @@ struct DarkroomScreenView: View {
         applyDarkroomRecipeSlot(slotIdx)
     }
 
+    private func resolvedStockName(for saved: DarkroomMemorySlot) -> String {
+        recipeStore.stocks.first(where: { $0.id == saved.stockId })?.displayName
+            ?? FilmStock.findByIdIncludingLegacy(saved.stockId)?.displayName
+            ?? saved.stockCode
+    }
+
+    private func stepNegative(delta: Int) {
+        let count = negativeVault.negatives.count
+        guard count > 1 else {
+            HapticEngine.shared.dialTick()
+            showStatus(delta > 0 ? l10n.tr("已是最早底片") : l10n.tr("已是最新底片"))
+            return
+        }
+        let nextIdx = activeNegativeIndex + delta
+        if nextIdx < 0 {
+            HapticEngine.shared.dialTick()
+            let msg = l10n.tr("已是最新底片")
+            if isPrintRoomActive { printSavedBanner = msg }
+            showStatus(msg)
+            return
+        }
+        if nextIdx >= count {
+            HapticEngine.shared.dialTick()
+            let msg = l10n.tr("已是最早底片")
+            if isPrintRoomActive { printSavedBanner = msg }
+            showStatus(msg)
+            return
+        }
+        let target = negativeVault.negatives[nextIdx]
+        guard let loaded = negativeVault.loadImage(for: target) else {
+            showStatus(l10n.tr("底片读取失败或文件超限"))
+            return
+        }
+        activeNegativeIndex = nextIdx
+        sourceImage = loaded
+        negativeGrainSeed = Float.random(in: 1.0...999.0)
+        negativeRevision &+= 1
+        zoom = 1.0
+        pan = .zero
+        cropTransform = PrintCropTransform()
+        lastExportedPrintImage = nil
+        HapticEngine.shared.switchSnap()
+        SoundEngine.shared.playFilmLoad()
+        let msg = l10n.trf("底片 %@ / %@", "\(nextIdx + 1)", "\(count)")
+        if isPrintRoomActive {
+            printSavedBanner = msg
+            Task {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                await MainActor.run {
+                    if printSavedBanner == msg { printSavedBanner = nil }
+                }
+            }
+        }
+        showStatus(msg)
+    }
+
     private func handleMemorySlotOverwrite(_ slotIdx: Int) {
         HapticEngine.shared.filmLoadConfirm()
         SoundEngine.shared.playFilmLoad()
         memoryStore.save(slotIndex: slotIdx, stock: baseStock, filter: filter, params: params)
         activeMemorySlot = slotIdx
         LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Saved darkroom recipe R\(slotIdx) (\(baseStock.code), \(filter.rawValue))")
-        showStatus(l10n.trf("已存入 R%@ · %@", "\(slotIdx)", "\(baseStock.code) · \(filter.rawValue)"))
+        showStatus(l10n.trf("已存入 R%@ · %@", "\(slotIdx)", "\(baseStock.displayName) · \(filter.localizedTitle)"))
     }
 
     private func handleMemorySlotClear(_ slotIdx: Int) {
@@ -1732,9 +1874,9 @@ struct DarkroomScreenView: View {
                 HStack {
                     HStack(spacing: 6) {
                         CrimsonPilotDot(size: 6, glow: saved != nil)
-                        Text("MEMORY · M\(slotIdx)")
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .tracking(1.2)
+                        Text(l10n.trf("暗房配方 · R%@", "\(slotIdx)"))
+                            .font(.system(size: 13, weight: .bold))
+                            .tracking(0.8)
                             .foregroundStyle(.white)
                     }
                     Spacer()
@@ -1746,8 +1888,8 @@ struct DarkroomScreenView: View {
                 if let saved {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("\(saved.stockCode) · \(l10n.trf("滤镜 %@", saved.filter.rawValue))")
-                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            Text("\(resolvedStockName(for: saved)) · \(saved.filter.localizedTitle)")
+                                .font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(.white)
                             Spacer()
                             Text(saved.params.toning.localizedTitle)
@@ -1808,8 +1950,8 @@ struct DarkroomScreenView: View {
                         Text(l10n.trf("当前暗房参数将存入 M%@：", "\(slotIdx)"))
                             .font(.system(size: 11))
                             .foregroundStyle(PlataColors.dimEngraving)
-                        Text("\(baseStock.code) · \(l10n.trf("滤镜 %@", filter.rawValue)) · \(params.toning.localizedTitle)")
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        Text("\(baseStock.displayName) · \(filter.localizedTitle) · \(params.toning.localizedTitle)")
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.white)
                         Text(l10n.trf("高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f", Double(params.highlights), Double(params.shadows), Double(params.grade), Double(params.grain)))
                             .font(.system(size: 10.5, design: .monospaced))
@@ -2436,6 +2578,11 @@ private struct PrintRoomScreenView: View {
     let developingVeilOpacity: Double
     let printSavedBanner: String?
     let isLandscape: Bool
+    let negativeIndex: Int
+    let negativeCount: Int
+    let negativeRevision: Int
+    @Binding var pickerItem: PhotosPickerItem?
+    let onStepNegative: (Int) -> Void
     let onBackToDarkroom: () -> Void
     let onBackToCamera: () -> Void
     let onExposePrint: () -> Void
@@ -2574,6 +2721,11 @@ private struct PrintRoomScreenView: View {
             refreshOrientedSourceIfNeeded()
             generateMiniGrayThumbIfNeeded()
         }
+        .onChange(of: negativeRevision) { _, _ in
+            cachedOrientedKey = ""
+            refreshOrientedSourceIfNeeded()
+            generateMiniGrayThumbIfNeeded()
+        }
         .sheet(item: $shareImageItem) { item in
             PrintImageShareSheet(image: item.image)
                 .presentationDetents([.medium, .large])
@@ -2649,12 +2801,19 @@ private struct PrintRoomScreenView: View {
 
             Spacer()
 
-            Text(cropSummaryReadout)
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .tracking(0.4)
-                .foregroundStyle(engravedMuted)
-                .lineLimit(1)
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                HStack(spacing: 4) {
+                    Image(systemName: "photo.badge.plus")
+                        .font(.system(size: 12, weight: .medium))
+                    Text(l10n.t(.importPhoto))
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .foregroundStyle(warmIvory.opacity(0.90))
+                .shadow(color: .black.opacity(0.85), radius: 0.5, y: -0.5)
                 .frame(minWidth: 64, minHeight: 38, alignment: .trailing)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(l10n.t(.importPhoto))
         }
         .padding(.horizontal, 16)
         .padding(.top, 2)
@@ -2681,88 +2840,136 @@ private struct PrintRoomScreenView: View {
                 )
                 .ignoresSafeArea()
 
-                // Overhead museum spotlight conical warm wall-wash beam illuminating the wall-hung print
+                // Layered Dual-Cone Architectural Museum Wall-Wash Beam (Soft-feathered volumetric optics, zero hard polygon edges)
                 Canvas { ctx, size in
                     let topCx = size.width * 0.5
-                    let lampY: CGFloat = 22
-                    var cone = Path()
-                    cone.move(to: CGPoint(x: topCx - 16, y: lampY))
-                    cone.addLine(to: CGPoint(x: topCx + 16, y: lampY))
-                    cone.addLine(to: CGPoint(x: size.width * 0.94, y: size.height * 0.92))
-                    cone.addLine(to: CGPoint(x: size.width * 0.06, y: size.height * 0.92))
-                    cone.closeSubpath()
-                    ctx.fill(
-                        cone,
-                        with: .linearGradient(
-                            Gradient(stops: [
-                                .init(color: Color(red: 255.0 / 255.0, green: 240.0 / 255.0, blue: 210.0 / 255.0).opacity(0.24), location: 0.00),
-                                .init(color: Color(red: 245.0 / 255.0, green: 230.0 / 255.0, blue: 204.0 / 255.0).opacity(0.11), location: 0.38),
-                                .init(color: Color(red: 235.0 / 255.0, green: 222.0 / 255.0, blue: 200.0 / 255.0).opacity(0.03), location: 0.74),
-                                .init(color: Color.clear, location: 1.00)
-                            ]),
-                            startPoint: CGPoint(x: topCx, y: lampY),
-                            endPoint: CGPoint(x: topCx, y: size.height * 0.92)
+                    let lampY: CGFloat = 34
+                    ctx.drawLayer { layer in
+                        layer.addFilter(.blur(radius: 14))
+                        // Outer soft museum wall-wash cone
+                        var outerCone = Path()
+                        outerCone.move(to: CGPoint(x: topCx - 16, y: lampY))
+                        outerCone.addLine(to: CGPoint(x: topCx + 16, y: lampY))
+                        outerCone.addLine(to: CGPoint(x: size.width * 0.96, y: size.height * 0.94))
+                        outerCone.addLine(to: CGPoint(x: size.width * 0.04, y: size.height * 0.94))
+                        outerCone.closeSubpath()
+                        layer.fill(
+                            outerCone,
+                            with: .linearGradient(
+                                Gradient(stops: [
+                                    .init(color: Color(red: 255.0 / 255.0, green: 238.0 / 255.0, blue: 204.0 / 255.0).opacity(0.24), location: 0.00),
+                                    .init(color: Color(red: 248.0 / 255.0, green: 230.0 / 255.0, blue: 198.0 / 255.0).opacity(0.11), location: 0.38),
+                                    .init(color: Color(red: 236.0 / 255.0, green: 220.0 / 255.0, blue: 192.0 / 255.0).opacity(0.03), location: 0.74),
+                                    .init(color: Color.clear, location: 1.00)
+                                ]),
+                                startPoint: CGPoint(x: topCx, y: lampY),
+                                endPoint: CGPoint(x: topCx, y: size.height * 0.94)
+                            )
                         )
-                    )
+
+                        // Inner focused warm-tungsten Fresnel optical hotspot cone (feathered into outer cone)
+                        var innerCone = Path()
+                        innerCone.move(to: CGPoint(x: topCx - 12, y: lampY))
+                        innerCone.addLine(to: CGPoint(x: topCx + 12, y: lampY))
+                        innerCone.addLine(to: CGPoint(x: size.width * 0.76, y: size.height * 0.76))
+                        innerCone.addLine(to: CGPoint(x: size.width * 0.24, y: size.height * 0.76))
+                        innerCone.closeSubpath()
+                        layer.fill(
+                            innerCone,
+                            with: .linearGradient(
+                                Gradient(stops: [
+                                    .init(color: Color(red: 255.0 / 255.0, green: 245.0 / 255.0, blue: 222.0 / 255.0).opacity(0.24), location: 0.00),
+                                    .init(color: Color(red: 255.0 / 255.0, green: 236.0 / 255.0, blue: 202.0 / 255.0).opacity(0.09), location: 0.44),
+                                    .init(color: Color.clear, location: 1.00)
+                                ]),
+                                startPoint: CGPoint(x: topCx, y: lampY),
+                                endPoint: CGPoint(x: topCx, y: size.height * 0.76)
+                            )
+                        )
+                    }
                 }
                 .allowsHitTesting(false)
 
                 RadialGradient(
                     colors: [
-                        Color(red: 255.0 / 255.0, green: 240.0 / 255.0, blue: 212.0 / 255.0).opacity(0.16),
+                        Color(red: 255.0 / 255.0, green: 240.0 / 255.0, blue: 208.0 / 255.0).opacity(0.20),
+                        Color(red: 248.0 / 255.0, green: 232.0 / 255.0, blue: 200.0 / 255.0).opacity(0.06),
                         Color.clear
                     ],
-                    center: UnitPoint(x: 0.5, y: 0.16),
-                    startRadius: 8,
-                    endRadius: max(geo.size.width, geo.size.height) * 0.66
+                    center: UnitPoint(x: 0.5, y: 0.14),
+                    startRadius: 4,
+                    endRadius: max(geo.size.width, geo.size.height) * 0.62
                 )
                 .allowsHitTesting(false)
 
-                // Sculpted Overhead Museum Gallery Track Pendant Spotlight Lamp
-                VStack(spacing: 0) {
-                    // Track rail stem
-                    Rectangle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(white: 0.16), Color(white: 0.34), Color(white: 0.12)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: 5.5, height: 9)
-                    // Anodized matte-black cylindrical gallery lamp hood with warm brass collar
-                    ZStack(alignment: .bottom) {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(white: 0.14), Color(white: 0.32), Color(white: 0.12)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: 40, height: 12)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .stroke(Color(red: 212.0 / 255.0, green: 182.0 / 255.0, blue: 132.0 / 255.0).opacity(0.42), lineWidth: 0.7)
-                            )
-                        // Warm glowing gallery bulb aperture rim
-                        Capsule()
-                            .fill(Color(red: 255.0 / 255.0, green: 244.0 / 255.0, blue: 218.0 / 255.0))
-                            .frame(width: 28, height: 3.2)
-                            .shadow(color: Color(red: 255.0 / 255.0, green: 232.0 / 255.0, blue: 180.0 / 255.0).opacity(0.92), radius: 7, y: 3)
-                            .offset(y: 1.0)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .allowsHitTesting(false)
+                // Sculpted German Architectural Museum Track Spotlight (Track Rail + Power Adapter + Gimbal Yoke + 5-Fin CNC Heat-Sink Barrel + Fresnel Lens)
+                GalleryTrackSpotlightFixture()
+                    .frame(width: 152, height: 44)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
 
-                // Wall-hung Exhibition Print with generous architectural gallery wall breathing space under pendant lamp
+                // Wall-hung Exhibition Print with generous architectural gallery wall breathing space under track spotlight
+                let showStepper = negativeCount > 1
                 let maxW = max(140, geo.size.width - 78)
-                let maxH = max(140, geo.size.height - 76)
+                let maxH = max(140, geo.size.height - (showStepper ? 104 : 84))
 
                 framedExhibitionPreview(maxW: maxW, maxH: maxH)
-                    .padding(.top, 32)
-                    .padding(.bottom, 8)
+                    .padding(.top, 42)
+                    .padding(.bottom, showStepper ? 28 : 8)
+
+                // Subtle crop/straighten readout chip when in CROP tab or modified
+                if activeTab == .crop || cropTransform.aspect != .original || abs(cropTransform.straightenDegrees) >= 0.05 || cropTransform.normalizedQuarterTurns > 0 {
+                    Text(cropSummaryReadout)
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .tracking(0.4)
+                        .foregroundStyle(warmIvory.opacity(0.76))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(workbenchWell.opacity(0.76), in: Capsule())
+                        .overlay(Capsule().stroke(warmHairline.opacity(0.18), lineWidth: 0.6))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.top, 8)
+                        .padding(.trailing, 12)
+                        .allowsHitTesting(false)
+                }
+
+                // Architectural Negative Batch Stepper Pill (‹ 1 / N ›)
+                if showStepper {
+                    let clampedIdx = min(max(negativeIndex, 0), max(0, negativeCount - 1))
+                    HStack(spacing: 6) {
+                        Button {
+                            onStepNegative(-1)
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(clampedIdx > 0 ? warmIvory : engravedMuted.opacity(0.32))
+                                .frame(width: 28, height: 26)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Text("\(clampedIdx + 1) / \(negativeCount)")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(warmIvory.opacity(0.88))
+
+                        Button {
+                            onStepNegative(1)
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(clampedIdx < negativeCount - 1 ? warmIvory : engravedMuted.opacity(0.32))
+                                .frame(width: 28, height: 26)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 6)
+                    .background(workbenchWell.opacity(0.84), in: Capsule())
+                    .overlay(Capsule().stroke(warmHairline.opacity(0.22), lineWidth: 0.7))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 6)
+                }
 
                 if let printSavedBanner {
                     HStack(spacing: 6) {
@@ -2778,11 +2985,30 @@ private struct PrintRoomScreenView: View {
                     .background(workbenchWell.opacity(0.94), in: Capsule())
                     .overlay(Capsule().stroke(warmHairline.opacity(0.32), lineWidth: 0.8))
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 28)
+                    .padding(.top, 36)
                     .allowsHitTesting(false)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 26)
+                    .onEnded { val in
+                        guard negativeCount > 1, !isAdjustingCrop else { return }
+                        let srcW = max(1, displaySourceImage.size.width * displaySourceImage.scale)
+                        let srcH = max(1, displaySourceImage.size.height * displaySourceImage.scale)
+                        let canCropPan = (activeTab == .crop && cropTransform.canPan(srcAspect: srcW / srcH, targetRatio: resolvedRatio))
+                        guard !canCropPan else { return }
+                        if activeTab == .mount && cropTransform.canPan(srcAspect: srcW / srcH, targetRatio: resolvedRatio) {
+                            // Even in mount tab, allow clear horizontal swipe when drag started outside crop or exceeds swipe threshold cleanly
+                        }
+                        let dx = val.translation.width
+                        let dy = val.translation.height
+                        if abs(dx) > 48 && abs(dx) > abs(dy) * 1.35 {
+                            onStepNegative(dx < 0 ? 1 : -1)
+                        }
+                    }
+            )
         }
     }
 
@@ -2954,7 +3180,7 @@ private struct PrintRoomScreenView: View {
             let srcW = max(1, displaySourceImage.size.width * displaySourceImage.scale)
             let srcH = max(1, displaySourceImage.size.height * displaySourceImage.scale)
             let srcAspect = srcW / srcH
-            let canDragPhoto = (activeTab == .crop || cropTransform.canPan(srcAspect: srcAspect, targetRatio: resolvedRatio))
+            let canDragPhoto = (activeTab == .crop)
             let glPan = cropTransform.previewShaderPan(srcAspect: srcAspect, targetRatio: resolvedRatio)
 
             ZStack {
@@ -3003,7 +3229,7 @@ private struct PrintRoomScreenView: View {
             .frame(width: w, height: h)
             .clipped()
             .contentShape(Rectangle())
-            .gesture(
+            .simultaneousGesture(
                 DragGesture(minimumDistance: 2)
                     .onChanged { val in
                         guard canDragPhoto else { return }
@@ -3947,6 +4173,197 @@ private struct StraightenVernierRuler: View {
             }
         }
         .frame(height: 24)
+    }
+}
+
+/// Sculpted German architectural museum gallery track spotlight fixture (ERCO / Bauhaus inspired):
+/// Anodized ceiling track rail w/ recessed busbar, cylindrical power adapter, gimbal yoke w/ slotted screws,
+/// 5-rib CNC heat-sink aluminum barrel, champagne-brass snoot collar & warm tungsten Fresnel lens.
+private struct GalleryTrackSpotlightFixture: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let cx = size.width * 0.5
+
+            // 1. Ceiling anodized aluminum track rail with recessed channel & twin busbar hairline
+            let railW: CGFloat = 132
+            let railRect = CGRect(x: cx - railW * 0.5, y: 0, width: railW, height: 5.5)
+            ctx.fill(
+                Path(roundedRect: railRect, cornerRadius: 1.0),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: Color(white: 0.14), location: 0.0),
+                        .init(color: Color(white: 0.28), location: 0.28),
+                        .init(color: Color(white: 0.16), location: 0.72),
+                        .init(color: Color(white: 0.08), location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: railRect.minX, y: 0),
+                    endPoint: CGPoint(x: railRect.maxX, y: 0)
+                )
+            )
+            // Recessed busbar groove along bottom edge of track
+            let groove = CGRect(x: cx - railW * 0.46, y: 3.4, width: railW * 0.92, height: 1.4)
+            ctx.fill(Path(groove), with: .color(Color.black.opacity(0.75)))
+            var busbar = Path()
+            busbar.move(to: CGPoint(x: cx - railW * 0.44, y: 4.1))
+            busbar.addLine(to: CGPoint(x: cx + railW * 0.44, y: 4.1))
+            ctx.stroke(busbar, with: .color(Color(red: 214.0 / 255.0, green: 184.0 / 255.0, blue: 132.0 / 255.0).opacity(0.32)), lineWidth: 0.5)
+
+            // 2. Cylindrical track power adapter block clamped onto rail
+            let adapterW: CGFloat = 24
+            let adapterRect = CGRect(x: cx - adapterW * 0.5, y: 3.8, width: adapterW, height: 6.8)
+            ctx.fill(
+                Path(roundedRect: adapterRect, cornerRadius: 1.8),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: Color(white: 0.11), location: 0.0),
+                        .init(color: Color(white: 0.30), location: 0.32),
+                        .init(color: Color(white: 0.16), location: 0.68),
+                        .init(color: Color(white: 0.07), location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: adapterRect.minX, y: 0),
+                    endPoint: CGPoint(x: adapterRect.maxX, y: 0)
+                )
+            )
+            ctx.stroke(Path(roundedRect: adapterRect, cornerRadius: 1.8), with: .color(Color.white.opacity(0.14)), lineWidth: 0.5)
+
+            // 3. Machined vertical pivot stem + U-shaped architectural gimbal yoke flanking the barrel
+            let stemRect = CGRect(x: cx - 2.4, y: 10.2, width: 4.8, height: 4.6)
+            ctx.fill(
+                Path(stemRect),
+                with: .linearGradient(
+                    Gradient(colors: [Color(white: 0.20), Color(white: 0.56), Color(white: 0.18)]),
+                    startPoint: CGPoint(x: stemRect.minX, y: 0),
+                    endPoint: CGPoint(x: stemRect.maxX, y: 0)
+                )
+            )
+
+            let yokeHalfW: CGFloat = 24.5
+            var yoke = Path()
+            yoke.move(to: CGPoint(x: cx - yokeHalfW, y: 24.5))
+            yoke.addLine(to: CGPoint(x: cx - yokeHalfW, y: 15.2))
+            yoke.addQuadCurve(to: CGPoint(x: cx - yokeHalfW + 4.5, y: 13.0), control: CGPoint(x: cx - yokeHalfW, y: 13.0))
+            yoke.addLine(to: CGPoint(x: cx + yokeHalfW - 4.5, y: 13.0))
+            yoke.addQuadCurve(to: CGPoint(x: cx + yokeHalfW, y: 15.2), control: CGPoint(x: cx + yokeHalfW, y: 13.0))
+            yoke.addLine(to: CGPoint(x: cx + yokeHalfW, y: 24.5))
+            ctx.stroke(yoke, with: .color(Color(white: 0.34)), style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
+            ctx.stroke(yoke, with: .color(Color.white.opacity(0.24)), style: StrokeStyle(lineWidth: 0.65, lineCap: .round, lineJoin: .round))
+
+            // 4. Sculpted cylindrical anodized aluminum spotlight barrel (width 42, height 19.5)
+            let barrelW: CGFloat = 42
+            let barrelH: CGFloat = 19.5
+            let barrelRect = CGRect(x: cx - barrelW * 0.5, y: 15.0, width: barrelW, height: barrelH)
+            let barrelPath = Path(roundedRect: barrelRect, cornerRadius: 4.2)
+
+            // Soft ambient drop shadow behind lamp head onto gallery wall
+            ctx.drawLayer { layer in
+                layer.addFilter(.shadow(color: Color.black.opacity(0.68), radius: 5, x: 0, y: 3))
+                layer.fill(barrelPath, with: .color(Color(white: 0.10)))
+            }
+
+            ctx.fill(
+                barrelPath,
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: Color(white: 0.09), location: 0.00),
+                        .init(color: Color(white: 0.30), location: 0.28),
+                        .init(color: Color(white: 0.19), location: 0.54),
+                        .init(color: Color(white: 0.11), location: 0.80),
+                        .init(color: Color(white: 0.06), location: 1.00)
+                    ]),
+                    startPoint: CGPoint(x: barrelRect.minX, y: 0),
+                    endPoint: CGPoint(x: barrelRect.maxX, y: 0)
+                )
+            )
+
+            // 5 precision CNC radial heat-sink cooling ribs across upper barrel
+            for i in 0..<5 {
+                let fy = barrelRect.minY + 2.6 + CGFloat(i) * 2.25
+                var grooveLine = Path()
+                grooveLine.move(to: CGPoint(x: barrelRect.minX + 1.2, y: fy))
+                grooveLine.addLine(to: CGPoint(x: barrelRect.maxX - 1.2, y: fy))
+                ctx.stroke(grooveLine, with: .color(Color.black.opacity(0.74)), lineWidth: 0.95)
+
+                var crestLine = Path()
+                crestLine.move(to: CGPoint(x: barrelRect.minX + 2.2, y: fy + 0.85))
+                crestLine.addLine(to: CGPoint(x: barrelRect.maxX - 2.2, y: fy + 0.85))
+                ctx.stroke(crestLine, with: .color(Color.white.opacity(0.18)), lineWidth: 0.55)
+            }
+
+            // Machined champagne-brass optical snoot collar ring framing lower barrel
+            let collarY = barrelRect.maxY - 3.6
+            var collar = Path()
+            collar.move(to: CGPoint(x: barrelRect.minX + 0.8, y: collarY))
+            collar.addLine(to: CGPoint(x: barrelRect.maxX - 0.8, y: collarY))
+            ctx.stroke(
+                collar,
+                with: .linearGradient(
+                    Gradient(colors: [
+                        Color(red: 152.0 / 255.0, green: 126.0 / 255.0, blue: 86.0 / 255.0).opacity(0.72),
+                        Color(red: 232.0 / 255.0, green: 204.0 / 255.0, blue: 150.0 / 255.0).opacity(0.92),
+                        Color(red: 146.0 / 255.0, green: 120.0 / 255.0, blue: 80.0 / 255.0).opacity(0.68)
+                    ]),
+                    startPoint: CGPoint(x: barrelRect.minX, y: collarY),
+                    endPoint: CGPoint(x: barrelRect.maxX, y: collarY)
+                ),
+                lineWidth: 1.15
+            )
+            ctx.stroke(barrelPath, with: .color(Color.white.opacity(0.16)), lineWidth: 0.65)
+
+            // Twin slotted steel pivot tension screws where gimbal yoke clamps barrel
+            for side in [-1.0, 1.0] {
+                let sx = cx + CGFloat(side) * yokeHalfW
+                let sy: CGFloat = 24.4
+                let r: CGFloat = 2.4
+                let sRect = CGRect(x: sx - r, y: sy - r, width: r * 2, height: r * 2)
+                ctx.fill(
+                    Path(ellipseIn: sRect),
+                    with: .radialGradient(
+                        Gradient(colors: [Color(white: 0.86), Color(white: 0.42), Color(white: 0.18)]),
+                        center: CGPoint(x: sx - 0.6, y: sy - 0.6),
+                        startRadius: 0.2,
+                        endRadius: r * 1.2
+                    )
+                )
+                ctx.stroke(Path(ellipseIn: sRect), with: .color(Color.black.opacity(0.75)), lineWidth: 0.5)
+                var slot = Path()
+                slot.move(to: CGPoint(x: sx - 1.3, y: sy - 0.5))
+                slot.addLine(to: CGPoint(x: sx + 1.3, y: sy + 0.5))
+                ctx.stroke(slot, with: .color(Color.black.opacity(0.85)), lineWidth: 0.65)
+            }
+
+            // 5. Recessed warm-tungsten Fresnel optical lens mouth & volumetric specular bloom
+            let lensW: CGFloat = 31.0
+            let lensH: CGFloat = 4.0
+            let lensRect = CGRect(x: cx - lensW * 0.5, y: barrelRect.maxY - 1.6, width: lensW, height: lensH)
+            // Outer warm optical halo directly below lens snoot
+            ctx.drawLayer { layer in
+                layer.addFilter(.blur(radius: 5.5))
+                let glowRect = CGRect(x: cx - 19, y: barrelRect.maxY - 1.0, width: 38, height: 7.5)
+                layer.fill(
+                    Path(ellipseIn: glowRect),
+                    with: .color(Color(red: 255.0 / 255.0, green: 232.0 / 255.0, blue: 176.0 / 255.0).opacity(0.85))
+                )
+            }
+            // Bright incandescent Fresnel core
+            ctx.fill(
+                Path(ellipseIn: lensRect),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: Color(red: 242.0 / 255.0, green: 212.0 / 255.0, blue: 158.0 / 255.0), location: 0.0),
+                        .init(color: Color(red: 255.0 / 255.0, green: 249.0 / 255.0, blue: 232.0 / 255.0), location: 0.5),
+                        .init(color: Color(red: 242.0 / 255.0, green: 212.0 / 255.0, blue: 158.0 / 255.0), location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: lensRect.minX, y: lensRect.midY),
+                    endPoint: CGPoint(x: lensRect.maxX, y: lensRect.midY)
+                )
+            )
+            // Subtle glass Fresnel ring rib
+            ctx.stroke(
+                Path(ellipseIn: lensRect.insetBy(dx: 3.5, dy: 0.7)),
+                with: .color(Color.white.opacity(0.75)),
+                lineWidth: 0.55
+            )
+        }
     }
 }
 
