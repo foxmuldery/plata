@@ -30,19 +30,72 @@ struct ExhibitionPlaqueSpec: Equatable, Sendable {
     }
 
     /// 7-step silver-gelatin archival tonal palette matching the active paper toning.
-    static func swatchColors(for toning: PaperToning) -> [UIColor] {
-        let stops: [CGFloat] = [0.06, 0.19, 0.34, 0.50, 0.67, 0.82, 0.93]
+    /// Film-stock-aware & chemistry-amplified 7-step silver-gelatin tonal wedge so each emulsion's
+    /// characteristic H&D curve (high-key Frost vs crushed Hi-Con vs matte Cine vs infrared cliff)
+    /// AND paper toning chemistry (Silver / Selenium plum / Warm sepia-ivory) are visibly distinct at a glance.
+    static func swatchColors(for toning: PaperToning, stockCode: String = "") -> [UIColor] {
+        let code = stockCode.uppercased()
+        let stops: [CGFloat]
+        var stockTint: (r: CGFloat, g: CGFloat, b: CGFloat) = (0, 0, 0)
+
+        if code.contains("FROST") || code.contains("AIR") {
+            // Luminous high-key platinum silver — visibly airy open shadows & bright steps
+            stops = [0.22, 0.39, 0.55, 0.70, 0.83, 0.92, 0.98]
+            stockTint = (-0.015, 0.005, 0.032)
+        } else if code.contains("HI-CON") || code.contains("HICON") {
+            // Razor-hard graphic street contrast — deep ink-black toe + steep midtone cliff
+            stops = [0.02, 0.05, 0.14, 0.46, 0.83, 0.95, 0.99]
+        } else if code.contains("INFRA") {
+            // Infrared Wood-Effect cliff — pitch-black sky stops jumping into glowing white foliage stops
+            stops = [0.01, 0.04, 0.18, 0.58, 0.88, 0.96, 1.00]
+            stockTint = (0.012, -0.004, -0.016)
+        } else if code.contains("GRIT") || code.contains("NOIR") {
+            // Pushed low-light reportage — heavy dense shadows with punchy specular whites
+            stops = [0.02, 0.07, 0.17, 0.37, 0.66, 0.87, 0.97]
+        } else if code.contains("CINE") {
+            // Classic cinema double-X — lifted charcoal matte shadows & smooth rolled highlights
+            stops = [0.13, 0.23, 0.36, 0.49, 0.63, 0.76, 0.88]
+            stockTint = (-0.008, 0.006, 0.012)
+        } else if code.contains("INSTANT") {
+            // Vintage instant peel-apart — lifted warm-matte blacks & creamy pearl whites
+            stops = [0.16, 0.27, 0.40, 0.54, 0.68, 0.81, 0.92]
+            stockTint = (0.024, 0.012, -0.022)
+        } else if code.contains("MONO") || code.contains("PAN") {
+            // Textbook German archival 7-zone linear staircase
+            stops = [0.05, 0.18, 0.34, 0.50, 0.66, 0.82, 0.95]
+        } else {
+            // STREET 400 classic reportage S-curve
+            stops = [0.03, 0.12, 0.28, 0.50, 0.73, 0.88, 0.97]
+        }
+
         return stops.map { l in
+            var r: CGFloat
+            var g: CGFloat
+            var b: CGFloat
             switch toning {
             case .silver:
-                return UIColor(red: l * 0.985, green: l * 0.990, blue: min(1.0, l * 1.005), alpha: 1.0)
+                // Crisp cool steel-blue pure silver gelatin
+                r = l * 0.955
+                g = l * 0.985
+                b = min(1.0, l * 1.038)
             case .selenium:
-                let shadowPlum = (1.0 - l) * 0.022
-                return UIColor(red: min(1.0, l + shadowPlum * 0.55), green: max(0.0, l - shadowPlum * 0.45), blue: min(1.0, l + shadowPlum), alpha: 1.0)
+                // Distinct archival plum-aubergine selenium toning in deep shadows & midtones
+                let p = sin(l * .pi) * 0.072 + (1.0 - l) * 0.052
+                r = min(1.0, l + p * 0.68)
+                g = max(0.0, l - p * 0.52)
+                b = min(1.0, l + p * 1.18)
             case .warm:
-                let midWarm = sin(l * .pi) * 0.032 + l * 0.015
-                return UIColor(red: min(1.0, l + midWarm), green: min(1.0, l + midWarm * 0.42), blue: max(0.0, l - midWarm * 0.65), alpha: 1.0)
+                // Distinct warm chlorobromide sepia-amber & museum ivory highlights
+                let w = sin(l * .pi) * 0.095 + l * 0.032
+                r = min(1.0, l + w * 1.08)
+                g = min(1.0, l + w * 0.44)
+                b = max(0.0, l - w * 0.95)
             }
+            let midWeight = sin(l * .pi) * 0.85 + 0.15
+            r = min(1.0, max(0.0, r + stockTint.r * midWeight))
+            g = min(1.0, max(0.0, g + stockTint.g * midWeight))
+            b = min(1.0, max(0.0, b + stockTint.b * midWeight))
+            return UIColor(red: r, green: g, blue: b, alpha: 1.0)
         }
     }
 }
@@ -1525,7 +1578,7 @@ final class MonochromeEngine: @unchecked Sendable {
                 xCursor += dateSize.width + max(12.0, shortEdge * 0.016)
             }
             if plaque.showTonalSwatches {
-                let swatches = ExhibitionPlaqueSpec.swatchColors(for: toning)
+                let swatches = ExhibitionPlaqueSpec.swatchColors(for: toning, stockCode: plaque.stockCode)
                 let swatchW = max(15.0, (shortEdge * 0.020).rounded())
                 let swatchH = max(11.0, (shortEdge * 0.014).rounded())
                 let gap = max(1.5, (shortEdge * 0.0022).rounded())
@@ -1673,7 +1726,7 @@ final class MonochromeEngine: @unchecked Sendable {
         }
 
         if plaque.showTonalSwatches {
-            let swatches = ExhibitionPlaqueSpec.swatchColors(for: toning)
+            let swatches = ExhibitionPlaqueSpec.swatchColors(for: toning, stockCode: plaque.stockCode)
             let gap = max(1.5, (shortEdge * 0.0024).rounded())
             let maxTotalW = min(textMaxW, max(120.0, shortEdge * 0.175))
             let swatchW = max(10.0, ((maxTotalW - gap * 6.0) / 7.0).rounded(.down))

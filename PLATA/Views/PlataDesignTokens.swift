@@ -2063,6 +2063,7 @@ struct HalfMoonEVDial: View {
     @State private var continuousEV: CGFloat = 0
     @State private var dragStartEV: CGFloat? = nil
     @State private var lastEmittedEV: Float = 0
+    @State private var lastEVTapTime: CFTimeInterval = 0
 
     var body: some View {
         let isOffset = abs(evBias) > 0.05
@@ -2228,12 +2229,7 @@ struct HalfMoonEVDial: View {
         }
         .frame(width: 78, height: 138)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) {
-            continuousEV = 0
-            lastEmittedEV = 0
-            onEVChange(0.0, true)
-        }
-        .gesture(
+        .highPriorityGesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { val in
                     if dragStartEV == nil {
@@ -2260,14 +2256,25 @@ struct HalfMoonEVDial: View {
                 .onEnded { val in
                     let wasTap = abs(val.translation.width) < 7 && abs(val.translation.height) < 7
                     if wasTap {
-                        let step: Float = (val.location.y < 69) ? 0.3 : -0.3
-                        let nextRaw = min(max(evBias + step, -2.0), 2.0)
-                        let rounded = (nextRaw * 10.0).rounded() / 10.0
-                        let snapped: Float = abs(rounded) < 0.06 ? 0.0 : rounded
-                        lastEmittedEV = snapped
-                        onEVChange(snapped, snapped == 0.0)
-                        withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-                            continuousEV = CGFloat(snapped)
+                        let now = CFAbsoluteTimeGetCurrent()
+                        if now - lastEVTapTime < 0.30 {
+                            lastEVTapTime = 0
+                            lastEmittedEV = 0.0
+                            onEVChange(0.0, true)
+                            withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
+                                continuousEV = 0
+                            }
+                        } else {
+                            lastEVTapTime = now
+                            let step: Float = (val.location.y < 69) ? 0.3 : -0.3
+                            let nextRaw = min(max(evBias + step, -2.0), 2.0)
+                            let rounded = (nextRaw * 10.0).rounded() / 10.0
+                            let snapped: Float = abs(rounded) < 0.06 ? 0.0 : rounded
+                            lastEmittedEV = snapped
+                            onEVChange(snapped, snapped == 0.0)
+                            withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
+                                continuousEV = CGFloat(snapped)
+                            }
                         }
                     } else {
                         withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
@@ -3482,6 +3489,7 @@ struct FullRotaryEVDial: View {
     @State private var continuousEV: CGFloat = 0
     @State private var dragStartEV: CGFloat? = nil
     @State private var lastEmittedEV: Float = 0
+    @State private var lastEVTapTime: CFTimeInterval = 0
 
     var body: some View {
         let isOffset = abs(evBias) > 0.05
@@ -3585,12 +3593,7 @@ struct FullRotaryEVDial: View {
                 .frame(width: diameter, height: diameter)
             }
             .contentShape(Circle())
-            .onTapGesture(count: 2) {
-                continuousEV = 0
-                lastEmittedEV = 0
-                onEVChange(0.0, true)
-            }
-            .gesture(
+            .highPriorityGesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { val in
                         if dragStartEV == nil {
@@ -3616,14 +3619,25 @@ struct FullRotaryEVDial: View {
                     .onEnded { val in
                         let wasTap = abs(val.translation.width) < 7 && abs(val.translation.height) < 7
                         if wasTap {
-                            let step: Float = (val.location.x < diameter * 0.5) ? -0.3 : 0.3
-                            let nextRaw = min(max(evBias + step, -2.0), 2.0)
-                            let rounded = (nextRaw * 10.0).rounded() / 10.0
-                            let snapped: Float = abs(rounded) < 0.06 ? 0.0 : rounded
-                            lastEmittedEV = snapped
-                            onEVChange(snapped, snapped == 0.0)
-                            withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-                                continuousEV = CGFloat(snapped)
+                            let now = CFAbsoluteTimeGetCurrent()
+                            if now - lastEVTapTime < 0.30 {
+                                lastEVTapTime = 0
+                                lastEmittedEV = 0.0
+                                onEVChange(0.0, true)
+                                withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
+                                    continuousEV = 0
+                                }
+                            } else {
+                                lastEVTapTime = now
+                                let step: Float = (val.location.x < diameter * 0.5) ? -0.3 : 0.3
+                                let nextRaw = min(max(evBias + step, -2.0), 2.0)
+                                let rounded = (nextRaw * 10.0).rounded() / 10.0
+                                let snapped: Float = abs(rounded) < 0.06 ? 0.0 : rounded
+                                lastEmittedEV = snapped
+                                onEVChange(snapped, snapped == 0.0)
+                                withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
+                                    continuousEV = CGFloat(snapped)
+                                }
                             }
                         } else {
                             withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {

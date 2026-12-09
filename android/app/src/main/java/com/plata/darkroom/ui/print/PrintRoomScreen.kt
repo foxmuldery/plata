@@ -212,7 +212,9 @@ fun PrintRoomScreen(
     val hasAnyPlaque = activeMat.supportsExhibitionPlaque &&
         (showFilmInfo || showTonalSwatches || showBrandStamp || artistNote.trim().isNotEmpty())
     val dateStamp = remember { SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date()) }
-    val swatches = remember(params.paperTone) { ExhibitionPlaqueSpec.swatchColors(params.paperTone) }
+    val swatches = remember(params.paperTone, params.baseRecipeName) {
+        ExhibitionPlaqueSpec.swatchColors(params.paperTone, params.baseRecipeName)
+    }
 
     val cropSummaryReadout = run {
         val ratioLabel = if (cropTransform.aspect == PrintCropAspect.ORIGINAL) {

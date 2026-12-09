@@ -3598,7 +3598,7 @@ private struct PrintRoomScreenView: View {
                     }
                     if showTonalSwatches {
                         HStack(spacing: max(0.6, 1.1 * s)) {
-                            ForEach(Array(ExhibitionPlaqueSpec.swatchColors(for: params.toning).enumerated()), id: \.offset) { _, uiColor in
+                            ForEach(Array(ExhibitionPlaqueSpec.swatchColors(for: params.toning, stockCode: baseStock.code).enumerated()), id: \.offset) { _, uiColor in
                                 Rectangle()
                                     .fill(Color(uiColor))
                                     .frame(width: 7.4 * s, height: 5.2 * s)
@@ -3686,7 +3686,7 @@ private struct PrintRoomScreenView: View {
                             }
                             if showTonalSwatches {
                                 HStack(spacing: max(0.6, 1.1 * s)) {
-                                    ForEach(Array(ExhibitionPlaqueSpec.swatchColors(for: params.toning).enumerated()), id: \.offset) { _, uiColor in
+                                    ForEach(Array(ExhibitionPlaqueSpec.swatchColors(for: params.toning, stockCode: baseStock.code).enumerated()), id: \.offset) { _, uiColor in
                                         Rectangle()
                                             .fill(Color(uiColor))
                                             .frame(width: 7.6 * s, height: 5.4 * s)
@@ -3756,7 +3756,7 @@ private struct PrintRoomScreenView: View {
                             }
                             if showTonalSwatches {
                                 HStack(spacing: max(0.6, 1.1 * s)) {
-                                    ForEach(Array(ExhibitionPlaqueSpec.swatchColors(for: params.toning).enumerated()), id: \.offset) { _, uiColor in
+                                    ForEach(Array(ExhibitionPlaqueSpec.swatchColors(for: params.toning, stockCode: baseStock.code).enumerated()), id: \.offset) { _, uiColor in
                                         Rectangle()
                                             .fill(Color(uiColor))
                                             .frame(width: 7.6 * s, height: 5.4 * s)

@@ -340,13 +340,16 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
             if targetFront {
                 let frontStop = AdaptiveFocalStop(id: "front_24", mm: 24, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true)
+                self.activeShutterModeUnsafe = .auto
+                self.needsVirtualNDUnsafe = false
                 do {
                     try device.lockForConfiguration()
                     device.videoZoomFactor = device.minAvailableVideoZoomFactor
                     if device.isExposureModeSupported(.continuousAutoExposure) {
                         device.exposureMode = .continuousAutoExposure
                     }
-                    device.setExposureTargetBias(self.targetEVBiasUnsafe, completionHandler: nil)
+                    let hwEV = min(max(self.targetEVBiasUnsafe, device.minExposureTargetBias), device.maxExposureTargetBias)
+                    device.setExposureTargetBias(hwEV, completionHandler: nil)
                     device.unlockForConfiguration()
                 } catch {}
                 Task { @MainActor [weak self] in
@@ -365,7 +368,8 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     if device.isExposureModeSupported(.continuousAutoExposure) {
                         device.exposureMode = .continuousAutoExposure
                     }
-                    device.setExposureTargetBias(self.targetEVBiasUnsafe, completionHandler: nil)
+                    let hwEV = min(max(self.targetEVBiasUnsafe, device.minExposureTargetBias), device.maxExposureTargetBias)
+                    device.setExposureTargetBias(hwEV, completionHandler: nil)
                     device.unlockForConfiguration()
                 } catch {}
                 let initialStop = builtClassic.first(where: { $0.mm == 28 })
@@ -855,6 +859,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
     func setExposureBias(_ bias: Float) {
         let clamped = max(-2.0, min(2.0, bias))
         let previous = evBias
+        let lockedNow = isAELocked
         evBias = clamped
         targetEVBiasUnsafe = clamped
         if abs(clamped - previous) > 0.001 {
@@ -868,10 +873,35 @@ final class CameraSessionManager: NSObject, ObservableObject {
             guard let self, let dev = self.videoDevice else { return }
             do {
                 try dev.lockForConfiguration()
-                if self.activeShutterModeUnsafe == .auto {
-                    dev.setExposureTargetBias(clamped, completionHandler: nil)
+                defer { dev.unlockForConfiguration() }
+
+                let supportsCustomTv = dev.isExposureModeSupported(.custom)
+                let usesHardwareBias = (self.activeShutterModeUnsafe == .auto) || !supportsCustomTv
+                if usesHardwareBias {
+                    // On devices without `.custom` exposure (e.g. iPhone XS Max DualCamera), Shutter Priority
+                    // runs in continuousAutoExposure — EV bias MUST still be applied directly to hardware!
+                    if !lockedNow && dev.exposureMode != .continuousAutoExposure && dev.isExposureModeSupported(.continuousAutoExposure) {
+                        dev.exposureMode = .continuousAutoExposure
+                    }
+                    let hwBias = min(max(clamped, dev.minExposureTargetBias), dev.maxExposureTargetBias)
+                    dev.setExposureTargetBias(hwBias, completionHandler: nil)
+                } else if let targetSec = self.activeShutterModeUnsafe.targetDurationSeconds {
+                    // Immediate responsive ISO/duration step when hardware Custom Tv mode is active
+                    let deltaEV = Double(clamped - previous)
+                    if abs(deltaEV) > 0.01 {
+                        let minISO = dev.activeFormat.minISO
+                        let maxISO = dev.activeFormat.maxISO
+                        let minDur = max(CMTimeGetSeconds(dev.activeFormat.minExposureDuration), 1e-6)
+                        let maxDur = max(CMTimeGetSeconds(dev.activeFormat.maxExposureDuration), minDur)
+                        let clampedTargetDur = min(max(targetSec, minDur), maxDur)
+                        let curDur = max(CMTimeGetSeconds(dev.exposureDuration), minDur)
+                        let curISO = max(dev.iso, minISO)
+                        let factor = pow(2.0, deltaEV)
+                        let nextISO = min(max(Float(Double(curISO) * factor), minISO), maxISO)
+                        let nextDur = self.needsVirtualNDUnsafe ? min(max(curDur * factor, minDur), clampedTargetDur) : clampedTargetDur
+                        Self.applySafeCustomExposure(device: dev, targetSeconds: nextDur, targetISO: nextISO)
+                    }
                 }
-                dev.unlockForConfiguration()
             } catch {
                 LaunchDiagnosticsLogger.shared.log(
                     category: "Camera",

@@ -54,21 +54,61 @@ data class ExhibitionPlaqueSpec(
 
     companion object {
         /** 7-step silver-gelatin archival tonal palette matching the active paper toning. */
-        fun swatchColors(tone: PaperTone): IntArray {
-            val stops = floatArrayOf(0.06f, 0.19f, 0.34f, 0.50f, 0.67f, 0.82f, 0.93f)
+        fun swatchColors(tone: PaperTone, stockCode: String = ""): IntArray {
+            val code = stockCode.uppercase(Locale.US)
+            val stops: FloatArray
+            var tintR = 0f
+            var tintG = 0f
+            var tintB = 0f
+
+            when {
+                code.contains("FROST") || code.contains("AIR") -> {
+                    stops = floatArrayOf(0.22f, 0.39f, 0.55f, 0.70f, 0.83f, 0.92f, 0.98f)
+                    tintR = -0.015f; tintG = 0.005f; tintB = 0.032f
+                }
+                code.contains("HI-CON") || code.contains("HICON") -> {
+                    stops = floatArrayOf(0.02f, 0.05f, 0.14f, 0.46f, 0.83f, 0.95f, 0.99f)
+                }
+                code.contains("INFRA") -> {
+                    stops = floatArrayOf(0.01f, 0.04f, 0.18f, 0.58f, 0.88f, 0.96f, 1.00f)
+                    tintR = 0.012f; tintG = -0.004f; tintB = -0.016f
+                }
+                code.contains("GRIT") || code.contains("NOIR") -> {
+                    stops = floatArrayOf(0.02f, 0.07f, 0.17f, 0.37f, 0.66f, 0.87f, 0.97f)
+                }
+                code.contains("CINE") -> {
+                    stops = floatArrayOf(0.13f, 0.23f, 0.36f, 0.49f, 0.63f, 0.76f, 0.88f)
+                    tintR = -0.008f; tintG = 0.006f; tintB = 0.012f
+                }
+                code.contains("INSTANT") -> {
+                    stops = floatArrayOf(0.16f, 0.27f, 0.40f, 0.54f, 0.68f, 0.81f, 0.92f)
+                    tintR = 0.024f; tintG = 0.012f; tintB = -0.022f
+                }
+                code.contains("MONO") || code.contains("PAN") -> {
+                    stops = floatArrayOf(0.05f, 0.18f, 0.34f, 0.50f, 0.66f, 0.82f, 0.95f)
+                }
+                else -> {
+                    stops = floatArrayOf(0.03f, 0.12f, 0.28f, 0.50f, 0.73f, 0.88f, 0.97f)
+                }
+            }
+
             return IntArray(stops.size) { i ->
                 val l = stops[i]
-                val (r, g, b) = when (tone) {
-                    PaperTone.SILVER -> Triple(l * 0.985f, l * 0.990f, (l * 1.005f).coerceAtMost(1f))
+                val base = when (tone) {
+                    PaperTone.SILVER -> Triple(l * 0.955f, l * 0.985f, (l * 1.038f).coerceAtMost(1f))
                     PaperTone.SELENIUM -> {
-                        val p = (1f - l) * 0.022f
-                        Triple((l + p * 0.55f).coerceAtMost(1f), (l - p * 0.45f).coerceAtLeast(0f), (l + p).coerceAtMost(1f))
+                        val p = (sin(l * Math.PI).toFloat() * 0.072f) + (1f - l) * 0.052f
+                        Triple((l + p * 0.68f).coerceAtMost(1f), (l - p * 0.52f).coerceAtLeast(0f), (l + p * 1.18f).coerceAtMost(1f))
                     }
                     PaperTone.WARM -> {
-                        val w = (sin(l * Math.PI).toFloat() * 0.032f) + l * 0.015f
-                        Triple((l + w).coerceAtMost(1f), (l + w * 0.42f).coerceAtMost(1f), (l - w * 0.65f).coerceAtLeast(0f))
+                        val w = (sin(l * Math.PI).toFloat() * 0.095f) + l * 0.032f
+                        Triple((l + w * 1.08f).coerceAtMost(1f), (l + w * 0.44f).coerceAtMost(1f), (l - w * 0.95f).coerceAtLeast(0f))
                     }
                 }
+                val midW = sin(l * Math.PI).toFloat() * 0.85f + 0.15f
+                val r = (base.first + tintR * midW).coerceIn(0f, 1f)
+                val g = (base.second + tintG * midW).coerceIn(0f, 1f)
+                val b = (base.third + tintB * midW).coerceIn(0f, 1f)
                 Color.rgb((r * 255f).roundToInt(), (g * 255f).roundToInt(), (b * 255f).roundToInt())
             }
         }
@@ -850,7 +890,7 @@ object PlataOffscreenExporter {
                 xCursor += datePaint.measureText(plaque.dateStamp) + maxOf(12f, shortEdge * 0.016f)
             }
             if (plaque.showTonalSwatches) {
-                val swatches = ExhibitionPlaqueSpec.swatchColors(tone)
+                val swatches = ExhibitionPlaqueSpec.swatchColors(tone, plaque.stockCode)
                 val sw = maxOf(15f, (shortEdge * 0.020f).roundToInt().toFloat())
                 val gap = maxOf(1.5f, (shortEdge * 0.0022f).roundToInt().toFloat())
                 val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -957,7 +997,7 @@ object PlataOffscreenExporter {
         }
 
         if (plaque.showTonalSwatches) {
-            val swatches = ExhibitionPlaqueSpec.swatchColors(tone)
+            val swatches = ExhibitionPlaqueSpec.swatchColors(tone, plaque.stockCode)
             val gap = maxOf(1.5f, (shortEdge * 0.0024f).roundToInt().toFloat())
             val maxTotalW = minOf(textMaxW, maxOf(120f, shortEdge * 0.175f))
             val sw = maxOf(10f, kotlin.math.floor(((maxTotalW - gap * 6f) / 7f).toDouble()).toFloat())
