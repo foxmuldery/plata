@@ -1037,168 +1037,289 @@ fun PrintRoomScreen(
         }
     }
 
-    val workbenchConsole: @Composable (Boolean) -> Unit = { compact ->
-        val hPad = if (compact) 12.dp else 16.dp
-        Column(
+    val workbenchHeaderBar: @Composable (androidx.compose.ui.unit.Dp, Boolean) -> Unit = { hPad, isLandscapeBar ->
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color(0xFF1B1815), workbenchBg))),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = hPad)
+                .padding(top = if (isLandscapeBar) 0.dp else 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            if (!compact) {
-                Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(warmHairline.copy(alpha = 0.15f)))
-            }
-
-            // Skeuomorphic Recessed Toggle Channel: [ ● 装帧版式 | 裁切旋转 ] + Brushed-Metal [ 暗房精修 ] Hero Key
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = hPad)
-                    .padding(top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .cncRecessedWell(cornerRadius = 9.dp)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .cncRecessedWell(cornerRadius = 9.dp)
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    listOf(
-                        PrintStudioTab.MOUNT to tr("装帧版式"),
-                        PrintStudioTab.CROP to tr("裁切旋转")
-                    ).forEach { (tab, title) ->
-                        val isSel = (activeTab == tab)
-                        Row(
-                            modifier = Modifier
-                                .height(30.dp)
-                                .then(
-                                    if (isSel) Modifier.sculptedKeyBackground(cornerRadius = 6.5.dp)
-                                    else Modifier
-                                )
-                                .clip(RoundedCornerShape(6.5.dp))
-                                .clickable {
-                                    if (activeTab != tab) {
-                                        audio.playFilterClick()
-                                        activeTab = tab
-                                    }
-                                }
-                                .padding(horizontal = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isSel) PlataColors.MechanicalRed else Color.White.copy(alpha = 0.14f))
-                            )
-                            Text(
-                                text = title,
-                                color = if (isSel) warmIvory else engravedMuted,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = 0.35.sp
-                            )
-                        }
-                    }
-                }
-
-                // Prominent High-Contrast Brushed-Silver Machined Darkroom Enlarger Hero Button
-                Row(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .shadow(5.dp, RoundedCornerShape(8.dp))
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color(0xFFEAECEF), Color(0xFFCDD1D7), Color(0xFFB3B8C0))
-                            )
-                        )
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.90f), Color(0xFF565A62))
-                            ),
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .clickable {
-                            audio.playSwitchSnap()
-                            onBackToDarkroom()
-                        }
-                        .padding(horizontal = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
+                listOf(
+                    PrintStudioTab.MOUNT to tr("装帧版式"),
+                    PrintStudioTab.CROP to tr("裁切旋转")
+                ).forEach { (tab, title) ->
+                    val isSel = (activeTab == tab)
+                    Row(
                         modifier = Modifier
-                            .size(5.5.dp)
-                            .clip(CircleShape)
-                            .background(PlataColors.MechanicalRed)
-                    )
-                    Text(
-                        text = tr("暗房精修"),
-                        color = Color(0xFF141518),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.35.sp,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "›",
-                        color = Color(0xFF282A30),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                            .height(30.dp)
+                            .then(
+                                if (isSel) Modifier.sculptedKeyBackground(cornerRadius = 6.5.dp)
+                                else Modifier
+                            )
+                            .clip(RoundedCornerShape(6.5.dp))
+                            .clickable {
+                                if (activeTab != tab) {
+                                    audio.playFilterClick()
+                                    activeTab = tab
+                                }
+                            }
+                            .padding(horizontal = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(if (isSel) PlataColors.MechanicalRed else Color.White.copy(alpha = 0.14f))
+                        )
+                        Text(
+                            text = title,
+                            color = if (isSel) warmIvory else engravedMuted,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                            letterSpacing = 0.35.sp
+                        )
+                    }
                 }
             }
 
+            // Prominent High-Contrast Brushed-Silver Machined Darkroom Enlarger Hero Button
+            Row(
+                modifier = Modifier
+                    .height(if (isLandscapeBar) 34.dp else 36.dp)
+                    .shadow(5.dp, RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFEAECEF), Color(0xFFCDD1D7), Color(0xFFB3B8C0))
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.90f), Color(0xFF565A62))
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .clickable {
+                        audio.playSwitchSnap()
+                        onBackToDarkroom()
+                    }
+                    .padding(horizontal = if (isLandscapeBar) 11.dp else 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(5.5.dp)
+                        .clip(CircleShape)
+                        .background(PlataColors.MechanicalRed)
+                )
+                Text(
+                    text = tr("暗房精修"),
+                    color = Color(0xFF141518),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.35.sp,
+                    maxLines = 1
+                )
+                Text(
+                    text = "›",
+                    color = Color(0xFF282A30),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+
+    val workbenchCenterBody: @Composable (androidx.compose.ui.unit.Dp, Boolean) -> Unit = { hPad, useLandscapeGrid ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             // High-Frequency Primary Workspace
             if (activeTab == PrintStudioTab.MOUNT) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = hPad, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(11.dp)
-                ) {
-                    PrintMatStyle.entries.forEach { style ->
-                        val isSel = (activeMat == style)
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.clickable {
-                                audio.playSwitchSnap()
-                                onSelectMatStyle(style)
-                                if (!style.supportsExhibitionPlaque) showNoteEditor = false
+                if (useLandscapeGrid) {
+                    val allStyles = PrintMatStyle.entries
+                    val row1 = allStyles.take(4)
+                    val row2 = allStyles.drop(4)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = hPad)
+                            .cncRecessedWell(cornerRadius = 12.dp)
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            row1.forEach { style ->
+                                val isSel = (activeMat == style)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            audio.playSwitchSnap()
+                                            onSelectMatStyle(style)
+                                            if (!style.supportsExhibitionPlaque) showNoteEditor = false
+                                        },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    MiniatureFrameSpecimen(style = style, isSelected = isSel, thumb = miniThumbImage, bwFilter = bwFilter, warmIvory = warmIvory)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        if (isSel) {
+                                            Box(modifier = Modifier.size(3.5.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
+                                        }
+                                        Text(
+                                            text = tr(style.shortZh),
+                                            color = if (isSel) warmIvory else engravedMuted,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
-                        ) {
-                            MiniatureFrameSpecimen(
-                                style = style,
-                                isSelected = isSel,
-                                thumb = miniThumbImage,
-                                bwFilter = bwFilter,
-                                warmIvory = warmIvory
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            row2.forEach { style ->
+                                val isSel = (activeMat == style)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            audio.playSwitchSnap()
+                                            onSelectMatStyle(style)
+                                            if (!style.supportsExhibitionPlaque) showNoteEditor = false
+                                        },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    MiniatureFrameSpecimen(style = style, isSelected = isSel, thumb = miniThumbImage, bwFilter = bwFilter, warmIvory = warmIvory)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        if (isSel) {
+                                            Box(modifier = Modifier.size(3.5.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
+                                        }
+                                        Text(
+                                            text = tr(style.shortZh),
+                                            color = if (isSel) warmIvory else engravedMuted,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            // 8th balanced archival specification plate cell
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        audio.playFilterClick()
+                                        isSpecAccordionOpen = !isSpecAccordionOpen
+                                        if (!isSpecAccordionOpen) showNoteEditor = false
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                if (isSel) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(3.5.dp)
-                                            .clip(CircleShape)
-                                            .background(PlataColors.MechanicalRed)
+                                Column(
+                                    modifier = Modifier
+                                        .size(width = 58.dp, height = 66.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(workbenchWell.copy(alpha = 0.92f))
+                                        .border(0.7.dp, warmHairline.copy(alpha = if (isSpecAccordionOpen) 0.36f else 0.16f), RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
+                                        Text("Ag47", color = warmIvory.copy(alpha = 0.90f), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Box(modifier = Modifier.width(34.dp).height(0.6.dp).background(warmHairline.copy(alpha = 0.16f)))
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = params.baseRecipeName,
+                                        color = warmIvory.copy(alpha = 0.82f),
+                                        fontSize = 7.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "${tr(params.paperTone.labelZh)} · ${params.aspectRatio.label}",
+                                        color = engravedMuted,
+                                        fontSize = 6.8.sp,
+                                        maxLines = 1
                                     )
                                 }
                                 Text(
-                                    text = tr(style.shortZh),
-                                    color = if (isSel) warmIvory else engravedMuted,
-                                    fontSize = 9.8.sp,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    text = tr("规格签"),
+                                    color = if (isSpecAccordionOpen) warmIvory else engravedMuted,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = if (isSpecAccordionOpen) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1
                                 )
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = hPad, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                    ) {
+                        PrintMatStyle.entries.forEach { style ->
+                            val isSel = (activeMat == style)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.clickable {
+                                    audio.playSwitchSnap()
+                                    onSelectMatStyle(style)
+                                    if (!style.supportsExhibitionPlaque) showNoteEditor = false
+                                }
+                            ) {
+                                MiniatureFrameSpecimen(
+                                    style = style,
+                                    isSelected = isSel,
+                                    thumb = miniThumbImage,
+                                    bwFilter = bwFilter,
+                                    warmIvory = warmIvory
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    if (isSel) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(3.5.dp)
+                                                .clip(CircleShape)
+                                                .background(PlataColors.MechanicalRed)
+                                        )
+                                    }
+                                    Text(
+                                        text = tr(style.shortZh),
+                                        color = if (isSel) warmIvory else engravedMuted,
+                                        fontSize = 9.8.sp,
+                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -1454,13 +1575,16 @@ fun PrintRoomScreen(
                     }
                 }
             }
+        }
+    }
 
+    val workbenchActionDock: @Composable (androidx.compose.ui.unit.Dp, Boolean) -> Unit = { hPad, compact ->
             // Bottom Permanent Skeuomorphic Machined Action Bar: Left [Sculpted Gunmetal 分享] + Right [Recessed Crimson-Enamel 冲印保存 · EXPOSE]
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = hPad)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = if (compact) 10.dp else 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1550,7 +1674,6 @@ fun PrintRoomScreen(
                     }
                 }
             }
-        }
     }
 
     BoxWithConstraints(
@@ -1560,27 +1683,71 @@ fun PrintRoomScreen(
     ) {
         val isLandscape = maxWidth > maxHeight
         if (isLandscape) {
+            val consoleW = (maxWidth * 0.44f).coerceIn(356.dp, 404.dp)
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     topBar()
                     previewStage(Modifier.fillMaxWidth().weight(1f))
                 }
-                Box(
+                // 3-Zone Architectural Landscape Framing Console (Pinned Top Bar | Vertically Balanced 4×2 Grid | Pinned Bottom EXPOSE Dock)
+                Column(
                     modifier = Modifier
-                        .width(376.dp)
+                        .width(consoleW)
                         .fillMaxHeight()
-                        .background(workbenchBg)
+                        .background(Brush.verticalGradient(listOf(Color(0xFF191714), workbenchBg)))
                         .border(0.8.dp, warmHairline.copy(alpha = 0.14f))
-                        .verticalScroll(rememberScrollState())
                 ) {
-                    workbenchConsole(true)
+                    // Zone 1: Fixed Top Control Bar (42.dp matching left gallery topBar)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .background(galleryWallTop.copy(alpha = 0.32f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        workbenchHeaderBar(14.dp, true)
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(warmHairline.copy(alpha = 0.09f)))
+
+                    // Zone 2: Vertically Balanced Center Workspace (scrolls smoothly if spec drawer opens)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        workbenchCenterBody(14.dp, true)
+                    }
+
+                    // Zone 3: Fixed Bottom Ergonomic Action Dock
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color(0xFF191614), workbenchWell)))
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(warmHairline.copy(alpha = 0.11f)))
+                        Spacer(modifier = Modifier.height(10.dp))
+                        workbenchActionDock(14.dp, true)
+                    }
                 }
             }
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
                 topBar()
                 previewStage(Modifier.fillMaxWidth().weight(1f))
-                workbenchConsole(false)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF1B1815), workbenchBg))),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(warmHairline.copy(alpha = 0.15f)))
+                    workbenchHeaderBar(16.dp, false)
+                    workbenchCenterBody(16.dp, false)
+                    workbenchActionDock(16.dp, false)
+                }
             }
         }
     }

@@ -5185,5 +5185,15 @@
     "fr": "RECETTE · R%@",
     "es": "RECETA · R%@",
     "it": "RICETTA · R%@"
+  },
+  "规格签": {
+    "en": "Spec Plate",
+    "zh-Hant": "規格簽",
+    "ja": "仕様プレート",
+    "ko": "사양 플레이트",
+    "de": "Datenplatte",
+    "fr": "Plaque",
+    "es": "Ficha",
+    "it": "Scheda"
   }
 }

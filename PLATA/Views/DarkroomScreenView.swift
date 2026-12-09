@@ -2680,8 +2680,9 @@ private struct PrintRoomScreenView: View {
     }
 
     var body: some View {
-        Group {
+        GeometryReader { rootGeo in
             if isLandscape {
+                let rightConsoleWidth = min(max(rootGeo.size.width * 0.44, 364), 404)
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         topBar
@@ -2689,15 +2690,33 @@ private struct PrintRoomScreenView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 40.0 / 255.0, green: 37.0 / 255.0, blue: 34.0 / 255.0),
+                                Color(red: 28.0 / 255.0, green: 26.0 / 255.0, blue: 24.0 / 255.0),
+                                Color(red: 19.0 / 255.0, green: 18.0 / 255.0, blue: 17.0 / 255.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .ignoresSafeArea(edges: [.leading, .top, .bottom])
+                    )
 
-                    ScrollView(.vertical, showsIndicators: false) {
-                        framingWorkbenchConsole(compact: true)
-                    }
-                    .frame(width: 376)
-                    .background(workbenchBg.ignoresSafeArea(edges: [.trailing, .top, .bottom]))
-                    .overlay(alignment: .leading) {
-                        Rectangle().fill(warmHairline.opacity(0.14)).frame(width: 0.8)
-                    }
+                    landscapeFramingWorkbench(consoleWidth: rightConsoleWidth)
+                        .frame(width: rightConsoleWidth)
+                        .frame(maxHeight: .infinity)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(red: 25.0 / 255.0, green: 23.0 / 255.0, blue: 20.0 / 255.0), workbenchBg],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .ignoresSafeArea(edges: [.trailing, .top, .bottom])
+                        )
+                        .overlay(alignment: .leading) {
+                            Rectangle().fill(warmHairline.opacity(0.14)).frame(width: 0.8)
+                        }
                 }
             } else {
                 VStack(spacing: 0) {
@@ -2817,7 +2836,11 @@ private struct PrintRoomScreenView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 2)
-        .background(galleryWallTop.opacity(0.55))
+        .frame(height: isLandscape ? 46 : 42)
+        .background(
+            galleryWallTop.opacity(0.55)
+                .ignoresSafeArea(edges: isLandscape ? [.leading, .top] : [.top])
+        )
         .overlay(alignment: .bottom) {
             Rectangle().fill(warmHairline.opacity(0.08)).frame(height: 0.6)
         }
@@ -2888,6 +2911,7 @@ private struct PrintRoomScreenView: View {
                         )
                     }
                 }
+                .ignoresSafeArea(edges: isLandscape ? [.leading, .bottom] : [])
                 .allowsHitTesting(false)
 
                 RadialGradient(
@@ -2900,6 +2924,7 @@ private struct PrintRoomScreenView: View {
                     startRadius: 4,
                     endRadius: max(geo.size.width, geo.size.height) * 0.62
                 )
+                .ignoresSafeArea(edges: isLandscape ? [.leading, .bottom] : [])
                 .allowsHitTesting(false)
 
                 // Sculpted German Architectural Museum Track Spotlight (Track Rail + Power Adapter + Gimbal Yoke + 5-Fin CNC Heat-Sink Barrel + Fresnel Lens)
@@ -3353,76 +3378,79 @@ private struct PrintRoomScreenView: View {
         }
     }
 
-    // MARK: - Smoked-Walnut / Dark-Linen Framing Workbench Console (Proposal C)
+    // MARK: - Bespoke Landscape 3-Zone Architectural Framing Workbench (Pinned Header | 4×2 Specimen Grid | Pinned EXPOSE Dock)
 
-    private func framingWorkbenchConsole(compact: Bool) -> some View {
-        let hPad: CGFloat = compact ? 12 : 16
-        return VStack(spacing: 11) {
-            // Top Workbench Row: Recessed Machined Toggle Channel [ ● 装帧版式 | 裁切旋转 ] + Brushed-Metal [ 暗房精修 ] Hero Key
-            HStack(spacing: 10) {
-                HStack(spacing: 3) {
-                    workbenchTabButton(tab: .mount, title: l10n.tr("装帧版式"))
-                    workbenchTabButton(tab: .crop, title: l10n.tr("裁切旋转"))
+    private func landscapeFramingWorkbench(consoleWidth: CGFloat) -> some View {
+        let hPad: CGFloat = 14
+        return VStack(spacing: 0) {
+            // Zone 1: Fixed Top Control Header aligned cleanly with left gallery topBar (46pt)
+            workbenchHeaderRow(hPad: hPad, isLandscapeBar: true)
+                .frame(height: 46)
+                .background(
+                    galleryWallTop.opacity(0.32)
+                        .ignoresSafeArea(edges: [.trailing, .top])
+                )
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(warmHairline.opacity(0.09)).frame(height: 0.6)
                 }
-                .padding(3)
-                .cncRecessedWell(cornerRadius: 9)
 
-                Spacer(minLength: 4)
+            // Zone 2: Vertically Balanced Center Workspace (all 7 archival frames visible at once in 4×2 grid, scrolls only if spec drawer opens)
+            GeometryReader { centerGeo in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 12) {
+                        Spacer(minLength: 4)
 
-                Button {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playSwitchSnap()
-                    onBackToDarkroom()
-                } label: {
-                    HStack(spacing: 6) {
-                        CrimsonPilotDot(size: 5.5, glow: false, concave: true)
-                        Text(l10n.tr("暗房精修"))
-                            .font(.system(size: 12.5, weight: .bold))
-                            .tracking(0.35)
-                            .foregroundStyle(Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Color(red: 40.0 / 255.0, green: 42.0 / 255.0, blue: 46.0 / 255.0))
+                        if activeTab == .mount {
+                            landscapeSpecimenGridTray(hPad: hPad)
+                        } else {
+                            cropAndRotateWorkbench(hPad: hPad)
+                        }
+
+                        specAccordionSection(hPad: hPad)
+
+                        Spacer(minLength: 4)
                     }
-                    .padding(.horizontal, 13)
-                    .frame(height: 36)
-                    .background(
-                        LinearGradient(
-                            colors: [Color(white: 0.92), Color(white: 0.80), Color(white: 0.70)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.92), Color.black.opacity(0.50)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 1.0
-                            )
-                    )
-                    .shadow(color: .black.opacity(0.60), radius: 5, y: 2.5)
+                    .frame(minHeight: centerGeo.size.height)
                 }
-                .buttonStyle(MachinedButtonStyle())
-                .accessibilityLabel(l10n.tr("进入银盐暗房精修"))
-            }
-            .padding(.horizontal, hPad)
-            .padding(.top, 10)
-            .padding(.bottom, 2)
-
-            // High-Frequency Active Workspace (MOUNT 7-Specimen Tray OR CROP/ROTATE Bench)
-            if activeTab == .mount {
-                sevenSpecimenFrameTray
-            } else {
-                cropAndRotateWorkbench(hPad: hPad)
             }
 
-            // Low-Frequency Collapsible Accordion Row (Collapsed by Default: 展签与输出规格)
+            // Zone 3: Fixed Bottom Ergonomic Action Dock (Right-thumb Share + Crimson EXPOSE)
             VStack(spacing: 0) {
+                Rectangle()
+                    .fill(warmHairline.opacity(0.11))
+                    .frame(height: 0.6)
+                bottomActionDock(hPad: hPad, shareWidth: 106)
+                    .padding(.top, 10)
+                    .padding(.bottom, 10)
+            }
+            .background(
+                LinearGradient(
+                    colors: [Color(red: 25.0 / 255.0, green: 22.0 / 255.0, blue: 20.0 / 255.0), workbenchWell],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea(edges: [.trailing, .bottom])
+            )
+        }
+    }
+
+    private func landscapeSpecimenGridTray(hPad: CGFloat) -> some View {
+        let styles = PrintMatStyle.allCases
+        let row1 = Array(styles.prefix(4))
+        let row2 = Array(styles.dropFirst(4))
+        return VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                ForEach(row1) { style in
+                    specimenCellButton(style: style, thumbW: 58, thumbH: 64)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            HStack(spacing: 0) {
+                ForEach(row2) { style in
+                    specimenCellButton(style: style, thumbW: 58, thumbH: 64)
+                        .frame(maxWidth: .infinity)
+                }
+                // 8th balanced architectural archival plate cell: displays live stock/toning & toggles Spec Drawer
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
@@ -3431,145 +3459,109 @@ private struct PrintRoomScreenView: View {
                         if !isSpecAccordionOpen { showNoteEditor = false }
                     }
                 } label: {
-                    HStack(spacing: 8) {
-                        Text(l10n.tr("展签与输出规格"))
-                            .font(.system(size: 11, weight: .medium))
-                            .tracking(0.6)
-                            .foregroundStyle(warmIvory.opacity(0.86))
-                        Spacer(minLength: 8)
-                        Text(specCollapsedSummary)
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .tracking(0.4)
-                            .foregroundStyle(engravedMuted)
-                            .lineLimit(1)
-                        Image(systemName: isSpecAccordionOpen ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(engravedMuted)
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(height: 36)
-                    .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: isSpecAccordionOpen))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(warmHairline.opacity(isSpecAccordionOpen ? 0.30 : 0.16), lineWidth: 0.8)
-                    )
-                }
-                .buttonStyle(MachinedButtonStyle(pressedScale: 0.985, pressTravelY: 0.6))
-
-                if isSpecAccordionOpen {
-                    expandedSpecDrawerContent
-                        .padding(.top, 8)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-            }
-            .padding(.horizontal, hPad)
-
-            // Bottom Permanent Skeuomorphic Machined Action Bar: Left [Sculpted Gunmetal 分享] + Right [Recessed Crimson-Enamel 冲印保存 · EXPOSE]
-            HStack(spacing: 10) {
-                Button {
-                    HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
-                    Task {
-                        if let rendered = await onRenderForShare() {
-                            await MainActor.run {
-                                shareImageItem = PrintRoomShareItem(image: rendered)
+                    VStack(spacing: 5) {
+                        VStack(spacing: 4) {
+                            HStack(spacing: 3) {
+                                Circle()
+                                    .fill(PlataColors.crimsonAccent)
+                                    .frame(width: 4, height: 4)
+                                Text("Ag47")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .foregroundStyle(warmIvory.opacity(0.90))
                             }
+                            Rectangle()
+                                .fill(warmHairline.opacity(0.16))
+                                .frame(width: 34, height: 0.6)
+                            Text(baseStock.code)
+                                .font(.system(size: 7.2, weight: .bold, design: .monospaced))
+                                .foregroundStyle(warmIvory.opacity(0.82))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Text("\(params.toning.localizedTitle) · \(format.rawValue)")
+                                .font(.system(size: 7.0, weight: .medium))
+                                .foregroundStyle(engravedMuted)
+                                .lineLimit(1)
                         }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        if isPreparingShare {
-                            ProgressView()
-                                .progressViewStyle(.circular)
-                                .tint(warmIvory)
-                                .scaleEffect(0.75)
-                        } else {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 12.5, weight: .bold))
-                        }
-                        Text(isPreparingShare ? l10n.tr("生成中") : l10n.tr("分享"))
-                            .font(.system(size: 13, weight: .semibold))
-                            .tracking(0.5)
-                    }
-                    .foregroundStyle(warmIvory)
-                    .frame(width: compact ? 104 : 114, height: 46)
-                    .background(SculptedKeyBackground(cornerRadius: 9))
-                    .padding(2.5)
-                    .cncRecessedWell(cornerRadius: 11)
-                }
-                .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 1.0))
-                .disabled(isPreparingShare || isExposing)
+                        .padding(.horizontal, 4)
+                        .frame(width: 58, height: 64)
+                        .background(workbenchWell.opacity(0.92), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .stroke(warmHairline.opacity(isSpecAccordionOpen ? 0.36 : 0.16), lineWidth: 0.7)
+                        )
 
-                Button {
-                    onExposePrint()
-                } label: {
-                    HStack(spacing: 8) {
-                        if isExposing {
-                            ProgressView()
-                                .progressViewStyle(.circular)
-                                .tint(.white)
-                                .scaleEffect(0.8)
-                        } else {
-                            Circle()
-                                .fill(
-                                    RadialGradient(
-                                        colors: [Color.white, Color(white: 0.80)],
-                                        center: .topLeading,
-                                        startRadius: 0.5,
-                                        endRadius: 5
-                                    )
-                                )
-                                .frame(width: 7.5, height: 7.5)
-                                .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 0.6))
-                        }
-                        Text(isExposing ? l10n.tr("正在冲印...") : "\(l10n.tr("冲印保存")) · EXPOSE")
-                            .font(.system(size: 13.5, weight: .bold, design: .monospaced))
-                            .tracking(0.9)
-                            .shadow(color: Color.black.opacity(0.45), radius: 1, y: 1)
+                        Text(l10n.tr("规格签"))
+                            .font(.system(size: 9.5, weight: isSpecAccordionOpen ? .semibold : .regular))
+                            .tracking(0.3)
+                            .foregroundStyle(isSpecAccordionOpen ? warmIvory : engravedMuted)
+                            .lineLimit(1)
                     }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background(
-                        ZStack {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: Color(red: 222.0 / 255.0, green: 44.0 / 255.0, blue: 52.0 / 255.0), location: 0.00),
-                                    .init(color: Color(red: 192.0 / 255.0, green: 28.0 / 255.0, blue: 38.0 / 255.0), location: 0.45),
-                                    .init(color: Color(red: 146.0 / 255.0, green: 18.0 / 255.0, blue: 26.0 / 255.0), location: 1.00)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            // Top enamel bevel specular catchlight
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.28), Color.clear],
-                                startPoint: .top,
-                                endPoint: .center
-                            )
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.45), Color.black.opacity(0.55)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 1.0
-                            )
-                    )
-                    .shadow(color: PlataColors.crimsonAccent.opacity(0.36), radius: 8, y: 2)
-                    .padding(2.5)
-                    .cncRecessedWell(cornerRadius: 11)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(MachinedShutterButtonStyle())
-                .disabled(isExposing)
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, hPad)
-            .padding(.bottom, 12)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 10)
+        .cncRecessedWell(cornerRadius: 12)
+        .padding(.horizontal, hPad)
+    }
+
+    private func specimenCellButton(style: PrintMatStyle, thumbW: CGFloat, thumbH: CGFloat) -> some View {
+        let isSel = (activeMat == style)
+        return Button {
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playSwitchSnap()
+            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                params.matStyle = style
+                params.addDarkroomBorder = (style != .fullBleed)
+                if !style.supportsExhibitionPlaque {
+                    showNoteEditor = false
+                }
+            }
+        } label: {
+            VStack(spacing: 5) {
+                miniatureSpecimenThumb(style: style, isSelected: isSel)
+                    .frame(width: thumbW, height: thumbH)
+                HStack(spacing: 3) {
+                    if isSel {
+                        Circle()
+                            .fill(PlataColors.crimsonAccent)
+                            .frame(width: 3.5, height: 3.5)
+                    }
+                    Text(style.shortZh)
+                        .font(.system(size: 9.6, weight: isSel ? .semibold : .regular))
+                        .tracking(0.2)
+                        .foregroundStyle(isSel ? warmIvory : engravedMuted)
+                        .lineLimit(1)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Smoked-Walnut / Dark-Linen Framing Workbench Console (Portrait)
+
+    private func framingWorkbenchConsole(compact: Bool) -> some View {
+        let hPad: CGFloat = compact ? 12 : 16
+        return VStack(spacing: 11) {
+            workbenchHeaderRow(hPad: hPad, isLandscapeBar: false)
+                .padding(.top, 10)
+                .padding(.bottom, 2)
+
+            // High-Frequency Active Workspace (MOUNT 7-Specimen Tray OR CROP/ROTATE Bench)
+            if activeTab == .mount {
+                sevenSpecimenFrameTray
+            } else {
+                cropAndRotateWorkbench(hPad: hPad)
+            }
+
+            specAccordionSection(hPad: hPad)
+
+            bottomActionDock(hPad: hPad, shareWidth: compact ? 104 : 114)
+                .padding(.bottom, 12)
         }
         .background {
             if !compact {
@@ -3586,6 +3578,212 @@ private struct PrintRoomScreenView: View {
                 }
             }
         }
+    }
+
+    private func workbenchHeaderRow(hPad: CGFloat, isLandscapeBar: Bool) -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 3) {
+                workbenchTabButton(tab: .mount, title: l10n.tr("装帧版式"))
+                workbenchTabButton(tab: .crop, title: l10n.tr("裁切旋转"))
+            }
+            .padding(3)
+            .cncRecessedWell(cornerRadius: 9)
+
+            Spacer(minLength: 4)
+
+            Button {
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playSwitchSnap()
+                onBackToDarkroom()
+            } label: {
+                HStack(spacing: 6) {
+                    CrimsonPilotDot(size: 5.5, glow: false, concave: true)
+                    Text(l10n.tr("暗房精修"))
+                        .font(.system(size: isLandscapeBar ? 12.0 : 12.5, weight: .bold))
+                        .tracking(0.35)
+                        .foregroundStyle(Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color(red: 40.0 / 255.0, green: 42.0 / 255.0, blue: 46.0 / 255.0))
+                }
+                .padding(.horizontal, isLandscapeBar ? 11 : 13)
+                .frame(height: isLandscapeBar ? 34 : 36)
+                .background(
+                    LinearGradient(
+                        colors: [Color(white: 0.92), Color(white: 0.80), Color(white: 0.70)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.92), Color.black.opacity(0.50)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1.0
+                        )
+                )
+                .shadow(color: .black.opacity(0.60), radius: 5, y: 2.5)
+            }
+            .buttonStyle(MachinedButtonStyle())
+            .accessibilityLabel(l10n.tr("进入银盐暗房精修"))
+        }
+        .padding(.horizontal, hPad)
+    }
+
+    private func specAccordionSection(hPad: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Button {
+                HapticEngine.shared.keyClick()
+                SoundEngine.shared.playFilterClick()
+                withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                    isSpecAccordionOpen.toggle()
+                    if !isSpecAccordionOpen { showNoteEditor = false }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(l10n.tr("展签与输出规格"))
+                        .font(.system(size: 11, weight: .medium))
+                        .tracking(0.6)
+                        .foregroundStyle(warmIvory.opacity(0.86))
+                    Spacer(minLength: 8)
+                    Text(specCollapsedSummary)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .tracking(0.4)
+                        .foregroundStyle(engravedMuted)
+                        .lineLimit(1)
+                    Image(systemName: isSpecAccordionOpen ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(engravedMuted)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(SculptedKeyBackground(cornerRadius: 8, isDepressed: isSpecAccordionOpen))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(warmHairline.opacity(isSpecAccordionOpen ? 0.30 : 0.16), lineWidth: 0.8)
+                )
+            }
+            .buttonStyle(MachinedButtonStyle(pressedScale: 0.985, pressTravelY: 0.6))
+
+            if isSpecAccordionOpen {
+                expandedSpecDrawerContent
+                    .padding(.top, 8)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.horizontal, hPad)
+    }
+
+    private func bottomActionDock(hPad: CGFloat, shareWidth: CGFloat) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                HapticEngine.shared.keyClick()
+                SoundEngine.shared.playFilterClick()
+                Task {
+                    if let rendered = await onRenderForShare() {
+                        await MainActor.run {
+                            shareImageItem = PrintRoomShareItem(image: rendered)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    if isPreparingShare {
+                        ProgressView()
+                            .progressViewStyle(.circular)
+                            .tint(warmIvory)
+                            .scaleEffect(0.75)
+                    } else {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 12.5, weight: .bold))
+                    }
+                    Text(isPreparingShare ? l10n.tr("生成中") : l10n.tr("分享"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .tracking(0.5)
+                }
+                .foregroundStyle(warmIvory)
+                .frame(width: shareWidth, height: 46)
+                .background(SculptedKeyBackground(cornerRadius: 9))
+                .padding(2.5)
+                .cncRecessedWell(cornerRadius: 11)
+            }
+            .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 1.0))
+            .disabled(isPreparingShare || isExposing)
+
+            Button {
+                onExposePrint()
+            } label: {
+                HStack(spacing: 8) {
+                    if isExposing {
+                        ProgressView()
+                            .progressViewStyle(.circular)
+                            .tint(.white)
+                            .scaleEffect(0.8)
+                    } else {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [Color.white, Color(white: 0.80)],
+                                    center: .topLeading,
+                                    startRadius: 0.5,
+                                    endRadius: 5
+                                )
+                            )
+                            .frame(width: 7.5, height: 7.5)
+                            .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 0.6))
+                    }
+                    Text(isExposing ? l10n.tr("正在冲印...") : "\(l10n.tr("冲印保存")) · EXPOSE")
+                        .font(.system(size: 13.5, weight: .bold, design: .monospaced))
+                        .tracking(0.9)
+                        .shadow(color: Color.black.opacity(0.45), radius: 1, y: 1)
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 46)
+                .background(
+                    ZStack {
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color(red: 222.0 / 255.0, green: 44.0 / 255.0, blue: 52.0 / 255.0), location: 0.00),
+                                .init(color: Color(red: 192.0 / 255.0, green: 28.0 / 255.0, blue: 38.0 / 255.0), location: 0.45),
+                                .init(color: Color(red: 146.0 / 255.0, green: 18.0 / 255.0, blue: 26.0 / 255.0), location: 1.00)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        // Top enamel bevel specular catchlight
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.28), Color.clear],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.45), Color.black.opacity(0.55)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1.0
+                        )
+                )
+                .shadow(color: PlataColors.crimsonAccent.opacity(0.36), radius: 8, y: 2)
+                .padding(2.5)
+                .cncRecessedWell(cornerRadius: 11)
+            }
+            .buttonStyle(MachinedShutterButtonStyle())
+            .disabled(isExposing)
+        }
+        .padding(.horizontal, hPad)
     }
 
     private func workbenchTabButton(tab: PrintStudioTab, title: String) -> some View {
