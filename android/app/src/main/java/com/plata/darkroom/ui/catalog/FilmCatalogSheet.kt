@@ -867,7 +867,11 @@ fun FilmCatalogSheet(
                 .fillMaxSize()
                 .background(Color(0xFF131110))
         ) {
-            val isTwoColumn = maxWidth > maxHeight || (maxWidth >= 560.dp && maxHeight > 0.dp && (maxWidth / maxHeight) >= 0.72f)
+            // Only split into Left-Right two columns in true wide Landscape (width > height * 1.05).
+            // Unfolded tall-portrait foldables (e.g. Z Fold portrait ~0.65-0.85) stay vertical so the dual A/B
+            // comparison never gets squished into narrow portrait slivers that crop faces!
+            val isTwoColumn = maxWidth > maxHeight * 1.05f
+            val portraitStageHeight = (maxHeight * 0.30f).coerceIn(214.dp, 320.dp)
 
             Column(modifier = Modifier.fillMaxSize()) {
                 // Brushed Gunmetal Cabinet Header Plate
@@ -976,33 +980,44 @@ fun FilmCatalogSheet(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        // Left Stage: 100% dedicated full-height side-by-side A/B comparison (uncropped natural portrait proportions)
+                        comparisonStage(
+                            Modifier
+                                .weight(0.46f)
+                                .fillMaxHeight()
+                        )
+                        // Right Stage: Balanced Smoked-Walnut Cabinet (Shelves + Spec Card + Recessed 35mm Film Chamber directly below)
                         Column(
                             modifier = Modifier
-                                .weight(0.45f)
+                                .weight(0.54f)
                                 .fillMaxHeight(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            comparisonStage(Modifier.fillMaxWidth().weight(1f))
-                            if (inspectedRecipe != null) {
-                                datasheetDetailCard(inspectedRecipe)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+                            ) {
+                                cabinetShelves(Modifier.weight(1f).fillMaxWidth())
                             }
-                            bottomActionBar()
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(0.55f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
-                        ) {
-                            cabinetShelves(Modifier.weight(1f).fillMaxWidth())
+                            if (!isDatasheetMode && inspectedRecipe != null) {
+                                Box(modifier = Modifier.clip(RoundedCornerShape(9.dp))) {
+                                    datasheetDetailCard(inspectedRecipe)
+                                }
+                            }
+                            Box(modifier = Modifier.clip(RoundedCornerShape(10.dp))) {
+                                bottomActionBar()
+                            }
                         }
                     }
                 } else {
+                    // Scale comparison stage gracefully on tall unfolded foldables / tablets while staying compact on phones
                     comparisonStage(
                         Modifier
                             .fillMaxWidth()
-                            .height(214.dp)
+                            .height(portraitStageHeight)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                     Box(

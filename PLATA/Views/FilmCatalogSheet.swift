@@ -228,7 +228,8 @@ struct FilmCatalogSheet: View {
 
     var body: some View {
         GeometryReader { rootGeo in
-            let isLandscape = rootGeo.size.width > rootGeo.size.height
+            let isLandscape = rootGeo.size.width > rootGeo.size.height * 1.05
+            let isCompactLandscape = isLandscape && rootGeo.size.height < 520
             let globalFrame = rootGeo.frame(in: .global)
             ZStack {
                 VStack(spacing: 0) {
@@ -236,8 +237,19 @@ struct FilmCatalogSheet: View {
 
                     if isLandscape {
                         HStack(spacing: 12) {
-                            VStack(spacing: 8) {
-                                splitComparisonStageView(fixedHeight: nil)
+                            // Left Stage: 100% dedicated full-height side-by-side A/B comparison
+                            splitComparisonStageView(fixedHeight: nil)
+                                .frame(width: max(290, min(rootGeo.size.width * 0.45, 420)))
+                                .frame(maxHeight: .infinity)
+
+                            // Right Stage: Balanced Smoked-Walnut Cabinet (Shelves + Spec Card + Recessed 35mm Film Chamber directly below)
+                            VStack(spacing: isCompactLandscape ? 6 : 8) {
+                                cabinetShelvesScrollView(compactLandscape: isCompactLandscape)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(Color.white.opacity(0.10), lineWidth: 0.8)
+                                    )
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                                 if !isDatasheetMode, let stock = detailStock {
@@ -246,25 +258,17 @@ struct FilmCatalogSheet: View {
                                         .transition(.move(edge: .bottom).combined(with: .opacity))
                                 }
 
-                                bottomActionBarView(chamberHeight: 94)
+                                bottomActionBarView(chamberHeight: isCompactLandscape ? 76 : 92)
                                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
-                            .frame(width: max(280, min(rootGeo.size.width * 0.44, 380)))
-                            .frame(maxHeight: .infinity)
-
-                            cabinetShelvesScrollView
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .stroke(Color.white.opacity(0.10), lineWidth: 0.8)
-                                )
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, isCompactLandscape ? 5 : 8)
                     } else {
-                        // Recessed Museum Lightbox Dual Portrait Comparison Stage (flows directly into Cabinet / Datasheet with ZERO noisy filter bar!)
-                        splitComparisonStageView(fixedHeight: 214)
+                        // Recessed Museum Lightbox Dual Portrait Comparison Stage (scales gracefully on iPad / tall portrait screens)
+                        let portraitStageH = min(max(rootGeo.size.height * 0.28, 214), 320)
+                        splitComparisonStageView(fixedHeight: portraitStageH)
                             .padding(.horizontal, 14)
                             .padding(.top, 4)
                             .padding(.bottom, 8)
@@ -273,7 +277,7 @@ struct FilmCatalogSheet: View {
                             .fill(Color.white.opacity(0.10))
                             .frame(height: 0.7)
 
-                        cabinetShelvesScrollView
+                        cabinetShelvesScrollView(compactLandscape: false)
 
                         // Contextual Film Datasheet Detail Card (opens when tapping any box/nameplate in Cabinet Mode!)
                         if !isDatasheetMode, let stock = detailStock {
@@ -322,7 +326,7 @@ struct FilmCatalogSheet: View {
         }
     }
 
-    private var cabinetShelvesScrollView: some View {
+    private func cabinetShelvesScrollView(compactLandscape: Bool) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: isDatasheetMode ? 9 : 0) {
                 if filteredSortedStocks.isEmpty {
@@ -338,11 +342,11 @@ struct FilmCatalogSheet: View {
                     .padding(.top, 10)
                 } else {
                     ForEach(Array(shelfRows.enumerated()), id: \.offset) { _, row in
-                        walnutShelfRow(stocks: row)
+                        walnutShelfRow(stocks: row, compactLandscape: compactLandscape)
                     }
                 }
             }
-            .padding(.bottom, detailStock != nil && !isDatasheetMode ? 12 : 16)
+            .padding(.bottom, compactLandscape ? 4 : (detailStock != nil && !isDatasheetMode ? 12 : 16))
         }
         .scrollDisabled(draggingStock != nil)
         .background(isDatasheetMode ? AnyView(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0)) : AnyView(walnutCabinetInteriorBackdrop))
@@ -684,7 +688,7 @@ struct FilmCatalogSheet: View {
         }
     }
 
-    private func walnutShelfRow(stocks: [FilmStock]) -> some View {
+    private func walnutShelfRow(stocks: [FilmStock], compactLandscape: Bool = false) -> some View {
         VStack(spacing: 0) {
             // Recessed warm museum under-shelf illumination + 4 upright 3D film boxes
             ZStack(alignment: .top) {
@@ -710,10 +714,10 @@ struct FilmCatalogSheet: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.top, 12)
-                .padding(.bottom, 6)
+                .padding(.top, compactLandscape ? 6 : 12)
+                .padding(.bottom, compactLandscape ? 4 : 6)
             }
-            .frame(height: 108)
+            .frame(height: compactLandscape ? 82 : 108)
 
             // Physical Anodized Gunmetal Shelf Deck & Front Lip with 4 Riveted Brushed-Steel Nameplates
             VStack(spacing: 0) {
@@ -723,7 +727,7 @@ struct FilmCatalogSheet: View {
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: 4)
+                .frame(height: compactLandscape ? 3 : 4)
 
                 // Front shelf lip carrying 4 engraved steel nameplates
                 HStack(spacing: 8) {
@@ -737,7 +741,7 @@ struct FilmCatalogSheet: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 5)
+                .padding(.vertical, compactLandscape ? 3.5 : 5)
                 .background(
                     LinearGradient(
                         colors: [Color(white: 0.16), Color(white: 0.09)],
