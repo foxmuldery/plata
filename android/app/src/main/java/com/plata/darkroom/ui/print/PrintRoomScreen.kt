@@ -788,9 +788,266 @@ fun PrintRoomScreen(
                     }
                 }
 
+                PrintMatStyle.INSTANT_PLATE -> {
+                    // Orientation-aware Instant Plate ("半张白底"):
+                    // Portrait photo (ratio < 0.96) -> generous ~42% white signature panel on RIGHT;
+                    // Landscape / square photo (ratio >= 0.96) -> generous ~42% white signature panel on BOTTOM.
+                    val isPortraitInstant = safeRatio < 0.96f
+                    val thinFrac = 0.055f
+                    val panelFrac = if (isPortraitInstant) (uW * 0.78f) else (uH * if (safeRatio < 1.06f) 0.68f else 0.78f)
+                    val cardUnitW = if (isPortraitInstant) (uW + thinFrac + panelFrac) else (uW + thinFrac * 2f)
+                    val cardUnitH = if (isPortraitInstant) (uH + thinFrac * 2f) else (uH + thinFrac + panelFrac)
+                    val shortEdge = minOf(maxWidth.value / cardUnitW, maxHeight.value / cardUnitH).coerceAtLeast(40f)
+                    val photoW = (uW * shortEdge).dp
+                    val photoH = (uH * shortEdge).dp
+                    val thinPad = (thinFrac * shortEdge).dp
+                    val panelPx = (panelFrac * shortEdge).dp
+                    val cardW = (cardUnitW * shortEdge).dp
+                    val cardH = (cardUnitH * shortEdge).dp
+                    val s = (shortEdge / 220f).coerceIn(0.36f, 1.35f)
+                    val pocketPad = (shortEdge * 0.006f).coerceAtLeast(0.8f).dp
+                    val inkPrimary = Color(0xFF1C1C1F)
+                    val inkSecondary = Color(0xFF626268)
+
+                    @Composable
+                    fun RecessedInstantPhoto() {
+                        Box(
+                            modifier = Modifier
+                                .size(width = photoW, height = photoH)
+                                .background(Color.Black.copy(alpha = 0.24f))
+                                .padding(pocketPad)
+                                .border((1f * s).coerceAtLeast(0.6f).dp, Color.Black.copy(alpha = 0.30f))
+                        ) {
+                            CroppedPhotoViewport(Modifier.fillMaxSize())
+                        }
+                    }
+
+                    if (isPortraitInstant) {
+                        Row(
+                            modifier = Modifier
+                                .size(width = cardW, height = cardH)
+                                .shadow(26.dp, RoundedCornerShape(1.dp))
+                                .background(mountPaperColor)
+                                .border(0.7.dp, Color.White.copy(alpha = 0.42f))
+                                .padding(start = thinPad, top = thinPad, bottom = thinPad),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            RecessedInstantPhoto()
+                            if (hasAnyPlaque) {
+                                val inset = (15f * s).coerceAtLeast(6f).dp
+                                Column(
+                                    modifier = Modifier
+                                        .size(width = panelPx, height = photoH)
+                                        .padding(start = inset, end = inset, top = (10f * s).coerceAtLeast(4f).dp, bottom = (4f * s).coerceAtLeast(2f).dp),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy((3f * s).dp)) {
+                                        if (showFilmInfo) {
+                                            Text(
+                                                text = params.baseRecipeName,
+                                                color = inkPrimary,
+                                                fontSize = (8.2f * s).coerceAtLeast(4.6f).sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFamily = FontFamily.Monospace,
+                                                letterSpacing = (0.65f * s).sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val filterPart = if (params.colorFilter == OpticalColorFilter.OFF) "" else "${params.colorFilter.code} · "
+                                            Text(
+                                                text = "$filterPart${params.paperTone.code}",
+                                                color = inkSecondary,
+                                                fontSize = (6.8f * s).coerceAtLeast(4.0f).sp,
+                                                fontWeight = FontWeight.Medium,
+                                                fontFamily = FontFamily.Monospace,
+                                                letterSpacing = (0.55f * s).sp,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = dateStamp,
+                                                color = inkSecondary,
+                                                fontSize = (6.2f * s).coerceAtLeast(3.8f).sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        if (showTonalSwatches) {
+                                            Row(
+                                                modifier = Modifier.padding(top = (2f * s).dp),
+                                                horizontalArrangement = Arrangement.spacedBy((1.1f * s).coerceAtLeast(0.6f).dp)
+                                            ) {
+                                                swatches.forEach { argb ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(width = (7.4f * s).dp, height = (5.2f * s).dp)
+                                                            .background(Color(argb))
+                                                            .border((0.4f * s).coerceAtLeast(0.3f).dp, inkPrimary.copy(alpha = 0.18f))
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    val trimmedNote = artistNote.trim()
+                                    if (trimmedNote.isNotEmpty()) {
+                                        Text(
+                                            text = "“$trimmedNote”",
+                                            color = inkPrimary,
+                                            fontSize = (9.2f * s).coerceAtLeast(5.2f).sp,
+                                            fontFamily = FontFamily.Serif,
+                                            fontStyle = FontStyle.Italic,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (showBrandStamp) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.End,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy((3.8f * s).dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size((5.6f * s).dp)
+                                                        .clip(CircleShape)
+                                                        .background(PlataColors.MechanicalRed)
+                                                )
+                                                Text(
+                                                    text = "Ag47",
+                                                    color = inkPrimary,
+                                                    fontSize = (14.6f * s).coerceAtLeast(7.4f).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = FontFamily.SansSerif,
+                                                    letterSpacing = (-0.4f * s).sp,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.size(width = panelPx, height = photoH))
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .size(width = cardW, height = cardH)
+                                .shadow(26.dp, RoundedCornerShape(1.dp))
+                                .background(mountPaperColor)
+                                .border(0.7.dp, Color.White.copy(alpha = 0.42f))
+                                .padding(start = thinPad, end = thinPad, top = thinPad),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            RecessedInstantPhoto()
+                            if (hasAnyPlaque) {
+                                Column(
+                                    modifier = Modifier
+                                        .size(width = photoW, height = panelPx)
+                                        .padding(bottom = (14f * s).coerceAtLeast(6f).dp),
+                                    verticalArrangement = Arrangement.Bottom
+                                ) {
+                                    val trimmedNote = artistNote.trim()
+                                    if (trimmedNote.isNotEmpty()) {
+                                        Text(
+                                            text = "“$trimmedNote”",
+                                            color = inkPrimary,
+                                            fontSize = (10f * s).coerceAtLeast(5.4f).sp,
+                                            fontFamily = FontFamily.Serif,
+                                            fontStyle = FontStyle.Italic,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(bottom = (10f * s).dp)
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Bottom
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f).padding(end = (6f * s).dp),
+                                            verticalArrangement = Arrangement.spacedBy((2.6f * s).dp)
+                                        ) {
+                                            if (showFilmInfo) {
+                                                val filterPart = if (params.colorFilter == OpticalColorFilter.OFF) "" else " · ${params.colorFilter.code}"
+                                                Text(
+                                                    text = "${params.baseRecipeName}$filterPart · ${params.paperTone.code}",
+                                                    color = inkPrimary,
+                                                    fontSize = (7.8f * s).coerceAtLeast(4.4f).sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    letterSpacing = (0.6f * s).sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (showFilmInfo || showTonalSwatches) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy((5f * s).dp)
+                                                ) {
+                                                    if (showFilmInfo) {
+                                                        Text(
+                                                            text = dateStamp,
+                                                            color = inkSecondary,
+                                                            fontSize = (6.2f * s).coerceAtLeast(3.8f).sp,
+                                                            fontFamily = FontFamily.Monospace,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                    if (showTonalSwatches) {
+                                                        Row(horizontalArrangement = Arrangement.spacedBy((1.1f * s).coerceAtLeast(0.6f).dp)) {
+                                                            swatches.forEach { argb ->
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .size(width = (7.6f * s).dp, height = (5.4f * s).dp)
+                                                                        .background(Color(argb))
+                                                                        .border((0.4f * s).coerceAtLeast(0.3f).dp, inkPrimary.copy(alpha = 0.18f))
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (showBrandStamp) {
+                                            Row(
+                                                modifier = Modifier.offset(y = (-1.5f * s).dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy((3.8f * s).dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size((5.6f * s).dp)
+                                                        .clip(CircleShape)
+                                                        .background(PlataColors.MechanicalRed)
+                                                )
+                                                Text(
+                                                    text = "Ag47",
+                                                    color = inkPrimary,
+                                                    fontSize = (14.6f * s).coerceAtLeast(7.4f).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = FontFamily.SansSerif,
+                                                    letterSpacing = (-0.4f * s).sp,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.size(width = photoW, height = panelPx))
+                            }
+                        }
+                    }
+                }
+
                 else -> {
                     // Strict 1:1 rigid-body proportions matching offscreen exporter; opening spec drawer scales uniformly with zero warping.
-                    val isInstant = (activeMat == PrintMatStyle.INSTANT_PLATE)
                     val isDouble = (activeMat == PrintMatStyle.DOUBLE_RULE)
                     val isObsidian = (activeMat == PrintMatStyle.OBSIDIAN_MAT)
                     val isFiled = (activeMat == PrintMatStyle.FILED_CARRIER)
@@ -798,14 +1055,12 @@ fun PrintRoomScreen(
                     val hasNote = artistNote.trim().isNotEmpty()
 
                     val sideFrac = when (activeMat) {
-                        PrintMatStyle.INSTANT_PLATE -> 0.055f
                         PrintMatStyle.DOUBLE_RULE -> 0.185f
                         PrintMatStyle.OBSIDIAN_MAT -> if (isSquareish) 0.15f else 0.135f
                         else -> if (isSquareish) 0.15f else 0.13f
                     }
                     val topFrac = sideFrac
                     val bottomFrac = when (activeMat) {
-                        PrintMatStyle.INSTANT_PLATE -> if (hasNote) 0.41f else 0.38f
                         PrintMatStyle.DOUBLE_RULE -> {
                             val baseB = topFrac * 1.34f
                             if (hasAnyPlaque) maxOf(baseB, if (hasNote) 0.27f else 0.235f) else baseB
@@ -832,7 +1087,7 @@ fun PrintRoomScreen(
                     val cardW = (cardUnitW * shortEdge).dp
                     val cardH = (cardUnitH * shortEdge).dp
                     val s = (shortEdge / 220f).coerceIn(0.38f, 1.35f)
-                    val carrierPad = if (isFiled) (shortEdge * 0.032f).coerceAtLeast(2f).dp else if (isInstant) (shortEdge * 0.006f).coerceAtLeast(0.8f).dp else 0.dp
+                    val carrierPad = if (isFiled) (shortEdge * 0.032f).coerceAtLeast(2f).dp else 0.dp
 
                     Column(
                         modifier = Modifier
@@ -846,11 +1101,7 @@ fun PrintRoomScreen(
                         Box(
                             modifier = Modifier
                                 .size(width = photoW, height = photoH)
-                                .background(
-                                    if (isFiled) dmaxCarrierColor
-                                    else if (isInstant) Color.Black.copy(alpha = 0.24f)
-                                    else Color.Transparent
-                                )
+                                .background(if (isFiled) dmaxCarrierColor else Color.Transparent)
                                 .padding(carrierPad)
                                 .then(
                                     when (activeMat) {
@@ -863,7 +1114,6 @@ fun PrintRoomScreen(
                                             .border((1f * s).coerceAtLeast(0.6f).dp, Color.Black.copy(alpha = 0.44f))
                                             .padding((4.5f * s).coerceAtLeast(1.8f).dp)
                                             .border((0.7f * s).coerceAtLeast(0.5f).dp, Color.Black.copy(alpha = 0.46f))
-                                        PrintMatStyle.INSTANT_PLATE -> Modifier.border((1f * s).coerceAtLeast(0.6f).dp, Color.Black.copy(alpha = 0.30f))
                                         else -> Modifier
                                     }
                                 )
@@ -880,15 +1130,13 @@ fun PrintRoomScreen(
                                     .height(bottomPad),
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                if (!isInstant) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height((0.6f * s).coerceAtLeast(0.45f).dp)
-                                            .background(inkPrimary.copy(alpha = 0.14f))
-                                    )
-                                    Spacer(modifier = Modifier.height((4.5f * s).dp))
-                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height((0.6f * s).coerceAtLeast(0.45f).dp)
+                                        .background(inkPrimary.copy(alpha = 0.14f))
+                                )
+                                Spacer(modifier = Modifier.height((4.5f * s).dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1223,7 +1471,7 @@ fun PrintRoomScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    MiniatureFrameSpecimen(style = style, isSelected = isSel, thumb = miniThumbImage, bwFilter = bwFilter, warmIvory = warmIvory)
+                                    MiniatureFrameSpecimen(style = style, isSelected = isSel, thumb = miniThumbImage, bwFilter = bwFilter, warmIvory = warmIvory, isPortraitPhoto = resolvedRatio < 0.96f)
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                         if (isSel) {
                                             Box(modifier = Modifier.size(3.5.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
@@ -1253,7 +1501,7 @@ fun PrintRoomScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    MiniatureFrameSpecimen(style = style, isSelected = isSel, thumb = miniThumbImage, bwFilter = bwFilter, warmIvory = warmIvory)
+                                    MiniatureFrameSpecimen(style = style, isSelected = isSel, thumb = miniThumbImage, bwFilter = bwFilter, warmIvory = warmIvory, isPortraitPhoto = resolvedRatio < 0.96f)
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                         if (isSel) {
                                             Box(modifier = Modifier.size(3.5.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
@@ -1346,7 +1594,8 @@ fun PrintRoomScreen(
                                     isSelected = isSel,
                                     thumb = miniThumbImage,
                                     bwFilter = bwFilter,
-                                    warmIvory = warmIvory
+                                    warmIvory = warmIvory,
+                                    isPortraitPhoto = resolvedRatio < 0.96f
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1920,7 +2169,8 @@ private fun MiniatureFrameSpecimen(
     isSelected: Boolean,
     thumb: androidx.compose.ui.graphics.ImageBitmap?,
     bwFilter: ColorFilter,
-    warmIvory: Color
+    warmIvory: Color,
+    isPortraitPhoto: Boolean = true
 ) {
     @Composable
     fun MiniPhoto(modifier: Modifier) {
@@ -2026,11 +2276,20 @@ private fun MiniatureFrameSpecimen(
                 }
             }
             PrintMatStyle.INSTANT_PLATE -> {
-                Column(
-                    modifier = Modifier.fillMaxSize().shadow(4.dp).background(Color(0xFFF4F3EF)).padding(5.dp)
-                ) {
-                    MiniPhoto(Modifier.fillMaxWidth().height(38.dp))
-                    Spacer(modifier = Modifier.weight(1f))
+                if (isPortraitPhoto) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().shadow(4.dp).background(Color(0xFFF4F3EF)).padding(4.dp)
+                    ) {
+                        MiniPhoto(Modifier.fillMaxHeight().width(28.dp))
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize().shadow(4.dp).background(Color(0xFFF4F3EF)).padding(4.dp)
+                    ) {
+                        MiniPhoto(Modifier.fillMaxWidth().height(32.dp))
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }

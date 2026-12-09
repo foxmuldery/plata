@@ -268,6 +268,9 @@ struct DarkroomScreenView: View {
         if ProcessInfo.processInfo.environment["PLATA_LAUNCH_MAT"] == "museum" {
             cleanParams.matStyle = .museumMat
             cleanParams.addDarkroomBorder = true
+        } else if ProcessInfo.processInfo.environment["PLATA_LAUNCH_MAT"] == "instant" {
+            cleanParams.matStyle = .instantPlate
+            cleanParams.addDarkroomBorder = true
         }
         #endif
         if openPrint && cleanParams.matStyle == nil && !cleanParams.addDarkroomBorder {
@@ -3207,11 +3210,70 @@ private struct PrintRoomScreenView: View {
             .compositingGroup()
             .shadow(color: .black.opacity(0.75), radius: 24, y: 14)
 
+        case .instantPlate:
+            // Orientation-aware Instant Plate ("半张白底"):
+            // Portrait photo (ratio < 0.96) -> generous ~42% white signature panel on the RIGHT;
+            // Landscape / square photo (ratio >= 0.96) -> generous ~42% white signature panel on the BOTTOM.
+            let isPortraitInstant = safeRatio < 0.96
+            let thinFrac: CGFloat = 0.055
+            let panelFrac: CGFloat = isPortraitInstant
+                ? (uW * 0.78)
+                : (uH * (safeRatio < 1.06 ? 0.68 : 0.78))
+            let cardUnitW = isPortraitInstant ? (uW + thinFrac + panelFrac) : (uW + thinFrac * 2)
+            let cardUnitH = isPortraitInstant ? (uH + thinFrac * 2) : (uH + thinFrac + panelFrac)
+            let shortEdge = max(40, min(maxW / cardUnitW, maxH / cardUnitH))
+            let photoW = uW * shortEdge
+            let photoH = uH * shortEdge
+            let thinPad = thinFrac * shortEdge
+            let panelPx = panelFrac * shortEdge
+            let cardW = cardUnitW * shortEdge
+            let cardH = cardUnitH * shortEdge
+            let plaqueScale = shortEdge / 220.0
+            let pocketInset = max(0.8, shortEdge * 0.006)
+
+            let recessedPhoto = interactiveCroppedPhoto
+                .frame(width: max(1, photoW - pocketInset * 2), height: max(1, photoH - pocketInset * 2))
+                .padding(pocketInset)
+                .frame(width: photoW, height: photoH)
+                .background(Color.black.opacity(0.24))
+                .overlay(Rectangle().stroke(Color.black.opacity(0.30), lineWidth: max(0.6, 1.0 * plaqueScale)))
+
+            Group {
+                if isPortraitInstant {
+                    HStack(alignment: .top, spacing: 0) {
+                        recessedPhoto
+                        if hasAnyPlaqueContent {
+                            instantRightPanelPlaque(panelW: panelPx, photoH: photoH, scale: plaqueScale)
+                        } else {
+                            Color.clear.frame(width: panelPx, height: photoH)
+                        }
+                    }
+                    .padding(.leading, thinPad)
+                    .padding(.vertical, thinPad)
+                } else {
+                    VStack(alignment: .center, spacing: 0) {
+                        recessedPhoto
+                        if hasAnyPlaqueContent {
+                            instantBottomPanelPlaque(photoW: photoW, panelH: panelPx, scale: plaqueScale)
+                        } else {
+                            Color.clear.frame(width: photoW, height: panelPx)
+                        }
+                    }
+                    .padding(.top, thinPad)
+                    .padding(.horizontal, thinPad)
+                }
+            }
+            .frame(width: cardW, height: cardH, alignment: .topLeading)
+            .background(mountPaperColor)
+            .overlay(Rectangle().stroke(Color.white.opacity(0.42), lineWidth: 0.7))
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.58), radius: 12, y: 7)
+            .shadow(color: .black.opacity(0.74), radius: 30, y: 20)
+
         default:
             // Strict 1:1 WYSIWYG rigid-body proportions matching MonochromeEngine.applyExhibitionMount!
             // Expanding/collapsing the spec drawer scales the entire mounted card uniformly as one physical object,
             // preserving exact photo aspect ratio, border thickness ratios, and plaque geometry without any warping.
-            let isInstant = (activeMat == .instantPlate)
             let isDouble = (activeMat == .doubleRule)
             let isObsidian = (activeMat == .obsidianMat)
             let isFiled = (activeMat == .filedCarrier)
@@ -3220,7 +3282,6 @@ private struct PrintRoomScreenView: View {
 
             let sideFrac: CGFloat = {
                 switch activeMat {
-                case .instantPlate: return 0.055
                 case .doubleRule:   return 0.185
                 case .obsidianMat:  return isSquareish ? 0.15 : 0.135
                 default:            return isSquareish ? 0.15 : 0.13
@@ -3229,8 +3290,6 @@ private struct PrintRoomScreenView: View {
             let topFrac: CGFloat = sideFrac
             let bottomFrac: CGFloat = {
                 switch activeMat {
-                case .instantPlate:
-                    return hasNote ? 0.41 : 0.38
                 case .doubleRule:
                     let baseB = topFrac * 1.34
                     return hasAnyPlaqueContent ? max(baseB, hasNote ? 0.27 : 0.235) : baseB
@@ -3255,14 +3314,14 @@ private struct PrintRoomScreenView: View {
             let cardW = cardUnitW * shortEdge
             let cardH = cardUnitH * shortEdge
             let plaqueScale = shortEdge / 220.0
-            let carrierInset = isFiled ? max(2.0, shortEdge * 0.032) : (isInstant ? max(0.8, shortEdge * 0.006) : 0)
+            let carrierInset = isFiled ? max(2.0, shortEdge * 0.032) : 0
 
             VStack(spacing: 0) {
                 interactiveCroppedPhoto
                     .frame(width: max(1, photoW - carrierInset * 2), height: max(1, photoH - carrierInset * 2))
                     .padding(carrierInset)
                     .frame(width: photoW, height: photoH)
-                    .background(isFiled ? dmaxCarrierColor : (isInstant ? Color.black.opacity(0.24) : Color.clear))
+                    .background(isFiled ? dmaxCarrierColor : Color.clear)
                     .overlay {
                         if activeMat == .museumMat {
                             Rectangle().stroke(Color.black.opacity(0.32), lineWidth: max(0.5, 0.8 * plaqueScale))
@@ -3280,15 +3339,12 @@ private struct PrintRoomScreenView: View {
                                 Rectangle().stroke(Color.black.opacity(0.42), lineWidth: max(0.6, 1.0 * plaqueScale))
                                     .padding(-max(3.0, 7.5 * plaqueScale))
                             }
-                        } else if isInstant {
-                            // Recessed glossy instant-plate inner pocket shadow
-                            Rectangle().stroke(Color.black.opacity(0.30), lineWidth: max(0.6, 1.0 * plaqueScale))
                         }
                     }
 
                 if hasAnyPlaqueContent {
-                    galleryPlaquePreview(isDarkMount: isObsidian, isInstantPlate: isInstant, scale: plaqueScale)
-                        .frame(width: photoW, height: bottomPad, alignment: isInstant ? .center : .center)
+                    galleryPlaquePreview(isDarkMount: isObsidian, isInstantPlate: false, scale: plaqueScale)
+                        .frame(width: photoW, height: bottomPad, alignment: .center)
                 } else {
                     Spacer(minLength: 0)
                         .frame(width: photoW, height: bottomPad)
@@ -3487,6 +3543,154 @@ private struct PrintRoomScreenView: View {
     /// Contemporary Gallery Plaque: ZERO HI/SH/GR/GN recipe parameters!
     /// Left cluster pairs clean Film Stock + Date TOGETHER WITH the 7-Step Silver-Gelatin Tonal Swatch Strip;
     /// Right side displays a BOLD, prominent 2-line-tall crimson dot + Ag47 archival signature!
+    /// Editorial right-side white signature panel for Portrait Instant Plate (竖图 -> 右边白).
+    private func instantRightPanelPlaque(panelW: CGFloat, photoH: CGFloat, scale: CGFloat) -> some View {
+        let s = max(0.36, min(1.35, scale))
+        let inkPrimary = Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0)
+        let inkSecondary = Color(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0)
+        let trimmedNote = artistNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        let inset = max(6.0, 15.0 * s)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            if showFilmInfo || showTonalSwatches {
+                VStack(alignment: .leading, spacing: 3.2 * s) {
+                    if showFilmInfo {
+                        Text(baseStock.code)
+                            .font(.system(size: max(4.6, 8.2 * s), weight: .semibold, design: .monospaced))
+                            .tracking(0.65 * s)
+                            .foregroundStyle(inkPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.72)
+                        let filterPart = filter == .off ? "" : "\(filter.rawValue) · "
+                        Text("\(filterPart)\(params.toning.rawValue)")
+                            .font(.system(size: max(4.0, 6.8 * s), weight: .medium, design: .monospaced))
+                            .tracking(0.55 * s)
+                            .foregroundStyle(inkSecondary)
+                            .lineLimit(1)
+                        Text(todayStamp)
+                            .font(.system(size: max(3.8, 6.2 * s), weight: .regular, design: .monospaced))
+                            .foregroundStyle(inkSecondary)
+                            .lineLimit(1)
+                    }
+                    if showTonalSwatches {
+                        HStack(spacing: max(0.6, 1.1 * s)) {
+                            ForEach(Array(ExhibitionPlaqueSpec.swatchColors(for: params.toning).enumerated()), id: \.offset) { _, uiColor in
+                                Rectangle()
+                                    .fill(Color(uiColor))
+                                    .frame(width: 7.4 * s, height: 5.2 * s)
+                                    .overlay(Rectangle().stroke(inkPrimary.opacity(0.18), lineWidth: max(0.3, 0.4 * s)))
+                            }
+                        }
+                        .padding(.top, 2.0 * s)
+                    }
+                }
+            }
+
+            Spacer(minLength: 4 * s)
+
+            if !trimmedNote.isEmpty {
+                Text("“\(trimmedNote)”")
+                    .font(.custom("Georgia-Italic", size: max(5.2, 9.2 * s)))
+                    .foregroundStyle(inkPrimary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 4 * s)
+                Spacer(minLength: 4 * s)
+            }
+
+            if showBrandStamp {
+                HStack {
+                    Spacer(minLength: 0)
+                    HStack(alignment: .center, spacing: 3.8 * s) {
+                        Circle()
+                            .fill(PlataColors.crimsonAccent)
+                            .frame(width: 5.6 * s, height: 5.6 * s)
+                        Text("Ag47")
+                            .font(.system(size: max(7.4, 14.6 * s), weight: .bold))
+                            .tracking(-0.4 * s)
+                            .foregroundStyle(inkPrimary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+        .padding(.leading, inset)
+        .padding(.trailing, inset)
+        .padding(.top, max(4.0, 10.0 * s))
+        .padding(.bottom, max(2.0, 4.0 * s))
+        .frame(width: panelW, height: photoH, alignment: .topLeading)
+    }
+
+    /// Editorial bottom white signature panel for Landscape/Square Instant Plate (横图/方图 -> 底下白).
+    private func instantBottomPanelPlaque(photoW: CGFloat, panelH: CGFloat, scale: CGFloat) -> some View {
+        let s = max(0.36, min(1.35, scale))
+        let inkPrimary = Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0)
+        let inkSecondary = Color(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0)
+        let trimmedNote = artistNote.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            Spacer(minLength: 4 * s)
+            if !trimmedNote.isEmpty {
+                Text("“\(trimmedNote)”")
+                    .font(.custom("Georgia-Italic", size: max(5.4, 10.0 * s)))
+                    .foregroundStyle(inkPrimary)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 4 * s)
+            }
+            HStack(alignment: .bottom, spacing: 6 * s) {
+                VStack(alignment: .leading, spacing: 2.8 * s) {
+                    if showFilmInfo {
+                        let filterPart = filter == .off ? "" : " · \(filter.rawValue)"
+                        Text("\(baseStock.code)\(filterPart) · \(params.toning.rawValue)")
+                            .font(.system(size: max(4.4, 7.8 * s), weight: .semibold, design: .monospaced))
+                            .tracking(0.65 * s)
+                            .foregroundStyle(inkPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.72)
+                    }
+                    if showFilmInfo || showTonalSwatches {
+                        HStack(spacing: 5.0 * s) {
+                            if showFilmInfo {
+                                Text(todayStamp)
+                                    .font(.system(size: max(3.8, 6.2 * s), weight: .regular, design: .monospaced))
+                                    .foregroundStyle(inkSecondary)
+                                    .lineLimit(1)
+                            }
+                            if showTonalSwatches {
+                                HStack(spacing: max(0.6, 1.1 * s)) {
+                                    ForEach(Array(ExhibitionPlaqueSpec.swatchColors(for: params.toning).enumerated()), id: \.offset) { _, uiColor in
+                                        Rectangle()
+                                            .fill(Color(uiColor))
+                                            .frame(width: 7.6 * s, height: 5.4 * s)
+                                            .overlay(Rectangle().stroke(inkPrimary.opacity(0.18), lineWidth: max(0.3, 0.4 * s)))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if showBrandStamp {
+                    HStack(alignment: .center, spacing: 3.8 * s) {
+                        Circle()
+                            .fill(PlataColors.crimsonAccent)
+                            .frame(width: 5.6 * s, height: 5.6 * s)
+                        Text("Ag47")
+                            .font(.system(size: max(7.4, 14.6 * s), weight: .bold))
+                            .tracking(-0.4 * s)
+                            .foregroundStyle(inkPrimary)
+                            .lineLimit(1)
+                    }
+                    .offset(y: -1.2 * s)
+                }
+            }
+            .padding(.bottom, max(6.0, 14.0 * s))
+        }
+        .frame(width: photoW, height: panelH, alignment: .bottomLeading)
+    }
+
     private func galleryPlaquePreview(isDarkMount: Bool, isInstantPlate: Bool = false, scale: CGFloat = 1.0) -> some View {
         let s = max(0.38, min(1.35, scale))
         let inkPrimary = isDarkMount
@@ -4145,14 +4349,25 @@ private struct PrintRoomScreenView: View {
                 .background(Color(red: 245.0 / 255.0, green: 241.0 / 255.0, blue: 234.0 / 255.0))
 
             case .instantPlate:
-                VStack(spacing: 0) {
-                    photoBox.frame(width: 44, height: 42).clipped()
-                    Spacer(minLength: 14)
+                if resolvedRatio < 0.96 {
+                    HStack(spacing: 0) {
+                        photoBox.frame(width: 28, height: 50).clipped()
+                        Spacer(minLength: 18)
+                    }
+                    .padding(.vertical, 4)
+                    .padding(.leading, 4)
+                    .padding(.trailing, 4)
+                    .background(Color(red: 244.0 / 255.0, green: 243.0 / 255.0, blue: 239.0 / 255.0))
+                } else {
+                    VStack(spacing: 0) {
+                        photoBox.frame(width: 46, height: 32).clipped()
+                        Spacer(minLength: 20)
+                    }
+                    .padding(.top, 4)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 4)
+                    .background(Color(red: 244.0 / 255.0, green: 243.0 / 255.0, blue: 239.0 / 255.0))
                 }
-                .padding(.top, 5)
-                .padding(.horizontal, 5)
-                .padding(.bottom, 5)
-                .background(Color(red: 244.0 / 255.0, green: 243.0 / 255.0, blue: 239.0 / 255.0))
             }
         }
         .shadow(color: .black.opacity(0.65), radius: 6, y: 4)

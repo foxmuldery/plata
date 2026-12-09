@@ -1120,43 +1120,62 @@ final class MonochromeEngine: @unchecked Sendable {
         let hasNote = !(plaque?.trimmedNote.isEmpty ?? true)
         let isSquareish = abs(ratio - 1.0) < 0.08
 
-        let sidePad: Int
+        let isPortraitInstant = (matStyle == .instantPlate) && (ratio < 0.96)
+        let leftPad: Int
+        let rightPad: Int
         let topPad: Int
         let bottomPad: Int
         switch matStyle {
         case .instantPlate:
-            // Iconic Polaroid SX-70 / 600 silhouette: ultra-narrow top/side border + massive thick lower chin (~5x top!)
-            sidePad = snap16(Int((shortEdge * 0.055).rounded()), minVal: 24)
-            topPad = sidePad
-            let chin = snap16(Int((shortEdge * (hasNote ? 0.41 : 0.38)).rounded()), minVal: sidePad * 5)
-            bottomPad = chin
+            // Orientation-aware Instant Plate ("半张白底"):
+            // Portrait photo (ratio < 0.96) -> thin borders on L/T/B + generous ~42% white signature panel on RIGHT;
+            // Landscape / square photo (ratio >= 0.96) -> thin borders on L/T/R + generous ~42% white signature panel on BOTTOM.
+            let thin = snap16(Int((shortEdge * 0.055).rounded()), minVal: 24)
+            if isPortraitInstant {
+                leftPad = thin
+                topPad = thin
+                bottomPad = thin
+                rightPad = snap16(Int((Double(innerW) * 0.78).rounded()), minVal: thin * 6)
+            } else {
+                leftPad = thin
+                rightPad = thin
+                topPad = thin
+                let panelMult = (ratio < 1.06) ? 0.68 : 0.78
+                bottomPad = snap16(Int((Double(innerH) * panelMult).rounded()), minVal: thin * 6)
+            }
         case .doubleRule:
-            sidePad = snap16(Int((shortEdge * 0.185).rounded()), minVal: 72)
-            topPad = sidePad
-            let baseB = snap16(Int((Double(topPad) * 1.34).rounded()), minVal: sidePad + 16)
+            let side = snap16(Int((shortEdge * 0.185).rounded()), minVal: 72)
+            leftPad = side
+            rightPad = side
+            topPad = side
+            let baseB = snap16(Int((Double(topPad) * 1.34).rounded()), minVal: side + 16)
             let plaqueMin = snap16(Int((shortEdge * (hasNote ? 0.27 : 0.235)).rounded()), minVal: baseB)
             bottomPad = hasPlaque ? max(baseB, plaqueMin) : baseB
         case .obsidianMat:
-            sidePad = snap16(Int((shortEdge * (isSquareish ? 0.15 : 0.135)).rounded()), minVal: 48)
-            topPad = sidePad
-            let baseB = snap16(Int((Double(topPad) * 1.36).rounded()), minVal: sidePad + 16)
+            let side = snap16(Int((shortEdge * (isSquareish ? 0.15 : 0.135)).rounded()), minVal: 48)
+            leftPad = side
+            rightPad = side
+            topPad = side
+            let baseB = snap16(Int((Double(topPad) * 1.36).rounded()), minVal: side + 16)
             let plaqueMin = snap16(Int((shortEdge * (hasNote ? 0.245 : 0.205)).rounded()), minVal: baseB)
             bottomPad = hasPlaque ? max(baseB, plaqueMin) : baseB
         default:
             // Museum Mat & Filed Carrier
             let sideFrac: Double = isSquareish ? 0.15 : 0.13
             let bottomWeightMult: Double = (ratio >= 1.45 || isSquareish) ? 1.38 : 1.35
-            sidePad = snap16(Int((shortEdge * sideFrac).rounded()), minVal: 48)
-            topPad = sidePad
-            let baseB = snap16(Int((Double(topPad) * bottomWeightMult).rounded()), minVal: sidePad + 16)
+            let side = snap16(Int((shortEdge * sideFrac).rounded()), minVal: 48)
+            leftPad = side
+            rightPad = side
+            topPad = side
+            let baseB = snap16(Int((Double(topPad) * bottomWeightMult).rounded()), minVal: side + 16)
             let plaqueMin = snap16(Int((shortEdge * (hasNote ? 0.245 : 0.205)).rounded()), minVal: baseB)
             bottomPad = hasPlaque ? max(baseB, plaqueMin) : baseB
         }
 
-        let canvasW = snap16(innerW + sidePad * 2)
+        let canvasW = snap16(innerW + leftPad + rightPad)
         let canvasH = snap16(innerH + topPad + bottomPad)
         let canvasSize = CGSize(width: canvasW, height: canvasH)
-        let photoX = (canvasW - innerW) / 2
+        let photoX = isPortraitInstant ? leftPad : (canvasW - innerW) / 2
         let photoY = topPad
 
         let fmt = UIGraphicsImageRendererFormat()
@@ -1287,16 +1306,27 @@ final class MonochromeEngine: @unchecked Sendable {
             image.draw(in: photoRect)
 
             if let plaque, hasPlaque {
-                drawContemporaryExhibitionPlaque(
-                    in: cg,
-                    photoRect: photoRect,
-                    bottomPad: CGFloat(bottomPad),
-                    shortEdge: CGFloat(shortEdge),
-                    toning: toning,
-                    isDarkMount: matStyle.isDarkMount,
-                    isInstantPlate: (matStyle == .instantPlate),
-                    plaque: plaque
-                )
+                if isPortraitInstant {
+                    drawInstantRightPanelPlaque(
+                        in: cg,
+                        photoRect: photoRect,
+                        canvasW: CGFloat(canvasW),
+                        shortEdge: CGFloat(shortEdge),
+                        toning: toning,
+                        plaque: plaque
+                    )
+                } else {
+                    drawContemporaryExhibitionPlaque(
+                        in: cg,
+                        photoRect: photoRect,
+                        bottomPad: CGFloat(bottomPad),
+                        shortEdge: CGFloat(shortEdge),
+                        toning: toning,
+                        isDarkMount: matStyle.isDarkMount,
+                        isInstantPlate: (matStyle == .instantPlate),
+                        plaque: plaque
+                    )
+                }
             }
         }
     }
@@ -1440,7 +1470,9 @@ final class MonochromeEngine: @unchecked Sendable {
 
         let leftX = photoRect.minX
         let rightX = photoRect.maxX
-        let plaqueTop = photoRect.maxY + bottomPad * (isInstantPlate ? 0.34 : 0.24)
+        let plaqueTop = isInstantPlate
+            ? (photoRect.maxY + bottomPad * (plaque.trimmedNote.isEmpty ? 0.60 : 0.44))
+            : (photoRect.maxY + bottomPad * 0.24)
         let availableW = photoRect.width
 
         // Subtle Swiss gallery hairline divider (omitted on Polaroid instant plate for authentic open chin!)
@@ -1559,6 +1591,142 @@ final class MonochromeEngine: @unchecked Sendable {
             let dotRect = CGRect(
                 x: textX - dotD - max(6.0, brandSize * 0.22),
                 y: bottomBalanceY - brandFont.capHeight * 0.5 - dotD * 0.5,
+                width: dotD,
+                height: dotD
+            )
+            cg.saveGState()
+            cg.setFillColor(crimsonDot.cgColor)
+            cg.fillEllipse(in: dotRect)
+            cg.restoreGState()
+        }
+    }
+
+    /// Editorial right-side white signature panel for Portrait Instant Plate (竖图 -> 右边白).
+    private func drawInstantRightPanelPlaque(
+        in cg: CGContext,
+        photoRect: CGRect,
+        canvasW: CGFloat,
+        shortEdge: CGFloat,
+        toning: PaperToning,
+        plaque: ExhibitionPlaqueSpec
+    ) {
+        let inkPrimary = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0, alpha: 0.92)
+        let inkSecondary = UIColor(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0, alpha: 0.88)
+        let crimsonDot = UIColor(red: 200.0 / 255.0, green: 35.0 / 255.0, blue: 44.0 / 255.0, alpha: 1.0)
+
+        let panelLeft = photoRect.maxX
+        let panelW = max(1, canvasW - panelLeft)
+        let inset = max(24.0, (shortEdge * 0.072).rounded())
+        let textX = panelLeft + inset
+        let textMaxW = max(40.0, panelW - inset * 2)
+        let rightX = canvasW - inset
+
+        let titleSize = max(14.0, (shortEdge * 0.020).rounded())
+        let metaSize = max(11.5, (shortEdge * 0.0155).rounded())
+        let noteSize = max(15.0, (shortEdge * 0.022).rounded())
+
+        var cursorY = photoRect.minY + max(16.0, (shortEdge * 0.045).rounded())
+        if plaque.showFilmInfo {
+            let titleAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedSystemFont(ofSize: titleSize, weight: .semibold),
+                .foregroundColor: inkPrimary,
+                .kern: titleSize * 0.08
+            ]
+            NSString(string: plaque.stockCode).draw(
+                in: CGRect(x: textX, y: cursorY, width: textMaxW, height: titleSize * 1.4),
+                withAttributes: titleAttrs
+            )
+            cursorY += titleSize * 1.42
+
+            let filterPart = plaque.filterCode == "OFF" ? "" : "\(plaque.filterCode) · "
+            let subline = "\(filterPart)\(plaque.toningCode)"
+            let subAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedSystemFont(ofSize: metaSize, weight: .medium),
+                .foregroundColor: inkSecondary,
+                .kern: metaSize * 0.07
+            ]
+            NSString(string: subline).draw(
+                in: CGRect(x: textX, y: cursorY, width: textMaxW, height: metaSize * 1.4),
+                withAttributes: subAttrs
+            )
+            cursorY += metaSize * 1.38
+
+            if !plaque.dateStamp.isEmpty {
+                let dateAttrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.monospacedSystemFont(ofSize: metaSize, weight: .regular),
+                    .foregroundColor: inkSecondary,
+                    .kern: metaSize * 0.05
+                ]
+                NSString(string: plaque.dateStamp).draw(
+                    in: CGRect(x: textX, y: cursorY, width: textMaxW, height: metaSize * 1.4),
+                    withAttributes: dateAttrs
+                )
+                cursorY += metaSize * 1.48
+            }
+        }
+
+        if plaque.showTonalSwatches {
+            let swatches = ExhibitionPlaqueSpec.swatchColors(for: toning)
+            let gap = max(1.5, (shortEdge * 0.0024).rounded())
+            let maxTotalW = min(textMaxW, max(120.0, shortEdge * 0.175))
+            let swatchW = max(10.0, ((maxTotalW - gap * 6.0) / 7.0).rounded(.down))
+            let swatchH = max(8.0, (swatchW * 0.72).rounded())
+            cg.saveGState()
+            for (idx, color) in swatches.enumerated() {
+                let rect = CGRect(
+                    x: textX + CGFloat(idx) * (swatchW + gap),
+                    y: cursorY,
+                    width: swatchW,
+                    height: swatchH
+                )
+                cg.setFillColor(color.cgColor)
+                cg.fill(rect)
+                cg.setStrokeColor(UIColor(white: 0.12, alpha: 0.16).cgColor)
+                cg.setLineWidth(max(0.8, shortEdge * 0.0007))
+                cg.stroke(rect)
+            }
+            cg.restoreGState()
+            cursorY += swatchH + max(14.0, shortEdge * 0.025)
+        }
+
+        let note = plaque.trimmedNote
+        if !note.isEmpty {
+            let noteStyle = NSMutableParagraphStyle()
+            noteStyle.lineBreakMode = .byWordWrapping
+            noteStyle.lineSpacing = noteSize * 0.25
+            let noteFont = UIFont(name: "Georgia-Italic", size: noteSize)
+                ?? UIFont.italicSystemFont(ofSize: noteSize)
+            let noteAttrs: [NSAttributedString.Key: Any] = [
+                .font: noteFont,
+                .foregroundColor: inkPrimary,
+                .paragraphStyle: noteStyle
+            ]
+            let midY = max(cursorY + shortEdge * 0.04, photoRect.midY - noteSize * 1.6)
+            NSString(string: "“\(note)”").draw(
+                in: CGRect(x: textX, y: midY, width: textMaxW, height: noteSize * 5.2),
+                withAttributes: noteAttrs
+            )
+        }
+
+        if plaque.showBrandStamp {
+            let brandSize = max(25.0, (shortEdge * 0.039).rounded())
+            let brandFont = UIFont.systemFont(ofSize: brandSize, weight: .bold)
+            let brandText = "Ag47"
+            let brandAttrs: [NSAttributedString.Key: Any] = [
+                .font: brandFont,
+                .foregroundColor: inkPrimary,
+                .kern: -brandSize * 0.028
+            ]
+            let textSize = NSString(string: brandText).size(withAttributes: brandAttrs)
+            let bottomBaselineY = photoRect.maxY - max(10.0, shortEdge * 0.014)
+            let bx = rightX - textSize.width
+            let by = bottomBaselineY - brandFont.ascender
+            NSString(string: brandText).draw(at: CGPoint(x: bx, y: by), withAttributes: brandAttrs)
+
+            let dotD = max(9.5, (brandSize * 0.32).rounded())
+            let dotRect = CGRect(
+                x: bx - dotD - max(6.0, brandSize * 0.22),
+                y: bottomBaselineY - brandFont.capHeight * 0.5 - dotD * 0.5,
                 width: dotD,
                 height: dotD
             )

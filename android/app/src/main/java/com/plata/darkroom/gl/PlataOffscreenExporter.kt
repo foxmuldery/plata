@@ -458,44 +458,64 @@ object PlataOffscreenExporter {
         val hasNote = plaque?.trimmedNote?.isNotEmpty() == true
         val isSquareish = kotlin.math.abs(ratio - 1f) < 0.08f
 
-        val sidePad: Int
+        val isPortraitInstant = (matStyle == PrintMatStyle.INSTANT_PLATE) && (ratio < 0.96f)
+        val leftPad: Int
+        val rightPad: Int
         val topPad: Int
         val bottomPad: Int
         when (matStyle) {
             PrintMatStyle.INSTANT_PLATE -> {
-                // Iconic Polaroid SX-70 / 600 silhouette: ultra-narrow top/side border + massive thick lower chin (~5x top!)
-                sidePad = snap16((shortEdge * 0.055f).roundToInt().coerceAtLeast(24))
-                topPad = sidePad
-                bottomPad = snap16((shortEdge * if (hasNote) 0.41f else 0.38f).roundToInt().coerceAtLeast(sidePad * 5))
+                // Orientation-aware Instant Plate ("半张白底"):
+                // Portrait photo (ratio < 0.96) -> generous ~42% white signature panel on RIGHT;
+                // Landscape / square photo (ratio >= 0.96) -> generous ~42% white signature panel on BOTTOM.
+                val thin = snap16((shortEdge * 0.055f).roundToInt().coerceAtLeast(24))
+                if (isPortraitInstant) {
+                    leftPad = thin
+                    topPad = thin
+                    bottomPad = thin
+                    rightPad = snap16((image.width * 0.78f).roundToInt().coerceAtLeast(thin * 6))
+                } else {
+                    leftPad = thin
+                    rightPad = thin
+                    topPad = thin
+                    val panelMult = if (ratio < 1.06f) 0.68f else 0.78f
+                    bottomPad = snap16((image.height * panelMult).roundToInt().coerceAtLeast(thin * 6))
+                }
             }
             PrintMatStyle.DOUBLE_RULE -> {
-                sidePad = snap16((shortEdge * 0.185f).roundToInt().coerceAtLeast(72))
-                topPad = sidePad
-                val baseB = snap16((topPad * 1.34f).roundToInt().coerceAtLeast(sidePad + 16))
+                val side = snap16((shortEdge * 0.185f).roundToInt().coerceAtLeast(72))
+                leftPad = side
+                rightPad = side
+                topPad = side
+                val baseB = snap16((topPad * 1.34f).roundToInt().coerceAtLeast(side + 16))
                 val plaqueMin = snap16((shortEdge * if (hasNote) 0.27f else 0.235f).roundToInt().coerceAtLeast(baseB))
                 bottomPad = if (hasPlaque) maxOf(baseB, plaqueMin) else baseB
             }
             PrintMatStyle.OBSIDIAN_MAT -> {
-                sidePad = snap16((shortEdge * if (isSquareish) 0.15f else 0.135f).roundToInt().coerceAtLeast(48))
-                topPad = sidePad
-                val baseB = snap16((topPad * 1.36f).roundToInt().coerceAtLeast(sidePad + 16))
+                val side = snap16((shortEdge * if (isSquareish) 0.15f else 0.135f).roundToInt().coerceAtLeast(48))
+                leftPad = side
+                rightPad = side
+                topPad = side
+                val baseB = snap16((topPad * 1.36f).roundToInt().coerceAtLeast(side + 16))
                 val plaqueMin = snap16((shortEdge * if (hasNote) 0.245f else 0.205f).roundToInt().coerceAtLeast(baseB))
                 bottomPad = if (hasPlaque) maxOf(baseB, plaqueMin) else baseB
             }
             else -> {
                 val sideFrac = if (isSquareish) 0.15f else 0.13f
                 val bottomWeight = if (ratio >= 1.45f || isSquareish) 1.38f else 1.35f
-                sidePad = snap16((shortEdge * sideFrac).roundToInt().coerceAtLeast(48))
-                topPad = sidePad
-                val baseB = snap16((topPad * bottomWeight).roundToInt().coerceAtLeast(sidePad + 16))
+                val side = snap16((shortEdge * sideFrac).roundToInt().coerceAtLeast(48))
+                leftPad = side
+                rightPad = side
+                topPad = side
+                val baseB = snap16((topPad * bottomWeight).roundToInt().coerceAtLeast(side + 16))
                 val plaqueMin = snap16((shortEdge * if (hasNote) 0.245f else 0.205f).roundToInt().coerceAtLeast(baseB))
                 bottomPad = if (hasPlaque) maxOf(baseB, plaqueMin) else baseB
             }
         }
 
-        val totalW = snap16(image.width + sidePad * 2)
+        val totalW = snap16(image.width + leftPad + rightPad)
         val totalH = snap16(image.height + topPad + bottomPad)
-        val offsetX = (totalW - image.width) / 2
+        val offsetX = if (isPortraitInstant) leftPad else (totalW - image.width) / 2
         val offsetY = topPad
 
         val bordered = Bitmap.createBitmap(
@@ -639,18 +659,31 @@ object PlataOffscreenExporter {
 
         canvas.drawBitmap(image, offsetX.toFloat(), offsetY.toFloat(), null)
         if (plaque != null && hasPlaque) {
-            drawContemporaryExhibitionPlaque(
-                canvas = canvas,
-                leftX = offsetX.toFloat(),
-                rightX = (offsetX + image.width).toFloat(),
-                photoBottomY = (offsetY + image.height).toFloat(),
-                bottomPad = bottomPad.toFloat(),
-                shortEdge = shortEdge,
-                tone = tone,
-                isDarkMount = matStyle.isDarkMount,
-                isInstantPlate = (matStyle == PrintMatStyle.INSTANT_PLATE),
-                plaque = plaque
-            )
+            if (isPortraitInstant) {
+                drawInstantRightPanelPlaque(
+                    canvas = canvas,
+                    photoRightX = (offsetX + image.width).toFloat(),
+                    photoTopY = offsetY.toFloat(),
+                    photoBottomY = (offsetY + image.height).toFloat(),
+                    canvasW = totalW.toFloat(),
+                    shortEdge = shortEdge,
+                    tone = tone,
+                    plaque = plaque
+                )
+            } else {
+                drawContemporaryExhibitionPlaque(
+                    canvas = canvas,
+                    leftX = offsetX.toFloat(),
+                    rightX = (offsetX + image.width).toFloat(),
+                    photoBottomY = (offsetY + image.height).toFloat(),
+                    bottomPad = bottomPad.toFloat(),
+                    shortEdge = shortEdge,
+                    tone = tone,
+                    isDarkMount = matStyle.isDarkMount,
+                    isInstantPlate = (matStyle == PrintMatStyle.INSTANT_PLATE),
+                    plaque = plaque
+                )
+            }
         }
         return bordered
     }
@@ -766,7 +799,11 @@ object PlataOffscreenExporter {
         val hairlineColor = if (isDarkMount) Color.argb(38, 255, 255, 255) else Color.argb(36, 28, 28, 31)
         val crimsonDot = Color.rgb(200, 35, 44)
 
-        val plaqueTop = photoBottomY + bottomPad * if (isInstantPlate) 0.34f else 0.24f
+        val plaqueTop = if (isInstantPlate) {
+            photoBottomY + bottomPad * if (plaque.trimmedNote.isEmpty()) 0.60f else 0.44f
+        } else {
+            photoBottomY + bottomPad * 0.24f
+        }
         if (!isInstantPlate) {
             val lineY = plaqueTop - maxOf(10f, shortEdge * 0.012f)
             val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -860,6 +897,112 @@ object PlataOffscreenExporter {
 
             val dotR = maxOf(4.8f, brandSize * 0.16f)
             val dotCx = textX - dotR - maxOf(6f, brandSize * 0.22f)
+            val dotCy = baselineY - brandSize * 0.36f
+            canvas.drawCircle(dotCx, dotCy, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = crimsonDot; style = Paint.Style.FILL })
+        }
+    }
+
+    /** Editorial right-side white signature panel for Portrait Instant Plate (竖图 -> 右边白). */
+    private fun drawInstantRightPanelPlaque(
+        canvas: Canvas,
+        photoRightX: Float,
+        photoTopY: Float,
+        photoBottomY: Float,
+        canvasW: Float,
+        shortEdge: Float,
+        tone: PaperTone,
+        plaque: ExhibitionPlaqueSpec
+    ) {
+        val inkPrimary = Color.argb(235, 28, 28, 31)
+        val inkSecondary = Color.argb(224, 98, 98, 104)
+        val crimsonDot = Color.rgb(200, 35, 44)
+
+        val panelW = (canvasW - photoRightX).coerceAtLeast(1f)
+        val inset = maxOf(24f, (shortEdge * 0.072f).roundToInt().toFloat())
+        val textX = photoRightX + inset
+        val textMaxW = (panelW - inset * 2f).coerceAtLeast(40f)
+        val rightX = canvasW - inset
+
+        val titleSize = maxOf(14f, (shortEdge * 0.020f).roundToInt().toFloat())
+        val metaSize = maxOf(11.5f, (shortEdge * 0.0155f).roundToInt().toFloat())
+        val noteSize = maxOf(15f, (shortEdge * 0.022f).roundToInt().toFloat())
+
+        var cursorY = photoTopY + maxOf(16f, (shortEdge * 0.045f).roundToInt().toFloat()) + titleSize
+        if (plaque.showFilmInfo) {
+            val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                textSize = titleSize
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+                letterSpacing = 0.08f
+            }
+            canvas.drawText(plaque.stockCode, textX, cursorY, headPaint)
+            cursorY += titleSize * 1.35f
+
+            val filterPart = if (plaque.filterCode == "OFF") "" else "${plaque.filterCode} · "
+            val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkSecondary
+                textSize = metaSize
+                typeface = android.graphics.Typeface.MONOSPACE
+                letterSpacing = 0.06f
+            }
+            canvas.drawText("$filterPart${plaque.toningCode}", textX, cursorY, subPaint)
+            cursorY += metaSize * 1.35f
+
+            if (plaque.dateStamp.isNotBlank()) {
+                canvas.drawText(plaque.dateStamp, textX, cursorY, subPaint)
+                cursorY += metaSize * 1.45f
+            }
+        }
+
+        if (plaque.showTonalSwatches) {
+            val swatches = ExhibitionPlaqueSpec.swatchColors(tone)
+            val gap = maxOf(1.5f, (shortEdge * 0.0024f).roundToInt().toFloat())
+            val maxTotalW = minOf(textMaxW, maxOf(120f, shortEdge * 0.175f))
+            val sw = maxOf(10f, kotlin.math.floor(((maxTotalW - gap * 6f) / 7f).toDouble()).toFloat())
+            val sh = maxOf(8f, (sw * 0.72f).roundToInt().toFloat())
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                color = Color.argb(42, 28, 28, 31)
+                strokeWidth = maxOf(0.8f, shortEdge * 0.0007f)
+            }
+            val topY = cursorY - metaSize * 0.6f
+            swatches.forEachIndexed { idx, c ->
+                val rx = textX + idx * (sw + gap)
+                fillPaint.color = c
+                canvas.drawRect(rx, topY, rx + sw, topY + sh, fillPaint)
+                canvas.drawRect(rx, topY, rx + sw, topY + sh, strokePaint)
+            }
+            cursorY = topY + sh + maxOf(18f, shortEdge * 0.03f)
+        }
+
+        val note = plaque.trimmedNote
+        if (note.isNotEmpty()) {
+            val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                textSize = noteSize
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
+            }
+            val midY = maxOf(cursorY + shortEdge * 0.04f, (photoTopY + photoBottomY) * 0.5f)
+            canvas.drawText("“$note”", textX, midY, notePaint)
+        }
+
+        if (plaque.showBrandStamp) {
+            val brandSize = maxOf(25f, (shortEdge * 0.039f).roundToInt().toFloat())
+            val brandText = "Ag47"
+            val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                textSize = brandSize
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+                letterSpacing = -0.028f
+            }
+            val textW = brandPaint.measureText(brandText)
+            val bx = rightX - textW
+            val baselineY = photoBottomY - maxOf(10f, shortEdge * 0.014f)
+            canvas.drawText(brandText, bx, baselineY, brandPaint)
+
+            val dotR = maxOf(4.8f, brandSize * 0.16f)
+            val dotCx = bx - dotR - maxOf(6f, brandSize * 0.22f)
             val dotCy = baselineY - brandSize * 0.36f
             canvas.drawCircle(dotCx, dotCy, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = crimsonDot; style = Paint.Style.FILL })
         }
