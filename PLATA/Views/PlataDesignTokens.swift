@@ -2306,6 +2306,7 @@ struct HalfMoonEVDial: View {
 struct OpticalFilterGlassStrip: View {
     let activeFilter: OpticalColorFilter
     let onSelectFilter: (OpticalColorFilter) -> Void
+    var onOpenCatalog: (() -> Void)? = nil
 
     // Symmetrical 7-plate barrel with neutral UV dead-center (Left 3 + UV + Right 3):
     // Left (optical fx + portrait): ST · BM · G11  |  Center: UV  |  Right (warm contrast ladder): Y2 · O2 · R25
@@ -2380,7 +2381,7 @@ struct OpticalFilterGlassStrip: View {
         VStack(spacing: 0) {
             if isCollapsed {
                 // Collapsed ultra-slim side-profile UV / coated optical glass filter rim
-                HStack(spacing: 0) {
+                HStack(spacing: 6) {
                     Spacer(minLength: 0)
                     Button {
                         HapticEngine.shared.switchSnap()
@@ -2422,12 +2423,30 @@ struct OpticalFilterGlassStrip: View {
                         )
                     }
                     .buttonStyle(.plain)
+
+                    if let onOpenCatalog {
+                        Button {
+                            HapticEngine.shared.keyClick()
+                            SoundEngine.shared.playFilterClick()
+                            onOpenCatalog()
+                        } label: {
+                            Image(systemName: "camera.filters")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Color(white: 0.80))
+                                .frame(width: 24, height: 21)
+                                .background(Color(white: 0.10), in: Capsule(style: .continuous))
+                                .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.20), lineWidth: 0.7))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(PlataL10n.translate("光学滤镜图鉴"))
+                    }
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 4)
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else {
-                // v2.9.0: Ultra-slim 50%-shorter full-width symmetrical dark-gunmetal optical filter barrel (zero collapse button; tap active filter to collapse!)
+                // v2.9.0: Ultra-slim 50%-shorter full-width symmetrical dark-gunmetal optical filter barrel + right-end optical catalog key
+                HStack(spacing: 5) {
                 GeometryReader { geo in
                     let w = geo.size.width
 
@@ -2644,7 +2663,28 @@ struct OpticalFilterGlassStrip: View {
                     )
                 }
                 .frame(height: 28)
-                .padding(.horizontal, 16)
+
+                if let onOpenCatalog {
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        onOpenCatalog()
+                    } label: {
+                        Image(systemName: "camera.filters")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(PlataColors.satinSilverLight)
+                            .frame(width: 32, height: 28)
+                            .background(Color(white: 0.08), in: RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                    .stroke(Color.white.opacity(0.20), lineWidth: 0.8)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(PlataL10n.translate("光学滤镜图鉴"))
+                }
+                }
+                .padding(.horizontal, 14)
                 .padding(.top, 3)
                 .padding(.bottom, 3)
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))

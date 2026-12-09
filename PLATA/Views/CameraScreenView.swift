@@ -64,6 +64,8 @@ struct CameraScreenView: View {
     @State private var catalogChargeProgress: CGFloat = 0
     @State private var catalogChargeTask: Task<Void, Never>?
     @State private var showFilmCatalog: Bool = false
+    @State private var showFilterCatalog: Bool = false
+    @State private var filterCatalogInitial: OpticalColorFilter? = nil
     @State private var showDiagnosticsSheet: Bool = false
     @State private var showMemoryConfigurator: Bool = false
     @State private var showSuperSnap: Bool = false
@@ -101,6 +103,7 @@ struct CameraScreenView: View {
             && opticalPrefs.horizonLevelEnabled
             && !showDiagnosticsSheet
             && !showFilmCatalog
+            && !showFilterCatalog
             && activeContactSheetRoll == nil
     }
 
@@ -163,6 +166,11 @@ struct CameraScreenView: View {
                 let env = ProcessInfo.processInfo.environment
                 if args.contains("-PLATA_PREVIEW_CATALOG") || env["PLATA_LAUNCH_CATALOG"] == "1" {
                     showFilmCatalog = true
+                } else if env["PLATA_LAUNCH_FILTER_CATALOG"] == "1" {
+                    if let fCode = env["PLATA_LAUNCH_FILTER_CODE"], let parsed = OpticalColorFilter(rawValue: fCode) {
+                        filterCatalogInitial = parsed
+                    }
+                    showFilterCatalog = true
                 } else if args.contains("-PLATA_PREVIEW_DRAWER") || env["PLATA_LAUNCH_WAISTBAND"] == "1" {
                     isEVVernierOpen = true
                 } else if env["PLATA_LAUNCH_SETTINGS"] == "1" {
@@ -189,6 +197,9 @@ struct CameraScreenView: View {
                 }
             }
             .onChange(of: showFilmCatalog) { _, isOpen in
+                if !isOpen { camera.ensureRunning() }
+            }
+            .onChange(of: showFilterCatalog) { _, isOpen in
                 if !isOpen { camera.ensureRunning() }
             }
             .onChange(of: showSuperSnap) { _, isOpen in
@@ -224,7 +235,7 @@ struct CameraScreenView: View {
             .background {
                 if !ProcessInfo.processInfo.isiOSAppOnMac {
                     VolumeShutterBridgeView(
-                        isEnabled: !showFilmCatalog && !showDiagnosticsSheet
+                        isEnabled: !showFilmCatalog && !showFilterCatalog && !showDiagnosticsSheet
                     ) {
                         handleShutterTap()
                     }
@@ -246,6 +257,22 @@ struct CameraScreenView: View {
                 }
             )
             .environmentObject(recipeStore)
+        }
+        .fullScreenCover(isPresented: $showFilterCatalog) {
+            OpticalFilterCatalogSheet(
+                activeStock: recipeStore.selectedStock,
+                currentFilter: activeFilter,
+                userLatestPhoto: latestThumb,
+                initialFilter: filterCatalogInitial,
+                onMountFilter: { chosen in
+                    withAnimation(PlataMotion.resolve(PlataMotion.detentSlide, reduceMotion: reduceMotion)) {
+                        activeFilter = chosen
+                    }
+                    triggerFilterEdgeFeedback()
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Mounted optical filter from catalog: \(chosen.rawValue)")
+                    showStatus(chosen.localizedTitle)
+                }
+            )
         }
         .sheet(isPresented: $showDiagnosticsSheet) {
             DiagnosticsAboutSheet(detectedLensSummary: camera.detectedLensSummary)
@@ -348,6 +375,10 @@ struct CameraScreenView: View {
                     triggerFilterEdgeFeedback()
                     LaunchDiagnosticsLogger.shared.log(category: "Camera", "Top glass filter strip set to \(nextFilter.rawValue)")
                     showStatus(nextFilter.localizedTitle)
+                },
+                onOpenCatalog: {
+                    filterCatalogInitial = activeFilter == .off ? .r25 : activeFilter
+                    showFilterCatalog = true
                 }
             )
             .opacity(camera.isCameraControlsFullscreen ? 0.0 : 1.0)
@@ -549,6 +580,10 @@ struct CameraScreenView: View {
                     triggerFilterEdgeFeedback()
                     LaunchDiagnosticsLogger.shared.log(category: "Camera", "Landscape glass filter strip set to \(nextFilter.rawValue)")
                     showStatus(nextFilter.localizedTitle)
+                },
+                onOpenCatalog: {
+                    filterCatalogInitial = activeFilter == .off ? .r25 : activeFilter
+                    showFilterCatalog = true
                 }
             )
             .frame(maxWidth: 360)
@@ -1057,6 +1092,26 @@ struct CameraScreenView: View {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
                     isFilmFilterDrawerOpen = false
+                    filterCatalogInitial = activeFilter == .off ? .r25 : activeFilter
+                    showFilterCatalog = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "camera.filters")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(l10n.tr("滤镜对比"))
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(PlataColors.satinSilverLight)
+                    .padding(.horizontal, 9)
+                    .frame(height: 30)
+                    .background(SculptedKeyBackground(cornerRadius: 7))
+                }
+                .buttonStyle(MachinedButtonStyle())
+
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    isFilmFilterDrawerOpen = false
                     showFilmCatalog = true
                 } label: {
                     HStack(spacing: 4) {
@@ -1110,6 +1165,16 @@ struct CameraScreenView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .simultaneousGesture(
+                            LongPressGesture(minimumDuration: 0.35)
+                                .onEnded { _ in
+                                    HapticEngine.shared.longPressEngage()
+                                    SoundEngine.shared.playFilterClick()
+                                    isFilmFilterDrawerOpen = false
+                                    filterCatalogInitial = f
+                                    showFilterCatalog = true
+                                }
+                        )
                         .accessibilityLabel("光学滤色镜 \(f.localizedTitle)")
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }

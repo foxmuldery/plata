@@ -224,6 +224,7 @@ struct DarkroomScreenView: View {
 
     @State private var isPrintRoomActive: Bool = false
     @State private var enteredPrintRoomFromDarkroom: Bool = false
+    @State private var showFilterCatalog: Bool = false
     @State private var toningDragStartX: CGFloat? = nil
     @State private var toningLiveDragX: CGFloat? = nil
     @State private var isExposing: Bool = false
@@ -398,6 +399,21 @@ struct DarkroomScreenView: View {
                     onBackToCamera()
                 }
             }
+        }
+        .fullScreenCover(isPresented: $showFilterCatalog) {
+            OpticalFilterCatalogSheet(
+                activeStock: baseStock,
+                currentFilter: filter,
+                userLatestPhoto: sourceImage,
+                initialFilter: filter == .off ? .r25 : filter,
+                onMountFilter: { chosen in
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        filter = chosen
+                        activeMemorySlot = nil
+                    }
+                    showStatus(l10n.trf("滤色镜 · %@", chosen.localizedTitle))
+                }
+            )
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
@@ -1304,6 +1320,14 @@ struct DarkroomScreenView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(MachinedButtonStyle())
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.35)
+                        .onEnded { _ in
+                            HapticEngine.shared.longPressEngage()
+                            SoundEngine.shared.playFilterClick()
+                            showFilterCatalog = true
+                        }
+                )
                 .accessibilityLabel("切换光学滤色镜，当前 \(filter.localizedTitle)")
             }
             .padding(.horizontal, hPad)
@@ -3551,9 +3575,9 @@ private struct PrintRoomScreenView: View {
         let trimmedNote = artistNote.trimmingCharacters(in: .whitespacesAndNewlines)
         let inset = max(6.0, 15.0 * s)
 
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .trailing, spacing: 0) {
             if showFilmInfo || showTonalSwatches {
-                VStack(alignment: .leading, spacing: 3.2 * s) {
+                VStack(alignment: .trailing, spacing: 3.2 * s) {
                     if showFilmInfo {
                         Text(baseStock.code)
                             .font(.system(size: max(4.6, 8.2 * s), weight: .semibold, design: .monospaced))
@@ -3584,6 +3608,7 @@ private struct PrintRoomScreenView: View {
                         .padding(.top, 2.0 * s)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
 
             Spacer(minLength: 4 * s)
@@ -3592,8 +3617,10 @@ private struct PrintRoomScreenView: View {
                 Text("“\(trimmedNote)”")
                     .font(.custom("Georgia-Italic", size: max(5.2, 9.2 * s)))
                     .foregroundStyle(inkPrimary)
+                    .multilineTextAlignment(.trailing)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.vertical, 4 * s)
                 Spacer(minLength: 4 * s)
             }
@@ -3618,7 +3645,7 @@ private struct PrintRoomScreenView: View {
         .padding(.trailing, inset)
         .padding(.top, max(4.0, 10.0 * s))
         .padding(.bottom, max(2.0, 4.0 * s))
-        .frame(width: panelW, height: photoH, alignment: .topLeading)
+        .frame(width: panelW, height: photoH, alignment: .topTrailing)
     }
 
     /// Editorial bottom white signature panel for Landscape/Square Instant Plate (横图/方图 -> 底下白).

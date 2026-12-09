@@ -13,6 +13,7 @@
 		A10000030000000000000003 /* DiagnosticsAboutSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000030000000000000003 /* DiagnosticsAboutSheet.swift */; };
 		A10000040000000000000004 /* FilmBoxArtView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000004 /* FilmBoxArtView.swift */; };
 		A10000050000000000000005 /* FilmCatalogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000050000000000000005 /* FilmCatalogSheet.swift */; };
+		A10000210000000000000021 /* OpticalFilterCatalogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000210000000000000021 /* OpticalFilterCatalogSheet.swift */; };
 		A10000060000000000000006 /* Sounds in Resources */ = {isa = PBXBuildFile; fileRef = B10000060000000000000006 /* Sounds */; };
 		A10000070000000000000007 /* ProCalibrationLabSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000070000000000000007 /* ProCalibrationLabSheet.swift */; };
 		A10000080000000000000008 /* SpectralLUTs in Resources */ = {isa = PBXBuildFile; fileRef = B10000080000000000000008 /* SpectralLUTs */; };
@@ -97,6 +98,7 @@
 		B10000030000000000000003 /* DiagnosticsAboutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsAboutSheet.swift; sourceTree = "<group>"; };
 		B10000040000000000000004 /* FilmBoxArtView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmBoxArtView.swift; sourceTree = "<group>"; };
 		B10000050000000000000005 /* FilmCatalogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmCatalogSheet.swift; sourceTree = "<group>"; };
+		B10000210000000000000021 /* OpticalFilterCatalogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpticalFilterCatalogSheet.swift; sourceTree = "<group>"; };
 		B10000060000000000000006 /* Sounds */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Sounds; sourceTree = "<group>"; };
 		B10000070000000000000007 /* ProCalibrationLabSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProCalibrationLabSheet.swift; sourceTree = "<group>"; };
 		B10000080000000000000008 /* SpectralLUTs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = SpectralLUTs; sourceTree = "<group>"; };
@@ -243,6 +245,7 @@
 				B10000030000000000000003 /* DiagnosticsAboutSheet.swift */,
 				B10000040000000000000004 /* FilmBoxArtView.swift */,
 				B10000050000000000000005 /* FilmCatalogSheet.swift */,
+				B10000210000000000000021 /* OpticalFilterCatalogSheet.swift */,
 				B10000070000000000000007 /* ProCalibrationLabSheet.swift */,
 				B10000110000000000000011 /* RecipeShareAndImportSheets.swift */,
 				B10000150000000000000015 /* RawPipelineGuideSheet.swift */,
@@ -387,6 +390,7 @@
 				A10000030000000000000003 /* DiagnosticsAboutSheet.swift in Sources */,
 				A10000040000000000000004 /* FilmBoxArtView.swift in Sources */,
 				A10000050000000000000005 /* FilmCatalogSheet.swift in Sources */,
+				A10000210000000000000021 /* OpticalFilterCatalogSheet.swift in Sources */,
 				A10000070000000000000007 /* ProCalibrationLabSheet.swift in Sources */,
 				A10000090000000000000009 /* RecipeShareCodec.swift in Sources */,
 				A10000100000000000000010 /* HorizonLevelMonitor.swift in Sources */,

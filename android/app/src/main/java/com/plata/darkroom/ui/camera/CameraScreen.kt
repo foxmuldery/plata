@@ -195,6 +195,7 @@ fun CameraScreen(
     onCycleSelfTimer: () -> Unit,
     onEvChange: (Float) -> Unit,
     onOpenFilmCatalog: () -> Unit,
+    onOpenFilterCatalog: () -> Unit = {},
     onOpenSuperSnap: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onRequestCameraPermission: () -> Unit,
@@ -644,7 +645,8 @@ fun CameraScreen(
                                         activeFilter = params.colorFilter,
                                         audio = audio,
                                         onSelectFilter = { nextFilter -> onSelectFilter(nextFilter) },
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onOpenCatalog = onOpenFilterCatalog
                                     )
                                 }
                             }
@@ -1096,7 +1098,8 @@ fun CameraScreen(
         OpticalFilterGlassStrip(
             activeFilter = params.colorFilter,
             audio = audio,
-            onSelectFilter = { nextFilter -> onSelectFilter(nextFilter) }
+            onSelectFilter = { nextFilter -> onSelectFilter(nextFilter) },
+            onOpenCatalog = onOpenFilterCatalog
         )
 
         // Massive edge-to-edge monochrome OpenGL ES 3.0 viewfinder (strictly bounded inside BoxWithConstraints so

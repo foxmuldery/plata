@@ -79,6 +79,7 @@ import com.plata.darkroom.model.SuperSnapRoll
 import com.plata.darkroom.model.ViewfinderMeterOverlay
 import com.plata.darkroom.ui.camera.CameraScreen
 import com.plata.darkroom.ui.catalog.FilmCatalogSheet
+import com.plata.darkroom.ui.catalog.OpticalFilterCatalogSheet
 import com.plata.darkroom.ui.catalog.RecipeImportSheet
 import com.plata.darkroom.ui.catalog.RecipeShareSheet
 import com.plata.darkroom.ui.darkroom.DarkroomScreen
@@ -324,6 +325,7 @@ private fun PlataAppRoot(
     var glRendererRef by remember { mutableStateOf<PlataGLRenderer?>(null) }
 
     var showFilmCatalog by remember { mutableStateOf(launchScreenExtra == "catalog") }
+    var showFilterCatalog by remember { mutableStateOf(launchScreenExtra == "filter_catalog") }
     var showSuperSnap by remember { mutableStateOf(false) }
     var activeSuperSnapRoll by remember { mutableStateOf(superSnapRollStore.activeRoll) }
     var latestDevelopedRoll by remember { mutableStateOf(superSnapRollStore.developedRolls.firstOrNull()) }
@@ -658,6 +660,7 @@ private fun PlataAppRoot(
         cameraSurfaceTexture,
         cameraRestartNonce,
         showFilmCatalog,
+        showFilterCatalog,
         showDiagnostics
     ) {
         val st = cameraSurfaceTexture
@@ -665,6 +668,7 @@ private fun PlataAppRoot(
             (surfaceMode == AppSurfaceMode.CAMERA || showSuperSnap) &&
             activeContactSheetRoll == null &&
             !showFilmCatalog &&
+            !showFilterCatalog &&
             !showDiagnostics &&
             isLiveCameraActive &&
             hasCameraPermission &&
@@ -746,6 +750,7 @@ private fun PlataAppRoot(
         showSuperSnap,
         activeContactSheetRoll,
         showFilmCatalog,
+        showFilterCatalog,
         showDiagnostics,
         showRecipeImportSheet,
         showRecipeShareSheet,
@@ -769,6 +774,7 @@ private fun PlataAppRoot(
         ) &&
             activeContactSheetRoll == null &&
             !showFilmCatalog &&
+            !showFilterCatalog &&
             !showDiagnostics &&
             !showRecipeImportSheet &&
             !showRecipeShareSheet &&
@@ -995,12 +1001,13 @@ private fun PlataAppRoot(
         }
     }
 
-    DisposableEffect(surfaceMode, showSuperSnap, activeContactSheetRoll, volumeShutterEnabled, showFilmCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab) {
+    DisposableEffect(surfaceMode, showSuperSnap, activeContactSheetRoll, volumeShutterEnabled, showFilmCatalog, showFilterCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab) {
         activity.onVolumeShutterKey = {
             val inSuperSnap = showSuperSnap && activeContactSheetRoll == null
             val canShootNormal = surfaceMode == AppSurfaceMode.CAMERA &&
                 volumeShutterEnabled &&
                 !showFilmCatalog &&
+                !showFilterCatalog &&
                 !showDiagnostics &&
                 !showRecipeImportSheet &&
                 !showRecipeShareSheet &&
@@ -1394,6 +1401,23 @@ private fun PlataAppRoot(
                         showRecipeImportSheet = true
                     },
                     onDismiss = { showFilmCatalog = false }
+                )
+            }
+
+            showFilterCatalog -> {
+                OpticalFilterCatalogSheet(
+                    activeRecipe = selectedRecipe,
+                    currentFilter = params.colorFilter,
+                    samplePhoto = samplePhoto,
+                    userLatestPhoto = currentNegative,
+                    maxAutoGain = maxAutoGain,
+                    audio = audio,
+                    onMountFilter = { chosen ->
+                        params = params.copy(colorFilter = chosen)
+                        diagnostics.log("Filter", "Mounted optical filter ${chosen.code} from catalog")
+                        postBanner(PlataL10n.tr(chosen.labelZh, appLanguage))
+                    },
+                    onDismiss = { showFilterCatalog = false }
                 )
             }
 
@@ -1952,6 +1976,7 @@ private fun PlataAppRoot(
                         cameraController.updateExposureBias(ev)
                     },
                     onOpenFilmCatalog = { showFilmCatalog = true },
+                    onOpenFilterCatalog = { showFilterCatalog = true },
                     onOpenSuperSnap = { showSuperSnap = true },
                     onOpenDiagnostics = { showDiagnostics = true },
                     onRequestCameraPermission = {
@@ -2084,6 +2109,9 @@ private fun PlataAppRoot(
                     },
                     onOpenFilmCatalog = {
                         showFilmCatalog = true
+                    },
+                    onOpenFilterCatalog = {
+                        showFilterCatalog = true
                     },
                     onResetToPureNegative = {
                         activeMemorySlot = null

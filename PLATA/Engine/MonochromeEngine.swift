@@ -1625,12 +1625,17 @@ final class MonochromeEngine: @unchecked Sendable {
         let metaSize = max(11.5, (shortEdge * 0.0155).rounded())
         let noteSize = max(15.0, (shortEdge * 0.022).rounded())
 
+        let rightStyle = NSMutableParagraphStyle()
+        rightStyle.alignment = .right
+        rightStyle.lineBreakMode = .byTruncatingTail
+
         var cursorY = photoRect.minY + max(16.0, (shortEdge * 0.045).rounded())
         if plaque.showFilmInfo {
             let titleAttrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.monospacedSystemFont(ofSize: titleSize, weight: .semibold),
                 .foregroundColor: inkPrimary,
-                .kern: titleSize * 0.08
+                .kern: titleSize * 0.08,
+                .paragraphStyle: rightStyle
             ]
             NSString(string: plaque.stockCode).draw(
                 in: CGRect(x: textX, y: cursorY, width: textMaxW, height: titleSize * 1.4),
@@ -1643,7 +1648,8 @@ final class MonochromeEngine: @unchecked Sendable {
             let subAttrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.monospacedSystemFont(ofSize: metaSize, weight: .medium),
                 .foregroundColor: inkSecondary,
-                .kern: metaSize * 0.07
+                .kern: metaSize * 0.07,
+                .paragraphStyle: rightStyle
             ]
             NSString(string: subline).draw(
                 in: CGRect(x: textX, y: cursorY, width: textMaxW, height: metaSize * 1.4),
@@ -1655,7 +1661,8 @@ final class MonochromeEngine: @unchecked Sendable {
                 let dateAttrs: [NSAttributedString.Key: Any] = [
                     .font: UIFont.monospacedSystemFont(ofSize: metaSize, weight: .regular),
                     .foregroundColor: inkSecondary,
-                    .kern: metaSize * 0.05
+                    .kern: metaSize * 0.05,
+                    .paragraphStyle: rightStyle
                 ]
                 NSString(string: plaque.dateStamp).draw(
                     in: CGRect(x: textX, y: cursorY, width: textMaxW, height: metaSize * 1.4),
@@ -1671,10 +1678,12 @@ final class MonochromeEngine: @unchecked Sendable {
             let maxTotalW = min(textMaxW, max(120.0, shortEdge * 0.175))
             let swatchW = max(10.0, ((maxTotalW - gap * 6.0) / 7.0).rounded(.down))
             let swatchH = max(8.0, (swatchW * 0.72).rounded())
+            let totalSwW = swatchW * CGFloat(swatches.count) + gap * CGFloat(max(0, swatches.count - 1))
+            let swStartX = rightX - totalSwW
             cg.saveGState()
             for (idx, color) in swatches.enumerated() {
                 let rect = CGRect(
-                    x: textX + CGFloat(idx) * (swatchW + gap),
+                    x: swStartX + CGFloat(idx) * (swatchW + gap),
                     y: cursorY,
                     width: swatchW,
                     height: swatchH
@@ -1692,6 +1701,7 @@ final class MonochromeEngine: @unchecked Sendable {
         let note = plaque.trimmedNote
         if !note.isEmpty {
             let noteStyle = NSMutableParagraphStyle()
+            noteStyle.alignment = .right
             noteStyle.lineBreakMode = .byWordWrapping
             noteStyle.lineSpacing = noteSize * 0.25
             let noteFont = UIFont(name: "Georgia-Italic", size: noteSize)

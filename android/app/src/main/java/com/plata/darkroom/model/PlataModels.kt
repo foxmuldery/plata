@@ -101,6 +101,59 @@ enum class OpticalColorFilter(
 
     val isBlackMist: Boolean get() = this == BM
     val isStarFilter: Boolean get() = this == ST
+    val prefersNightSample: Boolean get() = this == BM || this == ST
+
+    val shortNameZh: String
+        get() = when (this) {
+            OFF -> "无滤镜"
+            Y2 -> "黄镜"
+            O2 -> "橙镜"
+            R25 -> "红镜"
+            G11 -> "绿镜"
+            BM -> "黑柔"
+            ST -> "星芒"
+        }
+
+    val opticalSpecBadge: String
+        get() = when (this) {
+            OFF -> "UV 400nm"
+            Y2 -> "492nm 长通"
+            O2 -> "555nm 长通"
+            R25 -> "600nm 长通"
+            G11 -> "532nm 带通"
+            BM -> "1/4 黑柔漫射"
+            ST -> "4线十字衍射"
+        }
+
+    val filterFactorLabel: String
+        get() = when (this) {
+            OFF, BM, ST -> "0 EV"
+            Y2 -> "+1 EV"
+            O2, G11 -> "+2 EV"
+            R25 -> "+3 EV"
+        }
+
+    val opticalSummaryZh: String
+        get() = when (this) {
+            OFF -> "全可见光谱直通，忠实呈现当前胶卷原始影调与银盐颗粒"
+            Y2 -> "轻压蓝天凸显白云、轻微削减远景薄雾，日常街拍最百搭的常挂滤镜"
+            O2 -> "显著压暗蓝天并强化云层与砖石肌理，同时柔化人像肤色瑕疵"
+            R25 -> "强力滤除蓝绿光：天空压至暴风墨黑、建筑反差凌厉，暖肤红唇亮如瓷白"
+            G11 -> "532nm 绿带通：提亮绿叶草地层次，同时压深唇色、雕琢细腻人像立体感"
+            BM -> "微粒光学漫射：在高光与灯源边缘柔化出电影感辉光，暗部黑位依然扎实"
+            ST -> "精密十字刻槽光学玻璃：夜景路灯、霓虹与水面反光点自然绽放四芒星光"
+        }
+
+    val toneImpactTags: List<Pair<String, Int>>
+        get() = when (this) {
+            OFF -> listOf("蓝天" to 0, "肤色" to 0, "绿叶" to 0)
+            Y2 -> listOf("蓝天" to -1, "暖肤" to 1, "薄雾" to -1)
+            O2 -> listOf("蓝天" to -2, "砖石/云层" to 2, "暖肤" to 1)
+            R25 -> listOf("蓝天" to -2, "红唇/暖肤" to 2, "绿叶" to -1)
+            G11 -> listOf("绿叶" to 2, "人像立体" to 1, "红唇" to -1)
+            BM -> listOf("高光辉光" to 2, "肤质柔化" to 1, "暗部黑位" to 0)
+            ST -> listOf("点光源星芒" to 2, "夜景氛围" to 2, "影调反差" to 0)
+        }
 
     val spectralRowIndex: Int
         get() = when (this) {

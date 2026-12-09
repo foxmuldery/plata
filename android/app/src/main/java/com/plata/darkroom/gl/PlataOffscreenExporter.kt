@@ -934,8 +934,9 @@ object PlataOffscreenExporter {
                 textSize = titleSize
                 typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
                 letterSpacing = 0.08f
+                textAlign = Paint.Align.RIGHT
             }
-            canvas.drawText(plaque.stockCode, textX, cursorY, headPaint)
+            canvas.drawText(plaque.stockCode, rightX, cursorY, headPaint)
             cursorY += titleSize * 1.35f
 
             val filterPart = if (plaque.filterCode == "OFF") "" else "${plaque.filterCode} · "
@@ -944,12 +945,13 @@ object PlataOffscreenExporter {
                 textSize = metaSize
                 typeface = android.graphics.Typeface.MONOSPACE
                 letterSpacing = 0.06f
+                textAlign = Paint.Align.RIGHT
             }
-            canvas.drawText("$filterPart${plaque.toningCode}", textX, cursorY, subPaint)
+            canvas.drawText("$filterPart${plaque.toningCode}", rightX, cursorY, subPaint)
             cursorY += metaSize * 1.35f
 
             if (plaque.dateStamp.isNotBlank()) {
-                canvas.drawText(plaque.dateStamp, textX, cursorY, subPaint)
+                canvas.drawText(plaque.dateStamp, rightX, cursorY, subPaint)
                 cursorY += metaSize * 1.45f
             }
         }
@@ -960,6 +962,8 @@ object PlataOffscreenExporter {
             val maxTotalW = minOf(textMaxW, maxOf(120f, shortEdge * 0.175f))
             val sw = maxOf(10f, kotlin.math.floor(((maxTotalW - gap * 6f) / 7f).toDouble()).toFloat())
             val sh = maxOf(8f, (sw * 0.72f).roundToInt().toFloat())
+            val totalSwW = sw * swatches.size + gap * (swatches.size - 1).coerceAtLeast(0)
+            val swStartX = rightX - totalSwW
             val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
             val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
@@ -968,7 +972,7 @@ object PlataOffscreenExporter {
             }
             val topY = cursorY - metaSize * 0.6f
             swatches.forEachIndexed { idx, c ->
-                val rx = textX + idx * (sw + gap)
+                val rx = swStartX + idx * (sw + gap)
                 fillPaint.color = c
                 canvas.drawRect(rx, topY, rx + sw, topY + sh, fillPaint)
                 canvas.drawRect(rx, topY, rx + sw, topY + sh, strokePaint)
@@ -982,9 +986,10 @@ object PlataOffscreenExporter {
                 color = inkPrimary
                 textSize = noteSize
                 typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
+                textAlign = Paint.Align.RIGHT
             }
             val midY = maxOf(cursorY + shortEdge * 0.04f, (photoTopY + photoBottomY) * 0.5f)
-            canvas.drawText("“$note”", textX, midY, notePaint)
+            canvas.drawText("“$note”", rightX, midY, notePaint)
         }
 
         if (plaque.showBrandStamp) {

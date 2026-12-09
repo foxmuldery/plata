@@ -839,9 +839,14 @@ fun PrintRoomScreen(
                                     modifier = Modifier
                                         .size(width = panelPx, height = photoH)
                                         .padding(start = inset, end = inset, top = (10f * s).coerceAtLeast(4f).dp, bottom = (4f * s).coerceAtLeast(2f).dp),
-                                    verticalArrangement = Arrangement.SpaceBetween
+                                    verticalArrangement = Arrangement.SpaceBetween,
+                                    horizontalAlignment = Alignment.End
                                 ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy((3f * s).dp)) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy((3f * s).dp),
+                                        horizontalAlignment = Alignment.End
+                                    ) {
                                         if (showFilmInfo) {
                                             Text(
                                                 text = params.baseRecipeName,
@@ -895,8 +900,10 @@ fun PrintRoomScreen(
                                             fontSize = (9.2f * s).coerceAtLeast(5.2f).sp,
                                             fontFamily = FontFamily.Serif,
                                             fontStyle = FontStyle.Italic,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
                                             maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth()
                                         )
                                     }
                                     if (showBrandStamp) {

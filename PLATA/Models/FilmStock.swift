@@ -81,6 +81,68 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         case .st:  return Color(red: 0.86, green: 0.90, blue: 0.98)
         }
     }
+
+    var shortNameZh: String {
+        switch self {
+        case .off: return PlataL10n.translate("无滤镜")
+        case .y2:  return PlataL10n.translate("黄镜")
+        case .o2:  return PlataL10n.translate("橙镜")
+        case .r25: return PlataL10n.translate("红镜")
+        case .g11: return PlataL10n.translate("绿镜")
+        case .bm:  return PlataL10n.translate("黑柔")
+        case .st:  return PlataL10n.translate("星芒")
+        }
+    }
+
+    var opticalSpecBadge: String {
+        switch self {
+        case .off: return "UV 400nm"
+        case .y2:  return PlataL10n.translate("492nm 长通")
+        case .o2:  return PlataL10n.translate("555nm 长通")
+        case .r25: return PlataL10n.translate("600nm 长通")
+        case .g11: return PlataL10n.translate("532nm 带通")
+        case .bm:  return PlataL10n.translate("1/4 黑柔漫射")
+        case .st:  return PlataL10n.translate("4线十字衍射")
+        }
+    }
+
+    var filterFactorLabel: String {
+        switch self {
+        case .off, .bm, .st: return "0 EV"
+        case .y2:            return "+1 EV"
+        case .o2, .g11:      return "+2 EV"
+        case .r25:           return "+3 EV"
+        }
+    }
+
+    var prefersNightSample: Bool {
+        self == .bm || self == .st
+    }
+
+    var opticalSummaryZh: String {
+        switch self {
+        case .off: return PlataL10n.translate("全可见光谱直通，忠实呈现当前胶卷原始影调与银盐颗粒")
+        case .y2:  return PlataL10n.translate("轻压蓝天凸显白云、轻微削减远景薄雾，日常街拍最百搭的常挂滤镜")
+        case .o2:  return PlataL10n.translate("显著压暗蓝天并强化云层与砖石肌理，同时柔化人像肤色瑕疵")
+        case .r25: return PlataL10n.translate("强力滤除蓝绿光：天空压至暴风墨黑、建筑反差凌厉，暖肤红唇亮如瓷白")
+        case .g11: return PlataL10n.translate("532nm 绿带通：提亮绿叶草地层次，同时压深唇色、雕琢细腻人像立体感")
+        case .bm:  return PlataL10n.translate("微粒光学漫射：在高光与灯源边缘柔化出电影感辉光，暗部黑位依然扎实")
+        case .st:  return PlataL10n.translate("精密十字刻槽光学玻璃：夜景路灯、霓虹与水面反光点自然绽放四芒星光")
+        }
+    }
+
+    /// 3 concise tone-response impact chips (`(label, delta)` where -2..+2 indicates darken/neutral/brighten).
+    var toneImpactTags: [(label: String, delta: Int)] {
+        switch self {
+        case .off: return [(PlataL10n.translate("蓝天"), 0), (PlataL10n.translate("肤色"), 0), (PlataL10n.translate("绿叶"), 0)]
+        case .y2:  return [(PlataL10n.translate("蓝天"), -1), (PlataL10n.translate("暖肤"), 1), (PlataL10n.translate("薄雾"), -1)]
+        case .o2:  return [(PlataL10n.translate("蓝天"), -2), (PlataL10n.translate("砖石/云层"), 2), (PlataL10n.translate("暖肤"), 1)]
+        case .r25: return [(PlataL10n.translate("蓝天"), -2), (PlataL10n.translate("红唇/暖肤"), 2), (PlataL10n.translate("绿叶"), -1)]
+        case .g11: return [(PlataL10n.translate("绿叶"), 2), (PlataL10n.translate("人像立体"), 1), (PlataL10n.translate("红唇"), -1)]
+        case .bm:  return [(PlataL10n.translate("高光辉光"), 2), (PlataL10n.translate("肤质柔化"), 1), (PlataL10n.translate("暗部黑位"), 0)]
+        case .st:  return [(PlataL10n.translate("点光源星芒"), 2), (PlataL10n.translate("夜景氛围"), 2), (PlataL10n.translate("影调反差"), 0)]
+        }
+    }
 }
 
 /// Classic darkroom silver-gelatin paper toning options modeled via CIE D65

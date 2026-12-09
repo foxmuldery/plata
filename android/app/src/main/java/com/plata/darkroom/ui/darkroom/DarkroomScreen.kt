@@ -110,6 +110,7 @@ fun DarkroomScreen(
     onToggleDualCardExport: () -> Unit,
     onOpenRecipeShareSheet: () -> Unit,
     onOpenFilmCatalog: () -> Unit,
+    onOpenFilterCatalog: () -> Unit = {},
     onResetToPureNegative: () -> Unit = {},
     onCycleColorFilter: () -> Unit,
     onQuickFixOpticalBlock: () -> Unit,
@@ -356,10 +357,18 @@ fun DarkroomScreen(
                         .machinedPressFeedback(filterInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
                         .sculptedKeyBackground(cornerRadius = 9.dp)
                         .clip(RoundedCornerShape(9.dp))
-                        .clickable(interactionSource = filterInteraction, indication = null) {
-                            audio.playFilterClick()
-                            onCycleColorFilter()
-                        }
+                        .combinedClickable(
+                            interactionSource = filterInteraction,
+                            indication = null,
+                            onClick = {
+                                audio.playFilterClick()
+                                onCycleColorFilter()
+                            },
+                            onLongClick = {
+                                audio.playFilterClick()
+                                onOpenFilterCatalog()
+                            }
+                        )
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)

@@ -3777,7 +3777,8 @@ fun OpticalFilterGlassStrip(
     activeFilter: com.plata.darkroom.model.OpticalColorFilter,
     audio: PlataAudioHaptics,
     onSelectFilter: (com.plata.darkroom.model.OpticalColorFilter) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenCatalog: (() -> Unit)? = null
 ) {
     // Symmetrical 7-plate barrel with neutral UV dead-center (Left 3 + UV + Right 3):
     // Left (optical fx + portrait): ST · BM · G11  |  Center: UV  |  Right (warm contrast ladder): Y2 · O2 · R25
@@ -3845,15 +3846,12 @@ fun OpticalFilterGlassStrip(
             .background(Color(0xFF0E0F11))
     ) {
         if (isCollapsed) {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
-                    .clickable {
-                        audio.playFilterClick()
-                        isCollapsed = false
-                    },
-                contentAlignment = Alignment.Center
+                    .height(48.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     modifier = Modifier
@@ -3866,6 +3864,10 @@ fun OpticalFilterGlassStrip(
                             Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.22f))),
                             RoundedCornerShape(50)
                         )
+                        .clickable {
+                            audio.playFilterClick()
+                            isCollapsed = false
+                        }
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -3895,13 +3897,42 @@ fun OpticalFilterGlassStrip(
                         letterSpacing = 1.sp
                     )
                 }
+                if (onOpenCatalog != null) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .height(24.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFF1A1B1E))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(50))
+                            .clickable {
+                                audio.playFilterClick()
+                                onOpenCatalog()
+                            }
+                            .padding(horizontal = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tr("对比"),
+                            color = Color(0xFFD2D6DC),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         } else {
-            // v2.9.0: Full-width symmetrical dark-gunmetal UV optical filter barrel with >=48dp touch height
-            Box(
+            // v2.9.0: Full-width symmetrical dark-gunmetal UV optical filter barrel + right-edge optical catalog key
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
                     .height(48.dp)
                     .clip(RoundedCornerShape(7.5.dp))
                     .background(Color(0xFF08090B))
@@ -4093,6 +4124,29 @@ fun OpticalFilterGlassStrip(
                         )
                     )
                 }
+            }
+            if (onOpenCatalog != null) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 44.dp)
+                        .clip(RoundedCornerShape(7.5.dp))
+                        .background(Color(0xFF141518))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(7.5.dp))
+                        .clickable {
+                            audio.playFilterClick()
+                            onOpenCatalog()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.size(16.dp)) {
+                        val r = size.minDimension * 0.30f
+                        val stroke = Stroke(1.3.dp.toPx())
+                        drawCircle(Color(0xFFD2D6DC), radius = r, center = Offset(size.width * 0.50f, size.height * 0.34f), style = stroke)
+                        drawCircle(Color(0xFFD2D6DC), radius = r, center = Offset(size.width * 0.34f, size.height * 0.64f), style = stroke)
+                        drawCircle(Color(0xFFD2D6DC), radius = r, center = Offset(size.width * 0.66f, size.height * 0.64f), style = stroke)
+                    }
+                }
+            }
             }
         }
     }
