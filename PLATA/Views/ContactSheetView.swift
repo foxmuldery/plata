@@ -87,6 +87,9 @@ struct ContactSheetView: View {
                 finishDeveloping()
             }
         }
+        .iosEdgeSwipeBack {
+            onDismiss()
+        }
     }
 
     // MARK: - 15s Crimson Darkroom Safelight Developing Ritual (Tap to Fast-Forward)

@@ -109,6 +109,9 @@ struct SuperSnapScreenView: View {
                 }
             }
         }
+        .iosEdgeSwipeBack(isEnabled: !isPocketLocked) {
+            onExit()
+        }
     }
 
     // MARK: - Top Compliance Plate

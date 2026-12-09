@@ -223,6 +223,9 @@ struct DarkroomScreenView: View {
     @State private var bypassRaw: Bool = false
 
     @State private var isPrintRoomActive: Bool = false
+    @State private var enteredPrintRoomFromDarkroom: Bool = false
+    @State private var toningDragStartX: CGFloat? = nil
+    @State private var toningLiveDragX: CGFloat? = nil
     @State private var isExposing: Bool = false
     @State private var isPreparingShare: Bool = false
     @State private var exportPreset: PrintExportPreset = .social1440
@@ -327,6 +330,7 @@ struct DarkroomScreenView: View {
                                     zoom: nextZoom
                                 )
                             }
+                            enteredPrintRoomFromDarkroom = false
                             withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                                 isPrintRoomActive = false
                             }
@@ -358,6 +362,33 @@ struct DarkroomScreenView: View {
             .overlay {
                 if !isPrintRoomActive, let slotIdx = inspectingMemorySlot {
                     memorySlotModalOverlay(slotIdx: slotIdx)
+                }
+            }
+            .iosEdgeSwipeBack(isEnabled: inspectingMemorySlot == nil) {
+                if isPrintRoomActive && enteredPrintRoomFromDarkroom {
+                    if cropTransform.aspect == .original &&
+                        cropTransform.normalizedQuarterTurns == 0 &&
+                        !cropTransform.isFlippedHorizontal &&
+                        abs(cropTransform.straightenDegrees) < 0.05 {
+                        let nextZoom = max(1.0, min(3.0, cropTransform.cropZoom))
+                        let bounds = EaselPanGeometry.compute(
+                            imageAspect: sourceImageAspect,
+                            viewAspect: Float(format.ratio),
+                            zoom: nextZoom
+                        )
+                        zoom = nextZoom
+                        pan = bounds.fromPrintCropPan(
+                            cropPanX: cropTransform.cropPanX,
+                            cropPanY: cropTransform.cropPanY,
+                            zoom: nextZoom
+                        )
+                    }
+                    enteredPrintRoomFromDarkroom = false
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        isPrintRoomActive = false
+                    }
+                } else {
+                    onBackToCamera()
                 }
             }
         }
@@ -1000,8 +1031,13 @@ struct DarkroomScreenView: View {
                                     }
                             )
                             .simultaneousGesture(
-                                DragGesture(minimumDistance: 3)
+                                DragGesture(minimumDistance: 3, coordinateSpace: .global)
                                     .onChanged { value in
+                                        if value.startLocation.x <= 28 &&
+                                            value.translation.width > 8 &&
+                                            value.translation.width > abs(value.translation.height) * 1.25 {
+                                            return
+                                        }
                                         rawHoldTask?.cancel()
                                         rawHoldTask = nil
                                         if bypassRaw { bypassRaw = false }
@@ -1027,7 +1063,7 @@ struct DarkroomScreenView: View {
                                         let wasPanning = (dragStartPan != nil)
                                         dragStartPan = nil
                                         if pinchStartZoom == nil { isDraggingEasel = false }
-                                        if !wasPanning && negativeVault.negatives.count > 1 && !bypassRaw {
+                                        if !wasPanning && negativeVault.negatives.count > 1 && !bypassRaw && value.startLocation.x > 28 {
                                             let bounds = EaselPanGeometry.compute(
                                                 imageAspect: sourceImageAspect,
                                                 viewAspect: viewAspect,
@@ -1396,6 +1432,7 @@ struct DarkroomScreenView: View {
                         cropTransform.cropPanY = mapped.y
                     }
                     printSavedBanner = nil
+                    enteredPrintRoomFromDarkroom = true
                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                         isPrintRoomActive = true
                     }
@@ -1470,16 +1507,35 @@ struct DarkroomScreenView: View {
         }
     }
 
-    // MARK: - 3-Position Physical Sliding Brushed-Silver Mechanical Toning Switch
+    // MARK: - 3-Position Physical Sliding Brushed-Silver Mechanical Toning Switch (Tap + Direct Thumb Slide!)
 
     private var physicalSlidingToningSwitch: some View {
-        let idx: CGFloat = {
-            switch params.toning {
-            case .silver:   return 0
-            case .selenium: return 1
-            case .warm:     return 2
+        let tones = PaperToning.allCases
+        let activeIdx = tones.firstIndex(of: params.toning) ?? 0
+        let trackW: CGFloat = 112
+        let minThumbX: CGFloat = 3
+        let stepX: CGFloat = 34
+        let maxThumbX: CGFloat = minThumbX + stepX * 2 // 71
+        let restingX = minThumbX + CGFloat(activeIdx) * stepX
+        let currentThumbX = toningLiveDragX ?? restingX
+
+        func commitToningIndex(_ idx: Int, animated: Bool) {
+            let clamped = min(max(idx, 0), tones.count - 1)
+            let target = tones[clamped]
+            if params.toning != target {
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playSwitchSnap()
+                if animated {
+                    withAnimation(PlataMotion.resolve(PlataMotion.detentSlide, reduceMotion: reduceMotion)) {
+                        params.toning = target
+                        activeMemorySlot = nil
+                    }
+                } else {
+                    params.toning = target
+                    activeMemorySlot = nil
+                }
             }
-        }()
+        }
 
         return VStack(spacing: 4) {
             Text(params.toning.localizedTitle)
@@ -1487,34 +1543,25 @@ struct DarkroomScreenView: View {
                 .tracking(1.2)
                 .foregroundStyle(PlataColors.engravedLabel)
 
-            // Deep milled horizontal pill trough with chunky brushed-silver sliding thumb lever
+            // Deep milled horizontal pill trough with chunky brushed-silver sliding thumb lever (supports BOTH tap & horizontal drag!)
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(Color.clear)
-                    .frame(width: 112, height: 32)
+                    .frame(width: trackW, height: 32)
                     .cncRecessedWell(cornerRadius: 16)
 
-                // 3 tap zones (Silver | Selenium | Warm)
+                // Subtle milled detent tick marks inside trough
                 HStack(spacing: 0) {
-                    ForEach(PaperToning.allCases) { tone in
-                        Button {
-                            HapticEngine.shared.switchSnap()
-                            SoundEngine.shared.playSwitchSnap()
-                            withAnimation(PlataMotion.resolve(PlataMotion.detentSlide, reduceMotion: reduceMotion)) {
-                                params.toning = tone
-                                activeMemorySlot = nil
-                            }
-                        } label: {
-                            Color.clear
-                                .frame(maxWidth: .infinity, minHeight: 40)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("相纸调色 \(tone.localizedTitle)")
-                        .accessibilityAddTraits(params.toning == tone ? .isSelected : [])
+                    ForEach(0..<3, id: \.self) { i in
+                        Circle()
+                            .fill(Color.white.opacity(i == activeIdx ? 0.0 : 0.16))
+                            .frame(width: 3, height: 3)
+                            .frame(maxWidth: .infinity)
                     }
                 }
-                .frame(width: 112, height: 40)
+                .frame(width: trackW - 12)
+                .padding(.leading, 6)
+                .allowsHitTesting(false)
 
                 // 3D Sculpted Vertical-Ridged Brushed Silver Sliding Actuator
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -1541,19 +1588,79 @@ struct DarkroomScreenView: View {
                     }
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Color.white.opacity(0.55), lineWidth: 0.8)
+                            .stroke(Color.white.opacity(toningLiveDragX != nil ? 0.78 : 0.55), lineWidth: 0.85)
                     }
                     .shadow(color: .black.opacity(0.85), radius: 4, y: 2)
-                    .offset(x: 3 + idx * 34)
+                    .offset(x: currentThumbX)
                     .allowsHitTesting(false)
             }
-            .frame(width: 112, height: 34)
+            .frame(width: trackW, height: 40)
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if toningDragStartX == nil {
+                            toningDragStartX = restingX
+                        }
+                        guard abs(value.translation.width) >= 3.5 else { return }
+                        let startX = toningDragStartX ?? restingX
+                        let rawX = startX + value.translation.width
+                        let visualX: CGFloat
+                        if rawX < minThumbX {
+                            visualX = minThumbX + max(-3.0, PlataMotion.rubberBand(overshoot: rawX - minThumbX, dimension: 16))
+                        } else if rawX > maxThumbX {
+                            visualX = maxThumbX + min(3.0, PlataMotion.rubberBand(overshoot: rawX - maxThumbX, dimension: 16))
+                        } else {
+                            visualX = rawX
+                        }
+                        toningLiveDragX = visualX
+                        let clampedX = min(max(rawX, minThumbX), maxThumbX)
+                        let liveIdx = Int(((clampedX - minThumbX) / stepX).rounded())
+                        commitToningIndex(liveIdx, animated: false)
+                    }
+                    .onEnded { value in
+                        let startX = toningDragStartX ?? restingX
+                        let wasTap = abs(value.translation.width) < 6.0 && abs(value.translation.height) < 10.0
+                        let targetIdx: Int
+                        if wasTap {
+                            let zone = Int(floor((value.location.x / trackW) * 3.0))
+                            targetIdx = min(max(zone, 0), 2)
+                        } else {
+                            // Factor gentle flick momentum so quick thumb flicks snap cleanly to the intended detent
+                            let projectedX = startX + value.translation.width + (value.predictedEndTranslation.width - value.translation.width) * 0.25
+                            let clamped = min(max(projectedX, minThumbX), maxThumbX)
+                            targetIdx = Int(((clamped - minThumbX) / stepX).rounded())
+                        }
+                        toningDragStartX = nil
+                        withAnimation(PlataMotion.resolve(PlataMotion.detentSlide, reduceMotion: reduceMotion)) {
+                            toningLiveDragX = nil
+                            commitToningIndex(targetIdx, animated: false)
+                        }
+                    }
+            )
+            .accessibilityElement()
+            .accessibilityLabel("相纸调色拨钮")
+            .accessibilityValue(params.toning.localizedTitle)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: commitToningIndex(activeIdx + 1, animated: true)
+                case .decrement: commitToningIndex(activeIdx - 1, animated: true)
+                @unknown default: break
+                }
+            }
 
             HStack(spacing: 10) {
-                ForEach(PaperToning.allCases) { tone in
-                    Text(tone.localizedTitle)
-                        .font(.system(size: 9.5, weight: params.toning == tone ? .bold : .regular))
-                        .foregroundStyle(params.toning == tone ? PlataColors.satinSilverLight : PlataColors.dimEngraving)
+                ForEach(Array(tones.enumerated()), id: \.element.id) { idx, tone in
+                    Button {
+                        commitToningIndex(idx, animated: true)
+                    } label: {
+                        Text(tone.localizedTitle)
+                            .font(.system(size: 9.5, weight: params.toning == tone ? .bold : .regular))
+                            .foregroundStyle(params.toning == tone ? PlataColors.satinSilverLight : PlataColors.dimEngraving)
+                            .padding(.vertical, 2)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -3017,9 +3124,9 @@ private struct PrintRoomScreenView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .simultaneousGesture(
-                DragGesture(minimumDistance: 26)
+                DragGesture(minimumDistance: 26, coordinateSpace: .global)
                     .onEnded { val in
-                        guard negativeCount > 1, !isAdjustingCrop else { return }
+                        guard negativeCount > 1, !isAdjustingCrop, val.startLocation.x > 28 else { return }
                         let srcW = max(1, displaySourceImage.size.width * displaySourceImage.scale)
                         let srcH = max(1, displaySourceImage.size.height * displaySourceImage.scale)
                         let canCropPan = (activeTab == .crop && cropTransform.canPan(srcAspect: srcW / srcH, targetRatio: resolvedRatio))

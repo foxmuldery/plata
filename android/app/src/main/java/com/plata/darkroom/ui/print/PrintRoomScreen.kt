@@ -133,10 +133,13 @@ fun PrintRoomScreen(
     onBackToCamera: () -> Unit,
     activeNegativeIndex: Int = 0,
     negativeCount: Int = 0,
+    preferBackToDarkroom: Boolean = false,
     onStepNegative: (Int) -> Unit = {},
     onPickFromGallery: () -> Unit = {}
 ) {
-    BackHandler { onBackToCamera() }
+    BackHandler {
+        if (preferBackToDarkroom) onBackToDarkroom() else onBackToCamera()
+    }
 
     var activeTab by remember { mutableStateOf(PrintStudioTab.MOUNT) }
     var isSpecAccordionOpen by remember { mutableStateOf(false) }

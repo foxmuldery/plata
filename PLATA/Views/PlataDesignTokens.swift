@@ -4097,3 +4097,88 @@ struct MachinedKnurledToggleSwitch: View {
         .buttonStyle(.plain)
     }
 }
+
+/// Native-feeling iOS left-edge interactive swipe-back gesture for `.fullScreenCover` subpages.
+/// Strictly activates ONLY within the physical left screen edge (<= 28pt in global coordinates)
+/// so it never conflicts with centered photo negative swiping, easel panning, or crop dragging.
+struct EdgeSwipeBackModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let isEnabled: Bool
+    let onBack: () -> Void
+
+    @State private var dragX: CGFloat = 0
+    @State private var isTrackingEdge: Bool = false
+    @State private var didCrossThreshold: Bool = false
+
+    func body(content: Content) -> some View {
+        GeometryReader { geo in
+            let screenW = max(geo.size.width, 320)
+            let progress = min(max(dragX / screenW, 0), 1)
+            ZStack(alignment: .leading) {
+                if dragX > 0.5 {
+                    Color.black
+                        .opacity(0.42 * (1.0 - progress))
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
+                content
+                    .offset(x: dragX)
+                    .shadow(color: .black.opacity(dragX > 0.5 ? 0.55 : 0), radius: 16, x: -6, y: 0)
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                    .onChanged { val in
+                        guard isEnabled else { return }
+                        if !isTrackingEdge {
+                            guard val.startLocation.x <= 28,
+                                  val.translation.width > 8,
+                                  val.translation.width > abs(val.translation.height) * 1.25 else {
+                                return
+                            }
+                            isTrackingEdge = true
+                            didCrossThreshold = false
+                        }
+                        let nextX = max(0, val.translation.width)
+                        dragX = nextX
+                        let crossed = nextX > 88
+                        if crossed != didCrossThreshold {
+                            didCrossThreshold = crossed
+                            HapticEngine.shared.dialTick()
+                        }
+                    }
+                    .onEnded { val in
+                        guard isTrackingEdge else { return }
+                        isTrackingEdge = false
+                        didCrossThreshold = false
+                        let shouldPop = val.translation.width > 88 || val.predictedEndTranslation.width > 150
+                        if shouldPop {
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playFilterClick()
+                            if reduceMotion {
+                                dragX = 0
+                                onBack()
+                            } else {
+                                withAnimation(.easeOut(duration: 0.16)) {
+                                    dragX = screenW
+                                }
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                    onBack()
+                                    dragX = 0
+                                }
+                            }
+                        } else {
+                            withAnimation(PlataMotion.resolve(PlataMotion.detentSlide, reduceMotion: reduceMotion)) {
+                                dragX = 0
+                            }
+                        }
+                    }
+            )
+        }
+    }
+}
+
+extension View {
+    func iosEdgeSwipeBack(isEnabled: Bool = true, onBack: @escaping () -> Void) -> some View {
+        modifier(EdgeSwipeBackModifier(isEnabled: isEnabled, onBack: onBack))
+    }
+}

@@ -303,6 +303,9 @@ struct FilmCatalogSheet: View {
             .onChange(of: globalFrame) { _, next in cabinetRootFrame = next }
         }
         .background(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0).ignoresSafeArea())
+        .iosEdgeSwipeBack(isEnabled: draggingStock == nil && !showRecipeImportSheet) {
+            dismiss()
+        }
         .onPreferenceChange(CabinetDropZoneKey.self) { rect in
             dropZoneFrame = rect
         }

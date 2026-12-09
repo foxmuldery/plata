@@ -86,6 +86,8 @@ import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -1496,12 +1498,25 @@ fun PaperToningSwitch(
     onSelect: (PaperTone) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val idx = PaperTone.entries.indexOf(selectedTone).coerceIn(0, 2)
-    val thumbOffset by animateDpAsState(
-        targetValue = (3 + idx * 35).dp,
+    val tones = PaperTone.entries
+    val idx = tones.indexOf(selectedTone).coerceIn(0, tones.lastIndex)
+    val density = LocalDensity.current
+    val viewConfig = LocalViewConfiguration.current
+    val latestTone by rememberUpdatedState(selectedTone)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+
+    val trackWidthDp = 114.dp
+    val minThumbDp = 3.dp
+    val stepDp = 35.dp
+    val maxThumbDp = minThumbDp + stepDp * 2
+
+    val restingOffset by animateDpAsState(
+        targetValue = minThumbDp + stepDp * idx,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
         label = "toningThumbOffset"
     )
+    var liveDragPx by remember { mutableStateOf<Float?>(null) }
+
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = tr(selectedTone.labelZh),
@@ -1513,27 +1528,102 @@ fun PaperToningSwitch(
         Spacer(modifier = Modifier.height(4.dp))
         Box(
             modifier = Modifier
-                .width(114.dp)
+                .width(trackWidthDp)
                 .height(32.dp)
                 .cncRecessedWell(cornerRadius = 16.dp)
+                .pointerInput(density, viewConfig) {
+                    val trackWpx = with(density) { trackWidthDp.toPx() }
+                    val minPx = with(density) { minThumbDp.toPx() }
+                    val stepPx = with(density) { stepDp.toPx() }
+                    val maxPx = with(density) { maxThumbDp.toPx() }
+                    val dragThresholdPx = (viewConfig.touchSlop * 0.35f).coerceAtLeast(6f)
+
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val downPos = down.position
+                        val startIdx = tones.indexOf(latestTone).coerceIn(0, tones.lastIndex)
+                        val startThumbPx = minPx + startIdx * stepPx
+                        var dragged = false
+                        var lastCommittedIdx = startIdx
+                        var currentThumbPx = startThumbPx
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                if (!dragged) {
+                                    val tapZone = ((downPos.x / trackWpx) * tones.size.toFloat())
+                                        .toInt()
+                                        .coerceIn(0, tones.lastIndex)
+                                    val target = tones[tapZone]
+                                    if (target != latestTone) {
+                                        audio.playSwitchSnap()
+                                        latestOnSelect(target)
+                                    }
+                                } else {
+                                    val finalIdx = ((currentThumbPx - minPx) / stepPx)
+                                        .roundToInt()
+                                        .coerceIn(0, tones.lastIndex)
+                                    val target = tones[finalIdx]
+                                    if (target != latestTone) {
+                                        audio.playSwitchSnap()
+                                        latestOnSelect(target)
+                                    }
+                                }
+                                liveDragPx = null
+                                break
+                            }
+
+                            val dx = change.position.x - downPos.x
+                            if (!dragged && abs(dx) >= dragThresholdPx) {
+                                dragged = true
+                            }
+                            if (dragged) {
+                                change.consume()
+                                val raw = startThumbPx + dx
+                                currentThumbPx = when {
+                                    raw < minPx -> minPx + (raw - minPx) * 0.25f
+                                    raw > maxPx -> maxPx + (raw - maxPx) * 0.25f
+                                    else -> raw
+                                }
+                                liveDragPx = currentThumbPx
+                                val liveIdx = ((currentThumbPx - minPx) / stepPx)
+                                    .roundToInt()
+                                    .coerceIn(0, tones.lastIndex)
+                                if (liveIdx != lastCommittedIdx) {
+                                    lastCommittedIdx = liveIdx
+                                    val target = tones[liveIdx]
+                                    if (target != latestTone) {
+                                        audio.playSwitchSnap()
+                                        latestOnSelect(target)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
         ) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                PaperTone.entries.forEach { tone ->
+            // Subtle engraved detent index dots inside the recessed well
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(tones.size) {
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable {
-                                audio.playSwitchSnap()
-                                onSelect(tone)
-                            }
+                            .size(3.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.18f))
                     )
                 }
             }
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .offset { IntOffset(thumbOffset.roundToPx(), 0) }
+                    .offset { IntOffset(liveDragPx?.roundToInt() ?: restingOffset.roundToPx(), 0) }
                     .width(38.dp)
                     .height(26.dp)
                     .shadow(4.dp, RoundedCornerShape(12.dp))
@@ -1560,12 +1650,21 @@ fun PaperToningSwitch(
         }
         Spacer(modifier = Modifier.height(3.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PaperTone.entries.forEach { tone ->
+            tones.forEach { tone ->
                 Text(
                     text = tr(tone.labelZh),
                     color = if (selectedTone == tone) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving,
                     fontSize = 9.5.sp,
-                    fontWeight = if (selectedTone == tone) FontWeight.Bold else FontWeight.Normal
+                    fontWeight = if (selectedTone == tone) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        if (selectedTone != tone) {
+                            audio.playSwitchSnap()
+                            onSelect(tone)
+                        }
+                    }
                 )
             }
         }

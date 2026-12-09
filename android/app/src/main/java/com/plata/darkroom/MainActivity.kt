@@ -196,6 +196,7 @@ private fun PlataAppRoot(
     var showBrandOnPrint by remember { mutableStateOf(true) }
     var artistExhibitionNote by remember { mutableStateOf("") }
     var hasOpenedPrintRoomOnce by remember { mutableStateOf(false) }
+    var enteredPrintRoomFromDarkroom by remember { mutableStateOf(false) }
     var autoUploadDiagnosticsEnabled by remember { mutableStateOf(recipeRepo.isAutoUploadDiagnosticsEnabled()) }
     var isUploadingDiagnostics by remember { mutableStateOf(false) }
     var diagnosticsUploadReportId by remember { mutableStateOf<String?>(null) }
@@ -1980,6 +1981,7 @@ private fun PlataAppRoot(
                         surfaceMode = AppSurfaceMode.DARKROOM
                     },
                     onOpenPrintRoom = {
+                        enteredPrintRoomFromDarkroom = false
                         surfaceMode = AppSurfaceMode.PRINT_ROOM
                     },
                     onSurfaceTextureReady = { st ->
@@ -2346,6 +2348,7 @@ private fun PlataAppRoot(
                             )
                         }
                         exportResult = null
+                        enteredPrintRoomFromDarkroom = true
                         surfaceMode = AppSurfaceMode.PRINT_ROOM
                     },
                     onDismissExportResult = { exportResult = null },
@@ -2383,6 +2386,7 @@ private fun PlataAppRoot(
                     audio = audio,
                     activeNegativeIndex = activeNegativeIndex,
                     negativeCount = negativeFiles.size,
+                    preferBackToDarkroom = enteredPrintRoomFromDarkroom,
                     onStepNegative = { delta -> stepNegative(delta) },
                     onPickFromGallery = {
                         galleryPickerLauncher.launch(
@@ -2579,9 +2583,11 @@ private fun PlataAppRoot(
                             )
                             params = params.copy(zoom = nextZoom, panX = px, panY = py)
                         }
+                        enteredPrintRoomFromDarkroom = false
                         surfaceMode = AppSurfaceMode.DARKROOM
                     },
                     onBackToCamera = {
+                        enteredPrintRoomFromDarkroom = false
                         surfaceMode = AppSurfaceMode.CAMERA
                     }
                 )
