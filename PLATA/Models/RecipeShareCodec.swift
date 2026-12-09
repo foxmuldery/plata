@@ -63,7 +63,7 @@ struct PlataRecipePayload: Codable, Equatable, Sendable, Identifiable {
     }
 
     var resolvedBaseStock: FilmStock {
-        FilmStock.builtInStocks.first(where: { $0.id == b }) ?? FilmStock.builtInStocks[2]
+        FilmStock.findByIdIncludingLegacy(b) ?? FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) ?? FilmStock.builtInStocks[0]
     }
 
     var resolvedFilter: OpticalColorFilter {

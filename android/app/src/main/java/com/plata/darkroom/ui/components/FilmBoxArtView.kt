@@ -84,6 +84,10 @@ object FilmBoxThumbnailCache {
 
 @DrawableRes
 fun studioBoxDrawableFor(recipe: FilmRecipe): Int = when (recipe.id) {
+    "mono_m" -> R.drawable.film_box_mono_m
+    "street_hc" -> R.drawable.film_box_street_hc
+    "instant_600" -> R.drawable.film_box_instant_600
+    "frost_100" -> R.drawable.film_box_frost_100
     "pan_50" -> R.drawable.film_box_pan_50
     "ortho_100" -> R.drawable.film_box_ortho_100
     "street_400" -> R.drawable.film_box_street_400

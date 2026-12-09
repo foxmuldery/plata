@@ -10,8 +10,13 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
     case o2  = "O2"
     case r25 = "R25"
     case g11 = "G11"
+    case bm  = "BM"
+    case ir  = "IR"
 
     var id: String { rawValue }
+
+    var isBlackMist: Bool { self == .bm }
+    var isInfrared: Bool { self == .ir }
 
     var localizedTitle: String {
         switch self {
@@ -20,6 +25,8 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         case .o2:  return PlataL10n.translate("O2 橙镜")
         case .r25: return PlataL10n.translate("R25 红镜")
         case .g11: return PlataL10n.translate("G11 绿镜")
+        case .bm:  return PlataL10n.translate("BM 黑柔")
+        case .ir:  return PlataL10n.translate("IR 红外")
         }
     }
 
@@ -33,6 +40,8 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         case .o2:  return SIMD3<Float>(0.88, 0.36, 0.005) // Long-pass 555nm 50% knee (~2 EV factor)
         case .r25: return SIMD3<Float>(0.62, 0.02, 0.000) // Deep red long-pass 600nm 50% knee (~3 EV factor)
         case .g11: return SIMD3<Float>(0.16, 0.58, 0.10)  // 532nm bandpass portrait & foliage filter (~2 EV factor)
+        case .bm:  return SIMD3<Float>(1.00, 1.00, 1.00)  // 1/4 Black Mist optical diffusion glass (color-neutral)
+        case .ir:  return SIMD3<Float>(0.86, 0.24, 0.000) // 720nm Infrared optical glass (deep sky cut + chlorophyll Wood effect in shader)
         }
     }
 
@@ -44,14 +53,15 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         return raw / sum
     }
 
-    /// Row index in the 384x320 81-wavelength spectral chromaticity atlas (0..4).
+    /// Row index in the 384x320 81-wavelength spectral chromaticity atlas (0..4; 5 flags 720nm Infrared shader mode).
     var spectralRowIndex: Int {
         switch self {
-        case .off: return 0
-        case .y2:  return 1
-        case .o2:  return 2
-        case .r25: return 3
-        case .g11: return 4
+        case .off, .bm: return 0
+        case .y2:       return 1
+        case .o2:       return 2
+        case .r25:      return 3
+        case .g11:      return 4
+        case .ir:       return 5
         }
     }
 
@@ -62,6 +72,8 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         case .o2:  return Color(red: 0.86, green: 0.45, blue: 0.12)
         case .r25: return Color(red: 0.78, green: 0.15, blue: 0.15)
         case .g11: return Color(red: 0.16, green: 0.56, blue: 0.28)
+        case .bm:  return Color(red: 0.62, green: 0.64, blue: 0.68)
+        case .ir:  return Color(red: 0.42, green: 0.05, blue: 0.12)
         }
     }
 }
@@ -956,6 +968,57 @@ struct DodgeBurnPrimitive: Identifiable, Codable, Equatable, Sendable {
 /// Combines intrinsic emulsion sensitometry (spectral weights, Log-Richards H&D curve,
 /// pre-grain MTF adjacency acutance, linear halation, Siedentopf Beta-Bell dual-scale grain)
 /// with interactive darkroom vernier adjustments (-5.0 ... +5.0).
+/// Luminance distribution envelope governing how silver-halide grain scales from shadows to highlights.
+enum GrainLumaMode: Int, Codable, CaseIterable, Sendable {
+    /// Classic Siedentopf Beta-Bell peaking across midtones (default for traditional 35mm films).
+    case midtonePeak = 0
+    /// Clean porcelain highlights with wave-like organic silver grain concentrated in shadows & lower midtones (ACROS / Bare sensor style).
+    case shadowWeighted = 1
+    /// Gritty push-processed grain spanning highlights, midtones, and shadows alike (GR Hi-BW / EI 3200 pushed style).
+    case fullRange = 2
+
+    var shaderIndex: Float { Float(rawValue) }
+}
+
+/// Optional stock-intrinsic emulsion/paper substrate tint layered gently under darkroom paper toning.
+enum StockBaseTint: Int, Codable, CaseIterable, Sendable {
+    /// Pure neutral substrate (1.0x across R/G/B; preserves exact legacy neutrality).
+    case neutral = 0
+    /// Crisp Japanese cool-silver substrate (ACROS style).
+    case coolSilverFrost = 1
+    /// Aged instant silver-halide warm cream-sepia paper substrate (Polaroid B&W style).
+    case polaroidWarmCream = 2
+    /// Cool cyan-blue instant dye-diffusion substrate (Instax Monochrome style).
+    case instaxCoolCyan = 3
+
+    var shadowMult: SIMD3<Float> {
+        switch self {
+        case .neutral:           return SIMD3<Float>(1.000, 1.000, 1.000)
+        case .coolSilverFrost:   return SIMD3<Float>(0.955, 1.000, 1.045)
+        case .polaroidWarmCream: return SIMD3<Float>(1.160, 0.990, 0.835)
+        case .instaxCoolCyan:    return SIMD3<Float>(0.895, 1.015, 1.125)
+        }
+    }
+
+    var midMult: SIMD3<Float> {
+        switch self {
+        case .neutral:           return SIMD3<Float>(1.000, 1.000, 1.000)
+        case .coolSilverFrost:   return SIMD3<Float>(0.976, 1.000, 1.028)
+        case .polaroidWarmCream: return SIMD3<Float>(1.095, 1.000, 0.875)
+        case .instaxCoolCyan:    return SIMD3<Float>(0.945, 1.005, 1.065)
+        }
+    }
+
+    var highMult: SIMD3<Float> {
+        switch self {
+        case .neutral:           return SIMD3<Float>(1.000, 1.000, 1.000)
+        case .coolSilverFrost:   return SIMD3<Float>(0.986, 1.000, 1.018)
+        case .polaroidWarmCream: return SIMD3<Float>(1.055, 1.012, 0.910)
+        case .instaxCoolCyan:    return SIMD3<Float>(0.962, 1.002, 1.046)
+        }
+    }
+}
+
 struct DarkroomRecipeParams: Codable, Equatable, Sendable {
     // MARK: Interactive Darkroom Vernier Controls (-5.0 ... +5.0; 0.0 = factory stock baseline)
     var highlights: Float = 0.0
@@ -1009,6 +1072,12 @@ struct DarkroomRecipeParams: Codable, Equatable, Sendable {
     var addDarkroomBorder: Bool = false
     var chemistryMode: DarkroomChemistryMode = .standard
     var matStyle: PrintMatStyle = .fullBleed
+    /// Optical corner falloff strength (default 0.16 matches legacy subtle falloff; >0.35 unlocks dramatic street/instant vignette).
+    var vignetteStrength: Float = 0.16
+    /// Luminance distribution envelope for silver grain (midtonePeak / shadowWeighted / fullRange).
+    var grainLumaMode: GrainLumaMode = .midtonePeak
+    /// Optional stock-intrinsic emulsion/paper tint layered cleanly beneath user darkroom toning.
+    var baseTint: StockBaseTint = .neutral
 
     var effectiveMatStyle: PrintMatStyle {
         if matStyle != .fullBleed { return matStyle }
@@ -1062,7 +1131,10 @@ struct DarkroomRecipeParams: Codable, Equatable, Sendable {
         defaultFilter: OpticalColorFilter = .off,
         addDarkroomBorder: Bool = false,
         chemistryMode: DarkroomChemistryMode = .standard,
-        matStyle: PrintMatStyle = .fullBleed
+        matStyle: PrintMatStyle = .fullBleed,
+        vignetteStrength: Float = 0.16,
+        grainLumaMode: GrainLumaMode = .midtonePeak,
+        baseTint: StockBaseTint = .neutral
     ) {
         self.highlights = highlights
         self.shadows = shadows
@@ -1095,6 +1167,9 @@ struct DarkroomRecipeParams: Codable, Equatable, Sendable {
         self.addDarkroomBorder = addDarkroomBorder
         self.chemistryMode = chemistryMode
         self.matStyle = matStyle
+        self.vignetteStrength = vignetteStrength
+        self.grainLumaMode = grainLumaMode
+        self.baseTint = baseTint
     }
 
     /// Backward-compatible Codable decoding so saved custom recipes from earlier versions load cleanly.
@@ -1131,6 +1206,9 @@ struct DarkroomRecipeParams: Codable, Equatable, Sendable {
         addDarkroomBorder  = try c.decodeIfPresent(Bool.self, forKey: .addDarkroomBorder) ?? false
         chemistryMode      = try c.decodeIfPresent(DarkroomChemistryMode.self, forKey: .chemistryMode) ?? .standard
         matStyle           = try c.decodeIfPresent(PrintMatStyle.self, forKey: .matStyle) ?? (addDarkroomBorder ? .museumMat : .fullBleed)
+        vignetteStrength   = try c.decodeIfPresent(Float.self, forKey: .vignetteStrength) ?? 0.16
+        grainLumaMode      = try c.decodeIfPresent(GrainLumaMode.self, forKey: .grainLumaMode) ?? .midtonePeak
+        baseTint           = try c.decodeIfPresent(StockBaseTint.self, forKey: .baseTint) ?? .neutral
     }
 
     /// Clean neutral digital Rec.709 grayscale reference used for A/B film comparison.
@@ -1500,206 +1578,263 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
 
     static let builtInStocks: [FilmStock] = [
         FilmStock(
-            id: "pan_50",
-            code: "PAN 50",
-            displayName: "极细银盐 50",
-            iso: 50,
-            summary: "早截止全色乳剂，极净深黑与高频蚀刻锐度，近零光晕。",
+            id: "mono_m",
+            code: "MONO 125",
+            displayName: "裸硅微雕 125",
+            iso: 125,
+            summary: "德系无拜耳真黑白倾向，全光谱平权油润灰阶、丝滑高光肩与极细暗部微粒。",
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.15, filmWeightG: 0.34, filmWeightB: 0.51,
-                blackFloor: 0.004, whiteCeil: 0.996, pivotEV: -0.02,
-                baseContrast: 1.28, nu: 1.35, eps: 0.0012,
-                filmSoftness: 0.04, callierQ: 0.06,
-                acutanceAmount: 0.22, acutanceRadius: 1.2,
-                halationThresh: 1.15, halationGlow: 0.04, halationRadiusFrac: 0.004,
-                grainStrength: 0.012, grainSize: 0.8, grainClumpMix: 0.15, grainShadowFloor: 0.06,
-                grainMorphology: 0.12, spectralProfileIndex: 0,
-                toning: .silver, defaultFilter: .off
+                filmWeightR: 0.326, filmWeightG: 0.380, filmWeightB: 0.294,
+                blackFloor: 0.008, whiteCeil: 0.976, pivotEV: -0.04,
+                baseContrast: 1.02, nu: 1.42, eps: 0.0020,
+                filmSoftness: 0.02, callierQ: 0.26,
+                acutanceAmount: 0.34, acutanceRadius: 4.6,
+                halationThresh: 1.05, halationGlow: 0.04, halationRadiusFrac: 0.006,
+                grainStrength: 0.012, grainSize: 0.75, grainClumpMix: 0.10, grainShadowFloor: 0.08,
+                grainMorphology: 0.12, spectralProfileIndex: -1,
+                toning: .silver, defaultFilter: .off,
+                vignetteStrength: 0.24, grainLumaMode: .shadowWeighted, baseTint: .neutral
             )
         ),
         FilmStock(
-            id: "ortho_100",
-            code: "ORTHO 100",
-            displayName: "正色人像 100",
-            iso: 100,
-            summary: "红光盲正色光谱，压深红唇砖墙并雕塑肌理，配暖调巴莱塔。",
+            id: "street_hc",
+            code: "HI-CON 400",
+            displayName: "暗巷高反差 400",
+            iso: 400,
+            summary: "硬核街头机内高反差倾向，零柔化零光晕压黑切白，配全域粗粒与重暗角。",
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.01, filmWeightG: 0.44, filmWeightB: 0.55,
-                blackFloor: 0.008, whiteCeil: 0.988, pivotEV: -0.05,
-                baseContrast: 1.14, nu: 1.40, eps: 0.0018,
-                filmSoftness: 0.08, callierQ: 0.08,
-                acutanceAmount: 0.18, acutanceRadius: 1.4,
-                halationThresh: 1.15, halationGlow: 0.04, halationRadiusFrac: 0.004,
-                grainStrength: 0.016, grainSize: 0.9, grainClumpMix: 0.18, grainShadowFloor: 0.08,
-                grainMorphology: 0.16, spectralProfileIndex: 1,
-                toning: .warm, defaultFilter: .off
+                filmWeightR: 0.300, filmWeightG: 0.580, filmWeightB: 0.120,
+                blackFloor: 0.000, whiteCeil: 1.000, pivotEV: 0.16,
+                baseContrast: 1.62, nu: 0.58, eps: 0.0008,
+                filmSoftness: 0.00, callierQ: 0.30,
+                acutanceAmount: 0.48, acutanceRadius: 2.2,
+                halationThresh: 1.30, halationGlow: 0.00, halationRadiusFrac: 0.004,
+                grainStrength: 0.058, grainSize: 1.65, grainClumpMix: 0.58, grainShadowFloor: 0.22,
+                grainMorphology: 0.94, spectralProfileIndex: -1,
+                toning: .silver, defaultFilter: .off,
+                vignetteStrength: 1.12, grainLumaMode: .fullRange, baseTint: .neutral
+            )
+        ),
+        FilmStock(
+            id: "instant_600",
+            code: "INSTANT 640",
+            displayName: "暖雾相纸 640",
+            iso: 640,
+            summary: "一次性银盐即时相纸倾向，高抬暖乳灰黑场、柔焦乳白光晕与陈化暖棕纸基。",
+            isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
+                filmWeightR: 0.240, filmWeightG: 0.440, filmWeightB: 0.320,
+                blackFloor: 0.082, whiteCeil: 0.948, pivotEV: -0.06,
+                baseContrast: 1.36, nu: 0.86, eps: 0.0050,
+                filmSoftness: 0.42, callierQ: 0.04,
+                acutanceAmount: -0.22, acutanceRadius: 2.6,
+                halationThresh: 0.68, halationGlow: 0.38, halationRadiusFrac: 0.018,
+                grainStrength: 0.018, grainSize: 1.10, grainClumpMix: 0.26, grainShadowFloor: 0.14,
+                grainMorphology: 0.32, spectralProfileIndex: -1,
+                toning: .silver, defaultFilter: .off,
+                vignetteStrength: 0.78, grainLumaMode: .midtonePeak, baseTint: .polaroidWarmCream
+            )
+        ),
+        FilmStock(
+            id: "frost_100",
+            code: "FROST 100",
+            displayName: "冷银微霜 100",
+            iso: 100,
+            summary: "日系清冷细腻倾向，中高调通透锐利、亮部洁净无粒而暗部泛起波纹细粒。",
+            isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
+                filmWeightR: 0.280, filmWeightG: 0.610, filmWeightB: 0.110,
+                blackFloor: 0.004, whiteCeil: 0.992, pivotEV: -0.04,
+                baseContrast: 1.22, nu: 1.48, eps: 0.0018,
+                filmSoftness: 0.00, callierQ: 0.18,
+                acutanceAmount: 0.32, acutanceRadius: 1.8,
+                halationThresh: 1.10, halationGlow: 0.02, halationRadiusFrac: 0.005,
+                grainStrength: 0.026, grainSize: 0.92, grainClumpMix: 0.24, grainShadowFloor: 0.16,
+                grainMorphology: 0.26, spectralProfileIndex: -1,
+                toning: .silver, defaultFilter: .off,
+                vignetteStrength: 0.10, grainLumaMode: .shadowWeighted, baseTint: .coolSilverFrost
             )
         ),
         FilmStock(
             id: "street_400",
             code: "STREET 400",
-            displayName: "经典街拍 400",
+            displayName: "纪实全色 400",
             iso: 400,
-            summary: "经典立方形银盐与舒展长趾部，宽容耐拉的全天候纪实基准。",
+            summary: "经典高蓝敏立方形银盐与舒展宽容中灰，全天候耐拉纪实基准。",
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.21, filmWeightG: 0.38, filmWeightB: 0.41,
-                blackFloor: 0.014, whiteCeil: 0.978, pivotEV: 0.00,
-                baseContrast: 1.02, nu: 1.22, eps: 0.0025,
-                filmSoftness: 0.16, callierQ: 0.22,
-                acutanceAmount: 0.20, acutanceRadius: 2.2,
-                halationThresh: 0.92, halationGlow: 0.12, halationRadiusFrac: 0.008,
-                grainStrength: 0.036, grainSize: 1.5, grainClumpMix: 0.38, grainShadowFloor: 0.124,
-                grainMorphology: 0.78, spectralProfileIndex: 2,
-                toning: .silver, defaultFilter: .off
+                filmWeightR: 0.190, filmWeightG: 0.360, filmWeightB: 0.450,
+                blackFloor: 0.012, whiteCeil: 0.980, pivotEV: 0.00,
+                baseContrast: 1.14, nu: 1.24, eps: 0.0024,
+                filmSoftness: 0.12, callierQ: 0.22,
+                acutanceAmount: 0.22, acutanceRadius: 2.2,
+                halationThresh: 0.92, halationGlow: 0.08, halationRadiusFrac: 0.008,
+                grainStrength: 0.040, grainSize: 1.42, grainClumpMix: 0.44, grainShadowFloor: 0.14,
+                grainMorphology: 0.80, spectralProfileIndex: -1,
+                toning: .silver, defaultFilter: .off,
+                vignetteStrength: 0.18, grainLumaMode: .midtonePeak, baseTint: .neutral
             )
         ),
         FilmStock(
             id: "cine_250",
             code: "CINE 250",
-            displayName: "电影黑白 250",
+            displayName: "银幕柔肩 250",
             iso: 250,
-            summary: "丝绒深沉暗位与低频浮雕立体感，强光带柔和银白电影溢光。",
+            summary: "经典黑白电影负片倾向，均衡光谱、丝滑高光滚降、柔和银白溢光与深沉硒调暗位。",
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.18, filmWeightG: 0.37, filmWeightB: 0.45,
-                blackFloor: 0.015, whiteCeil: 0.962, pivotEV: 0.12,
-                baseContrast: 1.10, nu: 1.02, eps: 0.0025,
-                filmSoftness: 0.20, callierQ: 0.26,
-                acutanceAmount: 0.28, acutanceRadius: 7.5,
-                halationThresh: 0.82, halationGlow: 0.24, halationRadiusFrac: 0.014,
-                grainStrength: 0.032, grainSize: 1.4, grainClumpMix: 0.35, grainShadowFloor: 0.11,
-                grainMorphology: 0.68, spectralProfileIndex: 3,
-                toning: .selenium, defaultFilter: .off
-            )
-        ),
-        FilmStock(
-            id: "noir_1600",
-            code: "NOIR 1600",
-            displayName: "迫冲暗光 1600",
-            iso: 1600,
-            summary: "迫冲两档死黑剪影与凌厉陡升反差，团簇颗粒伴高反差白晕。",
-            isCustom: false,
-            params: DarkroomRecipeParams(
-                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.19, filmWeightG: 0.39, filmWeightB: 0.42,
-                blackFloor: 0.003, whiteCeil: 0.994, pivotEV: 0.32,
-                baseContrast: 1.38, nu: 0.58, eps: 0.0012,
-                filmSoftness: 0.28, callierQ: 0.30,
-                acutanceAmount: 0.24, acutanceRadius: 3.0,
-                halationThresh: 0.78, halationGlow: 0.28, halationRadiusFrac: 0.012,
-                grainStrength: 0.062, grainSize: 1.9, grainClumpMix: 0.55, grainShadowFloor: 0.08,
-                grainMorphology: 0.90, spectralProfileIndex: 4,
-                toning: .selenium, defaultFilter: .off
+                filmWeightR: 0.230, filmWeightG: 0.410, filmWeightB: 0.360,
+                blackFloor: 0.014, whiteCeil: 0.964, pivotEV: 0.06,
+                baseContrast: 1.02, nu: 1.28, eps: 0.0026,
+                filmSoftness: 0.20, callierQ: 0.24,
+                acutanceAmount: 0.14, acutanceRadius: 6.0,
+                halationThresh: 0.78, halationGlow: 0.26, halationRadiusFrac: 0.015,
+                grainStrength: 0.032, grainSize: 1.28, grainClumpMix: 0.34, grainShadowFloor: 0.11,
+                grainMorphology: 0.62, spectralProfileIndex: -1,
+                toning: .selenium, defaultFilter: .off,
+                vignetteStrength: 0.26, grainLumaMode: .midtonePeak, baseTint: .neutral
             )
         ),
         FilmStock(
             id: "grit_3200",
             code: "GRIT 3200",
-            displayName: "粗粒挑衅 3200",
+            displayName: "夜航迫冲 3200",
             iso: 3200,
-            summary: "扩展红敏与烟熏炭灰底雾，低反差软肩悬浮全幅圆润巨粒。",
+            summary: "暗光迫冲粗粒乳剂，微抬烟熏底雾、全域粗大有机团簇颗粒与夜景柔光灯晕。",
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.26, filmWeightG: 0.27, filmWeightB: 0.47,
-                blackFloor: 0.052, whiteCeil: 0.935, pivotEV: -0.16,
-                baseContrast: 0.78, nu: 0.92, eps: 0.0055,
-                filmSoftness: 0.36, callierQ: 0.18,
-                acutanceAmount: -0.08, acutanceRadius: 1.5,
-                halationThresh: 0.72, halationGlow: 0.32, halationRadiusFrac: 0.020,
-                grainStrength: 0.078, grainSize: 2.4, grainClumpMix: 0.65, grainShadowFloor: 0.28,
-                grainMorphology: 0.84, spectralProfileIndex: 5,
-                toning: .silver, defaultFilter: .off
-            )
-        ),
-        FilmStock(
-            id: "deep_sky_r25",
-            code: "SKY R25",
-            displayName: "墨空巨石",
-            iso: 200,
-            summary: "内置 R25 深红滤镜与雕塑高反差，蓝天直压墨黑、白云与建筑线条凌厉。",
-            isCustom: false,
-            params: DarkroomRecipeParams(
-                highlights: 0.8, shadows: -1.2, grade: 2.2, grain: -0.5,
-                filmWeightR: 0.21, filmWeightG: 0.38, filmWeightB: 0.41,
-                blackFloor: 0.004, whiteCeil: 0.992, pivotEV: 0.04,
-                baseContrast: 1.24, nu: 1.15, eps: 0.0016,
-                filmSoftness: 0.08, callierQ: 0.24,
-                acutanceAmount: 0.26, acutanceRadius: 1.8,
-                halationThresh: 0.96, halationGlow: 0.10, halationRadiusFrac: 0.007,
-                grainStrength: 0.024, grainSize: 1.2, grainClumpMix: 0.28, grainShadowFloor: 0.08,
-                grainMorphology: 0.48, spectralProfileIndex: 2,
-                toning: .silver, defaultFilter: .r25
-            )
-        ),
-        FilmStock(
-            id: "selenium_gallery",
-            code: "SELENIUM",
-            displayName: "硒调典藏",
-            iso: 100,
-            summary: "Y2 黄镜叠加典藏硒调深黑暗部，金属般润泽高光，一眼当代美术馆质感。",
-            isCustom: false,
-            params: DarkroomRecipeParams(
-                highlights: 0.8, shadows: -1.4, grade: 1.6, grain: -1.0,
-                filmWeightR: 0.15, filmWeightG: 0.34, filmWeightB: 0.51,
-                blackFloor: 0.003, whiteCeil: 0.994, pivotEV: 0.02,
-                baseContrast: 1.26, nu: 1.25, eps: 0.0014,
-                filmSoftness: 0.06, callierQ: 0.14,
-                acutanceAmount: 0.24, acutanceRadius: 1.5,
-                halationThresh: 1.05, halationGlow: 0.08, halationRadiusFrac: 0.005,
-                grainStrength: 0.014, grainSize: 0.85, grainClumpMix: 0.16, grainShadowFloor: 0.06,
-                grainMorphology: 0.18, spectralProfileIndex: 0,
-                toning: .selenium, defaultFilter: .y2
-            )
-        ),
-        FilmStock(
-            id: "warm_baryta",
-            code: "BARYTA",
-            displayName: "暖调人文",
-            iso: 200,
-            summary: "O2 橙镜柔肤提亮配奶油暖白纸基与温润棕黑暗部，人文纪实与人像绝杀。",
-            isCustom: false,
-            params: DarkroomRecipeParams(
-                highlights: 0.6, shadows: 0.9, grade: 0.8, grain: 0.4,
-                filmWeightR: 0.21, filmWeightG: 0.38, filmWeightB: 0.41,
-                blackFloor: 0.016, whiteCeil: 0.976, pivotEV: -0.04,
-                baseContrast: 1.06, nu: 1.24, eps: 0.0024,
-                filmSoftness: 0.16, callierQ: 0.20,
-                acutanceAmount: 0.18, acutanceRadius: 2.0,
-                halationThresh: 0.90, halationGlow: 0.15, halationRadiusFrac: 0.009,
-                grainStrength: 0.030, grainSize: 1.35, grainClumpMix: 0.32, grainShadowFloor: 0.11,
-                grainMorphology: 0.64, spectralProfileIndex: 2,
-                toning: .warm, defaultFilter: .o2
-            )
-        ),
-        FilmStock(
-            id: "high_key_air",
-            code: "AIR 100",
-            displayName: "海天留白",
-            iso: 100,
-            summary: "G11 绿镜配通透高调曲线与微不可察细腻颗粒，专为极简留白与明亮空间打造。",
-            isCustom: false,
-            params: DarkroomRecipeParams(
-                highlights: 2.2, shadows: 2.6, grade: -0.9, grain: -1.6,
-                filmWeightR: 0.15, filmWeightG: 0.34, filmWeightB: 0.51,
-                blackFloor: 0.022, whiteCeil: 0.998, pivotEV: -0.22,
-                baseContrast: 0.92, nu: 1.42, eps: 0.0028,
-                filmSoftness: 0.05, callierQ: 0.06,
-                acutanceAmount: 0.14, acutanceRadius: 1.2,
-                halationThresh: 1.08, halationGlow: 0.06, halationRadiusFrac: 0.005,
-                grainStrength: 0.010, grainSize: 0.75, grainClumpMix: 0.12, grainShadowFloor: 0.05,
-                grainMorphology: 0.10, spectralProfileIndex: 0,
-                toning: .silver, defaultFilter: .g11
+                filmWeightR: 0.156, filmWeightG: 0.308, filmWeightB: 0.536,
+                blackFloor: 0.040, whiteCeil: 0.968, pivotEV: 0.08,
+                baseContrast: 1.26, nu: 0.96, eps: 0.0048,
+                filmSoftness: 0.26, callierQ: 0.18,
+                acutanceAmount: -0.06, acutanceRadius: 2.4,
+                halationThresh: 0.68, halationGlow: 0.34, halationRadiusFrac: 0.018,
+                grainStrength: 0.076, grainSize: 2.25, grainClumpMix: 0.72, grainShadowFloor: 0.26,
+                grainMorphology: 0.84, spectralProfileIndex: -1,
+                toning: .silver, defaultFilter: .off,
+                vignetteStrength: 0.48, grainLumaMode: .fullRange, baseTint: .neutral
             )
         )
     ]
+
+    /// Read-only legacy emulsion definitions kept for lossless decoding of existing user vaults & shared recipe QR codes.
+    static let legacyRetiredStocks: [FilmStock] = [
+        FilmStock(
+            id: "pan_50", code: "PAN 50", displayName: "极细银盐 50", iso: 50,
+            summary: "早截止全色乳剂，极净深黑与高频蚀刻锐度，近零光晕。", isCustom: false,
+            params: DarkroomRecipeParams(
+                filmWeightR: 0.15, filmWeightG: 0.34, filmWeightB: 0.51,
+                blackFloor: 0.004, whiteCeil: 0.996, pivotEV: -0.02, baseContrast: 1.28, nu: 1.35, eps: 0.0012,
+                filmSoftness: 0.04, callierQ: 0.06, acutanceAmount: 0.22, acutanceRadius: 1.2,
+                halationThresh: 1.15, halationGlow: 0.04, halationRadiusFrac: 0.004,
+                grainStrength: 0.012, grainSize: 0.8, grainClumpMix: 0.15, grainShadowFloor: 0.06,
+                grainMorphology: 0.12, spectralProfileIndex: 0, toning: .silver, defaultFilter: .off
+            )
+        ),
+        FilmStock(
+            id: "ortho_100", code: "ORTHO 100", displayName: "正色人像 100", iso: 100,
+            summary: "红光盲正色光谱，压深红唇砖墙并雕塑肌理，配暖调巴莱塔。", isCustom: false,
+            params: DarkroomRecipeParams(
+                filmWeightR: 0.01, filmWeightG: 0.44, filmWeightB: 0.55,
+                blackFloor: 0.008, whiteCeil: 0.988, pivotEV: -0.05, baseContrast: 1.14, nu: 1.40, eps: 0.0018,
+                filmSoftness: 0.08, callierQ: 0.08, acutanceAmount: 0.18, acutanceRadius: 1.4,
+                halationThresh: 1.15, halationGlow: 0.04, halationRadiusFrac: 0.004,
+                grainStrength: 0.016, grainSize: 0.9, grainClumpMix: 0.18, grainShadowFloor: 0.08,
+                grainMorphology: 0.16, spectralProfileIndex: 1, toning: .warm, defaultFilter: .off
+            )
+        ),
+        FilmStock(
+            id: "noir_1600", code: "NOIR 1600", displayName: "迫冲暗光 1600", iso: 1600,
+            summary: "迫冲两档死黑剪影与凌厉陡升反差，团簇颗粒伴高反差白晕。", isCustom: false,
+            params: DarkroomRecipeParams(
+                filmWeightR: 0.19, filmWeightG: 0.39, filmWeightB: 0.42,
+                blackFloor: 0.003, whiteCeil: 0.994, pivotEV: 0.32, baseContrast: 1.38, nu: 0.58, eps: 0.0012,
+                filmSoftness: 0.28, callierQ: 0.30, acutanceAmount: 0.24, acutanceRadius: 3.0,
+                halationThresh: 0.78, halationGlow: 0.28, halationRadiusFrac: 0.012,
+                grainStrength: 0.062, grainSize: 1.9, grainClumpMix: 0.55, grainShadowFloor: 0.08,
+                grainMorphology: 0.90, spectralProfileIndex: 4, toning: .selenium, defaultFilter: .off
+            )
+        ),
+        FilmStock(
+            id: "deep_sky_r25", code: "SKY R25", displayName: "墨空巨石", iso: 200,
+            summary: "经典深红滤镜高反差风光归档配方。", isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 0.8, shadows: -1.2, grade: 2.2, grain: -0.5,
+                filmWeightR: 0.21, filmWeightG: 0.38, filmWeightB: 0.41,
+                blackFloor: 0.004, whiteCeil: 0.992, pivotEV: 0.04, baseContrast: 1.24, nu: 1.15, eps: 0.0016,
+                filmSoftness: 0.08, callierQ: 0.24, acutanceAmount: 0.26, acutanceRadius: 1.8,
+                halationThresh: 0.96, halationGlow: 0.10, halationRadiusFrac: 0.007,
+                grainStrength: 0.024, grainSize: 1.2, grainClumpMix: 0.28, grainShadowFloor: 0.08,
+                grainMorphology: 0.48, spectralProfileIndex: 2, toning: .silver, defaultFilter: .r25
+            )
+        ),
+        FilmStock(
+            id: "selenium_gallery", code: "SELENIUM", displayName: "硒调典藏", iso: 100,
+            summary: "经典硒调归档配方。", isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 0.8, shadows: -1.4, grade: 1.6, grain: -1.0,
+                filmWeightR: 0.15, filmWeightG: 0.34, filmWeightB: 0.51,
+                blackFloor: 0.003, whiteCeil: 0.994, pivotEV: 0.02, baseContrast: 1.26, nu: 1.25, eps: 0.0014,
+                filmSoftness: 0.06, callierQ: 0.14, acutanceAmount: 0.24, acutanceRadius: 1.5,
+                halationThresh: 1.05, halationGlow: 0.08, halationRadiusFrac: 0.005,
+                grainStrength: 0.014, grainSize: 0.85, grainClumpMix: 0.16, grainShadowFloor: 0.06,
+                grainMorphology: 0.18, spectralProfileIndex: 0, toning: .selenium, defaultFilter: .y2
+            )
+        ),
+        FilmStock(
+            id: "warm_baryta", code: "BARYTA", displayName: "暖调人文", iso: 200,
+            summary: "经典暖调归档配方。", isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 0.6, shadows: 0.9, grade: 0.8, grain: 0.4,
+                filmWeightR: 0.21, filmWeightG: 0.38, filmWeightB: 0.41,
+                blackFloor: 0.016, whiteCeil: 0.976, pivotEV: -0.04, baseContrast: 1.06, nu: 1.24, eps: 0.0024,
+                filmSoftness: 0.16, callierQ: 0.20, acutanceAmount: 0.18, acutanceRadius: 2.0,
+                halationThresh: 0.90, halationGlow: 0.15, halationRadiusFrac: 0.009,
+                grainStrength: 0.030, grainSize: 1.35, grainClumpMix: 0.32, grainShadowFloor: 0.11,
+                grainMorphology: 0.64, spectralProfileIndex: 2, toning: .warm, defaultFilter: .o2
+            )
+        ),
+        FilmStock(
+            id: "high_key_air", code: "AIR 100", displayName: "海天留白", iso: 100,
+            summary: "经典高调归档配方。", isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 2.2, shadows: 2.6, grade: -0.9, grain: -1.6,
+                filmWeightR: 0.15, filmWeightG: 0.34, filmWeightB: 0.51,
+                blackFloor: 0.022, whiteCeil: 0.998, pivotEV: -0.22, baseContrast: 0.92, nu: 1.42, eps: 0.0028,
+                filmSoftness: 0.05, callierQ: 0.06, acutanceAmount: 0.14, acutanceRadius: 1.2,
+                halationThresh: 1.08, halationGlow: 0.06, halationRadiusFrac: 0.005,
+                grainStrength: 0.010, grainSize: 0.75, grainClumpMix: 0.12, grainShadowFloor: 0.05,
+                grainMorphology: 0.10, spectralProfileIndex: 0, toning: .silver, defaultFilter: .g11
+            )
+        )
+    ]
+
+    static func findByIdIncludingLegacy(_ id: String) -> FilmStock? {
+        builtInStocks.first(where: { $0.id == id })
+            ?? legacyRetiredStocks.first(where: { $0.id == id })
+    }
+
+    static func migratedActiveStockId(for legacyId: String) -> String {
+        if builtInStocks.contains(where: { $0.id == legacyId }) {
+            return legacyId
+        }
+        switch legacyId {
+        case "pan_50", "high_key_air", "selenium_gallery": return "frost_100"
+        case "noir_1600", "deep_sky_r25":                  return "street_hc"
+        case "ortho_100":                                  return "mono_m"
+        case "warm_baryta":                                return "instant_600"
+        default:                                           return "street_400"
+        }
+    }
 }
 
 /// Manages built-in film stocks, non-destructive Pro Calibration Lab overrides,
@@ -1890,9 +2025,12 @@ final class RecipeStore: ObservableObject {
             return base
         }
         stocks = resolvedBuiltIns + customRecipes()
-        if let saved = UserDefaults.standard.string(forKey: selectedKey),
-           stocks.contains(where: { $0.id == saved }) {
-            selectedStockId = saved
+        if let saved = UserDefaults.standard.string(forKey: selectedKey) {
+            if stocks.contains(where: { $0.id == saved }) {
+                selectedStockId = saved
+            } else {
+                selectedStockId = FilmStock.migratedActiveStockId(for: saved)
+            }
         } else {
             selectedStockId = "street_400"
         }
@@ -1928,8 +2066,8 @@ struct CameraMemoryPreset: Codable, Equatable, Sendable {
     static let defaults: [CameraMemoryPreset] = [
         CameraMemoryPreset(
             slotIndex: 0,
-            stockId: "street_400",
-            filterRaw: OpticalColorFilter.y2.rawValue,
+            stockId: "mono_m",
+            filterRaw: OpticalColorFilter.off.rawValue,
             formatRaw: EaselFormat.threeFour.rawValue,
             evBias: 0.0,
             focalMM: 35,
@@ -1939,7 +2077,7 @@ struct CameraMemoryPreset: Codable, Equatable, Sendable {
         ),
         CameraMemoryPreset(
             slotIndex: 1,
-            stockId: "ortho_100",
+            stockId: "street_400",
             filterRaw: OpticalColorFilter.off.rawValue,
             formatRaw: EaselFormat.threeFour.rawValue,
             evBias: 0.0,
@@ -1950,8 +2088,8 @@ struct CameraMemoryPreset: Codable, Equatable, Sendable {
         ),
         CameraMemoryPreset(
             slotIndex: 2,
-            stockId: "noir_1600",
-            filterRaw: OpticalColorFilter.r25.rawValue,
+            stockId: "street_hc",
+            filterRaw: OpticalColorFilter.off.rawValue,
             formatRaw: EaselFormat.threeTwo.rawValue,
             evBias: -0.3,
             focalMM: 28,

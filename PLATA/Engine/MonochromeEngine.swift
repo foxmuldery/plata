@@ -516,15 +516,16 @@ final class MonochromeEngine: @unchecked Sendable {
     ) -> MonochromeUniformsSwift {
         let p = config.params
         let f = config.filter.linearTransmission
-        let sh = p.toning.toneShadow
-        let mid = p.toning.toneMid
-        let hi = p.toning.toneHigh
+        let sh = p.toning.toneShadow * p.baseTint.shadowMult
+        let mid = p.toning.toneMid * p.baseTint.midMult
+        let hi = p.toning.toneHigh * p.baseTint.highMult
 
-        // Enable 81-wavelength spectral atlas when loaded, enabled, and matching a built-in stock's baseline RGB weights
+        // Enable 81-wavelength spectral atlas when loaded, enabled, and matching a legacy/built-in stock's baseline RGB weights
         let stockIdx = p.spectralProfileIndex
-        var use81WL = isSpectralAtlasLoaded && config.useSpectralLUT && stockIdx >= 0 && stockIdx < 6
-        if use81WL, stockIdx < FilmStock.builtInStocks.count {
-            let base = FilmStock.builtInStocks[stockIdx].params
+        var use81WL = isSpectralAtlasLoaded && config.useSpectralLUT && !config.filter.isInfrared && stockIdx >= 0 && stockIdx < 6
+        if use81WL, stockIdx < SpectralAtlasLookup.stockIds.count,
+           let baseStock = FilmStock.findByIdIncludingLegacy(SpectralAtlasLookup.stockIds[stockIdx]) {
+            let base = baseStock.params
             let weightDelta = abs(p.filmWeightR - base.filmWeightR) + abs(p.filmWeightG - base.filmWeightG) + abs(p.filmWeightB - base.filmWeightB)
             // If Pro Calibration Lab customized spectral RGB weights, seamlessly honor the custom weights
             if weightDelta > 0.005 {
@@ -533,13 +534,22 @@ final class MonochromeEngine: @unchecked Sendable {
         }
         let tau81 = use81WL ? SpectralAtlasLookup.tau(stockIndex: stockIdx, filter: config.filter) : 1.0
 
+        // Physical 1/4 Black Mist optical glass diffusion: silky dual-Gaussian highlight bloom + gentle edge softening while preserving deep shadows
+        let isBlackMist = config.filter.isBlackMist
+        let baseSoftness = config.isRawOpticalSource ? min(p.filmSoftness * 0.35, 0.12) : p.filmSoftness
+        let effSoftness = isBlackMist ? min(max(baseSoftness + 0.14, 0.16), 0.46) : baseSoftness
+        let effAcutance = isBlackMist ? (p.acutanceAmount * 0.60) : p.acutanceAmount
+        let effHalThresh = isBlackMist ? min(p.halationThresh, 0.50) : p.halationThresh
+        let effHalGlow = isBlackMist ? min(max(p.halationGlow + 0.36, 0.40), 0.72) : p.halationGlow
+        let effHalRadius = isBlackMist ? max(p.halationRadiusFrac, 0.017) : p.halationRadiusFrac
+
         return MonochromeUniformsSwift(
             filmWeightsAndGain: SIMD4<Float>(p.filmWeightR, p.filmWeightG, p.filmWeightB, config.maxAutoGain),
             filterTransAndP3: SIMD4<Float>(f.x, f.y, f.z, isDisplayP3 ? 1.0 : 0.0),
             hdCore: SIMD4<Float>(p.blackFloor, p.whiteCeil, p.pivotEV, p.baseContrast),
             hdCurveAndOffsets: SIMD4<Float>(p.nu, p.eps, p.grade, p.highlights),
-            acutanceAndBypass: SIMD4<Float>(p.shadows, p.acutanceAmount, p.acutanceRadius, config.bypassRaw ? 1.0 : 0.0),
-            halationAndZoom: SIMD4<Float>(p.halationThresh, p.halationGlow, p.halationRadiusFrac, config.zoom),
+            acutanceAndBypass: SIMD4<Float>(p.shadows, effAcutance, p.acutanceRadius, config.bypassRaw ? 1.0 : 0.0),
+            halationAndZoom: SIMD4<Float>(effHalThresh, effHalGlow, effHalRadius, config.zoom),
             grainParams: SIMD4<Float>(
                 p.grainStrength,
                 p.grainSize * max(config.exportGrainScaleBoost, 0.5),
@@ -554,7 +564,7 @@ final class MonochromeEngine: @unchecked Sendable {
                 Float(max(viewSize.height, 1))
             ),
             toneShadowAndDmax: SIMD4<Float>(sh.x, sh.y, sh.z, p.toning.seleniumDmaxBoost),
-            toneMidAndVignette: SIMD4<Float>(mid.x, mid.y, mid.z, 0.16),
+            toneMidAndVignette: SIMD4<Float>(mid.x, mid.y, mid.z, p.vignetteStrength),
             toneHighAndReserved: SIMD4<Float>(hi.x, hi.y, hi.z, halationActive ? 1.0 : 0.0),
             spectralTileAndTau: SIMD4<Float>(
                 Float(stockIdx),
@@ -563,7 +573,7 @@ final class MonochromeEngine: @unchecked Sendable {
                 use81WL ? 1.0 : 0.0
             ),
             emulsionCraft: SIMD4<Float>(
-                config.isRawOpticalSource ? min(p.filmSoftness * 0.35, 0.12) : p.filmSoftness,
+                effSoftness,
                 p.callierQ,
                 p.grainMorphology,
                 config.showHighlightZebra ? 1.0 : 0.0
@@ -572,7 +582,7 @@ final class MonochromeEngine: @unchecked Sendable {
                 p.chemistryMode.shaderIndex,
                 config.showZoneMap ? 1.0 : 0.0,
                 1.0,
-                0.0
+                p.grainLumaMode.shaderIndex
             ),
             opticalAperture: SIMD4<Float>(
                 config.opticalApertureMode.bokehStrength,
@@ -629,7 +639,10 @@ final class MonochromeEngine: @unchecked Sendable {
             return false
         }
 
-        let halationActive = config.params.halationGlow > 0.001
+        let isBlackMist = config.filter.isBlackMist
+        let effHalGlow = isBlackMist ? min(max(config.params.halationGlow + 0.36, 0.40), 0.72) : config.params.halationGlow
+        let effHalRadius = isBlackMist ? max(config.params.halationRadiusFrac, 0.017) : config.params.halationRadiusFrac
+        let halationActive = effHalGlow > 0.001
         var uniforms = buildUniforms(
             sourceTexture: sourceTexture,
             isDisplayP3: isDisplayP3,
@@ -661,7 +674,7 @@ final class MonochromeEngine: @unchecked Sendable {
         // PASS 2: Dual-Radius Separable Gaussian Halation Pyramid (1/4 res sigma1 + 1/8 res sigma2 = 2.5*sigma1)
         if halationActive {
             let shortEdge = Float(min(targetW, targetH))
-            let sigma1Px = max(config.params.halationRadiusFrac * shortEdge, 1.5)
+            let sigma1Px = max(effHalRadius * shortEdge, 1.5)
             // 9-tap Gaussian spans +/- 4 taps -> step ~ sigma / 2.2 in full-res pixels
             let narrowStepX = (sigma1Px / 2.2) / Float(targetW)
             let narrowStepY = (sigma1Px / 2.2) / Float(targetH)

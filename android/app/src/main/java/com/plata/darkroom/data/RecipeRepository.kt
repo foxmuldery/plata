@@ -169,8 +169,11 @@ class RecipeRepository(context: Context) {
         prefs.edit().putString(KEY_PRO_CALIBRATIONS, root.toString()).apply()
     }
 
-    fun loadSelectedRecipeId(): String =
-        prefs.getString(KEY_SELECTED_RECIPE, BuiltInFilms.STREET_400.id) ?: BuiltInFilms.STREET_400.id
+    fun loadSelectedRecipeId(): String {
+        val raw = prefs.getString(KEY_SELECTED_RECIPE, BuiltInFilms.STREET_400.id) ?: BuiltInFilms.STREET_400.id
+        if (raw.startsWith("custom_")) return raw
+        return BuiltInFilms.migratedActiveStockId(raw)
+    }
 
     fun saveSelectedRecipeId(id: String) {
         prefs.edit().putString(KEY_SELECTED_RECIPE, id).apply()
@@ -429,17 +432,17 @@ class RecipeRepository(context: Context) {
 
     private fun seedDefaultStarterMemorySlots(): Map<Int, DarkroomMemorySlot> {
         val r1 = DarkroomParams.fromRecipe(
-            recipe = BuiltInFilms.STREET_400,
-            activeFilter = OpticalColorFilter.O2
-        ).copy(highlights = 0.8f, shadows = -1.2f, grade = 1.8f, grain = 0.6f, paperTone = PaperTone.SILVER)
+            recipe = BuiltInFilms.MONO_M,
+            activeFilter = OpticalColorFilter.OFF
+        ).copy(highlights = 0.0f, shadows = 0.0f, grade = 0.0f, grain = 0.0f, paperTone = PaperTone.SILVER)
         val r2 = DarkroomParams.fromRecipe(
-            recipe = BuiltInFilms.ORTHO_100,
-            activeFilter = OpticalColorFilter.G11
-        ).copy(highlights = -0.6f, shadows = 0.9f, grade = -0.4f, grain = -0.4f, paperTone = PaperTone.SELENIUM)
+            recipe = BuiltInFilms.STREET_400,
+            activeFilter = OpticalColorFilter.OFF
+        ).copy(highlights = 0.0f, shadows = 0.0f, grade = 0.4f, grain = 0.2f, paperTone = PaperTone.SILVER)
         val r3 = DarkroomParams.fromRecipe(
-            recipe = BuiltInFilms.NOIR_1600,
-            activeFilter = OpticalColorFilter.R25
-        ).copy(highlights = 1.2f, shadows = -1.8f, grade = 2.4f, grain = 1.4f, paperTone = PaperTone.WARM)
+            recipe = BuiltInFilms.STREET_HC,
+            activeFilter = OpticalColorFilter.OFF
+        ).copy(highlights = 0.4f, shadows = -0.6f, grade = 0.8f, grain = 0.4f, paperTone = PaperTone.SILVER)
 
         val map = mapOf(
             1 to DarkroomMemorySlot(1, r1.baseRecipeId, r1.baseRecipeName, r1),
@@ -592,7 +595,7 @@ class RecipeRepository(context: Context) {
         private const val KEY_PRO_UNLOCKED = "pro_unlocked_com_plata_darkroom_pro"
         private const val KEY_FREE_PRINTS_USED = "free_prints_used"
         const val MAX_FREE_PRINTS = 5
-        val FREE_BUILTIN_STOCK_IDS = setOf("pan_50", "street_400", "noir_1600")
+        val FREE_BUILTIN_STOCK_IDS = setOf("mono_m", "street_400", "street_hc")
         val FREE_FILTER_CODES = setOf("OFF", "Y2")
         const val PRO_PRODUCT_ID = "com.plata.darkroom.pro"
 

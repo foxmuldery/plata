@@ -964,7 +964,39 @@ struct VintageFilmMemoWindow: View {
 
     private var livery: CanisterLivery {
         let key = stockCode.uppercased()
-        if key.contains("SKY") {
+        if key.contains("MONO") {
+            return CanisterLivery(
+                body: Color(red: 28.0 / 255.0, green: 30.0 / 255.0, blue: 34.0 / 255.0),
+                accent: Color(red: 214.0 / 255.0, green: 218.0 / 255.0, blue: 224.0 / 255.0),
+                ink: Color(red: 246.0 / 255.0, green: 247.0 / 255.0, blue: 250.0 / 255.0),
+                subInk: Color(red: 176.0 / 255.0, green: 182.0 / 255.0, blue: 192.0 / 255.0),
+                isLightBody: false
+            )
+        } else if key.contains("HI-CON") {
+            return CanisterLivery(
+                body: Color(red: 14.0 / 255.0, green: 15.0 / 255.0, blue: 18.0 / 255.0),
+                accent: PlataColors.crimsonAccent,
+                ink: Color.white,
+                subInk: Color(red: 196.0 / 255.0, green: 200.0 / 255.0, blue: 208.0 / 255.0),
+                isLightBody: false
+            )
+        } else if key.contains("INSTANT") {
+            return CanisterLivery(
+                body: Color(red: 234.0 / 255.0, green: 226.0 / 255.0, blue: 210.0 / 255.0),
+                accent: Color(red: 142.0 / 255.0, green: 112.0 / 255.0, blue: 86.0 / 255.0),
+                ink: Color(red: 28.0 / 255.0, green: 24.0 / 255.0, blue: 20.0 / 255.0),
+                subInk: Color(red: 96.0 / 255.0, green: 82.0 / 255.0, blue: 68.0 / 255.0),
+                isLightBody: true
+            )
+        } else if key.contains("FROST") {
+            return CanisterLivery(
+                body: Color(red: 212.0 / 255.0, green: 218.0 / 255.0, blue: 226.0 / 255.0),
+                accent: Color(red: 76.0 / 255.0, green: 112.0 / 255.0, blue: 144.0 / 255.0),
+                ink: Color(red: 20.0 / 255.0, green: 24.0 / 255.0, blue: 30.0 / 255.0),
+                subInk: Color(red: 70.0 / 255.0, green: 80.0 / 255.0, blue: 92.0 / 255.0),
+                isLightBody: true
+            )
+        } else if key.contains("SKY") {
             return CanisterLivery(
                 body: Color(red: 22.0 / 255.0, green: 23.0 / 255.0, blue: 27.0 / 255.0),
                 accent: Color(red: 196.0 / 255.0, green: 32.0 / 255.0, blue: 40.0 / 255.0),
@@ -1062,6 +1094,8 @@ struct VintageFilmMemoWindow: View {
         case .o2:  return Color(red: 0.92, green: 0.46, blue: 0.10)
         case .r25: return PlataColors.crimsonAccent
         case .g11: return Color(red: 0.20, green: 0.64, blue: 0.30)
+        case .bm:  return Color(red: 0.74, green: 0.77, blue: 0.82)
+        case .ir:  return Color(red: 0.56, green: 0.08, blue: 0.22)
         }
     }
 
@@ -2265,8 +2299,9 @@ struct OpticalFilterGlassStrip: View {
     let activeFilter: OpticalColorFilter
     let onSelectFilter: (OpticalColorFilter) -> Void
 
-    // Symmetrical barrel order with neutral UV centered: soft/portrait (G11 · Y2) on left, dramatic contrast (O2 · R25) on right.
-    private let filters: [OpticalColorFilter] = [.g11, .y2, .off, .o2, .r25]
+    // Symmetrical 7-plate barrel with neutral UV dead-center:
+    // Left (soft/portrait): BM · G11 · Y2  |  Center: UV  |  Right (contrast/infrared): O2 · R25 · IR
+    private let filters: [OpticalColorFilter] = [.bm, .g11, .y2, .off, .o2, .r25, .ir]
     @State private var isCollapsed: Bool = false
     @State private var continuousPos: CGFloat = 0
     @State private var dragStartPos: CGFloat? = nil
@@ -2312,6 +2347,20 @@ struct OpticalFilterGlassStrip: View {
                 Color(red: 0.10, green: 0.34, blue: 0.16),
                 Color(red: 0.22, green: 0.60, blue: 0.34, opacity: 0.22),
                 "G11"
+            )
+        case .bm:
+            return (
+                Color(red: 0.86, green: 0.88, blue: 0.92),
+                Color(red: 0.34, green: 0.37, blue: 0.42),
+                Color(red: 0.78, green: 0.82, blue: 0.88, opacity: 0.20),
+                "BM"
+            )
+        case .ir:
+            return (
+                Color(red: 0.66, green: 0.10, blue: 0.24),
+                Color(red: 0.22, green: 0.03, blue: 0.08),
+                Color(red: 0.58, green: 0.08, blue: 0.20, opacity: 0.26),
+                "IR"
             )
         }
     }
@@ -2408,20 +2457,21 @@ struct OpticalFilterGlassStrip: View {
                             )
 
                             // Cylindrical rotating filter stops (colored glass dot + laser-engraved code)
-                            let radiansPerStop: CGFloat = 0.44
+                            // Tuned to 0.335 rad/stop so all 7 symmetrical stops (BM·G11·Y2·UV·O2·R25·IR) stay visible & uncrowded at UV center
+                            let radiansPerStop: CGFloat = 0.335
                             for (idx, filter) in filters.enumerated() {
                                 let dTheta = (CGFloat(idx) - continuousPos) * radiansPerStop
-                                guard abs(dTheta) < .pi * 0.45 else { continue }
+                                guard abs(dTheta) < .pi * 0.46 else { continue }
                                 let x = cx + sin(dTheta) * radius
                                 let cosA = cos(dTheta)
                                 let dist = abs(CGFloat(idx) - continuousPos)
                                 let isActive = dist < 0.35
                                 let st = dotStyle(for: filter)
-                                let textAlpha = Double(pow(cosA, 1.25)) * (isActive ? 0.98 : 0.62)
+                                let textAlpha = Double(pow(cosA, 0.95)) * (isActive ? 0.98 : 0.72)
                                 let cy = scaleH * 0.46
 
-                                let dotD: CGFloat = isActive ? 5.8 : 4.6
-                                let dotX = x - (isActive ? 13.5 : 11.5)
+                                let dotD: CGFloat = isActive ? 5.8 : 4.4
+                                let dotX = x - (isActive ? 13.0 : 10.5)
                                 let dotRect = CGRect(x: dotX - dotD * 0.5, y: cy - dotD * 0.5, width: dotD, height: dotD)
                                 ctx.fill(Path(ellipseIn: dotRect.insetBy(dx: -0.6, dy: -0.6)), with: .color(Color.black.opacity(0.85 * Double(cosA))))
                                 ctx.fill(
@@ -2492,17 +2542,17 @@ struct OpticalFilterGlassStrip: View {
                             tri.closeSubpath()
                             ctx.fill(tri, with: .color(PlataColors.crimsonAccent))
 
-                            // Cylindrical end-wall shadow vignette
+                            // Cylindrical end-wall shadow vignette (gentle enough to keep outer BM & IR stops legible)
                             ctx.fill(
                                 Path(CGRect(origin: .zero, size: size)),
                                 with: .linearGradient(
                                     Gradient(stops: [
-                                        .init(color: Color.black.opacity(0.88), location: 0.0),
-                                        .init(color: Color.black.opacity(0.24), location: 0.14),
-                                        .init(color: Color.clear, location: 0.34),
-                                        .init(color: Color.clear, location: 0.66),
-                                        .init(color: Color.black.opacity(0.24), location: 0.86),
-                                        .init(color: Color.black.opacity(0.88), location: 1.0)
+                                        .init(color: Color.black.opacity(0.68), location: 0.0),
+                                        .init(color: Color.black.opacity(0.14), location: 0.10),
+                                        .init(color: Color.clear, location: 0.24),
+                                        .init(color: Color.clear, location: 0.76),
+                                        .init(color: Color.black.opacity(0.14), location: 0.90),
+                                        .init(color: Color.black.opacity(0.68), location: 1.0)
                                     ]),
                                     startPoint: .zero,
                                     endPoint: CGPoint(x: size.width, y: 0)

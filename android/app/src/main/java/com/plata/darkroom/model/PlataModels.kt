@@ -81,15 +81,35 @@ enum class OpticalColorFilter(
         transG = 0.58f,
         transB = 0.10f,
         glassTint = Color(0xFF298F47)
+    ),
+    BM(
+        code = "BM",
+        labelZh = "BM 黑柔",
+        transR = 1.00f,
+        transG = 1.00f,
+        transB = 1.00f,
+        glassTint = Color(0xFF9EA3AD)
+    ),
+    IR(
+        code = "IR",
+        labelZh = "IR 红外",
+        transR = 0.86f,
+        transG = 0.24f,
+        transB = 0.000f,
+        glassTint = Color(0xFF6B0D1F)
     );
+
+    val isBlackMist: Boolean get() = this == BM
+    val isInfrared: Boolean get() = this == IR
 
     val spectralRowIndex: Int
         get() = when (this) {
-            OFF -> 0
+            OFF, BM -> 0
             Y2 -> 1
             O2 -> 2
             R25 -> 3
             G11 -> 4
+            IR -> 5
         }
 
     fun next(): OpticalColorFilter {
@@ -639,6 +659,23 @@ data class DodgeBurnPrimitive(
     val edgeLock: Boolean
 )
 
+enum class GrainLumaMode(val shaderIndex: Float) {
+    MIDTONE_PEAK(0.0f),
+    SHADOW_WEIGHTED(1.0f),
+    FULL_RANGE(2.0f)
+}
+
+enum class StockBaseTint(
+    val shadowR: Float, val shadowG: Float, val shadowB: Float,
+    val midR: Float, val midG: Float, val midB: Float,
+    val highR: Float, val highG: Float, val highB: Float
+) {
+    NEUTRAL(1.000f, 1.000f, 1.000f, 1.000f, 1.000f, 1.000f, 1.000f, 1.000f, 1.000f),
+    COOL_SILVER_FROST(0.955f, 1.000f, 1.045f, 0.976f, 1.000f, 1.028f, 0.986f, 1.000f, 1.018f),
+    POLAROID_WARM_CREAM(1.160f, 0.990f, 0.835f, 1.095f, 1.000f, 0.875f, 1.055f, 1.012f, 0.910f),
+    INSTAX_COOL_CYAN(0.895f, 1.015f, 1.125f, 0.945f, 1.005f, 1.065f, 0.962f, 1.002f, 1.046f)
+}
+
 data class FilmRecipe(
     val id: String,
     val name: String,
@@ -684,7 +721,10 @@ data class FilmRecipe(
     val grain: Float = 0.0f,
     val paperTone: PaperTone = PaperTone.SILVER,
     val defaultFilter: OpticalColorFilter = OpticalColorFilter.OFF,
-    val chemistryMode: DarkroomChemistryMode = DarkroomChemistryMode.STANDARD
+    val chemistryMode: DarkroomChemistryMode = DarkroomChemistryMode.STANDARD,
+    val vignetteStrength: Float = 0.16f,
+    val grainLumaMode: GrainLumaMode = GrainLumaMode.MIDTONE_PEAK,
+    val baseTint: StockBaseTint = StockBaseTint.NEUTRAL
 )
 
 data class DarkroomParams(
@@ -737,7 +777,10 @@ data class DarkroomParams(
     val showDodgeBurnMask: Boolean = false,
     val opticalApertureMode: OpticalApertureMode = OpticalApertureMode.BALANCED,
     val opticalFocusX: Float = 0.5f,
-    val opticalFocusY: Float = 0.5f
+    val opticalFocusY: Float = 0.5f,
+    val vignetteStrength: Float = BuiltInFilms.STREET_400.vignetteStrength,
+    val grainLumaMode: GrainLumaMode = BuiltInFilms.STREET_400.grainLumaMode,
+    val baseTint: StockBaseTint = BuiltInFilms.STREET_400.baseTint
 ) {
     val effectiveMatStyle: PrintMatStyle
         get() = if (matStyle != PrintMatStyle.FULL_BLEED) {
@@ -815,6 +858,9 @@ data class DarkroomParams(
             colorFilter = activeFilter,
             paperTone = recipe.paperTone,
             chemistryMode = recipe.chemistryMode,
+            vignetteStrength = recipe.vignetteStrength,
+            grainLumaMode = recipe.grainLumaMode,
+            baseTint = recipe.baseTint,
             aspectRatio = aspectRatio,
             paperBorder = paperBorder,
             showOriginal = false,
@@ -975,6 +1021,82 @@ object SpectralAtlasLookup {
 }
 
 object BuiltInFilms {
+    val MONO_M = FilmRecipe(
+        id = "mono_m",
+        name = "MONO 125",
+        displayNameZh = "裸硅微雕 125",
+        iso = 125,
+        isoLabel = "ISO 125/22°",
+        subtitle = "德系无拜耳真黑白倾向，全光谱平权油润灰阶、丝滑高光肩与极细暗部微粒。",
+        filmWeightR = 0.326f, filmWeightG = 0.380f, filmWeightB = 0.294f,
+        blackFloor = 0.008f, whiteCeil = 0.976f, pivotEV = -0.04f,
+        baseContrast = 1.02f, nu = 1.42f, eps = 0.0020f,
+        filmSoftness = 0.02f, callierQ = 0.26f,
+        acutanceAmount = 0.34f, acutanceRadius = 4.6f,
+        halationThresh = 1.05f, halationGlow = 0.04f, halationRadiusFrac = 0.006f,
+        grainStrength = 0.012f, grainSize = 0.75f, grainClumpMix = 0.10f, grainShadowFloor = 0.08f,
+        grainMorphology = 0.12f, spectralProfileIndex = -1,
+        paperTone = PaperTone.SILVER, defaultFilter = OpticalColorFilter.OFF,
+        vignetteStrength = 0.24f, grainLumaMode = GrainLumaMode.SHADOW_WEIGHTED, baseTint = StockBaseTint.NEUTRAL
+    )
+
+    val STREET_HC = FilmRecipe(
+        id = "street_hc",
+        name = "HI-CON 400",
+        displayNameZh = "暗巷高反差 400",
+        iso = 400,
+        isoLabel = "ISO 400/27°",
+        subtitle = "硬核街头机内高反差倾向，零柔化零光晕压黑切白，配全域粗粒与重暗角。",
+        filmWeightR = 0.300f, filmWeightG = 0.580f, filmWeightB = 0.120f,
+        blackFloor = 0.000f, whiteCeil = 1.000f, pivotEV = 0.16f,
+        baseContrast = 1.62f, nu = 0.58f, eps = 0.0008f,
+        filmSoftness = 0.00f, callierQ = 0.30f,
+        acutanceAmount = 0.48f, acutanceRadius = 2.2f,
+        halationThresh = 1.30f, halationGlow = 0.00f, halationRadiusFrac = 0.004f,
+        grainStrength = 0.058f, grainSize = 1.65f, grainClumpMix = 0.58f, grainShadowFloor = 0.22f,
+        grainMorphology = 0.94f, spectralProfileIndex = -1,
+        paperTone = PaperTone.SILVER, defaultFilter = OpticalColorFilter.OFF,
+        vignetteStrength = 1.12f, grainLumaMode = GrainLumaMode.FULL_RANGE, baseTint = StockBaseTint.NEUTRAL
+    )
+
+    val INSTANT_600 = FilmRecipe(
+        id = "instant_600",
+        name = "INSTANT 640",
+        displayNameZh = "暖雾相纸 640",
+        iso = 640,
+        isoLabel = "ISO 640/29°",
+        subtitle = "一次性银盐即时相纸倾向，高抬暖乳灰黑场、柔焦乳白光晕与陈化暖棕纸基。",
+        filmWeightR = 0.240f, filmWeightG = 0.440f, filmWeightB = 0.320f,
+        blackFloor = 0.082f, whiteCeil = 0.948f, pivotEV = -0.06f,
+        baseContrast = 1.36f, nu = 0.86f, eps = 0.0050f,
+        filmSoftness = 0.42f, callierQ = 0.04f,
+        acutanceAmount = -0.22f, acutanceRadius = 2.6f,
+        halationThresh = 0.68f, halationGlow = 0.38f, halationRadiusFrac = 0.018f,
+        grainStrength = 0.018f, grainSize = 1.10f, grainClumpMix = 0.26f, grainShadowFloor = 0.14f,
+        grainMorphology = 0.32f, spectralProfileIndex = -1,
+        paperTone = PaperTone.SILVER, defaultFilter = OpticalColorFilter.OFF,
+        vignetteStrength = 0.78f, grainLumaMode = GrainLumaMode.MIDTONE_PEAK, baseTint = StockBaseTint.POLAROID_WARM_CREAM
+    )
+
+    val FROST_100 = FilmRecipe(
+        id = "frost_100",
+        name = "FROST 100",
+        displayNameZh = "冷银微霜 100",
+        iso = 100,
+        isoLabel = "ISO 100/21°",
+        subtitle = "日系清冷细腻倾向，中高调通透锐利、亮部洁净无粒而暗部泛起波纹细粒。",
+        filmWeightR = 0.280f, filmWeightG = 0.610f, filmWeightB = 0.110f,
+        blackFloor = 0.004f, whiteCeil = 0.992f, pivotEV = -0.04f,
+        baseContrast = 1.22f, nu = 1.48f, eps = 0.0018f,
+        filmSoftness = 0.00f, callierQ = 0.18f,
+        acutanceAmount = 0.32f, acutanceRadius = 1.8f,
+        halationThresh = 1.10f, halationGlow = 0.02f, halationRadiusFrac = 0.005f,
+        grainStrength = 0.026f, grainSize = 0.92f, grainClumpMix = 0.24f, grainShadowFloor = 0.16f,
+        grainMorphology = 0.26f, spectralProfileIndex = -1,
+        paperTone = PaperTone.SILVER, defaultFilter = OpticalColorFilter.OFF,
+        vignetteStrength = 0.10f, grainLumaMode = GrainLumaMode.SHADOW_WEIGHTED, baseTint = StockBaseTint.COOL_SILVER_FROST
+    )
+
     val PAN_50 = FilmRecipe(
         id = "pan_50",
         name = "PAN 50",
@@ -1014,37 +1136,39 @@ object BuiltInFilms {
     val STREET_400 = FilmRecipe(
         id = "street_400",
         name = "STREET 400",
-        displayNameZh = "经典街拍 400",
+        displayNameZh = "纪实全色 400",
         iso = 400,
         isoLabel = "ISO 400/27°",
-        subtitle = "经典立方形银盐与舒展长趾部，宽容耐拉的全天候纪实基准。",
-        filmWeightR = 0.21f, filmWeightG = 0.38f, filmWeightB = 0.41f,
-        blackFloor = 0.014f, whiteCeil = 0.978f, pivotEV = 0.00f,
-        baseContrast = 1.02f, nu = 1.22f, eps = 0.0025f,
-        filmSoftness = 0.16f, callierQ = 0.22f,
-        acutanceAmount = 0.20f, acutanceRadius = 2.2f,
-        halationThresh = 0.92f, halationGlow = 0.12f, halationRadiusFrac = 0.008f,
-        grainStrength = 0.036f, grainSize = 1.5f, grainClumpMix = 0.38f, grainShadowFloor = 0.124f,
-        grainMorphology = 0.78f, spectralProfileIndex = 2,
-        paperTone = PaperTone.SILVER
+        subtitle = "经典高蓝敏立方形银盐与舒展宽容中灰，全天候耐拉纪实基准。",
+        filmWeightR = 0.190f, filmWeightG = 0.360f, filmWeightB = 0.450f,
+        blackFloor = 0.012f, whiteCeil = 0.980f, pivotEV = 0.00f,
+        baseContrast = 1.14f, nu = 1.24f, eps = 0.0024f,
+        filmSoftness = 0.12f, callierQ = 0.22f,
+        acutanceAmount = 0.22f, acutanceRadius = 2.2f,
+        halationThresh = 0.92f, halationGlow = 0.08f, halationRadiusFrac = 0.008f,
+        grainStrength = 0.040f, grainSize = 1.42f, grainClumpMix = 0.44f, grainShadowFloor = 0.14f,
+        grainMorphology = 0.80f, spectralProfileIndex = -1,
+        paperTone = PaperTone.SILVER, defaultFilter = OpticalColorFilter.OFF,
+        vignetteStrength = 0.18f, grainLumaMode = GrainLumaMode.MIDTONE_PEAK, baseTint = StockBaseTint.NEUTRAL
     )
 
     val CINE_250 = FilmRecipe(
         id = "cine_250",
         name = "CINE 250",
-        displayNameZh = "电影黑白 250",
+        displayNameZh = "银幕柔肩 250",
         iso = 250,
         isoLabel = "ISO 250/25°",
-        subtitle = "丝绒深沉暗位与低频浮雕立体感，强光带柔和银白电影溢光。",
-        filmWeightR = 0.18f, filmWeightG = 0.37f, filmWeightB = 0.45f,
-        blackFloor = 0.015f, whiteCeil = 0.962f, pivotEV = 0.12f,
-        baseContrast = 1.10f, nu = 1.02f, eps = 0.0025f,
-        filmSoftness = 0.20f, callierQ = 0.26f,
-        acutanceAmount = 0.28f, acutanceRadius = 7.5f,
-        halationThresh = 0.82f, halationGlow = 0.24f, halationRadiusFrac = 0.014f,
-        grainStrength = 0.032f, grainSize = 1.4f, grainClumpMix = 0.35f, grainShadowFloor = 0.11f,
-        grainMorphology = 0.68f, spectralProfileIndex = 3,
-        paperTone = PaperTone.SELENIUM
+        subtitle = "经典黑白电影负片倾向，均衡光谱、丝滑高光滚降、柔和银白溢光与深沉硒调暗位。",
+        filmWeightR = 0.230f, filmWeightG = 0.410f, filmWeightB = 0.360f,
+        blackFloor = 0.014f, whiteCeil = 0.964f, pivotEV = 0.06f,
+        baseContrast = 1.02f, nu = 1.28f, eps = 0.0026f,
+        filmSoftness = 0.20f, callierQ = 0.24f,
+        acutanceAmount = 0.14f, acutanceRadius = 6.0f,
+        halationThresh = 0.78f, halationGlow = 0.26f, halationRadiusFrac = 0.015f,
+        grainStrength = 0.032f, grainSize = 1.28f, grainClumpMix = 0.34f, grainShadowFloor = 0.11f,
+        grainMorphology = 0.62f, spectralProfileIndex = -1,
+        paperTone = PaperTone.SELENIUM, defaultFilter = OpticalColorFilter.OFF,
+        vignetteStrength = 0.26f, grainLumaMode = GrainLumaMode.MIDTONE_PEAK, baseTint = StockBaseTint.NEUTRAL
     )
 
     val NOIR_1600 = FilmRecipe(
@@ -1068,19 +1192,20 @@ object BuiltInFilms {
     val GRIT_3200 = FilmRecipe(
         id = "grit_3200",
         name = "GRIT 3200",
-        displayNameZh = "粗粒挑衅 3200",
+        displayNameZh = "夜航迫冲 3200",
         iso = 3200,
         isoLabel = "EI 3200/36°",
-        subtitle = "扩展红敏与烟熏炭灰底雾，低反差软肩悬浮全幅圆润巨粒。",
-        filmWeightR = 0.26f, filmWeightG = 0.27f, filmWeightB = 0.47f,
-        blackFloor = 0.052f, whiteCeil = 0.935f, pivotEV = -0.16f,
-        baseContrast = 0.78f, nu = 0.92f, eps = 0.0055f,
-        filmSoftness = 0.36f, callierQ = 0.18f,
-        acutanceAmount = -0.08f, acutanceRadius = 1.5f,
-        halationThresh = 0.72f, halationGlow = 0.32f, halationRadiusFrac = 0.020f,
-        grainStrength = 0.078f, grainSize = 2.4f, grainClumpMix = 0.65f, grainShadowFloor = 0.28f,
-        grainMorphology = 0.84f, spectralProfileIndex = 5,
-        paperTone = PaperTone.SILVER
+        subtitle = "暗光迫冲粗粒乳剂，微抬烟熏底雾、全域粗大有机团簇颗粒与夜景柔光灯晕。",
+        filmWeightR = 0.156f, filmWeightG = 0.308f, filmWeightB = 0.536f,
+        blackFloor = 0.040f, whiteCeil = 0.968f, pivotEV = 0.08f,
+        baseContrast = 1.26f, nu = 0.96f, eps = 0.0048f,
+        filmSoftness = 0.26f, callierQ = 0.18f,
+        acutanceAmount = -0.06f, acutanceRadius = 2.4f,
+        halationThresh = 0.68f, halationGlow = 0.34f, halationRadiusFrac = 0.018f,
+        grainStrength = 0.076f, grainSize = 2.25f, grainClumpMix = 0.72f, grainShadowFloor = 0.26f,
+        grainMorphology = 0.84f, spectralProfileIndex = -1,
+        paperTone = PaperTone.SILVER, defaultFilter = OpticalColorFilter.OFF,
+        vignetteStrength = 0.48f, grainLumaMode = GrainLumaMode.FULL_RANGE, baseTint = StockBaseTint.NEUTRAL
     )
 
     val DEEP_SKY_R25 = FilmRecipe(
@@ -1164,15 +1289,34 @@ object BuiltInFilms {
     )
 
     val ALL: List<FilmRecipe> = listOf(
-        PAN_50,
-        ORTHO_100,
+        MONO_M,
+        STREET_HC,
+        INSTANT_600,
+        FROST_100,
         STREET_400,
         CINE_250,
+        GRIT_3200
+    )
+
+    val LEGACY_RETIRED: List<FilmRecipe> = listOf(
+        PAN_50,
+        ORTHO_100,
         NOIR_1600,
-        GRIT_3200,
         DEEP_SKY_R25,
         SELENIUM_GALLERY,
         WARM_BARYTA,
         HIGH_KEY_AIR
     )
+
+    fun findByIdIncludingLegacy(id: String): FilmRecipe? =
+        ALL.firstOrNull { it.id == id } ?: LEGACY_RETIRED.firstOrNull { it.id == id }
+
+    fun migratedActiveStockId(id: String): String = when {
+        ALL.any { it.id == id } -> id
+        id == "pan_50" || id == "high_key_air" || id == "selenium_gallery" -> "frost_100"
+        id == "noir_1600" || id == "deep_sky_r25" -> "street_hc"
+        id == "ortho_100" -> "mono_m"
+        id == "warm_baryta" -> "instant_600"
+        else -> "street_400"
+    }
 }

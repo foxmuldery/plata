@@ -6,9 +6,11 @@ extension FilmStock {
         switch iso {
         case 50:   return "ISO 50/18°"
         case 100:  return "ISO 100/21°"
+        case 125:  return "ISO 125/22°"
         case 200:  return "ISO 200/24°"
         case 250:  return "ISO 250/25°"
         case 400:  return "ISO 400/27°"
+        case 640:  return "ISO 640/29°"
         case 1600: return "ISO 1600/33°"
         case 3200: return "ISO 3200/36°"
         default:   return "ISO \(iso)"
@@ -17,6 +19,10 @@ extension FilmStock {
 
     var batchCode: String {
         switch id {
+        case "mono_m":           return "M-125"
+        case "street_hc":        return "HC-400"
+        case "instant_600":      return "IN-640"
+        case "frost_100":        return "F-100"
         case "pan_50":           return "P-050"
         case "ortho_100":        return "O-100"
         case "street_400":       return "S-400"
@@ -33,6 +39,10 @@ extension FilmStock {
 
     var emulsionTag: String {
         switch id {
+        case "mono_m":           return "BARE MONO"
+        case "street_hc":        return "HI-CONTRAST"
+        case "instant_600":      return "INSTANT B&W"
+        case "frost_100":        return "SILVER FROST"
         case "pan_50":           return "FINE SILVER"
         case "ortho_100":        return "ORTHOCHROMATIC"
         case "street_400":       return "REPORTAGE"
@@ -50,6 +60,10 @@ extension FilmStock {
     /// Studio-rendered 3D 35mm paperboard film box + ANSI/ISO 1007 DX-coded metal canister asset name.
     var studioBoxAssetName: String {
         switch id {
+        case "mono_m":           return "film_box_mono_m"
+        case "street_hc":        return "film_box_street_hc"
+        case "instant_600":      return "film_box_instant_600"
+        case "frost_100":        return "film_box_frost_100"
         case "pan_50":           return "film_box_pan_50"
         case "ortho_100":        return "film_box_ortho_100"
         case "street_400":       return "film_box_street_400"

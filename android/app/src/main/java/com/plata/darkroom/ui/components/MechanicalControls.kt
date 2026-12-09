@@ -1974,6 +1974,34 @@ fun VintageFilmMemoWindow(
                 subInk = Color(0xFFDEBA70),
                 isLightBody = false
             )
+            key.contains("MONO") -> FilmCanisterLivery(
+                body = Color(0xFF1C1E22),
+                accent = Color(0xFFD6DAE0),
+                ink = Color(0xFFF6F7FA),
+                subInk = Color(0xFFB0B6C0),
+                isLightBody = false
+            )
+            key.contains("HI-CON") -> FilmCanisterLivery(
+                body = Color(0xFF0E0F12),
+                accent = PlataMaterialColors.CrimsonAccent,
+                ink = Color.White,
+                subInk = Color(0xFFC4C8D0),
+                isLightBody = false
+            )
+            key.contains("INSTANT") -> FilmCanisterLivery(
+                body = Color(0xFFEAE2D2),
+                accent = Color(0xFF8E7056),
+                ink = Color(0xFF1C1814),
+                subInk = Color(0xFF605244),
+                isLightBody = true
+            )
+            key.contains("FROST") -> FilmCanisterLivery(
+                body = Color(0xFFD4DAE2),
+                accent = Color(0xFF4C7090),
+                ink = Color(0xFF14181E),
+                subInk = Color(0xFF46505C),
+                isLightBody = true
+            )
             key.contains("NOIR") -> FilmCanisterLivery(
                 body = Color(0xFF121317),
                 accent = Color(0xFFE2E4EA),
@@ -2032,6 +2060,8 @@ fun VintageFilmMemoWindow(
         OpticalColorFilter.O2  -> Color(0xFFEB751A)
         OpticalColorFilter.R25 -> PlataMaterialColors.CrimsonAccent
         OpticalColorFilter.G11 -> Color(0xFF33A34D)
+        OpticalColorFilter.BM  -> Color(0xFFBDC4D1)
+        OpticalColorFilter.IR  -> Color(0xFF8F1438)
     }
 
     // Authentic Wetzlar camera-back recessed 35mm film memo window with twin brushed-steel retaining brackets:
@@ -3618,13 +3648,16 @@ fun OpticalFilterGlassStrip(
     onSelectFilter: (com.plata.darkroom.model.OpticalColorFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Symmetrical barrel order with neutral UV centered: soft/portrait (G11 · Y2) on left, dramatic contrast (O2 · R25) on right.
+    // Symmetrical 7-plate barrel with neutral UV dead-center:
+    // Left (soft/portrait): BM · G11 · Y2  |  Center: UV  |  Right (contrast/infrared): O2 · R25 · IR
     val filters = listOf(
+        com.plata.darkroom.model.OpticalColorFilter.BM,
         com.plata.darkroom.model.OpticalColorFilter.G11,
         com.plata.darkroom.model.OpticalColorFilter.Y2,
         com.plata.darkroom.model.OpticalColorFilter.OFF,
         com.plata.darkroom.model.OpticalColorFilter.O2,
-        com.plata.darkroom.model.OpticalColorFilter.R25
+        com.plata.darkroom.model.OpticalColorFilter.R25,
+        com.plata.darkroom.model.OpticalColorFilter.IR
     )
     val targetIdx = filters.indexOf(activeFilter).coerceAtLeast(0)
     val animPos = remember { Animatable(targetIdx.toFloat()) }
@@ -3657,6 +3690,12 @@ fun OpticalFilterGlassStrip(
         )
         com.plata.darkroom.model.OpticalColorFilter.G11 -> FilterDotSpec(
             Color(0xFF42B866), Color(0xFF1A5729), Color(0x38389957), "G11"
+        )
+        com.plata.darkroom.model.OpticalColorFilter.BM -> FilterDotSpec(
+            Color(0xFFDBE0EB), Color(0xFF575E6B), Color(0x33C7D1E0), "BM"
+        )
+        com.plata.darkroom.model.OpticalColorFilter.IR -> FilterDotSpec(
+            Color(0xFFA81A3D), Color(0xFF380814), Color(0x42941433), "IR"
         )
     }
 
@@ -3832,18 +3871,18 @@ fun OpticalFilterGlassStrip(
                         topLeft = Offset.Zero, size = Size(size.width, scaleH)
                     )
 
-                    val radPerStop = 0.44f
+                    val radPerStop = 0.335f
                     filters.forEachIndexed { idx, filter ->
                         val dTheta = (idx - pos) * radPerStop
-                        if (abs(dTheta) >= PI.toFloat() * 0.45f) return@forEachIndexed
+                        if (abs(dTheta) >= PI.toFloat() * 0.46f) return@forEachIndexed
                         val x = cx + sin(dTheta) * radius
                         val cosA = cos(dTheta).coerceIn(0f, 1f)
                         val isActive = abs(idx - pos) < 0.35f
                         val st = dotSpec(filter)
                         val cy = scaleH * 0.46f
 
-                        val dotR = (if (isActive) 2.9.dp else 2.3.dp).toPx()
-                        val dotX = x - (if (isActive) 13.5.dp else 11.5.dp).toPx()
+                        val dotR = (if (isActive) 2.9.dp else 2.2.dp).toPx()
+                        val dotX = x - (if (isActive) 13.0.dp else 10.5.dp).toPx()
                         drawCircle(Color.Black.copy(alpha = 0.85f * cosA), radius = dotR + 0.6.dp.toPx(), center = Offset(dotX, cy))
                         drawCircle(
                             brush = Brush.radialGradient(
@@ -3862,12 +3901,12 @@ fun OpticalFilterGlassStrip(
                     drawIntoCanvas { canvas ->
                         filters.forEachIndexed { idx, filter ->
                             val dTheta = (idx - pos) * radPerStop
-                            if (abs(dTheta) >= PI.toFloat() * 0.45f) return@forEachIndexed
+                            if (abs(dTheta) >= PI.toFloat() * 0.46f) return@forEachIndexed
                             val x = cx + sin(dTheta) * radius
                             val cosA = cos(dTheta).coerceIn(0f, 1f)
                             val isActive = abs(idx - pos) < 0.35f
                             val st = dotSpec(filter)
-                            val alpha = cosA.pow(1.25f) * (if (isActive) 0.98f else 0.62f)
+                            val alpha = cosA.pow(0.95f) * (if (isActive) 0.98f else 0.72f)
                             textPaint.textSize = (if (isActive) 10.6.sp else 9.0.sp).toPx()
                             textPaint.isFakeBoldText = isActive
                             val labelX = x + 3.5.dp.toPx()
@@ -3914,12 +3953,12 @@ fun OpticalFilterGlassStrip(
 
                     drawRect(
                         brush = Brush.horizontalGradient(
-                            0.00f to Color.Black.copy(alpha = 0.88f),
-                            0.14f to Color.Black.copy(alpha = 0.24f),
-                            0.34f to Color.Transparent,
-                            0.66f to Color.Transparent,
-                            0.86f to Color.Black.copy(alpha = 0.24f),
-                            1.00f to Color.Black.copy(alpha = 0.88f)
+                            0.00f to Color.Black.copy(alpha = 0.68f),
+                            0.10f to Color.Black.copy(alpha = 0.14f),
+                            0.24f to Color.Transparent,
+                            0.76f to Color.Transparent,
+                            0.90f to Color.Black.copy(alpha = 0.14f),
+                            1.00f to Color.Black.copy(alpha = 0.68f)
                         )
                     )
                 }

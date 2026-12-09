@@ -34,27 +34,38 @@ class PlataSensitometryTest {
 
     @Test
     fun builtInStocksSpectralWeightsSumToOneAndSpanRange() {
-        assertEquals(10, BuiltInFilms.ALL.size)
+        assertEquals(7, BuiltInFilms.ALL.size)
+        assertEquals(7, OpticalColorFilter.entries.size)
+        assertTrue(OpticalColorFilter.BM.isBlackMist)
+        assertTrue(OpticalColorFilter.IR.isInfrared)
         BuiltInFilms.ALL.forEach { stock ->
             val sum = stock.filmWeightR + stock.filmWeightG + stock.filmWeightB
             assertEquals("Spectral weights for ${stock.name} must sum to 1.0", 1.0f, sum, 0.001f)
+            assertEquals("Stock ${stock.name} must default to UV/OFF with zero pre-baked color filter", OpticalColorFilter.OFF, stock.defaultFilter)
         }
-        assertTrue(BuiltInFilms.PAN_50.grainStrength < BuiltInFilms.GRIT_3200.grainStrength)
-        assertTrue(BuiltInFilms.ORTHO_100.filmWeightR < 0.02f)
-        assertTrue(BuiltInFilms.NOIR_1600.blackFloor < 0.005f)
-        assertTrue(BuiltInFilms.GRIT_3200.blackFloor > 0.045f)
-        // v2.1.0 Master Silver Presets bundled filters & paper toning
-        assertEquals(OpticalColorFilter.R25, BuiltInFilms.DEEP_SKY_R25.defaultFilter)
-        assertEquals(PaperTone.SELENIUM, BuiltInFilms.SELENIUM_GALLERY.paperTone)
-        assertEquals(OpticalColorFilter.Y2, BuiltInFilms.SELENIUM_GALLERY.defaultFilter)
-        assertEquals(PaperTone.WARM, BuiltInFilms.WARM_BARYTA.paperTone)
-        assertEquals(OpticalColorFilter.O2, BuiltInFilms.WARM_BARYTA.defaultFilter)
-        assertEquals(OpticalColorFilter.G11, BuiltInFilms.HIGH_KEY_AIR.defaultFilter)
-        assertTrue(BuiltInFilms.HIGH_KEY_AIR.shadows > 2.0f)
-        // v1.1.0 Tabular vs Cubic crystal morphology, MTF softness & Callier Q progression
-        assertTrue(BuiltInFilms.PAN_50.grainMorphology < 0.25f)
+        assertTrue(BuiltInFilms.MONO_M.grainStrength < BuiltInFilms.GRIT_3200.grainStrength)
+        assertTrue(BuiltInFilms.STREET_HC.vignetteStrength > 1.0f)
+        assertEquals(0.0f, BuiltInFilms.STREET_HC.halationGlow, 0.001f)
+        assertEquals(com.plata.darkroom.model.GrainLumaMode.FULL_RANGE, BuiltInFilms.STREET_HC.grainLumaMode)
+        assertTrue(BuiltInFilms.INSTANT_600.blackFloor > 0.07f)
+        assertEquals(com.plata.darkroom.model.StockBaseTint.POLAROID_WARM_CREAM, BuiltInFilms.INSTANT_600.baseTint)
+        assertEquals(com.plata.darkroom.model.GrainLumaMode.SHADOW_WEIGHTED, BuiltInFilms.FROST_100.grainLumaMode)
+        assertEquals(com.plata.darkroom.model.StockBaseTint.COOL_SILVER_FROST, BuiltInFilms.FROST_100.baseTint)
+        assertEquals(PaperTone.SELENIUM, BuiltInFilms.CINE_250.paperTone)
+        assertTrue(BuiltInFilms.GRIT_3200.blackFloor > 0.035f)
+        assertEquals(com.plata.darkroom.model.GrainLumaMode.FULL_RANGE, BuiltInFilms.GRIT_3200.grainLumaMode)
+
+        // Legacy retired emulsions remain losslessly decodable & gracefully migrate active selection
+        assertNotNull(BuiltInFilms.findByIdIncludingLegacy("pan_50"))
+        assertNotNull(BuiltInFilms.findByIdIncludingLegacy("ortho_100"))
+        assertNotNull(BuiltInFilms.findByIdIncludingLegacy("noir_1600"))
+        assertEquals("street_hc", BuiltInFilms.migratedActiveStockId("noir_1600"))
+        assertEquals("frost_100", BuiltInFilms.migratedActiveStockId("pan_50"))
+
+        // Tabular vs Cubic crystal morphology, MTF softness & Callier Q progression
+        assertTrue(BuiltInFilms.FROST_100.grainMorphology < 0.30f)
         assertTrue(BuiltInFilms.STREET_400.grainMorphology > 0.70f)
-        assertTrue(BuiltInFilms.PAN_50.filmSoftness < BuiltInFilms.STREET_400.filmSoftness)
+        assertTrue(BuiltInFilms.FROST_100.filmSoftness < BuiltInFilms.STREET_400.filmSoftness)
         assertTrue(BuiltInFilms.STREET_400.filmSoftness < BuiltInFilms.GRIT_3200.filmSoftness)
         assertTrue(BuiltInFilms.STREET_400.callierQ > BuiltInFilms.PAN_50.callierQ)
         assertTrue(com.plata.darkroom.model.SpectralAtlasLookup.tau(1, OpticalColorFilter.R25) < 0.005f)
@@ -67,30 +78,30 @@ class PlataSensitometryTest {
         val z5 = 0.18f
         val z8 = (0.18 * 2.0.pow(3.0)).toFloat()
 
-        val expected = mapOf(
-            "pan_50"     to floatArrayOf(0.021f, 0.104f, 0.467f, 0.965f),
-            "ortho_100"  to floatArrayOf(0.035f, 0.131f, 0.471f, 0.945f),
-            "street_400" to floatArrayOf(0.045f, 0.145f, 0.456f, 0.910f),
-            "cine_250"   to floatArrayOf(0.034f, 0.116f, 0.424f, 0.895f),
-            "noir_1600"  to floatArrayOf(0.004f, 0.037f, 0.367f, 0.935f),
-            "grit_3200"  to floatArrayOf(0.100f, 0.218f, 0.470f, 0.819f)
-        )
-
         BuiltInFilms.ALL.forEach { stock ->
             val p = DarkroomParams.fromRecipe(stock, activeFilter = stock.defaultFilter)
-            val exp = expected[stock.id]
-            if (exp != null) {
-                assertEquals("${stock.name} Z1", exp[0], SensitometryMath.evalHDCurve(z1, p), 0.002f)
-                assertEquals("${stock.name} Z3", exp[1], SensitometryMath.evalHDCurve(z3, p), 0.002f)
-                assertEquals("${stock.name} Z5", exp[2], SensitometryMath.evalHDCurve(z5, p), 0.002f)
-                assertEquals("${stock.name} Z8", exp[3], SensitometryMath.evalHDCurve(z8, p), 0.002f)
-            } else {
-                val v1 = SensitometryMath.evalHDCurve(z1, p)
-                val v3 = SensitometryMath.evalHDCurve(z3, p)
-                val v5 = SensitometryMath.evalHDCurve(z5, p)
-                val v8 = SensitometryMath.evalHDCurve(z8, p)
-                assertTrue("${stock.name} H&D curve must be strictly monotonic", v1 < v3 && v3 < v5 && v5 < v8)
-            }
+            val v1 = SensitometryMath.evalHDCurve(z1, p)
+            val v3 = SensitometryMath.evalHDCurve(z3, p)
+            val v5 = SensitometryMath.evalHDCurve(z5, p)
+            val v8 = SensitometryMath.evalHDCurve(z8, p)
+            assertTrue("${stock.name} H&D curve must be strictly monotonic", v1 < v3 && v3 < v5 && v5 < v8)
+            assertTrue("${stock.name} Z1 >= blackFloor", v1 >= stock.blackFloor - 0.001f)
+            assertTrue("${stock.name} Z8 <= whiteCeil", v8 <= stock.whiteCeil + 0.001f)
+        }
+
+        val legacyExpected = mapOf(
+            "pan_50"     to floatArrayOf(0.021f, 0.104f, 0.467f, 0.965f),
+            "ortho_100"  to floatArrayOf(0.035f, 0.131f, 0.471f, 0.945f),
+            "noir_1600"  to floatArrayOf(0.004f, 0.037f, 0.367f, 0.935f)
+        )
+
+        legacyExpected.forEach { (id, exp) ->
+            val stock = BuiltInFilms.findByIdIncludingLegacy(id)!!
+            val p = DarkroomParams.fromRecipe(stock, activeFilter = stock.defaultFilter)
+            assertEquals("${stock.name} Z1", exp[0], SensitometryMath.evalHDCurve(z1, p), 0.002f)
+            assertEquals("${stock.name} Z3", exp[1], SensitometryMath.evalHDCurve(z3, p), 0.002f)
+            assertEquals("${stock.name} Z5", exp[2], SensitometryMath.evalHDCurve(z5, p), 0.002f)
+            assertEquals("${stock.name} Z8", exp[3], SensitometryMath.evalHDCurve(z8, p), 0.002f)
         }
     }
 
@@ -339,7 +350,7 @@ class PlataSensitometryTest {
 
         // Verify Paper Box 24 & Self-Timer cycle
         assertEquals(5, com.plata.darkroom.data.RecipeRepository.MAX_FREE_PRINTS)
-        assertEquals(setOf("pan_50", "street_400", "noir_1600"), com.plata.darkroom.data.RecipeRepository.FREE_BUILTIN_STOCK_IDS)
+        assertEquals(setOf("mono_m", "street_400", "street_hc"), com.plata.darkroom.data.RecipeRepository.FREE_BUILTIN_STOCK_IDS)
         assertFalse(com.plata.darkroom.data.RecipeRepository.PAYWALL_ENABLED)
         assertEquals(SelfTimerMode.SEC_3, SelfTimerMode.OFF.next())
         assertEquals(SelfTimerMode.SEC_10, SelfTimerMode.SEC_3.next())
@@ -469,6 +480,9 @@ class PlataSensitometryTest {
         assertEquals("Close", com.plata.darkroom.model.PlataL10n.tr("关闭", com.plata.darkroom.model.AppLanguage.EN))
         assertEquals("Off", com.plata.darkroom.model.PlataL10n.tr("已关闭", com.plata.darkroom.model.AppLanguage.EN))
         assertEquals("Send Log to Dev", com.plata.darkroom.model.PlataL10n.tr("一键上报给开发者", com.plata.darkroom.model.AppLanguage.EN))
+        assertEquals("BM Black Mist", com.plata.darkroom.model.PlataL10n.tr("BM 黑柔", com.plata.darkroom.model.AppLanguage.EN))
+        assertEquals("IR 720nm", com.plata.darkroom.model.PlataL10n.tr("IR 红外", com.plata.darkroom.model.AppLanguage.EN))
+        assertEquals("Bare Mono 125", com.plata.darkroom.model.PlataL10n.tr("裸硅微雕 125", com.plata.darkroom.model.AppLanguage.EN))
     }
 
     @Test

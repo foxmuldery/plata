@@ -233,6 +233,20 @@ void main() {
         L_lin = max(dot(rgbLin, wRaw) * gain, 0.0);
     }
 
+    // 720nm Infrared Optical Glass mode (uSpectralTileAndTau.y > 4.5):
+    // Deeply suppresses blue sky/water while modeling chlorophyll Wood Effect reflectance on green foliage.
+    if (uSpectralTileAndTau.y > 4.5) {
+        float rgbSum = rgbLin.r + rgbLin.g + rgbLin.b + 0.02;
+        float skyExcess = max(rgbLin.b - max(rgbLin.r, rgbLin.g * 0.96), 0.0) / rgbSum;
+        float skyMask = smoothstep(0.03, 0.28, skyExcess);
+        L_lin *= mix(1.0, 0.14, skyMask);
+
+        float leafExcess = max(rgbLin.g - max(rgbLin.r * 0.82, rgbLin.b * 1.15), 0.0) / rgbSum;
+        float warmGuard = 1.0 - smoothstep(0.95, 1.30, rgbLin.r / max(rgbLin.g, 0.01));
+        float foliageMask = smoothstep(0.035, 0.22, leafExcess) * warmGuard;
+        L_lin = min(L_lin + foliageMask * (0.14 + 2.35 * rgbLin.g), 1.65);
+    }
+
     // Stage 3: Darkroom Chemical Process (Standard / Two-Bath / Two-Tray / 3-Emulsion Split-Grade)
     float rawZoneEV  = log2(max(L_lin, 1e-5) / 0.18);
     // Stage 2b: Physical Linear Pre-Curve Local Dodge & Burn (L' = L * 2^deltaEV; zero sRGB gray mud!)
@@ -672,6 +686,15 @@ void main() {
         float photoTransfer = 0.55 * bell + 0.45 * slopeFactor;
         float weight = clamp(shTerm + (1.0 - shTerm) * photoTransfer, 0.0, 1.38);
 
+        float grainLumaMode = uDarkroomCraft.w;
+        if (grainLumaMode > 0.5 && grainLumaMode < 1.5) {
+            float hiQuiet = 1.0 - 0.86 * smoothstep(0.54, 0.92, yc);
+            float shLift  = 1.0 + 0.34 * smoothstep(0.56, 0.12, yc);
+            weight = clamp(weight * hiQuiet * shLift, 0.04, 1.45);
+        } else if (grainLumaMode >= 1.5) {
+            weight = clamp(mix(weight, 0.94, 0.58), 0.28, 1.45);
+        }
+
         vec2 photoUv = computeNegativeUv(vUv, imageSize, viewSize, uGrainSeedAndZoom.z, uPanAndSizes.xy);
         float imgAspect = max(imageSize.x / max(imageSize.y, 1.0), 0.001);
         vec2 filmSpan = (imgAspect >= 1.0)
@@ -707,7 +730,11 @@ void main() {
         : clamp(vec3(yLin) * mult, 0.0, 1.0);
 
     vec2 centered = vUv - 0.5;
-    float vig = clamp(1.0 - dot(centered, centered) * uGrainSeedAndZoom.w, 0.78, 1.0);
+    float r2 = dot(centered, centered);
+    float vStr = max(uGrainSeedAndZoom.w, 0.0);
+    float vig = (vStr <= 0.35)
+        ? clamp(1.0 - r2 * vStr, 0.78, 1.0)
+        : clamp(pow(max(1.0 - r2 * min(vStr, 1.45), 0.12), 1.08), 0.24, 1.0);
     outLin *= vig;
 
     vec3 outSRGB = srgbOETF3(outLin);

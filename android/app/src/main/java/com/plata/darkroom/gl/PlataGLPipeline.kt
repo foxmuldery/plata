@@ -319,15 +319,26 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             params.colorFilter.transR, params.colorFilter.transG, params.colorFilter.transB, 0f
         )
         val stockIdx = params.spectralProfileIndex
-        var use81WL = isSpectralAtlasLoaded && params.useSpectralLUT && stockIdx in 0..5
-        if (use81WL && stockIdx < BuiltInFilms.ALL.size) {
-            val base = BuiltInFilms.ALL[stockIdx]
-            val delta = abs(params.filmWeightR - base.filmWeightR) +
-                abs(params.filmWeightG - base.filmWeightG) +
-                abs(params.filmWeightB - base.filmWeightB)
-            if (delta > 0.005f) use81WL = false
+        var use81WL = isSpectralAtlasLoaded && params.useSpectralLUT && !params.colorFilter.isInfrared && stockIdx in 0..5
+        if (use81WL) {
+            val legacyIds = listOf("pan_50", "ortho_100", "street_400", "cine_250", "noir_1600", "grit_3200")
+            val base = BuiltInFilms.findByIdIncludingLegacy(legacyIds[stockIdx])
+            if (base != null) {
+                val delta = abs(params.filmWeightR - base.filmWeightR) +
+                    abs(params.filmWeightG - base.filmWeightG) +
+                    abs(params.filmWeightB - base.filmWeightB)
+                if (delta > 0.005f) use81WL = false
+            }
         }
         val tau81 = if (use81WL) SpectralAtlasLookup.tau(stockIdx, params.colorFilter) else 1.0f
+
+        // Physical 1/4 Black Mist optical glass diffusion: silky dual-Gaussian highlight bloom + subtle edge softening while preserving deep blacks
+        val isBlackMist = params.colorFilter.isBlackMist
+        val effHalThresh = if (isBlackMist) minOf(params.halationThresh, 0.50f) else params.halationThresh
+        val effHalGlow = if (isBlackMist) minOf(maxOf(params.halationGlow + 0.36f, 0.40f), 0.72f) else params.halationGlow
+        val effHalRadius = if (isBlackMist) maxOf(params.halationRadiusFrac, 0.017f) else params.halationRadiusFrac
+        val effAcutance = if (isBlackMist) params.acutanceAmount * 0.60f else params.acutanceAmount
+
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(baseProg, "uSpectralTileAndTau"),
             stockIdx.toFloat(),
@@ -345,20 +356,20 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         )
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(baseProg, "uShadowsAndHalThresh"),
-            params.shadows, params.halationThresh, 0f, 0f
+            params.shadows, effHalThresh, 0f, 0f
         )
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(baseProg, "uDarkroomCraft"),
             params.chemistryMode.shaderIndex,
             if (params.showZoneMap) 1f else 0f,
             1f,
-            0f
+            params.grainLumaMode.shaderIndex
         )
         uploadDodgeBurnUniforms(baseProg, params, showMask = false)
         drawQuad(quadBuffer)
 
         // PASS 2: Dual-Radius Separable 9-Tap Gaussian Halation Pyramid (1/4 narrow + 1/8 wide)
-        val halActive = params.halationGlow > 0.001f
+        val halActive = effHalGlow > 0.001f
         if (halActive) {
             val qW = max(safeW / 4, 2)
             val qH = max(safeH / 4, 2)
@@ -366,7 +377,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             val eH = max(safeH / 8, 2)
 
             val shortEdge = min(safeW, safeH).toFloat()
-            val sigma1Px = max(params.halationRadiusFrac * shortEdge, 1.5f)
+            val sigma1Px = max(effHalRadius * shortEdge, 1.5f)
             val narrowStepX = (sigma1Px / 2.2f) / safeW.toFloat()
             val narrowStepY = (sigma1Px / 2.2f) / safeH.toFloat()
             val wideStepX = (sigma1Px * 2.5f / 2.2f) / safeW.toFloat()
@@ -409,7 +420,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
 
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uAcutanceAndHal"),
-            params.acutanceAmount, params.acutanceRadius, params.halationGlow, if (halActive) 1f else 0f
+            effAcutance, params.acutanceRadius, effHalGlow, if (halActive) 1f else 0f
         )
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uGrainParams"),
@@ -420,7 +431,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         )
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uGrainSeedAndZoom"),
-            params.grain, effectiveGrainSeed, params.zoom, 0.16f
+            params.grain, effectiveGrainSeed, params.zoom, params.vignetteStrength
         )
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uPanAndSizes"),
@@ -431,22 +442,28 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             safeW.toFloat(), safeH.toFloat()
         )
         val t = params.paperTone
+        val bt = params.baseTint
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uToneShadowAndDmax"),
-            t.shadowR, t.shadowG, t.shadowB, t.seleniumDmaxBoost
+            t.shadowR * bt.shadowR, t.shadowG * bt.shadowG, t.shadowB * bt.shadowB, t.seleniumDmaxBoost
         )
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uToneMid"),
-            t.midR, t.midG, t.midB, 0f
+            t.midR * bt.midR, t.midG * bt.midG, t.midB * bt.midB, 0f
         )
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uToneHigh"),
-            t.highR, t.highG, t.highB, 0f
+            t.highR * bt.highR, t.highG * bt.highG, t.highB * bt.highB, 0f
         )
-        val effectiveSoftness = if (params.isRawOpticalSource) {
+        val baseSoftness = if (params.isRawOpticalSource) {
             minOf(params.filmSoftness * 0.35f, 0.12f)
         } else {
             params.filmSoftness
+        }
+        val effectiveSoftness = if (isBlackMist) {
+            minOf(maxOf(baseSoftness + 0.14f, 0.16f), 0.46f)
+        } else {
+            baseSoftness
         }
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uEmulsionCraft"),
@@ -460,7 +477,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             params.chemistryMode.shaderIndex,
             if (params.showZoneMap) 1f else 0f,
             1f,
-            0f
+            params.grainLumaMode.shaderIndex
         )
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(compositeProgram, "uOpticalAperture"),

@@ -452,6 +452,20 @@ fragment float4 plataBasePassFragment(
         u.filmWeightsAndGain.w
     );
 
+    // 720nm Infrared Optical Glass mode (spectralTileAndTau.y > 4.5):
+    // Suppresses blue sky/water deeply while modeling chlorophyll Wood Effect reflectance on sunlit green foliage.
+    if (u.spectralTileAndTau.y > 4.5f) {
+        float rgbSum = rgbLin.r + rgbLin.g + rgbLin.b + 0.02f;
+        float skyExcess = max(rgbLin.b - max(rgbLin.r, rgbLin.g * 0.96f), 0.0f) / rgbSum;
+        float skyMask = smoothstep(0.03f, 0.28f, skyExcess);
+        L_lin *= mix(1.0f, 0.14f, skyMask);
+
+        float leafExcess = max(rgbLin.g - max(rgbLin.r * 0.82f, rgbLin.b * 1.15f), 0.0f) / rgbSum;
+        float warmGuard = 1.0f - smoothstep(0.95f, 1.30f, rgbLin.r / max(rgbLin.g, 0.01f));
+        float foliageMask = smoothstep(0.035f, 0.22f, leafExcess) * warmGuard;
+        L_lin = min(L_lin + foliageMask * (0.14f + 2.35f * rgbLin.g), 1.65f);
+    }
+
     // True pre-curve radiometric EV relative to Zone V (18% middle gray) for Ansel Adams Zone 0-X & Edge-Lock
     float rawZoneEV = log2(max(L_lin, 1e-5f) / 0.18f);
 
@@ -704,6 +718,16 @@ fragment float4 plataCompositePassFragment(
         float photoTransfer = 0.55f * bell + 0.45f * slopeFactor;
         float weight = clamp(shTerm + (1.0f - shTerm) * photoTransfer, 0.0f, 1.38f);
 
+        // Optional grain luminance envelope mode in darkroomCraft.w (0 = midtonePeak default, 1 = shadowWeighted ACROS/Bare, 2 = fullRange GR/3200)
+        float grainLumaMode = u.darkroomCraft.w;
+        if (grainLumaMode > 0.5f && grainLumaMode < 1.5f) {
+            float hiQuiet = 1.0f - 0.86f * smoothstep(0.54f, 0.92f, yc);
+            float shLift  = 1.0f + 0.34f * smoothstep(0.56f, 0.12f, yc);
+            weight = clamp(weight * hiQuiet * shLift, 0.04f, 1.45f);
+        } else if (grainLumaMode >= 1.5f) {
+            weight = clamp(mix(weight, 0.94f, 0.58f), 0.28f, 1.45f);
+        }
+
         // Anchor silver crystals to the NEGATIVE'S physical 35mm coordinates (tracks zoom & pan 1:1!)
         float2 photoUv = computeCoverUv(in.uv, imageSize, viewSize, u.halationAndZoom.w, u.grainSeedAndPan.zw);
         float imgAspect = max(imageSize.x / max(imageSize.y, 1.0f), 0.001f);
@@ -749,9 +773,13 @@ fragment float4 plataCompositePassFragment(
         ? float3(clamp(yLin, 0.0f, 1.0f))
         : clamp(float3(yLin) * mult, 0.0f, 1.0f);
 
-    // Subtle optical lens vignette in linear light space
+    // Optical lens vignette in linear light space (preserves exact legacy behavior when <= 0.35; supports dramatic GR/Polaroid falloff when > 0.35)
     float2 vUv = in.uv - 0.5f;
-    float vig = clamp(1.0f - dot(vUv, vUv) * u.toneMidAndVignette.w, 0.78f, 1.0f);
+    float r2 = dot(vUv, vUv);
+    float vStr = max(u.toneMidAndVignette.w, 0.0f);
+    float vig = (vStr <= 0.35f)
+        ? clamp(1.0f - r2 * vStr, 0.78f, 1.0f)
+        : clamp(pow(max(1.0f - r2 * min(vStr, 1.45f), 0.12f), 1.08f), 0.24f, 1.0f);
     outLin *= vig;
 
     float3 outSRGB = srgbOETF3(outLin);

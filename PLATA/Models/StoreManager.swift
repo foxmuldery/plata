@@ -15,7 +15,7 @@ final class StoreManager: ObservableObject {
     static let paywallEnabled = false
     static let darkroomProProductId = "com.plata.darkroom.pro"
     static let freeDarkroomTrialLimit = 5
-    static let freeBuiltInStockIds: Set<String> = ["pan_50", "street_400", "noir_1600"]
+    static let freeBuiltInStockIds: Set<String> = ["mono_m", "street_400", "street_hc"]
     static let freeOpticalFilters: Set<OpticalColorFilter> = [.off, .y2]
 
     @Published private(set) var isDarkroomUnlocked: Bool = !StoreManager.paywallEnabled

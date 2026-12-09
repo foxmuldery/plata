@@ -4905,5 +4905,165 @@
     "fr": "Échec de préparation du partage de la carte recette.",
     "es": "No se pudo preparar la tarjeta de receta para compartir.",
     "it": "Impossibile preparare la scheda ricetta per la condivisione."
+  },
+  "BM 黑柔": {
+    "zh-Hant": "BM 黑柔",
+    "en": "BM Black Mist",
+    "ja": "BM ブラックミスト",
+    "ko": "BM 블랙미스트",
+    "de": "BM Black Mist",
+    "fr": "BM Brume noire",
+    "es": "BM Niebla negra",
+    "it": "BM Black Mist"
+  },
+  "IR 红外": {
+    "zh-Hant": "IR 紅外",
+    "en": "IR 720nm",
+    "ja": "IR 赤外線",
+    "ko": "IR 적외선",
+    "de": "IR 720nm",
+    "fr": "IR 720nm",
+    "es": "IR Infrarrojo",
+    "it": "IR Infrarosso"
+  },
+  "裸硅微雕 125": {
+    "zh-Hant": "裸矽微雕 125",
+    "en": "Bare Mono 125",
+    "ja": "モノクローム 125",
+    "ko": "모노크롬 125",
+    "de": "Monochrom 125",
+    "fr": "Monochrome 125",
+    "es": "Monocromo 125",
+    "it": "Monocromo 125"
+  },
+  "暗巷高反差 400": {
+    "zh-Hant": "暗巷高反差 400",
+    "en": "Hi-Con Street 400",
+    "ja": "ハイコントラスト 400",
+    "ko": "하이콘 스트리트 400",
+    "de": "Hart-Kontrast 400",
+    "fr": "Haut Contraste 400",
+    "es": "Alto Contraste 400",
+    "it": "Alto Contrasto 400"
+  },
+  "暖雾相纸 640": {
+    "zh-Hant": "暖霧相紙 640",
+    "en": "Instant Matte 640",
+    "ja": "インスタント 640",
+    "ko": "인스턴트 640",
+    "de": "Sofortbild 640",
+    "fr": "Instantané 640",
+    "es": "Instantánea 640",
+    "it": "Istantanea 640"
+  },
+  "冷银微霜 100": {
+    "zh-Hant": "冷銀微霜 100",
+    "en": "Silver Frost 100",
+    "ja": "シルバーフロスト 100",
+    "ko": "실버 프로스트 100",
+    "de": "Silberfrost 100",
+    "fr": "Givre d'Argent 100",
+    "es": "Escarcha Plata 100",
+    "it": "Brina d'Argento 100"
+  },
+  "纪实全色 400": {
+    "zh-Hant": "紀實全色 400",
+    "en": "Reportage 400",
+    "ja": "ルポルタージュ 400",
+    "ko": "르포르타주 400",
+    "de": "Reportage 400",
+    "fr": "Reportage 400",
+    "es": "Reportaje 400",
+    "it": "Reportage 400"
+  },
+  "银幕柔肩 250": {
+    "zh-Hant": "銀幕柔肩 250",
+    "en": "Cine Noir 250",
+    "ja": "シネマ黒白 250",
+    "ko": "시네 흑백 250",
+    "de": "Kino Negativ 250",
+    "fr": "Cinéma Noir 250",
+    "es": "Cine Blanco y Negro 250",
+    "it": "Cinema B/N 250"
+  },
+  "夜航迫冲 3200": {
+    "zh-Hant": "夜航迫沖 3200",
+    "en": "Night Push 3200",
+    "ja": "ナイト増感 3200",
+    "ko": "나이트 푸시 3200",
+    "de": "Nacht-Push 3200",
+    "fr": "Poussé Nuit 3200",
+    "es": "Forzado Noche 3200",
+    "it": "Tiraggio Notte 3200"
+  },
+  "德系无拜耳真黑白倾向，全光谱平权油润灰阶、丝滑高光肩与极细暗部微粒。": {
+    "zh-Hant": "德系無拜耳真黑白傾向，全光譜平權油潤灰階、絲滑高光肩與極細暗部微粒。",
+    "en": "Full-spectrum bare-sensor monochrome look with creamy highlight roll-off, sculptural midtone depth, and ultra-fine shadow grain.",
+    "ja": "フルスペクトル純正モノクロ傾向。滑らかなハイライト階調、立体的な中灰、極微細な暗部粒状。",
+    "ko": "풀스펙트럼 순수 흑백 감성. 매끄러운 하이라이트 롤오프와 입체적 중회색, 초미세 암부 입자.",
+    "de": "Vollspektrum-Monochrom-Look mit seidigem Lichterabfall, plastischen Mitteltönen und feinstem Schattenkorn.",
+    "fr": "Rendu monochrome plein spectre aux hautes lumières soyeuses, demi-teintes sculptées et grain très fin.",
+    "es": "Monocromo de espectro completo con altas luces sedosas, medios tonos esculpidos y grano ultrafino en sombras.",
+    "it": "Monocromo a spettro pieno con alte luci setose, mezzitoni scolpiti e grana finissima nelle ombre."
+  },
+  "硬核街头机内高反差倾向，零柔化零光晕压黑切白，配全域粗粒与重暗角。": {
+    "zh-Hant": "硬核街頭機內高反差傾向，零柔化零光暈壓黑切白，配全域粗粒與重暗角。",
+    "en": "Unapologetic high-contrast street monochrome: zero softening, zero halation, crushed blacks, crisp whites, gritty full-range grain, and heavy vignette.",
+    "ja": "硬派ストリート高コントラスト。柔化・ハレーションゼロで黒を締め白を切る全域粗粒＋強周辺減光。",
+    "ko": "하드코어 스트리트 고대비. 소프트닝·할레이션 없이 깊은 블랙과 선명한 화이트, 전역 거친 입자와 강한 비네팅.",
+    "de": "Kompromissloser Street-Hochkontrast: null Weichzeichnung, tiefstes Schwarz, harte Lichter, kerniges Korn und starke Vignette.",
+    "fr": "Haut contraste de rue radical : zéro adoucissement, noirs profonds, blancs francs, grain marqué et fort vignettage.",
+    "es": "Callejero de alto contraste radical: sin suavizado ni halo, negros puros, grano duro en todo el rango y viñeta intensa.",
+    "it": "Street ad alto contrasto: zero morbidezza, neri pieni, bianchi netti, grana marcata su tutta la gamma e vignettatura decisa."
+  },
+  "一次性银盐即时相纸倾向，高抬暖乳灰黑场、柔焦乳白光晕与陈化暖棕纸基。": {
+    "zh-Hant": "一次性銀鹽即時相紙傾向，高抬暖乳灰黑場、柔焦乳白光暈與陳化暖棕紙基。",
+    "en": "Instant monochrome silver paper aesthetic with lifted milky-gray blacks, dreamy optical bloom, aged warm-cream paper base, and soft corner falloff.",
+    "ja": "モノクロインスタント印画紙調。持ち上がった乳灰の黒、柔らかな乳白グロー、温かみあるクリーム紙基調と周辺減光。",
+    "ko": "인스턴트 흑백 인화지 질감. 부드럽게 뜬 밀키 그레이 블랙, 몽환적 글로우, 따뜻한 크림 톤과 코너 비네팅.",
+    "de": "Sofortbild-Silberpapier-Look mit angehobenen milchigen Tiefen, weichem Lichtschein, warm-cremefarbener Basis und Randabfall.",
+    "fr": "Esthétique papier instantané argentique : noirs laiteux relevés, halo doux, base crème chaleureuse et vignettage doux.",
+    "es": "Papel instantáneo monocromo con negros lechosos levantados, halo óptico suave, base crema cálida y viñeta orgánica.",
+    "it": "Carta istantanea ai sali d'argento con neri lattiginosi, bagliore morbido, base crema calda e caduta ai bordi."
+  },
+  "日系清冷细腻倾向，中高调通透锐利、亮部洁净无粒而暗部泛起波纹细粒。": {
+    "zh-Hant": "日系清冷細膩傾向，中高調通透銳利、亮部潔淨無粒而暗部泛起波紋細粒。",
+    "en": "Crisp cool-silver tonality with luminous upper midtones, open shadows, clean porcelain highlights, and organic wave-like shadow grain.",
+    "ja": "清冽な冷銀トーン。抜けの良い中高階調と粘る暗部、粒状のない滑らかなハイライトと暗部の繊細な粒状感。",
+    "ko": "청량한 쿨 실버 톤. 맑고 또렷한 중명부, 열린 암부, 깨끗한 하이라이트와 암부에만 피어오르는 미세 입자.",
+    "de": "Kühler Silber-Look mit brillanten oberen Mitteltönen, offenen Schatten, sauberen Lichtern und feinem Schattenkorn.",
+    "fr": "Argentique frais et ciselé : hauts demi-teintes lumineux, ombres ouvertes, hautes lumières pures et grain fin en ombres.",
+    "es": "Plata fría y nítida con medios altos luminosos, sombras abiertas, luces limpias y grano fino concentrado en sombras.",
+    "it": "Argento freddo e inciso con mezzitoni alti luminosi, ombre aperte, luci pulite e grana fine solo nelle ombre."
+  },
+  "经典高蓝敏立方形银盐与舒展宽容中灰，全天候耐拉纪实基准。": {
+    "zh-Hant": "經典高藍敏立方形銀鹽與舒展寬容中灰，全天候耐拉紀實基準。",
+    "en": "Classic blue-sensitive cubic silver-halide emulsion with forgiving documentary midtones and authentic clumped 35mm grain.",
+    "ja": "伝統的な高青感立方晶銀塩と懐の深い中灰階調。全天候対応の王道ドキュメンタリー基準。",
+    "ko": "클래식 고청감 입방정 은염과 폭넓은 관용도의 중회색. 전천후 다큐멘터리 표준.",
+    "de": "Klassische blauempfindliche Kubik-Emulsion mit gutmütigen Mitteltönen und authentischem 35mm-Korn.",
+    "fr": "Émulsion argentique cubique classique sensible au bleu, demi-teintes souples et grain 35mm authentique.",
+    "es": "Emulsión cúbica clásica sensible al azul con medios tonos generosos y grano documental de 35mm.",
+    "it": "Emulsione cubica classica sensibile al blu con mezzitoni generosi e autentica grana documentaria 35mm."
+  },
+  "经典黑白电影负片倾向，均衡光谱、丝滑高光滚降、柔和银白溢光与深沉硒调暗位。": {
+    "zh-Hant": "經典黑白電影負片傾向，均衡光譜、絲滑高光滾降、柔和銀白溢光與深沉硒調暗位。",
+    "en": "Classic cinema negative character with balanced studio spectrum, velvety highlight roll-off, subtle silver halation, and deep selenium blacks.",
+    "ja": "名作白黒映画ネガ調。均衡分光、絹のようなハイライトロールオフ、柔らかな銀白ハレーションと深いセレン暗部。",
+    "ko": "클래식 흑백 영화 네거티브 감성. 균형 잡힌 스펙트럼, 부드러운 하이라이트 롤오프, 은백색 할레이션과 깊은 셀레늄 암부.",
+    "de": "Klassischer Kinonegativ-Charakter mit ausgewogenem Spektrum, samtigem Lichterabfall, feinem Lichthof und tiefem Selenschwarz.",
+    "fr": "Esprit négatif cinéma noir et blanc : spectre équilibré, hautes lumières veloutées, halo argenté doux et noirs sélénium.",
+    "es": "Negativo clásico de cine con espectro equilibrado, caída suave de luces, halo plateado y negros profundos al selenio.",
+    "it": "Negativo cinematografico classico con spettro bilanciato, alte luci vellutate, alone argenteo e neri profondi al selenio."
+  },
+  "暗光迫冲粗粒乳剂，微抬烟熏底雾、全域粗大有机团簇颗粒与夜景柔光灯晕。": {
+    "zh-Hant": "暗光迫沖粗粒乳劑，微抬煙燻底霧、全域粗大有機團簇顆粒與夜景柔光燈暈。",
+    "en": "High-speed night push emulsion with smoky lifted base fog, bold full-range clumped silver grain, and atmospheric lamp halation.",
+    "ja": "暗所増感の高感度粗粒乳剤。スモーキーなベースかぶり、全域に舞う大きな銀塩粒状と夜景の柔らかな灯りハレーション。",
+    "ko": "저조도 푸시 현상 고감도 입자. 은은한 스모키 베이스 포그, 전역의 굵은 유기적 입자와 야경 조명 글로우.",
+    "de": "Hochempfindliche Nacht-Push-Emulsion mit rauchigem Grundschleier, kräftigem Vollbereichs-Korn und atmosphärischem Lichthof.",
+    "fr": "Émulsion poussée basse lumière à voile fumé, gros grain organique sur toute la gamme et halo nocturne atmosphérique.",
+    "es": "Emulsión forzada de noche con velo base ahumado, grano grueso orgánico en todo el rango y halo atmosférico nocturno.",
+    "it": "Emulsione tirata da notte con velo di base fumé, grana grossa organica su tutta la gamma e alone notturno atmosferico."
   }
 }

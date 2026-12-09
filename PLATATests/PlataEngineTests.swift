@@ -16,58 +16,81 @@ final class PlataEngineTests: XCTestCase {
 
     func testBuiltInStocksCoverFineToGrittyRangeAndSpectralSumToOne() {
         let stocks = FilmStock.builtInStocks
-        XCTAssertEqual(stocks.count, 10)
+        XCTAssertEqual(stocks.count, 7)
+        XCTAssertEqual(OpticalColorFilter.allCases.count, 7)
+        XCTAssertTrue(OpticalColorFilter.bm.isBlackMist)
+        XCTAssertTrue(OpticalColorFilter.ir.isInfrared)
         for stock in stocks {
             let w = stock.params.filmWeights
             XCTAssertEqual(w.x + w.y + w.z, 1.0, accuracy: 0.001, "Stock \(stock.code) spectral weights must sum to 1.0")
+            XCTAssertEqual(stock.params.defaultFilter, .off, "Stock \(stock.code) must default to UV/OFF with zero pre-baked color filter")
         }
-        guard let skyR25 = stocks.first(where: { $0.id == "deep_sky_r25" }),
-              let selenium = stocks.first(where: { $0.id == "selenium_gallery" }),
-              let baryta = stocks.first(where: { $0.id == "warm_baryta" }),
-              let air100 = stocks.first(where: { $0.id == "high_key_air" }) else {
-            return XCTFail("Missing Ag47 v2.1 master gallery presets")
-        }
-        XCTAssertEqual(skyR25.params.defaultFilter, .r25)
-        XCTAssertEqual(selenium.params.defaultFilter, .y2)
-        XCTAssertEqual(selenium.params.toning, .selenium)
-        XCTAssertEqual(baryta.params.defaultFilter, .o2)
-        XCTAssertEqual(baryta.params.toning, .warm)
-        XCTAssertEqual(air100.params.defaultFilter, .g11)
-        guard let pan50 = stocks.first(where: { $0.id == "pan_50" }),
-              let ortho100 = stocks.first(where: { $0.id == "ortho_100" }),
-              let noir1600 = stocks.first(where: { $0.id == "noir_1600" }),
+        guard let monoM = stocks.first(where: { $0.id == "mono_m" }),
+              let streetHC = stocks.first(where: { $0.id == "street_hc" }),
+              let instant600 = stocks.first(where: { $0.id == "instant_600" }),
+              let frost100 = stocks.first(where: { $0.id == "frost_100" }),
+              let street400 = stocks.first(where: { $0.id == "street_400" }),
+              let cine250 = stocks.first(where: { $0.id == "cine_250" }),
               let grit3200 = stocks.first(where: { $0.id == "grit_3200" }) else {
-            return XCTFail("Missing required built-in film stocks")
+            return XCTFail("Missing one or more of the 7 curated Ag47 master stocks")
         }
-        // Grain progression from fine PAN 50 to popcorn GRIT 3200
-        XCTAssertLessThan(pan50.params.grainStrength, grit3200.params.grainStrength)
-        XCTAssertLessThan(pan50.params.grainSize, grit3200.params.grainSize)
-        // Orthochromatic red blindness vs high-speed extended red
-        XCTAssertLessThan(ortho100.params.filmWeightR, 0.02)
-        XCTAssertGreaterThan(grit3200.params.filmWeightR, 0.24)
-        // NOIR 1600 crushed jet black vs GRIT 3200 smoky lifted base fog
-        XCTAssertLessThan(noir1600.params.blackFloor, 0.005)
-        XCTAssertGreaterThan(grit3200.params.blackFloor, 0.045)
+        // Grain progression from clean MONO 125 to pushed GRIT 3200
+        XCTAssertLessThan(monoM.params.grainStrength, grit3200.params.grainStrength)
+        XCTAssertLessThan(monoM.params.grainSize, grit3200.params.grainSize)
+        // HI-CON 400: crushed blacks, zero halation, heavy optical vignette, full-range grain
+        XCTAssertEqual(streetHC.params.blackFloor, 0.0, accuracy: 0.001)
+        XCTAssertEqual(streetHC.params.halationGlow, 0.0, accuracy: 0.001)
+        XCTAssertGreaterThan(streetHC.params.vignetteStrength, 1.0)
+        XCTAssertEqual(streetHC.params.grainLumaMode, .fullRange)
+        // INSTANT 640: lifted milky black floor & aged warm-cream paper tint
+        XCTAssertGreaterThan(instant600.params.blackFloor, 0.07)
+        XCTAssertEqual(instant600.params.baseTint, .polaroidWarmCream)
+        // FROST 100: shadow-weighted grain & cool-silver tint
+        XCTAssertEqual(frost100.params.grainLumaMode, .shadowWeighted)
+        XCTAssertEqual(frost100.params.baseTint, .coolSilverFrost)
+        // STREET 400: classic high-blue documentary negative; CINE 250: selenium deep shadows
+        XCTAssertGreaterThan(street400.params.filmWeightB, 0.40)
+        XCTAssertEqual(cine250.params.toning, .selenium)
+        // GRIT 3200: lifted smoky fog + full-range clumped grain
+        XCTAssertGreaterThan(grit3200.params.blackFloor, 0.035)
+        XCTAssertEqual(grit3200.params.grainLumaMode, .fullRange)
+        // Legacy retired stocks remain losslessly decodable & gracefully migrate active selection
+        XCTAssertNotNil(FilmStock.findByIdIncludingLegacy("pan_50"))
+        XCTAssertNotNil(FilmStock.findByIdIncludingLegacy("ortho_100"))
+        XCTAssertNotNil(FilmStock.findByIdIncludingLegacy("noir_1600"))
+        XCTAssertEqual(FilmStock.migratedActiveStockId(for: "noir_1600"), "street_hc")
+        XCTAssertEqual(FilmStock.migratedActiveStockId(for: "pan_50"), "frost_100")
     }
 
     func testLogRichardsHDCurveMatchesZoneCalibrationTable() {
-        // Verify Zone I (-4EV), Zone III (-2EV), Zone V (0EV), Zone VIII (+3EV) against exact sensitometric table
+        // Verify Zone I (-4EV), Zone III (-2EV), Zone V (0EV), Zone VIII (+3EV) monotonicity on all 7 curated stocks
+        // and exact historical sensitometry on legacy retired reference emulsions
         let z1 = Float(0.18 * pow(2.0, -4.0))
         let z3 = Float(0.18 * pow(2.0, -2.0))
         let z5 = Float(0.18)
         let z8 = Float(0.18 * pow(2.0, 3.0))
 
-        let expected: [String: (Float, Float, Float, Float)] = [
-            "pan_50":     (0.021, 0.104, 0.467, 0.965),
-            "ortho_100":  (0.035, 0.131, 0.471, 0.945),
-            "street_400": (0.045, 0.145, 0.456, 0.910),
-            "cine_250":   (0.034, 0.116, 0.424, 0.895),
-            "noir_1600":  (0.004, 0.037, 0.367, 0.935),
-            "grit_3200":  (0.100, 0.218, 0.470, 0.819)
+        for stock in FilmStock.builtInStocks {
+            let v1 = SensitometryMath.evalHDCurve(linearExposure: z1, params: stock.params)
+            let v3 = SensitometryMath.evalHDCurve(linearExposure: z3, params: stock.params)
+            let v5 = SensitometryMath.evalHDCurve(linearExposure: z5, params: stock.params)
+            let v8 = SensitometryMath.evalHDCurve(linearExposure: z8, params: stock.params)
+            XCTAssertTrue(v1 < v3 && v3 < v5 && v5 < v8, "\(stock.code) H&D curve must be strictly monotonic")
+            XCTAssertGreaterThanOrEqual(v1, stock.params.blackFloor - 0.001, "\(stock.code) Z1 floor")
+            XCTAssertLessThanOrEqual(v8, stock.params.whiteCeil + 0.001, "\(stock.code) Z8 ceiling")
+        }
+
+        let legacyExpected: [String: (Float, Float, Float, Float)] = [
+            "pan_50":    (0.021, 0.104, 0.467, 0.965),
+            "ortho_100": (0.035, 0.131, 0.471, 0.945),
+            "noir_1600": (0.004, 0.037, 0.367, 0.935)
         ]
 
-        for stock in FilmStock.builtInStocks {
-            guard let exp = expected[stock.id] else { continue }
+        for (id, exp) in legacyExpected {
+            guard let stock = FilmStock.findByIdIncludingLegacy(id) else {
+                XCTFail("Missing legacy stock \(id)")
+                continue
+            }
             XCTAssertEqual(SensitometryMath.evalHDCurve(linearExposure: z1, params: stock.params), exp.0, accuracy: 0.002, "\(stock.code) Z1")
             XCTAssertEqual(SensitometryMath.evalHDCurve(linearExposure: z3, params: stock.params), exp.1, accuracy: 0.002, "\(stock.code) Z3")
             XCTAssertEqual(SensitometryMath.evalHDCurve(linearExposure: z5, params: stock.params), exp.2, accuracy: 0.002, "\(stock.code) Z5")
@@ -76,7 +99,7 @@ final class PlataEngineTests: XCTestCase {
     }
 
     func testOrthoRedFilterCollisionSoftGainCeilingAndDisplayP3Safety() {
-        guard let ortho = FilmStock.builtInStocks.first(where: { $0.id == "ortho_100" }),
+        guard let ortho = FilmStock.findByIdIncludingLegacy("ortho_100"),
               let street = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) else {
             return XCTFail("Missing ortho_100 or street_400")
         }
@@ -166,15 +189,17 @@ final class PlataEngineTests: XCTestCase {
         if MonochromeEngine.shared.device != nil {
             XCTAssertTrue(MonochromeEngine.shared.isSpectralAtlasLoaded, "384x320 FP16 81-wavelength spectral atlas must load from bundle")
         }
-        guard let pan50 = FilmStock.builtInStocks.first(where: { $0.id == "pan_50" }),
+        guard let pan50 = FilmStock.findByIdIncludingLegacy("pan_50"),
+              let frost100 = FilmStock.builtInStocks.first(where: { $0.id == "frost_100" }),
               let street400 = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }),
               let grit3200 = FilmStock.builtInStocks.first(where: { $0.id == "grit_3200" }) else {
             return XCTFail("Missing stocks")
         }
         // Tabular fine emulsion vs Cubic high-speed emulsion morphology & MTF roll-off
         XCTAssertLessThan(pan50.params.grainMorphology, 0.25)
+        XCTAssertLessThan(frost100.params.grainMorphology, 0.30)
         XCTAssertGreaterThan(street400.params.grainMorphology, 0.70)
-        XCTAssertLessThan(pan50.params.filmSoftness, street400.params.filmSoftness)
+        XCTAssertLessThan(frost100.params.filmSoftness, street400.params.filmSoftness)
         XCTAssertLessThan(street400.params.filmSoftness, grit3200.params.filmSoftness)
         XCTAssertGreaterThan(street400.params.callierQ, pan50.params.callierQ)
     }
@@ -184,7 +209,7 @@ final class PlataEngineTests: XCTestCase {
         let store = RecipeStore()
         defer { store.resetAllCalibrations() }
 
-        var tuned = FilmStock.builtInStocks[2].params
+        var tuned = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "street_400" })).params
         tuned.baseContrast = 1.24
         tuned.callierQ = 0.31
         tuned.grainMorphology = 0.92
@@ -197,7 +222,7 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertFalse(store.hasCalibrationOverrides)
 
         let importedCount = try store.importCalibrationJSON(json)
-        XCTAssertEqual(importedCount, 10)
+        XCTAssertEqual(importedCount, 7)
         let restored = try XCTUnwrap(store.stocks.first(where: { $0.id == "street_400" }))
         XCTAssertEqual(restored.params.baseContrast, 1.24, accuracy: 0.001)
         XCTAssertEqual(restored.params.callierQ, 0.31, accuracy: 0.001)
@@ -218,7 +243,7 @@ final class PlataEngineTests: XCTestCase {
     func testMCU16PxAlignmentAndNeutralSilverPurity() throws {
         try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
         let sample = PlataStarterPhoto.create(width: 640, height: 480)
-        var params = FilmStock.builtInStocks[2].params // STREET 400 (SILVER)
+        var params = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "street_400" })).params // STREET 400 (SILVER)
         params.addDarkroomBorder = true
         let cfg = MonochromeRenderConfig(params: params, filter: .off, exportGrainScaleBoost: PrintExportPreset.social1440.grainScaleBoost)
         let bordered = try XCTUnwrap(
@@ -345,17 +370,26 @@ final class PlataEngineTests: XCTestCase {
     func testMetal3PassPipelineRendersDistinctPhotochemicalStocksAndFilters() throws {
         try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
         let sample = PlataStarterPhoto.create(width: 1200, height: 900)
+        let mono = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "mono_m" }))
+        let hicon = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "street_hc" }))
+        let instant = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "instant_600" }))
+        let frost = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "frost_100" }))
+        let street = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "street_400" }))
+        let cine = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "cine_250" }))
+        let grit = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "grit_3200" }))
+        let legacyOrtho = try XCTUnwrap(FilmStock.findByIdIncludingLegacy("ortho_100"))
 
         let cases: [(String, FilmStock, OpticalColorFilter)] = [
-            ("PAN 50 · OFF",      FilmStock.builtInStocks[0], .off),
-            ("ORTHO 100 · OFF",   FilmStock.builtInStocks[1], .off),
-            ("STREET 400 · OFF",  FilmStock.builtInStocks[2], .off),
-            ("CINE 250 · OFF",    FilmStock.builtInStocks[3], .off),
-            ("NOIR 1600 · OFF",   FilmStock.builtInStocks[4], .off),
-            ("GRIT 3200 · OFF",   FilmStock.builtInStocks[5], .off),
-            ("STREET 400 · Y2",   FilmStock.builtInStocks[2], .y2),
-            ("STREET 400 · R25",  FilmStock.builtInStocks[2], .r25),
-            ("ORTHO 100 · R25",   FilmStock.builtInStocks[1], .r25)
+            ("MONO 125 · OFF",    mono,        .off),
+            ("HI-CON 400 · OFF",  hicon,       .off),
+            ("INSTANT 640 · OFF", instant,     .off),
+            ("FROST 100 · OFF",   frost,       .off),
+            ("STREET 400 · OFF",  street,      .off),
+            ("CINE 250 · OFF",    cine,        .off),
+            ("GRIT 3200 · OFF",   grit,        .off),
+            ("MONO 125 · BM",     mono,        .bm),
+            ("MONO 125 · IR",     mono,        .ir),
+            ("ORTHO 100 · R25",   legacyOrtho, .r25)
         ]
 
         var rendered: [(String, UIImage, Double)] = []
@@ -369,15 +403,15 @@ final class PlataEngineTests: XCTestCase {
             rendered.append((label, img, avg))
         }
 
-        // Verify ORTHO 100 x R25 is physically darkened (-2.47 EV soft ceiling) vs STREET 400 x OFF
-        let streetAvg = rendered[2].2
-        let orthoRedAvg = rendered[8].2
+        // Verify legacy ORTHO 100 x R25 is physically darkened (-2.47 EV soft ceiling) vs STREET 400 x OFF
+        let streetAvg = rendered[4].2
+        let orthoRedAvg = rendered[9].2
         XCTAssertLessThan(orthoRedAvg, streetAvg * 0.65, "ORTHO x R25 must be markedly darkened under 12x soft ceiling")
 
-        // Verify NOIR 1600 has darker overall shadow floor than GRIT 3200 smoky fog
-        let noirAvg = rendered[4].2
-        let gritAvg = rendered[5].2
-        XCTAssertLessThan(noirAvg, gritAvg, "NOIR 1600 pushed shadows should yield lower mean than GRIT 3200 smoky fog")
+        // Verify HI-CON 400 crushed blacks + vignette yields darker average than INSTANT 640 lifted milky paper
+        let hiconAvg = rendered[1].2
+        let instantAvg = rendered[2].2
+        XCTAssertLessThan(hiconAvg, instantAvg, "HI-CON 400 crushed shadows should yield lower mean than INSTANT 640 lifted milky blacks")
 
         // Optional contact sheet export for visual QA inspection
         if let outPath = ProcessInfo.processInfo.environment["PLATA_CONTACT_SHEET_OUT"], !outPath.isEmpty {
@@ -419,7 +453,7 @@ final class PlataEngineTests: XCTestCase {
     func testOrganicGrainChangesAcrossSeedsAndExportsZoomedMicrostructureSheet() throws {
         try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
         let sample = PlataStarterPhoto.create(width: 1200, height: 900)
-        let grit = FilmStock.builtInStocks[5]
+        let grit = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "grit_3200" }))
 
         let cfgA = MonochromeRenderConfig(params: grit.params, filter: .off, zoom: 2.6, grainSeed: 17.3)
         let cfgB = MonochromeRenderConfig(params: grit.params, filter: .off, zoom: 2.6, grainSeed: 421.9)
@@ -492,7 +526,7 @@ final class PlataEngineTests: XCTestCase {
         // Verify RAW optical source renders cleanly through Metal pipeline without over-softening
         try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
         let sample = PlataStarterPhoto.create(width: 960, height: 720)
-        let street = FilmStock.builtInStocks[2]
+        let street = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "street_400" }))
         let cfg = MonochromeRenderConfig(
             params: street.params,
             filter: .y2,
@@ -519,7 +553,7 @@ final class PlataEngineTests: XCTestCase {
 
         try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
         let sample = PlataStarterPhoto.create(width: 640, height: 480)
-        let baseParams = FilmStock.builtInStocks[2].params
+        let baseParams = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "street_400" })).params
 
         // Verify all 4 darkroom chemistry processes render cleanly and yield distinct tonal signatures
         var avgs: [DarkroomChemistryMode: Double] = [:]
@@ -583,7 +617,7 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<DodgeBurnUniformsSwift>.stride, 1040, "DodgeBurnUniformsSwift must stay 16-byte aligned (1040 bytes)")
 
         try XCTSkipUnless(MonochromeEngine.shared.device != nil, "Metal GPU unavailable in this test environment")
-        let baseParams = FilmStock.builtInStocks[2].params
+        let baseParams = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "street_400" })).params
 
         // 1. Mid-gray patch: Burn darkens, Dodge brightens
         let midGray = makeSolidImage(r: 0.46, g: 0.46, b: 0.46, size: CGSize(width: 256, height: 256))
@@ -718,7 +752,7 @@ final class PlataEngineTests: XCTestCase {
     }
 
     func testRecipeShareCodecAndRenderedRecipeCardQRRoundTrip() throws {
-        var customParams = FilmStock.builtInStocks[4].params // NOIR 1600
+        var customParams = try XCTUnwrap(FilmStock.findByIdIncludingLegacy("noir_1600")).params // Legacy NOIR 1600 QR compatibility
         customParams.highlights = -1.2
         customParams.shadows = 0.8
         customParams.grade = 2.4
@@ -790,7 +824,7 @@ final class PlataEngineTests: XCTestCase {
     @MainActor
     func testPaperBox24AndSelfTimerCycle() {
         XCTAssertEqual(StoreManager.freeDarkroomTrialLimit, 5, "Commercial launch trial test strip is 5 free darkroom prints")
-        XCTAssertEqual(StoreManager.freeBuiltInStockIds, Set(["pan_50", "street_400", "noir_1600"]), "3 classic emulsions free forever; 7 collectible stocks in Ag47 PRO")
+        XCTAssertEqual(StoreManager.freeBuiltInStockIds, Set(["mono_m", "street_400", "street_hc"]), "3 curated master emulsions free forever; 4 specialty stocks in Ag47 PRO")
         XCTAssertFalse(StoreManager.paywallEnabled, "Beta builds stay 100% unlocked until public store launch")
         XCTAssertEqual(SelfTimerMode.off.next(), .sec3)
         XCTAssertEqual(SelfTimerMode.sec3.next(), .sec10)
@@ -915,21 +949,28 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(PlataL10n.translate("机身设置与诊断", in: .zhHant), "機身設定與診斷")
 
         // Verify reactive Model getters follow active language switches immediately
+        let monoStock = FilmStock.builtInStocks.first(where: { $0.id == "mono_m" })!
+        let streetStock = FilmStock.builtInStocks.first(where: { $0.id == "street_400" })!
         PlataL10n.shared.language = .en
         XCTAssertEqual(OpticalColorFilter.r25.localizedTitle, "R25 Red")
+        XCTAssertEqual(OpticalColorFilter.bm.localizedTitle, "BM Black Mist")
+        XCTAssertEqual(OpticalColorFilter.ir.localizedTitle, "IR 720nm")
         XCTAssertEqual(DarkroomChemistryMode.twoBathComp.shortZh, "2-Bath")
         XCTAssertEqual(PrintMatStyle.museumMat.shortZh, "Mat")
         XCTAssertEqual(SuperSnapRollFormat.roll36.shortLabel, "36 EXP")
         XCTAssertEqual(ScreenOrientationMode.landscape.shortBadge, "Landscape")
-        XCTAssertEqual(FilmStock.builtInStocks[2].displayName, "Classic Street 400")
-        XCTAssertNotEqual(FilmStock.builtInStocks[2].summary, "经典立方形银盐与舒展长趾部，宽容耐拉的全天候纪实基准。")
+        XCTAssertEqual(monoStock.displayName, "Bare Mono 125")
+        XCTAssertEqual(streetStock.displayName, "Reportage 400")
+        XCTAssertNotEqual(streetStock.summary, "经典高蓝敏立方形银盐与舒展宽容中灰，全天候耐拉纪实基准。")
 
         PlataL10n.shared.language = .ja
         XCTAssertEqual(OpticalColorFilter.y2.localizedTitle, "Y2 黄フィルター")
-        XCTAssertEqual(FilmStock.builtInStocks[0].displayName, "超微粒子銀塩 50")
+        XCTAssertEqual(OpticalColorFilter.bm.localizedTitle, "BM ブラックミスト")
+        XCTAssertEqual(OpticalColorFilter.ir.localizedTitle, "IR 赤外線")
+        XCTAssertEqual(monoStock.displayName, "モノクローム 125")
 
         PlataL10n.shared.language = .zhHans
-        XCTAssertEqual(FilmStock.builtInStocks[2].displayName, "经典街拍 400")
+        XCTAssertEqual(streetStock.displayName, "纪实全色 400")
         XCTAssertEqual(SuperSnapRollFormat.sessionBag.shortLabel, "暗袋 ∞")
     }
 
@@ -997,7 +1038,7 @@ final class PlataEngineTests: XCTestCase {
 
     func testExhibitionPlaqueSpecRendersArchivalPrintWithSwatchesAndNote() throws {
         let img = PlataStarterPhoto.create()
-        var params = FilmStock.builtInStocks[2].params
+        var params = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "street_400" })).params
         params.matStyle = .museumMat
         params.addDarkroomBorder = true
         params.toning = .selenium
@@ -1110,7 +1151,7 @@ final class PlataEngineTests: XCTestCase {
         // 3) Offscreen render of 35mm Sprocket Strip & Obsidian Dark Mat with cropTransform
         let img = PlataStarterPhoto.create()
         for style in [PrintMatStyle.filmStrip, .obsidianMat, .doubleRule, .instantPlate] {
-            var p = FilmStock.builtInStocks[2].params
+            var p = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "street_400" })).params
             p.matStyle = style
             p.addDarkroomBorder = true
             let cfg = MonochromeRenderConfig(params: p, filter: .o2)
@@ -1481,5 +1522,174 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(CameraSessionManager.videoRotationAngle(for: .portraitUpsideDown, isFrontCamera: true), 270)
         XCTAssertEqual(CameraSessionManager.videoRotationAngle(for: .landscapeRight, isFrontCamera: true), 180)
         XCTAssertEqual(CameraSessionManager.videoRotationAngle(for: .landscapeLeft, isFrontCamera: true), 0)
+    }
+
+    @MainActor
+    func testShaderVignetteGrainModeAndBaseTintCapabilities() throws {
+        // 1. Verify backward-compatible Codable decoding when new fields are absent from legacy saved recipes
+        let legacyJSON = #"{"highlights":0,"shadows":0,"grade":0,"grain":0}"#
+        let decoded = try JSONDecoder().decode(DarkroomRecipeParams.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.vignetteStrength, 0.16, accuracy: 0.0001)
+        XCTAssertEqual(decoded.grainLumaMode, .midtonePeak)
+        XCTAssertEqual(decoded.baseTint, .neutral)
+
+        // 2. Verify all 10 Deep-Research candidate tonal profiles render cleanly on real Metal GPU
+        let candidates: [(String, DarkroomRecipeParams)] = [
+            ("01_leica_mono", DarkroomRecipeParams(
+                filmWeightR: 0.326, filmWeightG: 0.380, filmWeightB: 0.294,
+                blackFloor: 0.008, whiteCeil: 0.976, pivotEV: -0.04, baseContrast: 1.02, nu: 1.42, eps: 0.0020,
+                filmSoftness: 0.02, callierQ: 0.26, acutanceAmount: 0.34, acutanceRadius: 4.6,
+                halationThresh: 1.05, halationGlow: 0.04, halationRadiusFrac: 0.006,
+                grainStrength: 0.012, grainSize: 0.75, grainClumpMix: 0.10, grainShadowFloor: 0.08,
+                grainMorphology: 0.12, spectralProfileIndex: -1, toning: .silver,
+                vignetteStrength: 0.24, grainLumaMode: .shadowWeighted, baseTint: .neutral
+            )),
+            ("02_pentax_mono", DarkroomRecipeParams(
+                filmWeightR: 0.326, filmWeightG: 0.380, filmWeightB: 0.294,
+                blackFloor: 0.002, whiteCeil: 0.994, pivotEV: 0.04, baseContrast: 1.28, nu: 1.02, eps: 0.0014,
+                filmSoftness: 0.00, callierQ: 0.20, acutanceAmount: 0.42, acutanceRadius: 1.6,
+                halationThresh: 1.20, halationGlow: 0.00, halationRadiusFrac: 0.004,
+                grainStrength: 0.026, grainSize: 0.88, grainClumpMix: 0.22, grainShadowFloor: 0.10,
+                grainMorphology: 0.48, spectralProfileIndex: -1, toning: .silver,
+                vignetteStrength: 0.10, grainLumaMode: .shadowWeighted, baseTint: .neutral
+            )),
+            ("03_gr_hi_bw", DarkroomRecipeParams(
+                filmWeightR: 0.300, filmWeightG: 0.580, filmWeightB: 0.120,
+                blackFloor: 0.000, whiteCeil: 1.000, pivotEV: 0.16, baseContrast: 1.62, nu: 0.58, eps: 0.0008,
+                filmSoftness: 0.00, callierQ: 0.30, acutanceAmount: 0.48, acutanceRadius: 2.2,
+                halationThresh: 1.30, halationGlow: 0.00, halationRadiusFrac: 0.004,
+                grainStrength: 0.058, grainSize: 1.65, grainClumpMix: 0.58, grainShadowFloor: 0.22,
+                grainMorphology: 0.94, spectralProfileIndex: -1, toning: .silver,
+                vignetteStrength: 1.12, grainLumaMode: .fullRange, baseTint: .neutral
+            )),
+            ("04_polaroid_bw", DarkroomRecipeParams(
+                filmWeightR: 0.240, filmWeightG: 0.440, filmWeightB: 0.320,
+                blackFloor: 0.082, whiteCeil: 0.948, pivotEV: -0.06, baseContrast: 1.36, nu: 0.86, eps: 0.0050,
+                filmSoftness: 0.42, callierQ: 0.04, acutanceAmount: -0.22, acutanceRadius: 2.6,
+                halationThresh: 0.68, halationGlow: 0.38, halationRadiusFrac: 0.018,
+                grainStrength: 0.018, grainSize: 1.10, grainClumpMix: 0.26, grainShadowFloor: 0.14,
+                grainMorphology: 0.32, spectralProfileIndex: -1, toning: .silver,
+                vignetteStrength: 0.78, grainLumaMode: .midtonePeak, baseTint: .polaroidWarmCream
+            )),
+            ("05_instax_mono", DarkroomRecipeParams(
+                filmWeightR: 0.320, filmWeightG: 0.580, filmWeightB: 0.100,
+                blackFloor: 0.046, whiteCeil: 0.988, pivotEV: 0.06, baseContrast: 1.46, nu: 0.72, eps: 0.0032,
+                filmSoftness: 0.22, callierQ: 0.04, acutanceAmount: -0.06, acutanceRadius: 1.8,
+                halationThresh: 0.88, halationGlow: 0.06, halationRadiusFrac: 0.008,
+                grainStrength: 0.006, grainSize: 0.75, grainClumpMix: 0.10, grainShadowFloor: 0.06,
+                grainMorphology: 0.08, spectralProfileIndex: -1, toning: .silver,
+                vignetteStrength: 0.48, grainLumaMode: .shadowWeighted, baseTint: .instaxCoolCyan
+            )),
+            ("06_acros_frost", DarkroomRecipeParams(
+                filmWeightR: 0.280, filmWeightG: 0.610, filmWeightB: 0.110,
+                blackFloor: 0.004, whiteCeil: 0.992, pivotEV: -0.04, baseContrast: 1.22, nu: 1.48, eps: 0.0018,
+                filmSoftness: 0.00, callierQ: 0.18, acutanceAmount: 0.32, acutanceRadius: 1.8,
+                halationThresh: 1.10, halationGlow: 0.02, halationRadiusFrac: 0.005,
+                grainStrength: 0.026, grainSize: 0.92, grainClumpMix: 0.24, grainShadowFloor: 0.16,
+                grainMorphology: 0.26, spectralProfileIndex: -1, toning: .silver,
+                vignetteStrength: 0.10, grainLumaMode: .shadowWeighted, baseTint: .coolSilverFrost
+            )),
+            ("07_reportage_400", DarkroomRecipeParams(
+                filmWeightR: 0.190, filmWeightG: 0.360, filmWeightB: 0.450,
+                blackFloor: 0.012, whiteCeil: 0.980, pivotEV: 0.00, baseContrast: 1.14, nu: 1.24, eps: 0.0024,
+                filmSoftness: 0.12, callierQ: 0.22, acutanceAmount: 0.22, acutanceRadius: 2.2,
+                halationThresh: 0.92, halationGlow: 0.08, halationRadiusFrac: 0.008,
+                grainStrength: 0.040, grainSize: 1.42, grainClumpMix: 0.44, grainShadowFloor: 0.14,
+                grainMorphology: 0.80, spectralProfileIndex: -1, toning: .silver,
+                vignetteStrength: 0.18, grainLumaMode: .midtonePeak, baseTint: .neutral
+            )),
+            ("08_cine_noir", DarkroomRecipeParams(
+                filmWeightR: 0.230, filmWeightG: 0.410, filmWeightB: 0.360,
+                blackFloor: 0.014, whiteCeil: 0.964, pivotEV: 0.06, baseContrast: 1.02, nu: 1.28, eps: 0.0026,
+                filmSoftness: 0.20, callierQ: 0.24, acutanceAmount: 0.14, acutanceRadius: 6.0,
+                halationThresh: 0.78, halationGlow: 0.26, halationRadiusFrac: 0.015,
+                grainStrength: 0.032, grainSize: 1.28, grainClumpMix: 0.34, grainShadowFloor: 0.11,
+                grainMorphology: 0.62, spectralProfileIndex: -1, toning: .selenium,
+                vignetteStrength: 0.26, grainLumaMode: .midtonePeak, baseTint: .neutral
+            )),
+            ("09_ortho_ink", DarkroomRecipeParams(
+                filmWeightR: 0.030, filmWeightG: 0.520, filmWeightB: 0.450,
+                blackFloor: 0.004, whiteCeil: 0.992, pivotEV: -0.04, baseContrast: 1.24, nu: 1.34, eps: 0.0016,
+                filmSoftness: 0.04, callierQ: 0.12, acutanceAmount: 0.34, acutanceRadius: 1.4,
+                halationThresh: 1.15, halationGlow: 0.04, halationRadiusFrac: 0.004,
+                grainStrength: 0.014, grainSize: 0.80, grainClumpMix: 0.16, grainShadowFloor: 0.08,
+                grainMorphology: 0.16, spectralProfileIndex: -1, toning: .silver,
+                vignetteStrength: 0.20, grainLumaMode: .shadowWeighted, baseTint: .neutral
+            )),
+            ("10_night_push_3200", DarkroomRecipeParams(
+                filmWeightR: 0.156, filmWeightG: 0.308, filmWeightB: 0.536,
+                blackFloor: 0.040, whiteCeil: 0.968, pivotEV: 0.08, baseContrast: 1.26, nu: 0.96, eps: 0.0048,
+                filmSoftness: 0.26, callierQ: 0.18, acutanceAmount: -0.06, acutanceRadius: 2.4,
+                halationThresh: 0.68, halationGlow: 0.34, halationRadiusFrac: 0.018,
+                grainStrength: 0.076, grainSize: 2.25, grainClumpMix: 0.72, grainShadowFloor: 0.26,
+                grainMorphology: 0.84, spectralProfileIndex: -1, toning: .silver,
+                vignetteStrength: 0.48, grainLumaMode: .fullRange, baseTint: .neutral
+            ))
+        ]
+
+        if let outDir = ProcessInfo.processInfo.environment["AG47_BLIND_RENDER_DIR"], !outDir.isEmpty {
+            let outURL = URL(fileURLWithPath: outDir, isDirectory: true)
+            try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
+            let scenes: [(String, String)] = [
+                ("scene01_portrait", "/Users/tusun/.gemini/antigravity/brain/ba0c3e5e-1054-41ee-9a72-fc9c891889c4/test_scene_01_portrait_color_1796780041250.jpg"),
+                ("scene02_street", "/Users/tusun/.gemini/antigravity/brain/ba0c3e5e-1054-41ee-9a72-fc9c891889c4/test_scene_02_street_color_1796780040653.jpg"),
+                ("scene03_night", "/Users/tusun/.gemini/antigravity/brain/ba0c3e5e-1054-41ee-9a72-fc9c891889c4/test_scene_03_night_color_1796780040265.jpg")
+            ]
+            for (sceneKey, srcPath) in scenes {
+                guard let img = UIImage(contentsOfFile: srcPath) else {
+                    XCTFail("Missing test scene at \(srcPath)")
+                    continue
+                }
+                for (tplKey, params) in candidates {
+                    let cfg = MonochromeRenderConfig(params: params, filter: .off, maxAutoGain: 12.0, useSpectralLUT: false)
+                    let rendered = try XCTUnwrap(
+                        MonochromeEngine.shared.renderFinalPrint(source: img, format: .threeTwo, config: cfg, longEdge: 1440),
+                        "Failed Metal render for \(sceneKey) x \(tplKey)"
+                    )
+                    let data = try XCTUnwrap(rendered.jpegData(compressionQuality: 0.93))
+                    try data.write(to: outURL.appendingPathComponent("\(sceneKey)__\(tplKey).jpg"))
+                }
+            }
+        } else if let proofDir = ProcessInfo.processInfo.environment["AG47_FILTER_PROOF_DIR"], !proofDir.isEmpty {
+            let outURL = URL(fileURLWithPath: proofDir, isDirectory: true)
+            try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
+            let scenes: [(String, String)] = [
+                ("scene01_portrait", "/Users/tusun/.gemini/antigravity/brain/ba0c3e5e-1054-41ee-9a72-fc9c891889c4/test_scene_01_portrait_color_1796780041250.jpg"),
+                ("scene02_street", "/Users/tusun/.gemini/antigravity/brain/ba0c3e5e-1054-41ee-9a72-fc9c891889c4/test_scene_02_street_color_1796780040653.jpg"),
+                ("scene03_night", "/Users/tusun/.gemini/antigravity/brain/ba0c3e5e-1054-41ee-9a72-fc9c891889c4/test_scene_03_night_color_1796780040265.jpg")
+            ]
+            let monoStock = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "mono_m" }))
+            let filters: [(String, OpticalColorFilter)] = [
+                ("UV", .off),
+                ("BM", .bm),
+                ("R25", .r25),
+                ("IR", .ir)
+            ]
+            for (sceneKey, srcPath) in scenes {
+                guard let img = UIImage(contentsOfFile: srcPath) else {
+                    XCTFail("Missing test scene at \(srcPath)")
+                    continue
+                }
+                for (fKey, filter) in filters {
+                    let cfg = MonochromeRenderConfig(params: monoStock.params, filter: filter, maxAutoGain: 12.0, useSpectralLUT: false)
+                    let rendered = try XCTUnwrap(
+                        MonochromeEngine.shared.renderFinalPrint(source: img, format: .threeTwo, config: cfg, longEdge: 1440),
+                        "Failed Metal filter proof render for \(sceneKey) x \(fKey)"
+                    )
+                    let data = try XCTUnwrap(rendered.jpegData(compressionQuality: 0.93))
+                    try data.write(to: outURL.appendingPathComponent("\(sceneKey)__\(fKey).jpg"))
+                }
+            }
+        } else if MonochromeEngine.shared.device != nil {
+            let sample = PlataStarterPhoto.create(width: 480, height: 320)
+            let grCfg = MonochromeRenderConfig(params: candidates[2].1, filter: .off, maxAutoGain: 12.0, useSpectralLUT: false)
+            let polCfg = MonochromeRenderConfig(params: candidates[3].1, filter: .off, maxAutoGain: 12.0, useSpectralLUT: false)
+            let bmCfg = MonochromeRenderConfig(params: candidates[0].1, filter: .bm, maxAutoGain: 12.0, useSpectralLUT: false)
+            let irCfg = MonochromeRenderConfig(params: candidates[0].1, filter: .ir, maxAutoGain: 12.0, useSpectralLUT: false)
+            XCTAssertNotNil(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeTwo, config: grCfg, longEdge: 480))
+            XCTAssertNotNil(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeTwo, config: polCfg, longEdge: 480))
+            XCTAssertNotNil(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeTwo, config: bmCfg, longEdge: 480))
+            XCTAssertNotNil(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeTwo, config: irCfg, longEdge: 480))
+        }
     }
 }

@@ -208,9 +208,9 @@ private fun PlataAppRoot(
     var cameraMemorySlots by remember {
         mutableStateOf(
             listOf(
-                Triple("street_400", OpticalColorFilter.Y2, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4),
-                Triple("ortho_100", OpticalColorFilter.OFF, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4),
-                Triple("noir_1600", OpticalColorFilter.R25, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_2)
+                Triple("mono_m", OpticalColorFilter.OFF, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4),
+                Triple("street_400", OpticalColorFilter.OFF, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4),
+                Triple("street_hc", OpticalColorFilter.OFF, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_2)
             )
         )
     }

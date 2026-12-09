@@ -52,7 +52,7 @@ data class PlataRecipePayload(
     val m: String
 ) {
     fun resolvedBaseStock(): FilmRecipe =
-        BuiltInFilms.ALL.firstOrNull { it.id == b } ?: BuiltInFilms.STREET_400
+        BuiltInFilms.findByIdIncludingLegacy(b) ?: BuiltInFilms.STREET_400
 
     fun resolvedFilter(): OpticalColorFilter =
         OpticalColorFilter.entries.firstOrNull { it.code.equals(f, ignoreCase = true) } ?: OpticalColorFilter.OFF
