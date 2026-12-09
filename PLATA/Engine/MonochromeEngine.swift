@@ -120,7 +120,10 @@ final class LiveFrameBridge: @unchecked Sendable {
     private var isDisplayScheduled: Bool = false
     private var lastScheduleTime: CFTimeInterval = 0
     private var attachedViews: [WeakMTKViewBox] = []
-    private let minFrameInterval: CFTimeInterval = ProcessInfo.processInfo.isiOSAppOnMac ? (1.0 / 24.0) : 0.0
+
+    private func currentMinFrameInterval() -> CFTimeInterval {
+        DevicePerformanceTier.currentThermalAware.liveMinFrameInterval
+    }
 
     func attach(_ view: MTKView?) {
         guard let view else { return }
@@ -148,7 +151,8 @@ final class LiveFrameBridge: @unchecked Sendable {
         frameCounter &+= 1
         attachedViews.removeAll { $0.view == nil }
         let hasView = !attachedViews.isEmpty
-        let intervalOK = (minFrameInterval <= 0.0) || (now - lastScheduleTime >= minFrameInterval)
+        let minInterval = currentMinFrameInterval()
+        let intervalOK = (minInterval <= 0.0) || (now - lastScheduleTime >= minInterval)
         let shouldSchedule = (hasView && !isDisplayScheduled && intervalOK)
         if shouldSchedule {
             isDisplayScheduled = true
@@ -470,8 +474,8 @@ final class MonochromeEngine: @unchecked Sendable {
         return (fb, false)
     }
 
-    func makeTexture(from image: UIImage) -> (MTLTexture, Bool)? {
-        guard let cgImage = normalizedCGImage(image) else { return nil }
+    func makeTexture(from image: UIImage, maxLongEdge: CGFloat? = nil) -> (MTLTexture, Bool)? {
+        guard let cgImage = normalizedCGImage(image, maxLongEdge: maxLongEdge) else { return nil }
         let isP3 = (cgImage.colorSpace?.name == CGColorSpace.displayP3)
         if let loader = textureLoader,
            let tex = try? loader.newTexture(
@@ -660,7 +664,8 @@ final class MonochromeEngine: @unchecked Sendable {
         isDisplayP3: Bool,
         viewSize: CGSize,
         config: MonochromeRenderConfig,
-        scratch: MonochromePassScratch
+        scratch: MonochromePassScratch,
+        isLivePreview: Bool = false
     ) -> Bool {
         guard let device else { return false }
 
@@ -763,10 +768,13 @@ final class MonochromeEngine: @unchecked Sendable {
             runBlur(src: halQ1Tex, dst: halNarrowTex, step: SIMD2<Float>(0, narrowStepY), useGreen: false)
             runBlur(src: halNarrowTex, dst: halE1Tex, step: SIMD2<Float>(wideStepX, 0), useGreen: false)
             runBlur(src: halE1Tex, dst: halWideTex, step: SIMD2<Float>(0, wideStepY), useGreen: false)
-            // Nyquist-safe tightly-overlapping 1/8-res cascaded Gaussian passes for silky, isotropic 800T / Black-Mist bloom
+            // Nyquist-safe tightly-overlapping 1/8-res cascaded Gaussian passes for silky, isotropic Black-Mist bloom
             if effHalRadius > 0.020 {
                 let scale: Float = min(max(effHalRadius / 0.020, 1.0), 2.8)
-                let passes = effHalRadius > 0.044 ? 4 : (effHalRadius > 0.032 ? 3 : 2)
+                let basePasses = effHalRadius > 0.044 ? 4 : (effHalRadius > 0.032 ? 3 : 2)
+                let passes = isLivePreview
+                    ? min(basePasses, DevicePerformanceTier.currentThermalAware.liveHalationMaxCascades)
+                    : basePasses
                 for pIdx in 0..<passes {
                     let mult = (1.15 + Float(pIdx) * 0.28) * min(1.0 + (scale - 1.0) * 0.25, 1.45)
                     let stepX = wideStepX * mult
@@ -1838,11 +1846,16 @@ final class MonochromeEngine: @unchecked Sendable {
         return log2(avgLin / 0.18)
     }
 
-    private func normalizedCGImage(_ image: UIImage) -> CGImage? {
-        if image.imageOrientation == .up, let cg = image.cgImage { return cg }
+    private func normalizedCGImage(_ image: UIImage, maxLongEdge: CGFloat? = nil) -> CGImage? {
+        let rawW = max(1, (image.size.width * image.scale).rounded())
+        let rawH = max(1, (image.size.height * image.scale).rounded())
+        let longest = max(rawW, rawH)
+        let needsScale = (maxLongEdge != nil) && (longest > (maxLongEdge ?? longest))
+        if !needsScale, image.imageOrientation == .up, let cg = image.cgImage { return cg }
+        let ratio = (needsScale && longest > 0) ? ((maxLongEdge ?? longest) / longest) : 1.0
         let pixelSize = CGSize(
-            width: max(1, (image.size.width * image.scale).rounded()),
-            height: max(1, (image.size.height * image.scale).rounded())
+            width: max(1, (rawW * ratio).rounded()),
+            height: max(1, (rawH * ratio).rounded())
         )
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1.0
@@ -1870,10 +1883,14 @@ struct MonochromeMetalView: UIViewRepresentable {
         view.isPaused = true
         view.enableSetNeedsDisplay = true
         view.framebufferOnly = true
-        // Cap live preview drawable scale on Apple Silicon Mac ("Designed for iPad") to prevent
-        // 11MP Retina Metal + UIKit-on-Mac IOSurface compositor stalls; full-res export stays untouched.
-        if ProcessInfo.processInfo.isiOSAppOnMac && frameBridge != nil {
-            view.contentScaleFactor = 1.0
+        // Universal 2.0× live viewfinder Metal scale across ALL iPhone tiers (#886) for silky high FPS & cooler shutter turnaround.
+        // Static Darkroom/Catalog views cap at 2.0× on Classic/Balanced and keep native scale on Flagship; full-res EXPOSE export is untouched.
+        let nativeScale = UIScreen.main.scale
+        let tier = OpticalPreferences.shared.effectivePerformanceTier
+        if frameBridge != nil {
+            view.contentScaleFactor = min(nativeScale, tier.liveViewfinderMaxScale)
+        } else if tier != .flagship {
+            view.contentScaleFactor = min(nativeScale, 2.0)
         }
         view.delegate = context.coordinator
         context.coordinator.config = config
@@ -1882,7 +1899,7 @@ struct MonochromeMetalView: UIViewRepresentable {
             frameBridge.attach(view)
         } else if let img = sourceImage {
             context.coordinator.lastImage = img
-            if let pair = MonochromeEngine.shared.makeTexture(from: img) {
+            if let pair = MonochromeEngine.shared.makeTexture(from: img, maxLongEdge: tier.darkroomPreviewMaxEdge) {
                 context.coordinator.staticTexture = pair.0
                 context.coordinator.staticIsDisplayP3 = pair.1
             }
@@ -1902,7 +1919,8 @@ struct MonochromeMetalView: UIViewRepresentable {
             context.coordinator.staticTexture = nil
         } else if let img = sourceImage, (context.coordinator.lastImage !== img || context.coordinator.staticTexture == nil) {
             context.coordinator.lastImage = img
-            if let pair = MonochromeEngine.shared.makeTexture(from: img) {
+            let maxEdge = OpticalPreferences.shared.effectivePerformanceTier.darkroomPreviewMaxEdge
+            if let pair = MonochromeEngine.shared.makeTexture(from: img, maxLongEdge: maxEdge) {
                 context.coordinator.staticTexture = pair.0
                 context.coordinator.staticIsDisplayP3 = pair.1
             }
@@ -1964,7 +1982,8 @@ struct MonochromeMetalView: UIViewRepresentable {
                     isDisplayP3: isP3,
                     viewSize: view.drawableSize,
                     config: drawConfig,
-                    scratch: scratch
+                    scratch: scratch,
+                    isLivePreview: (frameBridge != nil)
                 )
             } else if let enc = cmdBuf.makeRenderCommandEncoder(descriptor: pass) {
                 enc.endEncoding()

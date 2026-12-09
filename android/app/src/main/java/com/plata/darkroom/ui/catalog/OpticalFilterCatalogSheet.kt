@@ -84,6 +84,7 @@ fun OpticalFilterCatalogSheet(
     maxAutoGain: Float,
     audio: PlataAudioHaptics,
     initialFilter: OpticalColorFilter? = null,
+    defaultToUserPhoto: Boolean = false,
     onMountFilter: (OpticalColorFilter) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -99,8 +100,14 @@ fun OpticalFilterCatalogSheet(
 
     val startFilter = initialFilter ?: if (currentFilter == OpticalColorFilter.OFF) OpticalColorFilter.R25 else currentFilter
     var candidateFilter by remember(initialFilter) { mutableStateOf(startFilter) }
-    var sceneMode by remember(initialFilter) {
-        mutableStateOf(if (startFilter.prefersNightSample) FilterSceneMode.NIGHT else FilterSceneMode.DAYLIGHT)
+    var sceneMode by remember(initialFilter, defaultToUserPhoto) {
+        mutableStateOf(
+            when {
+                defaultToUserPhoto && userLatestPhoto != null -> FilterSceneMode.MY_SHOT
+                startFilter.prefersNightSample -> FilterSceneMode.NIGHT
+                else -> FilterSceneMode.DAYLIGHT
+            }
+        )
     }
     var baselineMode by remember { mutableStateOf(FilterBaselineMode.BARE_LENS) }
 

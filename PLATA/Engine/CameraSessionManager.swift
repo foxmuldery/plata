@@ -1021,13 +1021,14 @@ final class CameraSessionManager: NSObject, ObservableObject {
             }
         }
 
-        let maxConcurrent = (hardwareTier == .highSpeedOptical) ? 2 : 3
+        let perfTier = DevicePerformanceTier.currentThermalAware
+        let maxConcurrent = perfTier.maxConcurrentCaptures
         let activeCount = pendingLock.withLock { pendingCaptures.count }
         guard activeCount < maxConcurrent else {
             LaunchDiagnosticsLogger.shared.log(
                 category: "Camera",
                 level: .warning,
-                "Photo capture throttled: \(activeCount)/\(maxConcurrent) captures already in flight (tier=\(hardwareTier.rawValue))"
+                "Photo capture throttled: \(activeCount)/\(maxConcurrent) captures already in flight (tier=\(perfTier.rawValue))"
             )
             return nil
         }

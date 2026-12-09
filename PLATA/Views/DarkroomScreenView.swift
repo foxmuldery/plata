@@ -245,6 +245,7 @@ struct DarkroomScreenView: View {
     @State private var importTask: Task<Void, Never>? = nil
     @State private var importGeneration: UInt64 = 0
     @State private var showFilmCatalog: Bool = false
+    @State private var showInlineFilmStrip: Bool = false
     @State private var showRecipeShareSheet: Bool = false
     @State private var recipeCardPreviewImage: UIImage?
     @State private var showPaywall: Bool = false
@@ -406,6 +407,7 @@ struct DarkroomScreenView: View {
                 currentFilter: filter,
                 userLatestPhoto: sourceImage,
                 initialFilter: filter == .off ? .r25 : filter,
+                defaultToUserPhoto: true,
                 onMountFilter: { chosen in
                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                         filter = chosen
@@ -522,19 +524,30 @@ struct DarkroomScreenView: View {
                 userLatestPhoto: sourceImage,
                 initialStockId: baseStock.id,
                 activeFilter: filter,
+                defaultToUserPhoto: true,
                 onSelectStock: { selected in
                     let keepBorder = params.addDarkroomBorder
                     let keepMat = params.effectiveMatStyle
                     baseStock = selected
-                    filter = selected.params.defaultFilter
+                    if selected.params.defaultFilter != .off {
+                        filter = selected.params.defaultFilter
+                    }
                     var nextParams = selected.params
                     nextParams.chemistryMode = .standard
                     nextParams.matStyle = keepMat
                     nextParams.addDarkroomBorder = keepBorder
                     params = nextParams
                     activeMemorySlot = nil
-                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Switched darkroom preset to \(selected.code) (filter=\(selected.params.defaultFilter.rawValue))")
+                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Switched darkroom preset to \(selected.code) (filter=\(filter.rawValue))")
                     showStatus(l10n.trf("已换卷重洗 · %@", selected.code))
+                },
+                onSelectFilter: { chosenFilter in
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        filter = chosenFilter
+                        activeMemorySlot = nil
+                    }
+                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Mounted optical filter from cabinet: \(chosenFilter.rawValue)")
+                    showStatus(l10n.trf("滤色镜 · %@", chosenFilter.localizedTitle))
                 }
             )
             .environmentObject(recipeStore)
@@ -1258,17 +1271,19 @@ struct DarkroomScreenView: View {
     private func mechanicalControlDeck(isLandscape: Bool) -> some View {
         let hPad: CGFloat = isLandscape ? 12 : 16
         return VStack(spacing: 11) {
-            // Row 0: Unified Master Silver Preset Selector + Optical Contrast Filter Override (clean, zero PURE button)
+            // Row 0: Unified Master Silver Preset Selector (Tap = Inline Quick Strip, Long-Press = Full Cabinet) + Optical Contrast Filter Override
             HStack(spacing: isLandscape ? 6 : 8) {
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
-                    showFilmCatalog = true
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        showInlineFilmStrip.toggle()
+                    }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "film")
                             .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(PlataColors.satinSilverMid)
+                            .foregroundStyle(showInlineFilmStrip ? PlataColors.crimsonAccent : PlataColors.satinSilverMid)
                         Text(baseStock.displayName)
                             .font(.system(size: 11.5, weight: .bold))
                             .foregroundStyle(.white)
@@ -1278,21 +1293,29 @@ struct DarkroomScreenView: View {
                             .foregroundStyle(PlataColors.dimEngraving)
                             .lineLimit(1)
                         Spacer(minLength: 2)
-                        Image(systemName: "chevron.up.chevron.down")
+                        Image(systemName: showInlineFilmStrip ? "chevron.up" : "chevron.down")
                             .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(PlataColors.dimEngraving)
+                            .foregroundStyle(showInlineFilmStrip ? .white : PlataColors.dimEngraving)
                     }
                     .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity)
                     .frame(height: 36)
-                    .background(SculptedKeyBackground(cornerRadius: 9))
+                    .background(SculptedKeyBackground(cornerRadius: 9, isDepressed: showInlineFilmStrip))
                     .frame(minHeight: 40)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(MachinedButtonStyle())
-                .accessibilityLabel("切换银盐预设 \(baseStock.code)")
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.35)
+                        .onEnded { _ in
+                            HapticEngine.shared.longPressEngage()
+                            SoundEngine.shared.playFilterClick()
+                            showFilmCatalog = true
+                        }
+                )
+                .accessibilityLabel("切换银盐预设 \(baseStock.code)，轻点展开快捷胶卷条，长按进入完整陈列柜")
 
-                // Enlarger Optical Contrast Filter Cycler (OFF / Y2 / O2 / R25 / G11)
+                // Enlarger Optical Contrast Filter Cycler (OFF / Y2 / O2 / R25 / G11 / BM / ST)
                 Button {
                     let all = OpticalColorFilter.allCases
                     let idx = all.firstIndex(of: filter) ?? 0
@@ -1332,6 +1355,79 @@ struct DarkroomScreenView: View {
             }
             .padding(.horizontal, hPad)
             .padding(.top, 10)
+
+            // Row 0.5 (#870): Inline Quick Film Emulsion Strip (zero page leave — live preview directly on active Darkroom negative!)
+            if showInlineFilmStrip {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(recipeStore.stocks) { stock in
+                            let isCurrent = stock.id == baseStock.id
+                            Button {
+                                HapticEngine.shared.dialTick()
+                                SoundEngine.shared.playDetentTick()
+                                let keepBorder = params.addDarkroomBorder
+                                let keepMat = params.effectiveMatStyle
+                                baseStock = stock
+                                if stock.params.defaultFilter != .off {
+                                    filter = stock.params.defaultFilter
+                                }
+                                var nextParams = stock.params
+                                nextParams.chemistryMode = .standard
+                                nextParams.matStyle = keepMat
+                                nextParams.addDarkroomBorder = keepBorder
+                                params = nextParams
+                                activeMemorySlot = nil
+                                showStatus(l10n.trf("已换卷重洗 · %@", stock.code))
+                            } label: {
+                                HStack(spacing: 4.5) {
+                                    if isCurrent {
+                                        CrimsonPilotDot(size: 4.5, glow: false)
+                                    }
+                                    Text(stock.code)
+                                        .font(.system(size: 9.8, weight: isCurrent ? .black : .semibold, design: .monospaced))
+                                        .foregroundStyle(isCurrent ? .white : PlataColors.satinSilverLight)
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 9)
+                                .frame(height: 28)
+                                .background(
+                                    SculptedKeyBackground(cornerRadius: 7, isDepressed: isCurrent)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .stroke(isCurrent ? Color.white.opacity(0.65) : Color.white.opacity(0.10), lineWidth: isCurrent ? 0.9 : 0.6)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        // Jump straight into full Proposal D Cabinet pre-loaded with this Darkroom photo
+                        Button {
+                            HapticEngine.shared.keyClick()
+                            SoundEngine.shared.playFilterClick()
+                            showFilmCatalog = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "square.grid.2x2")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                Text(l10n.tr("完整柜台"))
+                                    .font(.system(size: 9.8, weight: .bold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .frame(height: 28)
+                            .background(PlataColors.crimsonAccent.opacity(0.88), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .stroke(Color.white.opacity(0.28), lineWidth: 0.7)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, hPad)
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
 
             // Row 1: Full-Width 1×4 Milled Soft-Touch Selector Keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
             VStack(spacing: 5) {

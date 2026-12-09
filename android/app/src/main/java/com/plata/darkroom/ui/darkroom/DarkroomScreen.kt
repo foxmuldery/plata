@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -111,6 +112,7 @@ fun DarkroomScreen(
     onOpenRecipeShareSheet: () -> Unit,
     onOpenFilmCatalog: () -> Unit,
     onOpenFilterCatalog: () -> Unit = {},
+    onSelectQuickRecipe: ((FilmRecipe) -> Unit)? = null,
     onResetToPureNegative: () -> Unit = {},
     onCycleColorFilter: () -> Unit,
     onQuickFixOpticalBlock: () -> Unit,
@@ -302,7 +304,8 @@ fun DarkroomScreen(
                 .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Row 0: Unified Master Silver Preset Selector + Optical Filter Bead Cycler (Ag47 v2.9.0 streamlined)
+            // Row 0: Unified Master Silver Preset Selector (Tap = Inline Quick Strip, Long-Press = Full Cabinet) + Optical Filter Bead Cycler
+            var showInlineFilmStrip by remember { mutableStateOf(false) }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
@@ -314,12 +317,24 @@ fun DarkroomScreen(
                         .weight(1f)
                         .height(38.dp)
                         .machinedPressFeedback(stockInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
-                        .sculptedKeyBackground(cornerRadius = 9.dp)
+                        .sculptedKeyBackground(cornerRadius = 9.dp, isDepressed = showInlineFilmStrip)
                         .clip(RoundedCornerShape(9.dp))
-                        .clickable(interactionSource = stockInteraction, indication = null) {
-                            audio.playFilterClick()
-                            onOpenFilmCatalog()
-                        }
+                        .combinedClickable(
+                            interactionSource = stockInteraction,
+                            indication = null,
+                            onClick = {
+                                audio.playFilterClick()
+                                if (recipes.isNotEmpty() && onSelectQuickRecipe != null) {
+                                    showInlineFilmStrip = !showInlineFilmStrip
+                                } else {
+                                    onOpenFilmCatalog()
+                                }
+                            },
+                            onLongClick = {
+                                audio.playFilterClick()
+                                onOpenFilmCatalog()
+                            }
+                        )
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -346,7 +361,11 @@ fun DarkroomScreen(
                             )
                         }
                     }
-                    Text(text = "⇅", color = PlataMaterialColors.DimEngraving, fontSize = 10.sp)
+                    Text(
+                        text = if (showInlineFilmStrip) "▲" else "▼",
+                        color = if (showInlineFilmStrip) Color.White else PlataMaterialColors.DimEngraving,
+                        fontSize = 9.sp
+                    )
                 }
 
                 // Optical Contrast Filter Glass Bead Cycler
@@ -381,6 +400,73 @@ fun DarkroomScreen(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
+                }
+            }
+
+            // Row 0.5 (#870): Inline Quick Film Emulsion Strip (zero page leave — live preview on active Darkroom negative!)
+            if (showInlineFilmStrip && recipes.isNotEmpty() && onSelectQuickRecipe != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    recipes.forEach { stock ->
+                        val isCurrent = stock.id == params.baseRecipeId
+                        Row(
+                            modifier = Modifier
+                                .height(28.dp)
+                                .sculptedKeyBackground(
+                                    cornerRadius = 7.dp,
+                                    isDepressed = isCurrent,
+                                    accentBorderColor = if (isCurrent) Color.White.copy(alpha = 0.65f) else null
+                                )
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable {
+                                    audio.playDetentTick()
+                                    onSelectQuickRecipe(stock)
+                                }
+                                .padding(horizontal = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.5.dp)
+                        ) {
+                            if (isCurrent) {
+                                CrimsonPilotDot(size = 4.5.dp, glow = false)
+                            }
+                            Text(
+                                text = stock.name,
+                                color = if (isCurrent) Color.White else PlataColors.BrushedSilver,
+                                fontSize = 9.8.sp,
+                                fontWeight = if (isCurrent) FontWeight.Black else FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    // Jump straight into full Proposal D Cabinet pre-loaded with this Darkroom photo
+                    Box(
+                        modifier = Modifier
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(PlataColors.MechanicalRed.copy(alpha = 0.88f))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(7.dp))
+                            .clickable {
+                                audio.playFilterClick()
+                                onOpenFilmCatalog()
+                            }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${tr("完整柜台")} ›",
+                            color = Color.White,
+                            fontSize = 9.8.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 

@@ -1,7 +1,11 @@
 package com.plata.darkroom.ui.catalog
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,6 +56,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -121,6 +126,23 @@ private enum class CabinetSort(val labelKey: String) {
     }
 }
 
+private enum class CatalogSceneMode(val labelZh: String) {
+    DAYLIGHT("日景"),
+    NIGHT("夜景"),
+    MY_SHOT("底片")
+}
+
+private enum class CatalogBaselineMode(val labelZh: String) {
+    NEUTRAL("中性灰"),
+    BARE_LENS("无滤镜"),
+    COLOR_RAW("彩色原图");
+
+    fun next(): CatalogBaselineMode {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+}
+
 private class HorizontalSplitShape(private val fraction: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val w = (size.width * fraction.coerceIn(0f, 1f))
@@ -146,7 +168,10 @@ fun FilmCatalogSheet(
     userLatestPhoto: Bitmap?,
     maxAutoGain: Float,
     audio: PlataAudioHaptics,
+    defaultToUserPhoto: Boolean = false,
     onSelectRecipe: (FilmRecipe) -> Unit,
+    onSelectFilter: ((OpticalColorFilter) -> Unit)? = null,
+    onOpenFilterCatalog: (() -> Unit)? = null,
     onDeleteCustomRecipe: (String) -> Unit,
     onOpenRecipeImport: () -> Unit,
     onDismiss: () -> Unit
@@ -155,6 +180,13 @@ fun FilmCatalogSheet(
 
     val appContext = LocalContext.current.applicationContext
     val density = LocalDensity.current
+
+    val nightSamplePhoto = remember(appContext) {
+        runCatching {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 1 }
+            BitmapFactory.decodeResource(appContext.resources, R.drawable.sample_night_reference, opts)
+        }.getOrNull() ?: samplePhoto
+    }
 
     // Pre-warm all box art thumbnails on background IO thread for 60fps shelf scrolling
     LaunchedEffect(recipes) {
@@ -166,11 +198,23 @@ fun FilmCatalogSheet(
     }
 
     var candidateId by remember { mutableStateOf(currentLoadedRecipe.id) }
+    var candidateFilter by remember { mutableStateOf(activeFilter) }
+    var mountedFilter by remember { mutableStateOf(activeFilter) }
+    var didUserOverrideFilter by remember { mutableStateOf(false) }
     var inspectedRecipeId by remember { mutableStateOf<String?>(null) }
     var activeCategory by remember { mutableStateOf(CabinetFilter.ALL) }
     var activeSort by remember { mutableStateOf(CabinetSort.DEFAULT) }
     var isDatasheetMode by remember { mutableStateOf(false) }
-    var useUserPhoto by remember { mutableStateOf(false) }
+    var sceneMode by remember {
+        mutableStateOf(
+            when {
+                defaultToUserPhoto && userLatestPhoto != null -> CatalogSceneMode.MY_SHOT
+                activeFilter.prefersNightSample -> CatalogSceneMode.NIGHT
+                else -> CatalogSceneMode.DAYLIGHT
+            }
+        )
+    }
+    var baselineMode by remember { mutableStateOf(CatalogBaselineMode.NEUTRAL) }
     var splitRatio by remember { mutableFloatStateOf(0.50f) }
     var didHitCenter by remember { mutableStateOf(true) }
     var stageWidthPx by remember { mutableFloatStateOf(600f) }
@@ -194,20 +238,46 @@ fun FilmCatalogSheet(
 
     val candidate = recipes.firstOrNull { it.id == candidateId } ?: currentLoadedRecipe
     val inspectedRecipe = inspectedRecipeId?.let { id -> recipes.firstOrNull { it.id == id } }
-    val previewBmp = if (useUserPhoto && userLatestPhoto != null) userLatestPhoto else samplePhoto
-
-    val candidateFilter = if (candidate.defaultFilter != OpticalColorFilter.OFF) {
-        candidate.defaultFilter
+    val availableScenes = if (userLatestPhoto != null) {
+        listOf(CatalogSceneMode.DAYLIGHT, CatalogSceneMode.NIGHT, CatalogSceneMode.MY_SHOT)
     } else {
-        activeFilter
+        listOf(CatalogSceneMode.DAYLIGHT, CatalogSceneMode.NIGHT)
     }
+    val previewBmp = when (sceneMode) {
+        CatalogSceneMode.DAYLIGHT -> samplePhoto
+        CatalogSceneMode.NIGHT -> nightSamplePhoto ?: samplePhoto
+        CatalogSceneMode.MY_SHOT -> userLatestPhoto ?: samplePhoto
+    }
+
     val leftParams = DarkroomParams.fromRecipe(
         recipe = candidate,
         activeFilter = candidateFilter,
         grainSeed = 23.7f,
         maxAutoGain = maxAutoGain
     )
-    val rightParams = DarkroomParams.NEUTRAL_DIGITAL_REFERENCE.copy(maxAutoGain = maxAutoGain)
+    val rightParams = when (baselineMode) {
+        CatalogBaselineMode.NEUTRAL -> DarkroomParams.NEUTRAL_DIGITAL_REFERENCE.copy(maxAutoGain = maxAutoGain)
+        CatalogBaselineMode.BARE_LENS -> DarkroomParams.fromRecipe(
+            recipe = candidate,
+            activeFilter = OpticalColorFilter.OFF,
+            grainSeed = 23.7f,
+            maxAutoGain = maxAutoGain
+        )
+        CatalogBaselineMode.COLOR_RAW -> leftParams.copy(showOriginal = true)
+    }
+
+    val selectCandidateFilter: (OpticalColorFilter) -> Unit = { chosen ->
+        audio.playFilterClick()
+        candidateFilter = chosen
+        didUserOverrideFilter = true
+        if (sceneMode != CatalogSceneMode.MY_SHOT) {
+            if (chosen.prefersNightSample && sceneMode == CatalogSceneMode.DAYLIGHT) {
+                sceneMode = CatalogSceneMode.NIGHT
+            } else if (!chosen.prefersNightSample && chosen != OpticalColorFilter.OFF && sceneMode == CatalogSceneMode.NIGHT) {
+                sceneMode = CatalogSceneMode.DAYLIGHT
+            }
+        }
+    }
 
     val comparisonStage: @Composable (Modifier) -> Unit = { stageMod ->
         Row(
@@ -242,16 +312,17 @@ fun FilmCatalogSheet(
                 ) {
                     Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(PlataColors.MechanicalRed))
                     Text(
-                        text = candidate.name,
+                        text = if (candidateFilter == OpticalColorFilter.OFF) candidate.name else "${candidate.name} · ${candidateFilter.code}",
                         color = Color.White,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
                     )
                 }
             }
 
-            // Right Identical Vertical Portrait: Pure Neutral Reference B&W
+            // Right Identical Vertical Portrait: Neutral / Bare Lens / Original Color Reference
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -273,10 +344,14 @@ fun FilmCatalogSheet(
                         .clip(RoundedCornerShape(5.dp))
                         .background(Color.Black.copy(alpha = 0.76f))
                         .border(0.7.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(5.dp))
+                        .clickable {
+                            audio.playSwitchSnap()
+                            baselineMode = baselineMode.next()
+                        }
                         .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = tr("中性灰"),
+                        text = tr(baselineMode.labelZh),
                         color = PlataColors.BrushedSilver,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -284,26 +359,25 @@ fun FilmCatalogSheet(
                     )
                 }
 
-                if (userLatestPhoto != null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(7.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(Color.Black.copy(alpha = 0.76f))
-                            .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
-                            .clickable {
-                                audio.playSwitchSnap()
-                                useUserPhoto = !useUserPhoto
-                            }
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = if (useUserPhoto) tr("底片 ⇄") else tr("样片 ⇄"),
-                            color = PlataColors.BrushedSilver,
-                            fontSize = 8.8.sp
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color.Black.copy(alpha = 0.76f))
+                        .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
+                        .clickable {
+                            audio.playSwitchSnap()
+                            val idx = availableScenes.indexOf(sceneMode).coerceAtLeast(0)
+                            sceneMode = availableScenes[(idx + 1) % availableScenes.size]
+                        }
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "${tr(sceneMode.labelZh)} ⇄",
+                        color = PlataColors.BrushedSilver,
+                        fontSize = 8.8.sp
+                    )
                 }
             }
         }
@@ -517,6 +591,9 @@ fun FilmCatalogSheet(
                                             if (shouldLoad && dragged != null) {
                                                 audio.playFilmLoad()
                                                 onSelectRecipe(dragged)
+                                                if (didUserOverrideFilter || candidateFilter != activeFilter) {
+                                                    onSelectFilter?.invoke(candidateFilter)
+                                                }
                                                 onDismiss()
                                             }
                                         },
@@ -595,10 +672,24 @@ fun FilmCatalogSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     userScrollEnabled = (draggingRecipe == null),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
+                    item(key = "standing_filter_disc_shelf") {
+                        StandingOpticalFilterShelfRow(
+                            candidateFilter = candidateFilter,
+                            mountedFilter = mountedFilter,
+                            canMountFilter = (onSelectFilter != null),
+                            onSelectFilter = selectCandidateFilter,
+                            onMountFilter = {
+                                audio.playSwitchSnap()
+                                mountedFilter = candidateFilter
+                                onSelectFilter?.invoke(candidateFilter)
+                            },
+                            onOpenSpecs = onOpenFilterCatalog
+                        )
+                    }
                     itemsIndexed(
                         items = shelfRows,
                         key = { idx, row -> "shelf_${idx}_${row.joinToString("_") { it.id }}" }
@@ -612,6 +703,9 @@ fun FilmCatalogSheet(
                                 audio.playDetentTick()
                                 candidateId = stock.id
                                 inspectedRecipeId = stock.id
+                                if (!didUserOverrideFilter && stock.defaultFilter != OpticalColorFilter.OFF) {
+                                    candidateFilter = stock.defaultFilter
+                                }
                             },
                             onStartDrag = { stock, rootPos ->
                                 audio.playSwitchSnap()
@@ -636,21 +730,12 @@ fun FilmCatalogSheet(
                                 if (shouldLoad && dragged != null) {
                                     audio.playFilmLoad()
                                     onSelectRecipe(dragged)
+                                    if (didUserOverrideFilter || candidateFilter != activeFilter) {
+                                        onSelectFilter?.invoke(candidateFilter)
+                                    }
                                     onDismiss()
                                 }
                             }
-                        )
-                    }
-                    item {
-                        Text(
-                            text = tr("长按拖至底部装卷"),
-                            color = PlataColors.TextMuted.copy(alpha = 0.72f),
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
                         )
                     }
                 }
@@ -871,7 +956,7 @@ fun FilmCatalogSheet(
             // Unfolded tall-portrait foldables (e.g. Z Fold portrait ~0.65-0.85) stay vertical so the dual A/B
             // comparison never gets squished into narrow portrait slivers that crop faces!
             val isTwoColumn = maxWidth > maxHeight * 1.05f
-            val portraitStageHeight = (maxHeight * 0.30f).coerceIn(214.dp, 320.dp)
+            val portraitStageHeight = (maxHeight * 0.255f).coerceIn(196.dp, 268.dp)
 
             Column(modifier = Modifier.fillMaxSize()) {
                 // Brushed Gunmetal Cabinet Header Plate
@@ -892,7 +977,7 @@ fun FilmCatalogSheet(
                         MachinedSlottedScrew(diameter = 9.dp)
                         CrimsonPilotDot(size = 6.dp, glow = true)
                         Text(
-                            text = "Ag47 · ${tr("胶卷陈列柜")}",
+                            text = "Ag47 · ${tr("胶卷与滤镜")}",
                             color = Color.White,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -1280,6 +1365,361 @@ private fun SmokedWalnutShelfRow(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Proposal D (Android 1:1): Standing 3/4 CNC Optical Glass Filter Disc Shelf
+ * matching the smoked-walnut + brushed-steel cabinet perspective directly above the film shelves.
+ */
+@Composable
+private fun StandingOpticalFilterShelfRow(
+    candidateFilter: OpticalColorFilter,
+    mountedFilter: OpticalColorFilter,
+    canMountFilter: Boolean,
+    onSelectFilter: (OpticalColorFilter) -> Unit,
+    onMountFilter: () -> Unit,
+    onOpenSpecs: (() -> Unit)?
+) {
+    val filters = OpticalColorFilter.entries
+    val filterChanged = candidateFilter != mountedFilter
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                Brush.verticalGradient(listOf(Color(0xFF1D1714), Color(0xFF14100E)))
+            )
+            .border(0.6.dp, Color(0x30C8A986), RoundedCornerShape(8.dp))
+    ) {
+        // Warm overhead glow + receding titanium deck + 7 standing 3/4 CNC filter discs
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .align(Alignment.TopCenter)
+                    .background(Brush.verticalGradient(listOf(Color(0x28FFE4B8), Color.Transparent)))
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(21.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xCC24262A), Color(0xF03D4046), Color(0xFF2B2D32))
+                        )
+                    )
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp)
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                filters.forEach { f ->
+                    val isSel = (f == candidateFilter)
+                    StandingOpticalFilterDisc(
+                        filter = f,
+                        isSelected = isSel,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onSelectFilter(f) }
+                    )
+                }
+            }
+        }
+
+        // Brushed-steel horizontal code rail: UV · Y2 · O2 · R25 · G11 · BM · ST + Crimson active underline
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.2.dp)
+                .background(Color(0x66FFFFFF))
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color(0xFFA2A5AC), Color(0xFF7D8088))))
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            filters.forEach { f ->
+                val isSel = (f == candidateFilter)
+                val codeLabel = if (f == OpticalColorFilter.OFF) "UV" else f.code
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onSelectFilter(f) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = codeLabel,
+                        color = if (isSel) Color(0xFF101114) else Color(0xFF2E3036),
+                        fontSize = 9.2.sp,
+                        fontWeight = if (isSel) FontWeight.Black else FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(if (isSel) 22.dp else 0.dp)
+                            .height(2.2.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(if (isSel) PlataColors.MechanicalRed else Color.Transparent)
+                    )
+                }
+            }
+        }
+
+        // Engraved Mood Tagline & Filter Mount Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color(0xFF34363C), Color(0xFF202227))))
+                .padding(horizontal = 9.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                    .then(if (onOpenSpecs != null) Modifier.clickable { onOpenSpecs() } else Modifier)
+                    .padding(horizontal = 8.dp, vertical = 3.5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                CrimsonPilotDot(size = 4.5.dp, glow = false)
+                Text(
+                    text = "${tr(candidateFilter.labelZh)} · ${tr(candidateFilter.moodTaglineZh)}",
+                    color = Color(0xFFE6E6EA),
+                    fontSize = 9.8.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    text = "· ${tr(candidateFilter.opticalSpecBadge)}",
+                    color = PlataColors.TextMuted,
+                    fontSize = 8.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
+            }
+
+            if (canMountFilter) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (filterChanged) PlataColors.MechanicalRed else Color.White.copy(alpha = 0.08f))
+                        .border(
+                            0.6.dp,
+                            if (filterChanged) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.14f),
+                            RoundedCornerShape(50)
+                        )
+                        .then(if (filterChanged) Modifier.clickable { onMountFilter() } else Modifier)
+                        .padding(horizontal = 8.dp, vertical = 3.5.dp)
+                ) {
+                    Text(
+                        text = if (filterChanged) tr("装上") else tr("✓ 已装"),
+                        color = if (filterChanged) Color.White else PlataColors.BrushedSilverMid,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StandingOpticalFilterDisc(
+    filter: OpticalColorFilter,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val liftY by animateDpAsState(
+        targetValue = if (isSelected) (-4.5).dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "discLift"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.08f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "discScale"
+    )
+    val causticColor = when (filter) {
+        OpticalColorFilter.OFF -> Color(0xFF9ED6E6)
+        OpticalColorFilter.Y2 -> Color(0xFFF5CC29)
+        OpticalColorFilter.O2 -> Color(0xFFF27A1A)
+        OpticalColorFilter.R25 -> Color(0xFFEB2429)
+        OpticalColorFilter.G11 -> Color(0xFF29C757)
+        OpticalColorFilter.BM -> Color(0xFFDBD1C2)
+        OpticalColorFilter.ST -> Color(0xFFCCE0FF)
+    }
+    val glassColors = when (filter) {
+        OpticalColorFilter.OFF -> listOf(Color(0x4DC7EBF5), Color(0x288FBCC7), Color(0x47B8E6F0))
+        OpticalColorFilter.Y2 -> listOf(Color(0xDBFAD933), Color(0xC2C2990F), Color(0xE0EBC21F))
+        OpticalColorFilter.O2 -> listOf(Color(0xE0F58524), Color(0xCCB8470A), Color(0xE6E6701A))
+        OpticalColorFilter.R25 -> listOf(Color(0xEBE02429), Color(0xE075080D), Color(0xEBC2171C))
+        OpticalColorFilter.G11 -> listOf(Color(0xE02EBD57), Color(0xD60D5C24), Color(0xE6249E47))
+        OpticalColorFilter.BM -> listOf(Color(0xC2C7BAAB), Color(0xB3857A70), Color(0xC7A89E94))
+        OpticalColorFilter.ST -> listOf(Color(0x52DBEBFF), Color(0x2E99A8BD), Color(0x4CD6E6FA))
+    }
+    val isBlackBarrel = (filter == OpticalColorFilter.BM)
+
+    Box(
+        modifier = modifier.height(60.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+        ) {
+            val h = size.height
+            val w = size.width
+            val discH = (h * 0.80f).coerceAtMost(w * 1.10f)
+            val faceW = discH * 0.84f
+            val liftPx = liftY.toPx()
+            val scaledH = discH * scale
+            val scaledW = faceW * scale
+            val cx = w * 0.5f
+            val baseY = h - 4.dp.toPx()
+            val barrelDx = 3.8.dp.toPx()
+
+            // 1) Colored optical caustic glow pool on the shelf floor
+            drawOval(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        causticColor.copy(alpha = if (isSelected) 0.76f else 0.42f),
+                        causticColor.copy(alpha = if (isSelected) 0.32f else 0.14f),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, baseY + 1.dp.toPx()),
+                    radius = faceW * 0.74f
+                ),
+                topLeft = Offset(cx - faceW * 0.68f, baseY - 5.dp.toPx()),
+                size = Size(faceW * 1.36f, 13.dp.toPx())
+            )
+
+            // 2) Milled dark recessed slot shadow
+            drawOval(
+                color = Color.Black.copy(alpha = 0.86f),
+                topLeft = Offset(cx - faceW * 0.44f, baseY - 2.dp.toPx()),
+                size = Size(faceW * 0.90f, 3.8.dp.toPx())
+            )
+
+            val topY = baseY - scaledH + liftPx
+            val frontLeft = cx - scaledW * 0.5f - barrelDx * 0.4f
+
+            // 3) Rear 3D extruded machined knurled barrel rim (hollow stroke so clear UV/ST glass stays transparent!)
+            val rearStroke = 3.4.dp.toPx()
+            drawOval(
+                brush = Brush.verticalGradient(
+                    colors = if (isBlackBarrel) {
+                        listOf(Color(0xFF4C4E54), Color(0xFF23252A), Color(0xFF141518))
+                    } else if (isSelected) {
+                        listOf(Color(0xFFE0E3E8), Color(0xFF7B7F88), Color(0xFF474A52))
+                    } else {
+                        listOf(Color(0xFFAEB2BA), Color(0xFF5C6068), Color(0xFF33353B))
+                    },
+                    startY = topY,
+                    endY = topY + scaledH
+                ),
+                topLeft = Offset(frontLeft + barrelDx + rearStroke * 0.5f, topY + 0.4.dp.toPx() + rearStroke * 0.5f),
+                size = Size((scaledW - rearStroke).coerceAtLeast(4f), (scaledH - rearStroke).coerceAtLeast(4f)),
+                style = Stroke(width = rearStroke)
+            )
+
+            // 4) Coated optical glass disc face (truly translucent over smoked-walnut backdrop!)
+            val glassInset = 2.6.dp.toPx()
+            val gLeft = frontLeft + glassInset
+            val gTop = topY + glassInset
+            val gW = (scaledW - glassInset * 2f).coerceAtLeast(4f)
+            val gH = (scaledH - glassInset * 2f).coerceAtLeast(4f)
+            drawOval(
+                brush = Brush.linearGradient(
+                    colors = glassColors,
+                    start = Offset(gLeft, gTop),
+                    end = Offset(gLeft + gW, gTop + gH)
+                ),
+                topLeft = Offset(gLeft, gTop),
+                size = Size(gW, gH)
+            )
+
+            // Top-left specular highlight arc
+            drawOval(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (filter == OpticalColorFilter.BM) 0.26f else 0.44f),
+                        Color.White.copy(alpha = 0.07f),
+                        Color.Transparent
+                    ),
+                    start = Offset(gLeft, gTop),
+                    end = Offset(gLeft + gW * 0.65f, gTop + gH * 0.65f)
+                ),
+                topLeft = Offset(gLeft + 1.dp.toPx(), gTop + 1.dp.toPx()),
+                size = Size(gW - 2.dp.toPx(), gH - 2.dp.toPx())
+            )
+
+            // ST laser-etched 4-point cross-screen diffraction lines
+            if (filter == OpticalColorFilter.ST) {
+                val gCx = gLeft + gW * 0.5f
+                val gCy = gTop + gH * 0.5f
+                val r = minOf(gW, gH) * 0.44f
+                val lineColor = Color.White.copy(alpha = 0.62f)
+                val sw = 0.75.dp.toPx()
+                drawLine(lineColor, Offset(gCx - r, gCy), Offset(gCx + r, gCy), strokeWidth = sw)
+                drawLine(lineColor, Offset(gCx, gCy - r), Offset(gCx, gCy + r), strokeWidth = sw)
+                drawLine(lineColor, Offset(gCx - r * 0.72f, gCy - r * 0.72f), Offset(gCx + r * 0.72f, gCy + r * 0.72f), strokeWidth = sw)
+                drawLine(lineColor, Offset(gCx + r * 0.72f, gCy - r * 0.72f), Offset(gCx - r * 0.72f, gCy + r * 0.72f), strokeWidth = sw)
+            }
+
+            // 5) Inner dark retaining groove (hollow stroke)
+            val grooveInset = 2.4.dp.toPx()
+            drawOval(
+                color = Color.Black.copy(alpha = 0.70f),
+                topLeft = Offset(frontLeft + grooveInset, topY + grooveInset),
+                size = Size((scaledW - grooveInset * 2f).coerceAtLeast(4f), (scaledH - grooveInset * 2f).coerceAtLeast(4f)),
+                style = Stroke(width = 1.3.dp.toPx())
+            )
+
+            // 6) Front CNC machined bezel ring (hollow metallic stroke)
+            val frontStroke = 2.5.dp.toPx()
+            drawOval(
+                brush = Brush.linearGradient(
+                    colors = if (isBlackBarrel) {
+                        listOf(Color(0xFF5C5F66), Color(0xFF282A2E), Color(0xFF141518))
+                    } else if (isSelected) {
+                        listOf(Color(0xFFF5F6FA), Color(0xFF9EA2AC), Color(0xFF575A62))
+                    } else {
+                        listOf(Color(0xFFC2C6CE), Color(0xFF70747D), Color(0xFF3D4047))
+                    },
+                    start = Offset(frontLeft, topY),
+                    end = Offset(frontLeft + scaledW, topY + scaledH)
+                ),
+                topLeft = Offset(frontLeft + frontStroke * 0.5f, topY + frontStroke * 0.5f),
+                size = Size((scaledW - frontStroke).coerceAtLeast(4f), (scaledH - frontStroke).coerceAtLeast(4f)),
+                style = Stroke(width = frontStroke)
+            )
         }
     }
 }

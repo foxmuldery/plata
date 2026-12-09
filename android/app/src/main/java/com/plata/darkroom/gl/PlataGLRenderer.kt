@@ -8,6 +8,7 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
+import com.plata.darkroom.model.AndroidPerformanceTier
 import com.plata.darkroom.model.DarkroomParams
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -28,6 +29,7 @@ class PlataGLRenderer(
     private val paramsRef = AtomicReference(DarkroomParams())
     private val pendingBitmap = AtomicReference<Bitmap?>(null)
     private val liveFrameCounter = AtomicInteger(0)
+    private val performanceTier: AndroidPerformanceTier = AndroidPerformanceTier.detect(appContext)
 
     @Volatile
     var useExternalCamera: Boolean = false
@@ -143,10 +145,23 @@ class PlataGLRenderer(
 
         val bmp = pendingBitmap.getAndSet(null)
         if (bmp != null && !bmp.isRecycled) {
-            bitmapWidth = bmp.width.coerceAtLeast(1)
-            bitmapHeight = bmp.height.coerceAtLeast(1)
+            val maxEdge = performanceTier.darkroomPreviewMaxEdge
+            val longest = maxOf(bmp.width, bmp.height)
+            val uploadBmp = if (longest > maxEdge && longest > 0) {
+                val ratio = maxEdge.toFloat() / longest.toFloat()
+                val tw = (bmp.width * ratio).toInt().coerceAtLeast(1)
+                val th = (bmp.height * ratio).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(bmp, tw, th, true)
+            } else {
+                bmp
+            }
+            bitmapWidth = uploadBmp.width.coerceAtLeast(1)
+            bitmapHeight = uploadBmp.height.coerceAtLeast(1)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture2DId)
-            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bmp, 0)
+            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, uploadBmp, 0)
+            if (uploadBmp !== bmp) {
+                uploadBmp.recycle()
+            }
         }
 
         val params = paramsRef.get()
@@ -222,7 +237,8 @@ class PlataGLRenderer(
             targetHeight = surfaceHeight,
             params = params,
             effectiveGrainSeed = effectiveSeed,
-            targetFbo = 0
+            targetFbo = 0,
+            maxHalationCascades = if (drawOes) performanceTier.liveHalationMaxCascades else 4
         )
     }
 

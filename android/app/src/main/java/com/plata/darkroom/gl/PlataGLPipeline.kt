@@ -269,7 +269,8 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         targetHeight: Int,
         params: DarkroomParams,
         effectiveGrainSeed: Float,
-        targetFbo: Int = 0
+        targetFbo: Int = 0,
+        maxHalationCascades: Int = 4
     ): Boolean {
         val safeW = max(targetWidth, 4)
         val safeH = max(targetHeight, 4)
@@ -416,14 +417,15 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             runBlur(texs[1], fbos[2], qW, qH, 0f, narrowStepY, false)
             runBlur(texs[2], fbos[3], eW, eH, wideStepX, 0f, false)
             runBlur(texs[3], fbos[4], eW, eH, 0f, wideStepY, false)
-            // Nyquist-safe tightly-overlapping 1/8-res cascaded Gaussian passes for silky, isotropic 800T / Black-Mist bloom
+            // Nyquist-safe tightly-overlapping 1/8-res cascaded Gaussian passes for silky, isotropic Black-Mist bloom
             if (effHalRadius > 0.020f) {
                 val scale = (effHalRadius / 0.020f).coerceIn(1.0f, 2.8f)
-                val passes = when {
+                val basePasses = when {
                     effHalRadius > 0.044f -> 4
                     effHalRadius > 0.032f -> 3
                     else -> 2
                 }
+                val passes = min(basePasses, max(1, maxHalationCascades))
                 for (pIdx in 0 until passes) {
                     val mult = (1.15f + pIdx * 0.28f) * (1.0f + (scale - 1.0f) * 0.25f).coerceAtMost(1.45f)
                     val stepX = wideStepX * mult

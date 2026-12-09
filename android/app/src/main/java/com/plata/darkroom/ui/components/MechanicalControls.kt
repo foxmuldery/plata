@@ -170,14 +170,29 @@ fun PlataGLViewport(
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
+            val screenDensity = ctx.resources.displayMetrics.density.coerceAtLeast(1f)
+            val viewfinderScale = (2.0f / screenDensity).coerceIn(0.55f, 1.0f)
             GLSurfaceView(ctx).apply {
                 setEGLContextClientVersion(3)
                 preserveEGLContextOnPause = true
                 setRenderer(renderer)
-                renderMode = if (useExternalCamera) {
-                    GLSurfaceView.RENDERMODE_CONTINUOUSLY
-                } else {
-                    GLSurfaceView.RENDERMODE_WHEN_DIRTY
+                // Event-driven rendering: live camera fires requestRender() per SurfaceTexture frame,
+                // avoiding redundant GPU redraws on 120Hz panels when camera outputs 30/60fps (#886).
+                renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+                addOnLayoutChangeListener { v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                    val w = right - left
+                    val h = bottom - top
+                    val oldW = oldRight - oldLeft
+                    val oldH = oldBottom - oldTop
+                    if (w > 0 && h > 0 && (w != oldW || h != oldH)) {
+                        if (renderer.useExternalCamera && viewfinderScale < 0.96f) {
+                            val targetW = (w * viewfinderScale).roundToInt().coerceAtLeast(2)
+                            val targetH = (h * viewfinderScale).roundToInt().coerceAtLeast(2)
+                            (v as? GLSurfaceView)?.holder?.setFixedSize(targetW, targetH)
+                        } else {
+                            (v as? GLSurfaceView)?.holder?.setSizeFromLayout()
+                        }
+                    }
                 }
                 glViewRef = this
             }
@@ -189,18 +204,19 @@ fun PlataGLViewport(
             if (!useExternalCamera) {
                 renderer.setBitmap(bitmap)
             }
-            val desiredMode = if (useExternalCamera) {
-                GLSurfaceView.RENDERMODE_CONTINUOUSLY
-            } else {
-                GLSurfaceView.RENDERMODE_WHEN_DIRTY
+            if (wasExternal != useExternalCamera && view.width > 0 && view.height > 0) {
+                val screenDensity = view.resources.displayMetrics.density.coerceAtLeast(1f)
+                val viewfinderScale = (2.0f / screenDensity).coerceIn(0.55f, 1.0f)
+                if (useExternalCamera && viewfinderScale < 0.96f) {
+                    view.holder.setFixedSize(
+                        (view.width * viewfinderScale).roundToInt().coerceAtLeast(2),
+                        (view.height * viewfinderScale).roundToInt().coerceAtLeast(2)
+                    )
+                } else {
+                    view.holder.setSizeFromLayout()
+                }
             }
-            val modeChanged = (view.renderMode != desiredMode)
-            if (modeChanged) {
-                view.renderMode = desiredMode
-            }
-            if (desiredMode == GLSurfaceView.RENDERMODE_WHEN_DIRTY || modeChanged || (!wasExternal && useExternalCamera)) {
-                view.requestRender()
-            }
+            view.requestRender()
         }
     )
 }

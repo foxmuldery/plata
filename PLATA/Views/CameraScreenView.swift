@@ -165,6 +165,9 @@ struct CameraScreenView: View {
                 let args = ProcessInfo.processInfo.arguments
                 let env = ProcessInfo.processInfo.environment
                 if args.contains("-PLATA_PREVIEW_CATALOG") || env["PLATA_LAUNCH_CATALOG"] == "1" {
+                    if let fCode = env["PLATA_LAUNCH_FILTER_CODE"], let parsed = OpticalColorFilter(rawValue: fCode) {
+                        activeFilter = parsed
+                    }
                     showFilmCatalog = true
                 } else if env["PLATA_LAUNCH_FILTER_CATALOG"] == "1" {
                     if let fCode = env["PLATA_LAUNCH_FILTER_CODE"], let parsed = OpticalColorFilter(rawValue: fCode) {
@@ -251,9 +254,19 @@ struct CameraScreenView: View {
                 activeFilter: activeFilter,
                 onSelectStock: { chosen in
                     recipeStore.selectStock(chosen.id)
-                    activeFilter = chosen.params.defaultFilter
-                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Loaded preset from catalog: \(chosen.code) (filter=\(chosen.params.defaultFilter.rawValue))")
+                    if chosen.params.defaultFilter != .off {
+                        activeFilter = chosen.params.defaultFilter
+                    }
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Loaded preset from catalog: \(chosen.code) (filter=\(activeFilter.rawValue))")
                     showStatus(l10n.trf("已装入 · %@", chosen.code))
+                },
+                onSelectFilter: { chosenFilter in
+                    withAnimation(PlataMotion.resolve(PlataMotion.detentSlide, reduceMotion: reduceMotion)) {
+                        activeFilter = chosenFilter
+                    }
+                    triggerFilterEdgeFeedback()
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", "Mounted optical filter from cabinet: \(chosenFilter.rawValue)")
+                    showStatus(chosenFilter.localizedTitle)
                 }
             )
             .environmentObject(recipeStore)

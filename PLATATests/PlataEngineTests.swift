@@ -1738,4 +1738,25 @@ final class PlataEngineTests: XCTestCase {
             XCTAssertNotNil(MonochromeEngine.shared.renderFinalPrint(source: sample, format: .threeTwo, config: irStockCfg, longEdge: 480))
         }
     }
+
+    func testV2911ProposalDFilterMoodAndThreeTierPerformanceProfile() {
+        // #884: Every optical filter has non-empty photography mood tagline & spec badge
+        for f in OpticalColorFilter.allCases {
+            XCTAssertFalse(f.moodTaglineZh.isEmpty, "Filter \(f.rawValue) missing moodTaglineZh")
+            XCTAssertFalse(f.opticalSpecBadge.isEmpty, "Filter \(f.rawValue) missing opticalSpecBadge")
+        }
+        XCTAssertTrue(OpticalColorFilter.bm.prefersNightSample)
+        XCTAssertTrue(OpticalColorFilter.st.prefersNightSample)
+        XCTAssertFalse(OpticalColorFilter.r25.prefersNightSample)
+
+        // #886: Universal 2.0x live viewfinder scale across all iPhone tiers + monotonic tier headroom
+        for tier in DevicePerformanceTier.allCases {
+            XCTAssertLessThanOrEqual(tier.liveViewfinderMaxScale, 2.0)
+            XCTAssertGreaterThanOrEqual(tier.liveViewfinderMaxScale, 1.0)
+        }
+        XCTAssertLessThan(DevicePerformanceTier.classic.darkroomPreviewMaxEdge, DevicePerformanceTier.balanced.darkroomPreviewMaxEdge)
+        XCTAssertLessThan(DevicePerformanceTier.balanced.darkroomPreviewMaxEdge, DevicePerformanceTier.flagship.darkroomPreviewMaxEdge)
+        XCTAssertLessThan(DevicePerformanceTier.classic.liveHalationMaxCascades, DevicePerformanceTier.flagship.liveHalationMaxCascades)
+        XCTAssertLessThan(DevicePerformanceTier.classic.maxConcurrentCaptures, DevicePerformanceTier.flagship.maxConcurrentCaptures)
+    }
 }

@@ -119,6 +119,19 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
         self == .bm || self == .st
     }
 
+    /// Concise photography-style effect mood phrase displayed under the Standing Filter Disc Shelf.
+    var moodTaglineZh: String {
+        switch self {
+        case .off: return PlataL10n.translate("原色本底 · 自然灰阶")
+        case .y2:  return PlataL10n.translate("轻压蓝天 · 街拍常挂")
+        case .o2:  return PlataL10n.translate("立体云层 · 砖石肌理")
+        case .r25: return PlataL10n.translate("暴风暗天 · 高反差人像")
+        case .g11: return PlataL10n.translate("细腻肤质 · 葱郁枝叶")
+        case .bm:  return PlataL10n.translate("电影光晕 · 柔焦暗部")
+        case .st:  return PlataL10n.translate("夜景星芒 · 霓虹十字")
+        }
+    }
+
     var opticalSummaryZh: String {
         switch self {
         case .off: return PlataL10n.translate("全可见光谱直通，忠实呈现当前胶卷原始影调与银盐颗粒")
@@ -364,6 +377,118 @@ enum HardwarePipelineTier: String, Sendable {
         switch self {
         case .highSpeedOptical: return PlataL10n.translate("高速锁定")
         case .flagshipAdaptive: return PlataL10n.translate("旗舰智能")
+        }
+    }
+}
+
+/// Three-tier hardware performance profile (iOS/iPadOS) with live thermal downshifting.
+/// Director #886 consensus: ALL tiers (including Flagship) lock live monochrome viewfinder scale to 2.0×
+/// to maximize frame rate, thermal headroom, and fast shutter/export turnaround; full-res export stays untouched.
+enum DevicePerformanceTier: String, CaseIterable, Identifiable, Codable, Sendable {
+    /// <= 4.8 GB RAM (iPhone XS / XS Max / XR / 11 / 12 / 13 / SE)
+    case classic = "CLASSIC"
+    /// 4.8–6.8 GB RAM (iPhone 12 Pro / 13 Pro / 14 / 15)
+    case balanced = "BALANCED"
+    /// >= 8 GB RAM (iPhone 15 Pro / 16 / 17 / M-series iPad)
+    case flagship = "FLAGSHIP"
+
+    var id: String { rawValue }
+
+    static var detectedHardwareTier: DevicePerformanceTier {
+        let mem = ProcessInfo.processInfo.physicalMemory
+        if mem <= 4_800_000_000 { return .classic }
+        if mem <= 6_800_000_000 { return .balanced }
+        return .flagship
+    }
+
+    /// Thread-safe live tier automatically stepping down one level when device hits serious/critical thermal state.
+    static var currentThermalAware: DevicePerformanceTier {
+        let base = detectedHardwareTier
+        let thermal = ProcessInfo.processInfo.thermalState
+        if thermal == .critical { return .classic }
+        if thermal == .serious {
+            switch base {
+            case .flagship: return .balanced
+            case .balanced, .classic: return .classic
+            }
+        }
+        return base
+    }
+
+    var localizedLabel: String {
+        switch self {
+        case .classic:  return PlataL10n.translate("经典省电 (4GB)")
+        case .balanced: return PlataL10n.translate("均衡流畅 (6GB)")
+        case .flagship: return PlataL10n.translate("旗舰高帧 (8GB+)")
+        }
+    }
+
+    /// Universal 2.0× live viewfinder Metal scale across ALL iPhone tiers (#886) for high FPS & cooler capture.
+    var liveViewfinderMaxScale: CGFloat {
+        ProcessInfo.processInfo.isiOSAppOnMac ? 1.0 : 2.0
+    }
+
+    /// Minimum interval between live camera viewfinder redraws (0.0 = unlocked native camera 60fps).
+    var liveMinFrameInterval: CFTimeInterval {
+        if ProcessInfo.processInfo.isiOSAppOnMac { return 1.0 / 24.0 }
+        switch self {
+        case .classic:  return 1.0 / 32.0
+        case .balanced: return 0.0
+        case .flagship: return 0.0
+        }
+    }
+
+    /// Live Pass-2 halation cascade count cap (offscreen EXPOSE export always renders full cascades).
+    var liveHalationMaxCascades: Int {
+        switch self {
+        case .classic:  return 2
+        case .balanced: return 3
+        case .flagship: return 4
+        }
+    }
+
+    /// Working preview resolution cap in Darkroom & Print Room (untouched full-res negative used on EXPOSE).
+    var darkroomPreviewMaxEdge: CGFloat {
+        switch self {
+        case .classic:  return 1600
+        case .balanced: return 2400
+        case .flagship: return 3200
+        }
+    }
+
+    /// Dual comparison preview resolution cap in Film & Optical Filter catalogs.
+    var catalogPreviewMaxEdge: CGFloat {
+        switch self {
+        case .classic:  return 768
+        case .balanced: return 1024
+        case .flagship: return 1120
+        }
+    }
+
+    /// In-flight shutter capture pipeline concurrency cap.
+    var maxConcurrentCaptures: Int {
+        switch self {
+        case .classic:  return 1
+        case .balanced: return 2
+        case .flagship: return 3
+        }
+    }
+}
+
+enum PerformanceProfilePreference: String, CaseIterable, Identifiable, Codable, Sendable {
+    case auto = "AUTO"
+    case classic = "CLASSIC"
+    case balanced = "BALANCED"
+    case flagship = "FLAGSHIP"
+
+    var id: String { rawValue }
+
+    var localizedTitle: String {
+        switch self {
+        case .auto:     return PlataL10n.translate("自动适配")
+        case .classic:  return PlataL10n.translate("省电稳定")
+        case .balanced: return PlataL10n.translate("均衡高帧")
+        case .flagship: return PlataL10n.translate("旗舰满血")
         }
     }
 }
@@ -1417,9 +1542,26 @@ final class OpticalPreferences: ObservableObject {
     private let horizonLevelKey = "plata_horizon_level_enabled_v1"
     private let dualCardExportKey = "plata_dual_card_export_enabled_v1"
     private let focalLengthModeKey = "ag47_focal_length_mode_v1"
+    private let performanceProfileKey = "ag47_performance_profile_v1"
 
     /// Hardware-tiered capture pipeline hardcoded strictly by device physical RAM.
     let hardwarePipelineTier: HardwarePipelineTier = HardwarePipelineTier.current
+
+    /// User-overridable performance tier (default AUTO: RAM detection + live thermal protection).
+    @Published var performanceProfile: PerformanceProfilePreference {
+        didSet {
+            UserDefaults.standard.set(performanceProfile.rawValue, forKey: performanceProfileKey)
+        }
+    }
+
+    var effectivePerformanceTier: DevicePerformanceTier {
+        switch performanceProfile {
+        case .auto:     return DevicePerformanceTier.currentThermalAware
+        case .classic:  return .classic
+        case .balanced: return .balanced
+        case .flagship: return .flagship
+        }
+    }
 
     /// Default ON: caps auto-metering gain at 12.0× (+3.58 EV) so ORTHO 100 × R25 yields
     /// an authentic darkened silhouette instead of digital noise explosion.
@@ -1544,6 +1686,12 @@ final class OpticalPreferences: ObservableObject {
             self.focalLengthMode = parsedFocalMode
         } else {
             self.focalLengthMode = .classic
+        }
+        if let rawPerf = UserDefaults.standard.string(forKey: performanceProfileKey),
+           let parsedPerf = PerformanceProfilePreference(rawValue: rawPerf) {
+            self.performanceProfile = parsedPerf
+        } else {
+            self.performanceProfile = .auto
         }
     }
 }

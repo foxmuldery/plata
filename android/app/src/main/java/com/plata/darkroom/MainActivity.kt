@@ -1369,12 +1369,18 @@ private fun PlataAppRoot(
                     userLatestPhoto = currentNegative,
                     maxAutoGain = maxAutoGain,
                     audio = audio,
+                    defaultToUserPhoto = (surfaceMode != AppSurfaceMode.CAMERA),
                     onSelectRecipe = { chosen ->
                         selectedRecipe = chosen
                         recipeRepo.saveSelectedRecipeId(chosen.id)
+                        val resolvedFilter = if (chosen.defaultFilter != OpticalColorFilter.OFF) {
+                            chosen.defaultFilter
+                        } else {
+                            params.colorFilter
+                        }
                         params = DarkroomParams.fromRecipe(
                             recipe = chosen,
-                            activeFilter = chosen.defaultFilter,
+                            activeFilter = resolvedFilter,
                             aspectRatio = params.aspectRatio,
                             paperBorder = params.paperBorder,
                             grainSeed = params.grainSeed,
@@ -1385,8 +1391,17 @@ private fun PlataAppRoot(
                             showHighlightZebra = params.showHighlightZebra
                         )
                         activeMemorySlot = null
-                        diagnostics.log("Emulsion", "Loaded silver preset ${chosen.name} (filter=${chosen.defaultFilter.code})")
+                        diagnostics.log("Emulsion", "Loaded silver preset ${chosen.name} (filter=${resolvedFilter.code})")
                         postBanner(PlataL10n.trf("已装入 · %@", appLanguage, chosen.name))
+                    },
+                    onSelectFilter = { chosenFilter ->
+                        params = params.copy(colorFilter = chosenFilter)
+                        diagnostics.log("Filter", "Mounted optical filter ${chosenFilter.code} from cabinet")
+                        postBanner(PlataL10n.tr(chosenFilter.labelZh, appLanguage))
+                    },
+                    onOpenFilterCatalog = {
+                        showFilmCatalog = false
+                        showFilterCatalog = true
                     },
                     onDeleteCustomRecipe = { id ->
                         recipeRepo.deleteCustomRecipe(id)
@@ -1412,6 +1427,7 @@ private fun PlataAppRoot(
                     userLatestPhoto = currentNegative,
                     maxAutoGain = maxAutoGain,
                     audio = audio,
+                    defaultToUserPhoto = (surfaceMode != AppSurfaceMode.CAMERA),
                     onMountFilter = { chosen ->
                         params = params.copy(colorFilter = chosen)
                         diagnostics.log("Filter", "Mounted optical filter ${chosen.code} from catalog")
@@ -2112,6 +2128,30 @@ private fun PlataAppRoot(
                     },
                     onOpenFilterCatalog = {
                         showFilterCatalog = true
+                    },
+                    onSelectQuickRecipe = { chosen ->
+                        selectedRecipe = chosen
+                        recipeRepo.saveSelectedRecipeId(chosen.id)
+                        val resolvedFilter = if (chosen.defaultFilter != OpticalColorFilter.OFF) {
+                            chosen.defaultFilter
+                        } else {
+                            params.colorFilter
+                        }
+                        params = DarkroomParams.fromRecipe(
+                            recipe = chosen,
+                            activeFilter = resolvedFilter,
+                            aspectRatio = params.aspectRatio,
+                            paperBorder = params.paperBorder,
+                            grainSeed = params.grainSeed,
+                            maxAutoGain = maxAutoGain,
+                            useSpectralLUT = spectralEngineEnabled
+                        ).copy(
+                            matStyle = params.effectiveMatStyle,
+                            showHighlightZebra = params.showHighlightZebra
+                        )
+                        activeMemorySlot = null
+                        diagnostics.log("Darkroom", "Quick-switched darkroom preset to ${chosen.name} (filter=${resolvedFilter.code})")
+                        postBanner(PlataL10n.trf("已换卷重洗 · %@", appLanguage, chosen.name))
                     },
                     onResetToPureNegative = {
                         activeMemorySlot = null

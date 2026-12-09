@@ -52,6 +52,7 @@ struct OpticalFilterCatalogSheet: View {
         currentFilter: OpticalColorFilter,
         userLatestPhoto: UIImage?,
         initialFilter: OpticalColorFilter? = nil,
+        defaultToUserPhoto: Bool = false,
         onMountFilter: @escaping (OpticalColorFilter) -> Void
     ) {
         self.activeStock = activeStock
@@ -61,13 +62,18 @@ struct OpticalFilterCatalogSheet: View {
 
         let startFilter = initialFilter ?? (currentFilter == .off ? .r25 : currentFilter)
         _candidateFilter = State(initialValue: startFilter)
-        _sceneMode = State(initialValue: startFilter.prefersNightSample ? .night : .daylight)
+        if defaultToUserPhoto && userLatestPhoto != nil {
+            _sceneMode = State(initialValue: .myShot)
+        } else {
+            _sceneMode = State(initialValue: startFilter.prefersNightSample ? .night : .daylight)
+        }
 
+        let maxEdge = OpticalPreferences.shared.effectivePerformanceTier.catalogPreviewMaxEdge
         let day = UIImage(named: "SampleReferencePhoto") ?? PlataStarterPhoto.create()
         let night = UIImage(named: "SampleNightReferencePhoto") ?? day
-        _daylightImage = State(initialValue: Self.downscaleForPreview(day, maxEdge: 1120))
-        _nightImage = State(initialValue: Self.downscaleForPreview(night, maxEdge: 1120))
-        _userPreviewImage = State(initialValue: userLatestPhoto.map { Self.downscaleForPreview($0, maxEdge: 1120) })
+        _daylightImage = State(initialValue: Self.downscaleForPreview(day, maxEdge: maxEdge))
+        _nightImage = State(initialValue: Self.downscaleForPreview(night, maxEdge: maxEdge))
+        _userPreviewImage = State(initialValue: userLatestPhoto.map { Self.downscaleForPreview($0, maxEdge: maxEdge) })
     }
 
     private static func downscaleForPreview(_ image: UIImage, maxEdge: CGFloat) -> UIImage {

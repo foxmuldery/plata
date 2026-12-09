@@ -14,6 +14,42 @@ enum class AppSurfaceMode {
     PRINT_ROOM
 }
 
+/**
+ * Three-tier Android hardware performance profile (1:1 iOS DevicePerformanceTier parity, #886):
+ * - All tiers cap live viewfinder GL surface density at 2.0x to preserve high FPS & fast capture/export.
+ * - Tiered live halation cascades and Darkroom/Catalog working texture caps; offscreen EXPOSE always stays full-res.
+ */
+enum class AndroidPerformanceTier(
+    val code: String,
+    val labelZh: String,
+    val liveHalationMaxCascades: Int,
+    val darkroomPreviewMaxEdge: Int,
+    val catalogPreviewMaxEdge: Int
+) {
+    CLASSIC("CLASSIC", "经典流畅 (<=6GB)", liveHalationMaxCascades = 2, darkroomPreviewMaxEdge = 1600, catalogPreviewMaxEdge = 768),
+    BALANCED("BALANCED", "均衡高帧 (8GB)", liveHalationMaxCascades = 3, darkroomPreviewMaxEdge = 2400, catalogPreviewMaxEdge = 1024),
+    FLAGSHIP("FLAGSHIP", "旗舰高帧 (12GB+)", liveHalationMaxCascades = 4, darkroomPreviewMaxEdge = 3200, catalogPreviewMaxEdge = 1120);
+
+    companion object {
+        const val LIVE_VIEWFINDER_MAX_DENSITY: Float = 2.0f
+
+        fun detect(context: android.content.Context?): AndroidPerformanceTier {
+            if (context == null) return BALANCED
+            return runCatching {
+                val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                val memInfo = android.app.ActivityManager.MemoryInfo()
+                am?.getMemoryInfo(memInfo)
+                val totalBytes = memInfo.totalMem
+                when {
+                    totalBytes <= 6_500_000_000L -> CLASSIC
+                    totalBytes <= 9_000_000_000L -> BALANCED
+                    else -> FLAGSHIP
+                }
+            }.getOrDefault(BALANCED)
+        }
+    }
+}
+
 enum class CameraFlashMode(
     val code: String,
     val labelZh: String
@@ -102,6 +138,17 @@ enum class OpticalColorFilter(
     val isBlackMist: Boolean get() = this == BM
     val isStarFilter: Boolean get() = this == ST
     val prefersNightSample: Boolean get() = this == BM || this == ST
+
+    val moodTaglineZh: String
+        get() = when (this) {
+            OFF -> "原色本底 · 自然灰阶"
+            Y2 -> "轻压蓝天 · 街拍常挂"
+            O2 -> "立体云层 · 砖石肌理"
+            R25 -> "暴风暗天 · 高反差人像"
+            G11 -> "细腻肤质 · 葱郁枝叶"
+            BM -> "电影光晕 · 柔焦暗部"
+            ST -> "夜景星芒 · 霓虹十字"
+        }
 
     val shortNameZh: String
         get() = when (this) {
