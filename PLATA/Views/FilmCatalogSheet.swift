@@ -806,7 +806,7 @@ struct FilmCatalogSheet: View {
     // MARK: - Proposal D: Standing 3/4 CNC Optical Filter Disc Shelf (Matching Walnut Cabinet Perspective)
 
     private func standingFilterDiscShelf(compactLandscape: Bool) -> some View {
-        let filters = OpticalColorFilter.allCases
+        let filters = OpticalColorFilter.dialOrder
         let discHeight: CGFloat = compactLandscape ? 42 : 50
         let deckHeight: CGFloat = compactLandscape ? 60 : 72
         let filterChanged = candidateFilter != mountedFilter

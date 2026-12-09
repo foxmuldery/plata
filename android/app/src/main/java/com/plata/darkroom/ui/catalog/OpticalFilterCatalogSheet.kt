@@ -391,8 +391,8 @@ fun OpticalFilterCatalogSheet(
 
     @Composable
     fun OpticalFilterCase(compact: Boolean) {
-        val row1 = listOf(OpticalColorFilter.OFF, OpticalColorFilter.Y2, OpticalColorFilter.O2, OpticalColorFilter.R25)
-        val row2 = listOf(OpticalColorFilter.G11, OpticalColorFilter.BM, OpticalColorFilter.ST)
+        val row1 = listOf(OpticalColorFilter.ST, OpticalColorFilter.BM, OpticalColorFilter.G11, OpticalColorFilter.OFF)
+        val row2 = listOf(OpticalColorFilter.Y2, OpticalColorFilter.O2, OpticalColorFilter.R25)
         val discD = if (compact) 32.dp else 40.dp
         val gap = if (compact) 6.dp else 8.dp
 

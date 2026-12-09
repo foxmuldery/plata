@@ -15,6 +15,9 @@ enum OpticalColorFilter: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var id: String { rawValue }
 
+    /// Symmetrical 7-plate camera barrel dial order: Left (ST · BM · G11) | Center (UV/OFF) | Right (Y2 · O2 · R25).
+    static let dialOrder: [OpticalColorFilter] = [.st, .bm, .g11, .off, .y2, .o2, .r25]
+
     var isBlackMist: Bool { self == .bm }
     var isStarFilter: Bool { self == .st }
 

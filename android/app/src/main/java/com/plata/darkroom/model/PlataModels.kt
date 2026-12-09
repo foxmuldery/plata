@@ -216,6 +216,11 @@ enum class OpticalColorFilter(
         val all = entries
         return all[(all.indexOf(this) + 1) % all.size]
     }
+
+    companion object {
+        /** Symmetrical 7-plate camera barrel dial order: ST · BM · G11 | UV (OFF) | Y2 · O2 · R25. */
+        val dialOrder: List<OpticalColorFilter> = listOf(ST, BM, G11, OFF, Y2, O2, R25)
+    }
 }
 
 /**

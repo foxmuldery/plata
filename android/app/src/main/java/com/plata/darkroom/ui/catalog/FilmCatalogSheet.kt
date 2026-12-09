@@ -1382,7 +1382,7 @@ private fun StandingOpticalFilterShelfRow(
     onMountFilter: () -> Unit,
     onOpenSpecs: (() -> Unit)?
 ) {
-    val filters = OpticalColorFilter.entries
+    val filters = OpticalColorFilter.dialOrder
     val filterChanged = candidateFilter != mountedFilter
 
     Column(

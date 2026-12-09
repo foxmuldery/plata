@@ -337,8 +337,8 @@ struct OpticalFilterCatalogSheet: View {
     // MARK: - 7-Slot Precision E39 Optical Glass Filter Specimen Case
 
     private func opticalFilterCaseView(compactLandscape: Bool) -> some View {
-        let row1: [OpticalColorFilter] = [.off, .y2, .o2, .r25]
-        let row2: [OpticalColorFilter] = [.g11, .bm, .st]
+        let row1: [OpticalColorFilter] = [.st, .bm, .g11, .off]
+        let row2: [OpticalColorFilter] = [.y2, .o2, .r25]
         let discDiameter: CGFloat = compactLandscape ? 32 : 40
 
         return VStack(spacing: compactLandscape ? 6 : 8) {
