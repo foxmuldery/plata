@@ -713,20 +713,19 @@ fun PrintRoomScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 36.dp, end = 36.dp, top = 46.dp, bottom = if (showStepper) 36.dp else 18.dp),
+                    .padding(start = 28.dp, end = 28.dp, top = 38.dp, bottom = if (showStepper) 34.dp else 14.dp),
                 contentAlignment = Alignment.Center
             ) {
+            val safeRatio = resolvedRatio.coerceIn(0.35f, 3.2f)
+            val uW = if (safeRatio >= 1f) safeRatio else 1f
+            val uH = if (safeRatio >= 1f) 1f else (1f / safeRatio)
+
             when (activeMat) {
                 PrintMatStyle.FULL_BLEED -> {
-                    val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > resolvedRatio) {
-                        (maxHeight * resolvedRatio).coerceAtMost(maxWidth)
-                    } else maxWidth
-                    val fitH = if (maxHeight > 0.dp && (maxWidth / maxHeight) > resolvedRatio) {
-                        maxHeight
-                    } else (maxWidth / resolvedRatio).coerceAtMost(maxHeight)
+                    val shortEdge = minOf(maxWidth.value / uW, maxHeight.value / uH).coerceAtLeast(40f)
                     Box(
                         modifier = Modifier
-                            .size(width = fitW, height = fitH)
+                            .size(width = (uW * shortEdge).dp, height = (uH * shortEdge).dp)
                             .shadow(20.dp, RoundedCornerShape(1.dp))
                             .background(Color.Black)
                     ) {
@@ -735,73 +734,113 @@ fun PrintRoomScreen(
                 }
 
                 PrintMatStyle.FILM_STRIP -> {
-                    val horizontalSprockets = resolvedRatio > 1.22f
-                    val bandW = 22.dp
-                    val availW = (maxWidth - if (horizontalSprockets) 12.dp else bandW * 2).coerceAtLeast(80.dp)
-                    val availH = (maxHeight - if (horizontalSprockets) bandW * 2 else 12.dp).coerceAtLeast(80.dp)
-                    val photoW = if ((availW / availH) > resolvedRatio) (availH * resolvedRatio).coerceAtMost(availW) else availW
-                    val photoH = if ((availW / availH) > resolvedRatio) availH else (availW / resolvedRatio).coerceAtMost(availH)
+                    val horizontalSprockets = safeRatio > 1.22f
+                    val bandFrac = 0.145f
+                    val endPadFrac = 0.035f
+                    val cardUnitW = if (horizontalSprockets) (uW + endPadFrac * 2f) else (uW + bandFrac * 2f)
+                    val cardUnitH = if (horizontalSprockets) (uH + bandFrac * 2f) else (uH + endPadFrac * 2f)
+                    val shortEdge = minOf(maxWidth.value / cardUnitW, maxHeight.value / cardUnitH).coerceAtLeast(40f)
+                    val photoW = (uW * shortEdge).dp
+                    val photoH = (uH * shortEdge).dp
+                    val bandSize = (bandFrac * shortEdge).dp
+                    val endPad = (endPadFrac * shortEdge).dp
 
                     if (horizontalSprockets) {
                         Column(
                             modifier = Modifier
-                                .width(photoW + 12.dp)
+                                .width((cardUnitW * shortEdge).dp)
+                                .height((cardUnitH * shortEdge).dp)
                                 .shadow(22.dp, RoundedCornerShape(1.dp))
                                 .background(Color(0xFF0B0B0D))
                                 .border(0.6.dp, Color.White.copy(alpha = 0.12f))
-                                .padding(horizontal = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .padding(horizontal = endPad),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
-                            SprocketRow(isTop = true, stockCode = params.baseRecipeName, stripWidth = photoW)
+                            SprocketRow(isTop = true, stockCode = params.baseRecipeName, stripWidth = photoW, bandHeight = bandSize)
                             CroppedPhotoViewport(
                                 Modifier
                                     .size(width = photoW, height = photoH)
                                     .border(0.6.dp, Color.White.copy(alpha = 0.10f))
                             )
-                            SprocketRow(isTop = false, stockCode = params.baseRecipeName, stripWidth = photoW)
+                            SprocketRow(isTop = false, stockCode = params.baseRecipeName, stripWidth = photoW, bandHeight = bandSize)
                         }
                     } else {
                         Row(
                             modifier = Modifier
-                                .height(photoH + 12.dp)
+                                .width((cardUnitW * shortEdge).dp)
+                                .height((cardUnitH * shortEdge).dp)
                                 .shadow(22.dp, RoundedCornerShape(1.dp))
                                 .background(Color(0xFF0B0B0D))
                                 .border(0.6.dp, Color.White.copy(alpha = 0.12f))
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(vertical = endPad),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
-                            SprocketCol(leading = true, stripHeight = photoH)
+                            SprocketCol(leading = true, stripHeight = photoH, bandWidth = bandSize)
                             CroppedPhotoViewport(
                                 Modifier
                                     .size(width = photoW, height = photoH)
                                     .border(0.6.dp, Color.White.copy(alpha = 0.10f))
                             )
-                            SprocketCol(leading = false, stripHeight = photoH)
+                            SprocketCol(leading = false, stripHeight = photoH, bandWidth = bandSize)
                         }
                     }
                 }
 
                 else -> {
+                    // Strict 1:1 rigid-body proportions matching offscreen exporter; opening spec drawer scales uniformly with zero warping.
                     val isInstant = (activeMat == PrintMatStyle.INSTANT_PLATE)
                     val isDouble = (activeMat == PrintMatStyle.DOUBLE_RULE)
                     val isObsidian = (activeMat == PrintMatStyle.OBSIDIAN_MAT)
                     val isFiled = (activeMat == PrintMatStyle.FILED_CARRIER)
-                    val sidePad = if (isInstant) 7.5.dp else if (isDouble) 23.dp else 17.dp
-                    val topPad = sidePad
-                    val botPad = if (isInstant) (if (hasAnyPlaque) 30.dp else 56.dp) else (if (hasAnyPlaque) 14.dp else 26.dp)
-                    val plaqueReserve = if (hasAnyPlaque) 60.dp else 0.dp
-                    val availPhotoW = (maxWidth - sidePad * 2).coerceAtLeast(80.dp)
-                    val availPhotoH = (maxHeight - topPad - botPad - plaqueReserve).coerceAtLeast(80.dp)
-                    val photoW = if ((availPhotoW / availPhotoH) > resolvedRatio) (availPhotoH * resolvedRatio).coerceAtMost(availPhotoW) else availPhotoW
-                    val photoH = if ((availPhotoW / availPhotoH) > resolvedRatio) availPhotoH else (availPhotoW / resolvedRatio).coerceAtMost(availPhotoH)
+                    val isSquareish = abs(safeRatio - 1f) < 0.08f
+                    val hasNote = artistNote.trim().isNotEmpty()
+
+                    val sideFrac = when (activeMat) {
+                        PrintMatStyle.INSTANT_PLATE -> 0.055f
+                        PrintMatStyle.DOUBLE_RULE -> 0.185f
+                        PrintMatStyle.OBSIDIAN_MAT -> if (isSquareish) 0.15f else 0.135f
+                        else -> if (isSquareish) 0.15f else 0.13f
+                    }
+                    val topFrac = sideFrac
+                    val bottomFrac = when (activeMat) {
+                        PrintMatStyle.INSTANT_PLATE -> if (hasNote) 0.41f else 0.38f
+                        PrintMatStyle.DOUBLE_RULE -> {
+                            val baseB = topFrac * 1.34f
+                            if (hasAnyPlaque) maxOf(baseB, if (hasNote) 0.27f else 0.235f) else baseB
+                        }
+                        PrintMatStyle.OBSIDIAN_MAT -> {
+                            val baseB = topFrac * 1.36f
+                            if (hasAnyPlaque) maxOf(baseB, if (hasNote) 0.245f else 0.205f) else baseB
+                        }
+                        else -> {
+                            val mult = if (safeRatio >= 1.45f || isSquareish) 1.38f else 1.35f
+                            val baseB = topFrac * mult
+                            if (hasAnyPlaque) maxOf(baseB, if (hasNote) 0.245f else 0.205f) else baseB
+                        }
+                    }
+
+                    val cardUnitW = uW + sideFrac * 2f
+                    val cardUnitH = uH + topFrac + bottomFrac
+                    val shortEdge = minOf(maxWidth.value / cardUnitW, maxHeight.value / cardUnitH).coerceAtLeast(40f)
+                    val photoW = (uW * shortEdge).dp
+                    val photoH = (uH * shortEdge).dp
+                    val sidePad = (sideFrac * shortEdge).dp
+                    val topPad = (topFrac * shortEdge).dp
+                    val bottomPad = (bottomFrac * shortEdge).dp
+                    val cardW = (cardUnitW * shortEdge).dp
+                    val cardH = (cardUnitH * shortEdge).dp
+                    val s = (shortEdge / 220f).coerceIn(0.38f, 1.35f)
+                    val carrierPad = if (isFiled) (shortEdge * 0.032f).coerceAtLeast(2f).dp else if (isInstant) (shortEdge * 0.006f).coerceAtLeast(0.8f).dp else 0.dp
 
                     Column(
                         modifier = Modifier
-                            .width(photoW + sidePad * 2)
+                            .size(width = cardW, height = cardH)
                             .shadow(26.dp, RoundedCornerShape(1.dp))
                             .background(mountPaperColor)
                             .border(0.7.dp, if (isObsidian) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.42f))
-                            .padding(start = sidePad, end = sidePad, top = topPad, bottom = botPad),
+                            .padding(start = sidePad, end = sidePad, top = topPad),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
@@ -812,19 +851,19 @@ fun PrintRoomScreen(
                                     else if (isInstant) Color.Black.copy(alpha = 0.24f)
                                     else Color.Transparent
                                 )
-                                .padding(if (isFiled) 7.dp else if (isInstant) 1.5.dp else 0.dp)
+                                .padding(carrierPad)
                                 .then(
                                     when (activeMat) {
-                                        PrintMatStyle.MUSEUM_MAT -> Modifier.border(0.8.dp, Color.Black.copy(alpha = 0.32f))
+                                        PrintMatStyle.MUSEUM_MAT -> Modifier.border((0.8f * s).coerceAtLeast(0.5f).dp, Color.Black.copy(alpha = 0.32f))
                                         PrintMatStyle.OBSIDIAN_MAT -> Modifier
-                                            .border(0.6.dp, Color.White.copy(alpha = 0.22f))
-                                            .padding(3.5.dp)
-                                            .border(0.7.dp, Color.White.copy(alpha = 0.36f))
+                                            .border((0.6f * s).coerceAtLeast(0.45f).dp, Color.White.copy(alpha = 0.22f))
+                                            .padding((3.5f * s).coerceAtLeast(1.4f).dp)
+                                            .border((0.7f * s).coerceAtLeast(0.5f).dp, Color.White.copy(alpha = 0.36f))
                                         PrintMatStyle.DOUBLE_RULE -> Modifier
-                                            .border(1.dp, Color.Black.copy(alpha = 0.44f))
-                                            .padding(4.5.dp)
-                                            .border(0.7.dp, Color.Black.copy(alpha = 0.46f))
-                                        PrintMatStyle.INSTANT_PLATE -> Modifier.border(1.dp, Color.Black.copy(alpha = 0.30f))
+                                            .border((1f * s).coerceAtLeast(0.6f).dp, Color.Black.copy(alpha = 0.44f))
+                                            .padding((4.5f * s).coerceAtLeast(1.8f).dp)
+                                            .border((0.7f * s).coerceAtLeast(0.5f).dp, Color.Black.copy(alpha = 0.46f))
+                                        PrintMatStyle.INSTANT_PLATE -> Modifier.border((1f * s).coerceAtLeast(0.6f).dp, Color.Black.copy(alpha = 0.30f))
                                         else -> Modifier
                                     }
                                 )
@@ -835,102 +874,108 @@ fun PrintRoomScreen(
                         if (hasAnyPlaque) {
                             val inkPrimary = if (isObsidian) Color(0xFFE8E4DD) else Color(0xFF1C1C1F)
                             val inkSecondary = if (isObsidian) Color(0xFF9E9A93) else Color(0xFF626268)
-                            Spacer(modifier = Modifier.height(if (isInstant) 14.dp else if (isDouble) 12.dp else 9.dp))
-                            if (!isInstant) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(0.6.dp)
-                                        .background(inkPrimary.copy(alpha = 0.14f))
-                                )
-                                Spacer(modifier = Modifier.height(5.5.dp))
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Bottom
+                            Column(
+                                modifier = Modifier
+                                    .width(photoW)
+                                    .height(bottomPad),
+                                verticalArrangement = Arrangement.Center
                             ) {
-                                Column(
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                if (!isInstant) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height((0.6f * s).coerceAtLeast(0.45f).dp)
+                                            .background(inkPrimary.copy(alpha = 0.14f))
+                                    )
+                                    Spacer(modifier = Modifier.height((4.5f * s).dp))
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Bottom
                                 ) {
-                                    if (showFilmInfo) {
-                                        val filterPart = if (params.colorFilter == OpticalColorFilter.OFF) "" else " · ${params.colorFilter.code}"
-                                        Text(
-                                            text = "${params.baseRecipeName}$filterPart · ${params.paperTone.code}",
-                                            color = inkPrimary,
-                                            fontSize = 8.2.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFamily = FontFamily.Monospace,
-                                            letterSpacing = 0.7.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    if (showFilmInfo || showTonalSwatches) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            if (showFilmInfo) {
-                                                Text(
-                                                    text = dateStamp,
-                                                    color = inkSecondary,
-                                                    fontSize = 6.8.sp,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            if (showTonalSwatches) {
-                                                Row(horizontalArrangement = Arrangement.spacedBy(1.2.dp)) {
-                                                    swatches.forEach { argb ->
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(width = 8.5.dp, height = 6.dp)
-                                                                .background(Color(argb))
-                                                                .border(0.4.dp, inkPrimary.copy(alpha = 0.18f))
-                                                        )
+                                    Column(
+                                        modifier = Modifier.weight(1f).padding(end = (6f * s).dp),
+                                        verticalArrangement = Arrangement.spacedBy((2.4f * s).dp)
+                                    ) {
+                                        if (showFilmInfo) {
+                                            val filterPart = if (params.colorFilter == OpticalColorFilter.OFF) "" else " · ${params.colorFilter.code}"
+                                            Text(
+                                                text = "${params.baseRecipeName}$filterPart · ${params.paperTone.code}",
+                                                color = inkPrimary,
+                                                fontSize = (7.6f * s).coerceAtLeast(4.2f).sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFamily = FontFamily.Monospace,
+                                                letterSpacing = (0.6f * s).sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (showFilmInfo || showTonalSwatches) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy((5f * s).dp)
+                                            ) {
+                                                if (showFilmInfo) {
+                                                    Text(
+                                                        text = dateStamp,
+                                                        color = inkSecondary,
+                                                        fontSize = (6.2f * s).coerceAtLeast(3.8f).sp,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                if (showTonalSwatches) {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy((1.1f * s).coerceAtLeast(0.6f).dp)) {
+                                                        swatches.forEach { argb ->
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(width = (7.6f * s).dp, height = (5.4f * s).dp)
+                                                                    .background(Color(argb))
+                                                                    .border((0.4f * s).coerceAtLeast(0.3f).dp, inkPrimary.copy(alpha = 0.18f))
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
+                                        val trimmedNote = artistNote.trim()
+                                        if (trimmedNote.isNotEmpty()) {
+                                            Text(
+                                                text = "“$trimmedNote”",
+                                                color = inkPrimary,
+                                                fontSize = (8.6f * s).coerceAtLeast(4.8f).sp,
+                                                fontFamily = FontFamily.Serif,
+                                                fontStyle = FontStyle.Italic,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
-                                    val trimmedNote = artistNote.trim()
-                                    if (trimmedNote.isNotEmpty()) {
-                                        Text(
-                                            text = "“$trimmedNote”",
-                                            color = inkPrimary,
-                                            fontSize = 9.2.sp,
-                                            fontFamily = FontFamily.Serif,
-                                            fontStyle = FontStyle.Italic,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
 
-                                // Bottom-right Ag47 signature: tight Swiss-German geometric sans logotype, flush-bottom aligned!
-                                if (showBrandStamp) {
-                                    Row(
-                                        modifier = Modifier.offset(y = (-3.5).dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.5.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(PlataColors.MechanicalRed)
-                                        )
-                                        Text(
-                                            text = "Ag47",
-                                            color = inkPrimary,
-                                            fontSize = 15.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.SansSerif,
-                                            letterSpacing = (-0.45).sp,
-                                            maxLines = 1
-                                        )
+                                    // Bottom-right Ag47 signature: tight Swiss-German geometric sans logotype, flush-bottom aligned!
+                                    if (showBrandStamp) {
+                                        Row(
+                                            modifier = Modifier.offset(y = (-1.5f * s).dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy((3.8f * s).dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size((5.4f * s).dp)
+                                                    .clip(CircleShape)
+                                                    .background(PlataColors.MechanicalRed)
+                                            )
+                                            Text(
+                                                text = "Ag47",
+                                                color = inkPrimary,
+                                                fontSize = (14.2f * s).coerceAtLeast(7.2f).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = FontFamily.SansSerif,
+                                                letterSpacing = (-0.4f * s).sp,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1757,24 +1802,29 @@ fun PrintRoomScreen(
 }
 
 @Composable
-private fun SprocketCol(leading: Boolean, stripHeight: androidx.compose.ui.unit.Dp) {
+private fun SprocketCol(
+    leading: Boolean,
+    stripHeight: androidx.compose.ui.unit.Dp,
+    bandWidth: androidx.compose.ui.unit.Dp = 22.dp
+) {
+    val s = (bandWidth.value / 22f).coerceIn(0.42f, 1.4f)
     // Dynamic safe-inset integer-count centered 35mm sprocket holes: ZERO half-cut holes at any aspect ratio
     Canvas(
         modifier = Modifier
-            .width(22.dp)
+            .width(bandWidth)
             .height(stripHeight)
     ) {
-        val holeW = 9.5.dp.toPx()
-        val holeH = 7.dp.toPx()
-        val gap = 6.5.dp.toPx()
+        val holeW = (9.5f * s).dp.toPx()
+        val holeH = (7f * s).dp.toPx()
+        val gap = (6.5f * s).dp.toPx()
         val pitch = holeH + gap
-        val safeInset = 5.dp.toPx()
+        val safeInset = (5f * s).dp.toPx()
         val usableH = (size.height - safeInset * 2f).coerceAtLeast(holeH)
         val count = maxOf(3, kotlin.math.floor(((usableH - holeH) / pitch).toDouble()).toInt() + 1)
         val spanH = (count - 1) * pitch + holeH
         val startY = (size.height - spanH) * 0.5f
         val x = (size.width - holeW) * 0.5f
-        val r = 2.dp.toPx()
+        val r = (2f * s).dp.toPx()
         for (i in 0 until count) {
             val y = startY + i * pitch
             drawRoundRect(
@@ -1788,41 +1838,52 @@ private fun SprocketCol(leading: Boolean, stripHeight: androidx.compose.ui.unit.
                 topLeft = Offset(x, y),
                 size = androidx.compose.ui.geometry.Size(holeW, holeH),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.6.dp.toPx())
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = (0.6f * s).coerceAtLeast(0.4f).dp.toPx())
             )
         }
     }
 }
 
 @Composable
-private fun SprocketRow(isTop: Boolean, stockCode: String, stripWidth: androidx.compose.ui.unit.Dp) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun SprocketRow(
+    isTop: Boolean,
+    stockCode: String,
+    stripWidth: androidx.compose.ui.unit.Dp,
+    bandHeight: androidx.compose.ui.unit.Dp = 22.dp
+) {
+    val s = (bandHeight.value / 22f).coerceIn(0.42f, 1.4f)
+    Column(
+        modifier = Modifier.height(bandHeight),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
         if (!isTop) {
             Text(
                 text = "13A      14      14A",
                 color = Color(0xE0D6983E),
-                fontSize = 5.5.sp,
+                fontSize = (5.2f * s).coerceAtLeast(3.5f).sp,
                 fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.8.sp
+                letterSpacing = (0.7f * s).sp,
+                maxLines = 1
             )
         }
         // Dynamic safe-inset integer-count centered 35mm sprocket holes: ZERO half-cut holes at any width
         Canvas(
             modifier = Modifier
                 .width(stripWidth)
-                .height(16.dp)
+                .weight(1f)
         ) {
-            val holeW = 8.dp.toPx()
-            val holeH = 9.5.dp.toPx()
-            val gap = 7.dp.toPx()
+            val holeW = (8f * s).dp.toPx()
+            val holeH = (9.5f * s).dp.toPx().coerceAtMost(size.height * 0.82f)
+            val gap = (7f * s).dp.toPx()
             val pitch = holeW + gap
-            val safeInset = 5.dp.toPx()
+            val safeInset = (5f * s).dp.toPx()
             val usableW = (size.width - safeInset * 2f).coerceAtLeast(holeW)
             val count = maxOf(4, kotlin.math.floor(((usableW - holeW) / pitch).toDouble()).toInt() + 1)
             val spanW = (count - 1) * pitch + holeW
             val startX = (size.width - spanW) * 0.5f
             val y = (size.height - holeH) * 0.5f
-            val r = 2.dp.toPx()
+            val r = (2f * s).dp.toPx()
             for (i in 0 until count) {
                 val x = startX + i * pitch
                 drawRoundRect(
@@ -1836,7 +1897,7 @@ private fun SprocketRow(isTop: Boolean, stockCode: String, stripWidth: androidx.
                     topLeft = Offset(x, y),
                     size = androidx.compose.ui.geometry.Size(holeW, holeH),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.6.dp.toPx())
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = (0.6f * s).coerceAtLeast(0.4f).dp.toPx())
                 )
             }
         }
@@ -1844,9 +1905,10 @@ private fun SprocketRow(isTop: Boolean, stockCode: String, stripWidth: androidx.
             Text(
                 text = "Ag47 $stockCode · 14A ▸",
                 color = Color(0xE0D6983E),
-                fontSize = 5.5.sp,
+                fontSize = (5.2f * s).coerceAtLeast(3.5f).sp,
                 fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.8.sp
+                letterSpacing = (0.7f * s).sp,
+                maxLines = 1
             )
         }
     }

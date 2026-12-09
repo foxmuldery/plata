@@ -265,6 +265,10 @@ struct DarkroomScreenView: View {
         if ProcessInfo.processInfo.environment["PLATA_LAUNCH_PRINTROOM"] == "1" {
             openPrint = true
         }
+        if ProcessInfo.processInfo.environment["PLATA_LAUNCH_MAT"] == "museum" {
+            cleanParams.matStyle = .museumMat
+            cleanParams.addDarkroomBorder = true
+        }
         #endif
         if openPrint && cleanParams.matStyle == nil && !cleanParams.addDarkroomBorder {
             cleanParams.matStyle = .museumMat
@@ -2696,7 +2700,11 @@ private struct PrintRoomScreenView: View {
     let onRenderForShare: () async -> UIImage?
 
     @State private var activeTab: PrintStudioTab = .mount
+    #if DEBUG
+    @State private var isSpecAccordionOpen: Bool = (ProcessInfo.processInfo.environment["PLATA_OPEN_SPEC_DRAWER"] == "1")
+    #else
     @State private var isSpecAccordionOpen: Bool = false
+    #endif
     @State private var showNoteEditor: Bool = false
     @State private var shareImageItem: PrintRoomShareItem?
     @State private var isAdjustingCrop: Bool = false
@@ -3042,12 +3050,15 @@ private struct PrintRoomScreenView: View {
 
                 // Wall-hung Exhibition Print with generous architectural gallery wall breathing space under track spotlight
                 let showStepper = negativeCount > 1
-                let maxW = max(140, geo.size.width - 78)
-                let maxH = max(140, geo.size.height - (showStepper ? 104 : 84))
+                let isCompactStage = geo.size.height < 330
+                let topStagePad: CGFloat = isCompactStage ? 36 : 42
+                let botStagePad: CGFloat = showStepper ? (isCompactStage ? 34 : 38) : (isCompactStage ? 10 : 14)
+                let maxW = max(140, geo.size.width - (isCompactStage ? 56 : 74))
+                let maxH = max(110, geo.size.height - topStagePad - botStagePad)
 
                 framedExhibitionPreview(maxW: maxW, maxH: maxH)
-                    .padding(.top, 42)
-                    .padding(.bottom, showStepper ? 28 : 8)
+                    .padding(.top, topStagePad)
+                    .padding(.bottom, botStagePad)
 
                 // Subtle crop/straighten readout chip when in CROP tab or modified
                 if activeTab == .crop || cropTransform.aspect != .original || abs(cropTransform.straightenDegrees) >= 0.05 || cropTransform.normalizedQuarterTurns > 0 {
@@ -3146,101 +3157,165 @@ private struct PrintRoomScreenView: View {
 
     @ViewBuilder
     private func framedExhibitionPreview(maxW: CGFloat, maxH: CGFloat) -> some View {
+        let safeRatio = max(0.35, min(3.2, resolvedRatio))
+        let uW: CGFloat = safeRatio >= 1.0 ? safeRatio : 1.0
+        let uH: CGFloat = safeRatio >= 1.0 ? 1.0 : (1.0 / safeRatio)
+
         switch activeMat {
         case .fullBleed:
+            let shortEdge = max(40, min(maxW / uW, maxH / uH))
             interactiveCroppedPhoto
-                .aspectRatio(resolvedRatio, contentMode: .fit)
-                .frame(maxWidth: maxW, maxHeight: maxH)
+                .frame(width: uW * shortEdge, height: uH * shortEdge)
                 .shadow(color: .black.opacity(0.68), radius: 22, y: 12)
 
         case .filmStrip:
-            let horizontalSprockets = resolvedRatio > 1.22
+            let horizontalSprockets = safeRatio > 1.22
+            let bandFrac: CGFloat = 0.145
+            let endPadFrac: CGFloat = 0.035
+            let cardUnitW = horizontalSprockets ? (uW + endPadFrac * 2) : (uW + bandFrac * 2)
+            let cardUnitH = horizontalSprockets ? (uH + bandFrac * 2) : (uH + endPadFrac * 2)
+            let shortEdge = max(40, min(maxW / cardUnitW, maxH / cardUnitH))
+            let photoW = uW * shortEdge
+            let photoH = uH * shortEdge
+            let bandPx = bandFrac * shortEdge
+            let endPadPx = endPadFrac * shortEdge
+
             Group {
                 if horizontalSprockets {
                     VStack(spacing: 0) {
-                        sprocketTrackHorizontal(top: true)
+                        sprocketTrackHorizontal(top: true, bandHeight: bandPx)
                         interactiveCroppedPhoto
-                            .aspectRatio(resolvedRatio, contentMode: .fit)
+                            .frame(width: photoW, height: photoH)
                             .overlay(Rectangle().stroke(Color.white.opacity(0.10), lineWidth: 0.6))
-                        sprocketTrackHorizontal(top: false)
+                        sprocketTrackHorizontal(top: false, bandHeight: bandPx)
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, endPadPx)
                 } else {
                     HStack(spacing: 0) {
-                        sprocketTrackVertical(leading: true)
+                        sprocketTrackVertical(leading: true, bandWidth: bandPx)
                         interactiveCroppedPhoto
-                            .aspectRatio(resolvedRatio, contentMode: .fit)
+                            .frame(width: photoW, height: photoH)
                             .overlay(Rectangle().stroke(Color.white.opacity(0.10), lineWidth: 0.6))
-                        sprocketTrackVertical(leading: false)
+                        sprocketTrackVertical(leading: false, bandWidth: bandPx)
                     }
-                    .padding(.vertical, 6)
+                    .padding(.vertical, endPadPx)
                 }
             }
+            .frame(width: cardUnitW * shortEdge, height: cardUnitH * shortEdge)
             .background(Color(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 13.0 / 255.0))
             .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 0.6))
+            .compositingGroup()
             .shadow(color: .black.opacity(0.75), radius: 24, y: 14)
-            .frame(maxWidth: maxW, maxHeight: maxH)
 
         default:
+            // Strict 1:1 WYSIWYG rigid-body proportions matching MonochromeEngine.applyExhibitionMount!
+            // Expanding/collapsing the spec drawer scales the entire mounted card uniformly as one physical object,
+            // preserving exact photo aspect ratio, border thickness ratios, and plaque geometry without any warping.
             let isInstant = (activeMat == .instantPlate)
             let isDouble = (activeMat == .doubleRule)
             let isObsidian = (activeMat == .obsidianMat)
             let isFiled = (activeMat == .filedCarrier)
-            let sidePad: CGFloat = isInstant ? 7.5 : (isDouble ? 24 : 18)
-            let topPad: CGFloat = isInstant ? 7.5 : (isDouble ? 24 : 18)
-            let botPad: CGFloat = isInstant ? (hasAnyPlaqueContent ? 34 : 58) : (hasAnyPlaqueContent ? 15 : 28)
+            let isSquareish = abs(safeRatio - 1.0) < 0.08
+            let hasNote = !artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+            let sideFrac: CGFloat = {
+                switch activeMat {
+                case .instantPlate: return 0.055
+                case .doubleRule:   return 0.185
+                case .obsidianMat:  return isSquareish ? 0.15 : 0.135
+                default:            return isSquareish ? 0.15 : 0.13
+                }
+            }()
+            let topFrac: CGFloat = sideFrac
+            let bottomFrac: CGFloat = {
+                switch activeMat {
+                case .instantPlate:
+                    return hasNote ? 0.41 : 0.38
+                case .doubleRule:
+                    let baseB = topFrac * 1.34
+                    return hasAnyPlaqueContent ? max(baseB, hasNote ? 0.27 : 0.235) : baseB
+                case .obsidianMat:
+                    let baseB = topFrac * 1.36
+                    return hasAnyPlaqueContent ? max(baseB, hasNote ? 0.245 : 0.205) : baseB
+                default:
+                    let mult: CGFloat = (safeRatio >= 1.45 || isSquareish) ? 1.38 : 1.35
+                    let baseB = topFrac * mult
+                    return hasAnyPlaqueContent ? max(baseB, hasNote ? 0.245 : 0.205) : baseB
+                }
+            }()
+
+            let cardUnitW = uW + sideFrac * 2
+            let cardUnitH = uH + topFrac + bottomFrac
+            let shortEdge = max(40, min(maxW / cardUnitW, maxH / cardUnitH))
+            let photoW = uW * shortEdge
+            let photoH = uH * shortEdge
+            let sidePad = sideFrac * shortEdge
+            let topPad = topFrac * shortEdge
+            let bottomPad = bottomFrac * shortEdge
+            let cardW = cardUnitW * shortEdge
+            let cardH = cardUnitH * shortEdge
+            let plaqueScale = shortEdge / 220.0
+            let carrierInset = isFiled ? max(2.0, shortEdge * 0.032) : (isInstant ? max(0.8, shortEdge * 0.006) : 0)
 
             VStack(spacing: 0) {
                 interactiveCroppedPhoto
-                    .aspectRatio(resolvedRatio, contentMode: .fit)
-                    .padding(isFiled ? 7.5 : (isInstant ? 1.5 : 0))
+                    .frame(width: max(1, photoW - carrierInset * 2), height: max(1, photoH - carrierInset * 2))
+                    .padding(carrierInset)
+                    .frame(width: photoW, height: photoH)
                     .background(isFiled ? dmaxCarrierColor : (isInstant ? Color.black.opacity(0.24) : Color.clear))
                     .overlay {
                         if activeMat == .museumMat {
-                            Rectangle().stroke(Color.black.opacity(0.32), lineWidth: 0.8)
+                            Rectangle().stroke(Color.black.opacity(0.32), lineWidth: max(0.5, 0.8 * plaqueScale))
                         } else if isObsidian {
                             ZStack {
-                                Rectangle().stroke(Color.white.opacity(0.34), lineWidth: 0.7)
-                                Rectangle().stroke(Color.white.opacity(0.18), lineWidth: 0.6).padding(-4.0)
+                                Rectangle().stroke(Color.white.opacity(0.34), lineWidth: max(0.5, 0.7 * plaqueScale))
+                                Rectangle().stroke(Color.white.opacity(0.18), lineWidth: max(0.45, 0.6 * plaqueScale))
+                                    .padding(-max(1.5, 4.0 * plaqueScale))
                             }
                         } else if isDouble {
                             ZStack {
-                                Rectangle().stroke(Color.black.opacity(0.45), lineWidth: 0.8)
-                                Rectangle().stroke(Color.black.opacity(0.22), lineWidth: 0.55).padding(-3.5)
-                                Rectangle().stroke(Color.black.opacity(0.42), lineWidth: 1.0).padding(-7.5)
+                                Rectangle().stroke(Color.black.opacity(0.45), lineWidth: max(0.5, 0.8 * plaqueScale))
+                                Rectangle().stroke(Color.black.opacity(0.22), lineWidth: max(0.45, 0.55 * plaqueScale))
+                                    .padding(-max(1.4, 3.5 * plaqueScale))
+                                Rectangle().stroke(Color.black.opacity(0.42), lineWidth: max(0.6, 1.0 * plaqueScale))
+                                    .padding(-max(3.0, 7.5 * plaqueScale))
                             }
                         } else if isInstant {
                             // Recessed glossy instant-plate inner pocket shadow
-                            Rectangle().stroke(Color.black.opacity(0.30), lineWidth: 1.0)
+                            Rectangle().stroke(Color.black.opacity(0.30), lineWidth: max(0.6, 1.0 * plaqueScale))
                         }
                     }
 
                 if hasAnyPlaqueContent {
-                    galleryPlaquePreview(isDarkMount: isObsidian, isInstantPlate: isInstant)
-                        .padding(.top, isInstant ? 14 : (isDouble ? 13 : 10))
+                    galleryPlaquePreview(isDarkMount: isObsidian, isInstantPlate: isInstant, scale: plaqueScale)
+                        .frame(width: photoW, height: bottomPad, alignment: isInstant ? .center : .center)
+                } else {
+                    Spacer(minLength: 0)
+                        .frame(width: photoW, height: bottomPad)
                 }
             }
             .padding(.top, topPad)
             .padding(.horizontal, sidePad)
-            .padding(.bottom, botPad)
+            .frame(width: cardW, height: cardH, alignment: .top)
             .background(mountPaperColor)
             .overlay(
                 Rectangle()
                     .stroke(isObsidian ? Color.white.opacity(0.16) : Color.white.opacity(0.42), lineWidth: 0.7)
             )
+            .compositingGroup()
             .shadow(color: .black.opacity(0.58), radius: 12, y: 7)
             .shadow(color: .black.opacity(0.74), radius: 30, y: 20)
-            .frame(maxWidth: maxW, maxHeight: maxH)
         }
     }
 
     /// Complete, zero-clip vertical 135 sprocket strip (exact integer hole count centered symmetrically with safe end insets).
-    private func sprocketTrackVertical(leading: Bool) -> some View {
-        GeometryReader { geo in
+    private func sprocketTrackVertical(leading: Bool, bandWidth: CGFloat = 24) -> some View {
+        let s = max(0.45, bandWidth / 24.0)
+        return GeometryReader { geo in
             Canvas { ctx, size in
-                let holeW: CGFloat = 10.5
-                let holeH: CGFloat = 7.8
-                let targetPitch: CGFloat = 15.0
+                let holeW: CGFloat = 10.5 * s
+                let holeH: CGFloat = 7.8 * s
+                let targetPitch: CGFloat = 15.0 * s
                 let safeInset: CGFloat = holeH * 0.65
                 let usable = max(holeH, size.height - safeInset * 2)
                 let count = max(5, Int(floor((usable - holeH) / targetPitch)) + 1)
@@ -3249,31 +3324,32 @@ private struct PrintRoomScreenView: View {
                 for i in 0..<count {
                     let y = safeInset + CGFloat(i) * pitch
                     let rect = CGRect(x: cx - holeW * 0.5, y: y, width: holeW, height: holeH)
-                    let p = Path(roundedRect: rect, cornerRadius: 2.0)
+                    let p = Path(roundedRect: rect, cornerRadius: 2.0 * s)
                     ctx.fill(p, with: .color(Color(red: 38.0 / 255.0, green: 38.0 / 255.0, blue: 41.0 / 255.0)))
-                    ctx.stroke(p, with: .color(Color.white.opacity(0.18)), lineWidth: 0.55)
+                    ctx.stroke(p, with: .color(Color.white.opacity(0.18)), lineWidth: max(0.4, 0.55 * s))
                 }
             }
         }
         .overlay(alignment: leading ? .trailing : .leading) {
             Text(leading ? "Ag47 · 14A" : "400 · 14A")
-                .font(.system(size: 5.5, weight: .semibold, design: .monospaced))
-                .tracking(0.6)
+                .font(.system(size: max(3.6, 5.5 * s), weight: .semibold, design: .monospaced))
+                .tracking(0.6 * s)
                 .foregroundStyle(Color(red: 214.0 / 255.0, green: 152.0 / 255.0, blue: 62.0 / 255.0).opacity(0.88))
                 .fixedSize()
                 .rotationEffect(.degrees(leading ? -90 : 90))
-                .offset(x: leading ? 7 : -7)
+                .offset(x: (leading ? 7 : -7) * s)
         }
-        .frame(width: 24)
+        .frame(width: bandWidth)
     }
 
     /// Complete, zero-clip horizontal 135 sprocket strip (exact integer hole count centered symmetrically with safe end insets).
-    private func sprocketTrackHorizontal(top: Bool) -> some View {
-        GeometryReader { geo in
+    private func sprocketTrackHorizontal(top: Bool, bandHeight: CGFloat = 24) -> some View {
+        let s = max(0.45, bandHeight / 24.0)
+        return GeometryReader { geo in
             Canvas { ctx, size in
-                let holeW: CGFloat = 8.2
-                let holeH: CGFloat = 10.5
-                let targetPitch: CGFloat = 15.5
+                let holeW: CGFloat = 8.2 * s
+                let holeH: CGFloat = 10.5 * s
+                let targetPitch: CGFloat = 15.5 * s
                 let safeInset: CGFloat = holeW * 0.65
                 let usable = max(holeW, size.width - safeInset * 2)
                 let count = max(6, Int(floor((usable - holeW) / targetPitch)) + 1)
@@ -3282,21 +3358,21 @@ private struct PrintRoomScreenView: View {
                 for i in 0..<count {
                     let x = safeInset + CGFloat(i) * pitch
                     let rect = CGRect(x: x, y: cy - holeH * 0.5, width: holeW, height: holeH)
-                    let p = Path(roundedRect: rect, cornerRadius: 2.0)
+                    let p = Path(roundedRect: rect, cornerRadius: 2.0 * s)
                     ctx.fill(p, with: .color(Color(red: 38.0 / 255.0, green: 38.0 / 255.0, blue: 41.0 / 255.0)))
-                    ctx.stroke(p, with: .color(Color.white.opacity(0.18)), lineWidth: 0.55)
+                    ctx.stroke(p, with: .color(Color.white.opacity(0.18)), lineWidth: max(0.4, 0.55 * s))
                 }
             }
         }
         .overlay(alignment: top ? .bottomLeading : .topLeading) {
             Text(top ? "Ag47 \(baseStock.code) · 14A ▸" : "13A      14      14A")
-                .font(.system(size: 5.5, weight: .semibold, design: .monospaced))
-                .tracking(0.8)
+                .font(.system(size: max(3.6, 5.5 * s), weight: .semibold, design: .monospaced))
+                .tracking(0.8 * s)
                 .foregroundStyle(Color(red: 214.0 / 255.0, green: 152.0 / 255.0, blue: 62.0 / 255.0).opacity(0.88))
-                .padding(.leading, 10)
-                .offset(y: top ? 1 : -1)
+                .padding(.leading, 10 * s)
+                .offset(y: (top ? 1 : -1) * s)
         }
-        .frame(height: 24)
+        .frame(height: bandHeight)
     }
 
     /// Live WYSIWYG cropped, straightened, panned & zoomed monochrome photo inside the active frame window.
@@ -3411,7 +3487,8 @@ private struct PrintRoomScreenView: View {
     /// Contemporary Gallery Plaque: ZERO HI/SH/GR/GN recipe parameters!
     /// Left cluster pairs clean Film Stock + Date TOGETHER WITH the 7-Step Silver-Gelatin Tonal Swatch Strip;
     /// Right side displays a BOLD, prominent 2-line-tall crimson dot + Ag47 archival signature!
-    private func galleryPlaquePreview(isDarkMount: Bool, isInstantPlate: Bool = false) -> some View {
+    private func galleryPlaquePreview(isDarkMount: Bool, isInstantPlate: Bool = false, scale: CGFloat = 1.0) -> some View {
+        let s = max(0.38, min(1.35, scale))
         let inkPrimary = isDarkMount
             ? Color(red: 232.0 / 255.0, green: 228.0 / 255.0, blue: 221.0 / 255.0)
             : Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0)
@@ -3420,38 +3497,39 @@ private struct PrintRoomScreenView: View {
             : Color(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0)
         let trimmedNote = artistNote.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        return VStack(spacing: 5.5) {
+        return VStack(spacing: 4.5 * s) {
             if !isInstantPlate {
                 Rectangle()
                     .fill(inkPrimary.opacity(0.14))
-                    .frame(height: 0.6)
+                    .frame(height: max(0.45, 0.6 * s))
             }
 
-            HStack(alignment: .bottom, spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .bottom, spacing: 6 * s) {
+                VStack(alignment: .leading, spacing: 2.6 * s) {
                     if showFilmInfo {
                         let filterPart = filter == .off ? "" : " · \(filter.rawValue)"
                         Text("\(baseStock.code)\(filterPart) · \(params.toning.rawValue)")
-                            .font(.system(size: 8.2, weight: .semibold, design: .monospaced))
-                            .tracking(0.8)
+                            .font(.system(size: max(4.2, 7.6 * s), weight: .semibold, design: .monospaced))
+                            .tracking(0.65 * s)
                             .foregroundStyle(inkPrimary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.72)
                     }
                     if showFilmInfo || showTonalSwatches {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5.0 * s) {
                             if showFilmInfo {
                                 Text(todayStamp)
-                                    .font(.system(size: 6.8, weight: .regular, design: .monospaced))
+                                    .font(.system(size: max(3.8, 6.2 * s), weight: .regular, design: .monospaced))
                                     .foregroundStyle(inkSecondary)
                                     .lineLimit(1)
                             }
                             if showTonalSwatches {
-                                HStack(spacing: 1.2) {
+                                HStack(spacing: max(0.6, 1.1 * s)) {
                                     ForEach(Array(ExhibitionPlaqueSpec.swatchColors(for: params.toning).enumerated()), id: \.offset) { _, uiColor in
                                         Rectangle()
                                             .fill(Color(uiColor))
-                                            .frame(width: 8.5, height: 6.0)
-                                            .overlay(Rectangle().stroke(inkPrimary.opacity(0.18), lineWidth: 0.4))
+                                            .frame(width: 7.6 * s, height: 5.4 * s)
+                                            .overlay(Rectangle().stroke(inkPrimary.opacity(0.18), lineWidth: max(0.3, 0.4 * s)))
                                     }
                                 }
                             }
@@ -3459,27 +3537,28 @@ private struct PrintRoomScreenView: View {
                     }
                     if !trimmedNote.isEmpty {
                         Text("“\(trimmedNote)”")
-                            .font(.custom("Georgia-Italic", size: 9.2))
+                            .font(.custom("Georgia-Italic", size: max(4.8, 8.6 * s)))
                             .foregroundStyle(inkPrimary)
                             .lineLimit(1)
-                            .padding(.top, 1)
+                            .minimumScaleFactor(0.75)
+                            .padding(.top, 0.8 * s)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 // Bottom-right Ag47 signature: tight Swiss-German geometric sans logotype, flush-bottom aligned!
                 if showBrandStamp {
-                    HStack(alignment: .center, spacing: 4.5) {
+                    HStack(alignment: .center, spacing: 3.8 * s) {
                         Circle()
                             .fill(PlataColors.crimsonAccent)
-                            .frame(width: 6.0, height: 6.0)
+                            .frame(width: 5.4 * s, height: 5.4 * s)
                         Text("Ag47")
-                            .font(.system(size: 15.5, weight: .bold))
-                            .tracking(-0.45)
+                            .font(.system(size: max(7.2, 14.2 * s), weight: .bold))
+                            .tracking(-0.4 * s)
                             .foregroundStyle(inkPrimary)
                             .lineLimit(1)
                     }
-                    .offset(y: -1.5)
+                    .offset(y: -1.2 * s)
                 }
             }
         }
