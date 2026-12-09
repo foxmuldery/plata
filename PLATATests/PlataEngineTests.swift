@@ -1650,6 +1650,38 @@ final class PlataEngineTests: XCTestCase {
                     try data.write(to: outURL.appendingPathComponent("\(sceneKey)__\(tplKey).jpg"))
                 }
             }
+        } else if let bmDir = ProcessInfo.processInfo.environment["AG47_BM_TIER_PROOF_DIR"], !bmDir.isEmpty {
+            let outURL = URL(fileURLWithPath: bmDir, isDirectory: true)
+            try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
+            let scenes: [(String, String)] = [
+                ("scene01_portrait", "/Users/tusun/.gemini/antigravity/brain/ba0c3e5e-1054-41ee-9a72-fc9c891889c4/test_scene_01_portrait_color_1796780041250.jpg"),
+                ("scene02_street", "/Users/tusun/.gemini/antigravity/brain/ba0c3e5e-1054-41ee-9a72-fc9c891889c4/test_scene_02_street_color_1796780040653.jpg"),
+                ("scene03_night", "/Users/tusun/.gemini/antigravity/brain/ba0c3e5e-1054-41ee-9a72-fc9c891889c4/test_scene_03_night_color_1796780040265.jpg")
+            ]
+            let base = try XCTUnwrap(FilmStock.builtInStocks.first(where: { $0.id == "mono_m" })).params
+            var tierA = base
+            tierA.halationThresh = 0.64; tierA.halationGlow = 1.15; tierA.halationRadiusFrac = 0.032; tierA.filmSoftness = 0.14; tierA.acutanceAmount = base.acutanceAmount * 0.60
+            var tierB = base
+            tierB.halationThresh = 0.58; tierB.halationGlow = 1.65; tierB.halationRadiusFrac = 0.042; tierB.filmSoftness = 0.18; tierB.acutanceAmount = base.acutanceAmount * 0.48
+            var tierC = base
+            tierC.halationThresh = 0.52; tierC.halationGlow = 2.35; tierC.halationRadiusFrac = 0.052; tierC.filmSoftness = 0.22; tierC.acutanceAmount = base.acutanceAmount * 0.35
+            let tiers: [(String, DarkroomRecipeParams)] = [
+                ("UV", base),
+                ("A_mid", tierA),
+                ("B_cinema", tierB),
+                ("C_dream", tierC)
+            ]
+            for (sceneKey, srcPath) in scenes {
+                guard let img = UIImage(contentsOfFile: srcPath) else { continue }
+                for (tKey, p) in tiers {
+                    let cfg = MonochromeRenderConfig(params: p, filter: .off, maxAutoGain: 12.0, useSpectralLUT: false)
+                    let rendered = try XCTUnwrap(
+                        MonochromeEngine.shared.renderFinalPrint(source: img, format: .threeTwo, config: cfg, longEdge: 1440)
+                    )
+                    try XCTUnwrap(rendered.jpegData(compressionQuality: 0.93))
+                        .write(to: outURL.appendingPathComponent("\(sceneKey)__\(tKey).jpg"))
+                }
+            }
         } else if let proofDir = ProcessInfo.processInfo.environment["AG47_FILTER_PROOF_DIR"], !proofDir.isEmpty {
             let outURL = URL(fileURLWithPath: proofDir, isDirectory: true)
             try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)

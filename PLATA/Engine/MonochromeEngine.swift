@@ -534,14 +534,14 @@ final class MonochromeEngine: @unchecked Sendable {
         }
         let tau81 = use81WL ? SpectralAtlasLookup.tau(stockIndex: stockIdx, filter: config.filter) : 1.0
 
-        // Physical 1/4 Black Mist optical glass diffusion: silky dual-Gaussian highlight bloom + gentle edge softening while preserving deep shadows
+        // Physical Black Mist 1 (Tier E) optical diffusion glass: 800T-grade radiant highlight halo while preserving crisp unlit shadows
         let isBlackMist = config.filter.isBlackMist
         let baseSoftness = config.isRawOpticalSource ? min(p.filmSoftness * 0.35, 0.12) : p.filmSoftness
-        let effSoftness = isBlackMist ? min(max(baseSoftness + 0.14, 0.16), 0.46) : baseSoftness
-        let effAcutance = isBlackMist ? (p.acutanceAmount * 0.60) : p.acutanceAmount
-        let effHalThresh = isBlackMist ? min(p.halationThresh, 0.50) : p.halationThresh
-        let effHalGlow = isBlackMist ? min(max(p.halationGlow + 0.36, 0.40), 0.72) : p.halationGlow
-        let effHalRadius = isBlackMist ? max(p.halationRadiusFrac, 0.017) : p.halationRadiusFrac
+        let effSoftness = isBlackMist ? min(max(baseSoftness + 0.18, 0.18), 0.46) : baseSoftness
+        let effAcutance = isBlackMist ? (p.acutanceAmount * 0.48) : p.acutanceAmount
+        let effHalThresh = isBlackMist ? min(p.halationThresh, 0.58) : p.halationThresh
+        let effHalGlow = isBlackMist ? min(max(p.halationGlow + 1.50, 1.65), 1.95) : p.halationGlow
+        let effHalRadius = isBlackMist ? max(p.halationRadiusFrac, 0.042) : p.halationRadiusFrac
 
         return MonochromeUniformsSwift(
             filmWeightsAndGain: SIMD4<Float>(p.filmWeightR, p.filmWeightG, p.filmWeightB, config.maxAutoGain),
@@ -640,8 +640,8 @@ final class MonochromeEngine: @unchecked Sendable {
         }
 
         let isBlackMist = config.filter.isBlackMist
-        let effHalGlow = isBlackMist ? min(max(config.params.halationGlow + 0.36, 0.40), 0.72) : config.params.halationGlow
-        let effHalRadius = isBlackMist ? max(config.params.halationRadiusFrac, 0.017) : config.params.halationRadiusFrac
+        let effHalGlow = isBlackMist ? min(max(config.params.halationGlow + 1.50, 1.65), 1.95) : config.params.halationGlow
+        let effHalRadius = isBlackMist ? max(config.params.halationRadiusFrac, 0.042) : config.params.halationRadiusFrac
         let halationActive = effHalGlow > 0.001
         var uniforms = buildUniforms(
             sourceTexture: sourceTexture,
@@ -675,11 +675,15 @@ final class MonochromeEngine: @unchecked Sendable {
         if halationActive {
             let shortEdge = Float(min(targetW, targetH))
             let sigma1Px = max(effHalRadius * shortEdge, 1.5)
-            // 9-tap Gaussian spans +/- 4 taps -> step ~ sigma / 2.2 in full-res pixels
-            let narrowStepX = (sigma1Px / 2.2) / Float(targetW)
-            let narrowStepY = (sigma1Px / 2.2) / Float(targetH)
-            let wideStepX = (sigma1Px * 2.5 / 2.2) / Float(targetW)
-            let wideStepY = (sigma1Px * 2.5 / 2.2) / Float(targetH)
+            // Keep Pass 2a (baseTex -> 1/4 res) strictly Nyquist-bandlimited (<= 5.5 full-res px/tap)
+            // so thin 1-3px neon tubes & point lamps NEVER comb-alias into grid dots when amplified!
+            let narrowStepPx = min(sigma1Px / 2.2, 5.5)
+            let narrowStepX = narrowStepPx / Float(targetW)
+            let narrowStepY = narrowStepPx / Float(targetH)
+            // Keep first 1/8-res pass <= 13 full-res px/tap (<= 1.6 eighth-res texels) for 100% smooth circular falloff
+            let wideStepPx = min(sigma1Px * 2.5 / 2.2, 13.0)
+            let wideStepX = wideStepPx / Float(targetW)
+            let wideStepY = wideStepPx / Float(targetH)
 
             func runBlur(src: MTLTexture, dst: MTLTexture, step: SIMD2<Float>, useGreen: Bool) {
                 let pass = MTLRenderPassDescriptor()
@@ -699,6 +703,18 @@ final class MonochromeEngine: @unchecked Sendable {
             runBlur(src: halQ1Tex, dst: halNarrowTex, step: SIMD2<Float>(0, narrowStepY), useGreen: false)
             runBlur(src: halNarrowTex, dst: halE1Tex, step: SIMD2<Float>(wideStepX, 0), useGreen: false)
             runBlur(src: halE1Tex, dst: halWideTex, step: SIMD2<Float>(0, wideStepY), useGreen: false)
+            // Nyquist-safe tightly-overlapping 1/8-res cascaded Gaussian passes for silky, isotropic 800T / Black-Mist bloom
+            if effHalRadius > 0.020 {
+                let scale: Float = min(max(effHalRadius / 0.020, 1.0), 2.8)
+                let passes = effHalRadius > 0.044 ? 4 : (effHalRadius > 0.032 ? 3 : 2)
+                for pIdx in 0..<passes {
+                    let mult = (1.15 + Float(pIdx) * 0.28) * min(1.0 + (scale - 1.0) * 0.25, 1.45)
+                    let stepX = wideStepX * mult
+                    let stepY = wideStepY * mult
+                    runBlur(src: halWideTex, dst: halE1Tex, step: SIMD2<Float>(stepX, 0), useGreen: false)
+                    runBlur(src: halE1Tex, dst: halWideTex, step: SIMD2<Float>(0, stepY), useGreen: false)
+                }
+            }
         }
 
         // PASS 3: Full-res Composite (MTF DoG Acutance -> Linear Halation -> Beta-Bell Grain -> 3-Zone Toning)

@@ -332,12 +332,12 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         }
         val tau81 = if (use81WL) SpectralAtlasLookup.tau(stockIdx, params.colorFilter) else 1.0f
 
-        // Physical 1/4 Black Mist optical glass diffusion: silky dual-Gaussian highlight bloom + subtle edge softening while preserving deep blacks
+        // Physical Black Mist 1 (Tier E) optical diffusion glass: 800T-grade radiant highlight halo while preserving crisp unlit shadows
         val isBlackMist = params.colorFilter.isBlackMist
-        val effHalThresh = if (isBlackMist) minOf(params.halationThresh, 0.50f) else params.halationThresh
-        val effHalGlow = if (isBlackMist) minOf(maxOf(params.halationGlow + 0.36f, 0.40f), 0.72f) else params.halationGlow
-        val effHalRadius = if (isBlackMist) maxOf(params.halationRadiusFrac, 0.017f) else params.halationRadiusFrac
-        val effAcutance = if (isBlackMist) params.acutanceAmount * 0.60f else params.acutanceAmount
+        val effHalThresh = if (isBlackMist) minOf(params.halationThresh, 0.58f) else params.halationThresh
+        val effHalGlow = if (isBlackMist) minOf(maxOf(params.halationGlow + 1.50f, 1.65f), 1.95f) else params.halationGlow
+        val effHalRadius = if (isBlackMist) maxOf(params.halationRadiusFrac, 0.042f) else params.halationRadiusFrac
+        val effAcutance = if (isBlackMist) params.acutanceAmount * 0.48f else params.acutanceAmount
 
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(baseProg, "uSpectralTileAndTau"),
@@ -378,10 +378,14 @@ class PlataGLPipeline(private val supportOes: Boolean) {
 
             val shortEdge = min(safeW, safeH).toFloat()
             val sigma1Px = max(effHalRadius * shortEdge, 1.5f)
-            val narrowStepX = (sigma1Px / 2.2f) / safeW.toFloat()
-            val narrowStepY = (sigma1Px / 2.2f) / safeH.toFloat()
-            val wideStepX = (sigma1Px * 2.5f / 2.2f) / safeW.toFloat()
-            val wideStepY = (sigma1Px * 2.5f / 2.2f) / safeH.toFloat()
+            // Keep Pass 2a (base -> 1/4 res) strictly Nyquist-bandlimited (<= 5.5 full-res px/tap)
+            // so thin 1-3px neon tubes & point lamps NEVER comb-alias into grid dots when amplified!
+            val narrowStepPx = minOf(sigma1Px / 2.2f, 5.5f)
+            val narrowStepX = narrowStepPx / safeW.toFloat()
+            val narrowStepY = narrowStepPx / safeH.toFloat()
+            val wideStepPx = minOf(sigma1Px * 2.5f / 2.2f, 13.0f)
+            val wideStepX = wideStepPx / safeW.toFloat()
+            val wideStepY = wideStepPx / safeH.toFloat()
 
             fun runBlur(srcTex: Int, dstFbo: Int, w: Int, h: Int, stepX: Float, stepY: Float, useGreen: Boolean) {
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, dstFbo)
@@ -399,6 +403,22 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             runBlur(texs[1], fbos[2], qW, qH, 0f, narrowStepY, false)
             runBlur(texs[2], fbos[3], eW, eH, wideStepX, 0f, false)
             runBlur(texs[3], fbos[4], eW, eH, 0f, wideStepY, false)
+            // Nyquist-safe tightly-overlapping 1/8-res cascaded Gaussian passes for silky, isotropic 800T / Black-Mist bloom
+            if (effHalRadius > 0.020f) {
+                val scale = (effHalRadius / 0.020f).coerceIn(1.0f, 2.8f)
+                val passes = when {
+                    effHalRadius > 0.044f -> 4
+                    effHalRadius > 0.032f -> 3
+                    else -> 2
+                }
+                for (pIdx in 0 until passes) {
+                    val mult = (1.15f + pIdx * 0.28f) * (1.0f + (scale - 1.0f) * 0.25f).coerceAtMost(1.45f)
+                    val stepX = wideStepX * mult
+                    val stepY = wideStepY * mult
+                    runBlur(texs[4], fbos[3], eW, eH, stepX, 0f, false)
+                    runBlur(texs[3], fbos[4], eW, eH, 0f, stepY, false)
+                }
+            }
         }
 
         // PASS 3: Full-res Composite (MTF DoG Acutance -> Linear Halation -> Exposure-Coupled Organic Grain -> 3-Zone Toning)
@@ -461,7 +481,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             params.filmSoftness
         }
         val effectiveSoftness = if (isBlackMist) {
-            minOf(maxOf(baseSoftness + 0.14f, 0.16f), 0.46f)
+            minOf(maxOf(baseSoftness + 0.18f, 0.18f), 0.46f)
         } else {
             baseSoftness
         }

@@ -657,17 +657,26 @@ void main() {
         y = clamp(y + dog * totalMicroContrast, 0.0, 1.0);
     }
 
-    // Stage 4: Linear-Space Dual-Gaussian Halation & Irradiation Soft-Add Blend
+    // Stage 4: Linear-Space Multi-Tier Gaussian Halation & Remjet-Free 800T / Black-Mist Optical Bloom
     float halAmount = uAcutanceAndHal.z;
     if (halAmount > 0.001 && uAcutanceAndHal.w > 0.5) {
         float hNarrow = texture(uHalNarrowTex, vUv).r;
         float hWide   = texture(uHalWideTex, vUv).r;
-        float blurredHal = 0.65 * hNarrow + 0.35 * hWide;
+        float bloomMode = smoothstep(0.45, 0.95, halAmount);
+        float classicHal = 0.65 * hNarrow + 0.35 * hWide;
+        float coreHalo   = pow(max(hNarrow, 0.0), 0.70);
+        float wideHalo   = pow(max(hWide,   0.0), 0.56);
+        float cineHal    = 0.42 * coreHalo + 0.58 * wideHalo;
+        float blurredHal = mix(classicHal, cineHal, bloomMode);
 
         float yLin = srgbEOTF1(y);
         float glow = blurredHal * halAmount;
-        float outLin = yLin + glow * (1.0 - 0.65 * yLin);
-        y = srgbOETF1(min(outLin, 1.0));
+        float rolloff = mix(0.65, 0.36, bloomMode);
+        float outLin = yLin + glow * (1.0 - rolloff * yLin);
+        if (bloomMode > 0.01 && outLin > 0.88) {
+            outLin = 0.88 + 0.12 * tanh((outLin - 0.88) / 0.18);
+        }
+        y = srgbOETF1(clamp(outLin, 0.0, 1.0));
     }
 
     // Stage 5: Negative-Locked, Slope- & Exposure-Coupled Organic Silver-Halide Grain

@@ -687,17 +687,29 @@ fragment float4 plataCompositePassFragment(
         y = clamp(y + dog * totalMicroContrast, 0.0f, 1.0f);
     }
 
-    // Stage 4: Linear-Space Dual-Gaussian Halation & Irradiation Soft-Add Blend
+    // Stage 4: Linear-Space Multi-Tier Gaussian Halation & Remjet-Free 800T / Black-Mist Optical Bloom
     float halAmount = u.halationAndZoom.y;
     if (halAmount > 0.001f && u.toneHighAndReserved.w > 0.5f) {
         float hNarrow = halNarrowTex.sample(linSampler, in.uv).r;
         float hWide   = halWideTex.sample(linSampler, in.uv).r;
-        float blurredHal = 0.65f * hNarrow + 0.35f * hWide;
+        // Classic film halation (<= 0.45) stays 100% bit-identical (0.65 narrow / 0.35 wide).
+        // Strong 800T / Black-Mist bloom (> 0.45) applies an exponential-tail optical PSF so small lamps & neon
+        // radiate outward into lush glowing coronas while unlit shadows stay crisp black.
+        float bloomMode = smoothstep(0.45f, 0.95f, halAmount);
+        float classicHal = 0.65f * hNarrow + 0.35f * hWide;
+        float coreHalo   = pow(max(hNarrow, 0.0f), 0.70f);
+        float wideHalo   = pow(max(hWide,   0.0f), 0.56f);
+        float cineHal    = 0.42f * coreHalo + 0.58f * wideHalo;
+        float blurredHal = mix(classicHal, cineHal, bloomMode);
 
         float yLin = srgbEOTF1(y);
         float glow = blurredHal * halAmount;
-        float outLin = yLin + glow * (1.0f - 0.65f * yLin);
-        y = srgbOETF1(min(outLin, 1.0f));
+        float rolloff = mix(0.65f, 0.36f, bloomMode);
+        float outLin = yLin + glow * (1.0f - rolloff * yLin);
+        if (bloomMode > 0.01f && outLin > 0.88f) {
+            outLin = 0.88f + 0.12f * tanh((outLin - 0.88f) / 0.18f);
+        }
+        y = srgbOETF1(clamp(outLin, 0.0f, 1.0f));
     }
 
     // Stage 5: True Negative-Locked, Slope- & Exposure-Coupled Organic Silver-Halide Grain
