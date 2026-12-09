@@ -484,11 +484,9 @@ float simplexUnit2D(vec2 v) {
     return 130.0 * dot(m, g) * 2.13;
 }
 
-float evalOrganicSilverGrain(vec2 filmCoord, float fineScale, float clumpMix, float seed, float localTone, float morphology) {
+float evalOrganicSilverGrain(vec2 filmCoord, float fineScale, float clumpMix, float seed, float localTone, float morphology, bool fastLive) {
     vec2 offFine   = fract(vec2(seed * 0.75487766, seed * 0.56984029)) * 211.0;
     vec2 offClump  = fract(vec2(seed * 0.41321973 + 0.37, seed * 0.83928675 + 0.19)) * 211.0;
-    vec2 offWarp   = fract(vec2(seed * 0.61803399 + 0.53, seed * 0.27182818 + 0.71)) * 211.0;
-    vec2 offMottle = fract(vec2(seed * 0.31415926 + 0.11, seed * 0.91827364 + 0.63)) * 211.0;
 
     vec2 fw = fwidth(filmCoord);
     float filmUnitsPerPx = max(length(fw) * 0.7071, 0.20);
@@ -502,20 +500,32 @@ float evalOrganicSilverGrain(vec2 filmCoord, float fineScale, float clumpMix, fl
     float m = clamp(morphology, 0.0, 1.0);
     mat2 rotClump = mat2(0.7944, 0.6074, -0.6074, 0.7944);
     vec2 pClump = (rotClump * filmCoord) / (fineUnit * 2.38);
-    float warpAmp = mix(0.16, 0.28, m);
-    vec2 warp = vec2(
-        simplexUnit2D(pClump * 0.58 + offWarp),
-        simplexUnit2D(pClump * 0.58 + offWarp + vec2(37.1, 73.9))
-    ) * warpAmp;
-    float nClump = simplexUnit2D(pClump + warp + offClump);
+    float nClump;
+    float nMottle = 0.0;
+    if (fastLive) {
+        nClump = simplexUnit2D(pClump + offClump);
+    } else {
+        vec2 offWarp   = fract(vec2(seed * 0.61803399 + 0.53, seed * 0.27182818 + 0.71)) * 211.0;
+        vec2 offMottle = fract(vec2(seed * 0.31415926 + 0.11, seed * 0.91827364 + 0.63)) * 211.0;
+        float warpAmp = mix(0.16, 0.28, m);
+        vec2 warp = vec2(
+            simplexUnit2D(pClump * 0.58 + offWarp),
+            simplexUnit2D(pClump * 0.58 + offWarp + vec2(37.1, 73.9))
+        ) * warpAmp;
+        nClump = simplexUnit2D(pClump + warp + offClump);
 
-    mat2 rotMottle = mat2(-0.3859, 0.9225, -0.9225, -0.3859);
-    float nMottle = simplexUnit2D((rotMottle * filmCoord) / (fineUnit * 5.4) + offMottle);
+        mat2 rotMottle = mat2(-0.3859, 0.9225, -0.9225, -0.3859);
+        nMottle = simplexUnit2D((rotMottle * filmCoord) / (fineUnit * 5.4) + offMottle);
+    }
 
     float exposureClumpShift = mix(0.12, -0.10, localTone);
     float effClump = clamp(clumpMix + exposureClumpShift, 0.06, 0.84);
     float varNorm12 = inversesqrt((1.0 - effClump) * (1.0 - effClump) + effClump * effClump);
     float combined = mix(nFine, nClump, effClump) * varNorm12;
+
+    if (fastLive) {
+        return combined * 0.98;
+    }
 
     // Tabular flat crystal (silky) vs Cubic 3D metallic silver (crisp documentary bite)
     float tabularShape = tanh(combined * 0.82) * 1.24;
@@ -596,66 +606,91 @@ void main() {
         }
     }
 
+    bool fastLive = (uDarkroomCraft.z > 1.5);
+
     if (abs(acutance) > 0.005 || filmSoftness > 0.005 || callierQ > 0.005 || deepClarity > 0.005) {
         float radiusPx = max(uAcutanceAndHal.y * (shortEdge / 3000.0), 0.75);
         vec2 texel = radiusPx / viewSize;
-        float mtfRadiusPx = max(uGrainParams.y * (shortEdge / 2600.0), 0.85);
-        vec2 mtfTexel = mtfRadiusPx / viewSize;
 
-        vec2 innerDirs[4] = vec2[4](
-            vec2( 0.52,  0.00), vec2(-0.52,  0.00),
-            vec2( 0.00,  0.52), vec2( 0.00, -0.52)
-        );
-        vec2 outerDirs[8] = vec2[8](
-            vec2( 1.000,  0.000), vec2(-1.000,  0.000),
-            vec2( 0.000,  1.000), vec2( 0.000, -1.000),
-            vec2( 0.707,  0.707), vec2(-0.707,  0.707),
-            vec2( 0.707, -0.707), vec2(-0.707, -0.707)
-        );
-
-        float blurSum = y * 0.22;
-        float wTotal = 0.22;
-        float yLin0 = srgbEOTF1(y);
-        float mtfLinSum = yLin0 * 0.32;
-        float mtfWTotal = 0.32;
-        float nMinLin = 1.0;
-        float nMaxLin = 0.0;
-        float nCount = 0.0;
-        for (int i = 0; i < 4; i++) {
-            vec4 s = texture(uBaseTex, clamp(vUv + innerDirs[i] * texel, vec2(0.0), vec2(1.0)));
-            if (s.a > 0.5) { blurSum += s.r * 0.11; wTotal += 0.11; }
-            vec4 sm = texture(uBaseTex, clamp(vUv + outerDirs[i] * mtfTexel, vec2(0.0), vec2(1.0)));
-            if (sm.a > 0.5) {
-                float smLin = srgbEOTF1(sm.r);
-                nMinLin = min(nMinLin, smLin);
-                nMaxLin = max(nMaxLin, smLin);
-                nCount += 1.0;
-                float bw = exp(-abs(smLin - yLin0) * 6.5) * 0.17;
-                mtfLinSum += smLin * bw;
-                mtfWTotal += bw;
+        if (fastLive) {
+            vec2 diagDirs[4] = vec2[4](
+                vec2( 0.707,  0.707), vec2(-0.707,  0.707),
+                vec2( 0.707, -0.707), vec2(-0.707, -0.707)
+            );
+            float blurSum = y * 0.28;
+            float wTotal = 0.28;
+            for (int i = 0; i < 4; i++) {
+                vec4 s = texture(uBaseTex, clamp(vUv + diagDirs[i] * texel, vec2(0.0), vec2(1.0)));
+                if (s.a > 0.5) { blurSum += s.r * 0.18; wTotal += 0.18; }
             }
-        }
-        for (int i = 0; i < 8; i++) {
-            vec4 s = texture(uBaseTex, clamp(vUv + outerDirs[i] * texel, vec2(0.0), vec2(1.0)));
-            if (s.a > 0.5) { blurSum += s.r * 0.0425; wTotal += 0.0425; }
-        }
-        if (filmSoftness > 0.005 && nCount >= 2.0) {
-            float clampedLin = clamp(yLin0, nMinLin, nMaxLin);
-            float haloStrength = clamp(filmSoftness * 1.45, 0.0, 0.65);
-            float deHaloLin = mix(yLin0, clampedLin, haloStrength);
-            float mtfLin = mtfLinSum / max(mtfWTotal, 1e-4);
-            y = srgbOETF1(mix(deHaloLin, mtfLin, filmSoftness * 0.85));
-        }
+            float yBlur = blurSum / max(wTotal, 1e-4);
+            dog = y - yBlur;
+            float midMask = 0.45 + 0.55 * (4.0 * y * (1.0 - y));
+            float callierBell = exp(-pow((y - 0.42) / 0.26, 2.0));
+            float totalMicroContrast = (acutance * midMask + callierQ * 0.55 * callierBell + deepClarity * midMask) * (1.0 - cocWeight * 0.85);
+            if (uDarkroomCraft.x > 0.5 && uDarkroomCraft.x < 1.5) {
+                totalMicroContrast += 0.10 * midMask;
+            }
+            y = clamp(y + dog * totalMicroContrast, 0.0, 1.0);
+        } else {
+            float mtfRadiusPx = max(uGrainParams.y * (shortEdge / 2600.0), 0.85);
+            vec2 mtfTexel = mtfRadiusPx / viewSize;
 
-        float yBlur = blurSum / max(wTotal, 1e-4);
-        dog = y - yBlur;
-        float midMask = 0.45 + 0.55 * (4.0 * y * (1.0 - y));
-        float callierBell = exp(-pow((y - 0.42) / 0.26, 2.0));
-        float totalMicroContrast = (acutance * midMask + callierQ * 0.55 * callierBell + deepClarity * midMask) * (1.0 - cocWeight * 0.85);
-        if (uDarkroomCraft.x > 0.5 && uDarkroomCraft.x < 1.5) {
-            totalMicroContrast += 0.10 * midMask;
+            vec2 innerDirs[4] = vec2[4](
+                vec2( 0.52,  0.00), vec2(-0.52,  0.00),
+                vec2( 0.00,  0.52), vec2( 0.00, -0.52)
+            );
+            vec2 outerDirs[8] = vec2[8](
+                vec2( 1.000,  0.000), vec2(-1.000,  0.000),
+                vec2( 0.000,  1.000), vec2( 0.000, -1.000),
+                vec2( 0.707,  0.707), vec2(-0.707,  0.707),
+                vec2( 0.707, -0.707), vec2(-0.707, -0.707)
+            );
+
+            float blurSum = y * 0.22;
+            float wTotal = 0.22;
+            float yLin0 = srgbEOTF1(y);
+            float mtfLinSum = yLin0 * 0.32;
+            float mtfWTotal = 0.32;
+            float nMinLin = 1.0;
+            float nMaxLin = 0.0;
+            float nCount = 0.0;
+            for (int i = 0; i < 4; i++) {
+                vec4 s = texture(uBaseTex, clamp(vUv + innerDirs[i] * texel, vec2(0.0), vec2(1.0)));
+                if (s.a > 0.5) { blurSum += s.r * 0.11; wTotal += 0.11; }
+                vec4 sm = texture(uBaseTex, clamp(vUv + outerDirs[i] * mtfTexel, vec2(0.0), vec2(1.0)));
+                if (sm.a > 0.5) {
+                    float smLin = srgbEOTF1(sm.r);
+                    nMinLin = min(nMinLin, smLin);
+                    nMaxLin = max(nMaxLin, smLin);
+                    nCount += 1.0;
+                    float bw = exp(-abs(smLin - yLin0) * 6.5) * 0.17;
+                    mtfLinSum += smLin * bw;
+                    mtfWTotal += bw;
+                }
+            }
+            for (int i = 0; i < 8; i++) {
+                vec4 s = texture(uBaseTex, clamp(vUv + outerDirs[i] * texel, vec2(0.0), vec2(1.0)));
+                if (s.a > 0.5) { blurSum += s.r * 0.0425; wTotal += 0.0425; }
+            }
+            if (filmSoftness > 0.005 && nCount >= 2.0) {
+                float clampedLin = clamp(yLin0, nMinLin, nMaxLin);
+                float haloStrength = clamp(filmSoftness * 1.45, 0.0, 0.65);
+                float deHaloLin = mix(yLin0, clampedLin, haloStrength);
+                float mtfLin = mtfLinSum / max(mtfWTotal, 1e-4);
+                y = srgbOETF1(mix(deHaloLin, mtfLin, filmSoftness * 0.85));
+            }
+
+            float yBlur = blurSum / max(wTotal, 1e-4);
+            dog = y - yBlur;
+            float midMask = 0.45 + 0.55 * (4.0 * y * (1.0 - y));
+            float callierBell = exp(-pow((y - 0.42) / 0.26, 2.0));
+            float totalMicroContrast = (acutance * midMask + callierQ * 0.55 * callierBell + deepClarity * midMask) * (1.0 - cocWeight * 0.85);
+            if (uDarkroomCraft.x > 0.5 && uDarkroomCraft.x < 1.5) {
+                totalMicroContrast += 0.10 * midMask;
+            }
+            y = clamp(y + dog * totalMicroContrast, 0.0, 1.0);
         }
-        y = clamp(y + dog * totalMicroContrast, 0.0, 1.0);
     }
 
     // Stage 4: Linear-Space Multi-Tier Gaussian Halation & Remjet-Free 800T / Black-Mist Optical Bloom
@@ -740,7 +775,7 @@ void main() {
         vec2 filmCoord = photoUv * filmSpan;
 
         float clumpMix = clamp(uGrainParams.z + max(grainOffset, 0.0) * 0.03, 0.0, 0.82);
-        float grainNoise = evalOrganicSilverGrain(filmCoord, uGrainParams.y, clumpMix, uGrainSeedAndZoom.y, yc, uEmulsionCraft.z);
+        float grainNoise = evalOrganicSilverGrain(filmCoord, uGrainParams.y, clumpMix, uGrainSeedAndZoom.y, yc, uEmulsionCraft.z, fastLive);
         float callierGrainBite = 1.0 + clamp(uEmulsionCraft.y, 0.0, 0.38) * 0.35 * exp(-pow((yc - 0.42) / 0.28, 2.0));
         float edgeCoupling = 1.0 + 0.16 * clamp(abs(dog) * 4.5, 0.0, 1.0);
         y = clamp(y + grainNoise * effGrainStrength * weight * edgeCoupling * callierGrainBite, 0.0, 1.0);

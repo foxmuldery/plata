@@ -46,6 +46,7 @@ struct CameraScreenView: View {
         #endif
     }()
     @State private var latestThumb: UIImage?
+    @State private var latestMiniThumb: UIImage?
     @State private var isLandscapeLayout: Bool = false
 
     // Reversed Exposure Compensation (EV) physical diamond-knurled roller states
@@ -159,7 +160,11 @@ struct CameraScreenView: View {
                 camera.start()
                 syncHorizonMonitorState()
                 if let latest = negativeVault.latestNegative {
-                    latestThumb = negativeVault.loadImage(for: latest)
+                    let loaded = negativeVault.loadImage(for: latest)
+                    latestThumb = loaded
+                    if let loaded {
+                        latestMiniThumb = Self.makeFastMiniThumb(loaded, maxEdge: 220)
+                    }
                 }
                 #if DEBUG
                 let args = ProcessInfo.processInfo.arguments
@@ -547,7 +552,7 @@ struct CameraScreenView: View {
 
                 // Large Left-Thumb Print Room / Darkroom Switch
                 UnifiedPrintLabSwitch(
-                    thumbImage: latestThumb,
+                    thumbImage: latestMiniThumb ?? latestThumb,
                     fallbackImage: starterPreview,
                     negativeCount: negativeVault.negatives.count,
                     pulseActive: printQuickPulseActive,
@@ -2534,6 +2539,16 @@ struct CameraScreenView: View {
             latestThumb = rawNegative
             triggerPrintQuickPulse()
 
+            // #899 Optimization 4: Generate lightweight 220px UI thumbnail & save full-res negative to Darkroom vault
+            // IN PARALLEL with Metal monochrome print rendering (eliminates ~250-450ms serial disk-write latency!).
+            Task.detached(priority: .userInitiated) {
+                let mini = Self.makeFastMiniThumb(rawNegative, maxEdge: 220)
+                await MainActor.run {
+                    self.latestMiniThumb = mini
+                }
+            }
+            async let savedNegativeTask = negativeVault.saveNegativeAsync(image: rawNegative, stockId: stock.id, filter: filter, format: format)
+
             let config = MonochromeRenderConfig(
                 params: stock.params,
                 filter: filter,
@@ -2554,7 +2569,7 @@ struct CameraScreenView: View {
                 }
             }
 
-            let savedNegative = await negativeVault.saveNegativeAsync(image: rawNegative, stockId: stock.id, filter: filter, format: format)
+            let savedNegative = await savedNegativeTask
             let vaultOk = (savedNegative != nil && negativeVault.lastPersistenceError == nil)
 
             if let printImage {
@@ -2596,6 +2611,20 @@ struct CameraScreenView: View {
                     showStatus(l10n.tr("底片保存失败，请重试"))
                 }
             }
+        }
+    }
+
+    private nonisolated static func makeFastMiniThumb(_ source: UIImage, maxEdge: CGFloat) -> UIImage {
+        let w = source.size.width * source.scale
+        let h = source.size.height * source.scale
+        let longest = max(w, h)
+        guard longest > maxEdge, longest > 0 else { return source }
+        let ratio = maxEdge / longest
+        let target = CGSize(width: max(1, (w * ratio).rounded()), height: max(1, (h * ratio).rounded()))
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        return UIGraphicsImageRenderer(size: target, format: fmt).image { _ in
+            source.draw(in: CGRect(origin: .zero, size: target))
         }
     }
 

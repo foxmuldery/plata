@@ -238,7 +238,8 @@ class PlataGLRenderer(
             params = params,
             effectiveGrainSeed = effectiveSeed,
             targetFbo = 0,
-            maxHalationCascades = if (drawOes) performanceTier.liveHalationMaxCascades else 4
+            maxHalationCascades = if (drawOes) performanceTier.liveHalationMaxCascades else 4,
+            isLivePreview = drawOes
         )
     }
 

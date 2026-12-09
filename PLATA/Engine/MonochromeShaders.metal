@@ -349,13 +349,12 @@ static inline float evalOrganicSilverGrain(
     float  clumpMix,
     float  seed,
     float  localTone,
-    float  morphology
+    float  morphology,
+    bool   fastLive
 ) {
     // Seed-derived non-repeating phase shifts wrapped safely inside [0, 289) for full FP32 precision
     float2 offFine   = fract(float2(seed * 0.75487766f, seed * 0.56984029f)) * 211.0f;
     float2 offClump  = fract(float2(seed * 0.41321973f + 0.37f, seed * 0.83928675f + 0.19f)) * 211.0f;
-    float2 offWarp   = fract(float2(seed * 0.61803399f + 0.53f, seed * 0.27182818f + 0.71f)) * 211.0f;
-    float2 offMottle = fract(float2(seed * 0.31415926f + 0.11f, seed * 0.91827364f + 0.63f)) * 211.0f;
 
     // Hardware 2x2 quad derivative band-limiting: zero moire when zoomed out, full crystal detail at 3x zoom
     float2 fw = fwidth(filmCoord);
@@ -371,21 +370,30 @@ static inline float evalOrganicSilverGrain(
     float fineAA = 1.0f - smoothstep(0.55f, 2.4f, filmUnitsPerDisplayPx / fineUnit);
     float nFine = nFineRaw * mix(0.62f, 1.0f, fineAA);
 
-    // 2. Domain-warped organic developed silver clumps (rotated 37.4 deg + irregular crystal fusion warp)
+    // 2. Developed silver clumps (rotated 37.4 deg; live viewfinder skips 2-octave domain warp & mottle for -60% ALU,
+    //    while final shutter capture & Darkroom run the full 5-octave organic crystal model!)
     const float2x2 rotClump = float2x2(float2(0.7944f, 0.6074f), float2(-0.6074f, 0.7944f));
     float2 pClump = (rotClump * filmCoord) / (fineUnit * 2.38f);
-    float warpAmp = mix(0.16f, 0.28f, clamp(morphology, 0.0f, 1.0f));
-    float2 warp = float2(
-        simplexUnit2D(pClump * 0.58f + offWarp),
-        simplexUnit2D(pClump * 0.58f + offWarp + float2(37.1f, 73.9f))
-    ) * warpAmp;
-    float nClump = simplexUnit2D(pClump + warp + offClump);
+    float m = clamp(morphology, 0.0f, 1.0f);
+    float nClump;
+    float nMottle = 0.0f;
+    if (fastLive) {
+        nClump = simplexUnit2D(pClump + offClump);
+    } else {
+        float2 offWarp   = fract(float2(seed * 0.61803399f + 0.53f, seed * 0.27182818f + 0.71f)) * 211.0f;
+        float2 offMottle = fract(float2(seed * 0.31415926f + 0.11f, seed * 0.91827364f + 0.63f)) * 211.0f;
+        float warpAmp = mix(0.16f, 0.28f, m);
+        float2 warp = float2(
+            simplexUnit2D(pClump * 0.58f + offWarp),
+            simplexUnit2D(pClump * 0.58f + offWarp + float2(37.1f, 73.9f))
+        ) * warpAmp;
+        nClump = simplexUnit2D(pClump + warp + offClump);
 
-    // 3. Subtle low-frequency gelatin/agitation micro-mottle (rotated 112.7 deg)
-    // Eliminates flat "uniform digital noise blanket" feel across skies and stone walls
-    const float2x2 rotMottle = float2x2(float2(-0.3859f, 0.9225f), float2(-0.9225f, -0.3859f));
-    float2 pMottle = (rotMottle * filmCoord) / (fineUnit * 5.4f);
-    float nMottle = simplexUnit2D(pMottle + offMottle);
+        // 3. Subtle low-frequency gelatin/agitation micro-mottle (rotated 112.7 deg)
+        const float2x2 rotMottle = float2x2(float2(-0.3859f, 0.9225f), float2(-0.9225f, -0.3859f));
+        float2 pMottle = (rotMottle * filmCoord) / (fineUnit * 5.4f);
+        nMottle = simplexUnit2D(pMottle + offMottle);
+    }
 
     // Exposure-coupled crystal morphology:
     // Darker exposures trigger larger fast silver crystals first (+clump dominance);
@@ -397,10 +405,13 @@ static inline float evalOrganicSilverGrain(
     float varNorm12 = rsqrt((1.0f - effClump) * (1.0f - effClump) + effClump * effClump);
     float combined = mix(nFine, nClump, effClump) * varNorm12;
 
+    if (fastLive) {
+        return combined * 0.98f;
+    }
+
     // Crystal Geometry Shaping (Tabular Flat Crystal vs Cubic 3D Silver):
     // - Tabular (morphology ~ 0.1): soft tanh compression -> silky smooth continuous gradations
     // - Cubic   (morphology ~ 0.8): crisper faceted crystal peaks -> unmistakable documentary bite
-    float m = clamp(morphology, 0.0f, 1.0f);
     float tabularShape = tanh(combined * 0.82f) * 1.24f;
     float absC = abs(combined);
     float cubicShape = copysign(pow(max(absC, 1e-4f), 0.84f) * 1.06f, combined);
@@ -615,76 +626,102 @@ fragment float4 plataCompositePassFragment(
         }
     }
 
+    bool fastLive = (u.darkroomCraft.z > 1.5f);
+
     if (abs(acutance) > 0.005f || filmSoftness > 0.005f || callierQ > 0.005f || deepClarity > 0.005f) {
         float radiusPx = max(u.acutanceAndBypass.z * (shortEdge / 3000.0f), 0.75f);
         float2 texel = radiusPx / viewSize;
-        // Tight 1-2 px kernel scaled to physical silver grain diameter for bidirectional halo clamping
-        float mtfRadiusPx = max(u.grainParams.y * (shortEdge / 2600.0f), 0.85f);
-        float2 mtfTexel = mtfRadiusPx / viewSize;
 
-        constexpr float2 innerDirs[4] = {
-            float2( 0.52f,  0.00f), float2(-0.52f,  0.00f),
-            float2( 0.00f,  0.52f), float2( 0.00f, -0.52f)
-        };
-        constexpr float2 outerDirs[8] = {
-            float2( 1.000f,  0.000f), float2(-1.000f,  0.000f),
-            float2( 0.000f,  1.000f), float2( 0.000f, -1.000f),
-            float2( 0.707f,  0.707f), float2(-0.707f,  0.707f),
-            float2( 0.707f, -0.707f), float2(-0.707f, -0.707f)
-        };
-
-        float blurSum = y * 0.22f;
-        float wTotal  = 0.22f;
-        float yLin0   = srgbEOTF1(y);
-        float mtfLinSum = yLin0 * 0.32f;
-        float mtfWTotal = 0.32f;
-        float nMinLin = 1.0f;
-        float nMaxLin = 0.0f;
-        float nCount  = 0.0f;
-
-        for (int i = 0; i < 4; i++) {
-            float s = baseTex.sample(linSampler, clamp(in.uv + innerDirs[i] * texel, 0.0f, 1.0f)).r;
-            if (s >= 0.0f) { blurSum += s * 0.11f; wTotal += 0.11f; }
-            float sm = baseTex.sample(linSampler, clamp(in.uv + outerDirs[i] * mtfTexel, 0.0f, 1.0f)).r;
-            if (sm >= 0.0f) {
-                float smLin = srgbEOTF1(sm);
-                nMinLin = min(nMinLin, smLin);
-                nMaxLin = max(nMaxLin, smLin);
-                nCount += 1.0f;
-                // Bilateral edge-preserving weight: attenuates 1-2px ringing while sparing real high-contrast texture
-                float bw = exp(-abs(smLin - yLin0) * 6.5f) * 0.17f;
-                mtfLinSum += smLin * bw;
-                mtfWTotal += bw;
+        if (fastLive) {
+            // Fast 4-tap diagonal cross DoG for high-FPS live viewfinder (-75% texture bandwidth; export runs full 16-tap!)
+            constexpr float2 diagDirs[4] = {
+                float2( 0.707f,  0.707f), float2(-0.707f,  0.707f),
+                float2( 0.707f, -0.707f), float2(-0.707f, -0.707f)
+            };
+            float blurSum = y * 0.28f;
+            float wTotal  = 0.28f;
+            for (int i = 0; i < 4; i++) {
+                float s = baseTex.sample(linSampler, clamp(in.uv + diagDirs[i] * texel, 0.0f, 1.0f)).r;
+                if (s >= 0.0f) { blurSum += s * 0.18f; wTotal += 0.18f; }
             }
-        }
-        for (int i = 0; i < 8; i++) {
-            float s = baseTex.sample(linSampler, clamp(in.uv + outerDirs[i] * texel, 0.0f, 1.0f)).r;
-            if (s >= 0.0f) { blurSum += s * 0.0425f; wTotal += 0.0425f; }
-        }
+            float yBlur = blurSum / max(wTotal, 1e-4f);
+            dog = y - yBlur;
+            float midMask = 0.45f + 0.55f * (4.0f * y * (1.0f - y));
+            float callierBell = exp(-pow((y - 0.42f) / 0.26f, 2.0f));
+            float totalMicroContrast = (acutance * midMask + callierQ * 0.55f * callierBell + deepClarity * midMask) * (1.0f - cocWeight * 0.85f);
+            if (u.darkroomCraft.x > 0.5f && u.darkroomCraft.x < 1.5f) {
+                totalMicroContrast += 0.10f * midMask;
+            }
+            y = clamp(y + dog * totalMicroContrast, 0.0f, 1.0f);
+        } else {
+            // Tight 1-2 px kernel scaled to physical silver grain diameter for bidirectional halo clamping
+            float mtfRadiusPx = max(u.grainParams.y * (shortEdge / 2600.0f), 0.85f);
+            float2 mtfTexel = mtfRadiusPx / viewSize;
 
-        // Stage 3a: Bidirectional Overshoot Halo Clamping + Edge-Preserving MTF Roll-Off in linear light
-        if (filmSoftness > 0.005f && nCount >= 2.0f) {
-            // Softly clamp white/dark digital sharpening overshoot back inside local neighbor envelope [nMinLin, nMaxLin]
-            float clampedLin = clamp(yLin0, nMinLin, nMaxLin);
-            float haloStrength = clamp(filmSoftness * 1.45f, 0.0f, 0.65f);
-            float deHaloLin = mix(yLin0, clampedLin, haloStrength);
-            // Edge-preserving 1-2px high-frequency ringing attenuation (preserves 3-6px stone/skin micro-detail)
-            float mtfLin = mtfLinSum / max(mtfWTotal, 1e-4f);
-            y = srgbOETF1(mix(deHaloLin, mtfLin, filmSoftness * 0.85f));
-        }
+            constexpr float2 innerDirs[4] = {
+                float2( 0.52f,  0.00f), float2(-0.52f,  0.00f),
+                float2( 0.00f,  0.52f), float2( 0.00f, -0.52f)
+            };
+            constexpr float2 outerDirs[8] = {
+                float2( 1.000f,  0.000f), float2(-1.000f,  0.000f),
+                float2( 0.000f,  1.000f), float2( 0.000f, -1.000f),
+                float2( 0.707f,  0.707f), float2(-0.707f,  0.707f),
+                float2( 0.707f, -0.707f), float2(-0.707f, -0.707f)
+            };
 
-        // Stage 3b: Adjacency DoG + Callier Q-Factor mid-density scattering micro-contrast
-        float yBlur = blurSum / max(wTotal, 1e-4f);
-        dog = y - yBlur;
-        float midMask = 0.45f + 0.55f * (4.0f * y * (1.0f - y));
-        // Callier Q bell peaks at medium silver density (D ~ 1.2-1.5 -> print y ~ 0.42), tapering to 0 at Dmin/Dmax
-        float callierBell = exp(-pow((y - 0.42f) / 0.26f, 2.0f));
-        float totalMicroContrast = (acutance * midMask + callierQ * 0.55f * callierBell + deepClarity * midMask) * (1.0f - cocWeight * 0.85f);
-        // Compensating Two-Bath surface development adds subtle Eberhard adjacency crispness
-        if (u.darkroomCraft.x > 0.5f && u.darkroomCraft.x < 1.5f) {
-            totalMicroContrast += 0.10f * midMask;
+            float blurSum = y * 0.22f;
+            float wTotal  = 0.22f;
+            float yLin0   = srgbEOTF1(y);
+            float mtfLinSum = yLin0 * 0.32f;
+            float mtfWTotal = 0.32f;
+            float nMinLin = 1.0f;
+            float nMaxLin = 0.0f;
+            float nCount  = 0.0f;
+
+            for (int i = 0; i < 4; i++) {
+                float s = baseTex.sample(linSampler, clamp(in.uv + innerDirs[i] * texel, 0.0f, 1.0f)).r;
+                if (s >= 0.0f) { blurSum += s * 0.11f; wTotal += 0.11f; }
+                float sm = baseTex.sample(linSampler, clamp(in.uv + outerDirs[i] * mtfTexel, 0.0f, 1.0f)).r;
+                if (sm >= 0.0f) {
+                    float smLin = srgbEOTF1(sm);
+                    nMinLin = min(nMinLin, smLin);
+                    nMaxLin = max(nMaxLin, smLin);
+                    nCount += 1.0f;
+                    // Bilateral edge-preserving weight: attenuates 1-2px ringing while sparing real high-contrast texture
+                    float bw = exp(-abs(smLin - yLin0) * 6.5f) * 0.17f;
+                    mtfLinSum += smLin * bw;
+                    mtfWTotal += bw;
+                }
+            }
+            for (int i = 0; i < 8; i++) {
+                float s = baseTex.sample(linSampler, clamp(in.uv + outerDirs[i] * texel, 0.0f, 1.0f)).r;
+                if (s >= 0.0f) { blurSum += s * 0.0425f; wTotal += 0.0425f; }
+            }
+
+            // Stage 3a: Bidirectional Overshoot Halo Clamping + Edge-Preserving MTF Roll-Off in linear light
+            if (filmSoftness > 0.005f && nCount >= 2.0f) {
+                // Softly clamp white/dark digital sharpening overshoot back inside local neighbor envelope [nMinLin, nMaxLin]
+                float clampedLin = clamp(yLin0, nMinLin, nMaxLin);
+                float haloStrength = clamp(filmSoftness * 1.45f, 0.0f, 0.65f);
+                float deHaloLin = mix(yLin0, clampedLin, haloStrength);
+                // Edge-preserving 1-2px high-frequency ringing attenuation (preserves 3-6px stone/skin micro-detail)
+                float mtfLin = mtfLinSum / max(mtfWTotal, 1e-4f);
+                y = srgbOETF1(mix(deHaloLin, mtfLin, filmSoftness * 0.85f));
+            }
+
+            // Stage 3b: Adjacency DoG + Callier Q-Factor mid-density scattering micro-contrast
+            float yBlur = blurSum / max(wTotal, 1e-4f);
+            dog = y - yBlur;
+            float midMask = 0.45f + 0.55f * (4.0f * y * (1.0f - y));
+            // Callier Q bell peaks at medium silver density (D ~ 1.2-1.5 -> print y ~ 0.42), tapering to 0 at Dmin/Dmax
+            float callierBell = exp(-pow((y - 0.42f) / 0.26f, 2.0f));
+            float totalMicroContrast = (acutance * midMask + callierQ * 0.55f * callierBell + deepClarity * midMask) * (1.0f - cocWeight * 0.85f);
+            // Compensating Two-Bath surface development adds subtle Eberhard adjacency crispness
+            if (u.darkroomCraft.x > 0.5f && u.darkroomCraft.x < 1.5f) {
+                totalMicroContrast += 0.10f * midMask;
+            }
+            y = clamp(y + dog * totalMicroContrast, 0.0f, 1.0f);
         }
-        y = clamp(y + dog * totalMicroContrast, 0.0f, 1.0f);
     }
 
     // Stage 4: Linear-Space Multi-Tier Gaussian Halation & Remjet-Free 800T / Black-Mist Optical Bloom
@@ -784,7 +821,8 @@ fragment float4 plataCompositePassFragment(
             clumpMix,
             u.grainSeedAndPan.y,
             yc,
-            u.emulsionCraft.z
+            u.emulsionCraft.z,
+            fastLive
         );
 
         // Callier scattering enhances apparent grain crispness subtly in mid-density silver layers

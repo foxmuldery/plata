@@ -270,7 +270,8 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         params: DarkroomParams,
         effectiveGrainSeed: Float,
         targetFbo: Int = 0,
-        maxHalationCascades: Int = 4
+        maxHalationCascades: Int = 4,
+        isLivePreview: Boolean = false
     ): Boolean {
         val safeW = max(targetWidth, 4)
         val safeH = max(targetHeight, 4)
@@ -383,7 +384,13 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         drawQuad(quadBuffer)
 
         // PASS 2: Dual-Radius Separable 9-Tap Gaussian Halation Pyramid (1/4 narrow + 1/8 wide)
-        val halActive = effHalGlow > 0.001f || isStarFilter
+        // #899 Optimization 3: Skip multi-pass live halation on everyday low-halation stocks (6 passes -> 2 passes);
+        // full halation always runs on CINE 250 / INFRA 400 / BM / ST and on every offscreen capture/export!
+        val halActive = if (isLivePreview) {
+            effHalGlow >= 0.22f || isBlackMist || isStarFilter
+        } else {
+            effHalGlow > 0.001f || isStarFilter
+        }
         if (halActive) {
             val qW = max(safeW / 4, 2)
             val qH = max(safeH / 4, 2)
@@ -511,7 +518,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             GLES30.glGetUniformLocation(compositeProgram, "uDarkroomCraft"),
             params.chemistryMode.shaderIndex,
             if (params.showZoneMap) 1f else 0f,
-            1f,
+            if (isLivePreview) 2f else 1f,
             params.grainLumaMode.shaderIndex
         )
         GLES30.glUniform4f(

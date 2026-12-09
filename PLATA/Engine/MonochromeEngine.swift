@@ -569,7 +569,8 @@ final class MonochromeEngine: @unchecked Sendable {
         isDisplayP3: Bool,
         viewSize: CGSize,
         config: MonochromeRenderConfig,
-        halationActive: Bool
+        halationActive: Bool,
+        isLivePreview: Bool = false
     ) -> MonochromeUniformsSwift {
         let p = config.params
         let f = config.filter.linearTransmission
@@ -642,7 +643,7 @@ final class MonochromeEngine: @unchecked Sendable {
             darkroomCraft: SIMD4<Float>(
                 p.chemistryMode.shaderIndex,
                 config.showZoneMap ? 1.0 : 0.0,
-                1.0,
+                isLivePreview ? 2.0 : 1.0,
                 p.grainLumaMode.shaderIndex
             ),
             opticalAperture: SIMD4<Float>(
@@ -707,13 +708,18 @@ final class MonochromeEngine: @unchecked Sendable {
             : (isStarFilter ? max(config.params.halationGlow, 0.24) : config.params.halationGlow)
         let effHalRadius: Float = isBlackMist ? max(config.params.halationRadiusFrac, 0.042)
             : (isStarFilter ? max(config.params.halationRadiusFrac, 0.010) : config.params.halationRadiusFrac)
-        let halationActive = effHalGlow > 0.001 || isStarFilter
+        // #899 Optimization 3: Skip multi-pass live halation pyramid on everyday low-halation stocks (6 passes -> 2 passes!),
+        // while keeping full live bloom/star glow on CINE 250 / INFRA 400 / BM / ST and 100% full halation on every capture/export!
+        let halationActive = isLivePreview
+            ? (effHalGlow >= 0.22 || isBlackMist || isStarFilter)
+            : (effHalGlow > 0.001 || isStarFilter)
         var uniforms = buildUniforms(
             sourceTexture: sourceTexture,
             isDisplayP3: isDisplayP3,
             viewSize: CGSize(width: targetW, height: targetH),
             config: config,
-            halationActive: halationActive
+            halationActive: halationActive,
+            isLivePreview: isLivePreview
         )
 
         // PASS 1: Full-res RGBA16Float (Linearize -> 81-WL Spectral x Filter -> Log-Richards H&D + Slope + Halation Energy)
