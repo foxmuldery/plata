@@ -590,11 +590,11 @@
     }
 
     .pledge-cell {
-      padding: clamp(22px, 3vh, 34px) clamp(18px, 2.5vw, 32px);
+      padding: clamp(42px, 5.8vh, 68px) clamp(26px, 3.4vw, 48px);
       border-right: 1px solid var(--hairline);
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 12px;
     }
     .pledge-cell:last-child { border-right: none; }
 
@@ -642,38 +642,40 @@
     }
 
     .swiss-rail {
-      padding: clamp(40px, 6vh, 72px) clamp(20px, 3vw, 40px);
+      padding: clamp(64px, 9vh, 112px) clamp(28px, 4vw, 56px);
       border-right: 1px solid var(--hairline);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 28px;
+      gap: 44px;
     }
 
     .rail-num {
-      font-size: clamp(38px, 4.6vw, 64px);
+      font-size: clamp(46px, 5.2vw, 72px);
       font-weight: 200;
       line-height: 0.95;
       letter-spacing: -0.04em;
-      color: rgba(238, 240, 244, 0.22);
-      margin-bottom: 18px;
+      color: rgba(238, 240, 244, 0.20);
+      margin-bottom: 24px;
     }
 
     .rail-title {
-      margin: 0 0 12px;
-      font-size: clamp(22px, 2.2vw, 28px);
+      margin: 0 0 16px;
+      font-size: clamp(22px, 2.3vw, 30px);
       font-weight: 400;
       letter-spacing: -0.025em;
-      line-height: 1.25;
+      line-height: 1.28;
       color: var(--silver-bright);
     }
 
     .rail-desc {
       margin: 0;
-      font-size: 13.5px;
+      font-family: var(--font-serif);
+      font-size: 15.5px;
       color: var(--ink-secondary);
-      line-height: 1.72;
-      max-width: 30ch;
+      line-height: 1.8;
+      max-width: 28ch;
+      text-wrap: balance;
     }
 
     .rail-meta {
@@ -691,13 +693,14 @@
     }
 
     .phil-card {
-      padding: clamp(28px, 4vw, 46px);
+      padding: clamp(44px, 5.6vw, 76px);
+      min-height: 296px;
       border-right: 1px solid var(--hairline);
       border-bottom: 1px solid var(--hairline);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 20px;
+      gap: 36px;
       background: var(--chassis);
     }
     .phil-card:nth-child(2n) { border-right: none; }
@@ -782,10 +785,10 @@
 
     .film-row {
       display: grid;
-      grid-template-columns: 32px 76px 146px 76px minmax(0, 1.4fr) 100px 58px;
-      gap: 14px;
+      grid-template-columns: 32px 88px 152px 76px minmax(0, 1.35fr) 100px 58px;
+      gap: 20px;
       align-items: center;
-      padding: 14px clamp(18px, 3vw, 38px);
+      padding: 24px clamp(24px, 3.6vw, 48px);
       background: transparent;
       border: none;
       border-bottom: 1px solid var(--hairline);
@@ -803,8 +806,8 @@
     }
 
     .film-box-thumb {
-      width: 76px;
-      height: 57px;
+      width: 88px;
+      height: 66px;
       background: #0B0C0F;
       border: 1px solid rgba(255, 255, 255, 0.12);
       overflow: hidden;
@@ -865,32 +868,32 @@
     .filter-atlas-bar {
       border-top: 1px solid var(--hairline);
       background: #111317;
-      padding: 22px clamp(18px, 3vw, 38px);
+      padding: 40px clamp(24px, 3.6vw, 48px);
     }
     .filter-atlas-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 22px;
       flex-wrap: wrap;
     }
     .filter-atlas-grid {
       display: grid;
       grid-template-columns: repeat(7, minmax(0, 1fr));
-      gap: 8px;
+      gap: 12px;
     }
     .atlas-filter-card {
       background: var(--surface-1);
       border: 1px solid var(--hairline);
-      padding: 12px 10px;
+      padding: 20px 10px;
       text-align: center;
       cursor: pointer;
       color: inherit;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 6px;
+      gap: 10px;
       transition: border-color 140ms, background 140ms, transform 140ms var(--ease-out-precision);
     }
     .atlas-filter-card:hover { border-color: var(--hairline-strong); background: var(--surface-2); }
@@ -1682,11 +1685,11 @@
     /* Right side callout ledger for Interface Showcase */
     .spec-ledger { display: flex; flex-direction: column; }
     .spec-item {
-      padding: 24px clamp(20px, 3.5vw, 44px);
+      padding: 36px clamp(24px, 4vw, 56px);
       border-bottom: 1px solid var(--hairline);
       display: grid;
-      grid-template-columns: 130px minmax(0, 1fr);
-      gap: 16px;
+      grid-template-columns: 136px minmax(0, 1fr);
+      gap: 20px;
       align-items: baseline;
       cursor: pointer;
       transition: background 150ms;
@@ -1702,7 +1705,7 @@
        ===================================================================== */
     .museum-world { background: var(--gallery-wall); color: var(--gallery-ink); transition: background 240ms var(--ease-out-precision); }
     .transition-bridge {
-      padding: clamp(84px, 12vh, 148px) clamp(20px, 4vw, 56px) clamp(52px, 7vh, 88px);
+      padding: clamp(120px, 16vh, 210px) clamp(24px, 4vw, 56px) clamp(76px, 10vh, 132px);
       text-align: center; border-bottom: 1px solid var(--gallery-hairline);
     }
     .epigraph {
@@ -1721,10 +1724,10 @@
     .paper-btn.active { background: var(--gallery-ink); color: #F2F2F4; border-color: var(--gallery-ink); }
 
     .curatorial-grid {
-      padding: clamp(44px, 7vh, 88px) clamp(20px, 4vw, 64px);
+      padding: clamp(72px, 10vh, 132px) clamp(24px, 5vw, 80px);
       max-width: 1440px; margin: 0 auto; display: grid;
       grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: clamp(32px, 4.5vw, 68px) clamp(24px, 3.5vw, 52px); align-items: start;
+      gap: clamp(56px, 7vw, 108px) clamp(36px, 4.5vw, 68px); align-items: start;
     }
     .museum-mount {
       background: var(--mount-paper); border: 1px solid rgba(20, 21, 23, 0.14);
@@ -1756,7 +1759,7 @@
     }
 
     /* BUYOUT PLAQUE */
-    .plaque-band { padding: 0 clamp(20px, 4vw, 64px) clamp(72px, 10vh, 120px); max-width: 1440px; margin: 0 auto; }
+    .plaque-band { padding: clamp(20px, 4vh, 48px) clamp(24px, 5vw, 80px) clamp(110px, 14vh, 180px); max-width: 1440px; margin: 0 auto; }
     .etched-plaque {
       background: var(--surface-1); color: var(--ink-primary);
       border: 1px solid rgba(255, 255, 255, 0.12);
@@ -1764,13 +1767,13 @@
     }
     .plaque-header {
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      padding: 18px clamp(20px, 3vw, 36px); border-bottom: 1px solid var(--hairline); background: #111317; flex-wrap: wrap;
+      padding: 22px clamp(24px, 3.5vw, 44px); border-bottom: 1px solid var(--hairline); background: #111317; flex-wrap: wrap;
     }
     .plaque-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .plaque-col { padding: clamp(24px, 3.5vw, 40px); }
+    .plaque-col { padding: clamp(34px, 4.5vw, 56px); }
     .plaque-col:first-child { border-right: 1px solid var(--hairline); }
     .plaque-item {
-      padding: 16px 0; border-bottom: 1px solid var(--hairline);
+      padding: 24px 0; border-bottom: 1px solid var(--hairline);
       display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
     }
     .plaque-item:last-child { border-bottom: none; }
@@ -1783,8 +1786,8 @@
     }
 
     /* FOOTER */
-    .footer { background: var(--chassis); color: var(--ink-secondary); padding: clamp(56px, 8vh, 96px) clamp(18px, 3vw, 40px) 40px; border-top: 1px solid var(--hairline); }
-    .footer-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; padding-bottom: 40px; border-bottom: 1px solid var(--hairline); flex-wrap: wrap; }
+    .footer { background: var(--chassis); color: var(--ink-secondary); padding: clamp(88px, 12vh, 152px) clamp(24px, 4vw, 56px) clamp(48px, 6vh, 72px); border-top: 1px solid var(--hairline); }
+    .footer-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 36px; padding-bottom: 52px; border-bottom: 1px solid var(--hairline); flex-wrap: wrap; }
     .footer-giant { display: flex; align-items: center; gap: 20px; }
     .footer-wordmark { font-size: clamp(48px, 7.5vw, 96px); font-weight: 200; letter-spacing: -0.05em; line-height: 0.9; color: var(--silver-bright); }
     .footer-links { display: flex; flex-wrap: wrap; gap: 14px 26px; }
@@ -2043,9 +2046,9 @@
             <img class="hero-logo-plate" src="assets/ag47-logo.png" alt="Ag47 Logo" width="82" height="82" />
             <h1 class="hero-wordmark">Ag47</h1>
             <span class="hero-deck-divider" aria-hidden="true"></span>
-            <p class="hero-kicker" data-i18n="hero_kicker">纯粹的离线银盐黑白相机。</p>
+            <p class="hero-kicker" data-i18n="hero_kicker">光影落纸，只留银盐。</p>
           </div>
-          <p class="hero-sub-clause" data-i18n="hero_sub">100% 本地显影、无广告、无订阅、无需联网与账号。内置 8 卷精选黑白乳剂与 7 枚对称光学滤镜，静默留存全彩数字底片，随时步入独立机械暗房。</p>
+          <p class="hero-sub-clause" data-i18n="hero_sub">纯离线黑白相机与独立机械暗房。</p>
         </div>
 
         <div class="hero-right-cluster">
@@ -2054,10 +2057,10 @@
               <span class="totem-5050" style="width:12px;height:12px;"></span>
               <span data-i18n="hero_hold">[HOLD] 检视彩底</span>
             </button>
-            <a href="#workbench" class="btn-ghost" data-i18n="hero_enter_wb">进入实时暗房 ↓</a>
+            <a href="#workbench" class="btn-ghost" data-i18n="hero_enter_wb">进入暗房 ↓</a>
             <button id="heroDownloadBtn" class="btn-primary" type="button" data-i18n="hero_dl">免费下载</button>
           </div>
-          <div class="hero-footnote mono" data-i18n="hero_foot">iOS 17+ &amp; ANDROID · 100% 本地离线 · 无广告 · 无订阅 · 一次买断</div>
+          <div class="hero-footnote mono" data-i18n="hero_foot">iOS &amp; ANDROID · 100% 离线 · 零广告 · 一次买断</div>
         </div>
       </div>
     </section>
@@ -2065,24 +2068,24 @@
     <!-- FOUR-PILLAR CORE PROMISE: 100% LOCAL · ZERO ADS · ZERO SUBSCRIPTION · PURE OFFLINE -->
     <section class="pledge-strip" aria-label="核心承诺">
       <div class="pledge-cell">
-        <span class="pledge-tag engraved">01 / 100% LOCAL</span>
-        <h2 class="pledge-title" data-i18n="pl1_t">全链路本地算力</h2>
-        <p class="pledge-desc" data-i18n="pl1_d">原生 Metal / GLES 实时显影，无需注册登录，底片、成片与配方 100% 留存本机相册与沙盒。</p>
+        <span class="pledge-tag engraved">01 / LOCAL</span>
+        <h2 class="pledge-title" data-i18n="pl1_t">本机显影</h2>
+        <p class="pledge-desc" data-i18n="pl1_d">底片与光，永不离手。</p>
       </div>
       <div class="pledge-cell">
-        <span class="pledge-tag engraved">02 / ZERO ADS</span>
-        <h2 class="pledge-title" data-i18n="pl2_t">零广告 · 零追踪</h2>
-        <p class="pledge-desc" data-i18n="pl2_d">绝不嵌入商业广告或数据追踪 SDK，不扫描相册、不上报元数据，回归安静纯粹的拍摄工具。</p>
+        <span class="pledge-tag engraved">02 / QUIET</span>
+        <h2 class="pledge-title" data-i18n="pl2_t">安静无扰</h2>
+        <p class="pledge-desc" data-i18n="pl2_d">零广告，零追踪，零账号。</p>
       </div>
       <div class="pledge-cell">
-        <span class="pledge-tag engraved">03 / ZERO SUBSCRIPTION</span>
-        <h2 class="pledge-title" data-i18n="pl3_t">零订阅 · 一次买断</h2>
-        <p class="pledge-desc" data-i18n="pl3_d">前 3 卷实体胶片与 UV / Y2 / O2 / G11 四枚滤镜永久免费，附赠 5 次暗房精印与好友调色卡免费导入；全部效果先免费实时预览，满意再一次买断 Ag47+。</p>
+        <span class="pledge-tag engraved">03 / ONE-TIME</span>
+        <h2 class="pledge-title" data-i18n="pl3_t">坦荡买断</h2>
+        <p class="pledge-desc" data-i18n="pl3_d">先试再留，一次买断零订阅。</p>
       </div>
       <div class="pledge-cell">
-        <span class="pledge-tag engraved">04 / 100% OFFLINE</span>
-        <h2 class="pledge-title" data-i18n="pl4_t">纯离线相机器物</h2>
-        <p class="pledge-desc" data-i18n="pl4_d">飞行模式、荒野、暗房全程满血运行，不依赖云端授权，把手机还原为一台不联网的光学相机。</p>
+        <span class="pledge-tag engraved">04 / OFFLINE</span>
+        <h2 class="pledge-title" data-i18n="pl4_t">彻底离线</h2>
+        <p class="pledge-desc" data-i18n="pl4_d">断网荒野，照常快门。</p>
       </div>
     </section>
 
@@ -2092,8 +2095,8 @@
         <aside class="swiss-rail">
           <div>
             <div class="rail-num mono">01</div>
-            <h2 class="rail-title" data-i18n="sec0_title">Ag47 设计哲学</h2>
-            <p class="rail-desc" data-i18n="sec0_desc">拒绝廉价拟物与花哨滤镜堆砌。以德国工业精密仪器为尺，将所有视觉让位给黑白影调本身。</p>
+            <h2 class="rail-title" data-i18n="sec0_title">设计哲学</h2>
+            <p class="rail-desc" data-i18n="sec0_desc">退后一步，把舞台还给黑白。</p>
           </div>
           <div class="rail-meta engraved">DESIGN SYSTEM · V2.9.14</div>
         </aside>
@@ -2102,20 +2105,20 @@
           <div class="phil-card">
             <div>
               <div class="phil-head engraved">
-                <span>PRINCIPLE 01</span>
-                <span>MATERIAL &amp; ACCENT RATIO</span>
+                <span>01</span>
+                <span>MATERIAL</span>
               </div>
-              <h3 class="phil-title" style="margin-top:10px;" data-i18n="ph1_t">80 / 20 极简拟物材质律</h3>
-              <p class="phil-desc" data-i18n="ph1_d">80% 机身界面锁定 #111111 / #141518 哑光炭黑阳极氧化铝，仅在快门、游标尺与滤镜滚轮保留 20% 精工拉丝银；以唯一红点 #C8232C 标示触发态，暖香槟钛金 #E2C894 专用于 [• Ag+] 徽章。</p>
+              <h3 class="phil-title" style="margin-top:12px;" data-i18n="ph1_t">80 / 20 材质律</h3>
+              <p class="phil-desc" data-i18n="ph1_d">炭黑藏身，拉丝银落指。</p>
             </div>
-            <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;flex-direction:column;gap:12px;">
               <div class="ratio-bar" aria-label="80% 哑光黑铝与 20% 精工金属比例示意">
-                <span class="ratio-80">80% ANODIZED CHARCOAL #141518</span>
+                <span class="ratio-80">80% #141518</span>
                 <span class="ratio-20">20% Ag</span>
               </div>
               <div class="phil-swatches">
-                <span class="swatch-chip"><span class="swatch-dot" style="background:#C8232C;border-radius:50%;"></span>#C8232C SIGNAL DOT</span>
-                <span class="swatch-chip"><span class="swatch-dot" style="background:#E2C894;border-radius:50%;"></span>#E2C894 [• Ag+]</span>
+                <span class="swatch-chip"><span class="swatch-dot" style="background:#C8232C;border-radius:50%;"></span>#C8232C</span>
+                <span class="swatch-chip"><span class="swatch-dot" style="background:#E2C894;border-radius:50%;"></span>[• Ag+]</span>
               </div>
             </div>
           </div>
@@ -2123,47 +2126,47 @@
           <div class="phil-card">
             <div>
               <div class="phil-head engraved">
-                <span>PRINCIPLE 02</span>
-                <span>ORTHOGONAL 4-LAYER</span>
+                <span>02</span>
+                <span>ORTHOGONAL</span>
               </div>
-              <h3 class="phil-title" style="margin-top:10px;" data-i18n="ph2_t">正交四层架构 · 各归其位</h3>
-              <p class="phil-desc" data-i18n="ph2_d">实体胶卷（8 卷）、光学玻璃滤镜（UV + 6 片）、暗房调色卡（R1–R3 快捷条与双列索引盒）与机身记忆档（M1–M3）彻底解耦——调色卡绝不混入胶卷盒，拍片与暗房互不污染。</p>
+              <h3 class="phil-title" style="margin-top:12px;" data-i18n="ph2_t">正交四层</h3>
+              <p class="phil-desc" data-i18n="ph2_d">胶卷、滤镜、调色卡，各安其位。</p>
             </div>
             <div class="phil-swatches">
               <span class="swatch-chip">FILM ×8</span>
               <span class="swatch-chip">FILTER ×7</span>
-              <span class="swatch-chip">R1–R3 TONING</span>
-              <span class="swatch-chip">M1–M3 MEMORY</span>
+              <span class="swatch-chip">R1–R3</span>
+              <span class="swatch-chip">M1–M3</span>
             </div>
           </div>
 
           <div class="phil-card">
             <div>
               <div class="phil-head engraved">
-                <span>PRINCIPLE 03</span>
-                <span>THREE-SURFACE INSTRUMENT</span>
+                <span>03</span>
+                <span>INSTRUMENT</span>
               </div>
-              <h3 class="phil-title" style="margin-top:10px;" data-i18n="ph3_t">一机三面 × 定稿徽章秩序</h3>
-              <p class="phil-desc" data-i18n="ph3_d">Ag47 取自银元素原子序数 47，定稿徽章将机械卷片拨杆与 50/50 裂像对焦环合而为一；A 面快拍静默留存无损彩底、B 面独立机械暗房、C 面画廊装裱打印室，双端 19 国语言 1:1 对齐。</p>
+              <h3 class="phil-title" style="margin-top:12px;" data-i18n="ph3_t">一机三面</h3>
+              <p class="phil-desc" data-i18n="ph3_d">快拍、暗房、装裱，浑然一体。</p>
             </div>
             <div class="phil-swatches">
-              <span class="swatch-chip"><img src="assets/ag47-logo.png" alt="Ag47" style="width:14px;height:14px;border-radius:3px;" />Ag47 EMBLEM</span>
+              <span class="swatch-chip"><img src="assets/ag47-logo.png" alt="Ag47" style="width:14px;height:14px;border-radius:3px;" />Ag47</span>
               <span class="swatch-chip">SIDE A · B · C</span>
-              <span class="swatch-chip">19 LANGUAGES</span>
+              <span class="swatch-chip">19 LANG</span>
             </div>
           </div>
 
           <div class="phil-card">
             <div>
               <div class="phil-head engraved">
-                <span>PRINCIPLE 04</span>
-                <span>NEUTRAL DARKROOM × GALLERY</span>
+                <span>04</span>
+                <span>DARKROOM</span>
               </div>
-              <h3 class="phil-title" style="margin-top:10px;" data-i18n="ph4_t">#111111 零色偏暗房 × 博物馆画廊</h3>
-              <p class="phil-desc" data-i18n="ph4_d">暗房画布严守 #111111 绝对中性灰与 4 刃钢尺压片框，在纯银、硒调与暖调相纸间做出诚实灰阶判断；配 7 款博物馆装裱，满幅直出永远 100% 零水印。</p>
+              <h3 class="phil-title" style="margin-top:12px;" data-i18n="ph4_t">中性暗房</h3>
+              <p class="phil-desc" data-i18n="ph4_d">#111111 零色偏，满幅永零水印。</p>
             </div>
             <div class="phil-swatches">
-              <span class="swatch-chip"><span class="swatch-dot" style="background:#111111;"></span>#111111 DARKROOM</span>
+              <span class="swatch-chip"><span class="swatch-dot" style="background:#111111;"></span>#111111</span>
               <span class="swatch-chip"><span class="swatch-dot" style="background:#DBDBDB;border-radius:50%;"></span>SILVER</span>
               <span class="swatch-chip"><span class="swatch-dot" style="background:#8FA8D8;border-radius:50%;"></span>SELENIUM</span>
               <span class="swatch-chip"><span class="swatch-dot" style="background:#D9B67F;border-radius:50%;"></span>WARM</span>
@@ -2179,10 +2182,10 @@
         <aside class="swiss-rail">
           <div>
             <div class="rail-num mono">02</div>
-            <h2 class="rail-title" data-i18n="sec1_title">八卷银盐乳剂与七枚光学滤镜</h2>
-            <p class="rail-desc" data-i18n="sec1_desc">同步最新实机管线：8 卷风格鲜明的黑白乳剂（含 720nm 红外梦境）与 7 枚对称镜头滤镜（星芒 / 黑柔 / 绿 | UV | 黄 / 橙 / 红）。点击任意一项立即装入实时暗房。</p>
+            <h2 class="rail-title" data-i18n="sec1_title">八卷胶片 · 七片滤镜</h2>
+            <p class="rail-desc" data-i18n="sec1_desc">轻点即装入暗房。</p>
           </div>
-          <div class="rail-meta engraved">8 EMULSIONS × 7 OPTICAL FILTERS</div>
+          <div class="rail-meta engraved">8 EMULSIONS × 7 FILTERS</div>
         </aside>
 
         <div>
@@ -2190,8 +2193,8 @@
 
           <div class="filter-atlas-bar">
             <div class="filter-atlas-head">
-              <span class="engraved" style="color:var(--silver-bright);" data-i18n="filt_atlas_t">7-PLATE SYMMETRICAL OPTICAL FILTER BARREL · ST · BM · G11 | UV | Y2 · O2 · R25</span>
-              <span class="mono" style="font-size:10.5px;color:var(--ink-muted);" data-i18n="filt_atlas_sub">左三光学特效与人像 · 中央 UV · 右三暖色反差阶梯</span>
+              <span class="engraved" style="color:var(--silver-bright);" data-i18n="filt_atlas_t">七枚光学玻璃 · ST · BM · G11 | UV | Y2 · O2 · R25</span>
+              <span class="mono" style="font-size:10.5px;color:var(--ink-muted);" data-i18n="filt_atlas_sub">轻旋即见光影之变。</span>
             </div>
             <div id="filterAtlasGrid" class="filter-atlas-grid"></div>
           </div>
@@ -2367,8 +2370,8 @@
         <aside class="swiss-rail">
           <div>
             <div class="rail-num mono">04</div>
-            <h2 class="rail-title" data-i18n="sec3_title">实机操作界面展示</h2>
-            <p class="rail-desc" data-i18n="sec3_desc">无冗余弹窗、无二级迷宫。点击右侧或下方切换四套核心工作界面，直接点按模拟手机内的滤镜滚轮、快门与装裱画卡。</p>
+            <h2 class="rail-title" data-i18n="sec3_title">四座工作台</h2>
+            <p class="rail-desc" data-i18n="sec3_desc">零迷宫，指尖直达。</p>
           </div>
           <div class="rail-meta engraved">IOS 17+ SWIFTUI · ANDROID COMPOSE</div>
         </aside>
@@ -2457,7 +2460,7 @@
                       <div class="cnc-disc"><span class="cnc-disc-ring" style="background:#C6312C;"></span>R25</div>
                     </div>
                     <div style="margin-top:auto;padding:8px;background:rgba(14,15,18,0.72);border:1px solid rgba(255,255,255,0.08);font-family:var(--font-mono);font-size:8.5px;color:var(--silver-mid);line-height:1.5;">
-                      UNIFIED WALNUT CABINET · 入口感知折叠抽屉：从胶卷窗进入默认展开胶卷柜，从滤镜环进入默认展开 CNC 滤镜架。
+                      WALNUT VAULT · 8 卷暗盒 · 7 片光学玻璃
                     </div>
                   </div>
                 </div>
@@ -2519,31 +2522,31 @@
 
           <div class="spec-ledger" id="uiSpecLedger">
             <div class="spec-item active-ui" data-uimode="camera">
-              <span class="engraved" style="color:var(--silver-mid);">SIDE A · 取景器</span>
+              <span class="engraved" style="color:var(--silver-mid);">SIDE A</span>
               <div>
-                <h3 class="spec-item-title" data-i18n="ui1_t">A 面极速相机 × 7 档对称滤镜滚轮</h3>
-                <p class="spec-item-desc" data-i18n="ui1_d">底部以 UV 为轴对称排布 ST·BM·G11 与 Y2·O2·R25 七枚滤镜；左侧胶卷备忘窗一眼辨识当前乳剂与 ISO，中央 50/50 裂像快门同步 60ms 黑场与精钢触觉回弹。</p>
+                <h3 class="spec-item-title" data-i18n="ui1_t">A 面 · 快拍相机</h3>
+                <p class="spec-item-desc" data-i18n="ui1_d">抬手取景，静默留存全彩底片。</p>
               </div>
             </div>
             <div class="spec-item" data-uimode="cabinet">
-              <span class="engraved" style="color:var(--silver-mid);">WALNUT VAULT</span>
+              <span class="engraved" style="color:var(--silver-mid);">VAULT</span>
               <div>
-                <h3 class="spec-item-title" data-i18n="ui2_t">胡桃木胶卷与滤镜统一陈列柜</h3>
-                <p class="spec-item-desc" data-i18n="ui2_d">8 卷金属胶卷暗盒与 7 枚 3/4 立面 CNC 滤镜盘收纳入同一座胡桃木陈列柜，入口感知自动展开对应抽屉，换卷与拧滤镜如抚摸实体器材。</p>
+                <h3 class="spec-item-title" data-i18n="ui2_t">胡桃木陈列柜</h3>
+                <p class="spec-item-desc" data-i18n="ui2_d">8 卷暗盒与 7 片滤镜，如抚实体。</p>
               </div>
             </div>
             <div class="spec-item" data-uimode="darkroom">
-              <span class="engraved" style="color:var(--silver-mid);">SIDE B · 机械暗房</span>
+              <span class="engraved" style="color:var(--silver-mid);">SIDE B</span>
               <div>
-                <h3 class="spec-item-title" data-i18n="ui3_t">4 枚凹陷琴键 × 滚花游标尺 × 三段调色</h3>
-                <p class="spec-item-desc" data-i18n="ui3_d">在 #111111 零色相画布下精细调校高光、暗部、多反差号数与银盐颗粒，0.0 中位磁吸棘轮搭配琥珀安全灯点亮，支持 Ag47-R1 短口令跨端无损回载。</p>
+                <h3 class="spec-item-title" data-i18n="ui3_t">B 面 · 机械暗房</h3>
+                <p class="spec-item-desc" data-i18n="ui3_d">四琴键、滚花尺与 R1–R3 调色卡。</p>
               </div>
             </div>
             <div class="spec-item" data-uimode="printroom">
-              <span class="engraved" style="color:var(--silver-mid);">EXHIBITION ROOM</span>
+              <span class="engraved" style="color:var(--silver-mid);">SIDE C</span>
               <div>
-                <h3 class="spec-item-title" data-i18n="ui4_t">构图感知展览装裱室</h3>
-                <p class="spec-item-desc" data-i18n="ui4_d">自动识别横竖画幅，内置 1.35× 下沉重心钡地白画卡、锉刀黑边、35mm 齿孔底片条、黑曜石暗卡与半幅 Instant 相纸，完整镌刻光圈快门与胶卷配方。</p>
+                <h3 class="spec-item-title" data-i18n="ui4_t">C 面 · 装裱打印室</h3>
+                <p class="spec-item-desc" data-i18n="ui4_d">7 款博物馆画卡，满幅永零水印。</p>
               </div>
             </div>
           </div>
@@ -2586,50 +2589,50 @@
 
           <div class="plaque-grid">
             <div class="plaque-col">
-              <div class="engraved" style="color:var(--silver-mid);margin-bottom:14px;text-transform:none;" data-i18n="plaque_col1">免费策略与 Ag47+ 坦荡买断</div>
+              <div class="engraved" style="color:var(--silver-mid);margin-bottom:14px;text-transform:none;" data-i18n="plaque_col1">免费与 Ag47+</div>
               <div class="plaque-item">
                 <div>
-                  <div class="plaque-item-title" data-i18n="p1_t">核心相机 · 胶卷、滤镜与装裱（永久免费）</div>
-                  <div class="plaque-item-sub" data-i18n="p1_d">前 3 卷胶片（MONO 125 / HI-CON 400 / STREET 400）+ 4 枚光学滤镜（UV / Y2 / O2 / G11）+ 满幅零水印与画廊白卡 + M1 记忆档永久免费</div>
+                  <div class="plaque-item-title" data-i18n="p1_t">永久免费</div>
+                  <div class="plaque-item-sub" data-i18n="p1_d">3 卷胶片 · 4 枚滤镜 · 满幅零水印 · 画廊白卡 · M1</div>
                 </div>
-                <span class="plaque-tag" data-i18n="p1_tag">永久免费</span>
+                <span class="plaque-tag" data-i18n="p1_tag">FREE</span>
               </div>
               <div class="plaque-item">
                 <div>
-                  <div class="plaque-item-title" data-i18n="p2_t">先免费试看 · 暗房试印与好友调色卡</div>
-                  <div class="plaque-item-sub" data-i18n="p2_d">全部 8 卷胶片、7 枚滤镜与 7 款装裱均支持免费实时预览；含 5 次免费暗房精印，扫码导入好友离线二维码调色卡并钉选至 R1–R3 永久免费</div>
+                  <div class="plaque-item-title" data-i18n="p2_t">先试再定</div>
+                  <div class="plaque-item-sub" data-i18n="p2_d">全量实时试看 · 5 次暗房精印 · 好友 QR 卡免费导入</div>
                 </div>
-                <span class="plaque-tag" data-i18n="p2_tag">5 次试印 · 扫码免费</span>
+                <span class="plaque-tag" data-i18n="p2_tag">试印 5 次</span>
               </div>
               <div class="plaque-item">
                 <div>
-                  <div class="plaque-item-title" data-i18n="p3_t">Ag47+ 完整版（一次买断 · 零订阅）</div>
-                  <div class="plaque-item-sub" data-i18n="p3_d">首发早鸟 ¥48 / $9.99（常规价 ¥68 / $14.99）：升级完整版包含全部 8 卷胶片、7 枚滤镜、无限暗房冲印与二维码调色卡导出、7 款博物馆装裱、个人署名与 M1–M3 记忆档</div>
+                  <div class="plaque-item-title" data-i18n="p3_t">Ag47+ 完整买断</div>
+                  <div class="plaque-item-sub" data-i18n="p3_d">早鸟 ¥48 / $9.99（常规 ¥68 / $14.99）· 全部功能终身解锁</div>
                 </div>
-                <span class="plaque-tag" style="color:#E2C894;" data-i18n="p3_tag">¥48 / $9.99 买断</span>
+                <span class="plaque-tag" style="color:#E2C894;" data-i18n="p3_tag">¥48 / $9.99</span>
               </div>
             </div>
 
             <div class="plaque-col">
-              <div class="engraved" style="color:var(--silver-mid);margin-bottom:14px;" data-i18n="plaque_col2">离线承诺 · 器物归属</div>
+              <div class="engraved" style="color:var(--silver-mid);margin-bottom:14px;" data-i18n="plaque_col2">器物誓约</div>
               <div class="plaque-item">
                 <div>
-                  <div class="plaque-item-title" data-i18n="p4_t">100% 本地离线与零账号</div>
-                  <div class="plaque-item-sub" data-i18n="p4_d">飞行模式全程可用，无需注册登录，底片保险库与离线二维码配方 100% 留存本机</div>
+                  <div class="plaque-item-title" data-i18n="p4_t">纯离线 · 零账号</div>
+                  <div class="plaque-item-sub" data-i18n="p4_d">底片与配方，100% 留存本机。</div>
                 </div>
-                <span class="plaque-tag">100% OFFLINE</span>
+                <span class="plaque-tag">OFFLINE</span>
               </div>
               <div class="plaque-item">
                 <div>
-                  <div class="plaque-item-title" data-i18n="p5_t">满幅永远零水印 · 零广告零追踪</div>
-                  <div class="plaque-item-sub" data-i18n="p5_d">不嵌入任何商业广告或分析 SDK，绝不扫描相册，满幅成片永远洁净零水印</div>
+                  <div class="plaque-item-title" data-i18n="p5_t">零水印 · 零广告</div>
+                  <div class="plaque-item-sub" data-i18n="p5_d">满幅永远洁净，零追踪 SDK。</div>
                 </div>
-                <span class="plaque-tag">ZERO WATERMARK</span>
+                <span class="plaque-tag">CLEAN</span>
               </div>
               <div class="plaque-item">
                 <div>
-                  <div class="plaque-item-title" data-i18n="p6_t">双端原生图形管线 · 19 国语言</div>
-                  <div class="plaque-item-sub" data-i18n="p6_d">iOS 17+（SwiftUI + Metal）与 Android（Compose + GLES）1:1 对齐，内置 19 国专业摄影语言</div>
+                  <div class="plaque-item-title" data-i18n="p6_t">双端原生 · 19 语</div>
+                  <div class="plaque-item-sub" data-i18n="p6_d">Metal &amp; GLES 3.0，1:1 光学一致。</div>
                 </div>
                 <span class="plaque-tag">iOS / ANDROID</span>
               </div>
@@ -2653,7 +2656,7 @@
           <img class="ag47-logo-mark" src="assets/ag47-logo.png" alt="Ag47" style="width:44px;height:44px;border-radius:10px;" />
           <span class="footer-wordmark">Ag47</span>
         </div>
-        <p style="font-family:var(--font-serif);font-size:16px;color:var(--ink-secondary);margin:14px 0 0;" data-i18n="footer_tag">为纯粹的本地离线黑白摄影与银盐暗房而生。</p>
+        <p style="font-family:var(--font-serif);font-size:17px;color:var(--ink-secondary);margin:18px 0 0;" data-i18n="footer_tag">为安静的黑白而生。</p>
       </div>
       <div class="footer-links">
         <a href="#philosophy" data-i18n="nav_01">01 理念</a>
@@ -2720,7 +2723,7 @@
         <button id="dlCloseBtn" class="wb-icon-btn" type="button" data-i18n="close_btn">关闭</button>
       </div>
       <p style="margin:0 0 20px;font-size:13px;color:var(--ink-secondary);line-height:1.7;">
-        <span data-i18n="dl_desc">100% 本地离线、无广告、无订阅。前 3 卷胶片与 UV / Y2 / O2 / G11 四枚光学滤镜永久免费，附赠 5 次暗房精印与好友调色卡免费导入；全部效果先免费实时预览，满意再早鸟 ¥48 / $9.99 一次买断 Ag47+。</span>
+        <span data-i18n="dl_desc">纯离线 · 零广告 · 零订阅。前 3 卷胶片与 4 枚滤镜永久免费，早鸟 ¥48 / $9.99 一次买断 Ag47+。</span>
       </p>
       <div style="display:grid;gap:8px;margin-bottom:20px;">
         <div style="padding:14px 16px;background:var(--chassis);border:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:12px;">
@@ -2763,244 +2766,244 @@
         doc_title: "Ag47 — 纯离线黑白相机与银盐暗房",
         nav_01: "01 理念", nav_02: "02 胶卷", nav_03: "03 暗房", nav_04: "04 界面", nav_05: "05 展厅", nav_cta: "获取 Ag47",
         dock_01: "理念", dock_02: "胶卷", dock_03: "暗房", dock_04: "界面", dock_05: "展厅",
-        hero_kicker: "纯粹的离线银盐黑白相机。",
-        hero_sub: "100% 本地显影、无广告、无订阅、无需联网与账号。内置 8 卷精选黑白乳剂与 7 枚对称光学滤镜，静默留存全彩数字底片，随时步入独立机械暗房。",
-        hero_hold: "[HOLD] 检视彩底", hero_enter_wb: "进入实时暗房 ↓", hero_dl: "免费下载",
-        hero_foot: "iOS 17+ & ANDROID · 100% 本地离线 · 无广告 · 无订阅 · 一次买断",
-        pl1_t: "全链路本地算力", pl1_d: "原生 Metal / GLES 实时显影，无需注册登录，底片、成片与配方 100% 留存本机相册与沙盒。",
-        pl2_t: "零广告 · 零追踪", pl2_d: "绝不嵌入商业广告或数据追踪 SDK，不扫描相册、不上报元数据，回归安静纯粹的拍摄工具。",
-        pl3_t: "零订阅 · 一次买断", pl3_d: "前 3 卷实体胶片与 UV / Y2 / O2 / G11 四枚滤镜永久免费，附赠 5 次暗房精印与好友调色卡免费导入；全部效果先免费实时预览，满意再一次买断 Ag47+。",
-        pl4_t: "纯离线相机器物", pl4_d: "飞行模式、荒野、暗房全程满血运行，不依赖云端授权，把手机还原为一台不联网的光学相机。",
-        sec0_title: "Ag47 设计哲学",
-        sec0_desc: "拒绝廉价拟物与花哨滤镜堆砌。以古典精密工业仪器为尺，将所有视觉让位给黑白影调本身。",
-        ph1_t: "80 / 20 极简拟物材质律", ph1_d: "80% 机身界面锁定 #111111 / #141518 哑光炭黑阳极氧化铝，仅在快门、游标尺与滤镜滚轮保留 20% 精工拉丝银；以唯一红点 #C8232C 标示触发态，暖香槟钛金 #E2C894 专用于 [• Ag+] 徽章。",
-        ph2_t: "正交四层架构 · 各归其位", ph2_d: "实体胶卷（8 卷）、光学玻璃滤镜（UV + 6 片）、暗房调色卡（R1–R3 快捷条与双列索引盒）与机身记忆档（M1–M3）彻底解耦——调色卡绝不混入胶卷盒，拍片与暗房互不污染。",
-        ph3_t: "一机三面 × 定稿徽章秩序", ph3_d: "Ag47 取自银元素原子序数 47，定稿徽章将机械卷片拨杆与 50/50 裂像对焦环合而为一；A 面快拍静默留存无损彩底、B 面独立机械暗房、C 面画廊装裱打印室，双端 19 国语言 1:1 对齐。",
-        ph4_t: "#111111 零色偏暗房 × 博物馆画廊", ph4_d: "暗房画布严守 #111111 绝对中性灰与 4 刃钢尺压片框，在纯银、硒调与暖调相纸间做出诚实灰阶判断；配 7 款博物馆装裱，满幅直出永远 100% 零水印。",
-        sec1_title: "八卷银盐乳剂与七枚光学滤镜",
-        sec1_desc: "同步最新实机管线：8 卷风格鲜明的黑白乳剂（含 720nm 红外梦境）与 7 枚对称镜头滤镜（星芒 / 黑柔 / 绿 | UV | 黄 / 橙 / 红）。点击任意一项立即装入实时暗房。",
-        filt_atlas_t: "7 枚对称光学滤镜滚轮 · ST · BM · G11 | UV | Y2 · O2 · R25",
-        filt_atlas_sub: "左三光学特效与人像 · 中央 UV · 右三暖色反差阶梯",
+        hero_kicker: "光影落纸，只留银盐。",
+        hero_sub: "纯离线黑白相机与独立机械暗房。",
+        hero_hold: "[HOLD] 检视彩底", hero_enter_wb: "进入暗房 ↓", hero_dl: "免费下载",
+        hero_foot: "iOS & ANDROID · 100% 离线 · 零广告 · 一次买断",
+        pl1_t: "本机显影", pl1_d: "底片与光，永不离手。",
+        pl2_t: "安静无扰", pl2_d: "零广告，零追踪，零账号。",
+        pl3_t: "坦荡买断", pl3_d: "先试再留，一次买断零订阅。",
+        pl4_t: "彻底离线", pl4_d: "断网荒野，照常快门。",
+        sec0_title: "设计哲学",
+        sec0_desc: "退后一步，把舞台还给黑白。",
+        ph1_t: "80 / 20 材质律", ph1_d: "炭黑藏身，拉丝银落指。",
+        ph2_t: "正交四层", ph2_d: "胶卷、滤镜、调色卡，各安其位。",
+        ph3_t: "一机三面", ph3_d: "快拍、暗房、装裱，浑然一体。",
+        ph4_t: "中性暗房", ph4_d: "#111111 零色偏，满幅永零水印。",
+        sec1_title: "八卷胶片 · 七片滤镜",
+        sec1_desc: "轻点即装入暗房。",
+        filt_atlas_t: "七枚光学玻璃 · ST · BM · G11 | UV | Y2 · O2 · R25",
+        filt_atlas_sub: "轻旋即见光影之变。",
         wb_upload: "+ 试冲本地照片", side_a: "SIDE A · 相机", side_b: "SIDE B · 暗房",
         copy_recipe: "复制口令", reset_wb: "复原", split_full: "全屏黑白", split_half: "50/50 对比", wb_export: "导出暗房样片",
         shutter_label: "SHUTTER · 50/50 裂像快门", detent_0: "0.0 磁吸",
-        sec3_title: "实机操作界面展示",
-        sec3_desc: "无冗余弹窗、无二级迷宫。点击右侧或下方切换四套核心工作界面，直接点按模拟手机内的滤镜滚轮、快门与装裱画卡。",
+        sec3_title: "四座工作台",
+        sec3_desc: "零迷宫，指尖直达。",
         ui_tab_cam: "A 面相机", ui_tab_cab: "胶卷柜", ui_tab_dr: "B 面暗房", ui_tab_pr: "装裱室",
-        ui1_t: "A 面极速相机 × 7 档对称滤镜滚轮", ui1_d: "底部以 UV 为轴对称排布 ST·BM·G11 与 Y2·O2·R25 七枚滤镜；左侧胶卷备忘窗一眼辨识当前乳剂与 ISO，中央 50/50 裂像快门同步 60ms 黑场与精钢触觉回弹。",
-        ui2_t: "胡桃木胶卷与滤镜统一陈列柜", ui2_d: "8 卷金属胶卷暗盒与 7 枚 3/4 立面 CNC 滤镜盘收纳入同一座胡桃木陈列柜，入口感知自动展开对应抽屉，换卷与拧滤镜如抚摸实体器材。",
-        ui3_t: "4 枚凹陷琴键 × 滚花游标尺 × 三段调色", ui3_d: "在 #111111 零色相画布下精细调校高光、暗部、多反差号数与银盐颗粒，0.0 中位磁吸棘轮搭配琥珀安全灯点亮，支持 Ag47-R1 短口令跨端无损回载。",
-        ui4_t: "构图感知展览装裱室", ui4_d: "自动识别横竖画幅，内置 1.35× 下沉重心钡地白画卡、锉刀黑边、35mm 齿孔底片条、黑曜石暗卡与半幅 Instant 相纸，完整镌刻光圈快门与胶卷配方。",
-        epigraph: "「在暗房里克制雕琢，只为在日光下经得起凝视。」",
-        gal_hint: "点击任意原作开启 2.4× 光学放大镜与彩底检视",
+        ui1_t: "A 面 · 快拍相机", ui1_d: "抬手取景，静默留存全彩底片。",
+        ui2_t: "胡桃木陈列柜", ui2_d: "8 卷暗盒与 7 片滤镜，如抚实体。",
+        ui3_t: "B 面 · 机械暗房", ui3_d: "四琴键、滚花尺与 R1–R3 调色卡。",
+        ui4_t: "C 面 · 装裱打印室", ui4_d: "7 款博物馆画卡，满幅永零水印。",
+        epigraph: "「在暗房克制雕琢，只为日光下经得起凝视。」",
+        gal_hint: "轻点原作 · 2.4× 放大镜检视",
         paper_baryta: "钡地白 #F2F2F4", paper_warm: "纯棉暖白 #F3EFE8",
         filed_off: "锉刀黑边: OFF", filed_on: "锉刀黑边: ON",
-        plaque_col1: "免费策略与 Ag47+ 坦荡买断",
-        p1_t: "核心相机 · 胶卷、滤镜与装裱（永久免费）", p1_d: "前 3 卷胶片（MONO 125 / HI-CON 400 / STREET 400）+ 4 枚光学滤镜（UV / Y2 / O2 / G11）+ 满幅零水印与画廊白卡 + M1 记忆档永久免费", p1_tag: "永久免费",
-        p2_t: "先免费试看 · 暗房试印与好友调色卡", p2_d: "全部 8 卷胶片、7 枚滤镜与 7 款装裱均支持免费实时预览；含 5 次免费暗房精印，扫码导入好友离线二维码调色卡并钉选至 R1–R3 永久免费", p2_tag: "5 次试印 · 扫码免费",
-        p3_t: "Ag47+ 完整版（一次买断 · 零订阅）", p3_d: "首发早鸟 ¥48 / $9.99（常规价 ¥68 / $14.99）：升级完整版包含全部 8 卷胶片、7 枚滤镜、无限暗房冲印与二维码调色卡导出、7 款博物馆装裱、个人署名与 M1–M3 记忆档", p3_tag: "¥48 / $9.99 买断",
-        plaque_col2: "离线承诺 · 器物归属",
-        p4_t: "100% 本地离线与零账号", p4_d: "飞行模式全程可用，无需注册登录，底片保险库与离线二维码配方 100% 留存本机",
-        p5_t: "满幅永远零水印 · 零广告零追踪", p5_d: "不嵌入任何商业广告或分析 SDK，绝不扫描相册，满幅成片永远洁净零水印",
-        p6_t: "双端原生图形管线 · 19 国语言", p6_d: "iOS 17+（SwiftUI + Metal）与 Android（Compose + GLES）1:1 对齐，内置 19 国专业摄影语言",
-        plaque_cta: "获取 Ag47（iOS & Android）",
-        footer_tag: "为纯粹的本地离线黑白摄影与银盐暗房而生。", footer_dl: "下载说明",
-        lb_hint: "移动光标或滑动手指以 2.4× 光学放大镜审视卤化银颗粒", lb_hold: "[HOLD] 检视彩色底片", lb_export: "导出 1.35× 装裱 PNG", lb_load: "载入暗房重冲",
+        plaque_col1: "免费与 Ag47+",
+        p1_t: "永久免费", p1_d: "3 卷胶片 · 4 枚滤镜 · 满幅零水印 · 画廊白卡 · M1", p1_tag: "FREE",
+        p2_t: "先试再定", p2_d: "全量实时试看 · 5 次暗房精印 · 好友 QR 卡免费导入", p2_tag: "试印 5 次",
+        p3_t: "Ag47+ 完整买断", p3_d: "早鸟 ¥48 / $9.99（常规 ¥68 / $14.99）· 全部功能终身解锁", p3_tag: "¥48 / $9.99",
+        plaque_col2: "器物誓约",
+        p4_t: "纯离线 · 零账号", p4_d: "底片与配方，100% 留存本机。",
+        p5_t: "零水印 · 零广告", p5_d: "满幅永远洁净，零追踪 SDK。",
+        p6_t: "双端原生 · 19 语", p6_d: "Metal & GLES 3.0，1:1 光学一致。",
+        plaque_cta: "获取 Ag47",
+        footer_tag: "为安静的黑白而生。", footer_dl: "下载说明",
+        lb_hint: "滑动以 2.4× 审视银盐颗粒", lb_hold: "[HOLD] 彩底", lb_export: "导出装裱 PNG", lb_load: "载入暗房",
         lb_loupe_on: "2.4× 放大镜: ON", lb_loupe_off: "2.4× 放大镜: OFF", lb_close: "关闭 (ESC)", close_btn: "关闭",
-        dl_desc: "100% 本地离线、无广告、无订阅。前 3 卷胶片与 UV / Y2 / O2 / G11 四枚光学滤镜永久免费，附赠 5 次暗房精印与好友调色卡免费导入；全部效果先免费实时预览，满意再早鸟 ¥48 / $9.99 一次买断 Ag47+。",
-        dl_ios_t: "iOS 17+ 原生版", dl_ios_btn: "App Store 预约", dl_and_t: "Android 原生版", dl_and_btn: "直装包通道",
-        dl_note: "当前为 Ag47 官网实时预览 · 正式发版链接将在上架后同步挂载",
-        spot_idle: "SPOT METER · 悬停画布测光",
+        dl_desc: "纯离线 · 零广告 · 零订阅。前 3 卷胶片与 4 枚滤镜永久免费，早鸟 ¥48 / $9.99 一次买断 Ag47+。",
+        dl_ios_t: "iOS 17+ 原生版", dl_ios_btn: "App Store", dl_and_t: "Android 原生版", dl_and_btn: "官方直装包",
+        dl_note: "Ag47 v2.9.14 · 双端原生",
+        spot_idle: "SPOT METER · 悬停测光",
         samples: {
-          arch: { label: "01 建筑晴空", title: "光影阶梯 · 现代主义混凝土" },
-          craftsman: { label: "02 街巷匠人", title: "拱门与晚照 · 旧城工坊" },
-          botanical: { label: "03 庭院蕨影", title: "红外蕨影 · 720nm 伍德效应" },
-          rain: { label: "04 雨夜街灯", title: "星芒骤雨 · 湿润石板路" },
+          arch: { label: "01 建筑晴空", title: "光影阶梯 · 混凝土" },
+          craftsman: { label: "02 街巷匠人", title: "拱门晚照 · 旧工坊" },
+          botanical: { label: "03 庭院蕨影", title: "红外蕨影 · 720nm" },
+          rain: { label: "04 雨夜街灯", title: "星芒骤雨 · 石板路" },
           custom_local: { label: "05 本地底片" }
         },
         films: {
-          MONO125: { cn: "裸硅微雕 125", desc: "全光谱裸传感器直出质感，极微暗部颗粒与极致清晰度。" },
-          HICON400: { cn: "暗巷高反差 400", desc: "硬核街头高反差与厚重光学暗角，全阶调粗砺银盐张力。" },
-          INSTANT640: { cn: "暖雾相纸 640", desc: "微抬乳白黑位与奶油暖调纸基，自带柔美高光晕染。" },
-          FROST100: { cn: "冷银微霜 100", desc: "清冷日系瓷白高光与微霜银冷纸基，暗部呈波纹细粒。" },
-          STREET400: { cn: "纪实全色 400", desc: "经典立方卤化银纪实基准，宽容度均衡，中灰颗粒扎实。" },
-          CINE250: { cn: "银幕柔肩 250", desc: "经典电影黑白负片宽阔柔肩与银盐光晕，默认微带冷紫硒底。" },
-          GRIT3200: { cn: "夜航迫冲 3200", desc: "高感迫冲夜拍利器，烟熏暗部与醒目团簇颗粒富于戏剧张力。" },
-          INFRA400: { cn: "红外梦境 400", desc: "720nm 红外乳剂：深压苍穹为墨黑，叶绿素呈现雪白伍德效应。" }
+          MONO125: { cn: "裸硅微雕", desc: "无粒油润，丝滑高光" },
+          HICON400: { cn: "暗巷高反差", desc: "粗砺街头，深沉暗角" },
+          STREET400: { cn: "纪实全色", desc: "耐拉中灰，日常基准" },
+          INSTANT640: { cn: "暖雾相纸", desc: "奶油暖基，微雾晕染" },
+          FROST100: { cn: "冷银微霜", desc: "瓷白清冷，暗部细粒" },
+          CINE250: { cn: "银幕柔肩", desc: "电影柔肩，幽深硒底" },
+          GRIT3200: { cn: "夜航迫冲", desc: "烟熏黑场，粗大团簇" },
+          INFRA400: { cn: "红外梦境", desc: "墨黑苍穹，720nm 雪叶" }
         },
         filters: {
-          ST: { name: "ST 星芒", hint: "ST 星芒 4× · 32° 十字衍射" },
-          BM: { name: "BM 黑柔", hint: "BM 黑柔 1 · 高光柔雾光晕" },
-          G11: { name: "G11 绿镜", hint: "G11 绿镜 · 532nm 柔肤与叶脉" },
-          UV: { name: "UV 标准", hint: "UV 无滤镜 · 纯净全色" },
-          Y2: { name: "Y2 黄镜", hint: "Y2 黄镜 · 轻压蓝天" },
-          O2: { name: "O2 橙镜", hint: "O2 橙镜 · 深化苍穹与石材" },
-          R25: { name: "R25 红镜", hint: "R25 红镜 · 墨黑晴空强反差" }
+          ST: { name: "星芒", hint: "ST 星芒 4×" },
+          BM: { name: "黑柔", hint: "BM 1/4 黑柔" },
+          G11: { name: "绿镜", hint: "G11 绿镜 · 532nm" },
+          UV: { name: "标准", hint: "UV 无滤镜" },
+          Y2: { name: "黄镜", hint: "Y2 黄镜 · 492nm" },
+          O2: { name: "橙镜", hint: "O2 橙镜 · 555nm" },
+          R25: { name: "红镜", hint: "R25 暴风红 · 600nm" }
         },
-        params: { highlights: "高光控制", shadows: "暗部细节", grade: "多反差号数", grain: "银盐颗粒" },
-        tonings: { SILVER: "纯正银盐", SELENIUM: "冷紫硒调", WARM: "温润暖调" }
+        params: { highlights: "高光", shadows: "暗部", grade: "反差", grain: "颗粒" },
+        tonings: { SILVER: "纯银", SELENIUM: "硒调", WARM: "暖调" }
       },
       en: {
         doc_title: "Ag47 — Offline Monochrome Camera & Silver-Halide Darkroom",
         nav_01: "01 DESIGN", nav_02: "02 FILMS", nav_03: "03 DARKROOM", nav_04: "04 UI", nav_05: "05 GALLERY", nav_cta: "Get Ag47",
         dock_01: "Design", dock_02: "Films", dock_03: "Darkroom", dock_04: "UI", dock_05: "Gallery",
-        hero_kicker: "Pure offline silver-halide monochrome camera.",
-        hero_sub: "100% local processing, zero ads, zero subscription, no account required. 8 curated monochrome emulsions & 7 symmetrical optical filters, silently archiving full-color negatives for your mechanical darkroom.",
-        hero_hold: "[HOLD] COLOR NEG", hero_enter_wb: "Enter Darkroom ↓", hero_dl: "Free Download",
-        hero_foot: "iOS 17+ & ANDROID · 100% LOCAL & OFFLINE · ZERO ADS · ZERO SUBSCRIPTION",
-        pl1_t: "100% On-Device GPU", pl1_d: "Native Metal / GLES rendering with zero sign-up. Negatives, prints, and recipes never leave your phone.",
-        pl2_t: "Zero Ads & Tracking", pl2_d: "No ad networks, no analytics SDKs, no photo-library scanning—a quiet, focused optical instrument.",
-        pl3_t: "Zero Subscription", pl3_d: "First 3 film stocks & 4 filters (UV / Y2 / O2 / G11) free forever, plus 5 darkroom exports & free QR card import. Preview everything live before a single Ag47+ buyout.",
-        pl4_t: "Pure Offline Camera", pl4_d: "Works completely in Airplane Mode—no cloud license checks, restoring your phone into an offline camera.",
-        sec0_title: "Ag47 Design Philosophy",
-        sec0_desc: "No cheap skeuomorphic clutter or neon gimmicks. Built with classical precision-instrument discipline so every pixel serves monochrome tonality.",
-        ph1_t: "80 / 20 Minimalist Hardware Ratio", ph1_d: "80% locked to #111111 / #141518 matte charcoal aluminum, 20% brushed silver for tactile controls—paired with a single #C8232C signal red dot and champagne titanium #E2C894 for [• Ag+].",
-        ph2_t: "Four Orthogonal Layers", ph2_d: "8 physical film stocks, 7 optical glass filters, darkroom toning cards (R1–R3 bar & dual-column box), and camera memory slots (M1–M3) stay strictly decoupled—toning cards never clutter your film cabinet.",
-        ph3_t: "Three Surfaces × Finalized Emblem", ph3_d: "Named after Silver (atomic number 47), our finalized emblem unites the film-advance lever and 50/50 split-image ring across Side A Camera, Side B Mechanical Darkroom, and Side C Print Room in 19 languages.",
-        ph4_t: "#111111 Neutral Darkroom × Gallery", ph4_d: "Color-neutral #111111 darkroom surround with 4-blade steel easel for honest Silver, Selenium, and Warm paper judgment, paired with 7 museum mounts and forever watermark-free full-bleed prints.",
-        sec1_title: "8 Silver Emulsions & 7 Optical Filters",
-        sec1_desc: "Synced to the latest native pipeline: 8 curated monochrome stocks (including 720nm Infrared) and 7 symmetrical barrel filters (ST·BM·G11 | UV | Y2·O2·R25). Click any item to load it live.",
-        filt_atlas_t: "7-PLATE SYMMETRICAL OPTICAL FILTER BARREL · ST · BM · G11 | UV | Y2 · O2 · R25",
-        filt_atlas_sub: "Left 3 FX & Portrait · Center UV · Right 3 Warm Contrast Ladder",
-        wb_upload: "+ Load Local Photo", side_a: "SIDE A · CAMERA", side_b: "SIDE B · DARKROOM",
+        hero_kicker: "Light, silver, silence.",
+        hero_sub: "Pure offline monochrome camera & darkroom.",
+        hero_hold: "[HOLD] NEGATIVE", hero_enter_wb: "Darkroom ↓", hero_dl: "Download",
+        hero_foot: "iOS & ANDROID · OFFLINE · ZERO ADS · ONE-TIME",
+        pl1_t: "On-Device", pl1_d: "Negatives never leave your hand.",
+        pl2_t: "Quiet", pl2_d: "Zero ads. Zero tracking. No login.",
+        pl3_t: "One-Time", pl3_d: "Preview free. Own forever.",
+        pl4_t: "Offline", pl4_d: "Airplane mode, full craft.",
+        sec0_title: "Philosophy",
+        sec0_desc: "Step back. Let silver speak.",
+        ph1_t: "80 / 20 Ratio", ph1_d: "Charcoal recedes. Silver meets touch.",
+        ph2_t: "Four Layers", ph2_d: "Film, glass, toning, memory—decoupled.",
+        ph3_t: "Three Surfaces", ph3_d: "Shoot. Print. Frame. Nothing extra.",
+        ph4_t: "Neutral Room", ph4_d: "#111111 true gray. Forever watermark-free.",
+        sec1_title: "8 Stocks · 7 Filters",
+        sec1_desc: "Tap any to load.",
+        filt_atlas_t: "7 OPTICAL FILTERS · ST · BM · G11 | UV | Y2 · O2 · R25",
+        filt_atlas_sub: "Turn glass, shape light.",
+        wb_upload: "+ Local Photo", side_a: "SIDE A · CAMERA", side_b: "SIDE B · DARKROOM",
         copy_recipe: "Copy Code", reset_wb: "Reset", split_full: "Full B&W", split_half: "50/50 Split", wb_export: "Export Proof",
-        shutter_label: "SHUTTER · 50/50 SPLIT-IMAGE", detent_0: "0.0 DETENT",
-        sec3_title: "App Operating Interfaces",
-        sec3_desc: "No modal mazes or nested menus. Switch between all four core screens and tap the live filter barrel, shutter, and print mats inside the machined device frame.",
+        shutter_label: "SHUTTER · 50/50 SPLIT", detent_0: "0.0 DETENT",
+        sec3_title: "Four Benches",
+        sec3_desc: "Zero menus. Pure reach.",
         ui_tab_cam: "Side A", ui_tab_cab: "Vault", ui_tab_dr: "Side B", ui_tab_pr: "Prints",
-        ui1_t: "Side A Camera × 7-Filter Symmetrical Barrel", ui1_d: "Symmetrical ST·BM·G11 | UV | Y2·O2·R25 dial at thumb reach, mechanical film memo window on the left, and the 50/50 split-image shutter with 60ms OLED BFI.",
-        ui2_t: "Unified Walnut Film & Filter Cabinet", ui2_d: "8 metal film canisters and 7 CNC 3/4 optical filter discs housed in one walnut vault with entry-aware collapsible drawers.",
-        ui3_t: "4 Recessed Piano Keys × Knurled Vernier", ui3_d: "Dial in Highlights, Shadows, Contrast Grade, and Silver Grain on an ISO 3664 #111111 canvas with 0.0 magnetic detent and Ag47-R1 cross-platform recipe codes.",
-        ui4_t: "Orientation-Aware Exhibition Print Room", ui4_d: "Adapts automatically to portrait or landscape with 1.35× baryta museum mat, filed black edge, 35mm sprocket strip, obsidian mat, and Instant Plate.",
-        epigraph: "“Restraint in the darkroom, so the print endures in daylight.”",
-        gal_hint: "TAP ANY PRINT FOR 2.4× OPTICAL LOUPE & COLOR NEGATIVE REVEAL",
-        paper_baryta: "Baryta White #F2F2F4", paper_warm: "Warm Cotton #F3EFE8",
+        ui1_t: "Side A · Camera", ui1_d: "Raise, frame, keep the negative.",
+        ui2_t: "Walnut Vault", ui2_d: "8 canisters, 7 glass discs.",
+        ui3_t: "Side B · Darkroom", ui3_d: "Piano keys, vernier, R1–R3 cards.",
+        ui4_t: "Side C · Print Room", ui4_d: "7 gallery mats. Zero watermark.",
+        epigraph: "“Crafted in darkness to endure daylight.”",
+        gal_hint: "TAP ANY PRINT · 2.4× OPTICAL LOUPE",
+        paper_baryta: "Baryta #F2F2F4", paper_warm: "Warm #F3EFE8",
         filed_off: "Filed Edge: OFF", filed_on: "Filed Edge: ON",
-        plaque_col1: "FREE TIER & Ag47+ ONE-TIME BUYOUT",
-        p1_t: "Core Camera · Stocks, Filters & Mats (Free)", p1_d: "First 3 stocks (MONO 125 / HI-CON 400 / STREET 400) + 4 filters (UV / Y2 / O2 / G11) + watermark-free Full Bleed & Gallery Mat + M1 slot free forever", p1_tag: "FREE FOREVER",
-        p2_t: "Live Preview · Darkroom Trials & QR Import", p2_d: "Live-preview all 8 stocks, 7 filters & 7 mounts free; 5 full darkroom exports included, and scanning friends' offline QR toning cards to R1–R3 is free forever", p2_tag: "5 TRIALS · QR FREE",
-        p3_t: "Ag47+ Full Version (One-Time · Zero Subscription)", p3_d: "Early-bird $9.99 / ¥48 (regular $14.99 / ¥68): unlocks all 8 stocks, 7 filters, unlimited darkroom prints & QR card exports, all 7 museum mounts, personal signature & M1–M3", p3_tag: "$9.99 / ¥48 BUYOUT",
-        plaque_col2: "OFFLINE PLEDGE · YOUR INSTRUMENT",
-        p4_t: "100% Local Offline & Zero Account", p4_d: "Full functionality in Airplane Mode. Negative Vault & offline QR cards stay strictly on device",
-        p5_t: "Watermark-Free Full Bleed · Zero Ads", p5_d: "No ad SDKs, no analytics, no photo scanning—full-bleed exports are forever 100% watermark-free",
-        p6_t: "Native Dual-Platform · 19 Languages", p6_d: "iOS 17+ (SwiftUI + Metal) & Android (Compose + GLES) 1:1 parity across 19 photography languages",
-        plaque_cta: "Get Ag47 (iOS & Android)",
-        footer_tag: "Built for pure offline monochrome photography and silver-halide darkroom craft.", footer_dl: "Download Info",
-        lb_hint: "Move cursor or drag finger to inspect silver grain at 2.4×", lb_hold: "[HOLD] COLOR NEGATIVE", lb_export: "Export 1.35× Mount PNG", lb_load: "Load in Darkroom",
+        plaque_col1: "FREE & Ag47+",
+        p1_t: "Free Forever", p1_d: "3 stocks · 4 filters · Full Bleed · Gallery Mat · M1", p1_tag: "FREE",
+        p2_t: "Preview First", p2_d: "Live-preview all · 5 darkroom exports · Free QR import", p2_tag: "5 TRIALS",
+        p3_t: "Ag47+ Lifetime", p3_d: "Early-bird $9.99 / ¥48 (reg. $14.99) · Unlock all forever", p3_tag: "$9.99 / ¥48",
+        plaque_col2: "THE PLEDGE",
+        p4_t: "Offline · No Login", p4_d: "Negatives & cards stay strictly local.",
+        p5_t: "Clean & Quiet", p5_d: "Forever watermark-free. Zero trackers.",
+        p6_t: "Native · 19 Languages", p6_d: "Metal & GLES 3.0, 1:1 parity.",
+        plaque_cta: "Get Ag47",
+        footer_tag: "Made for quiet monochrome.", footer_dl: "Download",
+        lb_hint: "Move to inspect silver grain at 2.4×", lb_hold: "[HOLD] COLOR", lb_export: "Export PNG", lb_load: "Open Darkroom",
         lb_loupe_on: "2.4× Loupe: ON", lb_loupe_off: "2.4× Loupe: OFF", lb_close: "Close (ESC)", close_btn: "Close",
-        dl_desc: "100% local, offline, zero ads, zero subscription. First 3 stocks & 4 filters (UV / Y2 / O2 / G11) are free forever, plus 5 darkroom prints & free QR card import. Preview everything live before an early-bird $9.99 / ¥48 Ag47+ one-time buyout.",
-        dl_ios_t: "iOS 17+ Native", dl_ios_btn: "App Store Pre-Order", dl_and_t: "Android Native", dl_and_btn: "Direct APK Channel",
-        dl_note: "Live Ag47 official preview · Store links will attach upon release",
-        spot_idle: "SPOT METER · HOVER EASEL",
+        dl_desc: "Offline · Zero ads · Zero subscription. 3 stocks & 4 filters free forever; $9.99 / ¥48 one-time buyout.",
+        dl_ios_t: "iOS 17+ Native", dl_ios_btn: "App Store", dl_and_t: "Android Native", dl_and_btn: "Direct APK",
+        dl_note: "Ag47 v2.9.14 · Native iOS & Android",
+        spot_idle: "SPOT METER · HOVER",
         samples: {
-          arch: { label: "01 Architecture", title: "Shadow Steps · Brutalist Concrete" },
-          craftsman: { label: "02 Craftsman", title: "Archway & Dusk · Old Workshop" },
-          botanical: { label: "03 Courtyard", title: "Infrared Ferns · 720nm Wood Effect" },
-          rain: { label: "04 Rain Night", title: "Starburst Rain · Wet Slate" },
+          arch: { label: "01 Architecture", title: "Shadow Steps" },
+          craftsman: { label: "02 Craftsman", title: "Archway & Dusk" },
+          botanical: { label: "03 Courtyard", title: "Infrared Ferns · 720nm" },
+          rain: { label: "04 Rain Night", title: "Starburst Rain" },
           custom_local: { label: "05 Local Negative" }
         },
         films: {
-          MONO125: { cn: "Bare Mono 125", desc: "Full-spectrum bare-sensor monochrome clarity with ultra-fine shadow grain." },
-          HICON400: { cn: "Hi-Con Street 400", desc: "Hardcore street contrast with heavy optical vignette and gritty full-range grain." },
-          INSTANT640: { cn: "Instant Matte 640", desc: "Lifted milky black floor, warm cream instant paper tint, and dreamy bloom." },
-          FROST100: { cn: "Silver Frost 100", desc: "Crisp cool-silver Japanese tonality with porcelain highlights and fine wave grain." },
-          STREET400: { cn: "Reportage 400", desc: "Classic blue-sensitive cubic silver-halide documentary benchmark." },
-          CINE250: { cn: "Cine Noir 250", desc: "Classic cinema negative shoulder roll-off with subtle halation and selenium depth." },
-          GRIT3200: { cn: "Night Push 3200", desc: "High-speed pushed emulsion with smoky blacks, halation, and bold clumped grain." },
-          INFRA400: { cn: "Infrared 400", desc: "720nm infrared silver look—ink-black skies and luminous snow-white Wood Effect foliage." }
+          MONO125: { cn: "Bare Mono", desc: "Pure clarity, silky highlights" },
+          HICON400: { cn: "Hi-Con Street", desc: "Gritty contrast, deep vignette" },
+          STREET400: { cn: "Reportage", desc: "Classic balanced midtones" },
+          INSTANT640: { cn: "Instant Matte", desc: "Warm cream base, soft bloom" },
+          FROST100: { cn: "Silver Frost", desc: "Cool porcelain silver tone" },
+          CINE250: { cn: "Cine Noir", desc: "Filmic shoulder, quiet halation" },
+          GRIT3200: { cn: "Night Push", desc: "Smoky blacks, bold grain" },
+          INFRA400: { cn: "Infrared", desc: "Ink skies, 720nm snow foliage" }
         },
         filters: {
-          ST: { name: "ST Star 4×", hint: "ST Star 4× · 32° Cross-Screen Rays" },
-          BM: { name: "BM Mist", hint: "BM Black Mist 1 · Highlight Diffusion" },
-          G11: { name: "G11 Green", hint: "G11 Green · 532nm Portrait & Foliage" },
-          UV: { name: "UV Neutral", hint: "UV Neutral · Standard Panchromatic" },
-          Y2: { name: "Y2 Yellow", hint: "Y2 Yellow · Mild Sky Contrast" },
-          O2: { name: "O2 Orange", hint: "O2 Orange · Deepen Skies & Stone" },
-          R25: { name: "R25 Red", hint: "R25 Red · Dramatic Ink-Black Sky" }
+          ST: { name: "Star 4×", hint: "ST Star 4×" },
+          BM: { name: "Mist", hint: "BM 1/4 Black Mist" },
+          G11: { name: "Green", hint: "G11 Green · 532nm" },
+          UV: { name: "Neutral", hint: "UV Neutral" },
+          Y2: { name: "Yellow", hint: "Y2 Yellow · 492nm" },
+          O2: { name: "Orange", hint: "O2 Orange · 555nm" },
+          R25: { name: "Red", hint: "R25 Red · 600nm" }
         },
-        params: { highlights: "Highlights", shadows: "Shadows", grade: "Contrast Grade", grain: "Silver Grain" },
-        tonings: { SILVER: "Pure Silver", SELENIUM: "Selenium Cool", WARM: "Warmtone" }
+        params: { highlights: "Highlights", shadows: "Shadows", grade: "Grade", grain: "Grain" },
+        tonings: { SILVER: "Silver", SELENIUM: "Selenium", WARM: "Warm" }
       },
       ja: {
         doc_title: "Ag47 — 完全オフライン・モノクロカメラと銀塩暗室",
-        nav_01: "01 理念", nav_02: "02 フィルム", nav_03: "03 暗室", nav_04: "04 UI", nav_05: "05 展示室", nav_cta: "Ag47 を入手",
+        nav_01: "01 理念", nav_02: "02 フィルム", nav_03: "03 暗室", nav_04: "04 UI", nav_05: "05 展示室", nav_cta: "入手",
         dock_01: "理念", dock_02: "フィルム", dock_03: "暗室", dock_04: "UI", dock_05: "展示室",
-        hero_kicker: "純粋なオフライン銀塩モノクロカメラ。",
-        hero_sub: "100% ローカル処理・広告ゼロ・サブスクなし・アカウント不要。厳選8種のモノクロ乳剤と7枚の対称光学フィルターを内蔵し、カラー原板を静かに保存します。",
-        hero_hold: "[長押し] カラー原板", hero_enter_wb: "リアルタイム暗室へ ↓", hero_dl: "無料ダウンロード",
-        hero_foot: "iOS 17+ & ANDROID · 100% ローカル・オフライン · 広告なし · 買い切り",
-        pl1_t: "100% 端末内ローカル処理", pl1_d: "Metal / GLES ネイティブ現像。登録不要で、ネガも処方も 100% お使いの端末内に完結します。",
-        pl2_t: "広告ゼロ・追跡ゼロ", pl2_d: "広告 SDK や行動解析を一切排除。写真ライブラリをスキャンせず、静かな撮影体験を守ります。",
-        pl3_t: "サブスクなし・一回買い切り", pl3_d: "最初の3フィルムと4フィルター（UV / Y2 / O2 / G11）は永久無料、暗室5回試印＆QRカード取込も無料。全機能を無料試写後、Ag47+を一回買い切り。",
-        pl4_t: "純粋なオフラインカメラ", pl4_d: "機内モードでも全機能が動作。クラウド認証に頼らず、スマホを純粋な光学機器へ還元します。",
-        sec0_title: "Ag47 の設計哲学",
-        sec0_desc: "過度な装飾や派手なエフェクトを排し、古典的精密機器の規律ですべての視覚をモノクロ階調へ譲ります。",
-        ph1_t: "80 / 20 ミニマル擬物マテリアル", ph1_d: "80%を #111111 / #141518 マット炭黒アルミに抑え、20%の切削シルバーを要所の操作部へ。唯一の赤点 #C8232C で作動を示し、暖香槟チタン #E2C894 を [• Ag+] 徽章に専用配分。",
-        ph2_t: "直交4レイヤー設計", ph2_d: "実体フィルム（8本）・光学ガラスフィルター（7枚）・暗室調色カード（R1–R3と索引箱）・カメラ記憶枠（M1–M3）を完全分離。調色カードはフィルム棚へ混在しません。",
-        ph3_t: "三面構造 × 定稿エンブレム", ph3_d: "銀の原子番号47に由来する定稿エンブレムは巻上げレバーと50/50スプリット像を統合。A面カメラ・B面機械式暗室・C面展示額装室を19言語で両OS完全同期。",
-        ph4_t: "#111111 無彩色暗室 × 美術館額装", ph4_d: "完全無彩色 #111111 暗室と鋼製イーゼル枠で純銀・セレン・暖調を正確に判断。7種の額装を備え、全面出力は永久ウォーターマークなし。",
-        sec1_title: "8種の銀塩乳剤と7枚の光学フィルター",
-        sec1_desc: "最新実機パイプラインに完全同期：720nm 赤外線を含む8フィルムと、対称配列の7枚フィルター（ST·BM·G11 | UV | Y2·O2·R25）。タップで下の暗室へ即装填。",
-        filt_atlas_t: "7枚対称光学フィルター環 · ST · BM · G11 | UV | Y2 · O2 · R25",
-        filt_atlas_sub: "左3 光学演出＆ポートレート · 中央 UV · 右3 暖色コントラスト",
-        wb_upload: "+ ローカル写真を試現像", side_a: "SIDE A · カメラ", side_b: "SIDE B · 暗室",
-        copy_recipe: "処方コピー", reset_wb: "リセット", split_full: "全面モノクロ", split_half: "50/50 比較", wb_export: "印画を書き出す",
-        shutter_label: "SHUTTER · 50/50 スプリット", detent_0: "0.0 クリック",
-        sec3_title: "実機操作インターフェース",
-        sec3_desc: "複雑な階層メニューを排除。4つの主要画面を切り替え、端末内のフィルター環やシャッター・額装マットを直接操作できます。",
+        hero_kicker: "光と銀塩、それだけ。",
+        hero_sub: "完全オフラインの白黒カメラと機械式暗室。",
+        hero_hold: "[長押し] 原板", hero_enter_wb: "暗室へ ↓", hero_dl: "ダウンロード",
+        hero_foot: "iOS & ANDROID · 完全オフライン · 広告なし · 買い切り",
+        pl1_t: "端末完結", pl1_d: "原板も光も、手の中に。",
+        pl2_t: "静寂", pl2_d: "広告ゼロ。追跡ゼロ。登録不要。",
+        pl3_t: "買い切り", pl3_d: "試して所有、サブスクなし。",
+        pl4_t: "完全オフライン", pl4_d: "圏外でも、そのまま撮れる。",
+        sec0_title: "設計哲学",
+        sec0_desc: "一歩退き、白黒へ譲る。",
+        ph1_t: "80 / 20 比率", ph1_d: "炭黒に沈め、銀に触れる。",
+        ph2_t: "直交四層", ph2_d: "フィルム・濾鏡・調色、各々の座へ。",
+        ph3_t: "三面の器", ph3_d: "撮る、焼く、飾る。それだけ。",
+        ph4_t: "無彩色暗室", ph4_d: "#111111 の静寂。全面ロゴなし。",
+        sec1_title: "8本のフィルム · 7枚の濾鏡",
+        sec1_desc: "触れて、そのまま装填。",
+        filt_atlas_t: "7枚の光学フィルター · ST · BM · G11 | UV | Y2 · O2 · R25",
+        filt_atlas_sub: "硝子を回し、光を彫る。",
+        wb_upload: "+ ローカル写真", side_a: "SIDE A · カメラ", side_b: "SIDE B · 暗室",
+        copy_recipe: "処方コピー", reset_wb: "リセット", split_full: "全面白黒", split_half: "50/50 比較", wb_export: "印画保存",
+        shutter_label: "SHUTTER · 50/50", detent_0: "0.0 クリック",
+        sec3_title: "四つの作業台",
+        sec3_desc: "迷わず、指先から。",
         ui_tab_cam: "Side A", ui_tab_cab: "保管庫", ui_tab_dr: "Side B", ui_tab_pr: "額装室",
-        ui1_t: "Side A カメラ × 7枚対称フィルター環", ui1_d: "UVを中心に ST·BM·G11 と Y2·O2·R25 を対称配置。左のフィルム窓で乳剤を確認し、中央の50/50シャッターで60msブラックアウト撮影。",
-        ui2_t: "ウォールナット製フィルム＆フィルター棚", ui2_d: "8本の金属パトローネと7枚のCNC立体フィルターディスクを統合収納。入口に応じて引き出しが自動展開します。",
-        ui3_t: "4連ピアノキー × ローレットバーニア", ui3_d: "ISO 3664 #111111 暗室でハイライト・シャドウ・号数・粒子を精密調整。0.0クリックと Ag47-R1 処方コードに対応。",
-        ui4_t: "構図認識・展示額装ルーム", ui4_d: "縦横比を自動判別し、1.35×バライタ台紙・ヤスリ黒枠・35mmパーフォレーション・インスタント印画紙へEXIF刻印出力。",
-        epigraph: "「暗室での節度ある彫琢は、陽光の下での凝視に耐えるために。」",
-        gal_hint: "作品タップで 2.4× ルーペ検品とカラー原板表示",
-        paper_baryta: "バライタ白 #F2F2F4", paper_warm: "コットン暖白 #F3EFE8",
-        filed_off: "ヤスリ黒枠: OFF", filed_on: "ヤスリ黒枠: ON",
-        plaque_col1: "無料プランと Ag47+ 完全買い切り",
-        p1_t: "基本カメラ・フィルム・フィルター（永久無料）", p1_d: "最初の3フィルム（MONO 125 / HI-CON 400 / STREET 400）＋4フィルター（UV / Y2 / O2 / G11）＋ロゴなし全面・白マット・M1枠を永久無料", p1_tag: "永久無料",
-        p2_t: "全機能無料プレビュー・暗室試印・QR取込", p2_d: "全8フィルム・7フィルター・7額装を無料でリアルタイム試写。暗室5回試印付き、友人のQR調色カード取込＆R1–R3登録も永久無料", p2_tag: "試印5回・QR無料",
-        p3_t: "Ag47+ フル版（一回買い切り・サブスクなし）", p3_d: "早期価格 $9.99 / ¥48（通常 $14.99 / ¥68）：全8フィルム・7フィルター・無制限暗室＆QRカード出力・全7種額装・個人署名・M1–M3を生涯所有", p3_tag: "$9.99 / ¥48 買い切り",
-        plaque_col2: "オフライン誓約 · 道具の自律",
-        p4_t: "100% ローカル・オフライン", p4_d: "アカウント不要・機内モード完全動作。ネガ保管庫とオフラインQR処方は端末内に完結",
-        p5_t: "全面出力永久ロゴなし・広告追跡ゼロ", p5_d: "広告 SDK や写真解析は一切なし。全面出力は永久にウォーターマークなし",
-        p6_t: "両OS ネイティブ描画 · 19言語対応", p6_d: "iOS 17+（SwiftUI + Metal）/ Android（Compose + GLES）完全同期・19言語対応",
-        plaque_cta: "Ag47 を入手（iOS & Android）",
-        footer_tag: "純粋なオフライン・モノクロ写真と銀塩暗室のために。", footer_dl: "ダウンロード案内",
-        lb_hint: "カーソル移動・スワイプで 2.4× 銀塩粒子を検品", lb_hold: "[長押し] カラー原板", lb_export: "1.35× 額装 PNG 保存", lb_load: "暗室で焼き直す",
+        ui1_t: "A面 · カメラ", ui1_d: "構えて撮る、原板は静かに残る。",
+        ui2_t: "胡桃木の棚", ui2_d: "8本の缶と7枚の硝子。",
+        ui3_t: "B面 · 機械暗室", ui3_d: "四鍵盤、バーニア、R1–R3。",
+        ui4_t: "C面 · 額装室", ui4_d: "7種の額装、全面ロゴなし。",
+        epigraph: "「暗室で削ぎ、陽の下で残る。」",
+        gal_hint: "タップで 2.4× ルーペ検品",
+        paper_baryta: "バライタ #F2F2F4", paper_warm: "暖白 #F3EFE8",
+        filed_off: "ヤスリ枠: OFF", filed_on: "ヤスリ枠: ON",
+        plaque_col1: "無料と Ag47+",
+        p1_t: "永久無料", p1_d: "3フィルム · 4濾鏡 · ロゴなし全面 · 白台紙 · M1", p1_tag: "FREE",
+        p2_t: "まず試写", p2_d: "全機能試写 · 暗室5回試印 · QR取込無料", p2_tag: "試印 5回",
+        p3_t: "Ag47+ 買い切り", p3_d: "早期 $9.99 / ¥48（通常 $14.99）· 全機能を生涯所有", p3_tag: "$9.99 / ¥48",
+        plaque_col2: "道具の誓い",
+        p4_t: "完全オフライン", p4_d: "原板も処方も、100%端末内。",
+        p5_t: "無垢・無広告", p5_d: "全面ロゴなし、追跡ゼロ。",
+        p6_t: "両OS原生 · 19言語", p6_d: "Metal & GLES 3.0 完全同期。",
+        plaque_cta: "Ag47 を入手",
+        footer_tag: "静かな白黒のために。", footer_dl: "ダウンロード",
+        lb_hint: "2.4× で銀塩粒子を検品", lb_hold: "[長押し] 原板", lb_export: "PNG 保存", lb_load: "暗室へ",
         lb_loupe_on: "2.4× ルーペ: ON", lb_loupe_off: "2.4× ルーペ: OFF", lb_close: "閉じる (ESC)", close_btn: "閉じる",
-        dl_desc: "100% ローカル・オフライン、広告・サブスクなし。最初の3フィルム＋4フィルター（UV / Y2 / O2 / G11）永久無料、暗室5回試印＆QR取込無料。全機能試写後に早期 $9.99 / ¥48 で Ag47+ を買い切り。",
-        dl_ios_t: "iOS 17+ ネイティブ版", dl_ios_btn: "App Store 予約", dl_and_t: "Android ネイティブ版", dl_and_btn: "公式 APK 配布",
-        dl_note: "Ag47 公式プレビュー版 · 公開時にストアリンクを接続予定",
-        spot_idle: "SPOT METER · 画面ホバーで測光",
+        dl_desc: "完全オフライン・広告なし。3フィルム＆4濾鏡永久無料、早期 $9.99 / ¥48 買い切り。",
+        dl_ios_t: "iOS 17+ ネイティブ", dl_ios_btn: "App Store", dl_and_t: "Android ネイティブ", dl_and_btn: "公式 APK",
+        dl_note: "Ag47 v2.9.14 · iOS & Android",
+        spot_idle: "SPOT METER · ホバー測光",
         samples: {
-          arch: { label: "01 建築晴天", title: "光影の階段 · モダニズム建築" },
-          craftsman: { label: "02 路地職人", title: "アーチと夕光 · 旧市街工房" },
-          botanical: { label: "03 中庭のシダ", title: "赤外線シダ · 720nm ウッド効果" },
-          rain: { label: "04 雨夜の街灯", title: "クロス光の驟雨 · 濡れた石畳" },
+          arch: { label: "01 建築晴天", title: "光影の階段" },
+          craftsman: { label: "02 路地職人", title: "アーチと夕光" },
+          botanical: { label: "03 中庭のシダ", title: "赤外線シダ · 720nm" },
+          rain: { label: "04 雨夜の街灯", title: "クロス光の驟雨" },
           custom_local: { label: "05 ローカル原板" }
         },
         films: {
-          MONO125: { cn: "モノクローム 125", desc: "フルスペクトル裸センサー質感。極微粒子と圧倒的な解像感。" },
-          HICON400: { cn: "ハイコントラスト 400", desc: "硬質なストリート高コントラストと深い周辺減光、粗い粒子感。" },
-          INSTANT640: { cn: "インスタント 640", desc: "浮き上がった乳白シャドウと暖色クリーム紙基、柔らかな光暈。" },
-          FROST100: { cn: "シルバーフロスト 100", desc: "透明感ある冷銀トーンと磁器のようなハイライト、繊細な暗部粒子。" },
-          STREET400: { cn: "ルポルタージュ 400", desc: "クラシックな青感性ハロゲン化銀ドキュメンタリー基準。" },
-          CINE250: { cn: "シネマ黒白 250", desc: "映画用モノクロネガの豊かな中間階調と微かなハレーション。" },
-          GRIT3200: { cn: "ナイト増感 3200", desc: "夜間増感向け。スモーキーな黒と力強い銀粒子クラスター。" },
-          INFRA400: { cn: "赤外線 400", desc: "720nm 赤外線乳剤：漆黒の空と雪白に輝くウッド効果の葉。" }
+          MONO125: { cn: "無垢の解像", desc: "極微粒子、滑らかな明部" },
+          HICON400: { cn: "暗巷の硬調", desc: "粗い街角、深い周辺減光" },
+          STREET400: { cn: "紀実の基準", desc: "豊かな中間調、日常の一本" },
+          INSTANT640: { cn: "暖霧の印画", desc: "クリーム紙基、柔らかな光暈" },
+          FROST100: { cn: "冷銀の霜", desc: "磁器の白、繊細な暗部粒子" },
+          CINE250: { cn: "銀幕の肩", desc: "映画の階調、静かな溢光" },
+          GRIT3200: { cn: "夜の増感", desc: "煙る黒、力強い銀粒子" },
+          INFRA400: { cn: "赤外夢境", desc: "漆黒の空、720nm の雪葉" }
         },
         filters: {
-          ST: { name: "ST クロス", hint: "ST クロス 4× · 32° 4条光条" },
-          BM: { name: "BM ミスト", hint: "BM ブラックミスト · 柔らかな光暈" },
-          G11: { name: "G11 緑鏡", hint: "G11 緑 · 532nm 肌質と葉の描写" },
-          UV: { name: "UV 標準", hint: "UV フィルターなし · 標準" },
-          Y2: { name: "Y2 黄鏡", hint: "Y2 淡黄 · 空を軽く締める" },
-          O2: { name: "O2 橙鏡", hint: "O2 オレンジ · 青空と石造を強調" },
-          R25: { name: "R25 赤鏡", hint: "R25 深紅 · 漆黒の蒼穹" }
+          ST: { name: "クロス", hint: "ST クロス 4×" },
+          BM: { name: "ミスト", hint: "BM 1/4 ブラックミスト" },
+          G11: { name: "緑鏡", hint: "G11 緑 · 532nm" },
+          UV: { name: "標準", hint: "UV 標準" },
+          Y2: { name: "黄鏡", hint: "Y2 黄 · 492nm" },
+          O2: { name: "橙鏡", hint: "O2 橙 · 555nm" },
+          R25: { name: "赤鏡", hint: "R25 赤 · 600nm" }
         },
-        params: { highlights: "ハイライト", shadows: "シャドウ", grade: "印画号数", grain: "銀塩粒子" },
-        tonings: { SILVER: "純銀調", SELENIUM: "セレン冷紫", WARM: "ウォーム調" }
+        params: { highlights: "明部", shadows: "暗部", grade: "号数", grain: "粒子" },
+        tonings: { SILVER: "純銀", SELENIUM: "セレン", WARM: "暖調" }
       }
     };
 
