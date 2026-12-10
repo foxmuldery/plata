@@ -17,7 +17,8 @@
   <meta property="og:image:height" content="960" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://ag47.foxlaoy.com/assets/rain.jpg" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="icon" type="image/png" href="assets/ag47-logo.png" />
+  <link rel="apple-touch-icon" href="assets/ag47-logo.png" />
   <style>
     :root { --chassis:#0E0F12; --surface:#16181D; --ink:#E5E7EB; --ink2:#A1A7B3; --silver:#EEF0F4; --line:rgba(255,255,255,0.1); --safe:#E5A93C; }
     * { box-sizing:border-box; }
@@ -26,7 +27,7 @@
     .wrap { max-width:780px; margin:0 auto; padding:56px 24px 88px; }
     .top { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-bottom:24px; border-bottom:1px solid var(--line); margin-bottom:40px; }
     .brand { display:inline-flex; align-items:center; gap:10px; color:var(--silver); text-decoration:none; font-weight:500; font-size:15px; }
-    .totem { width:16px; height:16px; border-radius:50%; background:linear-gradient(90deg,#0E0F12 50%,#EEF0F4 50%); box-shadow:0 0 0 1px rgba(238,240,244,0.55); }
+    .brand-logo { width:24px; height:24px; border-radius:6px; object-fit:cover; border:1px solid rgba(238,240,244,0.22); display:block; }
     .nav-actions { display:flex; align-items:center; gap:10px; }
     .back { color:var(--ink2); text-decoration:none; font-family:ui-monospace,monospace; font-size:11.5px; letter-spacing:0.08em; border:1px solid var(--line); padding:6px 12px; }
     .back:hover { color:var(--silver); border-color:rgba(255,255,255,0.3); }
@@ -40,7 +41,7 @@
 <body>
   <div class="wrap">
     <header class="top">
-      <a class="brand" href="index.html"><span class="totem"></span><span>Ag47</span></a>
+      <a class="brand" href="index.html"><img class="brand-logo" src="assets/ag47-logo.png" alt="Ag47" width="24" height="24" /><span>Ag47</span></a>
       <div class="nav-actions">
         <a class="back" href="support.html">SUPPORT</a>
         <a class="back" href="index.html">← BACK TO AG47</a>
