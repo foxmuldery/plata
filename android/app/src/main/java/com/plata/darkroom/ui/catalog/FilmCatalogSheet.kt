@@ -3,9 +3,15 @@ package com.plata.darkroom.ui.catalog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -87,7 +93,9 @@ import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.FilmBoxArtCard
 import com.plata.darkroom.ui.components.FilmBoxThumbnailCache
 import com.plata.darkroom.ui.components.MachinedSlottedScrew
+import com.plata.darkroom.ui.components.OpticalGlassLensBead
 import com.plata.darkroom.ui.components.PlataGLViewport
+import com.plata.darkroom.ui.components.PlataMaterialColors
 import com.plata.darkroom.ui.components.TonalZoneStrip
 import com.plata.darkroom.ui.components.anodizedDeckBackground
 import com.plata.darkroom.ui.components.sculptedKeyBackground
@@ -97,6 +105,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+enum class CatalogInitialFocus {
+    FILM,
+    FILTER
+}
 
 private enum class CabinetFilter(val labelKey: String) {
     ALL("全部"),
@@ -168,10 +181,10 @@ fun FilmCatalogSheet(
     userLatestPhoto: Bitmap?,
     maxAutoGain: Float,
     audio: PlataAudioHaptics,
+    initialFocus: CatalogInitialFocus = CatalogInitialFocus.FILM,
     defaultToUserPhoto: Boolean = false,
     onSelectRecipe: (FilmRecipe) -> Unit,
     onSelectFilter: ((OpticalColorFilter) -> Unit)? = null,
-    onOpenFilterCatalog: (() -> Unit)? = null,
     onDeleteCustomRecipe: (String) -> Unit,
     onOpenRecipeImport: () -> Unit,
     onDismiss: () -> Unit
@@ -197,24 +210,36 @@ fun FilmCatalogSheet(
         }
     }
 
+    val startFilter = if (initialFocus == CatalogInitialFocus.FILTER && activeFilter == OpticalColorFilter.OFF) {
+        OpticalColorFilter.R25
+    } else {
+        activeFilter
+    }
     var candidateId by remember { mutableStateOf(currentLoadedRecipe.id) }
-    var candidateFilter by remember { mutableStateOf(activeFilter) }
+    var candidateFilter by remember { mutableStateOf(startFilter) }
     var mountedFilter by remember { mutableStateOf(activeFilter) }
     var didUserOverrideFilter by remember { mutableStateOf(false) }
+    var isFilterSectionExpanded by remember(initialFocus) { mutableStateOf(initialFocus == CatalogInitialFocus.FILTER) }
+    var isFilmSectionExpanded by remember(initialFocus) { mutableStateOf(initialFocus == CatalogInitialFocus.FILM) }
     var inspectedRecipeId by remember { mutableStateOf<String?>(null) }
     var activeCategory by remember { mutableStateOf(CabinetFilter.ALL) }
     var activeSort by remember { mutableStateOf(CabinetSort.DEFAULT) }
     var isDatasheetMode by remember { mutableStateOf(false) }
-    var sceneMode by remember {
+    var sceneMode by remember(initialFocus) {
         mutableStateOf(
             when {
                 defaultToUserPhoto && userLatestPhoto != null -> CatalogSceneMode.MY_SHOT
-                activeFilter.prefersNightSample -> CatalogSceneMode.NIGHT
+                startFilter.prefersNightSample -> CatalogSceneMode.NIGHT
                 else -> CatalogSceneMode.DAYLIGHT
             }
         )
     }
-    var baselineMode by remember { mutableStateOf(CatalogBaselineMode.NEUTRAL) }
+    var baselineMode by remember(initialFocus) {
+        mutableStateOf(
+            if (initialFocus == CatalogInitialFocus.FILTER) CatalogBaselineMode.BARE_LENS
+            else CatalogBaselineMode.NEUTRAL
+        )
+    }
     var splitRatio by remember { mutableFloatStateOf(0.50f) }
     var didHitCenter by remember { mutableStateOf(true) }
     var stageWidthPx by remember { mutableFloatStateOf(600f) }
@@ -502,8 +527,366 @@ fun FilmCatalogSheet(
         }
     }
 
+    val drawerExpandSpec = spring<androidx.compose.ui.unit.IntSize>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    )
+
+    val filterDrawerHeader: @Composable () -> Unit = {
+        val filterChanged = candidateFilter != mountedFilter
+        val codeLabel = if (candidateFilter == OpticalColorFilter.OFF) "UV" else candidateFilter.code
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(
+                    Brush.verticalGradient(
+                        if (isFilterSectionExpanded) listOf(Color(0xFF2B2D33), Color(0xFF1E2025))
+                        else listOf(Color(0xFF23252A), Color(0xFF17181C))
+                    )
+                )
+                .border(0.7.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                .clickable {
+                    audio.playSwitchSnap()
+                    val next = !isFilterSectionExpanded
+                    isFilterSectionExpanded = next
+                    if (next && !isFilmSectionExpanded) {
+                        baselineMode = CatalogBaselineMode.BARE_LENS
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OpticalGlassLensBead(filter = candidateFilter, diameter = 15.dp)
+            Text(
+                text = tr("光学滤镜"),
+                color = if (isFilterSectionExpanded) Color.White else PlataMaterialColors.EngravedLabel,
+                fontSize = 11.8.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text("·", color = PlataMaterialColors.DimEngraving, fontSize = 11.sp)
+            Text(
+                text = "$codeLabel ${tr(candidateFilter.shortNameZh)}",
+                color = if (candidateFilter == OpticalColorFilter.OFF) PlataMaterialColors.DimEngraving else PlataMaterialColors.SatinSilverLight,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (filterChanged) {
+                Text(
+                    text = tr("未装"),
+                    color = Color.White,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(PlataColors.MechanicalRed)
+                        .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
+                )
+            } else if (candidateFilter != OpticalColorFilter.OFF) {
+                CrimsonPilotDot(size = 4.5.dp, glow = false)
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.36f))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = tr(if (isFilterSectionExpanded) "收起" else "展开"),
+                    color = if (isFilterSectionExpanded) PlataMaterialColors.DimEngraving else PlataMaterialColors.SatinSilverLight,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = if (isFilterSectionExpanded) "▴" else "▾",
+                    color = if (isFilterSectionExpanded) PlataMaterialColors.DimEngraving else PlataMaterialColors.SatinSilverLight,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+
+    val filmDrawerHeader: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(
+                    Brush.verticalGradient(
+                        if (isFilmSectionExpanded) listOf(Color(0xFF2B2D33), Color(0xFF1E2025))
+                        else listOf(Color(0xFF23252A), Color(0xFF17181C))
+                    )
+                )
+                .border(0.7.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                .clickable {
+                    audio.playSwitchSnap()
+                    val next = !isFilmSectionExpanded
+                    isFilmSectionExpanded = next
+                    if (!next) {
+                        inspectedRecipeId = null
+                        if (isFilterSectionExpanded) {
+                            baselineMode = CatalogBaselineMode.BARE_LENS
+                        }
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CrimsonPilotDot(size = if (isFilmSectionExpanded) 5.5.dp else 4.5.dp, glow = isFilmSectionExpanded)
+            Text(
+                text = tr("胶卷陈列柜"),
+                color = if (isFilmSectionExpanded) Color.White else PlataMaterialColors.EngravedLabel,
+                fontSize = 11.8.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text("·", color = PlataMaterialColors.DimEngraving, fontSize = 11.sp)
+            Text(
+                text = "${candidate.name} · ${candidate.isoLabel}",
+                color = PlataMaterialColors.SatinSilverLight,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.36f))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = tr(if (isFilmSectionExpanded) "收起" else "展开"),
+                    color = if (isFilmSectionExpanded) PlataMaterialColors.DimEngraving else PlataMaterialColors.SatinSilverLight,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = if (isFilmSectionExpanded) "▴" else "▾",
+                    color = if (isFilmSectionExpanded) PlataMaterialColors.DimEngraving else PlataMaterialColors.SatinSilverLight,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+
+    val inlineOpticalFilterDatasheetCard: @Composable () -> Unit = {
+        val filterChanged = candidateFilter != mountedFilter
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF171615))
+                .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                OpticalGlassLensBead(filter = candidateFilter, diameter = 16.dp)
+                Text(
+                    text = tr(candidateFilter.labelZh),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = tr(candidateFilter.opticalSpecBadge),
+                    color = PlataMaterialColors.SatinSilverLight,
+                    fontSize = 9.2.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .padding(horizontal = 6.5.dp, vertical = 2.5.dp)
+                )
+                Text(
+                    text = candidateFilter.filterFactorLabel,
+                    color = if (candidateFilter == OpticalColorFilter.OFF) PlataMaterialColors.DimEngraving else Color(0xFFF5D698),
+                    fontSize = 9.2.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 6.5.dp, vertical = 2.5.dp)
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                candidateFilter.toneImpactTags.forEach { (label, delta) ->
+                    val arrow = when (delta) {
+                        2 -> "↑↑"
+                        1 -> "↑"
+                        -1 -> "↓"
+                        -2 -> "↓↓"
+                        else -> "—"
+                    }
+                    val tint = when {
+                        delta > 0 -> Color(0xFFEEE0BA)
+                        delta < 0 -> Color(0xFFA2C2E4)
+                        else -> PlataMaterialColors.DimEngraving
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.35f))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
+                            .padding(vertical = 4.5.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = tr(label),
+                            color = PlataMaterialColors.EngravedLabel,
+                            fontSize = 9.5.sp
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = arrow,
+                            color = tint,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = tr(candidateFilter.opticalSummaryZh),
+                    color = PlataMaterialColors.EngravedLabel.copy(alpha = 0.86f),
+                    fontSize = 11.2.sp,
+                    lineHeight = 15.5.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onSelectFilter != null && isFilmSectionExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (filterChanged) PlataColors.MechanicalRed else Color.White.copy(alpha = 0.08f))
+                            .border(
+                                0.6.dp,
+                                if (filterChanged) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.14f),
+                                RoundedCornerShape(50)
+                            )
+                            .then(if (filterChanged) Modifier.clickable {
+                                audio.playSwitchSnap()
+                                mountedFilter = candidateFilter
+                                onSelectFilter(candidateFilter)
+                            } else Modifier)
+                            .padding(horizontal = 9.dp, vertical = 4.5.dp)
+                    ) {
+                        Text(
+                            text = if (filterChanged) tr("装上") else tr("✓ 已装"),
+                            color = if (filterChanged) Color.White else PlataColors.BrushedSilverMid,
+                            fontSize = 9.2.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val bottomFilterMountDock: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0E0D0C))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (candidateFilter != OpticalColorFilter.OFF) {
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .sculptedKeyBackground(cornerRadius = 10.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            audio.playSwitchSnap()
+                            candidateFilter = OpticalColorFilter.OFF
+                            mountedFilter = OpticalColorFilter.OFF
+                            onSelectFilter?.invoke(OpticalColorFilter.OFF)
+                            onDismiss()
+                        }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("卸下滤镜"),
+                        color = PlataMaterialColors.EngravedLabel,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .sculptedKeyBackground(
+                        cornerRadius = 10.dp,
+                        accentBorderColor = PlataColors.MechanicalRed
+                    )
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        audio.playFilterClick()
+                        mountedFilter = candidateFilter
+                        onSelectFilter?.invoke(candidateFilter)
+                        onDismiss()
+                    }
+                    .padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OpticalGlassLensBead(filter = candidateFilter, diameter = 16.dp)
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    text = if (candidateFilter == OpticalColorFilter.OFF) tr("使用无滤镜")
+                    else trf("旋入 %@", tr(candidateFilter.labelZh)),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+
     val cabinetShelves: @Composable (Modifier) -> Unit = { listMod ->
-        // Smoked-Walnut Cabinet Mode (4 boxes/shelf) OR Rich Datasheet List Mode
+        // Unified Collapsible Smoked-Walnut Cabinet (Filter Drawer + Film Drawer, both independently openable!)
         Box(
             modifier = listMod
                 .background(
@@ -514,229 +897,238 @@ fun FilmCatalogSheet(
                     }
                 )
         ) {
-            if (filteredRecipes.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tr("暂无符合筛选条件的胶卷"),
-                        color = PlataColors.TextMuted,
-                        fontSize = 12.sp
-                    )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                userScrollEnabled = (draggingRecipe == null),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // ── Section 1: Collapsible Optical Filter Drawer
+                item(key = "filter_drawer_header") {
+                    filterDrawerHeader()
                 }
-            } else if (isDatasheetMode) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    userScrollEnabled = (draggingRecipe == null),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    itemsIndexed(
-                        items = filteredRecipes,
-                        key = { _, r -> "data_${r.id}" }
-                    ) { _, stock ->
-                        val isSel = stock.id == candidate.id
-                        val isLoaded = stock.id == currentLoadedRecipe.id
-                        val previewParams = remember(stock) { DarkroomParams.fromRecipe(stock) }
-                        var rowOriginRoot by remember(stock.id) { mutableStateOf(Offset.Zero) }
-                        var rowDragRoot by remember(stock.id) { mutableStateOf(Offset.Zero) }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onGloballyPositioned { coords ->
-                                    val b = coords.boundsInRoot()
-                                    rowOriginRoot = Offset(b.left, b.top)
-                                }
-                                .alpha(if (draggingRecipe?.id == stock.id) 0.28f else 1f)
-                                .sculptedKeyBackground(
-                                    cornerRadius = 10.dp,
-                                    isDepressed = isSel,
-                                    accentBorderColor = if (isSel) Color.White.copy(alpha = 0.72f) else null
-                                )
-                                .clip(RoundedCornerShape(10.dp))
-                                .pointerInput(stock.id) {
-                                    detectTapGestures(onTap = {
-                                        audio.playDetentTick()
-                                        candidateId = stock.id
-                                    })
-                                }
-                                .pointerInput(stock.id) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = { localOffset ->
-                                            val rootPos = rowOriginRoot + localOffset
-                                            rowDragRoot = rootPos
-                                            audio.playSwitchSnap()
-                                            candidateId = stock.id
-                                            draggingRecipe = stock
-                                            dragFingerRoot = rootPos
-                                            isHoveringDropBay = dropBayBounds.contains(rootPos)
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            rowDragRoot += dragAmount
-                                            dragFingerRoot = rowDragRoot
-                                            val inside = dropBayBounds.contains(rowDragRoot)
-                                            if (inside != isHoveringDropBay) {
-                                                isHoveringDropBay = inside
-                                                if (inside) audio.playDetentTick()
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            val dragged = draggingRecipe
-                                            val shouldLoad = isHoveringDropBay && dragged != null
-                                            draggingRecipe = null
-                                            isHoveringDropBay = false
-                                            if (shouldLoad && dragged != null) {
-                                                audio.playFilmLoad()
-                                                onSelectRecipe(dragged)
-                                                if (didUserOverrideFilter || candidateFilter != activeFilter) {
-                                                    onSelectFilter?.invoke(candidateFilter)
-                                                }
-                                                onDismiss()
-                                            }
-                                        },
-                                        onDragCancel = {
-                                            draggingRecipe = null
-                                            isHoveringDropBay = false
-                                        }
-                                    )
-                                }
-                                .padding(9.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            FilmBoxArtCard(
-                                recipe = stock,
-                                compact = true,
-                                fillContainer = true,
-                                modifier = Modifier.size(width = 92.dp, height = 70.dp)
+                item(key = "filter_drawer_body") {
+                    AnimatedVisibility(
+                        visible = isFilterSectionExpanded,
+                        enter = expandVertically(animationSpec = drawerExpandSpec) + fadeIn(),
+                        exit = shrinkVertically(animationSpec = drawerExpandSpec) + fadeOut()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            StandingOpticalFilterShelfRow(
+                                candidateFilter = candidateFilter,
+                                onSelectFilter = selectCandidateFilter
                             )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = stock.name,
-                                            color = Color.White,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace
-                                        )
-                                        Text(
-                                            text = stock.isoLabel,
-                                            color = PlataColors.TextMuted,
-                                            fontSize = 9.5.sp,
-                                            fontFamily = FontFamily.Monospace
-                                        )
-                                    }
-                                    if (isLoaded) {
-                                        Text(
-                                            text = tr("• 已装入"),
-                                            color = PlataColors.MechanicalRedGlow,
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    } else {
-                                        Text(
-                                            text = tr(stock.paperTone.labelZh),
-                                            color = PlataColors.BrushedSilverMid,
-                                            fontSize = 9.5.sp
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "${tr(stock.displayNameZh)} · ${tr(stock.subtitle)}",
-                                    color = PlataColors.TextSecondary,
-                                    fontSize = 10.5.sp,
-                                    lineHeight = 14.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                TonalZoneStrip(params = previewParams, modifier = Modifier.fillMaxWidth())
-                            }
+                            inlineOpticalFilterDatasheetCard()
                         }
                     }
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    userScrollEnabled = (draggingRecipe == null),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    item(key = "standing_filter_disc_shelf") {
-                        StandingOpticalFilterShelfRow(
-                            candidateFilter = candidateFilter,
-                            mountedFilter = mountedFilter,
-                            canMountFilter = (onSelectFilter != null),
-                            onSelectFilter = selectCandidateFilter,
-                            onMountFilter = {
-                                audio.playSwitchSnap()
-                                mountedFilter = candidateFilter
-                                onSelectFilter?.invoke(candidateFilter)
-                            },
-                            onOpenSpecs = onOpenFilterCatalog
-                        )
-                    }
-                    itemsIndexed(
-                        items = shelfRows,
-                        key = { idx, row -> "shelf_${idx}_${row.joinToString("_") { it.id }}" }
-                    ) { _, rowRecipes ->
-                        SmokedWalnutShelfRow(
-                            rowRecipes = rowRecipes,
-                            candidateId = candidate.id,
-                            loadedId = currentLoadedRecipe.id,
-                            draggingId = draggingRecipe?.id,
-                            onTapRecipe = { stock ->
-                                audio.playDetentTick()
-                                candidateId = stock.id
-                                inspectedRecipeId = stock.id
-                                if (!didUserOverrideFilter && stock.defaultFilter != OpticalColorFilter.OFF) {
-                                    candidateFilter = stock.defaultFilter
-                                }
-                            },
-                            onStartDrag = { stock, rootPos ->
-                                audio.playSwitchSnap()
-                                candidateId = stock.id
-                                draggingRecipe = stock
-                                dragFingerRoot = rootPos
-                                isHoveringDropBay = dropBayBounds.contains(rootPos)
-                            },
-                            onMoveDrag = { rootPos ->
-                                dragFingerRoot = rootPos
-                                val inside = dropBayBounds.contains(rootPos)
-                                if (inside != isHoveringDropBay) {
-                                    isHoveringDropBay = inside
-                                    if (inside) audio.playDetentTick()
-                                }
-                            },
-                            onEndDrag = {
-                                val dragged = draggingRecipe
-                                val shouldLoad = isHoveringDropBay && dragged != null
-                                draggingRecipe = null
-                                isHoveringDropBay = false
-                                if (shouldLoad && dragged != null) {
-                                    audio.playFilmLoad()
-                                    onSelectRecipe(dragged)
-                                    if (didUserOverrideFilter || candidateFilter != activeFilter) {
-                                        onSelectFilter?.invoke(candidateFilter)
+
+                // ── Section 2: Collapsible 35mm Film Cabinet Drawer
+                item(key = "film_drawer_header") {
+                    filmDrawerHeader()
+                }
+
+                if (isFilmSectionExpanded) {
+                    if (filteredRecipes.isEmpty()) {
+                        item(key = "film_empty") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = tr("暂无符合筛选条件的胶卷"),
+                                    color = PlataColors.TextMuted,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    } else if (isDatasheetMode) {
+                        itemsIndexed(
+                            items = filteredRecipes,
+                            key = { _, r -> "data_${r.id}" }
+                        ) { _, stock ->
+                            val isSel = stock.id == candidate.id
+                            val isLoaded = stock.id == currentLoadedRecipe.id
+                            val previewParams = remember(stock) { DarkroomParams.fromRecipe(stock) }
+                            var rowOriginRoot by remember(stock.id) { mutableStateOf(Offset.Zero) }
+                            var rowDragRoot by remember(stock.id) { mutableStateOf(Offset.Zero) }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onGloballyPositioned { coords ->
+                                        val b = coords.boundsInRoot()
+                                        rowOriginRoot = Offset(b.left, b.top)
                                     }
-                                    onDismiss()
+                                    .alpha(if (draggingRecipe?.id == stock.id) 0.28f else 1f)
+                                    .sculptedKeyBackground(
+                                        cornerRadius = 10.dp,
+                                        isDepressed = isSel,
+                                        accentBorderColor = if (isSel) Color.White.copy(alpha = 0.72f) else null
+                                    )
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .pointerInput(stock.id) {
+                                        detectTapGestures(onTap = {
+                                            audio.playDetentTick()
+                                            candidateId = stock.id
+                                        })
+                                    }
+                                    .pointerInput(stock.id) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { localOffset ->
+                                                val rootPos = rowOriginRoot + localOffset
+                                                rowDragRoot = rootPos
+                                                audio.playSwitchSnap()
+                                                candidateId = stock.id
+                                                draggingRecipe = stock
+                                                dragFingerRoot = rootPos
+                                                isHoveringDropBay = dropBayBounds.contains(rootPos)
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                rowDragRoot += dragAmount
+                                                dragFingerRoot = rowDragRoot
+                                                val inside = dropBayBounds.contains(rowDragRoot)
+                                                if (inside != isHoveringDropBay) {
+                                                    isHoveringDropBay = inside
+                                                    if (inside) audio.playDetentTick()
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                val dragged = draggingRecipe
+                                                val shouldLoad = isHoveringDropBay && dragged != null
+                                                draggingRecipe = null
+                                                isHoveringDropBay = false
+                                                if (shouldLoad && dragged != null) {
+                                                    audio.playFilmLoad()
+                                                    onSelectRecipe(dragged)
+                                                    if (didUserOverrideFilter || candidateFilter != activeFilter) {
+                                                        onSelectFilter?.invoke(candidateFilter)
+                                                    }
+                                                    onDismiss()
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                draggingRecipe = null
+                                                isHoveringDropBay = false
+                                            }
+                                        )
+                                    }
+                                    .padding(9.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilmBoxArtCard(
+                                    recipe = stock,
+                                    compact = true,
+                                    fillContainer = true,
+                                    modifier = Modifier.size(width = 92.dp, height = 70.dp)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = stock.name,
+                                                color = Color.White,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                            Text(
+                                                text = stock.isoLabel,
+                                                color = PlataColors.TextMuted,
+                                                fontSize = 9.5.sp,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                        }
+                                        if (isLoaded) {
+                                            Text(
+                                                text = tr("• 已装入"),
+                                                color = PlataColors.MechanicalRedGlow,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        } else {
+                                            Text(
+                                                text = tr(stock.paperTone.labelZh),
+                                                color = PlataColors.BrushedSilverMid,
+                                                fontSize = 9.5.sp
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${tr(stock.displayNameZh)} · ${tr(stock.subtitle)}",
+                                        color = PlataColors.TextSecondary,
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 14.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    TonalZoneStrip(params = previewParams, modifier = Modifier.fillMaxWidth())
                                 }
                             }
-                        )
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = shelfRows,
+                            key = { idx, row -> "shelf_${idx}_${row.joinToString("_") { it.id }}" }
+                        ) { _, rowRecipes ->
+                            SmokedWalnutShelfRow(
+                                rowRecipes = rowRecipes,
+                                candidateId = candidate.id,
+                                loadedId = currentLoadedRecipe.id,
+                                draggingId = draggingRecipe?.id,
+                                onTapRecipe = { stock ->
+                                    audio.playDetentTick()
+                                    candidateId = stock.id
+                                    inspectedRecipeId = stock.id
+                                    if (!didUserOverrideFilter && stock.defaultFilter != OpticalColorFilter.OFF) {
+                                        candidateFilter = stock.defaultFilter
+                                    }
+                                },
+                                onStartDrag = { stock, rootPos ->
+                                    audio.playSwitchSnap()
+                                    candidateId = stock.id
+                                    draggingRecipe = stock
+                                    dragFingerRoot = rootPos
+                                    isHoveringDropBay = dropBayBounds.contains(rootPos)
+                                },
+                                onMoveDrag = { rootPos ->
+                                    dragFingerRoot = rootPos
+                                    val inside = dropBayBounds.contains(rootPos)
+                                    if (inside != isHoveringDropBay) {
+                                        isHoveringDropBay = inside
+                                        if (inside) audio.playDetentTick()
+                                    }
+                                },
+                                onEndDrag = {
+                                    val dragged = draggingRecipe
+                                    val shouldLoad = isHoveringDropBay && dragged != null
+                                    draggingRecipe = null
+                                    isHoveringDropBay = false
+                                    if (shouldLoad && dragged != null) {
+                                        audio.playFilmLoad()
+                                        onSelectRecipe(dragged)
+                                        if (didUserOverrideFilter || candidateFilter != activeFilter) {
+                                            onSelectFilter?.invoke(candidateFilter)
+                                        }
+                                        onDismiss()
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -1008,6 +1400,9 @@ fun FilmCatalogSheet(
                                             if (isDatasheetMode != isData) {
                                                 audio.playSwitchSnap()
                                                 isDatasheetMode = isData
+                                                if (isData && !isFilmSectionExpanded) {
+                                                    isFilmSectionExpanded = true
+                                                }
                                             }
                                         }
                                         .padding(horizontal = 7.5.dp, vertical = 4.dp)
@@ -1087,13 +1482,13 @@ fun FilmCatalogSheet(
                             ) {
                                 cabinetShelves(Modifier.weight(1f).fillMaxWidth())
                             }
-                            if (!isDatasheetMode && inspectedRecipe != null) {
+                            if (isFilmSectionExpanded && !isDatasheetMode && inspectedRecipe != null) {
                                 Box(modifier = Modifier.clip(RoundedCornerShape(9.dp))) {
                                     datasheetDetailCard(inspectedRecipe)
                                 }
                             }
                             Box(modifier = Modifier.clip(RoundedCornerShape(10.dp))) {
-                                bottomActionBar()
+                                if (isFilmSectionExpanded) bottomActionBar() else bottomFilterMountDock()
                             }
                         }
                     }
@@ -1112,10 +1507,10 @@ fun FilmCatalogSheet(
                             .background(Color.White.copy(alpha = 0.10f))
                     )
                     cabinetShelves(Modifier.weight(1f).fillMaxWidth())
-                    if (!isDatasheetMode && inspectedRecipe != null) {
+                    if (isFilmSectionExpanded && !isDatasheetMode && inspectedRecipe != null) {
                         datasheetDetailCard(inspectedRecipe)
                     }
-                    bottomActionBar()
+                    if (isFilmSectionExpanded) bottomActionBar() else bottomFilterMountDock()
                 }
             }
         }
@@ -1376,14 +1771,9 @@ private fun SmokedWalnutShelfRow(
 @Composable
 private fun StandingOpticalFilterShelfRow(
     candidateFilter: OpticalColorFilter,
-    mountedFilter: OpticalColorFilter,
-    canMountFilter: Boolean,
-    onSelectFilter: (OpticalColorFilter) -> Unit,
-    onMountFilter: () -> Unit,
-    onOpenSpecs: (() -> Unit)?
+    onSelectFilter: (OpticalColorFilter) -> Unit
 ) {
     val filters = OpticalColorFilter.dialOrder
-    val filterChanged = candidateFilter != mountedFilter
 
     Column(
         modifier = Modifier
@@ -1496,69 +1886,6 @@ private fun StandingOpticalFilterShelfRow(
                             .height(2.2.dp)
                             .clip(RoundedCornerShape(1.dp))
                             .background(if (isSel) PlataColors.MechanicalRed else Color.Transparent)
-                    )
-                }
-            }
-        }
-
-        // Engraved Mood Tagline & Filter Mount Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color(0xFF34363C), Color(0xFF202227))))
-                .padding(horizontal = 9.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
-                    .then(if (onOpenSpecs != null) Modifier.clickable { onOpenSpecs() } else Modifier)
-                    .padding(horizontal = 8.dp, vertical = 3.5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                CrimsonPilotDot(size = 4.5.dp, glow = false)
-                Text(
-                    text = "${tr(candidateFilter.labelZh)} · ${tr(candidateFilter.moodTaglineZh)}",
-                    color = Color(0xFFE6E6EA),
-                    fontSize = 9.8.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Text(
-                    text = "· ${tr(candidateFilter.opticalSpecBadge)}",
-                    color = PlataColors.TextMuted,
-                    fontSize = 8.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1
-                )
-            }
-
-            if (canMountFilter) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (filterChanged) PlataColors.MechanicalRed else Color.White.copy(alpha = 0.08f))
-                        .border(
-                            0.6.dp,
-                            if (filterChanged) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.14f),
-                            RoundedCornerShape(50)
-                        )
-                        .then(if (filterChanged) Modifier.clickable { onMountFilter() } else Modifier)
-                        .padding(horizontal = 8.dp, vertical = 3.5.dp)
-                ) {
-                    Text(
-                        text = if (filterChanged) tr("装上") else tr("✓ 已装"),
-                        color = if (filterChanged) Color.White else PlataColors.BrushedSilverMid,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
                     )
                 }
             }

@@ -224,7 +224,7 @@ struct DarkroomScreenView: View {
 
     @State private var isPrintRoomActive: Bool = false
     @State private var enteredPrintRoomFromDarkroom: Bool = false
-    @State private var showFilterCatalog: Bool = false
+    @State private var catalogInitialFocus: CatalogInitialFocus = .film
     @State private var toningDragStartX: CGFloat? = nil
     @State private var toningLiveDragX: CGFloat? = nil
     @State private var isExposing: Bool = false
@@ -401,22 +401,6 @@ struct DarkroomScreenView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showFilterCatalog) {
-            OpticalFilterCatalogSheet(
-                activeStock: baseStock,
-                currentFilter: filter,
-                userLatestPhoto: sourceImage,
-                initialFilter: filter == .off ? .r25 : filter,
-                defaultToUserPhoto: true,
-                onMountFilter: { chosen in
-                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                        filter = chosen
-                        activeMemorySlot = nil
-                    }
-                    showStatus(l10n.trf("滤色镜 · %@", chosen.localizedTitle))
-                }
-            )
-        }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             importTask?.cancel()
@@ -524,6 +508,8 @@ struct DarkroomScreenView: View {
                 userLatestPhoto: sourceImage,
                 initialStockId: baseStock.id,
                 activeFilter: filter,
+                initialFocus: catalogInitialFocus,
+                initialFilter: catalogInitialFocus == .filter ? (filter == .off ? .r25 : filter) : nil,
                 defaultToUserPhoto: true,
                 onSelectStock: { selected in
                     let keepBorder = params.addDarkroomBorder
@@ -1310,6 +1296,7 @@ struct DarkroomScreenView: View {
                         .onEnded { _ in
                             HapticEngine.shared.longPressEngage()
                             SoundEngine.shared.playFilterClick()
+                            catalogInitialFocus = .film
                             showFilmCatalog = true
                         }
                 )
@@ -1348,7 +1335,8 @@ struct DarkroomScreenView: View {
                         .onEnded { _ in
                             HapticEngine.shared.longPressEngage()
                             SoundEngine.shared.playFilterClick()
-                            showFilterCatalog = true
+                            catalogInitialFocus = .filter
+                            showFilmCatalog = true
                         }
                 )
                 .accessibilityLabel("切换光学滤色镜，当前 \(filter.localizedTitle)")
@@ -1405,6 +1393,7 @@ struct DarkroomScreenView: View {
                         Button {
                             HapticEngine.shared.keyClick()
                             SoundEngine.shared.playFilterClick()
+                            catalogInitialFocus = .film
                             showFilmCatalog = true
                         } label: {
                             HStack(spacing: 4) {

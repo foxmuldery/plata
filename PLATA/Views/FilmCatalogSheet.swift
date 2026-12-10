@@ -1,5 +1,12 @@
 import SwiftUI
 
+enum CatalogInitialFocus: String, Identifiable {
+    case film
+    case filter
+
+    var id: String { rawValue }
+}
+
 enum CatalogCompareBaseline: String, CaseIterable, Identifiable {
     case neutral  = "中性灰"
     case bareLens = "无滤镜"
@@ -139,6 +146,7 @@ struct FilmCatalogSheet: View {
 
     let userLatestPhoto: UIImage?
     let activeFilter: OpticalColorFilter
+    let initialFocus: CatalogInitialFocus
     let defaultToUserPhoto: Bool
     let onSelectStock: (FilmStock) -> Void
     let onSelectFilter: ((OpticalColorFilter) -> Void)?
@@ -147,13 +155,14 @@ struct FilmCatalogSheet: View {
     @State private var candidateFilter: OpticalColorFilter
     @State private var mountedFilter: OpticalColorFilter
     @State private var didUserOverrideFilter: Bool = false
-    @State private var compareBaseline: CatalogCompareBaseline = .neutral
+    @State private var compareBaseline: CatalogCompareBaseline
     @State private var previewSourceMode: CatalogPreviewSource
+    @State private var isFilterSectionExpanded: Bool
+    @State private var isFilmSectionExpanded: Bool
     @State private var activeCabinetFilter: FilmCabinetFilter = .all
     @State private var activeSort: FilmCabinetSort = .preset
     @State private var isDatasheetMode: Bool = false
     @State private var detailStockId: String? = nil
-    @State private var showFilterSpecSheet: Bool = false
 
     @State private var splitRatio: CGFloat = 0.50
     @State private var dragStartRatio: CGFloat?
@@ -176,18 +185,25 @@ struct FilmCatalogSheet: View {
         userLatestPhoto: UIImage?,
         initialStockId: String,
         activeFilter: OpticalColorFilter,
+        initialFocus: CatalogInitialFocus = .film,
+        initialFilter: OpticalColorFilter? = nil,
         defaultToUserPhoto: Bool = false,
         onSelectStock: @escaping (FilmStock) -> Void,
         onSelectFilter: ((OpticalColorFilter) -> Void)? = nil
     ) {
         self.userLatestPhoto = userLatestPhoto
         self.activeFilter = activeFilter
+        self.initialFocus = initialFocus
         self.defaultToUserPhoto = defaultToUserPhoto
         self.onSelectStock = onSelectStock
         self.onSelectFilter = onSelectFilter
+        let startFilter = initialFilter ?? activeFilter
         _candidateStockId = State(initialValue: initialStockId)
-        _candidateFilter = State(initialValue: activeFilter)
+        _candidateFilter = State(initialValue: startFilter)
         _mountedFilter = State(initialValue: activeFilter)
+        _isFilterSectionExpanded = State(initialValue: initialFocus == .filter)
+        _isFilmSectionExpanded = State(initialValue: initialFocus == .film)
+        _compareBaseline = State(initialValue: initialFocus == .filter ? .bareLens : .neutral)
 
         let previewMaxEdge = OpticalPreferences.shared.effectivePerformanceTier.catalogPreviewMaxEdge
         let day = UIImage(named: "SampleReferencePhoto") ?? PlataStarterPhoto.create()
@@ -199,7 +215,7 @@ struct FilmCatalogSheet: View {
         if defaultToUserPhoto && userLatestPhoto != nil {
             _previewSourceMode = State(initialValue: .myShot)
         } else {
-            _previewSourceMode = State(initialValue: activeFilter.prefersNightSample ? .night : .daylight)
+            _previewSourceMode = State(initialValue: startFilter.prefersNightSample ? .night : .daylight)
         }
     }
 
@@ -338,14 +354,19 @@ struct FilmCatalogSheet: View {
                                     )
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                                if !isDatasheetMode, let stock = detailStock {
+                                if isFilmSectionExpanded && !isDatasheetMode, let stock = detailStock {
                                     filmDatasheetDetailCard(stock: stock)
                                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                         .transition(.move(edge: .bottom).combined(with: .opacity))
                                 }
 
-                                bottomActionBarView(chamberHeight: isCompactLandscape ? 76 : 92)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                if isFilmSectionExpanded {
+                                    bottomActionBarView(chamberHeight: isCompactLandscape ? 76 : 92)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                } else {
+                                    bottomFilterMountDock(compact: true)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                }
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
@@ -366,13 +387,17 @@ struct FilmCatalogSheet: View {
                         cabinetShelvesScrollView(compactLandscape: false)
 
                         // Contextual Film Datasheet Detail Card (opens when tapping any box/nameplate in Cabinet Mode!)
-                        if !isDatasheetMode, let stock = detailStock {
+                        if isFilmSectionExpanded && !isDatasheetMode, let stock = detailStock {
                             filmDatasheetDetailCard(stock: stock)
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
 
-                        // Bottom Pure Drag-to-Load Recessed 35mm Film-Loading Chamber
-                        bottomActionBarView(chamberHeight: 108)
+                        // Bottom Dock: 35mm Film-Loading Chamber when Film Cabinet is open; Optical Filter Mount Dock when Filter-focused
+                        if isFilmSectionExpanded {
+                            bottomActionBarView(chamberHeight: 108)
+                        } else {
+                            bottomFilterMountDock(compact: false)
+                        }
                     }
                 }
                 .background(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0).ignoresSafeArea())
@@ -413,53 +438,376 @@ struct FilmCatalogSheet: View {
             }
             .environmentObject(recipeStore)
         }
-        .fullScreenCover(isPresented: $showFilterSpecSheet) {
-            OpticalFilterCatalogSheet(
-                activeStock: candidateStock,
-                currentFilter: candidateFilter,
-                userLatestPhoto: userLatestPhoto,
-                initialFilter: candidateFilter,
-                defaultToUserPhoto: previewSourceMode == .myShot,
-                onMountFilter: { chosen in
-                    candidateFilter = chosen
-                    mountedFilter = chosen
-                    didUserOverrideFilter = true
-                    onSelectFilter?(chosen)
+    }
+
+    private var drawerToggleAnimation: Animation {
+        reduceMotion
+            ? .easeInOut(duration: 0.18)
+            : .spring(response: 0.34, dampingFraction: 1.0)
+    }
+
+    private func toggleFilterSection() {
+        HapticEngine.shared.switchSnap()
+        SoundEngine.shared.playSwitchSnap()
+        withAnimation(drawerToggleAnimation) {
+            isFilterSectionExpanded.toggle()
+            if isFilterSectionExpanded && !isFilmSectionExpanded {
+                compareBaseline = .bareLens
+                metalRefreshToken += 1
+            }
+        }
+    }
+
+    private func toggleFilmSection() {
+        HapticEngine.shared.switchSnap()
+        SoundEngine.shared.playSwitchSnap()
+        withAnimation(drawerToggleAnimation) {
+            isFilmSectionExpanded.toggle()
+            if !isFilmSectionExpanded {
+                detailStockId = nil
+                if isFilterSectionExpanded {
+                    compareBaseline = .bareLens
                     metalRefreshToken += 1
                 }
-            )
+            }
         }
     }
 
     private func cabinetShelvesScrollView(compactLandscape: Bool) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(spacing: isDatasheetMode ? 9 : 0) {
-                if !isDatasheetMode {
-                    // Proposal D Shelf 0: Standing 3/4 CNC Optical Filter Disc Shelf in the exact same walnut cabinet!
-                    standingFilterDiscShelf(compactLandscape: compactLandscape)
+            VStack(spacing: 0) {
+                // ── Section 1: Collapsible Optical Filter Drawer (默认从滤镜进展开、从胶卷进折叠，随时可开合)
+                filterDrawerHeaderBar(compact: compactLandscape)
+
+                if isFilterSectionExpanded {
+                    VStack(spacing: 0) {
+                        standingFilterDiscShelf(compactLandscape: compactLandscape)
+                        inlineOpticalFilterDatasheetCard(compact: compactLandscape)
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
-                if filteredSortedStocks.isEmpty {
-                    Text(l10n.tr("当前筛选暂无胶卷"))
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(PlataColors.dimEngraving)
-                        .padding(.vertical, 44)
-                } else if isDatasheetMode {
-                    ForEach(filteredSortedStocks) { stock in
-                        datasheetListRow(stock: stock)
+                // ── Section 2: Collapsible 35mm Film Cabinet Drawer (默认从胶卷进展开、从滤镜进折叠，随时可开合)
+                filmDrawerHeaderBar(compact: compactLandscape)
+
+                if isFilmSectionExpanded {
+                    VStack(spacing: isDatasheetMode ? 9 : 0) {
+                        if filteredSortedStocks.isEmpty {
+                            Text(l10n.tr("当前筛选暂无胶卷"))
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(PlataColors.dimEngraving)
+                                .padding(.vertical, 44)
+                        } else if isDatasheetMode {
+                            ForEach(filteredSortedStocks) { stock in
+                                datasheetListRow(stock: stock)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.top, 10)
+                        } else {
+                            ForEach(Array(shelfRows.enumerated()), id: \.offset) { _, row in
+                                walnutShelfRow(stocks: row, compactLandscape: compactLandscape)
+                            }
+                        }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 10)
-                } else {
-                    ForEach(Array(shelfRows.enumerated()), id: \.offset) { _, row in
-                        walnutShelfRow(stocks: row, compactLandscape: compactLandscape)
-                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
-            .padding(.bottom, compactLandscape ? 4 : (detailStock != nil && !isDatasheetMode ? 10 : 12))
+            .padding(.bottom, compactLandscape ? 6 : (detailStock != nil && isFilmSectionExpanded && !isDatasheetMode ? 10 : 14))
         }
         .scrollDisabled(draggingStock != nil)
         .background(isDatasheetMode ? AnyView(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0)) : AnyView(walnutCabinetInteriorBackdrop))
+    }
+
+    // MARK: - Machined Collapsible Section Drawer Headers
+
+    private func filterDrawerHeaderBar(compact: Bool) -> some View {
+        let filterChanged = candidateFilter != mountedFilter
+        return Button {
+            toggleFilterSection()
+        } label: {
+            HStack(spacing: 8) {
+                OpticalGlassLensBead(filter: candidateFilter, diameter: compact ? 13 : 15)
+
+                Text(l10n.tr("光学滤镜"))
+                    .font(.system(size: compact ? 11 : 12, weight: .bold))
+                    .foregroundStyle(isFilterSectionExpanded ? .white : PlataColors.engravedLabel)
+
+                Text("·")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(PlataColors.dimEngraving)
+
+                Text("\(filterDiscDisplayCode(candidateFilter)) \(candidateFilter.shortNameZh)")
+                    .font(.system(size: compact ? 10.5 : 11.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(candidateFilter == .off ? PlataColors.dimEngraving : PlataColors.satinSilverLight)
+                    .lineLimit(1)
+
+                if filterChanged {
+                    Text(l10n.tr("未装"))
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5.5)
+                        .padding(.vertical, 1.5)
+                        .background(PlataColors.crimsonAccent.opacity(0.92), in: Capsule())
+                } else if candidateFilter != .off {
+                    CrimsonPilotDot(size: 4.5, glow: false)
+                }
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 4) {
+                    Text(l10n.tr(isFilterSectionExpanded ? "收起" : "展开"))
+                        .font(.system(size: compact ? 9.5 : 10.5, weight: .semibold))
+                        .foregroundStyle(isFilterSectionExpanded ? PlataColors.dimEngraving : PlataColors.satinSilverLight)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(isFilterSectionExpanded ? PlataColors.dimEngraving : PlataColors.satinSilverLight)
+                        .rotationEffect(.degrees(isFilterSectionExpanded ? 180 : 0))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(Color.black.opacity(0.36), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 0.6))
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: compact ? 36 : 42)
+            .background(
+                LinearGradient(
+                    colors: isFilterSectionExpanded
+                        ? [Color(white: 0.19), Color(white: 0.13)]
+                        : [Color(white: 0.15), Color(white: 0.10)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.white.opacity(0.11)).frame(height: 0.6)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.black.opacity(0.88)).frame(height: 1.0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(l10n.tr(isFilterSectionExpanded ? "收起光学滤镜" : "展开光学滤镜"))
+    }
+
+    private func filmDrawerHeaderBar(compact: Bool) -> some View {
+        Button {
+            toggleFilmSection()
+        } label: {
+            HStack(spacing: 8) {
+                CrimsonPilotDot(size: isFilmSectionExpanded ? 5.5 : 4.5, glow: isFilmSectionExpanded)
+
+                Text(l10n.tr("胶卷陈列柜"))
+                    .font(.system(size: compact ? 11 : 12, weight: .bold))
+                    .foregroundStyle(isFilmSectionExpanded ? .white : PlataColors.engravedLabel)
+
+                Text("·")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(PlataColors.dimEngraving)
+
+                Text("\(candidateStock.code) · ISO \(candidateStock.iso)")
+                    .font(.system(size: compact ? 10.5 : 11.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(PlataColors.satinSilverLight)
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 4) {
+                    Text(l10n.tr(isFilmSectionExpanded ? "收起" : "展开"))
+                        .font(.system(size: compact ? 9.5 : 10.5, weight: .semibold))
+                        .foregroundStyle(isFilmSectionExpanded ? PlataColors.dimEngraving : PlataColors.satinSilverLight)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(isFilmSectionExpanded ? PlataColors.dimEngraving : PlataColors.satinSilverLight)
+                        .rotationEffect(.degrees(isFilmSectionExpanded ? 180 : 0))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(Color.black.opacity(0.36), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 0.6))
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: compact ? 36 : 42)
+            .background(
+                LinearGradient(
+                    colors: isFilmSectionExpanded
+                        ? [Color(white: 0.19), Color(white: 0.13)]
+                        : [Color(white: 0.15), Color(white: 0.10)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.white.opacity(0.11)).frame(height: 0.6)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.black.opacity(0.88)).frame(height: 1.0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(l10n.tr(isFilmSectionExpanded ? "收起胶卷陈列柜" : "展开胶卷陈列柜"))
+    }
+
+    // MARK: - Unified Inline Optical Filter Datasheet Card (Eliminates Separate Filter Page Duplication)
+
+    private func inlineOpticalFilterDatasheetCard(compact: Bool) -> some View {
+        let filterChanged = candidateFilter != mountedFilter
+        return VStack(alignment: .leading, spacing: compact ? 6 : 8) {
+            HStack(spacing: 7) {
+                OpticalGlassLensBead(filter: candidateFilter, diameter: 16)
+                Text(candidateFilter.localizedTitle)
+                    .font(.system(size: compact ? 12.5 : 13.5, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Text(candidateFilter.opticalSpecBadge)
+                    .font(.system(size: 9.2, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(PlataColors.satinSilverLight)
+                    .padding(.horizontal, 6.5)
+                    .padding(.vertical, 2.5)
+                    .background(Color.white.opacity(0.07), in: Capsule())
+
+                Text(candidateFilter.filterFactorLabel)
+                    .font(.system(size: 9.2, weight: .bold, design: .monospaced))
+                    .foregroundStyle(candidateFilter == .off ? PlataColors.dimEngraving : Color(red: 245.0 / 255.0, green: 214.0 / 255.0, blue: 152.0 / 255.0))
+                    .padding(.horizontal, 6.5)
+                    .padding(.vertical, 2.5)
+                    .background(Color.black.opacity(0.45), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 0.6))
+            }
+
+            // 3-channel tonal response chips (Sky / Foliage / Portrait / Halation etc.)
+            HStack(spacing: 6) {
+                ForEach(Array(candidateFilter.toneImpactTags.enumerated()), id: \.offset) { _, tag in
+                    let arrow: String = {
+                        switch tag.delta {
+                        case 2:  return "↑↑"
+                        case 1:  return "↑"
+                        case -1: return "↓"
+                        case -2: return "↓↓"
+                        default: return "—"
+                        }
+                    }()
+                    let tint: Color = {
+                        if tag.delta > 0 { return Color(red: 238.0 / 255.0, green: 224.0 / 255.0, blue: 186.0 / 255.0) }
+                        if tag.delta < 0 { return Color(red: 162.0 / 255.0, green: 194.0 / 255.0, blue: 228.0 / 255.0) }
+                        return PlataColors.dimEngraving
+                    }()
+                    HStack(spacing: 4) {
+                        Text(tag.label)
+                            .font(.system(size: compact ? 9.5 : 10, weight: .medium))
+                            .foregroundStyle(PlataColors.engravedLabel)
+                        Text(arrow)
+                            .font(.system(size: compact ? 9.5 : 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(tint)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, compact ? 4 : 5)
+                    .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(Color.white.opacity(0.08), lineWidth: 0.6)
+                    )
+                }
+            }
+
+            HStack(alignment: .bottom, spacing: 8) {
+                Text(candidateFilter.opticalSummaryZh)
+                    .font(.system(size: compact ? 10.8 : 11.6, weight: .regular))
+                    .foregroundStyle(PlataColors.engravedLabel.opacity(0.86))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if onSelectFilter != nil && isFilmSectionExpanded {
+                    Button {
+                        mountSelectedFilterOnly()
+                    } label: {
+                        HStack(spacing: 3.5) {
+                            Image(systemName: filterChanged ? "camera.filters" : "checkmark")
+                                .font(.system(size: 8.5, weight: .bold))
+                            Text(filterChanged ? l10n.tr("装上") : l10n.tr("已装"))
+                                .font(.system(size: 9.5, weight: .bold))
+                        }
+                        .foregroundStyle(filterChanged ? .white : PlataColors.satinSilverMid)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(
+                            filterChanged ? PlataColors.crimsonAccent.opacity(0.92) : Color.white.opacity(0.08),
+                            in: Capsule()
+                        )
+                        .overlay(
+                            Capsule().stroke(
+                                filterChanged ? Color.white.opacity(0.32) : Color.white.opacity(0.14),
+                                lineWidth: 0.6
+                            )
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!filterChanged)
+                }
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, compact ? 8 : 10)
+        .background(Color(red: 22.0 / 255.0, green: 21.0 / 255.0, blue: 20.0 / 255.0))
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.black.opacity(0.90)).frame(height: 1.2)
+        }
+    }
+
+    // MARK: - Bottom Optical Filter Mount Dock (shown when Film Cabinet is collapsed)
+
+    private func bottomFilterMountDock(compact: Bool) -> some View {
+        HStack(spacing: 10) {
+            if candidateFilter != .off {
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playSwitchSnap()
+                    candidateFilter = .off
+                    mountedFilter = .off
+                    onSelectFilter?(.off)
+                    dismiss()
+                } label: {
+                    Text(l10n.tr("卸下滤镜"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(PlataColors.engravedLabel)
+                        .padding(.horizontal, 14)
+                        .frame(height: compact ? 40 : 46)
+                        .background(SculptedKeyBackground(cornerRadius: 10))
+                }
+                .buttonStyle(MachinedButtonStyle())
+            }
+
+            Button {
+                HapticEngine.shared.shutterRelease()
+                SoundEngine.shared.playFilterClick()
+                mountedFilter = candidateFilter
+                onSelectFilter?(candidateFilter)
+                dismiss()
+            } label: {
+                HStack(spacing: 7) {
+                    OpticalGlassLensBead(filter: candidateFilter, diameter: 16)
+                    Text(candidateFilter == .off
+                         ? l10n.tr("使用无滤镜")
+                         : l10n.trf("旋入 %@", candidateFilter.localizedTitle))
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: compact ? 40 : 46)
+                .background(SculptedKeyBackground(cornerRadius: 10, isCrimsonAccented: true))
+            }
+            .buttonStyle(MachinedButtonStyle())
+        }
+        .padding(.horizontal, compact ? 4 : 12)
+        .padding(.top, compact ? 4 : 8)
+        .padding(.bottom, compact ? 4 : 12)
+        .background(compact ? Color.clear : Color(red: 14.0 / 255.0, green: 13.0 / 255.0, blue: 12.0 / 255.0))
     }
 
     // MARK: - Brushed Titanium Cabinet Header
@@ -497,7 +845,12 @@ struct FilmCatalogSheet: View {
                 Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
-                    withAnimation(.easeInOut(duration: 0.18)) { isDatasheetMode = true }
+                    withAnimation(drawerToggleAnimation) {
+                        isDatasheetMode = true
+                        if !isFilmSectionExpanded {
+                            isFilmSectionExpanded = true
+                        }
+                    }
                 } label: {
                     Text(l10n.tr("数据"))
                         .font(.system(size: 10.5, weight: isDatasheetMode ? .bold : .medium))
@@ -737,7 +1090,12 @@ struct FilmCatalogSheet: View {
                 Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
-                    withAnimation(.easeInOut(duration: 0.18)) { isDatasheetMode = true }
+                    withAnimation(drawerToggleAnimation) {
+                        isDatasheetMode = true
+                        if !isFilmSectionExpanded {
+                            isFilmSectionExpanded = true
+                        }
+                    }
                 } label: {
                     Text(l10n.tr("数据"))
                         .font(.system(size: 10.5, weight: isDatasheetMode ? .bold : .medium))
@@ -809,7 +1167,6 @@ struct FilmCatalogSheet: View {
         let filters = OpticalColorFilter.dialOrder
         let discHeight: CGFloat = compactLandscape ? 42 : 50
         let deckHeight: CGFloat = compactLandscape ? 60 : 72
-        let filterChanged = candidateFilter != mountedFilter
 
         return VStack(spacing: 0) {
             // Warm museum top-down illumination + 7 standing ultra-thin translucent 3/4 CNC filter discs
@@ -926,77 +1283,10 @@ struct FilmCatalogSheet: View {
                     )
                 )
 
-                // Engraved Dark Anodized Mood Tagline & Filter Mount Row
-                HStack(spacing: 6) {
-                    // Centered-feel pill with crimson indicator + evocative photography style description
-                    Button {
-                        HapticEngine.shared.keyClick()
-                        SoundEngine.shared.playFilterClick()
-                        showFilterSpecSheet = true
-                    } label: {
-                        HStack(spacing: 5) {
-                            CrimsonPilotDot(size: 4.5, glow: false)
-                            Text("\(candidateFilter.localizedTitle) · \(candidateFilter.moodTaglineZh)")
-                                .font(.system(size: compactLandscape ? 9.2 : 10.2, weight: .semibold))
-                                .foregroundStyle(Color(white: 0.90))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.78)
-                            Text("· \(candidateFilter.opticalSpecBadge)")
-                                .font(.system(size: compactLandscape ? 8.4 : 9.0, weight: .medium, design: .monospaced))
-                                .foregroundStyle(PlataColors.dimEngraving)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, compactLandscape ? 3 : 4)
-                        .background(Color.black.opacity(0.46), in: Capsule())
-                        .overlay(Capsule().stroke(Color.white.opacity(0.11), lineWidth: 0.6))
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer(minLength: 2)
-
-                    if onSelectFilter != nil {
-                        Button {
-                            mountSelectedFilterOnly()
-                        } label: {
-                            HStack(spacing: 3) {
-                                Image(systemName: filterChanged ? "camera.filters" : "checkmark")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                Text(filterChanged ? l10n.tr("装上") : l10n.tr("已装"))
-                                    .font(.system(size: 9.2, weight: .bold))
-                            }
-                            .foregroundStyle(filterChanged ? .white : PlataColors.satinSilverMid)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, compactLandscape ? 3 : 4)
-                            .background(
-                                filterChanged ? PlataColors.crimsonAccent.opacity(0.92) : Color.white.opacity(0.08),
-                                in: Capsule()
-                            )
-                            .overlay(
-                                Capsule().stroke(
-                                    filterChanged ? Color.white.opacity(0.32) : Color.white.opacity(0.14),
-                                    lineWidth: 0.6
-                                )
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!filterChanged)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, compactLandscape ? 4 : 5.5)
-                .background(
-                    LinearGradient(
-                        colors: [Color(white: 0.22), Color(white: 0.13)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(Color.black.opacity(0.95)).frame(height: 1.5)
-                }
+                // Thin dark bottom bevel cleanly separating the filter disc rail from the inline Optical Datasheet Card below
+                Rectangle().fill(Color.black.opacity(0.90)).frame(height: 1.2)
             }
-            .shadow(color: .black.opacity(0.75), radius: 5, y: 4)
+            .shadow(color: .black.opacity(0.55), radius: 4, y: 3)
         }
     }
 
