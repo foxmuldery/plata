@@ -337,16 +337,16 @@
     }
 
     /* =====================================================================
-       CHAPTER 02 · INSTRUMENT (FOUR BENCHES · 50/50 BOOK SPREADS)
+       CHAPTER 02 · ETHOS (CORE PHILOSOPHY · MUJI 4-COLUMN HAIRLINE LEDGER)
        ===================================================================== */
     .chapter-band {
-      padding: clamp(104px, 14vh, 180px) 0;
+      padding: clamp(96px, 13vh, 168px) 0;
       border-bottom: 1px solid var(--line);
     }
 
     .chapter-intro {
-      max-width: 560px;
-      margin-bottom: clamp(72px, 10vh, 132px);
+      max-width: 600px;
+      margin-bottom: clamp(56px, 8vh, 96px);
     }
 
     .chapter-heading {
@@ -368,27 +368,70 @@
       color: var(--ink-2);
     }
 
-    .spread-list {
+    .ethos-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .ethos-item {
+      padding: clamp(28px, 3.8vw, 44px) clamp(20px, 2.4vw, 32px);
+      border-right: 1px solid var(--line);
+      min-width: 0;
       display: flex;
       flex-direction: column;
-      gap: clamp(96px, 14vh, 168px);
     }
 
-    .bench-spread {
+    .ethos-item:first-child { padding-left: 0; }
+    .ethos-item:last-child { padding-right: 0; border-right: none; }
+
+    .ethos-idx {
+      font-size: 11.5px;
+      letter-spacing: 0.14em;
+      color: var(--ink-3);
+      margin-bottom: 24px;
+    }
+
+    .ethos-title {
+      margin: 0 0 14px;
+      font-family: var(--font-serif);
+      font-size: 21px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--ink);
+    }
+
+    .ethos-desc {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 300;
+      color: var(--ink-2);
+      line-height: 1.85;
+    }
+
+    /* =====================================================================
+       CHAPTER 03 · INSTRUMENT (FOUR BENCHES · 2×2 MONOGRAPH DIPTYCH)
+       ===================================================================== */
+    .bench-diptych {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: clamp(40px, 7vw, 104px);
-      align-items: center;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(56px, 8vh, 92px) clamp(28px, 4.5vw, 64px);
+      align-items: start;
     }
 
-    .bench-spread.reverse .bench-visual { order: 2; }
-    .bench-spread.reverse .bench-text { order: 1; }
+    .bench-card {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
 
     .bench-visual {
       min-width: 0;
       display: flex;
       justify-content: center;
-      padding: clamp(24px, 3vw, 40px);
+      padding: clamp(28px, 3.6vw, 44px) clamp(20px, 3vw, 36px);
       background: var(--paper-soft);
     }
 
@@ -398,14 +441,14 @@
       padding: 0;
       cursor: zoom-in;
       width: 100%;
-      max-width: 256px;
+      max-width: 224px;
     }
 
     .device-shell {
-      padding: 8px;
-      border-radius: 36px;
+      padding: 7px;
+      border-radius: 32px;
       background: var(--chassis);
-      box-shadow: 0 30px 70px rgba(24, 24, 23, 0.22), 0 4px 12px rgba(24, 24, 23, 0.08);
+      box-shadow: 0 26px 60px rgba(24, 24, 23, 0.20), 0 4px 12px rgba(24, 24, 23, 0.08);
       transition: transform 280ms var(--ease);
     }
 
@@ -413,49 +456,51 @@
 
     .device-shell img {
       width: 100%;
-      border-radius: 28px;
+      border-radius: 25px;
       display: block;
     }
 
     .bench-text {
       min-width: 0;
-      max-width: 400px;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
     }
 
-    .bench-spread.reverse .bench-text {
-      margin-left: auto;
+    .bench-head {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 8px;
     }
 
     .bench-num {
       font-family: var(--font-serif);
       font-size: 13px;
       color: var(--ink-3);
-      margin-bottom: 24px;
-      display: block;
+      flex-shrink: 0;
     }
 
     .bench-title {
-      margin: 0 0 18px;
+      margin: 0;
       font-family: var(--font-serif);
-      font-size: clamp(24px, 2.5vw, 32px);
-      font-weight: 300;
+      font-size: clamp(20px, 2vw, 24px);
+      font-weight: 400;
       line-height: 1.35;
       color: var(--ink);
     }
 
     .bench-poem {
-      margin: 0 0 28px;
+      margin: 0 0 8px;
       font-family: var(--font-serif);
-      font-size: 17px;
+      font-size: 15.5px;
       font-weight: 300;
       color: var(--ink-2);
-      line-height: 1.8;
+      line-height: 1.75;
     }
 
     .bench-note {
       margin: 0;
-      padding-top: 20px;
-      border-top: 1px solid var(--line);
       font-size: 12.5px;
       color: var(--ink-3);
     }
@@ -963,10 +1008,11 @@
       .chapters { display: none; }
       .hero { min-height: auto; padding: 44px 0 72px; }
       .hero-spread { grid-template-columns: 1fr; gap: 40px; }
-      .bench-spread { grid-template-columns: 1fr; gap: 32px; }
-      .bench-spread.reverse .bench-visual { order: 0; }
-      .bench-spread.reverse .bench-text { order: 0; margin-left: 0; }
-      .bench-text { max-width: none; }
+      .ethos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ethos-item { padding: 28px 24px; border-bottom: 1px solid var(--line); }
+      .ethos-item:nth-child(odd) { padding-left: 0; }
+      .ethos-item:nth-child(even) { padding-right: 0; border-right: none; }
+      .ethos-item:nth-last-child(-n+2) { border-bottom: none; }
       .specimen-stage { grid-template-columns: 1fr; gap: 44px; }
       .specimen-preview { position: static; }
       .prints-gallery { grid-template-columns: 1fr; gap: 48px; }
@@ -975,15 +1021,24 @@
       .print-work.w3 { grid-column: 1 / -1; margin-top: 0; }
     }
 
+    @media (max-width: 720px) {
+      .bench-diptych { grid-template-columns: 1fr; gap: 48px; }
+    }
+
     @media (max-width: 640px) {
       .topbar-inner { height: 60px; }
       .top-cta { padding: 6px 12px; font-size: 12px; }
       .hero { padding: 28px 0 60px; }
       .hero-emblem-row { margin-bottom: 20px; }
       .hero-logo { width: 42px; height: 42px; border-radius: 10px; }
+      .ethos-grid { grid-template-columns: 1fr; }
+      .ethos-item,
+      .ethos-item:nth-child(odd),
+      .ethos-item:nth-child(even) { padding: 24px 0; border-right: none; border-bottom: 1px solid var(--line); }
+      .ethos-item:last-child { border-bottom: none; }
       .filters-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .pledge-row { grid-template-columns: 1fr; gap: 6px; padding: 20px 0; }
-      .device-trigger { max-width: 244px; }
+      .device-trigger { max-width: 236px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1003,10 +1058,11 @@
 
       <nav class="chapters" aria-label="章节导航">
         <a href="#prologue" data-i18n="nav_1">序</a>
-        <a href="#instrument" data-i18n="nav_2">器</a>
-        <a href="#emulsions" data-i18n="nav_3">卷</a>
-        <a href="#prints" data-i18n="nav_4">印</a>
-        <a href="#pledge" data-i18n="nav_5">约</a>
+        <a href="#ethos" data-i18n="nav_2">念</a>
+        <a href="#instrument" data-i18n="nav_3">器</a>
+        <a href="#emulsions" data-i18n="nav_4">卷</a>
+        <a href="#prints" data-i18n="nav_5">印</a>
+        <a href="#pledge" data-i18n="nav_6">约</a>
       </nav>
 
       <div class="top-right">
@@ -1035,7 +1091,7 @@
             <p class="hero-line" data-i18n="hero_line">纯离线黑白相机，与独立机械暗房。</p>
             <div class="hero-actions">
               <button id="openDlHero" class="btn-ink" type="button" data-i18n="cta">获取 Ag47</button>
-              <a href="#instrument" class="link-quiet" data-i18n="hero_read">翻阅画册</a>
+              <a href="#ethos" class="link-quiet" data-i18n="hero_read">翻阅画册</a>
             </div>
           </div>
 
@@ -1052,17 +1108,51 @@
       </div>
     </section>
 
-    <!-- 02 · 器（四座工作台 · 实机与设计理念） -->
+    <!-- 02 · 念（核心理念 · 专注黑白 / 简洁优雅 / 本地安全 / 零广告零订阅） -->
+    <section id="ethos" class="chapter-band">
+      <div class="container">
+        <div class="chapter-intro">
+          <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span data-i18n="ch2">02  念</span></div>
+          <h2 class="chapter-heading" data-i18n="eth_h">克制、专注、完全归你。</h2>
+          <p class="chapter-sub" data-i18n="eth_sub">不做万能修图，只造一台伴随十年的黑白相机。</p>
+        </div>
+
+        <div class="ethos-grid">
+          <article class="ethos-item">
+            <span class="ethos-idx tnum">01</span>
+            <h3 class="ethos-title" data-i18n="e1_t">专注黑白</h3>
+            <p class="ethos-desc" data-i18n="e1_d">拒绝浮夸滤镜堆砌，全链路围绕银盐灰阶、微粒与光学反差精雕。</p>
+          </article>
+          <article class="ethos-item">
+            <span class="ethos-idx tnum">02</span>
+            <h3 class="ethos-title" data-i18n="e2_t">简洁优雅</h3>
+            <p class="ethos-desc" data-i18n="e2_d">界面退隐炭黑，触控落在物理刻度，让视线只停留在光影本身。</p>
+          </article>
+          <article class="ethos-item">
+            <span class="ethos-idx tnum">03</span>
+            <h3 class="ethos-title" data-i18n="e3_t">本地安全</h3>
+            <p class="ethos-desc" data-i18n="e3_d">100% 离线运行，无账号不云传，照片、底片与暗房配方永远留存本机。</p>
+          </article>
+          <article class="ethos-item">
+            <span class="ethos-idx tnum">04</span>
+            <h3 class="ethos-title" data-i18n="e4_t">零广告零订阅</h3>
+            <p class="ethos-desc" data-i18n="e4_d">无开屏、无弹窗、无商业追踪，免费版即可安心拍片，买断版终身拥有。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 · 器（四座工作台 · 2×2 双联画册排版） -->
     <section id="instrument" class="chapter-band">
       <div class="container">
         <div class="chapter-intro">
-          <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span data-i18n="ch2">02  器</span></div>
+          <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span data-i18n="ch3">03  器</span></div>
           <h2 class="chapter-heading" data-i18n="inst_h">四座工作台</h2>
           <p class="chapter-sub" data-i18n="inst_sub">以实机作答，把界面让位给光影。</p>
         </div>
 
-        <div class="spread-list">
-          <article class="bench-spread">
+        <div class="bench-diptych">
+          <article class="bench-card">
             <div class="bench-visual">
               <button class="device-trigger" type="button" data-zoom-src="assets/screens/camera.jpg" data-zoom-cap="一 · A 面快拍相机" data-zoom-device="1">
                 <div class="device-shell">
@@ -1071,14 +1161,16 @@
               </button>
             </div>
             <div class="bench-text">
-              <span class="bench-num" data-i18n="b1_n">一</span>
-              <h3 class="bench-title" data-i18n="b1_t">A 面 · 快拍相机</h3>
+              <div class="bench-head">
+                <span class="bench-num" data-i18n="b1_n">一</span>
+                <h3 class="bench-title" data-i18n="b1_t">A 面 · 快拍相机</h3>
+              </div>
               <p class="bench-poem" data-i18n="b1_p">炭黑藏身，拉丝银落指。</p>
               <p class="bench-note" data-i18n="b1_m">80/20 极简拟物材质，静默留存全彩无损底片。</p>
             </div>
           </article>
 
-          <article class="bench-spread reverse">
+          <article class="bench-card">
             <div class="bench-visual">
               <button class="device-trigger" type="button" data-zoom-src="assets/screens/cabinet.jpg" data-zoom-cap="二 · 胡桃木陈列柜" data-zoom-device="1">
                 <div class="device-shell">
@@ -1087,14 +1179,16 @@
               </button>
             </div>
             <div class="bench-text">
-              <span class="bench-num" data-i18n="b2_n">二</span>
-              <h3 class="bench-title" data-i18n="b2_t">胡桃木陈列柜</h3>
+              <div class="bench-head">
+                <span class="bench-num" data-i18n="b2_n">二</span>
+                <h3 class="bench-title" data-i18n="b2_t">胡桃木陈列柜</h3>
+              </div>
               <p class="bench-poem" data-i18n="b2_p">胶卷、滤镜、调色卡，各自安位。</p>
               <p class="bench-note" data-i18n="b2_m">正交四层架构，长按暗盒拖入 35mm 机械片仓。</p>
             </div>
           </article>
 
-          <article class="bench-spread">
+          <article class="bench-card">
             <div class="bench-visual">
               <button class="device-trigger" type="button" data-zoom-src="assets/screens/darkroom.jpg" data-zoom-cap="三 · B 面机械暗房" data-zoom-device="1">
                 <div class="device-shell">
@@ -1103,14 +1197,16 @@
               </button>
             </div>
             <div class="bench-text">
-              <span class="bench-num" data-i18n="b3_n">三</span>
-              <h3 class="bench-title" data-i18n="b3_t">B 面 · 机械暗房</h3>
+              <div class="bench-head">
+                <span class="bench-num" data-i18n="b3_n">三</span>
+                <h3 class="bench-title" data-i18n="b3_t">B 面 · 机械暗房</h3>
+              </div>
               <p class="bench-poem" data-i18n="b3_p">在零色偏灰里，听见棘轮轻响。</p>
               <p class="bench-note" data-i18n="b3_m">#111111 中性审片画布，R1 至 R3 调色卡一触即得。</p>
             </div>
           </article>
 
-          <article class="bench-spread reverse">
+          <article class="bench-card">
             <div class="bench-visual">
               <button class="device-trigger" type="button" data-zoom-src="assets/screens/printroom.jpg" data-zoom-cap="四 · C 面装裱打印室" data-zoom-device="1">
                 <div class="device-shell">
@@ -1119,8 +1215,10 @@
               </button>
             </div>
             <div class="bench-text">
-              <span class="bench-num" data-i18n="b4_n">四</span>
-              <h3 class="bench-title" data-i18n="b4_t">C 面 · 装裱打印室</h3>
+              <div class="bench-head">
+                <span class="bench-num" data-i18n="b4_n">四</span>
+                <h3 class="bench-title" data-i18n="b4_t">C 面 · 装裱打印室</h3>
+              </div>
               <p class="bench-poem" data-i18n="b4_p">七款画廊卡纸，满幅永无水印。</p>
               <p class="bench-note" data-i18n="b4_m">支持个人署名与 1440×1920 离线二维码配方卡。</p>
             </div>
@@ -1129,11 +1227,11 @@
       </div>
     </section>
 
-    <!-- 03 · 卷（八卷银盐 · 七片光学玻璃） -->
+    <!-- 04 · 卷（八卷银盐 · 七片光学玻璃） -->
     <section id="emulsions" class="chapter-band">
       <div class="container">
         <div class="chapter-intro">
-          <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span data-i18n="ch3">03  卷</span></div>
+          <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span data-i18n="ch4">04  卷</span></div>
           <h2 class="chapter-heading" data-i18n="em_h">八卷银盐，七片光学玻璃。</h2>
           <p class="chapter-sub" data-i18n="em_sub">轻点实物，静看影调之变。</p>
         </div>
@@ -1175,11 +1273,11 @@
       </div>
     </section>
 
-    <!-- 04 · 印（纸上之光） -->
+    <!-- 05 · 印（纸上之光） -->
     <section id="prints" class="chapter-band">
       <div class="container">
         <div class="chapter-mark tnum" style="display:flex;justify-content:center;margin-bottom:32px;">
-          <span class="seal-line" aria-hidden="true"></span><span data-i18n="ch4">04  印</span>
+          <span class="seal-line" aria-hidden="true"></span><span data-i18n="ch5">05  印</span>
         </div>
         <p class="prints-verse" data-i18n="prints_verse">在暗房克制雕琢，<br />只为日光下经得起凝视。</p>
 
@@ -1217,12 +1315,12 @@
       </div>
     </section>
 
-    <!-- 05 · 约（一纸契约 · 免费与 Ag47+） -->
+    <!-- 06 · 约（一纸契约 · 免费与 Ag47+） -->
     <section id="pledge" class="chapter-band">
       <div class="container">
         <div class="pledge-colophon">
           <div class="pledge-head">
-            <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span data-i18n="ch5">05  约</span></div>
+            <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span data-i18n="ch6">06  约</span></div>
             <h2 class="chapter-heading" data-i18n="pl_h">先试看，再决定是否拥有。</h2>
           </div>
 
@@ -1325,12 +1423,18 @@
       const I18N = {
         zh: {
           title: "Ag47 — 纯离线黑白相机与独立机械暗房",
-          nav_1: "序", nav_2: "器", nav_3: "卷", nav_4: "印", nav_5: "约",
+          nav_1: "序", nav_2: "念", nav_3: "器", nav_4: "卷", nav_5: "印", nav_6: "约",
           cta: "获取 Ag47",
-          ch1: "01  序", ch2: "02  器", ch3: "03  卷", ch4: "04  印", ch5: "05  约",
+          ch1: "01  序", ch2: "02  念", ch3: "03  器", ch4: "04  卷", ch5: "05  印", ch6: "06  约",
           hero_title: "光影落纸，\n只留银盐。",
           hero_line: "纯离线黑白相机，与独立机械暗房。",
           hero_read: "翻阅画册",
+          eth_h: "克制、专注、完全归你。",
+          eth_sub: "不做万能修图，只造一台伴随十年的黑白相机。",
+          e1_t: "专注黑白", e1_d: "拒绝浮夸滤镜堆砌，全链路围绕银盐灰阶、微粒与光学反差精雕。",
+          e2_t: "简洁优雅", e2_d: "界面退隐炭黑，触控落在物理刻度，让视线只停留在光影本身。",
+          e3_t: "本地安全", e3_d: "100% 离线运行，无账号不云传，照片、底片与暗房配方永远留存本机。",
+          e4_t: "零广告零订阅", e4_d: "无开屏、无弹窗、无商业追踪，免费版即可安心拍片，买断版终身拥有。",
           inst_h: "四座工作台",
           inst_sub: "以实机作答，把界面让位给光影。",
           b1_n: "一", b1_t: "A 面 · 快拍相机", b1_p: "炭黑藏身，拉丝银落指。", b1_m: "80/20 极简拟物材质，静默留存全彩无损底片。",
@@ -1362,12 +1466,18 @@
         },
         en: {
           title: "Ag47 — Offline Monochrome Camera & Mechanical Darkroom",
-          nav_1: "Prologue", nav_2: "Craft", nav_3: "Film", nav_4: "Prints", nav_5: "Pledge",
+          nav_1: "Prologue", nav_2: "Ethos", nav_3: "Craft", nav_4: "Film", nav_5: "Prints", nav_6: "Pledge",
           cta: "Get Ag47",
-          ch1: "01  Prologue", ch2: "02  Craft", ch3: "03  Film", ch4: "04  Prints", ch5: "05  Pledge",
+          ch1: "01  Prologue", ch2: "02  Ethos", ch3: "03  Craft", ch4: "04  Film", ch5: "05  Prints", ch6: "06  Pledge",
           hero_title: "Light on paper,\nonly silver remains.",
           hero_line: "A pure offline monochrome camera and mechanical darkroom.",
           hero_read: "Read the monograph",
+          eth_h: "Quiet, focused, wholly yours.",
+          eth_sub: "Not an all-in-one editor—a dedicated monochrome instrument built to last.",
+          e1_t: "Monochrome Only", e1_d: "No trendy presets—every stage is calibrated strictly for silver-halide tone and grain.",
+          e2_t: "Quiet Craft", e2_d: "The interface recedes into matte charcoal so your eye rests only on light and shadow.",
+          e3_t: "Private On-Device", e3_d: "100% offline with zero accounts. Photographs, negatives, and recipes never leave your phone.",
+          e4_t: "No Ads, No Rent", e4_d: "Zero ads, zero trackers, zero monthly fees. Shoot free forever, or own Ag47+ once.",
           inst_h: "Four Benches",
           inst_sub: "Real hardware screens. Nothing in the way of light.",
           b1_n: "I", b1_t: "Side A · Camera", b1_p: "Charcoal recedes, brushed silver meets touch.", b1_m: "80/20 anodized craft, silently keeping full-color negatives.",
@@ -1399,12 +1509,18 @@
         },
         ja: {
           title: "Ag47 — 完全オフライン白黒カメラと機械式暗室",
-          nav_1: "序", nav_2: "器", nav_3: "巻", nav_4: "印", nav_5: "約",
+          nav_1: "序", nav_2: "念", nav_3: "器", nav_4: "巻", nav_5: "印", nav_6: "約",
           cta: "Ag47 を入手",
-          ch1: "01  序", ch2: "02  器", ch3: "03  巻", ch4: "04  印", ch5: "05  約",
+          ch1: "01  序", ch2: "02  念", ch3: "03  器", ch4: "04  巻", ch5: "05  印", ch6: "06  約",
           hero_title: "光が紙に落ち、\n銀塩だけが残る。",
           hero_line: "完全オフラインの白黒カメラと、独立した機械式暗室。",
           hero_read: "画集をめくる",
+          eth_h: "静かに、ただ白黒を、手元に。",
+          eth_sub: "万能加工アプリではなく、十年使える白黒カメラを。",
+          e1_t: "白黒への専念", e1_d: "過剰な装飾を排し、銀塩の階調・粒子・光学コントラストのみを研ぎ澄ます。",
+          e2_t: "端正な佇まい", e2_d: "界面を炭黒の影へ退け、視線と指先が光と構図だけに宿る設計。",
+          e3_t: "端末内完結の安心", e3_d: "完全オフライン、アカウント不要。写真もネガも処方も、端末から一歩も出ない。",
+          e4_t: "広告ゼロ・買い切り", e4_d: "広告も追跡も月額課金もない。無料で安心して撮り、買い切りで生涯所有できる。",
           inst_h: "四つの作業台",
           inst_sub: "実機で語り、余計な装飾を削ぐ。",
           b1_n: "一", b1_t: "A面 · カメラ", b1_p: "炭黒に沈め、切削の銀に触れる。", b1_m: "80/20 の質感比率。カラー原板を静かに保管。",
@@ -1592,7 +1708,7 @@
       // Quiet chapter highlight
       if ("IntersectionObserver" in window) {
         const navLinks = Array.from(document.querySelectorAll(".chapters a"));
-        const sections = ["prologue", "instrument", "emulsions", "prints", "pledge"]
+        const sections = ["prologue", "ethos", "instrument", "emulsions", "prints", "pledge"]
           .map((id) => document.getElementById(id)).filter(Boolean);
         const io = new IntersectionObserver((entries) => {
           entries.forEach((en) => {
