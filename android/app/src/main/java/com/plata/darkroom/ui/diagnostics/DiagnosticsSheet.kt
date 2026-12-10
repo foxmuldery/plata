@@ -54,6 +54,8 @@ import com.plata.darkroom.model.HardwarePipelineTier
 import com.plata.darkroom.model.ScreenOrientationMode
 import com.plata.darkroom.model.tr
 import com.plata.darkroom.model.trf
+import com.plata.darkroom.data.RecipeRepository
+import com.plata.darkroom.ui.components.Ag47ProMicroBadge
 import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.MachinedKnurledToggleSwitch
 import com.plata.darkroom.ui.components.MachinedSlottedScrew
@@ -120,6 +122,11 @@ fun DiagnosticsSheet(
     onUploadDiagnostics: () -> Unit,
     onExportFullReport: () -> Unit,
     onExportErrorReport: () -> Unit = {},
+    hasProAccess: Boolean = true,
+    remainingFreePrints: Int = RecipeRepository.MAX_FREE_PRINTS,
+    simulateFreeTierEnabled: Boolean = false,
+    onToggleSimulateFreeTier: (Boolean) -> Unit = {},
+    onOpenPaywallPreview: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
@@ -248,6 +255,96 @@ fun DiagnosticsSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item { Spacer(modifier = Modifier.height(2.dp)) }
+
+                // 0. Ag47 PRO Entitlement & Beta Free-Tier Preview Panel
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF16171B))
+                            .border(
+                                0.9.dp,
+                                if (hasProAccess) Color.White.copy(alpha = 0.12f) else PlataColors.MechanicalRed.copy(alpha = 0.42f),
+                                RoundedCornerShape(12.dp)
+                            )
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    CrimsonPilotDot(size = 6.dp, glow = hasProAccess)
+                                    Text(
+                                        text = if (hasProAccess) tr("Ag47 PRO · 已解锁") else tr("Ag47 免费体验版"),
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (!hasProAccess) {
+                                        Ag47ProMicroBadge(compact = true, showLock = true)
+                                    }
+                                }
+                                Text(
+                                    text = if (hasProAccess) tr("全系 8 卷胶卷 · 6 片光学镜 · 无限暗房与装裱已启用")
+                                    else trf("暗房试印剩余 %d/%d 张 · 可免费预览全部 PRO 效果", remainingFreePrints, RecipeRepository.MAX_FREE_PRINTS),
+                                    color = PlataColors.TextMuted,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (hasProAccess) Color.White.copy(alpha = 0.10f) else PlataColors.MechanicalRed)
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                                    .clickable {
+                                        audio.playFilterClick()
+                                        onOpenPaywallPreview()
+                                    }
+                                    .padding(horizontal = 11.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = if (hasProAccess) tr("查看权益") else tr("解锁 PRO"),
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        if (!RecipeRepository.PAYWALL_ENABLED) {
+                            Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color.White.copy(alpha = 0.08f)))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(tr("模拟免费版视角"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(tr("内测专用 · 开启后可实测所有 PRO 徽标与买断弹窗"), color = PlataColors.TextMuted, fontSize = 10.5.sp)
+                                }
+                                MachinedKnurledToggleSwitch(
+                                    isOn = simulateFreeTierEnabled,
+                                    onToggle = {
+                                        audio.playSwitchSnap()
+                                        onToggleSimulateFreeTier(!simulateFreeTierEnabled)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // 1. Machined Version Nameplate & OTA Update Plate
                 item {

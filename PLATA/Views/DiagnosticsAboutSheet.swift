@@ -9,6 +9,8 @@ struct DiagnosticsAboutSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var recipeStore: RecipeStore
+    @EnvironmentObject private var storeManager: StoreManager
+    @State private var showPaywallPreview: Bool = false
 
     @ObservedObject private var soundEngine = SoundEngine.shared
     @ObservedObject private var hapticEngine = HapticEngine.shared
@@ -42,6 +44,7 @@ struct DiagnosticsAboutSheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
                     recessedCameraNameplate
+                    proMembershipPanel
                     hardwareControlsPanel
                     launchDiagnosticsPanel
                 }
@@ -65,6 +68,88 @@ struct DiagnosticsAboutSheet: View {
             ProCalibrationLabSheet()
                 .environmentObject(recipeStore)
         }
+        .sheet(isPresented: $showPaywallPreview) {
+            DarkroomPaywallSheet(context: .general)
+                .environmentObject(storeManager)
+        }
+    }
+
+    // MARK: - Ag47 PRO Entitlement & Beta Free-Tier Preview Panel
+
+    private var proMembershipPanel: some View {
+        let unlocked = storeManager.hasProAccess
+        return VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        CrimsonPilotDot(size: 6, glow: unlocked)
+                        Text(unlocked ? l10n.tr("Ag47 PRO · 已解锁") : l10n.tr("Ag47 免费体验版"))
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white)
+                        if !unlocked {
+                            Ag47ProMicroBadge(compact: true, showLock: true)
+                        }
+                    }
+                    Text(unlocked
+                         ? l10n.tr("全系 8 卷胶卷 · 6 片光学镜 · 无限暗房与装裱已启用")
+                         : l10n.trf("暗房试印剩余 %d/%d 张 · 可免费预览全部 PRO 效果", storeManager.remainingFreePrints, StoreManager.freeDarkroomTrialLimit))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                }
+
+                Spacer(minLength: 6)
+
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    showPaywallPreview = true
+                } label: {
+                    Text(unlocked ? l10n.tr("查看权益") : l10n.tr("解锁 PRO"))
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6.5)
+                        .background(
+                            unlocked ? AnyShapeStyle(Color.white.opacity(0.10)) : AnyShapeStyle(PlataColors.crimsonAccent.opacity(0.92)),
+                            in: Capsule()
+                        )
+                        .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.6))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+
+            if !StoreManager.paywallEnabled {
+                panelDivider
+                knurledToggleRow(
+                    title: l10n.tr("模拟免费版视角"),
+                    subtitle: l10n.tr("内测专用 · 开启后可实测所有 PRO 徽标与买断弹窗"),
+                    isOn: Binding(
+                        get: { storeManager.simulateFreeTierPreview },
+                        set: { next in
+                            storeManager.simulateFreeTierPreview = next
+                            if next {
+                                storeManager.resetSimulatedTrialPrints()
+                            }
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playSwitchSnap()
+                        }
+                    )
+                )
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(red: 22.0 / 255.0, green: 23.0 / 255.0, blue: 27.0 / 255.0))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(
+                    unlocked ? Color.white.opacity(0.11) : PlataColors.crimsonAccent.opacity(0.38),
+                    lineWidth: 0.9
+                )
+        )
     }
 
     // MARK: - Brushed Satin Silver-Chrome Top Header Bar (Exact Match to Camera Top Plate)

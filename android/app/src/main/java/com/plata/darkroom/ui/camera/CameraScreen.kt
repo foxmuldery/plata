@@ -111,6 +111,8 @@ import com.plata.darkroom.ui.components.MachinedPointerTriangle
 import com.plata.darkroom.ui.components.MachinedSlottedScrew
 import com.plata.darkroom.ui.components.OpticalFilterGlassStrip
 import com.plata.darkroom.ui.components.OpticalGlassLensBead
+import com.plata.darkroom.ui.components.Ag47ProMicroBadge
+import com.plata.darkroom.ui.components.Ag47ProPreviewFloatingPill
 import com.plata.darkroom.ui.components.PlataGLViewport
 import com.plata.darkroom.ui.components.PlataMaterialColors
 import com.plata.darkroom.ui.components.SelfTimerVectorIcon
@@ -171,6 +173,9 @@ fun CameraScreen(
     activeMemorySlotLabel: String = "M",
     cameraMemorySummaries: List<String> = listOf("STREET 400 · 35mm", "ORTHO 100 · 50mm", "NOIR 1600 · 28mm"),
     initialWaistbandOpen: Boolean = false,
+    lockedPreviewLabel: String? = null,
+    isMemorySlotUnlocked: (Int) -> Boolean = { true },
+    onTapLockedPreview: () -> Unit = {},
     onSelectRecipe: (FilmRecipe) -> Unit,
     onSelectFilter: (OpticalColorFilter) -> Unit,
     onCycleFormat: () -> Unit,
@@ -801,6 +806,15 @@ fun CameraScreen(
                                 onGpuRendererDetected = onGpuRendererDetected
                             )
                             ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
+                if (lockedPreviewLabel != null && hasCameraPermission) {
+                    Ag47ProPreviewFloatingPill(
+                        label = lockedPreviewLabel,
+                        onTapUnlock = onTapLockedPreview,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 10.dp)
+                    )
+                }
                             if (horizonLevelEnabled && !horizonIsFlat) {
                                 OpticalHorizonReticleOverlay(
                                     rollDegrees = horizonRollDegrees,
@@ -1176,6 +1190,15 @@ fun CameraScreen(
                 )
 
                 ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
+                if (lockedPreviewLabel != null && hasCameraPermission) {
+                    Ag47ProPreviewFloatingPill(
+                        label = lockedPreviewLabel,
+                        onTapUnlock = onTapLockedPreview,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 10.dp)
+                    )
+                }
                 if (horizonLevelEnabled && !horizonIsFlat) {
                     OpticalHorizonReticleOverlay(
                         rollDegrees = horizonRollDegrees,
@@ -1535,7 +1558,7 @@ fun CameraScreen(
                         MachinedSlottedScrew(diameter = 9.dp, angleDegrees = -30f)
                         CrimsonPilotDot(size = 7.dp, glow = false)
                         Text(
-                            text = "Ag47 · ${tr("机身记忆预设")}",
+                            text = "Ag47 · ${tr("机身记忆档")}",
                             color = headerInk,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -1574,6 +1597,7 @@ fun CameraScreen(
                     (0..2).forEach { idx ->
                         val label = "M${idx + 1}"
                         val isActive = activeMemorySlotLabel == label
+                        val slotLocked = !isMemorySlotUnlocked(idx + 1)
                         val summary = cameraMemorySummaries.getOrElse(idx) { "STREET 400 · 35mm" }
                         Row(
                             modifier = Modifier
@@ -1596,11 +1620,14 @@ fun CameraScreen(
                                     }
                                     Text(
                                         text = label,
-                                        color = Color.White,
+                                        color = if (slotLocked) Color.White.copy(alpha = 0.72f) else Color.White,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Black,
                                         fontFamily = FontFamily.Monospace
                                     )
+                                    if (slotLocked) {
+                                        Ag47ProMicroBadge(compact = true)
+                                    }
                                 }
                                 Text(
                                     text = summary,

@@ -141,8 +141,10 @@ struct FilmCatalogSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var recipeStore: RecipeStore
+    @EnvironmentObject private var storeManager: StoreManager
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
     @ObservedObject private var l10n = PlataL10n.shared
+    @State private var paywallContext: Ag47PaywallContext? = nil
 
     let userLatestPhoto: UIImage?
     let activeFilter: OpticalColorFilter
@@ -466,6 +468,10 @@ struct FilmCatalogSheet: View {
             }
             .environmentObject(recipeStore)
         }
+        .sheet(item: $paywallContext) { ctx in
+            DarkroomPaywallSheet(context: ctx)
+                .environmentObject(storeManager)
+        }
     }
 
     private var drawerToggleAnimation: Animation {
@@ -689,6 +695,9 @@ struct FilmCatalogSheet: View {
                     .font(.system(size: compact ? 12.5 : 13.5, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
+                if !storeManager.isFilterUnlocked(candidateFilter) {
+                    Ag47ProMicroBadge(compact: true, showLock: true)
+                }
 
                 Spacer(minLength: 4)
 
@@ -791,8 +800,25 @@ struct FilmCatalogSheet: View {
     // MARK: - Bottom Optical Filter Mount Dock (shown when Film Cabinet is collapsed)
 
     private func bottomFilterMountDock(compact: Bool) -> some View {
-        HStack(spacing: 10) {
-            if candidateFilter != .off {
+        let isFilterLocked = !storeManager.isFilterUnlocked(candidateFilter)
+        return HStack(spacing: 10) {
+            if isFilterLocked {
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playFilterClick()
+                    mountedFilter = candidateFilter
+                    onSelectFilter?(candidateFilter)
+                    dismiss()
+                } label: {
+                    Text(l10n.tr("取景试看"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(PlataColors.engravedLabel)
+                        .padding(.horizontal, 14)
+                        .frame(height: compact ? 40 : 46)
+                        .background(SculptedKeyBackground(cornerRadius: 10))
+                }
+                .buttonStyle(MachinedButtonStyle())
+            } else if candidateFilter != .off {
                 Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
@@ -814,15 +840,25 @@ struct FilmCatalogSheet: View {
             Button {
                 HapticEngine.shared.shutterRelease()
                 SoundEngine.shared.playFilterClick()
-                mountedFilter = candidateFilter
-                onSelectFilter?(candidateFilter)
-                dismiss()
+                if isFilterLocked {
+                    paywallContext = .proFilter(title: candidateFilter.localizedTitle)
+                } else {
+                    mountedFilter = candidateFilter
+                    onSelectFilter?(candidateFilter)
+                    dismiss()
+                }
             } label: {
                 HStack(spacing: 7) {
-                    OpticalGlassLensBead(filter: candidateFilter, diameter: 16)
-                    Text(candidateFilter == .off
-                         ? l10n.tr("使用无滤镜")
-                         : l10n.trf("旋入 %@", candidateFilter.localizedTitle))
+                    if isFilterLocked {
+                        Ag47ProMicroBadge(compact: true, showLock: true)
+                    } else {
+                        OpticalGlassLensBead(filter: candidateFilter, diameter: 16)
+                    }
+                    Text(isFilterLocked
+                         ? l10n.trf("解锁 · %@", candidateFilter.localizedTitle)
+                         : (candidateFilter == .off
+                            ? l10n.tr("使用无滤镜")
+                            : l10n.trf("旋入 %@", candidateFilter.localizedTitle)))
                         .font(.system(size: 13.5, weight: .bold))
                         .foregroundStyle(.white)
                 }
@@ -1246,14 +1282,23 @@ struct FilmCatalogSheet: View {
                 HStack(spacing: compactLandscape ? 2 : 3) {
                     ForEach(filters) { f in
                         let isSelected = (f == candidateFilter)
+                        let isLocked = !storeManager.isFilterUnlocked(f)
                         Button {
                             selectCandidateFilter(f)
                         } label: {
-                            StandingOpticalFilterDiscView(
-                                filter: f,
-                                isSelected: isSelected,
-                                discHeight: discHeight
-                            )
+                            ZStack(alignment: .topTrailing) {
+                                StandingOpticalFilterDiscView(
+                                    filter: f,
+                                    isSelected: isSelected,
+                                    discHeight: discHeight
+                                )
+                                if isLocked {
+                                    Ag47ProMicroBadge(compact: true)
+                                        .scaleEffect(0.76, anchor: .topTrailing)
+                                        .padding(.top, 2)
+                                        .padding(.trailing, 1)
+                                }
+                            }
                             .frame(maxWidth: .infinity)
                             .contentShape(Rectangle())
                         }
@@ -1436,6 +1481,12 @@ struct FilmCatalogSheet: View {
                         lineWidth: isSelected ? 1.2 : 0.6
                     )
             )
+            .overlay(alignment: .topTrailing) {
+                if !storeManager.isStockUnlocked(stock.id) {
+                    Ag47ProMicroBadge(compact: true)
+                        .padding(3.5)
+                }
+            }
             .scaleEffect(isSelected ? 1.05 : 1.0)
             .offset(y: isSelected ? -3 : 0)
             .opacity(isDraggingThis ? 0.25 : 1.0)
@@ -1552,6 +1603,9 @@ struct FilmCatalogSheet: View {
                     Text(stock.isoDINStamp)
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(PlataColors.dimEngraving)
+                    if !storeManager.isStockUnlocked(stock.id) {
+                        Ag47ProMicroBadge(compact: true)
+                    }
                     Spacer(minLength: 2)
                     if isLoaded {
                         Text(l10n.tr("• 已装入"))
@@ -1675,7 +1729,25 @@ struct FilmCatalogSheet: View {
                 Text("· \(stock.params.toning.localizedTitle)")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(PlataColors.satinSilverMid)
+                if !storeManager.isStockUnlocked(stock.id) {
+                    Ag47ProMicroBadge(compact: true, showLock: true)
+                }
                 Spacer(minLength: 2)
+                if !storeManager.isStockUnlocked(stock.id) {
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        paywallContext = .proFilm(code: stock.code)
+                    } label: {
+                        Text(l10n.tr("解锁 PRO"))
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(PlataColors.crimsonAccent.opacity(0.92), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
                 Button {
                     withAnimation(.easeInOut(duration: 0.16)) {
                         detailStockId = nil

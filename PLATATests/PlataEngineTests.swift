@@ -839,6 +839,71 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(SelfTimerMode.sec30.next(), .off)
     }
 
+    @MainActor
+    func testAg47ProSevenPointEntitlementMatrixInSimulatedFreeTier() {
+        let store = StoreManager()
+        let prevSim = store.simulateFreeTierPreview
+        defer { store.simulateFreeTierPreview = prevSim }
+
+        // Default beta stays 100% unlocked
+        store.simulateFreeTierPreview = false
+        XCTAssertTrue(store.hasProAccess)
+        XCTAssertTrue(store.isStockUnlocked("infra_400"))
+        XCTAssertTrue(store.isFilterUnlocked(.r25))
+        XCTAssertTrue(store.isMatStyleUnlocked(.instantPlate))
+        XCTAssertTrue(store.isMemorySlotUnlocked(2))
+        XCTAssertTrue(store.canExportRecipeCard)
+        XCTAssertTrue(store.canHideBrandStamp)
+        XCTAssertTrue(store.canSaveCustomRecipe)
+
+        // Simulated Free Tier enforces the exact 7-point Ag47 PRO matrix
+        store.simulateFreeTierPreview = true
+        XCTAssertFalse(store.hasProAccess)
+
+        // 1. 3 free films, 5 PRO films
+        XCTAssertTrue(store.isStockUnlocked("mono_m"))
+        XCTAssertTrue(store.isStockUnlocked("street_400"))
+        XCTAssertTrue(store.isStockUnlocked("street_hc"))
+        for proId in ["instant_640", "pan_50", "cine_250", "grit_3200", "infra_400"] {
+            XCTAssertFalse(store.isStockUnlocked(proId), "\(proId) must be PRO-locked in Free Tier")
+        }
+
+        // 2. UV + 3 classic filters free; R25 / BM / ST PRO
+        for freeF in [OpticalColorFilter.off, .y2, .o2, .g11] {
+            XCTAssertTrue(store.isFilterUnlocked(freeF), "\(freeF.rawValue) must be free")
+        }
+        for proF in [OpticalColorFilter.r25, .bm, .st] {
+            XCTAssertFalse(store.isFilterUnlocked(proF), "\(proF.rawValue) must be PRO-locked")
+        }
+
+        // 3. Full-bleed & Gallery White Mat free; 5 museum mounts PRO
+        XCTAssertTrue(store.isMatStyleUnlocked(.fullBleed))
+        XCTAssertTrue(store.isMatStyleUnlocked(.museumMat))
+        for proMat in [PrintMatStyle.filedCarrier, .filmStrip, .obsidianMat, .doubleRule, .instantPlate] {
+            XCTAssertFalse(store.isMatStyleUnlocked(proMat), "\(proMat.rawValue) must be PRO-locked")
+        }
+
+        // 4. M1 free; M2/M3 PRO
+        XCTAssertTrue(store.isMemorySlotUnlocked(1))
+        XCTAssertFalse(store.isMemorySlotUnlocked(2))
+        XCTAssertFalse(store.isMemorySlotUnlocked(3))
+
+        // 5–7. Recipe card export, hide border plaque, custom recipes PRO; 5 free trial prints
+        XCTAssertFalse(store.canExportRecipeCard)
+        XCTAssertFalse(store.canHideBrandStamp)
+        XCTAssertFalse(store.canSaveCustomRecipe)
+        XCTAssertTrue(store.canExportFromDarkroom)
+        XCTAssertEqual(store.remainingFreePrints, 5)
+
+        // Full-bleed export must NEVER trigger brand-stamp paywall even if showBrandStamp is false
+        XCTAssertNil(store.lockedPrintExportContext(matStyle: .fullBleed, showBrandStamp: false, dualCardExport: false))
+        // Mounted border with hidden plaque triggers brand-stamp paywall
+        XCTAssertEqual(
+            store.lockedPrintExportContext(matStyle: .museumMat, showBrandStamp: false, dualCardExport: false),
+            .brandStamp
+        )
+    }
+
     func testV170NineLanguagePhotographyTerminology() {
         let concreteLocales: [AppLanguage] = [.zhHans, .zhHant, .en, .ja, .ko, .de, .fr, .es, .it]
         XCTAssertEqual(concreteLocales.count, 9)

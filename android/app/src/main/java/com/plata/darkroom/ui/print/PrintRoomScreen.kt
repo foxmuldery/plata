@@ -85,6 +85,7 @@ import com.plata.darkroom.model.PrintCropTransform
 import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.PrintMatStyle
 import com.plata.darkroom.model.tr
+import com.plata.darkroom.ui.components.Ag47ProMicroBadge
 import com.plata.darkroom.ui.components.PlataGLViewport
 import com.plata.darkroom.ui.components.cncRecessedWell
 import com.plata.darkroom.ui.components.sculptedKeyBackground
@@ -114,6 +115,9 @@ fun PrintRoomScreen(
     showFilmInfo: Boolean,
     showTonalSwatches: Boolean,
     showBrandStamp: Boolean,
+    hasProAccess: Boolean = true,
+    isMatStyleUnlocked: (PrintMatStyle) -> Boolean = { true },
+    isPrintLocked: Boolean = false,
     artistNote: String,
     isExposing: Boolean,
     isPreparingShare: Boolean,
@@ -1598,14 +1602,24 @@ fun PrintRoomScreen(
                                     if (!style.supportsExhibitionPlaque) showNoteEditor = false
                                 }
                             ) {
-                                MiniatureFrameSpecimen(
-                                    style = style,
-                                    isSelected = isSel,
-                                    thumb = miniThumbImage,
-                                    bwFilter = bwFilter,
-                                    warmIvory = warmIvory,
-                                    isPortraitPhoto = resolvedRatio < 0.96f
-                                )
+                                Box {
+                                    MiniatureFrameSpecimen(
+                                        style = style,
+                                        isSelected = isSel,
+                                        thumb = miniThumbImage,
+                                        bwFilter = bwFilter,
+                                        warmIvory = warmIvory,
+                                        isPortraitPhoto = resolvedRatio < 0.96f
+                                    )
+                                    if (!isMatStyleUnlocked(style)) {
+                                        Ag47ProMicroBadge(
+                                            compact = true,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(2.dp)
+                                        )
+                                    }
+                                }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -1831,9 +1845,19 @@ fun PrintRoomScreen(
                             ensureMattedForPlaque()
                             onToggleFilmAndSwatches()
                         }
-                        SpecChip(tr("Ag47 落款"), showBrandStamp && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
-                            ensureMattedForPlaque()
-                            onToggleBrandStamp()
+                        Box(modifier = Modifier.weight(1f)) {
+                            SpecChip(tr("Ag47 落款"), showBrandStamp && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.fillMaxWidth()) {
+                                ensureMattedForPlaque()
+                                onToggleBrandStamp()
+                            }
+                            if (!hasProAccess) {
+                                Ag47ProMicroBadge(
+                                    compact = true,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 1.dp, end = 2.dp)
+                                )
+                            }
                         }
                         val hasNote = artistNote.trim().isNotEmpty()
                         SpecChip(tr("作者留言"), (showNoteEditor || hasNote) && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
@@ -1868,7 +1892,15 @@ fun PrintRoomScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text(tr("附带暗房配方卡"), color = warmIvory.copy(alpha = 0.88f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(tr("附带暗房配方卡"), color = warmIvory.copy(alpha = 0.88f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                if (!hasProAccess) {
+                                    Ag47ProMicroBadge(compact = true, showLock = true)
+                                }
+                            }
                             Text(tr("同步存一张暗房配方分享卡"), color = engravedMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
                         }
                         Text(
@@ -1959,6 +1991,8 @@ fun PrintRoomScreen(
                         ) {
                             if (isExposing) {
                                 CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 1.8.dp, color = Color.White)
+                            } else if (isPrintLocked) {
+                                Ag47ProMicroBadge(compact = true, showLock = true)
                             } else {
                                 Box(
                                     modifier = Modifier
@@ -1969,7 +2003,9 @@ fun PrintRoomScreen(
                                 )
                             }
                             Text(
-                                text = if (isExposing) tr("正在冲印...") else "${tr("冲印保存")} · EXPOSE",
+                                text = if (isExposing) tr("正在冲印...")
+                                else if (isPrintLocked) tr("解锁并导出此装裱")
+                                else "${tr("冲印保存")} · EXPOSE",
                                 color = Color.White,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,

@@ -1,23 +1,97 @@
 import Foundation
 import StoreKit
 
+/// Trigger context for the context-aware Ag47 PRO one-time buyout sheet.
+enum Ag47PaywallContext: Identifiable, Equatable {
+    case general
+    case proFilm(code: String)
+    case proFilter(title: String)
+    case proMount(name: String)
+    case memorySlot(label: String)
+    case recipeCard
+    case brandStamp
+    case darkroomPrints
+    case customRecipe
+
+    var id: String {
+        switch self {
+        case .general:              return "general"
+        case .proFilm(let c):       return "film_\(c)"
+        case .proFilter(let t):     return "filter_\(t)"
+        case .proMount(let n):      return "mount_\(n)"
+        case .memorySlot(let l):    return "mem_\(l)"
+        case .recipeCard:           return "recipe_card"
+        case .brandStamp:           return "brand_stamp"
+        case .darkroomPrints:       return "darkroom_prints"
+        case .customRecipe:         return "custom_recipe"
+        }
+    }
+
+    var pillTag: String {
+        switch self {
+        case .general:              return PlataL10n.translate("Ag47 PRO · 一次永久买断")
+        case .proFilm(let c):       return PlataL10n.translateFormat("正在试看 %@ · PRO 银盐胶卷", c)
+        case .proFilter(let t):     return PlataL10n.translateFormat("正在试看 %@ · PRO 光学玻璃", t)
+        case .proMount(let n):      return PlataL10n.translateFormat("正在预览 %@ · PRO 博物馆装裱", n)
+        case .memorySlot(let l):    return PlataL10n.translateFormat("%@ · PRO 机身记忆档", l)
+        case .recipeCard:           return PlataL10n.translate("PRO 双图流 · 暗房配方卡与色卡")
+        case .brandStamp:           return PlataL10n.translate("PRO 纯净落款 · 隐藏 • Ag47 标识")
+        case .darkroomPrints:       return PlataL10n.translate("试印相纸盒已用完 · 无限暗房冲印")
+        case .customRecipe:         return PlataL10n.translate("PRO 自定义配方 · 回流相机滚轮")
+        }
+    }
+
+    var headline: String {
+        switch self {
+        case .general:
+            return PlataL10n.translate("一次买断 · 永久拥有完整银盐暗房")
+        case .proFilm(let c):
+            return PlataL10n.translateFormat("解锁 %@ 与全系 81λ 银盐乳剂", c)
+        case .proFilter(let t):
+            return PlataL10n.translateFormat("解锁 %@ 与特种光学玻璃滤镜", t)
+        case .proMount(let n):
+            return PlataL10n.translateFormat("解锁「%@」与全部 7 款博物馆装裱", n)
+        case .memorySlot(let l):
+            return PlataL10n.translateFormat("解锁 %@ 与完整 M1–M3 机身记忆档", l)
+        case .recipeCard:
+            return PlataL10n.translate("解锁专属 Ag47-R1 配方卡与 7 阶色卡")
+        case .brandStamp:
+            return PlataL10n.translate("解锁纯净无落款展陈与自定义作者署名")
+        case .darkroomPrints:
+            return PlataL10n.translate("解锁无限量机械银盐暗房冲印")
+        case .customRecipe:
+            return PlataL10n.translate("解锁无限自定义配方并回流相机主滚轮")
+        }
+    }
+}
+
 /// Manages the clean, subscription-free one-time Ag47 PRO unlock via StoreKit 2.
-/// Commercial release tier (when `paywallEnabled = true`):
-/// - Free forever: 3 core silver-gelatin emulsions (MONO 125, HI-CON 400, STREET 400),
-///   UV baseline + 3 classic optical filters (Y2, O2, G11), unlimited watermark-free camera shooting,
-///   live viewfinder preview of all 8 emulsions & 6 filters, and 5 complimentary darkroom trial prints.
-/// - Ag47 PRO (one-time buyout, zero subscription, Family Sharing OFF): unlocks the 5 PRO silver-gelatin
-///   emulsions (INSTANT 640, FROST 100, CINE 250, GRIT 3200, INFRA 400), 3 specialty optical glass filters
-///   (R25, BM, ST), unlimited darkroom & gallery Print Room mounting, and unlimited custom recipes + QR cards.
+/// Complete 7-Point Ag47 PRO Entitlement Matrix (strictly zero subscription, Family Sharing OFF):
+/// 1. Built-in Silver-Gelatin Films (8): 3 Free (`MONO 125`, `HI-CON 400`, `STREET 400`) + 5 PRO (`INSTANT 640`, `FROST 100`, `CINE 250`, `GRIT 3200`, `INFRA 400`) — live preview free for all 8.
+/// 2. Optical Glass Filters (6 + UV): `UV + Y2 / O2 / G11` Free + `R25 / BM / ST` PRO — live preview free for all 6+UV.
+/// 3. Museum Print Room Mounts (7): `满幅` (100% zero watermark) + `画廊白卡` Free + 5 PRO mounts — live preview free for all 7.
+/// 4. Camera Memory Banks (M1–M3): `M1` Free + `M2 / M3` PRO.
+/// 5. Shareable Recipe & Swatch Cards: Scanning/importing `Ag47-R1:` cards Free + generating/exporting dual-slide recipe & swatch cards PRO.
+/// 6. Removable `• Ag47` Border Plaque: Full-bleed photos are ALWAYS watermark-free; hiding the `• Ag47` plaque on mounted borders is PRO.
+/// 7. Mechanical Silver-Gelatin Darkroom & Custom Recipes: 5 complimentary full-feature trial prints Free + unlimited darkroom printing & unlimited Custom Recipes saved to camera wheel PRO.
 @MainActor
 final class StoreManager: ObservableObject {
     /// Kept `false` during active TestFlight beta so testers enjoy 100% of features unlocked.
-    /// Flip to `true` before App Store launch to activate the 3-Free / 5-PRO / UV+3-Free-Filters / 5-Trial-Prints buyout funnel.
+    /// Flip to `true` before App Store launch to activate the 7-point one-time buyout funnel.
     static let paywallEnabled = false
     static let darkroomProProductId = "com.plata.darkroom.pro"
     static let freeDarkroomTrialLimit = 5
     static let freeBuiltInStockIds: Set<String> = ["mono_m", "street_400", "street_hc"]
     static let freeOpticalFilters: Set<OpticalColorFilter> = [.off, .y2, .o2, .g11]
+    static let freeMatStyles: Set<PrintMatStyle> = [.fullBleed, .museumMat]
+
+    /// Allows Director/QA during TestFlight beta (`paywallEnabled == false`) to toggle real Free-Tier mode
+    /// in Settings to inspect every PRO micro-badge, live-preview gate, and context-aware Paywall sheet!
+    @Published var simulateFreeTierPreview: Bool {
+        didSet {
+            UserDefaults.standard.set(simulateFreeTierPreview, forKey: simulateFreeTierKey)
+        }
+    }
 
     @Published private(set) var isDarkroomUnlocked: Bool = !StoreManager.paywallEnabled
     @Published private(set) var product: Product?
@@ -29,27 +103,109 @@ final class StoreManager: ObservableObject {
     private let printsUsedKey = "plata_free_darkroom_prints_used_v1"
     private let totalPrintsKey = "plata_total_darkroom_prints_v1"
     private let lastReviewVersionKey = "plata_last_review_prompt_version_v1"
+    private let simulateFreeTierKey = "ag47_simulate_free_tier_preview_v1"
     private var updatesTask: Task<Void, Never>?
+
+    /// True when commercial gates are actively enforced (either production `paywallEnabled` OR QA simulation mode).
+    var isPaywallEnforced: Bool {
+        Self.paywallEnabled || simulateFreeTierPreview
+    }
+
+    /// Unified PRO access gate respecting both production StoreKit entitlements and beta Free-Tier preview mode.
+    var hasProAccess: Bool {
+        if simulateFreeTierPreview && !Self.paywallEnabled {
+            return false
+        }
+        return !Self.paywallEnabled || isDarkroomUnlocked
+    }
 
     var remainingFreePrints: Int {
         max(0, Self.freeDarkroomTrialLimit - freePrintsUsed)
     }
 
-    var canExportFromDarkroom: Bool {
-        !Self.paywallEnabled || isDarkroomUnlocked || remainingFreePrints > 0
-    }
+    // MARK: - 7-Point Ag47 PRO Entitlement Checks
 
+    /// 1) Built-in silver-gelatin film emulsion check.
     func isStockUnlocked(_ stockId: String) -> Bool {
-        !Self.paywallEnabled || isDarkroomUnlocked || Self.freeBuiltInStockIds.contains(stockId)
+        hasProAccess || Self.freeBuiltInStockIds.contains(stockId)
     }
 
+    /// 2) Physical optical glass filter check (`UV + Y2 / O2 / G11` free; `R25 / BM / ST` PRO).
     func isFilterUnlocked(_ filter: OpticalColorFilter) -> Bool {
-        !Self.paywallEnabled || isDarkroomUnlocked || Self.freeOpticalFilters.contains(filter)
+        hasProAccess || Self.freeOpticalFilters.contains(filter)
+    }
+
+    /// 3) Exhibition Print Room mount check (`满幅` + `画廊白卡` free; remaining 5 gallery mounts PRO).
+    func isMatStyleUnlocked(_ style: PrintMatStyle) -> Bool {
+        hasProAccess || Self.freeMatStyles.contains(style)
+    }
+
+    /// 4) Camera body memory bank check (`M1` free; `M2 / M3` PRO).
+    func isMemorySlotUnlocked(_ slotIndex: Int) -> Bool {
+        hasProAccess || slotIndex <= 1
+    }
+
+    /// 5) Dual-slide shareable `Ag47-R1` recipe & 7-step tonal swatch card export (scanning/importing stays FREE).
+    var canExportRecipeCard: Bool {
+        hasProAccess
+    }
+
+    /// 6) Hiding the subtle `• Ag47` brand plaque on framed gallery borders (full-bleed photos are ALWAYS zero watermark).
+    var canHideBrandStamp: Bool {
+        hasProAccess
+    }
+
+    /// 7a) Mechanical Darkroom export check (5 complimentary full-feature trial prints, then PRO unlimited).
+    var canExportFromDarkroom: Bool {
+        hasProAccess || remainingFreePrints > 0
+    }
+
+    /// 7b) Saving unlimited Custom Recipes from Darkroom back to the camera dial.
+    var canSaveCustomRecipe: Bool {
+        hasProAccess
+    }
+
+    /// Returns the appropriate Paywall context if the user is currently previewing a PRO film or PRO filter in the live viewfinder.
+    func lockedCameraComboContext(stock: FilmStock, filter: OpticalColorFilter) -> Ag47PaywallContext? {
+        if !isStockUnlocked(stock.id) {
+            return .proFilm(code: stock.code)
+        }
+        if !isFilterUnlocked(filter) {
+            return .proFilter(title: filter.localizedTitle)
+        }
+        return nil
+    }
+
+    /// Returns the appropriate Paywall context if Print Room export uses a PRO mount, hidden `• Ag47` plaque, dual recipe card, or exhausted paper box.
+    func lockedPrintExportContext(
+        matStyle: PrintMatStyle,
+        showBrandStamp: Bool,
+        dualCardExport: Bool
+    ) -> Ag47PaywallContext? {
+        if !isMatStyleUnlocked(matStyle) {
+            return .proMount(name: matStyle.shortZh)
+        }
+        if matStyle.supportsExhibitionPlaque && !showBrandStamp && !canHideBrandStamp {
+            return .brandStamp
+        }
+        if dualCardExport && !canExportRecipeCard {
+            return .recipeCard
+        }
+        if !canExportFromDarkroom {
+            return .darkroomPrints
+        }
+        return nil
     }
 
     init() {
         freePrintsUsed = UserDefaults.standard.integer(forKey: printsUsedKey)
         totalSuccessfulPrints = UserDefaults.standard.integer(forKey: totalPrintsKey)
+        #if DEBUG
+        let envSim = ProcessInfo.processInfo.environment["PLATA_SIMULATE_FREE_TIER"] == "1"
+        simulateFreeTierPreview = envSim || UserDefaults.standard.bool(forKey: simulateFreeTierKey)
+        #else
+        simulateFreeTierPreview = UserDefaults.standard.bool(forKey: simulateFreeTierKey)
+        #endif
         if !Self.paywallEnabled {
             isDarkroomUnlocked = true
             return
@@ -68,10 +224,15 @@ final class StoreManager: ObservableObject {
     func recordDarkroomPrintUsed() {
         totalSuccessfulPrints += 1
         UserDefaults.standard.set(totalSuccessfulPrints, forKey: totalPrintsKey)
-        if Self.paywallEnabled, !isDarkroomUnlocked {
+        if isPaywallEnforced && !hasProAccess {
             freePrintsUsed += 1
             UserDefaults.standard.set(freePrintsUsed, forKey: printsUsedKey)
         }
+    }
+
+    func resetSimulatedTrialPrints() {
+        freePrintsUsed = 0
+        UserDefaults.standard.set(0, forKey: printsUsedKey)
     }
 
     /// Pure gentle review gate: only fires once per version after the user has completed
@@ -102,8 +263,14 @@ final class StoreManager: ObservableObject {
     }
 
     func purchaseDarkroomPro() async -> Bool {
+        if simulateFreeTierPreview && !Self.paywallEnabled {
+            simulateFreeTierPreview = false
+            isDarkroomUnlocked = true
+            errorMessage = nil
+            return true
+        }
         guard let product else {
-            errorMessage = "商品信息加载中，请稍后重试。"
+            errorMessage = PlataL10n.translate("商品信息加载中，请稍后重试。")
             return false
         }
         isPurchasing = true
@@ -130,6 +297,11 @@ final class StoreManager: ObservableObject {
     }
 
     func restorePurchases() async {
+        if simulateFreeTierPreview && !Self.paywallEnabled {
+            simulateFreeTierPreview = false
+            isDarkroomUnlocked = true
+            return
+        }
         do {
             try await AppStore.sync()
             await refreshEntitlements()
@@ -164,7 +336,7 @@ final class StoreManager: ObservableObject {
     private func checkVerified<T>(_ result: VerificationResult<T>) throws -> T {
         switch result {
         case .unverified:
-            throw NSError(domain: "PLATA.Store", code: -1, userInfo: [NSLocalizedDescriptionKey: "购买凭据校验失败"])
+            throw NSError(domain: "PLATA.Store", code: -1, userInfo: [NSLocalizedDescriptionKey: PlataL10n.translate("购买凭据校验失败")])
         case .verified(let safe):
             return safe
         }

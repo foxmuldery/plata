@@ -248,7 +248,7 @@ struct DarkroomScreenView: View {
     @State private var showInlineFilmStrip: Bool = false
     @State private var showRecipeShareSheet: Bool = false
     @State private var recipeCardPreviewImage: UIImage?
-    @State private var showPaywall: Bool = false
+    @State private var paywallContext: Ag47PaywallContext? = nil
 
     let onBackToCamera: () -> Void
 
@@ -346,8 +346,10 @@ struct DarkroomScreenView: View {
                         },
                         onBackToCamera: onBackToCamera,
                         onExposePrint: { triggerDarkroomPrint() },
-                        onRenderForShare: { await renderCurrentPrintForShare() }
+                        onRenderForShare: { await renderCurrentPrintForShare() },
+                        onRequirePro: { ctx in paywallContext = ctx }
                     )
+                    .environmentObject(storeManager)
                     .transition(.opacity)
                 } else if isLandscape {
                     landscapeDarkroomBody(totalWidth: rootGeo.size.width, totalHeight: rootGeo.size.height)
@@ -494,8 +496,8 @@ struct DarkroomScreenView: View {
             )
             .environmentObject(recipeStore)
         }
-        .sheet(isPresented: $showPaywall) {
-            DarkroomPaywallSheet()
+        .sheet(item: $paywallContext) { ctx in
+            DarkroomPaywallSheet(context: ctx)
                 .environmentObject(storeManager)
         }
         .sheet(isPresented: $showRecipeSlotsConfigurator) {
@@ -537,6 +539,7 @@ struct DarkroomScreenView: View {
                 }
             )
             .environmentObject(recipeStore)
+            .environmentObject(storeManager)
         }
     }
 
@@ -840,7 +843,7 @@ struct DarkroomScreenView: View {
                     Button {
                         HapticEngine.shared.keyClick()
                         SoundEngine.shared.playFilterClick()
-                        if storeManager.isDarkroomUnlocked {
+                        if storeManager.canSaveCustomRecipe {
                             let previewCfg = MonochromeRenderConfig(
                                 params: params,
                                 filter: filter,
@@ -860,7 +863,7 @@ struct DarkroomScreenView: View {
                             )
                             showRecipeShareSheet = true
                         } else {
-                            showPaywall = true
+                            paywallContext = .customRecipe
                         }
                     } label: {
                         Image(systemName: "qrcode")
@@ -1375,6 +1378,11 @@ struct DarkroomScreenView: View {
                                         .font(.system(size: 9.8, weight: isCurrent ? .black : .semibold, design: .monospaced))
                                         .foregroundStyle(isCurrent ? .white : PlataColors.satinSilverLight)
                                         .lineLimit(1)
+                                    if !storeManager.isStockUnlocked(stock.id) {
+                                        Circle()
+                                            .fill(Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0))
+                                            .frame(width: 4.5, height: 4.5)
+                                    }
                                 }
                                 .padding(.horizontal, 9)
                                 .frame(height: 28)
@@ -2236,9 +2244,22 @@ struct DarkroomScreenView: View {
         )
     }
 
+    private func resolveLockedExportContext() -> Ag47PaywallContext? {
+        if let camLock = storeManager.lockedCameraComboContext(stock: baseStock, filter: filter) {
+            return camLock
+        }
+        return storeManager.lockedPrintExportContext(
+            matStyle: params.effectiveMatStyle,
+            showBrandStamp: showBrandOnPrint,
+            dualCardExport: opticalPrefs.dualCardExportEnabled
+        )
+    }
+
     private func triggerDarkroomPrint() {
-        guard storeManager.canExportFromDarkroom else {
-            showPaywall = true
+        if let lockedCtx = resolveLockedExportContext() {
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playFilterClick()
+            paywallContext = lockedCtx
             return
         }
         HapticEngine.shared.darkroomExposeStart()
@@ -2357,7 +2378,7 @@ struct DarkroomScreenView: View {
                     let baseMsg = snapshotDualCard
                         ? l10n.tr("双图流已存相册（成片 + 配方卡）")
                         : l10n.trf("已冲印至相册 · %@", snapshotPreset.localizedLabel)
-                    let suffix = storeManager.isDarkroomUnlocked
+                    let suffix = storeManager.hasProAccess
                         ? baseMsg
                         : "\(baseMsg) · PAPER BOX \(storeManager.remainingFreePrints)/\(StoreManager.freeDarkroomTrialLimit)"
                     printSavedBanner = suffix
@@ -2380,6 +2401,14 @@ struct DarkroomScreenView: View {
     }
 
     private func renderCurrentPrintForShare() async -> UIImage? {
+        if let lockedCtx = resolveLockedExportContext() {
+            await MainActor.run {
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playFilterClick()
+                paywallContext = lockedCtx
+            }
+            return nil
+        }
         guard !isPreparingShare else { return nil }
         isPreparingShare = true
         defer { isPreparingShare = false }
@@ -2779,6 +2808,7 @@ private enum PrintStudioTab: String {
 
 private struct PrintRoomScreenView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var storeManager: StoreManager
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
     @ObservedObject private var l10n = PlataL10n.shared
 
@@ -2810,6 +2840,7 @@ private struct PrintRoomScreenView: View {
     let onBackToCamera: () -> Void
     let onExposePrint: () -> Void
     let onRenderForShare: () async -> UIImage?
+    let onRequirePro: (Ag47PaywallContext) -> Void
 
     @State private var activeTab: PrintStudioTab = .mount
     #if DEBUG
@@ -4217,6 +4248,12 @@ private struct PrintRoomScreenView: View {
             .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 1.0))
             .disabled(isPreparingShare || isExposing)
 
+            let printLockCtx = storeManager.lockedCameraComboContext(stock: baseStock, filter: filter)
+                ?? storeManager.lockedPrintExportContext(
+                    matStyle: activeMat,
+                    showBrandStamp: showBrandStamp,
+                    dualCardExport: opticalPrefs.dualCardExportEnabled
+                )
             Button {
                 onExposePrint()
             } label: {
@@ -4226,6 +4263,8 @@ private struct PrintRoomScreenView: View {
                             .progressViewStyle(.circular)
                             .tint(.white)
                             .scaleEffect(0.8)
+                    } else if printLockCtx != nil {
+                        Ag47ProMicroBadge(compact: true, showLock: true)
                     } else {
                         Circle()
                             .fill(
@@ -4239,7 +4278,9 @@ private struct PrintRoomScreenView: View {
                             .frame(width: 7.5, height: 7.5)
                             .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 0.6))
                     }
-                    Text(isExposing ? l10n.tr("正在冲印...") : "\(l10n.tr("冲印保存")) · EXPOSE")
+                    Text(isExposing
+                         ? l10n.tr("正在冲印...")
+                         : (printLockCtx != nil ? l10n.tr("解锁并导出此装裱") : "\(l10n.tr("冲印保存")) · EXPOSE"))
                         .font(.system(size: 13.5, weight: .bold, design: .monospaced))
                         .tracking(0.9)
                         .shadow(color: Color.black.opacity(0.45), radius: 1, y: 1)
@@ -4483,6 +4524,13 @@ private struct PrintRoomScreenView: View {
             }
         }
         .shadow(color: .black.opacity(0.65), radius: 6, y: 4)
+        .overlay(alignment: .topTrailing) {
+            if !storeManager.isMatStyleUnlocked(style) {
+                Ag47ProMicroBadge(compact: true)
+                    .scaleEffect(0.82, anchor: .topTrailing)
+                    .padding(2.5)
+            }
+        }
         .overlay {
             if isSelected {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -4693,9 +4741,17 @@ private struct PrintRoomScreenView: View {
                     showFilmInfo = next
                     showTonalSwatches = next
                 }
-                specToggleChip(label: l10n.tr("Ag47 落款"), isOn: showBrandStamp && activeMat.supportsExhibitionPlaque) {
-                    ensureMattedForPlaque()
-                    showBrandStamp.toggle()
+                ZStack(alignment: .topTrailing) {
+                    specToggleChip(label: l10n.tr("Ag47 落款"), isOn: showBrandStamp && activeMat.supportsExhibitionPlaque) {
+                        ensureMattedForPlaque()
+                        showBrandStamp.toggle()
+                    }
+                    if !storeManager.canHideBrandStamp {
+                        Ag47ProMicroBadge(compact: true)
+                            .scaleEffect(0.70, anchor: .topTrailing)
+                            .offset(x: 2, y: -5)
+                            .allowsHitTesting(false)
+                    }
                 }
                 let hasNote = !artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 specToggleChip(label: l10n.tr("作者留言"), isOn: (showNoteEditor || hasNote) && activeMat.supportsExhibitionPlaque) {
@@ -4742,9 +4798,14 @@ private struct PrintRoomScreenView: View {
             // Dual Recipe Card Mechanical Lever
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(l10n.tr("附带暗房配方卡"))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(warmIvory.opacity(0.88))
+                    HStack(spacing: 5) {
+                        Text(l10n.tr("附带暗房配方卡"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(warmIvory.opacity(0.88))
+                        if !storeManager.canExportRecipeCard {
+                            Ag47ProMicroBadge(compact: true, showLock: true)
+                        }
+                    }
                     Text(l10n.tr("同步存一张暗房配方分享卡"))
                         .font(.system(size: 9, weight: .regular, design: .monospaced))
                         .foregroundStyle(engravedMuted)
@@ -4752,8 +4813,14 @@ private struct PrintRoomScreenView: View {
                 Spacer()
                 MechanicalCameraLeverSwitch(
                     isOn: Binding(
-                        get: { opticalPrefs.dualCardExportEnabled },
+                        get: { opticalPrefs.dualCardExportEnabled && storeManager.canExportRecipeCard },
                         set: { next in
+                            if next && !storeManager.canExportRecipeCard {
+                                HapticEngine.shared.switchSnap()
+                                SoundEngine.shared.playFilterClick()
+                                onRequirePro(.recipeCard)
+                                return
+                            }
                             opticalPrefs.dualCardExportEnabled = next
                             HapticEngine.shared.switchSnap()
                             SoundEngine.shared.playSwitchSnap()

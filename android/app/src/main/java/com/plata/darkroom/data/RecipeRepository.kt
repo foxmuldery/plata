@@ -11,6 +11,7 @@ import com.plata.darkroom.model.EaselAspectRatio
 import com.plata.darkroom.model.FilmRecipe
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
+import com.plata.darkroom.model.PrintMatStyle
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -546,29 +547,65 @@ class RecipeRepository(context: Context) {
     }
 
     // Paywall kept OFF during beta so all testers enjoy 100% of features unlocked.
-    // Flip PAYWALL_ENABLED = true before public store launch to activate 3-Free / 7-PRO / 5-Test-Prints buyout.
-    fun isDarkroomProUnlocked(): Boolean = !PAYWALL_ENABLED || prefs.getBoolean(KEY_PRO_UNLOCKED, false)
+    // Flip PAYWALL_ENABLED = true before public store launch to activate the 7-point one-time buyout matrix.
+    fun isSimulateFreeTierEnabled(): Boolean = prefs.getBoolean(KEY_SIMULATE_FREE_TIER, false)
+
+    fun setSimulateFreeTierEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SIMULATE_FREE_TIER, enabled).apply()
+        if (enabled) {
+            resetSimulatedTrialPrints()
+        }
+    }
+
+    fun isPaywallEnforced(): Boolean = PAYWALL_ENABLED || isSimulateFreeTierEnabled()
+
+    fun isDarkroomProUnlocked(): Boolean {
+        if (isSimulateFreeTierEnabled() && !PAYWALL_ENABLED) return false
+        return !PAYWALL_ENABLED || prefs.getBoolean(KEY_PRO_UNLOCKED, false)
+    }
 
     fun isStockUnlocked(stockId: String): Boolean =
-        !PAYWALL_ENABLED || isDarkroomProUnlocked() || FREE_BUILTIN_STOCK_IDS.contains(stockId)
+        isDarkroomProUnlocked() || FREE_BUILTIN_STOCK_IDS.contains(stockId)
 
     fun isFilterUnlocked(filterCode: String): Boolean =
-        !PAYWALL_ENABLED || isDarkroomProUnlocked() || FREE_FILTER_CODES.contains(filterCode.uppercase())
+        isDarkroomProUnlocked() || FREE_FILTER_CODES.contains(filterCode.uppercase())
+
+    fun isMatStyleUnlocked(style: PrintMatStyle): Boolean =
+        isDarkroomProUnlocked() || FREE_MAT_STYLES.contains(style)
+
+    fun isMemorySlotUnlocked(slotOneBased: Int): Boolean =
+        isDarkroomProUnlocked() || slotOneBased <= 1
+
+    fun canExportRecipeCard(): Boolean = isDarkroomProUnlocked()
+
+    fun canHideBrandStamp(): Boolean = isDarkroomProUnlocked()
+
+    fun canSaveCustomRecipe(): Boolean = isDarkroomProUnlocked()
+
+    fun canExportFromDarkroom(): Boolean =
+        isDarkroomProUnlocked() || getRemainingFreePrints() > 0
 
     fun setDarkroomProUnlocked(unlocked: Boolean) {
-        prefs.edit().putBoolean(KEY_PRO_UNLOCKED, unlocked).apply()
+        prefs.edit()
+            .putBoolean(KEY_PRO_UNLOCKED, unlocked)
+            .apply { if (unlocked) putBoolean(KEY_SIMULATE_FREE_TIER, false) }
+            .apply()
     }
 
     fun getRemainingFreePrints(): Int {
-        if (isDarkroomProUnlocked()) return Int.MAX_VALUE
+        if (isDarkroomProUnlocked()) return MAX_FREE_PRINTS
         val used = prefs.getInt(KEY_FREE_PRINTS_USED, 0)
         return (MAX_FREE_PRINTS - used).coerceAtLeast(0)
+    }
+
+    fun resetSimulatedTrialPrints() {
+        prefs.edit().putInt(KEY_FREE_PRINTS_USED, 0).apply()
     }
 
     fun consumeFreePrintIfNeeded() {
         val total = prefs.getInt(KEY_TOTAL_PRINTS, 0) + 1
         prefs.edit().putInt(KEY_TOTAL_PRINTS, total).apply()
-        if (!PAYWALL_ENABLED || isDarkroomProUnlocked()) return
+        if (!isPaywallEnforced() || isDarkroomProUnlocked()) return
         val used = prefs.getInt(KEY_FREE_PRINTS_USED, 0)
         prefs.edit().putInt(KEY_FREE_PRINTS_USED, used + 1).apply()
     }
@@ -594,9 +631,11 @@ class RecipeRepository(context: Context) {
         private const val KEY_MEMORY_SLOTS = "darkroom_memory_slots_v1"
         private const val KEY_PRO_UNLOCKED = "pro_unlocked_com_plata_darkroom_pro"
         private const val KEY_FREE_PRINTS_USED = "free_prints_used"
+        private const val KEY_SIMULATE_FREE_TIER = "ag47_simulate_free_tier_preview_v1"
         const val MAX_FREE_PRINTS = 5
         val FREE_BUILTIN_STOCK_IDS = setOf("mono_m", "street_400", "street_hc")
-        val FREE_FILTER_CODES = setOf("OFF", "Y2")
+        val FREE_FILTER_CODES = setOf("OFF", "Y2", "O2", "G11")
+        val FREE_MAT_STYLES = setOf(PrintMatStyle.FULL_BLEED, PrintMatStyle.MUSEUM_MAT)
         const val PRO_PRODUCT_ID = "com.plata.darkroom.pro"
 
         private fun jsonEsc(s: String): String = buildString(s.length + 8) {

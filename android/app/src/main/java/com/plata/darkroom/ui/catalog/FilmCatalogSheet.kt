@@ -89,6 +89,8 @@ import com.plata.darkroom.model.FilmRecipe
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.tr
 import com.plata.darkroom.model.trf
+import com.plata.darkroom.ui.components.Ag47PaywallContext
+import com.plata.darkroom.ui.components.Ag47ProMicroBadge
 import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.FilmBoxArtCard
 import com.plata.darkroom.ui.components.FilmBoxThumbnailCache
@@ -183,6 +185,9 @@ fun FilmCatalogSheet(
     audio: PlataAudioHaptics,
     initialFocus: CatalogInitialFocus = CatalogInitialFocus.FILM,
     defaultToUserPhoto: Boolean = false,
+    isStockUnlocked: (String) -> Boolean = { true },
+    isFilterUnlocked: (OpticalColorFilter) -> Boolean = { true },
+    onRequirePro: (Ag47PaywallContext) -> Unit = {},
     onSelectRecipe: (FilmRecipe) -> Unit,
     onSelectFilter: ((OpticalColorFilter) -> Unit)? = null,
     onDeleteCustomRecipe: (String) -> Unit,
@@ -710,6 +715,9 @@ fun FilmCatalogSheet(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!isFilterUnlocked(candidateFilter)) {
+                    Ag47ProMicroBadge(compact = true, showLock = true)
+                }
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = tr(candidateFilter.opticalSpecBadge),
@@ -820,6 +828,7 @@ fun FilmCatalogSheet(
     }
 
     val bottomFilterMountDock: @Composable () -> Unit = {
+        val isFilterLocked = !isFilterUnlocked(candidateFilter)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -828,7 +837,29 @@ fun FilmCatalogSheet(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (candidateFilter != OpticalColorFilter.OFF) {
+            if (isFilterLocked) {
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .sculptedKeyBackground(cornerRadius = 10.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            audio.playSwitchSnap()
+                            mountedFilter = candidateFilter
+                            onSelectFilter?.invoke(candidateFilter)
+                            onDismiss()
+                        }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("取景试看"),
+                        color = PlataMaterialColors.EngravedLabel,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            } else if (candidateFilter != OpticalColorFilter.OFF) {
                 Box(
                     modifier = Modifier
                         .height(44.dp)
@@ -853,6 +884,7 @@ fun FilmCatalogSheet(
                 }
             }
 
+            val candidateFilterLabel = tr(candidateFilter.labelZh)
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -864,18 +896,27 @@ fun FilmCatalogSheet(
                     .clip(RoundedCornerShape(10.dp))
                     .clickable {
                         audio.playFilterClick()
-                        mountedFilter = candidateFilter
-                        onSelectFilter?.invoke(candidateFilter)
-                        onDismiss()
+                        if (isFilterLocked) {
+                            onRequirePro(Ag47PaywallContext.ProFilter(candidateFilterLabel))
+                        } else {
+                            mountedFilter = candidateFilter
+                            onSelectFilter?.invoke(candidateFilter)
+                            onDismiss()
+                        }
                     }
                     .padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OpticalGlassLensBead(filter = candidateFilter, diameter = 16.dp)
+                if (isFilterLocked) {
+                    Ag47ProMicroBadge(compact = true, showLock = true)
+                } else {
+                    OpticalGlassLensBead(filter = candidateFilter, diameter = 16.dp)
+                }
                 Spacer(modifier = Modifier.width(7.dp))
                 Text(
-                    text = if (candidateFilter == OpticalColorFilter.OFF) tr("使用无滤镜")
+                    text = if (isFilterLocked) trf("解锁 · %@", tr(candidateFilter.labelZh))
+                    else if (candidateFilter == OpticalColorFilter.OFF) tr("使用无滤镜")
                     else trf("旋入 %@", tr(candidateFilter.labelZh)),
                     color = Color.White,
                     fontSize = 13.sp,
@@ -917,6 +958,7 @@ fun FilmCatalogSheet(
                         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             StandingOpticalFilterShelfRow(
                                 candidateFilter = candidateFilter,
+                                isFilterUnlocked = isFilterUnlocked,
                                 onSelectFilter = selectCandidateFilter
                             )
                             inlineOpticalFilterDatasheetCard()
@@ -1053,7 +1095,9 @@ fun FilmCatalogSheet(
                                                 fontFamily = FontFamily.Monospace
                                             )
                                         }
-                                        if (isLoaded) {
+                                        if (!isStockUnlocked(stock.id)) {
+                                            Ag47ProMicroBadge(compact = true)
+                                        } else if (isLoaded) {
                                             Text(
                                                 text = tr("• 已装入"),
                                                 color = PlataColors.MechanicalRedGlow,
@@ -1090,6 +1134,7 @@ fun FilmCatalogSheet(
                                 candidateId = candidate.id,
                                 loadedId = currentLoadedRecipe.id,
                                 draggingId = draggingRecipe?.id,
+                                isStockUnlocked = isStockUnlocked,
                                 onTapRecipe = { stock ->
                                     audio.playDetentTick()
                                     candidateId = stock.id
@@ -1529,6 +1574,7 @@ fun FilmCatalogSheet(
                             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 StandingOpticalFilterShelfRow(
                                     candidateFilter = candidateFilter,
+                                    isFilterUnlocked = isFilterUnlocked,
                                     onSelectFilter = selectCandidateFilter
                                 )
                                 inlineOpticalFilterDatasheetCard()
@@ -1605,6 +1651,7 @@ private fun SmokedWalnutShelfRow(
     candidateId: String,
     loadedId: String,
     draggingId: String?,
+    isStockUnlocked: (String) -> Boolean = { true },
     onTapRecipe: (FilmRecipe) -> Unit,
     onStartDrag: (FilmRecipe, Offset) -> Unit,
     onMoveDrag: (Offset) -> Unit,
@@ -1698,7 +1745,14 @@ private fun SmokedWalnutShelfRow(
                                 fillContainer = true,
                                 modifier = Modifier.fillMaxSize()
                             )
-                            if (isLoaded) {
+                            if (!isStockUnlocked(stock.id)) {
+                                Ag47ProMicroBadge(
+                                    compact = true,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(3.dp)
+                                )
+                            } else if (isLoaded) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
@@ -1816,6 +1870,7 @@ private fun SmokedWalnutShelfRow(
 @Composable
 private fun StandingOpticalFilterShelfRow(
     candidateFilter: OpticalColorFilter,
+    isFilterUnlocked: (OpticalColorFilter) -> Boolean = { true },
     onSelectFilter: (OpticalColorFilter) -> Unit
 ) {
     val filters = OpticalColorFilter.dialOrder
@@ -1881,13 +1936,25 @@ private fun StandingOpticalFilterShelfRow(
             ) {
                 filters.forEach { f ->
                     val isSel = (f == candidateFilter)
-                    StandingOpticalFilterDisc(
-                        filter = f,
-                        isSelected = isSel,
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .clickable { onSelectFilter(f) }
-                    )
+                    ) {
+                        StandingOpticalFilterDisc(
+                            filter = f,
+                            isSelected = isSel,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (!isFilterUnlocked(f)) {
+                            Ag47ProMicroBadge(
+                                compact = true,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 2.dp, end = 1.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -82,6 +82,8 @@ import com.plata.darkroom.ui.catalog.CatalogInitialFocus
 import com.plata.darkroom.ui.catalog.FilmCatalogSheet
 import com.plata.darkroom.ui.catalog.RecipeImportSheet
 import com.plata.darkroom.ui.catalog.RecipeShareSheet
+import com.plata.darkroom.ui.components.Ag47PaywallContext
+import com.plata.darkroom.ui.components.Ag47PaywallSheet
 import com.plata.darkroom.ui.darkroom.DarkroomScreen
 import com.plata.darkroom.ui.print.PrintRoomScreen
 import com.plata.darkroom.ui.diagnostics.DiagnosticsSheet
@@ -347,6 +349,48 @@ private fun PlataAppRoot(
     var showRecipeShareSheet by remember { mutableStateOf(false) }
     var showRecipeImportSheet by remember { mutableStateOf(false) }
     var pendingImportPayload by remember { mutableStateOf<PlataRecipePayload?>(null) }
+
+    // Ag47 PRO 7-point entitlement & Free-Tier QA simulation state
+    var simulateFreeTier by remember { mutableStateOf(recipeRepo.isSimulateFreeTierEnabled()) }
+    var proStateNonce by remember { mutableIntStateOf(0) }
+    var paywallContext by remember { mutableStateOf<Ag47PaywallContext?>(null) }
+
+    val hasProAccess = remember(proStateNonce, simulateFreeTier) {
+        recipeRepo.isDarkroomProUnlocked()
+    }
+    val remainingFreePrints = remember(proStateNonce, simulateFreeTier) {
+        recipeRepo.getRemainingFreePrints()
+    }
+
+    fun resolveLockedCameraContext(): Ag47PaywallContext? {
+        if (hasProAccess) return null
+        if (!selectedRecipe.isCustom && !recipeRepo.isStockUnlocked(selectedRecipe.id)) {
+            return Ag47PaywallContext.ProFilm(selectedRecipe.name)
+        }
+        if (!recipeRepo.isFilterUnlocked(params.colorFilter.code)) {
+            return Ag47PaywallContext.ProFilter(PlataL10n.tr(params.colorFilter.labelZh, appLanguage))
+        }
+        return null
+    }
+
+    fun resolveLockedPrintContext(): Ag47PaywallContext? {
+        if (hasProAccess) return null
+        resolveLockedCameraContext()?.let { return it }
+        val activeMat = params.effectiveMatStyle
+        if (!recipeRepo.isMatStyleUnlocked(activeMat)) {
+            return Ag47PaywallContext.ProMount(PlataL10n.tr(activeMat.labelZh, appLanguage))
+        }
+        if (activeMat != PrintMatStyle.FULL_BLEED && !showBrandOnPrint && !recipeRepo.canHideBrandStamp()) {
+            return Ag47PaywallContext.BrandStamp
+        }
+        if (dualCardExportEnabled && !recipeRepo.canExportRecipeCard()) {
+            return Ag47PaywallContext.RecipeCard
+        }
+        if (!recipeRepo.canExportFromDarkroom()) {
+            return Ag47PaywallContext.DarkroomPrints
+        }
+        return null
+    }
 
     LaunchedEffect(incomingDeepLinkPayload) {
         if (incomingDeepLinkPayload != null) {
@@ -670,7 +714,8 @@ private fun PlataAppRoot(
         cameraSurfaceTexture,
         cameraRestartNonce,
         showFilmCatalog,
-        showDiagnostics
+        showDiagnostics,
+        paywallContext
     ) {
         val st = cameraSurfaceTexture
         val shouldRun = isActivityResumed &&
@@ -678,6 +723,7 @@ private fun PlataAppRoot(
             activeContactSheetRoll == null &&
             !showFilmCatalog &&
             !showDiagnostics &&
+            paywallContext == null &&
             isLiveCameraActive &&
             hasCameraPermission &&
             st != null
@@ -762,7 +808,8 @@ private fun PlataAppRoot(
         showRecipeImportSheet,
         showRecipeShareSheet,
         showCalibrationLab,
-        showRawPipelineGuide
+        showRawPipelineGuide,
+        paywallContext
     ) {
         val monitor = HorizonLevelMonitor(
             context = context,
@@ -785,7 +832,8 @@ private fun PlataAppRoot(
             !showRecipeImportSheet &&
             !showRecipeShareSheet &&
             !showCalibrationLab &&
-            !showRawPipelineGuide
+            !showRawPipelineGuide &&
+            paywallContext == null
         if (shouldMonitor) monitor.start()
         onDispose { monitor.stop() }
     }
@@ -901,6 +949,11 @@ private fun PlataAppRoot(
     }
 
     fun fireImmediateShutter() {
+        resolveLockedCameraContext()?.let { lockedCtx ->
+            audio.playFilterClick()
+            paywallContext = lockedCtx
+            return
+        }
         audio.playShutterRelease(isSlowShutter = cameraController.isSlowShutter)
         shutterFlashCounter += 1
         rollFrameCounter = if (rollFrameCounter >= 36) 1 else (rollFrameCounter + 1)
@@ -1007,7 +1060,7 @@ private fun PlataAppRoot(
         }
     }
 
-    DisposableEffect(surfaceMode, showSuperSnap, activeContactSheetRoll, volumeShutterEnabled, showFilmCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab) {
+    DisposableEffect(surfaceMode, showSuperSnap, activeContactSheetRoll, volumeShutterEnabled, showFilmCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab, paywallContext) {
         activity.onVolumeShutterKey = {
             val inSuperSnap = showSuperSnap && activeContactSheetRoll == null
             val canShootNormal = surfaceMode == AppSurfaceMode.CAMERA &&
@@ -1016,7 +1069,8 @@ private fun PlataAppRoot(
                 !showDiagnostics &&
                 !showRecipeImportSheet &&
                 !showRecipeShareSheet &&
-                !showCalibrationLab
+                !showCalibrationLab &&
+                paywallContext == null
             when {
                 inSuperSnap && volumeShutterEnabled -> {
                     val isBlur = cameraController.lastExposureTimeNs > 16_666_666L
@@ -1037,6 +1091,30 @@ private fun PlataAppRoot(
     CompositionLocalProvider(LocalAppLanguage provides appLanguage) {
     Box(modifier = Modifier.fillMaxSize()) {
         when {
+            paywallContext != null -> {
+                Ag47PaywallSheet(
+                    context = paywallContext!!,
+                    remainingFreePrints = remainingFreePrints,
+                    isSimulatedFreeTier = simulateFreeTier,
+                    audio = audio,
+                    onPurchasePro = {
+                        recipeRepo.setDarkroomProUnlocked(true)
+                        simulateFreeTier = false
+                        proStateNonce += 1
+                        paywallContext = null
+                        postBanner(PlataL10n.tr("Ag47 PRO 已解锁 · 全功能永久生效", appLanguage))
+                    },
+                    onRestorePurchases = {
+                        recipeRepo.setDarkroomProUnlocked(true)
+                        simulateFreeTier = false
+                        proStateNonce += 1
+                        paywallContext = null
+                        postBanner(PlataL10n.tr("已恢复 Ag47 PRO 买断权益", appLanguage))
+                    },
+                    onDismiss = { paywallContext = null }
+                )
+            }
+
             showRecipeImportSheet -> {
                 RecipeImportSheet(
                     initialPayload = pendingImportPayload,
@@ -1082,6 +1160,11 @@ private fun PlataAppRoot(
                     previewPrint = currentNegative,
                     audio = audio,
                     onSaveToCamera = { customName ->
+                        if (!recipeRepo.canSaveCustomRecipe()) {
+                            showRecipeShareSheet = false
+                            paywallContext = Ag47PaywallContext.CustomRecipe
+                            return@RecipeShareSheet
+                        }
                         val saved = recipeRepo.saveCustomRecipe(customName, selectedRecipe.iso, params)
                         recipes = recipeRepo.loadAllRecipes()
                         selectedRecipe = saved
@@ -1376,6 +1459,12 @@ private fun PlataAppRoot(
                     audio = audio,
                     initialFocus = catalogInitialFocus,
                     defaultToUserPhoto = (surfaceMode != AppSurfaceMode.CAMERA),
+                    isStockUnlocked = { stockId -> hasProAccess || recipeRepo.isStockUnlocked(stockId) },
+                    isFilterUnlocked = { filter -> hasProAccess || recipeRepo.isFilterUnlocked(filter.code) },
+                    onRequirePro = { ctx ->
+                        showFilmCatalog = false
+                        paywallContext = ctx
+                    },
                     onSelectRecipe = { chosen ->
                         selectedRecipe = chosen
                         recipeRepo.saveSelectedRecipeId(chosen.id)
@@ -1654,6 +1743,24 @@ private fun PlataAppRoot(
                             postBanner(PlataL10n.tr("错误报告导出失败", appLanguage))
                         }
                     },
+                    hasProAccess = hasProAccess,
+                    remainingFreePrints = remainingFreePrints,
+                    simulateFreeTierEnabled = simulateFreeTier,
+                    onToggleSimulateFreeTier = { enabled ->
+                        recipeRepo.setSimulateFreeTierEnabled(enabled)
+                        simulateFreeTier = enabled
+                        proStateNonce += 1
+                        postBanner(
+                            PlataL10n.tr(
+                                if (enabled) "已开启免费版视角模拟（可体验 PRO 标记与弹窗）" else "已关闭免费版模拟 · 恢复 Beta 全解锁",
+                                appLanguage
+                            )
+                        )
+                    },
+                    onOpenPaywallPreview = {
+                        showDiagnostics = false
+                        paywallContext = Ag47PaywallContext.General
+                    },
                     onDismiss = { showDiagnostics = false }
                 )
             }
@@ -1704,6 +1811,17 @@ private fun PlataAppRoot(
                         "$rName · ${cameraMemoryFocals[i]}mm · ${flt.code} · ${fmt.label} · $evStr · $mfTag"
                     },
                     initialWaistbandOpen = (launchScreenExtra == "waistband"),
+                    lockedPreviewLabel = resolveLockedCameraContext()?.let { ctx ->
+                        when (ctx) {
+                            is Ag47PaywallContext.ProFilm -> "${ctx.code} · PRO"
+                            is Ag47PaywallContext.ProFilter -> "${ctx.title} · PRO"
+                            else -> "PRO"
+                        }
+                    },
+                    isMemorySlotUnlocked = { slotOneBased -> hasProAccess || recipeRepo.isMemorySlotUnlocked(slotOneBased) },
+                    onTapLockedPreview = {
+                        resolveLockedCameraContext()?.let { paywallContext = it }
+                    },
                     onToggleCameraPosition = {
                         val nextFront = cameraController.toggleCameraPosition()
                         isFrontCamera = nextFront
@@ -1744,11 +1862,12 @@ private fun PlataAppRoot(
                             postBanner("M${slotIdx + 1} · ${targetRecipe.name} · ${targetMm}mm · ${PlataL10n.tr("长按M设定", appLanguage)}")
                         }
                         val cur = activeCameraMemorySlot
+                        val maxSlotIdx = if (hasProAccess) 2 else 0
                         if (cur == null) {
                             savedFreeMemorySnapshot = listOf(selectedRecipe.id, params.colorFilter, params.aspectRatio, evBias, activeFocalStop.mm, snapFocusMode != SnapFocusMode.AF)
                             activeCameraMemorySlot = 0
                             applySlot(0)
-                        } else if (cur < 2) {
+                        } else if (cur < maxSlotIdx) {
                             activeCameraMemorySlot = cur + 1
                             applySlot(cur + 1)
                         } else {
@@ -1799,6 +1918,11 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.trf("已存至 M%d · %@", appLanguage, idx + 1, selectedRecipe.name))
                     },
                     onRecallCameraMemorySlot = { slotIdx ->
+                        if (!hasProAccess && !recipeRepo.isMemorySlotUnlocked(slotIdx + 1)) {
+                            audio.playFilterClick()
+                            paywallContext = Ag47PaywallContext.MemorySlot("M${slotIdx + 1}")
+                            return@CameraScreen
+                        }
                         if (activeCameraMemorySlot == null) {
                             savedFreeMemorySnapshot = listOf(selectedRecipe.id, params.colorFilter, params.aspectRatio, evBias, activeFocalStop.mm, snapFocusMode != SnapFocusMode.AF)
                         }
@@ -1833,6 +1957,11 @@ private fun PlataAppRoot(
                         postBanner("M${slotIdx + 1} · ${targetRecipe.name} · ${targetMm}mm")
                     },
                     onSaveCameraMemorySlot = { slotIdx ->
+                        if (!hasProAccess && !recipeRepo.isMemorySlotUnlocked(slotIdx + 1)) {
+                            audio.playFilterClick()
+                            paywallContext = Ag47PaywallContext.MemorySlot("M${slotIdx + 1}")
+                            return@CameraScreen
+                        }
                         activeCameraMemorySlot = slotIdx
                         cameraMemorySlots = cameraMemorySlots.toMutableList().also {
                             it[slotIdx] = Triple(selectedRecipe.id, params.colorFilter, params.aspectRatio)
@@ -2111,7 +2240,12 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.tr(if (next) "双图流已开启 · 冲印将附带离线暗房配方卡" else "纯单图模式 · 仅导出零水印洁净成片", appLanguage))
                     },
                     onOpenRecipeShareSheet = {
-                        showRecipeShareSheet = true
+                        if (!hasProAccess && !recipeRepo.canExportRecipeCard()) {
+                            audio.playFilterClick()
+                            paywallContext = Ag47PaywallContext.RecipeCard
+                        } else {
+                            showRecipeShareSheet = true
+                        }
                     },
                     onOpenFilmCatalog = {
                         catalogInitialFocus = CatalogInitialFocus.FILM
@@ -2375,6 +2509,11 @@ private fun PlataAppRoot(
                         )
                     },
                     onSaveCustomRecipe = { customName ->
+                        if (!hasProAccess && !recipeRepo.canSaveCustomRecipe()) {
+                            audio.playFilterClick()
+                            paywallContext = Ag47PaywallContext.CustomRecipe
+                            return@DarkroomScreen
+                        }
                         val saved = recipeRepo.saveCustomRecipe(customName, selectedRecipe.iso, params)
                         recipes = recipeRepo.loadAllRecipes()
                         selectedRecipe = saved
@@ -2438,6 +2577,9 @@ private fun PlataAppRoot(
                     showFilmInfo = showFilmInfoOnPrint,
                     showTonalSwatches = showSwatchesOnPrint,
                     showBrandStamp = showBrandOnPrint,
+                    hasProAccess = hasProAccess,
+                    isMatStyleUnlocked = { style -> hasProAccess || recipeRepo.isMatStyleUnlocked(style) },
+                    isPrintLocked = (resolveLockedPrintContext() != null),
                     artistNote = artistExhibitionNote,
                     isExposing = isExposing,
                     isPreparingShare = isPreparingShare,
@@ -2474,6 +2616,11 @@ private fun PlataAppRoot(
                         recipeRepo.setDualCardExportEnabled(next)
                     },
                     onExposePrint = {
+                        resolveLockedPrintContext()?.let { lockedCtx ->
+                            audio.playFilterClick()
+                            paywallContext = lockedCtx
+                            return@PrintRoomScreen
+                        }
                         val source = currentNegative ?: return@PrintRoomScreen
                         audio.playDarkroomExpose()
                         isExposing = true
@@ -2548,6 +2695,7 @@ private fun PlataAppRoot(
                             if (result != null) {
                                 val (printRes, cardOk) = result
                                 recipeRepo.consumeFreePrintIfNeeded()
+                                proStateNonce += 1
                                 audio.playDarkroomDone()
                                 diagnostics.log("PrintRoom", "Exposed gallery print ${printRes.fileName} (${printRes.width}x${printRes.height}, mat=${cleanParams.effectiveMatStyle.name}, aspect=${snapshotCrop.aspect.code}, plaque=${plaque.hasAnyContent}, dualCard=$dualCardExportEnabled, cardOk=$cardOk)")
                                 exportResult = printRes
@@ -2568,6 +2716,11 @@ private fun PlataAppRoot(
                         }
                     },
                     onShareCurrentPrint = {
+                        resolveLockedPrintContext()?.let { lockedCtx ->
+                            audio.playFilterClick()
+                            paywallContext = lockedCtx
+                            return@PrintRoomScreen
+                        }
                         val source = currentNegative ?: return@PrintRoomScreen
                         if (isPreparingShare || isExposing) return@PrintRoomScreen
                         isPreparingShare = true

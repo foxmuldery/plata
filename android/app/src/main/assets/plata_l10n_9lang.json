@@ -5735,5 +5735,605 @@
     "fr": "Plaque Instantanée (Marge inférieure classique)",
     "es": "Placa Instantánea (Tarjeta de margen inferior clásico)",
     "it": "Lastra Istantanea (Margine inferiore classico)"
+  },
+  "Ag47 PRO · 一次永久买断": {
+    "zh-Hant": "Ag47 PRO · 一次永久買斷",
+    "en": "Ag47 PRO · One-Time Buyout",
+    "ja": "Ag47 PRO · 買い切り版",
+    "ko": "Ag47 PRO · 평생 소장",
+    "de": "Ag47 PRO · Einmalkauf",
+    "fr": "Ag47 PRO · Achat unique",
+    "es": "Ag47 PRO · Compra única",
+    "it": "Ag47 PRO · Acquisto unico"
+  },
+  "Ag47 PRO · 已解锁": {
+    "zh-Hant": "Ag47 PRO · 已解鎖",
+    "en": "Ag47 PRO · Unlocked",
+    "ja": "Ag47 PRO · 解放済み",
+    "ko": "Ag47 PRO · 잠금 해제됨",
+    "de": "Ag47 PRO · Freigeschaltet",
+    "fr": "Ag47 PRO · Débloqué",
+    "es": "Ag47 PRO · Desbloqueado",
+    "it": "Ag47 PRO · Sbloccato"
+  },
+  "Ag47 PRO 已解锁 · 全功能永久生效": {
+    "zh-Hant": "Ag47 PRO 已解鎖 · 全功能永久生效",
+    "en": "Ag47 PRO Unlocked · All Features Active Forever",
+    "ja": "Ag47 PRO 解放完了 · 全機能が永久有効",
+    "ko": "Ag47 PRO 잠금 해제 완료 · 모든 기능 영구 활성화",
+    "de": "Ag47 PRO freigeschaltet · Alle Funktionen dauerhaft aktiv",
+    "fr": "Ag47 PRO débloqué · Toutes les fonctions actives à vie",
+    "es": "Ag47 PRO desbloqueado · Todas las funciones activas para siempre",
+    "it": "Ag47 PRO sbloccato · Tutte le funzioni attive per sempre"
+  },
+  "已恢复 Ag47 PRO 买断权益": {
+    "zh-Hant": "已恢復 Ag47 PRO 買斷權益",
+    "en": "Ag47 PRO Purchase Restored",
+    "ja": "Ag47 PRO の購入を復元しました",
+    "ko": "Ag47 PRO 구매 내역을 복원했습니다",
+    "de": "Ag47 PRO Kauf wiederhergestellt",
+    "fr": "Achat Ag47 PRO restauré",
+    "es": "Compra de Ag47 PRO restaurada",
+    "it": "Acquisto Ag47 PRO ripristinato"
+  },
+  "Ag47 免费体验版": {
+    "zh-Hant": "Ag47 免費體驗版",
+    "en": "Ag47 Free Edition",
+    "ja": "Ag47 無料体験版",
+    "ko": "Ag47 무료 체험판",
+    "de": "Ag47 Free-Edition",
+    "fr": "Ag47 Édition Gratuite",
+    "es": "Ag47 Edición Gratuita",
+    "it": "Ag47 Edizione Gratuita"
+  },
+  "全系 8 卷胶卷 · 6 片光学镜 · 无限暗房与装裱已启用": {
+    "zh-Hant": "全系 8 卷底片 · 6 片光學鏡 · 無限暗房與裝裱已啟用",
+    "en": "All 8 films · 6 glass filters · Unlimited darkroom & gallery mounts active",
+    "ja": "全8種フィルム・光学フィルター6種・無制限暗室＆額装が有効",
+    "ko": "8종 필름 · 6종 광학 필터 · 무제한 암실 및 액자 활성화",
+    "de": "Alle 8 Filme · 6 Glasfilter · Unbegrenzte Dunkelkammer & Rahmen aktiv",
+    "fr": "8 films · 6 filtres verre · Chambre noire & cadres illimités actifs",
+    "es": "8 películas · 6 filtros de vidrio · Cuarto oscuro y marcos ilimitados",
+    "it": "8 pellicole · 6 filtri in vetro · Camera oscura e cornici illimitate"
+  },
+  "暗房试印剩余 %d/%d 张 · 可免费预览全部 PRO 效果": {
+    "zh-Hant": "暗房試印剩餘 %d/%d 張 · 可免費預覽全部 PRO 效果",
+    "en": "%d/%d free darkroom prints left · Live-preview every PRO feature free",
+    "ja": "無料試作プリント残り %d/%d 枚・全 PRO 効果を無料プレビュー可能",
+    "ko": "무료 암실 인화 %d/%d장 남음 · 모든 PRO 효과 무료 미리보기",
+    "de": "%d/%d kostenlose Abzüge übrig · Alle PRO-Effekte live vorschaufähig",
+    "fr": "%d/%d tirages d'essai restants · Aperçu libre de tous les effets PRO",
+    "es": "%d/%d impresiones de prueba · Vista previa libre de todo PRO",
+    "it": "%d/%d stampe di prova rimaste · Anteprima libera di tutto PRO"
+  },
+  "暗房试印相纸盒 · 剩余 %d / %d 张": {
+    "zh-Hant": "暗房試印相紙盒 · 剩餘 %d / %d 張",
+    "en": "Darkroom Trial Paper Box · %d / %d left",
+    "ja": "暗室試作印画紙ボックス・残り %d / %d 枚",
+    "ko": "암실 체험 인화지 박스 · %d / %d장 남음",
+    "de": "Test-Fotopapierbox · %d / %d übrig",
+    "fr": "Boîte de papier d'essai · %d / %d restants",
+    "es": "Caja de papel de prueba · %d / %d restantes",
+    "it": "Scatola carta di prova · %d / %d rimaste"
+  },
+  "模拟免费版视角": {
+    "zh-Hant": "模擬免費版視角",
+    "en": "Simulate Free Tier View",
+    "ja": "無料版ビューをシミュレート",
+    "ko": "무료 버전 화면 시뮬레이션",
+    "de": "Gratis-Ansicht simulieren",
+    "fr": "Simuler la vue gratuite",
+    "es": "Simular vista gratuita",
+    "it": "Simula vista gratuita"
+  },
+  "内测专用 · 开启后可实测所有 PRO 徽标与买断弹窗": {
+    "zh-Hant": "內測專用 · 開啟後可實測所有 PRO 徽標與買斷彈窗",
+    "en": "Beta QA · Preview all PRO micro-badges & context paywall sheets",
+    "ja": "ベータ検証用・全ての PRO バッジと購入シートをテスト可能",
+    "ko": "베타 QA 전용 · 모든 PRO 배지 및 결제 시트 미리보기",
+    "de": "Beta-QA · Alle PRO-Badges & Paywall-Ansichten testen",
+    "fr": "QA Bêta · Tester tous les badges PRO et écrans d'achat",
+    "es": "QA Beta · Probar todas las insignias PRO y pantallas de compra",
+    "it": "QA Beta · Testa tutti i badge PRO e le schermate di acquisto"
+  },
+  "已开启免费版视角模拟（可体验 PRO 标记与弹窗）": {
+    "zh-Hant": "已開啟免費版視角模擬（可體驗 PRO 標記與彈窗）",
+    "en": "Free-Tier Preview ON (test PRO badges & paywall)",
+    "ja": "無料版シミュレート ON（PRO バッジ＆購入画面を確認可能）",
+    "ko": "무료 버전 시뮬레이션 ON (PRO 배지 및 결제창 테스트)",
+    "de": "Gratis-Simulation EIN (PRO-Badges & Paywall testen)",
+    "fr": "Simulation gratuite ACTIVÉE (badges PRO et écran d'achat)",
+    "es": "Simulación gratuita ACTIVADA (insignias PRO y pago)",
+    "it": "Simulazione gratuita ATTIVA (badge PRO e schermata acquisto)"
+  },
+  "已关闭免费版模拟 · 恢复 Beta 全解锁": {
+    "zh-Hant": "已關閉免費版模擬 · 恢復 Beta 全解鎖",
+    "en": "Free-Tier Preview OFF · Beta Full Access Restored",
+    "ja": "無料版シミュレート OFF・ベータ全解放に復帰",
+    "ko": "무료 버전 시뮬레이션 OFF · 베타 전체 잠금 해제 복원",
+    "de": "Gratis-Simulation AUS · Beta-Vollzugriff wiederhergestellt",
+    "fr": "Simulation gratuite DÉSACTIVÉE · Accès complet bêta restauré",
+    "es": "Simulación gratuita DESACTIVADA · Acceso completo beta restaurado",
+    "it": "Simulazione gratuita DISATTIVA · Accesso completo beta ripristinato"
+  },
+  "查看权益": {
+    "zh-Hant": "查看權益",
+    "en": "Benefits",
+    "ja": "特典を見る",
+    "ko": "혜택 보기",
+    "de": "Vorteile",
+    "fr": "Avantages",
+    "es": "Ventajas",
+    "it": "Vantaggi"
+  },
+  "解锁 PRO": {
+    "zh-Hant": "解鎖 PRO",
+    "en": "Unlock PRO",
+    "ja": "PRO を解放",
+    "ko": "PRO 잠금 해제",
+    "de": "PRO freischalten",
+    "fr": "Débloquer PRO",
+    "es": "Desbloquear PRO",
+    "it": "Sblocca PRO"
+  },
+  "解锁 PRO · %@": {
+    "zh-Hant": "解鎖 PRO · %@",
+    "en": "Unlock PRO · %@",
+    "ja": "PRO を解放 · %@",
+    "ko": "PRO 잠금 해제 · %@",
+    "de": "PRO freischalten · %@",
+    "fr": "Débloquer PRO · %@",
+    "es": "Desbloquear PRO · %@",
+    "it": "Sblocca PRO · %@"
+  },
+  "解锁 PRO · 导出此装裱": {
+    "zh-Hant": "解鎖 PRO · 匯出此裝裱",
+    "en": "Unlock PRO · Export Mount",
+    "ja": "PRO を解放・この額装を書き出す",
+    "ko": "PRO 잠금 해제 · 이 액자 내보내기",
+    "de": "PRO freischalten · Rahmen exportieren",
+    "fr": "Débloquer PRO · Exporter ce cadre",
+    "es": "Desbloquear PRO · Exportar marco",
+    "it": "Sblocca PRO · Esporta cornice"
+  },
+  "解锁拍下": {
+    "zh-Hant": "解鎖拍下",
+    "en": "Unlock",
+    "ja": "解放して撮影",
+    "ko": "잠금 해제",
+    "de": "Freischalten",
+    "fr": "Débloquer",
+    "es": "Desbloquear",
+    "it": "Sblocca"
+  },
+  "取景试看": {
+    "zh-Hant": "取景試看",
+    "en": "Preview",
+    "ja": "試写プレビュー",
+    "ko": "미리보기",
+    "de": "Vorschau",
+    "fr": "Aperçu",
+    "es": "Vista previa",
+    "it": "Anteprima"
+  },
+  "继续免费试看": {
+    "zh-Hant": "繼續免費試看",
+    "en": "Continue Free Preview",
+    "ja": "無料プレビューを続ける",
+    "ko": "무료 미리보기 계속하기",
+    "de": "Kostenlose Vorschau fortsetzen",
+    "fr": "Continuer l'aperçu gratuit",
+    "es": "Seguir con vista previa gratuita",
+    "it": "Continua anteprima gratuita"
+  },
+  "解锁": {
+    "zh-Hant": "解鎖",
+    "en": "Unlock",
+    "ja": "解放",
+    "ko": "잠금 해제",
+    "de": "Freischalten",
+    "fr": "Débloquer",
+    "es": "Desbloquear",
+    "it": "Sblocca"
+  },
+  "机身记忆档": {
+    "zh-Hant": "機身記憶檔",
+    "en": "Memory Banks",
+    "ja": "ボディメモリー",
+    "ko": "바디 메모리 뱅크",
+    "de": "Kamera-Speicher",
+    "fr": "Mémoires boîtier",
+    "es": "Bancos de memoria",
+    "it": "Memorie fotocamera"
+  },
+  "%@ · PRO 机身记忆档": {
+    "zh-Hant": "%@ · PRO 機身記憶檔",
+    "en": "%@ · PRO Memory Bank",
+    "ja": "%@ · PRO ボディメモリー",
+    "ko": "%@ · PRO 바디 메모리",
+    "de": "%@ · PRO Kameraspeicher",
+    "fr": "%@ · Mémoire PRO",
+    "es": "%@ · Memoria PRO",
+    "it": "%@ · Memoria PRO"
+  },
+  "%@ 实时试看": {
+    "zh-Hant": "%@ 即時試看",
+    "en": "%@ Live Preview",
+    "ja": "%@ ライブ試写中",
+    "ko": "%@ 실시간 미리보기",
+    "de": "%@ Live-Vorschau",
+    "fr": "Aperçu %@ en direct",
+    "es": "Vista previa %@",
+    "it": "Anteprima %@"
+  },
+  "PRO 实时试看": {
+    "zh-Hant": "PRO 即時試看",
+    "en": "PRO Live Preview",
+    "ja": "PRO ライブ試写中",
+    "ko": "PRO 실시간 미리보기",
+    "de": "PRO Live-Vorschau",
+    "fr": "Aperçu PRO en direct",
+    "es": "Vista previa PRO",
+    "it": "Anteprima PRO"
+  },
+  "正在试看 %@ · PRO 银盐胶卷": {
+    "zh-Hant": "正在試看 %@ · PRO 銀鹽底片",
+    "en": "Previewing %@ · PRO Silver Film",
+    "ja": "%@ を試写中・PRO 銀塩フィルム",
+    "ko": "%@ 미리보기 중 · PRO 은염 필름",
+    "de": "Vorschau %@ · PRO Silberfilm",
+    "fr": "Aperçu %@ · Film argentique PRO",
+    "es": "Vista previa %@ · Película PRO",
+    "it": "Anteprima %@ · Pellicola PRO"
+  },
+  "正在试看 %@ · PRO 光学玻璃": {
+    "zh-Hant": "正在試看 %@ · PRO 光學玻璃",
+    "en": "Previewing %@ · PRO Optical Glass",
+    "ja": "%@ を試写中・PRO 光学ガラス",
+    "ko": "%@ 미리보기 중 · PRO 광학 유리",
+    "de": "Vorschau %@ · PRO Glasfilter",
+    "fr": "Aperçu %@ · Verre optique PRO",
+    "es": "Vista previa %@ · Filtro PRO",
+    "it": "Anteprima %@ · Filtro ottico PRO"
+  },
+  "正在预览 %@ · PRO 博物馆装裱": {
+    "zh-Hant": "正在預覽 %@ · PRO 博物館裝裱",
+    "en": "Previewing %@ · PRO Gallery Mount",
+    "ja": "%@ をプレビュー中・PRO 美術館額装",
+    "ko": "%@ 미리보기 중 · PRO 갤러리 액자",
+    "de": "Vorschau %@ · PRO Museumsrahmen",
+    "fr": "Aperçu %@ · Cadre galerie PRO",
+    "es": "Vista previa %@ · Marco PRO",
+    "it": "Anteprima %@ · Cornice PRO"
+  },
+  "PRO 双图流 · 暗房配方卡与色卡": {
+    "zh-Hant": "PRO 雙圖流 · 暗房配方卡與色卡",
+    "en": "PRO Dual-Slide · Recipe & Swatch Card",
+    "ja": "PRO 2枚組・暗室レシピカード＆階調チャート",
+    "ko": "PRO 듀얼 슬라이드 · 레시피 카드 & 톤 차트",
+    "de": "PRO Doppel-Export · Rezept- & Graukeilkarte",
+    "fr": "PRO Double Export · Carte Recette & Nuancier",
+    "es": "PRO Exportación Dual · Tarjeta de Receta",
+    "it": "PRO Doppio Export · Scheda Ricetta & Scala Toni"
+  },
+  "PRO 纯净落款 · 隐藏 • Ag47 标识": {
+    "zh-Hant": "PRO 純淨落款 · 隱藏 • Ag47 標誌",
+    "en": "PRO Clean Plaque · Hide • Ag47 Mark",
+    "ja": "PRO 無銘額装・• Ag47 ロゴを非表示",
+    "ko": "PRO 클린 액자 · • Ag47 각인 숨기기",
+    "de": "PRO Reiner Rahmen · • Ag47 Zeichen ausblenden",
+    "fr": "PRO Cadre épuré · Masquer la marque • Ag47",
+    "es": "PRO Marco limpio · Ocultar marca • Ag47",
+    "it": "PRO Cornice pulita · Nascondi marchio • Ag47"
+  },
+  "PRO 自定义配方 · 回流相机滚轮": {
+    "zh-Hant": "PRO 自訂配方 · 回流相機滾輪",
+    "en": "PRO Custom Recipes · Camera Dial Sync",
+    "ja": "PRO カスタムレシピ・カメラダイヤル同期",
+    "ko": "PRO 커스텀 레시피 · 카메라 다이얼 저장",
+    "de": "PRO Eigene Rezepte · Kamera-Wahlrad",
+    "fr": "PRO Recettes perso · Molette caméra",
+    "es": "PRO Recetas propias · Dial de cámara",
+    "it": "PRO Ricette personali · Ghiera fotocamera"
+  },
+  "试印相纸盒已用完 · 无限暗房冲印": {
+    "zh-Hant": "試印相紙盒已用完 · 無限暗房沖印",
+    "en": "Trial Paper Box Empty · Unlimited Darkroom",
+    "ja": "試作印画紙終了・無制限の銀塩暗室プリント",
+    "ko": "체험 인화지 소진 · 무제한 암실 인화",
+    "de": "Testpapier aufgebraucht · Unbegrenzte Abzüge",
+    "fr": "Papier d'essai épuisé · Tirages illimités",
+    "es": "Papel de prueba agotado · Impresión ilimitada",
+    "it": "Carta di prova esaurita · Stampe illimitate"
+  },
+  "一次买断 · 永久拥有完整银盐暗房": {
+    "zh-Hant": "一次買斷 · 永久擁有完整銀鹽暗房",
+    "en": "Pay Once · Own the Full Silver Darkroom Forever",
+    "ja": "一度の買い切りで完全な銀塩暗室を永久所有",
+    "ko": "한 번의 결제로 완전한 은염 암실을 평생 소장",
+    "de": "Einmal zahlen · Die komplette Silber-Dunkelkammer für immer",
+    "fr": "Payez une fois · Possédez toute la chambre noire à vie",
+    "es": "Paga una vez · El cuarto oscuro completo para siempre",
+    "it": "Paga una volta · Camera oscura completa per sempre"
+  },
+  "解锁 %@ 与全系 81λ 银盐乳剂": {
+    "zh-Hant": "解鎖 %@ 與全系 81λ 銀鹽乳劑",
+    "en": "Unlock %@ & All 81λ Silver Emulsions",
+    "ja": "%@ と全8種の 81λ 銀塩乳剤を解放",
+    "ko": "%@ 및 전체 81λ 은염 유제 잠금 해제",
+    "de": "%@ & alle 81λ Silberemulsionen freischalten",
+    "fr": "Débloquer %@ et les 8 émulsions 81λ",
+    "es": "Desbloquear %@ y las 8 emulsiones 81λ",
+    "it": "Sblocca %@ e tutte le 8 emulsioni 81λ"
+  },
+  "解锁 %@ 与特种光学玻璃滤镜": {
+    "zh-Hant": "解鎖 %@ 與特種光學玻璃濾鏡",
+    "en": "Unlock %@ & Specialty Glass Filters",
+    "ja": "%@ と特殊光学ガラスフィルターを解放",
+    "ko": "%@ 및 특수 광학 유리 필터 잠금 해제",
+    "de": "%@ & Spezial-Glasfilter freischalten",
+    "fr": "Débloquer %@ et les filtres verre spéciaux",
+    "es": "Desbloquear %@ y filtros de vidrio especiales",
+    "it": "Sblocca %@ e i filtri in vetro speciali"
+  },
+  "解锁「%@」与全部 7 款博物馆装裱": {
+    "zh-Hant": "解鎖「%@」與全部 7 款博物館裝裱",
+    "en": "Unlock \"%@\" & All 7 Museum Mounts",
+    "ja": "「%@」と全7種の美術館額装を解放",
+    "ko": "'%@' 및 7종 미술관 액자 전체 잠금 해제",
+    "de": "„%@“ & alle 7 Museumsrahmen freischalten",
+    "fr": "Débloquer « %@ » et les 7 cadres galerie",
+    "es": "Desbloquear \"%@\" y los 7 marcos de galería",
+    "it": "Sblocca \"%@\" e tutte le 7 cornici da galleria"
+  },
+  "解锁 %@ 与完整 M1–M3 机身记忆档": {
+    "zh-Hant": "解鎖 %@ 與完整 M1–M3 機身記憶檔",
+    "en": "Unlock %@ & Full M1–M3 Memory Banks",
+    "ja": "%@ と M1–M3 全ボディメモリーを解放",
+    "ko": "%@ 및 M1–M3 전체 바디 메모리 잠금 해제",
+    "de": "%@ & volle M1–M3 Kameraspeicher freischalten",
+    "fr": "Débloquer %@ et les mémoires M1–M3",
+    "es": "Desbloquear %@ y bancos de memoria M1–M3",
+    "it": "Sblocca %@ e i banchi memoria M1–M3"
+  },
+  "解锁专属 Ag47-R1 配方卡与 7 阶色卡": {
+    "zh-Hant": "解鎖專屬 Ag47-R1 配方卡與 7 階色卡",
+    "en": "Unlock Ag47-R1 Recipe & 7-Step Swatch Cards",
+    "ja": "Ag47-R1 レシピカード＆7階調チャートを解放",
+    "ko": "Ag47-R1 레시피 카드 및 7단계 톤 차트 잠금 해제",
+    "de": "Ag47-R1 Rezeptkarte & 7-Stufen-Graukeil freischalten",
+    "fr": "Débloquer la carte Ag47-R1 et le nuancier 7 tons",
+    "es": "Desbloquear tarjeta Ag47-R1 y escala de 7 tonos",
+    "it": "Sblocca scheda Ag47-R1 e scala a 7 toni"
+  },
+  "解锁纯净无落款展陈与自定义作者署名": {
+    "zh-Hant": "解鎖純淨無落款展陳與自訂作者署名",
+    "en": "Unlock Clean Unbranded Borders & Artist Signature",
+    "ja": "無銘の純粋額装＆カスタム作家署名を解放",
+    "ko": "무각인 클린 액자 및 작가 서명 잠금 해제",
+    "de": "Reine Rahmen ohne Logo & eigene Signatur",
+    "fr": "Cadres sans logo & signature d'artiste",
+    "es": "Marcos sin marca y firma de autor",
+    "it": "Cornici senza marchio e firma d'autore"
+  },
+  "解锁无限量机械银盐暗房冲印": {
+    "zh-Hant": "解鎖無限量機械銀鹽暗房沖印",
+    "en": "Unlock Unlimited Mechanical Darkroom Prints",
+    "ja": "無制限の機械式銀塩暗室プリントを解放",
+    "ko": "무제한 기계식 은염 암실 인화 잠금 해제",
+    "de": "Unbegrenzte Silber-Dunkelkammer-Abzüge",
+    "fr": "Tirages illimités en chambre noire mécanique",
+    "es": "Impresiones ilimitadas en cuarto oscuro",
+    "it": "Stampe illimitate in camera oscura meccanica"
+  },
+  "解锁无限自定义配方并回流相机主滚轮": {
+    "zh-Hant": "解鎖無限自訂配方並回流相機主滾輪",
+    "en": "Unlock Unlimited Custom Recipes on Your Camera Dial",
+    "ja": "無制限カスタムレシピ保存＆カメラダイヤル同期",
+    "ko": "무제한 커스텀 레시피 저장 및 카메라 다이얼 동기화",
+    "de": "Unbegrenzte eigene Rezepte am Kamera-Wahlrad",
+    "fr": "Recettes personnalisées illimitées sur la molette",
+    "es": "Recetas propias ilimitadas en el dial de cámara",
+    "it": "Ricette personali illimitate sulla ghiera fotocamera"
+  },
+  "彻底零订阅 · 无月费 · 无云端账号 · 81λ 线性物理银盐本地渲染": {
+    "zh-Hant": "徹底零訂閱 · 無月費 · 無雲端帳號 · 81λ 線性物理銀鹽本地算繪",
+    "en": "Zero subscription · No account · 100% local 81λ linear silver rendering",
+    "ja": "完全買い切り・月額なし・アカウント不要・81λ ローカル銀塩演算",
+    "ko": "구독 없음 · 월정액 없음 · 계정 불필요 · 81λ 로컬 은염 렌더링",
+    "de": "Kein Abo · Kein Konto · 100 % lokales 81λ Silber-Rendering",
+    "fr": "Zéro abonnement · Sans compte · Rendu argentique 81λ 100 % local",
+    "es": "Cero suscripciones · Sin cuenta · Renderizado 81λ 100 % local",
+    "it": "Zero abbonamenti · Nessun account · Rendering 81λ 100% locale"
+  },
+  "一次性买断": {
+    "zh-Hant": "一次性買斷",
+    "en": "ONE-TIME",
+    "ja": "買い切り",
+    "ko": "1회 구매",
+    "de": "EINMALIG",
+    "fr": "UNIQUE",
+    "es": "PAGO ÚNICO",
+    "it": "UNA TANTUM"
+  },
+  "原价 %@": {
+    "zh-Hant": "原價 %@",
+    "en": "Reg. %@",
+    "ja": "通常 %@",
+    "ko": "정가 %@",
+    "de": "Reg. %@",
+    "fr": "Tarif %@",
+    "es": "Normal %@",
+    "it": "Listino %@"
+  },
+  "永久有效": {
+    "zh-Hant": "永久有效",
+    "en": "LIFETIME",
+    "ja": "永久有効",
+    "ko": "평생 소장",
+    "de": "LEBENSLANG",
+    "fr": "À VIE",
+    "es": "DE POR VIDA",
+    "it": "A VITA"
+  },
+  "一次永久买断 · %@": {
+    "zh-Hant": "一次永久買斷 · %@",
+    "en": "Unlock Forever · %@",
+    "ja": "買い切りで永久解放 · %@",
+    "ko": "평생 소장 잠금 해제 · %@",
+    "de": "Dauerhaft freischalten · %@",
+    "fr": "Débloquer à vie · %@",
+    "es": "Desbloquear para siempre · %@",
+    "it": "Sblocca per sempre · %@"
+  },
+  "全系 8 卷 81λ 银盐胶卷 + 6 片光学玻璃": {
+    "zh-Hant": "全系 8 卷 81λ 銀鹽底片 + 6 片光學玻璃",
+    "en": "All 8 Silver Emulsions + 6 Optical Glass Filters",
+    "ja": "全8種の 81λ 銀塩フィルム + 光学ガラス6種",
+    "ko": "전체 8종 81λ 은염 필름 + 6종 광학 유리 필터",
+    "de": "Alle 8 Silberfilme + 6 optische Glasfilter",
+    "fr": "Les 8 émulsions 81λ + 6 filtres verre optique",
+    "es": "Las 8 películas 81λ + 6 filtros de vidrio óptico",
+    "it": "Tutte le 8 pellicole 81λ + 6 filtri in vetro"
+  },
+  "解锁 5 款专业银盐胶卷（含 720nm INFRA 400、GRIT 3200）与 3 片特种滤镜（R25 暴风红 / BM 黑柔 / ST 星芒）": {
+    "zh-Hant": "解鎖 5 款專業銀鹽底片（含 720nm INFRA 400、GRIT 3200）與 3 片特種濾鏡（R25 暴風紅 / BM 黑柔 / ST 星芒）",
+    "en": "Unlocks 5 pro films (incl. 720nm INFRA 400, GRIT 3200) & 3 specialty filters (R25 Red / BM Black Mist / ST Starburst)",
+    "ja": "プロ用フィルム5種（720nm INFRA 400、GRIT 3200 含む）＆特殊フィルター3種（R25 / BM / ST）を解放",
+    "ko": "프로 필름 5종(720nm INFRA 400, GRIT 3200 포함) 및 특수 필터 3종(R25 / BM / ST) 잠금 해제",
+    "de": "Schaltet 5 Profi-Filme (inkl. 720nm INFRA 400, GRIT 3200) & 3 Spezialfilter (R25 / BM / ST) frei",
+    "fr": "Débloque 5 films pro (dont INFRA 400 720nm, GRIT 3200) et 3 filtres spéciaux (R25 / BM / ST)",
+    "es": "Desbloquea 5 películas pro (incl. INFRA 400 720nm, GRIT 3200) y 3 filtros especiales (R25 / BM / ST)",
+    "it": "Sblocca 5 pellicole pro (incl. INFRA 400 720nm, GRIT 3200) e 3 filtri speciali (R25 / BM / ST)"
+  },
+  "7 款博物馆装裱 · 自由去除 • Ag47 标识": {
+    "zh-Hant": "7 款博物館裝裱 · 自由去除 • Ag47 標誌",
+    "en": "7 Museum Mounts · Removable • Ag47 Plaque",
+    "ja": "全7種の美術館額装・• Ag47 ロゴ非表示対応",
+    "ko": "7종 미술관 액자 · • Ag47 각인 제거 자유",
+    "de": "7 Museumsrahmen · • Ag47 Zeichen ausblendbar",
+    "fr": "7 cadres galerie · Marque • Ag47 amovible",
+    "es": "7 marcos de galería · Marca • Ag47 ocultable",
+    "it": "7 cornici da galleria · Marchio • Ag47 rimovibile"
+  },
+  "解锁手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片 5 款高阶装裱；可一键隐藏边框 • Ag47 厂牌落款或定制个人署名（满幅原图永远零水印）": {
+    "zh-Hant": "解鎖手工銼邊、135 齒孔、暗房黑卡、典藏雙線、即影展片 5 款高階裝裱；可一鍵隱藏邊框 • Ag47 廠牌落款或定製個人署名（滿幅原圖永遠零浮水印）",
+    "en": "Unlocks Filed Negative, 135 Sprocket, Dark Mat, Double Rule & Instant Plate mounts, plus hiding the border • Ag47 mark (full-bleed is always 100% watermark-free)",
+    "ja": "5種の上級額装（ヤスリ縁・135パーフォ・黒台紙・二重線・インスタント台紙）と枠ロゴ非表示を解放（フルブリードは常に完全無透かし）",
+    "ko": "5종 고급 액자(수제 네거티브·135 퍼포레이션·블랙 매트·더블 룰·인스턴트 플레이트) 및 테두리 각인 숨김 해제 (풀블리드는 항상 무워터마크)",
+    "de": "5 Profi-Rahmen (Gefräster Rand, 135 Perforation, Schwarz-Passepartout, Doppellinie, Sofortbild) & Logo-Ausblendung (randlose Fotos immer ohne Wasserzeichen)",
+    "fr": "5 cadres pro (Négatif limé, Perforations 135, Noir galerie, Double filet, Plaque instant) et masquage du logo • Ag47 (plein cadre toujours sans filigrane)",
+    "es": "5 marcos pro (Borde limado, Perforación 135, Paspartú negro, Doble filete, Placa instant) y ocultación de marca • Ag47 (sin bordes siempre sin marca de agua)",
+    "it": "5 cornici pro (Bordo limato, Perforazione 135, Passepartout nero, Doppio filetto, Lastra instant) e rimozione logo • Ag47 (pieno formato sempre senza filigrana)"
+  },
+  "无限机械暗房 · 自定义配方 · M1–M3 记忆档": {
+    "zh-Hant": "無限機械暗房 · 自訂配方 · M1–M3 記憶檔",
+    "en": "Unlimited Darkroom · Custom Recipes · M1–M3 Banks",
+    "ja": "無制限の暗室プリント・カスタムレシピ・M1–M3 メモリー",
+    "ko": "무제한 암실 · 커스텀 레시피 · M1–M3 메모리 뱅크",
+    "de": "Unbegrenzte Dunkelkammer · Eigene Rezepte · M1–M3",
+    "fr": "Chambre noire illimitée · Recettes perso · M1–M3",
+    "es": "Cuarto oscuro ilimitado · Recetas propias · M1–M3",
+    "it": "Camera oscura illimitata · Ricette personali · M1–M3"
+  },
+  "无限量银盐冲印（局部加减光 / 4 种化学显影 / 硒暖调色），无限保存自定义配方回流相机滚轮，解锁全部 M1–M3 机身记忆档": {
+    "zh-Hant": "無限量銀鹽沖印（局部加減光 / 4 種化學顯影 / 硒暖調色），無限儲存自訂配方回流相機滾輪，解鎖全部 M1–M3 機身記憶檔",
+    "en": "Unlimited silver prints (Dodge & Burn, 4 chemistry baths, Selenium/Warm toning), unlimited Custom Recipes back to camera dial & full M1–M3 Memory Banks",
+    "ja": "無制限プリント（覆い焼き・焼き込み／4種現像液／セレン＆温調）、無制限カスタムレシピのダイヤル同期、M1–M3 全メモリーを解放",
+    "ko": "무제한 은염 인화(닷지&번 / 4종 현상액 / 셀레늄·웜톤), 무제한 커스텀 레시피 다이얼 동기화, M1–M3 바디 메모리 전체 해제",
+    "de": "Unbegrenzte Abzüge (Abwedeln/Nachbelichten, 4 Entwickler, Selen/Warmton), unbegrenzte eigene Rezepte am Wahlrad & alle M1–M3 Speicher",
+    "fr": "Tirages illimités (Masquage, 4 bains chimiques, Sélénium/Chaud), recettes personnalisées illimitées sur la molette et mémoires M1–M3 complètes",
+    "es": "Impresiones ilimitadas (Reserva/Quemado, 4 reveladores, Selenio/Cálido), recetas ilimitadas en el dial y bancos M1–M3 completos",
+    "it": "Stampe illimitate (Scherma/Brucia, 4 sviluppi, Selenio/Caldo), ricette illimitate sulla ghiera e banchi memoria M1–M3 completi"
+  },
+  "专属 Ag47-R1 暗房配方卡与 7 阶色卡": {
+    "zh-Hant": "專屬 Ag47-R1 暗房配方卡與 7 階色卡",
+    "en": "Ag47-R1 Recipe Card & 7-Step Swatch Export",
+    "ja": "専用 Ag47-R1 暗室レシピカード＆7階調チャート",
+    "ko": "전용 Ag47-R1 암실 레시피 카드 및 7단계 톤 차트",
+    "de": "Ag47-R1 Rezeptkarte & 7-Stufen-Graukeil-Export",
+    "fr": "Carte recette Ag47-R1 & nuancier 7 tons",
+    "es": "Tarjeta de receta Ag47-R1 y escala de 7 tonos",
+    "it": "Scheda ricetta Ag47-R1 e scala a 7 toni"
+  },
+  "双图流一键导出可扫码暗房配方卡与银盐影调色卡；扫码导入他人配方卡永久免费": {
+    "zh-Hant": "雙圖流一鍵匯出可掃碼暗房配方卡與銀鹽影調色卡；掃碼匯入他人配方卡永久免費",
+    "en": "1-tap dual-slide export with scannable darkroom recipe & tonal swatch card; importing others' recipe cards is free forever",
+    "ja": "QR対応レシピカード＆階調チャートをワンタップ同時書き出し（他者のレシピカード読み込みは永久無料）",
+    "ko": "QR 암실 레시피 카드 및 은염 톤 차트 원탭 동시 내보내기 (타인 레시피 가져오기는 영구 무료)",
+    "de": "1-Tap Doppel-Export mit scanbarer Rezept- & Graukeilkarte; der Import fremder Rezepte bleibt für immer kostenlos",
+    "fr": "Export double 1-clic avec carte recette QR & nuancier ; l'importation des recettes d'autres photographes reste gratuite à vie",
+    "es": "Exportación dual con tarjeta QR de receta y escala tonal; importar recetas de otros es gratis para siempre",
+    "it": "Esportazione doppia con scheda QR ricetta e scala toni; importare le ricette altrui è gratis per sempre"
+  },
+  "当前为测试版「模拟免费视角」预览，点下方按钮将直接切回完整解锁态": {
+    "zh-Hant": "目前為測試版「模擬免費視角」預覽，點下方按鈕將直接切回完整解鎖態",
+    "en": "Beta \"Simulate Free Tier\" active — tapping below restores full unlocked beta state",
+    "ja": "ベータ「無料版シミュレート」中・下のボタンで全解放状態に復帰します",
+    "ko": "베타 '무료 버전 시뮬레이션' 활성 중 — 아래 버튼을 누르면 전체 잠금 해제로 복원됩니다",
+    "de": "Beta-Gratis-Simulation aktiv — Tippen unten stellt den vollen Beta-Zugriff wieder her",
+    "fr": "Simulation gratuite bêta active — appuyer ci-dessous restaure l'accès complet",
+    "es": "Simulación gratuita beta activa — pulsar abajo restaura el acceso completo",
+    "it": "Simulazione gratuita beta attiva — tocca sotto per ripristinare l'accesso completo"
+  },
+  "完整柜台": {
+    "zh-Hant": "完整櫃台",
+    "en": "Full Cabinet",
+    "ja": "全キャビネット",
+    "ko": "전체 진열장",
+    "de": "Vollansicht",
+    "fr": "Vitrine complète",
+    "es": "Vitrina completa",
+    "it": "Vetrina completa"
+  },
+  "滤镜对比": {
+    "zh-Hant": "濾鏡對比",
+    "en": "Filter Compare",
+    "ja": "フィルター比較",
+    "ko": "필터 비교",
+    "de": "Filtervergleich",
+    "fr": "Comparer filtres",
+    "es": "Comparar filtros",
+    "it": "Confronta filtri"
+  },
+  "设置与诊断": {
+    "zh-Hant": "設定與診斷",
+    "en": "Settings & Diagnostics",
+    "ja": "設定と診断",
+    "ko": "설정 및 진단",
+    "de": "Einstellungen & Diagnose",
+    "fr": "Réglages & Diagnostics",
+    "es": "Ajustes y Diagnóstico",
+    "it": "Impostazioni e Diagnostica"
+  },
+  "跟随系统": {
+    "zh-Hant": "跟隨系統",
+    "en": "System",
+    "ja": "システム準拠",
+    "ko": "시스템 설정",
+    "de": "System",
+    "fr": "Système",
+    "es": "Sistema",
+    "it": "Sistema"
+  },
+  "解锁 · %@": {
+    "zh-Hant": "解鎖 · %@",
+    "en": "Unlock · %@",
+    "ja": "解放 · %@",
+    "ko": "잠금 해제 · %@",
+    "de": "Freischalten · %@",
+    "fr": "Débloquer · %@",
+    "es": "Desbloquear · %@",
+    "it": "Sblocca · %@"
+  },
+  "解锁并导出此装裱": {
+    "zh-Hant": "解鎖並匯出此裝裱",
+    "en": "Unlock & Export Mount",
+    "ja": "解放してこの額装を書き出す",
+    "ko": "잠금 해제 및 액자 내보내기",
+    "de": "Freischalten & Rahmen exportieren",
+    "fr": "Débloquer et exporter ce cadre",
+    "es": "Desbloquear y exportar marco",
+    "it": "Sblocca ed esporta cornice"
   }
 }

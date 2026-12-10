@@ -13,8 +13,10 @@ struct CameraScreenView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var negativeVault: NegativeVault
+    @EnvironmentObject private var storeManager: StoreManager
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
     @ObservedObject private var l10n = PlataL10n.shared
+    @State private var paywallContext: Ag47PaywallContext? = nil
 
     var isCameraFrontmost: Bool = true
 
@@ -181,6 +183,22 @@ struct CameraScreenView: View {
                     }
                     catalogInitialFocus = .filter
                     showFilmCatalog = true
+                } else if env["PLATA_LAUNCH_PAYWALL"] == "1" {
+                    let ctxCode = env["PLATA_PAYWALL_CONTEXT"] ?? "general"
+                    if ctxCode == "infra" {
+                        paywallContext = .proFilm(code: "INFRA 400")
+                    } else if ctxCode == "r25" {
+                        paywallContext = .proFilter(title: OpticalColorFilter.r25.localizedTitle)
+                    } else {
+                        paywallContext = .general
+                    }
+                } else if env["PLATA_LAUNCH_STOCK_ID"] != nil {
+                    if let sid = env["PLATA_LAUNCH_STOCK_ID"], recipeStore.stocks.contains(where: { $0.id == sid }) {
+                        recipeStore.selectStock(sid)
+                    }
+                    if let fCode = env["PLATA_LAUNCH_FILTER_CODE"], let parsed = OpticalColorFilter(rawValue: fCode) {
+                        activeFilter = parsed
+                    }
                 } else if args.contains("-PLATA_PREVIEW_DRAWER") || env["PLATA_LAUNCH_WAISTBAND"] == "1" {
                     isEVVernierOpen = true
                 } else if env["PLATA_LAUNCH_SETTINGS"] == "1" {
@@ -276,10 +294,16 @@ struct CameraScreenView: View {
                 }
             )
             .environmentObject(recipeStore)
+            .environmentObject(storeManager)
         }
         .sheet(isPresented: $showDiagnosticsSheet) {
             DiagnosticsAboutSheet(detectedLensSummary: camera.detectedLensSummary)
                 .environmentObject(recipeStore)
+                .environmentObject(storeManager)
+        }
+        .sheet(item: $paywallContext) { ctx in
+            DarkroomPaywallSheet(context: ctx)
+                .environmentObject(storeManager)
         }
         .sheet(isPresented: $showMemoryConfigurator) {
             cameraMemoryConfiguratorSheet
@@ -874,6 +898,25 @@ struct CameraScreenView: View {
 
                     // Crisp classic rangefinder corner L-guides
                     ViewfinderCornerGuides()
+
+                    // Non-intrusive live-preview indicator when previewing a PRO film or PRO optical glass filter
+                    if let lockedCtx = storeManager.lockedCameraComboContext(stock: recipeStore.selectedStock, filter: activeFilter) {
+                        let previewName: String = {
+                            switch lockedCtx {
+                            case .proFilm(let c):   return l10n.trf("%@ 实时试看", c)
+                            case .proFilter(let t): return l10n.trf("%@ 实时试看", t)
+                            default:                return l10n.tr("PRO 实时试看")
+                            }
+                        }()
+                        VStack {
+                            Ag47ProPreviewFloatingPill(label: previewName) {
+                                paywallContext = lockedCtx
+                            }
+                            .padding(.top, 10)
+                            Spacer(minLength: 0)
+                        }
+                        .zIndex(12)
+                    }
 
                     // Precision Gyroscope Optical Horizon Level Reticle (hides cleanly when pointing flat down)
                     if opticalPrefs.horizonLevelEnabled && !horizonMonitor.isFlatOrInactive {
@@ -1540,7 +1583,17 @@ struct CameraScreenView: View {
                     savedFreeMemorySnapshot = captureCurrentMemorySnapshot(slotIndex: -1)
                 }
                 if let nextPreset = cameraMemory.cycleNext() {
-                    applyCameraMemoryPreset(nextPreset)
+                    let slotOneBased = nextPreset.slotIndex + 1
+                    if !storeManager.isMemorySlotUnlocked(slotOneBased) {
+                        cameraMemory.activeSlotIndex = nil
+                        if let restored = savedFreeMemorySnapshot {
+                            applyCameraMemoryPreset(restored, announceLabel: nil)
+                            savedFreeMemorySnapshot = nil
+                        }
+                        paywallContext = .memorySlot(label: nextPreset.label)
+                    } else {
+                        applyCameraMemoryPreset(nextPreset)
+                    }
                 } else {
                     // Clean reset back to neutral Free Mode ("M")
                     if let restored = savedFreeMemorySnapshot {
@@ -1624,7 +1677,7 @@ struct CameraScreenView: View {
                 HStack(spacing: 8) {
                     MachinedSlottedScrew(diameter: 9, angleDegrees: -30)
                     CrimsonPilotDot(size: 7, glow: false, concave: true)
-                    Text("Ag47 · \(l10n.tr("机身记忆预设"))")
+                    Text("Ag47 · \(l10n.tr("机身记忆档"))")
                         .font(.system(size: 13.5, weight: .bold))
                         .tracking(-0.35)
                         .foregroundStyle(Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0))
@@ -1656,6 +1709,7 @@ struct CameraScreenView: View {
                     ForEach(0..<3, id: \.self) { idx in
                         let slot = cameraMemory.slots[idx]
                         let isActive = cameraMemory.activeSlotIndex == idx
+                        let isSlotLocked = !storeManager.isMemorySlotUnlocked(idx + 1)
                         let stockCode = recipeStore.stocks.first(where: { $0.id == slot.stockId })?.code ?? slot.stockId.uppercased()
                         let focusTag = slot.isManualFocus ? "MF" : "AF"
                         let evStr = abs(slot.evBias) < 0.05 ? "0EV" : String(format: "%+.1fEV", slot.evBias)
@@ -1669,6 +1723,9 @@ struct CameraScreenView: View {
                                     Text(slot.label)
                                         .font(.system(size: 13, weight: .black, design: .monospaced))
                                         .foregroundStyle(.white)
+                                    if isSlotLocked {
+                                        Ag47ProMicroBadge(compact: true, showLock: true)
+                                    }
                                     Text(stockCode)
                                         .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                                         .foregroundStyle(PlataColors.satinSilverLight)
@@ -1683,6 +1740,11 @@ struct CameraScreenView: View {
                             Button {
                                 HapticEngine.shared.switchSnap()
                                 SoundEngine.shared.playFilmLoad()
+                                if isSlotLocked {
+                                    showMemoryConfigurator = false
+                                    paywallContext = .memorySlot(label: slot.label)
+                                    return
+                                }
                                 if cameraMemory.activeSlotIndex == nil {
                                     savedFreeMemorySnapshot = captureCurrentMemorySnapshot(slotIndex: -1)
                                 }
@@ -1690,16 +1752,22 @@ struct CameraScreenView: View {
                                 applyCameraMemoryPreset(slot)
                                 showMemoryConfigurator = false
                             } label: {
-                                Text(l10n.tr("调用"))
+                                Text(isSlotLocked ? l10n.tr("解锁") : l10n.tr("调用"))
                                     .font(.system(size: 11, weight: .bold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 11)
                                     .frame(height: 32)
-                                    .background(SculptedKeyBackground(cornerRadius: 7, isDepressed: isActive, isCrimsonAccented: isActive))
+                                    .background(SculptedKeyBackground(cornerRadius: 7, isDepressed: isActive, isCrimsonAccented: isActive || isSlotLocked))
                             }
                             .buttonStyle(MachinedButtonStyle())
 
                             Button {
+                                if isSlotLocked {
+                                    HapticEngine.shared.keyClick()
+                                    showMemoryConfigurator = false
+                                    paywallContext = .memorySlot(label: slot.label)
+                                    return
+                                }
                                 HapticEngine.shared.filmLoadConfirm()
                                 SoundEngine.shared.playSwitchSnap()
                                 let snap = captureCurrentMemorySnapshot(slotIndex: idx)
@@ -2434,6 +2502,12 @@ struct CameraScreenView: View {
     }
 
     private func handleShutterTap() {
+        if let lockedCtx = storeManager.lockedCameraComboContext(stock: recipeStore.selectedStock, filter: activeFilter) {
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playFilterClick()
+            paywallContext = lockedCtx
+            return
+        }
         if selfTimerRemaining > 0 {
             cancelSelfTimer(silent: false)
             return
