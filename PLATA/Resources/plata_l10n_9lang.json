@@ -7585,5 +7585,65 @@
     "fr": "Partager",
     "es": "Tarjeta QR",
     "it": "Condividi"
+  },
+  "暗房快捷位": {
+    "zh-Hant": "暗房快捷位",
+    "en": "Quick Slots",
+    "ja": "暗室ショートカット",
+    "ko": "암실 퀵 슬롯",
+    "de": "Schnellplätze",
+    "fr": "Raccourcis labo",
+    "es": "Accesos rápidos",
+    "it": "Slot rapidi"
+  },
+  "空位": {
+    "zh-Hant": "空位",
+    "en": "Empty",
+    "ja": "空き",
+    "ko": "비어있음",
+    "de": "Leer",
+    "fr": "Vide",
+    "es": "Vacío",
+    "it": "Vuoto"
+  },
+  "快捷": {
+    "zh-Hant": "快捷",
+    "en": "Pin",
+    "ja": "固定",
+    "ko": "고정",
+    "de": "Pin",
+    "fr": "Épingler",
+    "es": "Fijar",
+    "it": "Fissa"
+  },
+  "· 点 R1–R3 可替换，常驻暗房台面一键切换": {
+    "zh-Hant": "· 點 R1–R3 可替換，常駐暗房檯面一鍵切換",
+    "en": "· Tap R1–R3 to assign for 1-tap darkroom bench recall",
+    "ja": "・R1〜R3をタップで入替、暗室台面からワンタップ切替",
+    "ko": "· R1–R3를 눌러 지정하면 암실 화면에서 원탭 전환",
+    "de": "· R1–R3 antippen zum Belegen für 1-Tippen-Abruf",
+    "fr": "· Touchez R1–R3 pour affecter au banc du labo",
+    "es": "· Pulsa R1–R3 para asignar acceso rápido en el banco",
+    "it": "· Tocca R1–R3 per assegnare al banco della camera oscura"
+  },
+  "· 点下方卡片指定到 R%d": {
+    "zh-Hant": "· 點下方卡片指定到 R%d",
+    "en": "· Tap a card below to assign to R%d",
+    "ja": "・下のカードをタップして R%d に登録",
+    "ko": "· 아래 카드를 눌러 R%d에 고정",
+    "de": "· Karte unten für R%d antippen",
+    "fr": "· Touchez une carte ci-dessous pour R%d",
+    "es": "· Toca una tarjeta abajo para asignar a R%d",
+    "it": "· Tocca una scheda qui sotto per R%d"
+  },
+  "已设为快捷位 R%d · %@": {
+    "zh-Hant": "已設為快捷位 R%d · %@",
+    "en": "Pinned to R%d · %@",
+    "ja": "R%d に固定 · %@",
+    "ko": "R%d 퀵 슬롯 고정 · %@",
+    "de": "Auf R%d gelegt · %@",
+    "fr": "Épinglé sur R%d · %@",
+    "es": "Fijado en R%d · %@",
+    "it": "Fissato su R%d · %@"
   }
 }

@@ -175,7 +175,15 @@ final class PlataEngineTests: XCTestCase {
         // Saving a darkroom toning card must NEVER hijack the Camera's physical film selection
         XCTAssertEqual(store.selectedStockId, "street_400")
         XCTAssertEqual(store.stocks.filter { !$0.isCustom }.count, 8)
+        // Quick shortcut pinning (R1 / R2 / R3)
+        store.pinToningCard(created.id, toSlot: 1)
+        XCTAssertEqual(store.pinnedToningCard(slot: 1)?.id, created.id)
+        XCTAssertEqual(store.pinnedSlot(for: created.id), 1)
+        store.pinToningCard(created.id, toSlot: 2)
+        XCTAssertNil(store.pinnedToningCard(slot: 1))
+        XCTAssertEqual(store.pinnedToningCard(slot: 2)?.id, created.id)
         store.deleteCustomRecipe(id: created.id)
+        XCTAssertNil(store.pinnedToningCard(slot: 2))
     }
 
     func testMetalUniformsMemoryLayoutMatchesShader() {

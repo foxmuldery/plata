@@ -143,7 +143,10 @@ fun DarkroomScreen(
     onStepNegative: (Int) -> Unit = {},
     hasProAccess: Boolean = false,
     activeToningCardId: String? = null,
+    pinnedToningCardSlots: Map<Int, String> = emptyMap(),
     onApplyToningCard: (FilmRecipe) -> Unit = {},
+    onToggleQuickPinToningCard: (String, Int?) -> Unit = { _, _ -> },
+    onPinToningCardToSlot: (String, Int) -> Unit = { _, _ -> },
     onDeleteCustomRecipe: (String) -> Unit = {},
     onResetDarkroomSliders: () -> Unit = {},
     onOpenRecipeImportSheet: () -> Unit = {},
@@ -161,10 +164,17 @@ fun DarkroomScreen(
     var showSaveRecipeDialog by remember { mutableStateOf(false) }
     var showRecipeSlotsConfigurator by remember { mutableStateOf(false) }
     var showInlineSaveToningCard by remember { mutableStateOf(false) }
+    var assigningQuickSlot by remember { mutableStateOf<Int?>(null) }
     var recipeNameInput by remember { mutableStateOf("") }
     var inspectingMemorySlot by remember { mutableStateOf<Int?>(null) }
     val physicalFilms = remember(recipes) { recipes.filter { !it.isCustom } }
     val darkroomToningCards = remember(recipes) { recipes.filter { it.isCustom } }
+    fun pinnedCardForSlot(slot: Int): FilmRecipe? {
+        val id = pinnedToningCardSlots[slot] ?: return null
+        return darkroomToningCards.firstOrNull { it.id == id }
+    }
+    fun pinnedSlotForCard(cardId: String): Int? =
+        (1..3).firstOrNull { pinnedToningCardSlots[it] == cardId }
 
     // APCA zero-hue #111111 neutral darkroom surround prevents simultaneous-contrast perception drift
     BoxWithConstraints(
@@ -480,6 +490,93 @@ fun DarkroomScreen(
                             fontSize = 9.8.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // Row 0.75: Darkroom Quick Toning Cards Strip (R1 / R2 / R3 — 1-tap instant recall like Camera M1/M2/M3)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                (1..3).forEach { slot ->
+                    val pinned = pinnedCardForSlot(slot)
+                    val isActive = pinned != null && activeToningCardId == pinned.id
+                    val dotColor = when (pinned?.paperTone) {
+                        PaperTone.SILVER -> Color(0xFFD9D9D9)
+                        PaperTone.SELENIUM -> Color(0xFFA6C2F5)
+                        PaperTone.WARM -> Color(0xFFEBC78F)
+                        null -> PlataMaterialColors.DimEngraving.copy(alpha = 0.45f)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(28.dp)
+                            .sculptedKeyBackground(
+                                cornerRadius = 7.5.dp,
+                                isDepressed = isActive,
+                                isCrimsonAccented = isActive,
+                                accentBorderColor = if (isActive) PlataColors.MechanicalRed.copy(alpha = 0.85f) else null
+                            )
+                            .clip(RoundedCornerShape(7.5.dp))
+                            .combinedClickable(
+                                onClick = {
+                                    if (pinned != null) {
+                                        if (activeToningCardId == pinned.id) {
+                                            audio.playSwitchSnap()
+                                            onResetDarkroomSliders()
+                                        } else {
+                                            audio.playFilmLoad()
+                                            onApplyToningCard(pinned)
+                                        }
+                                    } else {
+                                        audio.playFilterClick()
+                                        assigningQuickSlot = slot
+                                        showInlineSaveToningCard = darkroomToningCards.isEmpty() && hasProAccess
+                                        if (showInlineSaveToningCard) {
+                                            recipeNameInput = "${params.baseRecipeName} LAB"
+                                        }
+                                        showRecipeSlotsConfigurator = true
+                                    }
+                                },
+                                onLongClick = {
+                                    audio.playSwitchSnap()
+                                    assigningQuickSlot = slot
+                                    showInlineSaveToningCard = false
+                                    showRecipeSlotsConfigurator = true
+                                }
+                            )
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.5.dp)
+                    ) {
+                        if (isActive) {
+                            CrimsonPilotDot(size = 5.dp, glow = false)
+                        } else if (pinned != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                        }
+                        Text(
+                            text = "R$slot",
+                            color = if (isActive) Color.White else if (pinned != null) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = pinned?.displayNameZh ?: tr("空位"),
+                            color = if (isActive) Color.White else if (pinned != null) PlataMaterialColors.SatinSilverLight.copy(alpha = 0.86f) else PlataMaterialColors.DimEngraving.copy(alpha = 0.72f),
+                            fontSize = 9.2.sp,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -1149,15 +1246,86 @@ fun DarkroomScreen(
                     }
                 }
 
-                // Clarification subtitle
-                Text(
-                    text = tr("仅存暗房 · 一键复用反差、颗粒与相纸调色，不混入胶卷柜台"),
-                    color = PlataMaterialColors.DimEngraving,
-                    fontSize = 10.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                )
+                // Pinned Quick Slots Bar (R1 / R2 / R3 — tap a slot to assign any card below)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF141518))
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = tr("暗房快捷位"),
+                            color = PlataMaterialColors.SatinSilverLight,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val hintText = assigningQuickSlot?.let { trf("· 点下方卡片指定到 R%d", it) }
+                            ?: tr("· 点 R1–R3 可替换，常驻暗房台面一键切换")
+                        Text(
+                            text = hintText,
+                            color = if (assigningQuickSlot != null) PlataColors.MechanicalRedGlow else PlataMaterialColors.DimEngraving,
+                            fontSize = 10.sp,
+                            fontWeight = if (assigningQuickSlot != null) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        (1..3).forEach { slot ->
+                            val pinned = pinnedCardForSlot(slot)
+                            val isAssigning = assigningQuickSlot == slot
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isAssigning) PlataColors.MechanicalRed.copy(alpha = 0.24f) else Color(0xFF1D1E22))
+                                    .border(
+                                        width = if (isAssigning) 1.1.dp else 0.7.dp,
+                                        color = if (isAssigning) PlataColors.MechanicalRed else Color.White.copy(alpha = if (pinned != null) 0.14f else 0.07f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable {
+                                        audio.playDetentTick()
+                                        assigningQuickSlot = if (isAssigning) null else slot
+                                    }
+                                    .padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (isAssigning) {
+                                    CrimsonPilotDot(size = 5.dp, glow = false)
+                                }
+                                Text(
+                                    text = "R$slot",
+                                    color = if (isAssigning) Color.White else PlataColors.MechanicalRedGlow,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Text(
+                                    text = pinned?.displayNameZh ?: tr("空位"),
+                                    color = if (pinned != null) Color.White else PlataMaterialColors.DimEngraving,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = if (pinned != null) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // 2-Column Tactile Darkroom Toning Index Cards Grid
                 if (darkroomToningCards.isEmpty()) {
@@ -1219,6 +1387,8 @@ fun DarkroomScreen(
                             ) {
                                 pair.forEach { card ->
                                     val isActive = activeToningCardId == card.id
+                                    val pinnedSlotNum = pinnedSlotForCard(card.id)
+                                    val isAssignMode = assigningQuickSlot != null
                                     val cardParams = DarkroomParams.fromRecipe(card, activeFilter = card.defaultFilter)
                                     val (toneBg, toneFg, toneBorder) = when (card.paperTone) {
                                         PaperTone.SILVER -> Triple(Color.White.copy(alpha = 0.08f), Color(0xFFDBDBDB), Color.White.copy(alpha = 0.16f))
@@ -1251,13 +1421,20 @@ fun DarkroomScreen(
                                             )
                                             .border(
                                                 width = if (isActive) 1.15.dp else 0.7.dp,
-                                                color = if (isActive) PlataColors.MechanicalRed.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.11f),
+                                                color = if (isActive) PlataColors.MechanicalRed.copy(alpha = 0.85f) else Color.White.copy(alpha = if (isAssignMode) 0.24f else 0.11f),
                                                 shape = RoundedCornerShape(11.dp)
                                             )
                                             .clickable {
-                                                audio.playFilmLoad()
-                                                onApplyToningCard(card)
-                                                showRecipeSlotsConfigurator = false
+                                                val targetSlot = assigningQuickSlot
+                                                if (targetSlot != null) {
+                                                    audio.playDetentTick()
+                                                    onPinToningCardToSlot(card.id, targetSlot)
+                                                    assigningQuickSlot = null
+                                                } else {
+                                                    audio.playFilmLoad()
+                                                    onApplyToningCard(card)
+                                                    showRecipeSlotsConfigurator = false
+                                                }
                                             }
                                             .padding(10.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1265,7 +1442,7 @@ fun DarkroomScreen(
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             if (isActive) {
                                                 CrimsonPilotDot(size = 5.5.dp)
@@ -1273,7 +1450,7 @@ fun DarkroomScreen(
                                             Text(
                                                 text = card.displayNameZh,
                                                 color = Color.White,
-                                                fontSize = 11.5.sp,
+                                                fontSize = 11.2.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 fontFamily = FontFamily.Monospace,
                                                 maxLines = 1,
@@ -1282,7 +1459,29 @@ fun DarkroomScreen(
                                             )
                                             Box(
                                                 modifier = Modifier
-                                                    .size(20.dp)
+                                                    .height(19.dp)
+                                                    .clip(RoundedCornerShape(99.dp))
+                                                    .background(if (pinnedSlotNum != null) PlataColors.MechanicalRed.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.08f))
+                                                    .border(0.6.dp, Color.White.copy(alpha = if (pinnedSlotNum != null) 0.24f else 0.14f), RoundedCornerShape(99.dp))
+                                                    .clickable {
+                                                        audio.playDetentTick()
+                                                        onToggleQuickPinToningCard(card.id, assigningQuickSlot)
+                                                        assigningQuickSlot = null
+                                                    }
+                                                    .padding(horizontal = 5.5.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = pinnedSlotNum?.let { "R$it" } ?: tr("快捷"),
+                                                    color = if (pinnedSlotNum != null) Color.White else PlataMaterialColors.SatinSilverLight.copy(alpha = 0.84f),
+                                                    fontSize = 8.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = if (pinnedSlotNum != null) FontFamily.Monospace else FontFamily.SansSerif
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(19.dp)
                                                     .clip(CircleShape)
                                                     .background(Color.White.copy(alpha = 0.06f))
                                                     .clickable {
@@ -1291,7 +1490,7 @@ fun DarkroomScreen(
                                                     },
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Text("✕", color = PlataMaterialColors.DimEngraving, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                                                Text("✕", color = PlataMaterialColors.DimEngraving, fontSize = 8.2.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
 

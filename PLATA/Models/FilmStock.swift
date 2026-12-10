@@ -2084,10 +2084,13 @@ final class RecipeStore: ObservableObject {
     @Published private(set) var stocks: [FilmStock] = []
     @Published var selectedStockId: String = "street_400"
     @Published private(set) var calibrationOverrides: [String: DarkroomRecipeParams] = [:]
+    /// Persisted Darkroom Quick Toning Card shortcuts (`1 -> R1`, `2 -> R2`, `3 -> R3`).
+    @Published private(set) var pinnedToningCardSlots: [Int: String] = [:]
 
     private let customKey = "plata_custom_recipes_v1"
     private let selectedKey = "plata_selected_stock_id_v1"
     private let calibrationKey = "plata_pro_calibration_overrides_v1"
+    private let pinnedToningKey = "plata_pinned_toning_cards_v1"
 
     init() {
         load()
@@ -2189,6 +2192,7 @@ final class RecipeStore: ObservableObject {
         customs.insert(newStock, at: 0)
         persistCustomRecipes(customs)
         load()
+        autoPinIfSlotFree(newStock.id)
         return newStock
     }
 
@@ -2210,15 +2214,106 @@ final class RecipeStore: ObservableObject {
         customs.insert(newStock, at: 0)
         persistCustomRecipes(customs)
         load()
+        autoPinIfSlotFree(newStock.id)
         return newStock
     }
 
     func deleteCustomRecipe(id: String) {
         let customs = customRecipes().filter { $0.id != id }
         persistCustomRecipes(customs)
+        var changedPin = false
+        for (slot, pinnedId) in pinnedToningCardSlots where pinnedId == id {
+            pinnedToningCardSlots.removeValue(forKey: slot)
+            changedPin = true
+        }
+        if changedPin {
+            persistPinnedToningCardSlots()
+        }
         load()
         if selectedStockId == id {
             selectStock("street_400")
+        }
+    }
+
+    // MARK: - Darkroom Quick Toning Card Shortcuts (R1 / R2 / R3)
+
+    func pinnedToningCard(slot: Int) -> FilmStock? {
+        guard let id = pinnedToningCardSlots[slot] else { return nil }
+        return stocks.first(where: { $0.id == id && $0.isCustom })
+    }
+
+    func pinnedSlot(for cardId: String) -> Int? {
+        for slot in 1...3 {
+            if pinnedToningCardSlots[slot] == cardId { return slot }
+        }
+        return nil
+    }
+
+    func pinToningCard(_ cardId: String, toSlot slot: Int) {
+        guard (1...3).contains(slot) else { return }
+        for (existingSlot, existingId) in pinnedToningCardSlots where existingId == cardId {
+            pinnedToningCardSlots.removeValue(forKey: existingSlot)
+        }
+        pinnedToningCardSlots[slot] = cardId
+        persistPinnedToningCardSlots()
+    }
+
+    func unpinToningCard(slot: Int) {
+        pinnedToningCardSlots.removeValue(forKey: slot)
+        persistPinnedToningCardSlots()
+    }
+
+    @discardableResult
+    func toggleQuickPin(for cardId: String, preferredSlot: Int? = nil) -> Int? {
+        if let preferred = preferredSlot, (1...3).contains(preferred) {
+            if pinnedToningCardSlots[preferred] == cardId {
+                unpinToningCard(slot: preferred)
+                return nil
+            }
+            pinToningCard(cardId, toSlot: preferred)
+            return preferred
+        }
+        if let existing = pinnedSlot(for: cardId) {
+            unpinToningCard(slot: existing)
+            return nil
+        }
+        for slot in 1...3 where pinnedToningCard(slot: slot) == nil {
+            pinToningCard(cardId, toSlot: slot)
+            return slot
+        }
+        pinToningCard(cardId, toSlot: 3)
+        return 3
+    }
+
+    private func autoPinIfSlotFree(_ cardId: String) {
+        guard pinnedSlot(for: cardId) == nil else { return }
+        for slot in 1...3 where pinnedToningCard(slot: slot) == nil {
+            pinToningCard(cardId, toSlot: slot)
+            return
+        }
+    }
+
+    private func loadPinnedToningCardSlots(validIds: Set<String>) -> [Int: String] {
+        guard let data = UserDefaults.standard.data(forKey: pinnedToningKey),
+              let raw = try? JSONDecoder().decode([String: String].self, from: data) else {
+            return [:]
+        }
+        var out: [Int: String] = [:]
+        for (k, v) in raw {
+            if let slot = Int(k), (1...3).contains(slot), validIds.contains(v) {
+                out[slot] = v
+            }
+        }
+        return out
+    }
+
+    private func persistPinnedToningCardSlots() {
+        var raw: [String: String] = [:]
+        for (slot, id) in pinnedToningCardSlots {
+            raw[String(slot)] = id
+        }
+        if let data = try? JSONEncoder().encode(raw) {
+            UserDefaults.standard.set(data, forKey: pinnedToningKey)
         }
     }
 
@@ -2265,7 +2360,10 @@ final class RecipeStore: ObservableObject {
             }
             return base
         }
-        stocks = resolvedBuiltIns + customRecipes()
+        let loadedCustoms = customRecipes()
+        stocks = resolvedBuiltIns + loadedCustoms
+        let validCustomIds = Set(loadedCustoms.map { $0.id })
+        pinnedToningCardSlots = loadPinnedToningCardSlots(validIds: validCustomIds)
         if let saved = UserDefaults.standard.string(forKey: selectedKey) {
             if stocks.contains(where: { $0.id == saved }) {
                 selectedStockId = saved

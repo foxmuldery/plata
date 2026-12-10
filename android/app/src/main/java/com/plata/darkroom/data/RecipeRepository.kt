@@ -304,6 +304,7 @@ class RecipeRepository(context: Context) {
         val existing = loadCustomRecipes().toMutableList()
         existing.add(0, recipe)
         persistCustomRecipes(existing)
+        autoPinIfSlotFree(recipe.id)
         return recipe
     }
 
@@ -356,15 +357,92 @@ class RecipeRepository(context: Context) {
         val existing = loadCustomRecipes().toMutableList()
         existing.add(0, recipe)
         persistCustomRecipes(existing)
+        autoPinIfSlotFree(recipe.id)
         return recipe
     }
 
     fun deleteCustomRecipe(recipeId: String) {
         val filtered = loadCustomRecipes().filterNot { it.id == recipeId }
         persistCustomRecipes(filtered)
+        val pins = loadPinnedToningCardSlots().toMutableMap()
+        val removed = pins.entries.removeAll { it.value == recipeId }
+        if (removed) persistPinnedToningCardSlots(pins)
         if (loadSelectedRecipeId() == recipeId) {
             saveSelectedRecipeId(BuiltInFilms.STREET_400.id)
         }
+    }
+
+    // MARK: - Darkroom Quick Toning Card Shortcuts (R1 / R2 / R3)
+
+    fun loadPinnedToningCardSlots(): Map<Int, String> {
+        val raw = prefs.getString(KEY_PINNED_TONING_CARDS, null) ?: return emptyMap()
+        val validIds = loadCustomRecipes().map { it.id }.toSet()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val out = mutableMapOf<Int, String>()
+            for (slot in 1..3) {
+                val id = obj.optString(slot.toString(), "")
+                if (id.isNotEmpty() && id in validIds) {
+                    out[slot] = id
+                }
+            }
+            out.toMap()
+        }.getOrDefault(emptyMap())
+    }
+
+    fun pinToningCard(cardId: String, slot: Int): Map<Int, String> {
+        if (slot !in 1..3) return loadPinnedToningCardSlots()
+        val map = loadPinnedToningCardSlots().toMutableMap()
+        map.entries.removeAll { it.value == cardId }
+        map[slot] = cardId
+        persistPinnedToningCardSlots(map)
+        return map.toMap()
+    }
+
+    fun unpinToningCard(slot: Int): Map<Int, String> {
+        val map = loadPinnedToningCardSlots().toMutableMap()
+        map.remove(slot)
+        persistPinnedToningCardSlots(map)
+        return map.toMap()
+    }
+
+    fun toggleQuickPin(cardId: String, preferredSlot: Int? = null): Pair<Map<Int, String>, Int?> {
+        val map = loadPinnedToningCardSlots().toMutableMap()
+        if (preferredSlot != null && preferredSlot in 1..3) {
+            if (map[preferredSlot] == cardId) {
+                map.remove(preferredSlot)
+                persistPinnedToningCardSlots(map)
+                return map.toMap() to null
+            }
+            map.entries.removeAll { it.value == cardId }
+            map[preferredSlot] = cardId
+            persistPinnedToningCardSlots(map)
+            return map.toMap() to preferredSlot
+        }
+        val existing = map.entries.firstOrNull { it.value == cardId }?.key
+        if (existing != null) {
+            map.remove(existing)
+            persistPinnedToningCardSlots(map)
+            return map.toMap() to null
+        }
+        val freeSlot = (1..3).firstOrNull { it !in map } ?: 3
+        map[freeSlot] = cardId
+        persistPinnedToningCardSlots(map)
+        return map.toMap() to freeSlot
+    }
+
+    private fun autoPinIfSlotFree(cardId: String) {
+        val map = loadPinnedToningCardSlots().toMutableMap()
+        if (map.values.contains(cardId)) return
+        val freeSlot = (1..3).firstOrNull { it !in map } ?: return
+        map[freeSlot] = cardId
+        persistPinnedToningCardSlots(map)
+    }
+
+    private fun persistPinnedToningCardSlots(map: Map<Int, String>) {
+        val obj = JSONObject()
+        map.forEach { (slot, id) -> obj.put(slot.toString(), id) }
+        prefs.edit().putString(KEY_PINNED_TONING_CARDS, obj.toString()).apply()
     }
 
     private fun persistCustomRecipes(recipes: List<FilmRecipe>) {
@@ -627,6 +705,7 @@ class RecipeRepository(context: Context) {
         private const val KEY_SPECTRAL_81WL = "spectral_81wl_enabled_v1"
         private const val KEY_PRO_CALIBRATIONS = "pro_calibration_overrides_v1"
         private const val KEY_MEMORY_SLOTS = "darkroom_memory_slots_v1"
+        private const val KEY_PINNED_TONING_CARDS = "plata_pinned_toning_cards_v1"
         private const val KEY_PRO_UNLOCKED = "pro_unlocked_com_plata_darkroom_pro"
         private const val KEY_FREE_PRINTS_USED = "free_prints_used"
         private const val KEY_SIMULATE_FREE_TIER = "ag47_simulate_free_tier_preview_v1"

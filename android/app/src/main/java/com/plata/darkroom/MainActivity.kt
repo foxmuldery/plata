@@ -350,6 +350,7 @@ private fun PlataAppRoot(
     var showRecipeImportSheet by remember { mutableStateOf(false) }
     var pendingImportPayload by remember { mutableStateOf<PlataRecipePayload?>(null) }
     var activeToningCardId by remember { mutableStateOf<String?>(null) }
+    var pinnedToningCardSlots by remember { mutableStateOf(recipeRepo.loadPinnedToningCardSlots()) }
 
     // Ag47 PRO 7-point entitlement & Free-Tier QA simulation state
     var simulateFreeTier by remember { mutableStateOf(recipeRepo.isSimulateFreeTierEnabled()) }
@@ -1129,6 +1130,7 @@ private fun PlataAppRoot(
                     onConfirmImport = { payload ->
                         val imported = recipeRepo.importSharedRecipe(payload)
                         recipes = recipeRepo.loadAllRecipes()
+                        pinnedToningCardSlots = recipeRepo.loadPinnedToningCardSlots()
                         activeToningCardId = imported.id
                         val inferredBase = payload.resolvedBaseStock()
                         params = DarkroomParams.fromRecipe(
@@ -1172,6 +1174,7 @@ private fun PlataAppRoot(
                         }
                         val saved = recipeRepo.saveCustomRecipe(customName, selectedRecipe.iso, params)
                         recipes = recipeRepo.loadAllRecipes()
+                        pinnedToningCardSlots = recipeRepo.loadPinnedToningCardSlots()
                         activeToningCardId = saved.id
                         diagnostics.log("Darkroom", "Saved custom darkroom toning card ${saved.name}")
                         postBanner(PlataL10n.trf("已存入暗房调色卡「%@」", appLanguage, saved.displayNameZh))
@@ -2520,6 +2523,7 @@ private fun PlataAppRoot(
                         }
                         val saved = recipeRepo.saveCustomRecipe(customName, selectedRecipe.iso, params)
                         recipes = recipeRepo.loadAllRecipes()
+                        pinnedToningCardSlots = recipeRepo.loadPinnedToningCardSlots()
                         activeToningCardId = saved.id
                         diagnostics.log("Darkroom", "Saved custom darkroom toning card ${saved.name}")
                         postBanner(PlataL10n.trf("已存入暗房调色卡「%@」", appLanguage, saved.displayNameZh))
@@ -2569,6 +2573,7 @@ private fun PlataAppRoot(
                     onStepNegative = { delta -> stepNegative(delta) },
                     hasProAccess = hasProAccess,
                     activeToningCardId = activeToningCardId,
+                    pinnedToningCardSlots = pinnedToningCardSlots,
                     onApplyToningCard = { card ->
                         val cardParams = DarkroomParams.fromRecipe(
                             recipe = card,
@@ -2599,7 +2604,21 @@ private fun PlataAppRoot(
                     onDeleteCustomRecipe = { id ->
                         recipeRepo.deleteCustomRecipe(id)
                         recipes = recipeRepo.loadAllRecipes()
+                        pinnedToningCardSlots = recipeRepo.loadPinnedToningCardSlots()
                         if (activeToningCardId == id) activeToningCardId = null
+                    },
+                    onToggleQuickPinToningCard = { cardId, preferredSlot ->
+                        val (nextMap, assignedSlot) = recipeRepo.toggleQuickPin(cardId, preferredSlot)
+                        pinnedToningCardSlots = nextMap
+                        if (assignedSlot != null) {
+                            val title = recipes.firstOrNull { it.id == cardId }?.displayNameZh ?: cardId
+                            postBanner(PlataL10n.trf("已设为快捷位 R%d · %@", appLanguage, assignedSlot, title))
+                        }
+                    },
+                    onPinToningCardToSlot = { cardId, slot ->
+                        pinnedToningCardSlots = recipeRepo.pinToningCard(cardId, slot)
+                        val title = recipes.firstOrNull { it.id == cardId }?.displayNameZh ?: cardId
+                        postBanner(PlataL10n.trf("已设为快捷位 R%d · %@", appLanguage, slot, title))
                     },
                     onResetDarkroomSliders = {
                         val physicalBase = recipes.firstOrNull { it.id == params.baseRecipeId && !it.isCustom } ?: selectedRecipe
