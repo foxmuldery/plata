@@ -104,7 +104,7 @@ sealed class Ag47PaywallContext {
         RecipeCard -> tr("解锁暗房配方分享卡与 7 阶色卡")
         BrandStamp -> tr("解锁隐藏边框署名与自定义作者留言")
         DarkroomPrints -> tr("解除 5 张试印上限 · 无限暗房精修")
-        CustomRecipe -> tr("无限保存自定义配方并同步至相机")
+        CustomRecipe -> tr("无限保存暗房专属调色配方")
     }
 }
 
@@ -442,8 +442,8 @@ fun Ag47PaywallSheet(
                 Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(0.6.dp).background(Color.White.copy(alpha = 0.07f)))
                 TappablePaywallFeatureRow(
                     badge = "M3",
-                    title = tr("无限暗房精修 · 自定义配方 · M1–M3 记忆档"),
-                    detail = tr("解除 5 张试印上限，不限次数精修导出，无限保存个人调色配方回流相机，解锁全部 3 组快捷键记忆档"),
+                    title = tr("无限暗房精修 · 暗房调色配方 · M1–M3 记忆档"),
+                    detail = tr("解除 5 张试印上限，不限次数精修导出；支持在暗房内无限保存个人调色配方一键复用，并解锁全部 3 组机身快捷记忆档"),
                     onClick = {
                         audio.playFilterClick()
                         activeShowcase = Ag47FeatureShowcaseKind.DARKROOM_AND_MEMORY
@@ -636,7 +636,7 @@ private fun Ag47FeatureShowcaseModal(
     }
     val subtitle = when (kind) {
         Ag47FeatureShowcaseKind.FILMS_AND_FILTERS -> tr("以下均为 Ag47 引擎实时渲染的真实成像效果预览")
-        Ag47FeatureShowcaseKind.DARKROOM_AND_MEMORY -> tr("不限次数精细调色、保存配方回流相机、3 组快捷键一键切换")
+        Ag47FeatureShowcaseKind.DARKROOM_AND_MEMORY -> tr("不限次数精细调色、保存暗房专属配方一键复用、3 组快捷键一键切换")
         Ag47FeatureShowcaseKind.GALLERY_MOUNTS -> tr("以下为 5 款 Ag47+ 展陈装裱及无落款展陈的真实成片效果")
         Ag47FeatureShowcaseKind.RECIPE_CARD -> tr("导出照片时可附带一张带二维码与 7 阶色卡的暗房配方海报")
     }
@@ -857,9 +857,9 @@ private fun Ag47FeatureShowcaseModal(
                         ShowcaseMemoryRow("M3", false, "GRIT 3200 · 50mm · BM · +0.3EV")
                     }
 
-                    ShowcaseSectionHeader(tr("无限自定义配方回流相机"))
+                    ShowcaseSectionHeader(tr("无限暗房专属调色配方"))
                     Text(
-                        text = tr("在暗房微调高光、暗部、反差、颗粒与调色后，可直接存为个人专属配方，立即出现在相机主取景器的胶卷滚轮中实时拍摄。"),
+                        text = tr("在暗房微调高光、暗部、反差、颗粒与调色后，可存为暗房专属配方，随时在暗房内一键复用到任意底片或生成分享卡（不混入相机物理胶卷）。"),
                         color = PlataColors.TextMuted,
                         fontSize = 11.5.sp,
                         lineHeight = 17.sp,

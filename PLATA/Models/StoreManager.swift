@@ -60,7 +60,7 @@ enum Ag47PaywallContext: Identifiable, Equatable {
         case .darkroomPrints:
             return PlataL10n.translate("解除 5 张试印上限 · 无限暗房精修")
         case .customRecipe:
-            return PlataL10n.translate("无限保存自定义配方并同步至相机")
+            return PlataL10n.translate("无限保存暗房专属调色配方")
         }
     }
 

@@ -7345,5 +7345,65 @@
     "fr": "Ag47+ · Signature perso / Sans logo",
     "es": "Ag47+ · Firma personal / Sin marca",
     "it": "Ag47+ · Firma personale / Senza logo"
+  },
+  "无限保存暗房专属调色配方": {
+    "zh-Hant": "無限儲存暗房專屬調色配方",
+    "en": "Save Unlimited Darkroom Recipes",
+    "ja": "無制限に暗室専用レシピを保存",
+    "ko": "무제한 암실 전용 레시피 저장",
+    "de": "Unbegrenzt eigene Dunkelkammer-Rezepte",
+    "fr": "Recettes de chambre noire illimitées",
+    "es": "Guarda recetas de cuarto oscuro ilimitadas",
+    "it": "Salva ricette di camera oscura illimitate"
+  },
+  "无限暗房精修 · 暗房调色配方 · M1–M3 记忆档": {
+    "zh-Hant": "無限暗房精修 · 暗房調色配方 · M1–M3 記憶檔",
+    "en": "Unlimited Darkroom · Darkroom Recipes · M1–M3",
+    "ja": "無制限暗室プリント・暗室レシピ・M1–M3",
+    "ko": "무제한 암실 · 암실 레시피 · M1–M3 메모리",
+    "de": "Unbegrenzte Dunkelkammer · Rezepte · M1–M3",
+    "fr": "Chambre noire illimitée · Recettes · M1–M3",
+    "es": "Cuarto oscuro ilimitado · Recetas · M1–M3",
+    "it": "Camera oscura illimitata · Ricette · M1–M3"
+  },
+  "解除 5 张试印上限，不限次数精修导出；支持在暗房内无限保存个人调色配方一键复用，并解锁全部 3 组机身快捷记忆档": {
+    "zh-Hant": "解除 5 張試印上限，不限次數精修匯出；支援在暗房內無限儲存個人調色配方一鍵複用，並解鎖全部 3 組機身快捷記憶檔",
+    "en": "Removes the 5-print limit for unlimited exports, saves unlimited personal recipes for 1-tap reuse inside the Darkroom, and unlocks all 3 camera memory banks (M1–M3)",
+    "ja": "5枚試作上限を解除し無制限プリント。暗室内に個人レシピを無制限保存してワンタップ再利用でき、M1–M3 全3メモリーも解放",
+    "ko": "5장 제한 해제 및 무제한 정밀 내보내기, 암실 내 나만의 조색 레시피 무제한 저장/재사용, M1–M3 바디 메모리 전체 해제",
+    "de": "Hebt das 5-Abzüge-Limit auf, speichert unbegrenzt eigene Rezepte zur 1-Tap-Wiederverwendung in der Dunkelkammer und schaltet M1–M3 frei",
+    "fr": "Lève la limite de 5 tirages, enregistre des recettes illimitées réutilisables en 1 clic dans la chambre noire et débloque M1–M3",
+    "es": "Elimina el límite de 5 pruebas, guarda recetas ilimitadas para reutilizar en 1 toque dentro del cuarto oscuro y desbloquea M1–M3",
+    "it": "Rimuove il limite di 5 stampe, salva ricette illimitate riutilizzabili in 1 tocco in camera oscura e sblocca M1–M3"
+  },
+  "不限次数精细调色、保存暗房专属配方一键复用、3 组快捷键一键切换": {
+    "zh-Hant": "不限次數精細調色、儲存暗房專屬配方一鍵複用、3 組快捷鍵一鍵切換",
+    "en": "Unlimited toning, darkroom-only personal recipes & 3 instant memory banks",
+    "ja": "無制限トーン調整・暗室内レシピ再利用・3メモリー瞬時切替",
+    "ko": "무제한 톤 보정, 암실 전용 레시피 재사용, 3개 메모리 원탭 전환",
+    "de": "Unbegrenzte Tonung, Dunkelkammer-Rezepte & 3 Schnell-Speicher",
+    "fr": "Virages illimités, recettes de chambre noire et 3 mémoires",
+    "es": "Virados ilimitados, recetas de cuarto oscuro y 3 bancos de memoria",
+    "it": "Viraggi illimitati, ricette di camera oscura e 3 banchi memoria"
+  },
+  "无限暗房专属调色配方": {
+    "zh-Hant": "無限暗房專屬調色配方",
+    "en": "Unlimited Darkroom-Only Recipes",
+    "ja": "無制限の暗室専用レシピ",
+    "ko": "무제한 암실 전용 조색 레시피",
+    "de": "Unbegrenzte Dunkelkammer-Rezepte",
+    "fr": "Recettes dédiées à la chambre noire",
+    "es": "Recetas exclusivas de cuarto oscuro",
+    "it": "Ricette dedicate alla camera oscura"
+  },
+  "在暗房微调高光、暗部、反差、颗粒与调色后，可存为暗房专属配方，随时在暗房内一键复用到任意底片或生成分享卡（不混入相机物理胶卷）。": {
+    "zh-Hant": "在暗房微調高光、暗部、反差、顆粒與調色後，可存為暗房專屬配方，隨時在暗房內一鍵複用到任意底片或產生分享卡（不混入相機物理底片）。",
+    "en": "Save your darkroom highlights, shadows, grade, grain & toning as personal Darkroom recipes to reapply to any negative in 1 tap or share via QR card — keeping your camera's 8 physical films pure.",
+    "ja": "暗室で調整したハイライト・シャドウ・号数・粒子・トーニングを暗室専用レシピとして保存し、任意のネガへワンタップ適用やQR共有が可能（カメラの物理フィルム8種には混ざりません）。",
+    "ko": "암실에서 조절한 하이라이트·암부·계조·입자·조색을 암실 전용 레시피로 저장해 언제든 다른 사진에 원탭 적용하거나 QR 카드로 공유할 수 있습니다 (카메라 물리 필름에는 섞이지 않음).",
+    "de": "Speichere deine Dunkelkammer-Einstellungen als eigene Dunkelkammer-Rezepte zum 1-Tap-Anwenden oder Teilen per QR-Karte — die 8 physischen Filme der Kamera bleiben unberührt.",
+    "fr": "Enregistrez vos réglages en recettes dédiées à la chambre noire pour les réappliquer en 1 clic ou les partager par QR — sans jamais encombrer les 8 films physiques de l'appareil.",
+    "es": "Guarda tus ajustes como recetas exclusivas del cuarto oscuro para reaplicarlas en 1 toque o compartirlas por QR, manteniendo puras las 8 películas físicas de la cámara.",
+    "it": "Salva le regolazioni come ricette dedicate alla camera oscura da riapplicare in 1 tocco o condividere via QR, mantenendo pure le 8 pellicole fisiche della fotocamera."
   }
 }

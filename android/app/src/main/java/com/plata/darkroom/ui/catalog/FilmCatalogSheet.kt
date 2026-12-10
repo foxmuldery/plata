@@ -255,8 +255,10 @@ fun FilmCatalogSheet(
     var dropBayBounds by remember { mutableStateOf(Rect.Zero) }
     var isHoveringDropBay by remember { mutableStateOf(false) }
 
-    val filteredRecipes = remember(recipes, activeCategory, activeSort) {
-        val base = recipes.filter { activeCategory.matches(it) }
+    val filteredRecipes = remember(recipes, activeCategory, activeSort, defaultToUserPhoto) {
+        // Custom darkroom recipes stay strictly inside Darkroom; Camera film cabinet shows only the 8 physical films.
+        val pool = if (defaultToUserPhoto) recipes else recipes.filter { !it.isCustom }
+        val base = pool.filter { activeCategory.matches(it) }
         when (activeSort) {
             CabinetSort.DEFAULT -> base
             CabinetSort.ISO_ASC -> base.sortedBy { it.iso }

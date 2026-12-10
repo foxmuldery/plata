@@ -252,7 +252,9 @@ struct FilmCatalogSheet: View {
     }
 
     private var filteredSortedStocks: [FilmStock] {
-        let filtered = recipeStore.stocks.filter { activeCabinetFilter.matches($0) }
+        // Custom darkroom recipes stay strictly inside Darkroom; Camera film cabinet shows only the 8 physical films.
+        let pool = defaultToUserPhoto ? recipeStore.stocks : recipeStore.stocks.filter { !$0.isCustom }
+        let filtered = pool.filter { activeCabinetFilter.matches($0) }
         switch activeSort {
         case .preset:
             return filtered

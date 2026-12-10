@@ -252,8 +252,8 @@ struct DarkroomPaywallSheet: View {
                         tappableFeatureRow(
                             kind: .darkroomAndMemory,
                             icon: "dial.medium",
-                            title: l10n.tr("无限暗房精修 · 自定义配方 · M1–M3 记忆档"),
-                            detail: l10n.tr("解除 5 张试印上限，不限次数精修导出，无限保存个人调色配方回流相机，解锁全部 3 组快捷键记忆档")
+                            title: l10n.tr("无限暗房精修 · 暗房调色配方 · M1–M3 记忆档"),
+                            detail: l10n.tr("解除 5 张试印上限，不限次数精修导出；支持在暗房内无限保存个人调色配方一键复用，并解锁全部 3 组机身快捷记忆档")
                         )
                         dividerLine.padding(.horizontal, 14)
                         tappableFeatureRow(
@@ -466,7 +466,7 @@ struct Ag47FeatureShowcaseSheet: View {
     private var sheetSubtitle: String {
         switch kind {
         case .filmsAndFilters:   return l10n.tr("以下均为 Ag47 引擎实时渲染的真实成像效果预览")
-        case .darkroomAndMemory: return l10n.tr("不限次数精细调色、保存配方回流相机、3 组快捷键一键切换")
+        case .darkroomAndMemory: return l10n.tr("不限次数精细调色、保存暗房专属配方一键复用、3 组快捷键一键切换")
         case .galleryMounts:     return l10n.tr("以下为 5 款 Ag47+ 展陈装裱及无落款展陈的真实成片效果")
         case .recipeCard:        return l10n.tr("导出照片时可附带一张带二维码与 7 阶色卡的暗房配方海报")
         }
@@ -697,8 +697,8 @@ struct Ag47FeatureShowcaseSheet: View {
             .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 0.7))
 
-            sectionHeader(l10n.tr("无限自定义配方回流相机"))
-            Text(l10n.tr("在暗房微调高光、暗部、反差、颗粒与调色后，可直接存为个人专属配方，立即出现在相机主取景器的胶卷滚轮中实时拍摄。"))
+            sectionHeader(l10n.tr("无限暗房专属调色配方"))
+            Text(l10n.tr("在暗房微调高光、暗部、反差、颗粒与调色后，可存为暗房专属配方，随时在暗房内一键复用到任意底片或生成分享卡（不混入相机物理胶卷）。"))
                 .font(.system(size: 11.5))
                 .foregroundStyle(PlataColors.dimEngraving)
                 .lineSpacing(2)

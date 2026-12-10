@@ -1238,10 +1238,10 @@ struct CameraScreenView: View {
                 .cncRecessedWell(cornerRadius: 23)
             }
 
-            // Quick horizontal film emulsion chips
+            // Quick horizontal film emulsion chips (strictly 8 physical built-in films; custom darkroom recipes stay inside Darkroom only)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
-                    ForEach(recipeStore.stocks) { stock in
+                    ForEach(recipeStore.stocks.filter { !$0.isCustom }) { stock in
                         let isSelected = stock.id == recipeStore.selectedStockId
                         Button {
                             HapticEngine.shared.dialTick()
