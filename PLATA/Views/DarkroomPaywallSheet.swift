@@ -228,7 +228,7 @@ struct DarkroomPaywallSheet: View {
                     // 4 Tappable Plain-Language Feature Rows — each opens a real visual effect showcase!
                     VStack(alignment: .leading, spacing: 0) {
                         HStack {
-                            Text(l10n.tr("升级 Ag47+ 包含以下权益"))
+                            Text(l10n.tr("升级完整版包含以下功能"))
                                 .font(.system(size: 10.5, weight: .bold))
                                 .foregroundStyle(PlataColors.satinSilverMid)
                             Spacer()
@@ -742,31 +742,33 @@ struct Ag47FeatureShowcaseSheet: View {
         return VStack(alignment: .leading, spacing: 16) {
             sectionHeader(l10n.tr("5 款 Ag47+ 博物馆展陈装裱"))
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(proMats) { mat in
-                    VStack(spacing: 6) {
+                    VStack(spacing: 5) {
                         if let img = renderedMountThumbs[mat] {
                             Image(uiImage: img)
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
-                                .frame(height: 158)
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .frame(height: 112)
+                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                         } else {
-                            Color(white: 0.10).frame(height: 158)
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            Color(white: 0.10).frame(height: 112)
+                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                                 .overlay(ProgressView().tint(.white.opacity(0.5)))
                         }
-                        HStack(spacing: 5) {
+                        HStack(spacing: 3) {
                             Text(mat.shortZh)
-                                .font(.system(size: 11.5, weight: .bold))
+                                .font(.system(size: 10.2, weight: .bold))
                                 .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                             Ag47ProMicroBadge(compact: true)
                         }
                     }
-                    .padding(8)
+                    .padding(6)
                     .frame(maxWidth: .infinity)
-                    .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 0.7))
+                    .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 0.7))
                 }
             }
 

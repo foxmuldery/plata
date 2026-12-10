@@ -84,21 +84,21 @@ sealed class Ag47PaywallContext {
     @Composable
     fun pillTag(): String = when (this) {
         General -> tr("Ag47+ · 一次永久买断")
-        is ProFilm -> trf("正在试看 %@ · Ag47+ 专属胶卷", code)
-        is ProFilter -> trf("正在试看 %@ · Ag47+ 特效滤镜", title)
-        is ProMount -> trf("正在预览 %@ · Ag47+ 画廊装裱", name)
-        is MemorySlot -> trf("%@ · Ag47+ 机身记忆档", label)
-        RecipeCard -> tr("Ag47+ · 暗房配方分享卡")
-        BrandStamp -> tr("Ag47+ · 隐藏边框 • Ag47 落款")
+        is ProFilm -> trf("正在试看 %@ · Ag+ 专属胶卷", code)
+        is ProFilter -> trf("正在试看 %@ · Ag+ 特效滤镜", title)
+        is ProMount -> trf("正在预览 %@ · Ag+ 画廊装裱", name)
+        is MemorySlot -> trf("%@ · Ag+ 机身记忆档", label)
+        RecipeCard -> tr("Ag+ · 暗房配方分享卡")
+        BrandStamp -> tr("Ag+ · 隐藏边框 • Ag47 落款")
         DarkroomPrints -> tr("免费试印已用完 · 无限暗房导出")
-        CustomRecipe -> tr("Ag47+ · 自定义调色配方")
+        CustomRecipe -> tr("Ag+ · 自定义调色配方")
     }
 
     @Composable
     fun headline(): String = when (this) {
         General -> tr("一次买断 · 解锁全部胶卷、滤镜与暗房")
-        is ProFilm -> trf("解锁 %@ 与全部 Ag47+ 权益", code)
-        is ProFilter -> trf("解锁 %@ 与全部 Ag47+ 权益", title)
+        is ProFilm -> trf("解锁 %@ 与全部完整功能", code)
+        is ProFilter -> trf("解锁 %@ 与全部完整功能", title)
         is ProMount -> trf("解锁「%@」与全部 7 款画廊装裱", name)
         is MemorySlot -> trf("解锁 %@ 与完整 M1–M3 机身记忆档", label)
         RecipeCard -> tr("解锁暗房配方分享卡与 7 阶色卡")
@@ -416,7 +416,7 @@ fun Ag47PaywallSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = tr("升级 Ag47+ 包含以下权益"),
+                        text = tr("升级完整版包含以下功能"),
                         color = PlataColors.BrushedSilverMid,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold
@@ -880,27 +880,27 @@ private fun Ag47FeatureShowcaseModal(
                         PrintMatStyle.DOUBLE_RULE,
                         PrintMatStyle.INSTANT_PLATE
                     )
-                    proMats.chunked(2).forEach { pair ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            pair.forEach { mat ->
+                    proMats.chunked(3).forEach { rowMats ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowMats.forEach { mat ->
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(11.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(Color(0xFF0A0B0D))
-                                        .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
-                                        .padding(8.dp),
+                                        .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+                                        .padding(6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    ShowcaseMountFramePreview(mat = mat, sample = daySample, showBrand = true)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(tr(mat.labelZh), color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    ShowcaseMountFramePreview(mat = mat, sample = daySample, showBrand = true, compact = true)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(tr(mat.labelZh), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Ag47ProMicroBadge(compact = true)
                                     }
                                 }
                             }
-                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                            repeat(3 - rowMats.size) { Spacer(modifier = Modifier.weight(1f)) }
                         }
                     }
 
@@ -1024,7 +1024,7 @@ private fun ShowcaseMemoryRow(slot: String, free: Boolean, spec: String) {
 }
 
 @Composable
-private fun ShowcaseMountFramePreview(mat: PrintMatStyle, sample: Bitmap?, showBrand: Boolean) {
+private fun ShowcaseMountFramePreview(mat: PrintMatStyle, sample: Bitmap?, showBrand: Boolean, compact: Boolean = false) {
     val isDark = mat == PrintMatStyle.OBSIDIAN_MAT || mat == PrintMatStyle.FILM_STRIP
     val bg = when (mat) {
         PrintMatStyle.OBSIDIAN_MAT, PrintMatStyle.FILM_STRIP -> Color(0xFF141416)
@@ -1036,7 +1036,7 @@ private fun ShowcaseMountFramePreview(mat: PrintMatStyle, sample: Bitmap?, showB
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(148.dp)
+            .height(if (compact) 110.dp else 148.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(bg)
             .border(if (mat == PrintMatStyle.DOUBLE_RULE) 1.5.dp else 0.7.dp, if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f), RoundedCornerShape(6.dp))

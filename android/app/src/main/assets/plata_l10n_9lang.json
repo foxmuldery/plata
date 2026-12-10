@@ -7195,5 +7195,95 @@
     "fr": "Idéal en carrousel 2 vues : vue 1 sans texte, vue 2 avec film, filtre, réglages et QR code scannable dans Ag47 en 1 clic (importation toujours gratuite).",
     "es": "Ideal para carrusel de 2 fotos: la primera limpia y la segunda con película, filtro, ajustes y código QR escaneable en Ag47 (importar siempre es gratis).",
     "it": "Perfetto per post a 2 foto: la prima pulita e la seconda con pellicola, filtro, parametri e QR code scansionabile in Ag47 (importazione sempre gratis)."
+  },
+  "正在试看 %@ · Ag+ 专属胶卷": {
+    "zh-Hant": "正在試看 %@ · Ag+ 專屬底片",
+    "en": "Previewing %@ · Ag+ Film",
+    "ja": "%@ を試写中・Ag+ 専用フィルム",
+    "ko": "%@ 미리보기 중 · Ag+ 전용 필름",
+    "de": "Vorschau %@ · Ag+ Film",
+    "fr": "Aperçu %@ · Film Ag+",
+    "es": "Vista previa %@ · Película Ag+",
+    "it": "Anteprima %@ · Pellicola Ag+"
+  },
+  "正在试看 %@ · Ag+ 特效滤镜": {
+    "zh-Hant": "正在試看 %@ · Ag+ 特效濾鏡",
+    "en": "Previewing %@ · Ag+ Glass Filter",
+    "ja": "%@ を試写中・Ag+ 特殊フィルター",
+    "ko": "%@ 미리보기 중 · Ag+ 특수 필터",
+    "de": "Vorschau %@ · Ag+ Glasfilter",
+    "fr": "Aperçu %@ · Filtre Ag+",
+    "es": "Vista previa %@ · Filtro Ag+",
+    "it": "Anteprima %@ · Filtro Ag+"
+  },
+  "正在预览 %@ · Ag+ 画廊装裱": {
+    "zh-Hant": "正在預覽 %@ · Ag+ 畫廊裝裱",
+    "en": "Previewing %@ · Ag+ Gallery Mount",
+    "ja": "%@ をプレビュー中・Ag+ ギャラリー額装",
+    "ko": "%@ 미리보기 중 · Ag+ 갤러리 액자",
+    "de": "Vorschau %@ · Ag+ Galerierahmen",
+    "fr": "Aperçu %@ · Cadre Ag+",
+    "es": "Vista previa %@ · Marco Ag+",
+    "it": "Anteprima %@ · Cornice Ag+"
+  },
+  "%@ · Ag+ 机身记忆档": {
+    "zh-Hant": "%@ · Ag+ 機身記憶檔",
+    "en": "%@ · Ag+ Memory Bank",
+    "ja": "%@ · Ag+ ボディメモリー",
+    "ko": "%@ · Ag+ 바디 메모리",
+    "de": "%@ · Ag+ Kameraspeicher",
+    "fr": "%@ · Mémoire Ag+",
+    "es": "%@ · Memoria Ag+",
+    "it": "%@ · Memoria Ag+"
+  },
+  "Ag+ · 暗房配方分享卡": {
+    "zh-Hant": "Ag+ · 暗房配方分享卡",
+    "en": "Ag+ · Shareable Recipe Card",
+    "ja": "Ag+ · 暗室レシピ共有カード",
+    "ko": "Ag+ · 암실 레시피 공유 카드",
+    "de": "Ag+ · Teilbare Rezeptkarte",
+    "fr": "Ag+ · Carte Recette",
+    "es": "Ag+ · Tarjeta de receta",
+    "it": "Ag+ · Scheda ricetta"
+  },
+  "Ag+ · 隐藏边框 • Ag47 落款": {
+    "zh-Hant": "Ag+ · 隱藏邊框 • Ag47 落款",
+    "en": "Ag+ · Hide Border • Ag47 Plaque",
+    "ja": "Ag+ · 枠内 • Ag47 ロゴを非表示",
+    "ko": "Ag+ · 테두리 • Ag47 각인 숨기기",
+    "de": "Ag+ · Rahmen-Zeichen ausblenden",
+    "fr": "Ag+ · Masquer la marque • Ag47",
+    "es": "Ag+ · Ocultar firma • Ag47",
+    "it": "Ag+ · Nascondi firma • Ag47"
+  },
+  "Ag+ · 自定义调色配方": {
+    "zh-Hant": "Ag+ · 自訂調色配方",
+    "en": "Ag+ · Custom Recipes",
+    "ja": "Ag+ · カスタムレシピ",
+    "ko": "Ag+ · 커스텀 레시피",
+    "de": "Ag+ · Eigene Rezepte",
+    "fr": "Ag+ · Recettes personnalisées",
+    "es": "Ag+ · Recetas propias",
+    "it": "Ag+ · Ricette personalizzate"
+  },
+  "解锁 %@ 与全部完整功能": {
+    "zh-Hant": "解鎖 %@ 與全部完整功能",
+    "en": "Unlock %@ & All Full Features",
+    "ja": "%@ と全てのフル機能を解放",
+    "ko": "%@ 및 모든 전체 기능 잠금 해제",
+    "de": "%@ & alle Vollfunktionen freischalten",
+    "fr": "Débloquer %@ et toutes les fonctions",
+    "es": "Desbloquear %@ y todas las funciones",
+    "it": "Sblocca %@ e tutte le funzioni"
+  },
+  "升级完整版包含以下功能": {
+    "zh-Hant": "升級完整版包含以下功能",
+    "en": "Included in Full Version",
+    "ja": "フル版に含まれる機能",
+    "ko": "정식 버전 포함 기능",
+    "de": "In der Vollversion enthalten",
+    "fr": "Inclus dans la version complète",
+    "es": "Incluido en la versión completa",
+    "it": "Incluso nella versione completa"
   }
 }

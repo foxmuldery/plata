@@ -30,14 +30,14 @@ enum Ag47PaywallContext: Identifiable, Equatable {
     var pillTag: String {
         switch self {
         case .general:              return PlataL10n.translate("Ag47+ · 一次永久买断")
-        case .proFilm(let c):       return PlataL10n.translateFormat("正在试看 %@ · Ag47+ 专属胶卷", c)
-        case .proFilter(let t):     return PlataL10n.translateFormat("正在试看 %@ · Ag47+ 特效滤镜", t)
-        case .proMount(let n):      return PlataL10n.translateFormat("正在预览 %@ · Ag47+ 画廊装裱", n)
-        case .memorySlot(let l):    return PlataL10n.translateFormat("%@ · Ag47+ 机身记忆档", l)
-        case .recipeCard:           return PlataL10n.translate("Ag47+ · 暗房配方分享卡")
-        case .brandStamp:           return PlataL10n.translate("Ag47+ · 隐藏边框 • Ag47 落款")
+        case .proFilm(let c):       return PlataL10n.translateFormat("正在试看 %@ · Ag+ 专属胶卷", c)
+        case .proFilter(let t):     return PlataL10n.translateFormat("正在试看 %@ · Ag+ 特效滤镜", t)
+        case .proMount(let n):      return PlataL10n.translateFormat("正在预览 %@ · Ag+ 画廊装裱", n)
+        case .memorySlot(let l):    return PlataL10n.translateFormat("%@ · Ag+ 机身记忆档", l)
+        case .recipeCard:           return PlataL10n.translate("Ag+ · 暗房配方分享卡")
+        case .brandStamp:           return PlataL10n.translate("Ag+ · 隐藏边框 • Ag47 落款")
         case .darkroomPrints:       return PlataL10n.translate("免费试印已用完 · 无限暗房导出")
-        case .customRecipe:         return PlataL10n.translate("Ag47+ · 自定义调色配方")
+        case .customRecipe:         return PlataL10n.translate("Ag+ · 自定义调色配方")
         }
     }
 
@@ -46,9 +46,9 @@ enum Ag47PaywallContext: Identifiable, Equatable {
         case .general:
             return PlataL10n.translate("一次买断 · 解锁全部胶卷、滤镜与暗房")
         case .proFilm(let c):
-            return PlataL10n.translateFormat("解锁 %@ 与全部 Ag47+ 权益", c)
+            return PlataL10n.translateFormat("解锁 %@ 与全部完整功能", c)
         case .proFilter(let t):
-            return PlataL10n.translateFormat("解锁 %@ 与全部 Ag47+ 权益", t)
+            return PlataL10n.translateFormat("解锁 %@ 与全部完整功能", t)
         case .proMount(let n):
             return PlataL10n.translateFormat("解锁「%@」与全部 7 款画廊装裱", n)
         case .memorySlot(let l):
