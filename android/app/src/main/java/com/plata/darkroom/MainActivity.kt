@@ -41,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -1091,7 +1093,11 @@ private fun PlataAppRoot(
         onDispose { activity.onVolumeShutterKey = null }
     }
 
-    CompositionLocalProvider(LocalAppLanguage provides appLanguage) {
+    // Lock physical camera/darkroom hardware chassis to LTR even under Arabic system/app locale (Arabic BiDi text renders natively inside Text)
+    CompositionLocalProvider(
+        LocalAppLanguage provides appLanguage,
+        LocalLayoutDirection provides LayoutDirection.Ltr
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         when {
             paywallContext != null -> {

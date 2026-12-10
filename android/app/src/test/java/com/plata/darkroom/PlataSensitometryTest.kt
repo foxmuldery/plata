@@ -425,7 +425,7 @@ class PlataSensitometryTest {
     @Test
     fun v192NineLanguageJsonBundleCoversAllCoreScreens() {
         val tableCount = com.plata.darkroom.model.PlataL10n.tableSize()
-        assertTrue("Expected >= 250 localized keys in plata_l10n_9lang.json, got $tableCount", tableCount >= 250)
+        assertTrue("Expected >= 875 localized keys in plata_l10n_9lang.json, got $tableCount", tableCount >= 875)
 
         val nonZhHansLocales = listOf(
             com.plata.darkroom.model.AppLanguage.ZH_HANT,
@@ -435,7 +435,17 @@ class PlataSensitometryTest {
             com.plata.darkroom.model.AppLanguage.DE,
             com.plata.darkroom.model.AppLanguage.FR,
             com.plata.darkroom.model.AppLanguage.ES,
-            com.plata.darkroom.model.AppLanguage.IT
+            com.plata.darkroom.model.AppLanguage.IT,
+            com.plata.darkroom.model.AppLanguage.PT,
+            com.plata.darkroom.model.AppLanguage.RU,
+            com.plata.darkroom.model.AppLanguage.TR,
+            com.plata.darkroom.model.AppLanguage.TH,
+            com.plata.darkroom.model.AppLanguage.ID,
+            com.plata.darkroom.model.AppLanguage.VI,
+            com.plata.darkroom.model.AppLanguage.NL,
+            com.plata.darkroom.model.AppLanguage.PL,
+            com.plata.darkroom.model.AppLanguage.SV,
+            com.plata.darkroom.model.AppLanguage.AR
         )
         val coreKeys = listOf(
             "机械音效",
@@ -445,7 +455,9 @@ class PlataSensitometryTest {
             "银盐冲印完成",
             "导出印相表",
             "PEEK · 松手即灭",
-            "‹ 相机"
+            "‹ 相机",
+            "暗房调色卡",
+            "个人署名"
         )
         for (lang in nonZhHansLocales) {
             for (key in coreKeys) {

@@ -919,15 +919,20 @@ final class PlataEngineTests: XCTestCase {
     }
 
     func testV170NineLanguagePhotographyTerminology() {
-        let concreteLocales: [AppLanguage] = [.zhHans, .zhHant, .en, .ja, .ko, .de, .fr, .es, .it]
-        XCTAssertEqual(concreteLocales.count, 9)
+        let concreteLocales: [AppLanguage] = [
+            .zhHans, .zhHant, .en, .ja, .ko, .de, .fr, .es, .it,
+            .pt, .ru, .tr, .th, .idLang, .vi, .nl, .pl, .sv, .ar
+        ]
+        XCTAssertEqual(concreteLocales.count, 19)
         for lang in concreteLocales {
             XCTAssertFalse(PlataL10n.string(for: .darkroomTitle, in: lang).isEmpty)
             XCTAssertFalse(PlataL10n.string(for: .rawPipelineTitle, in: lang).isEmpty)
             XCTAssertFalse(PlataL10n.string(for: .paperBoxLabel, in: lang).isEmpty)
+            XCTAssertFalse(PlataL10n.string(for: .languageTitle, in: lang).isEmpty)
         }
         XCTAssertEqual(PlataL10n.string(for: .darkroomTitle, in: .ja), "銀塩暗室")
         XCTAssertEqual(PlataL10n.string(for: .darkroomTitle, in: .de), "Dunkelkammer")
+        XCTAssertEqual(PlataL10n.string(for: .darkroomTitle, in: .ar), "الغرفة المظلمة")
         XCTAssertEqual(PlataL10n.string(for: .grade, in: .ja), "号数")
         XCTAssertEqual(PlataL10n.string(for: .toningSelenium, in: .ja), "セレン")
     }
@@ -992,9 +997,12 @@ final class PlataEngineTests: XCTestCase {
         defer { PlataL10n.shared.language = prevLang }
 
         let table = PlataL10n.phraseTable
-        XCTAssertGreaterThanOrEqual(table.count, 250, "Bundled plata_l10n_9lang.json must contain >= 250 localized phrases")
+        XCTAssertGreaterThanOrEqual(table.count, 875, "Bundled plata_l10n_9lang.json must contain >= 875 localized phrases across 19 locales")
 
-        let targetLangCodes = ["zh-Hant", "en", "ja", "ko", "de", "fr", "es", "it"]
+        let targetLangCodes = [
+            "zh-Hant", "en", "ja", "ko", "de", "fr", "es", "it",
+            "pt", "ru", "tr", "th", "id", "vi", "nl", "pl", "sv", "ar"
+        ]
         for (zhKey, translations) in table {
             for code in targetLangCodes {
                 let val = translations[code]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -1011,9 +1019,14 @@ final class PlataEngineTests: XCTestCase {
             "双浴补偿显影（大光比高光耗尽刹车）",
             "DODGE & BURN · 物理线性加减光",
             "触即击发 · 左右横滑盲切估焦 · 长按上方瞥视",
-            "显影定影中 · 银盐接触印相表生成"
+            "显影定影中 · 银盐接触印相表生成",
+            "暗房调色卡",
+            "个人署名"
         ]
-        let nonSimplifiedLocales: [AppLanguage] = [.zhHant, .en, .ja, .ko, .de, .fr, .es, .it]
+        let nonSimplifiedLocales: [AppLanguage] = [
+            .zhHant, .en, .ja, .ko, .de, .fr, .es, .it,
+            .pt, .ru, .tr, .th, .idLang, .vi, .nl, .pl, .sv, .ar
+        ]
         for lang in nonSimplifiedLocales {
             for key in coreKeys {
                 let localized = PlataL10n.translate(key, in: lang)
@@ -1517,7 +1530,7 @@ final class PlataEngineTests: XCTestCase {
         let dict = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: [String: String]])
         for requiredKey in ["出片分享台", "进入出片分享台", "进入银盐暗房", "拍摄黑白照片", "取消自拍倒计时"] {
             let translations = try XCTUnwrap(dict[requiredKey], "Missing L10n key: \(requiredKey)")
-            XCTAssertEqual(translations.count, 8, "Key \(requiredKey) must provide all 8 non-zh-Hans translations")
+            XCTAssertEqual(translations.count, 18, "Key \(requiredKey) must provide all 18 non-zh-Hans translations")
         }
     }
 

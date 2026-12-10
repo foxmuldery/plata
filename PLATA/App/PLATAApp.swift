@@ -120,6 +120,8 @@ struct PLATAApp: App {
             .environmentObject(recipeStore)
             .environmentObject(negativeVault)
             .environmentObject(storeManager)
+            // Lock physical camera/darkroom mechanical instrument layout to LTR even on Arabic (RTL text still renders natively via CoreText BiDi)
+            .environment(\.layoutDirection, .leftToRight)
             .fullScreenCover(item: $activeDarkroomSession) { session in
                 DarkroomScreenView(
                     initialImage: session.image,
@@ -132,6 +134,7 @@ struct PLATAApp: App {
                 .environmentObject(recipeStore)
                 .environmentObject(negativeVault)
                 .environmentObject(storeManager)
+                .environment(\.layoutDirection, .leftToRight)
             }
             .sheet(item: $incomingRecipePayload) { payload in
                 RecipeImportSheet(initialPayload: payload) { imported in
@@ -183,6 +186,10 @@ struct PLATAApp: App {
             }
             #if DEBUG
             .onAppear {
+                if let langRaw = ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANGUAGE"],
+                   let lang = AppLanguage(rawValue: langRaw) {
+                    PlataL10n.shared.language = lang
+                }
                 if ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1" {
                     OrientationController.shared.apply(.landscape)
                 } else if ProcessInfo.processInfo.environment["PLATA_LAUNCH_PORTRAIT"] == "1" {

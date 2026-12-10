@@ -2070,6 +2070,7 @@ struct DarkroomScreenView: View {
                         .tracking(-0.3)
                         .foregroundStyle(.white)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.74)
                     Text(l10n.trf("%d 张", cards.count))
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(PlataColors.satinSilverLight)
