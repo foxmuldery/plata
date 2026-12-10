@@ -37,11 +37,14 @@ class Ag47LicenseClient(
     private val fingerprintProvider: () -> DeviceFingerprint,
     private val appVersion: String,
     private val baseUrl: String = Ag47LicenseCore.LICENSE_API_BASE,
+    private val fallbackUrls: String = "",
     private val embeddedPublicKeyB64: String = Ag47LicenseCore.EMBEDDED_ED25519_PUBLIC_KEY_B64,
     private val expectedAppId: String = Ag47LicenseCore.APP_ID,
-    private val connectTimeoutMs: Int = 8_000,
-    private val readTimeoutMs: Int = 10_000
+    private val connectTimeoutMs: Int = Ag47LicenseCore.DEFAULT_FAILOVER_TIMEOUT_MS,
+    private val readTimeoutMs: Int = Ag47LicenseCore.DEFAULT_FAILOVER_TIMEOUT_MS
 ) {
+
+    val apiCandidates: List<String> = Ag47LicenseCore.resolveLicenseApiCandidates(baseUrl, fallbackUrls)
 
     /**
      * Re-reads and offline-verifies the persisted certificate on disk.
@@ -59,7 +62,8 @@ class Ag47LicenseClient(
                 nowEpochSec = nowEpochSec,
                 embeddedPublicKeyB64 = embeddedPublicKeyB64,
                 expectedAppId = expectedAppId,
-                lastSeenClockUtc = lastSeen
+                lastSeenClockUtc = lastSeen,
+                localFpHash = fp.fpHash
             )
         ) {
             is LicenseVerificationResult.Valid -> {
@@ -86,20 +90,43 @@ class Ag47LicenseClient(
     }
 
     /**
-     * Activates an activation code (supports pasting full WeChat/Taobao delivery text),
-     * verifies the returned Ed25519 certificate offline, and atomically persists it.
+     * Activates either:
+     * 1) A pure-offline emergency token (`GR-OFFLINE-V1.<payload_b64u>.<sig_b64u>`) with ZERO network requests,
+     *    verified locally via compiled-in Ed25519 public key and persisted atomically; OR
+     * 2) An 18-char online Crockford Base32 + CRC-10 activation code (supports pasting full WeChat/Taobao text),
+     *    sent with primary/backup automatic failover (6s timeout / network / 5xx retry; 4xx never retried).
      */
     fun activate(
         rawInput: String,
         nowEpochSec: Long = System.currentTimeMillis() / 1000L
     ): ActivateResult {
+        val fp = fingerprintProvider()
+
+        // 1) Pure-offline emergency rescue token (GR-OFFLINE-V1): ZERO network calls!
+        when (val offlineParsed = Ag47LicenseCore.parseOfflineRescueToken(rawInput)) {
+            is OfflineRescueParseResult.Valid -> {
+                return verifyAndPersistCertificate(
+                    cert = offlineParsed.cert,
+                    canonicalCode = "",
+                    fp = fp,
+                    nowEpochSec = nowEpochSec,
+                    devices = emptyList(),
+                    httpStatus = null
+                )
+            }
+            is OfflineRescueParseResult.Invalid -> {
+                return ActivateResult.Error(offlineParsed.errorMessage, httpStatus = null)
+            }
+            OfflineRescueParseResult.NotOfflineToken -> Unit
+        }
+
+        // 2) Standard 18-char online Crockford Base32 + CRC-10 code
         val parsed = Ag47LicenseCore.extractAndValidateCode(rawInput)
         val canonicalCode = when (parsed) {
             is CodeParseResult.Valid -> parsed.canonicalCode
             is CodeParseResult.Invalid -> return ActivateResult.Error(parsed.errorMessage, httpStatus = null)
         }
 
-        val fp = fingerprintProvider()
         val bodyJson = MinimalJson.buildObject(
             listOf(
                 "app_id" to expectedAppId,
@@ -112,8 +139,8 @@ class Ag47LicenseClient(
             )
         )
 
-        val resp = postJson("/api/v1/activate", bodyJson)
-            ?: return ActivateResult.Error("无法连接授权服务器，请检查网络后重试。", httpStatus = null)
+        val resp = postJsonWithFailover("/api/v1/activate", bodyJson)
+            ?: return ActivateResult.Error("无法连接授权服务器（主备线路均不可达），请检查网络或使用纯离线应急凭证。", httpStatus = null)
 
         val obj = MinimalJson.parseObject(resp.body)
         val serverError = obj?.string("error")?.takeIf { it.isNotBlank() }
@@ -126,39 +153,14 @@ class Ag47LicenseClient(
                 if (payloadJson.isEmpty() || signatureB64.isEmpty()) {
                     return ActivateResult.Error("服务端返回的授权证书不完整，已拒绝解锁。", httpStatus = 200)
                 }
-                val cert = SignedLicenseCert(payloadJson = payloadJson, signatureB64 = signatureB64)
-                val check = Ag47LicenseCore.verifySignedCertificate(
-                    cert = cert,
-                    localFpParts = fp.fpParts,
+                verifyAndPersistCertificate(
+                    cert = SignedLicenseCert(payloadJson = payloadJson, signatureB64 = signatureB64),
+                    canonicalCode = canonicalCode,
+                    fp = fp,
                     nowEpochSec = nowEpochSec,
-                    embeddedPublicKeyB64 = embeddedPublicKeyB64,
-                    expectedAppId = expectedAppId,
-                    lastSeenClockUtc = null // Fresh online cert calibrates clock relative to issued_at
+                    devices = parseDevices(obj),
+                    httpStatus = 200
                 )
-                when (check) {
-                    is LicenseVerificationResult.Valid -> {
-                        val envelope = PersistedCertEnvelope(cert = cert, canonicalCode = canonicalCode)
-                        try {
-                            store.writeCertEnvelope(envelope)
-                            advanceClockWatermark(nowEpochSec, check.payload.issuedAt)
-                        } catch (_: Exception) {
-                            return ActivateResult.Error("离线证书写入本机失败，请检查存储空间后重试。", httpStatus = 200)
-                        }
-                        // Strict read-back offline verification: only persisted + verified cert counts!
-                        val readBack = evaluateOffline(nowEpochSec)
-                        if (!readBack.isLicensed || readBack.payload == null) {
-                            return ActivateResult.Error(
-                                readBack.errorReason ?: "离线证书落盘后复检失败，已拒绝解锁。",
-                                httpStatus = 200
-                            )
-                        }
-                        val devices = parseDevices(obj)
-                        ActivateResult.Success(cert = cert, payload = readBack.payload, devices = devices)
-                    }
-                    is LicenseVerificationResult.Invalid -> {
-                        ActivateResult.Error(check.reason, httpStatus = 200)
-                    }
-                }
             }
             409 -> {
                 val devices = parseDevices(obj)
@@ -189,6 +191,47 @@ class Ag47LicenseClient(
         }
     }
 
+    private fun verifyAndPersistCertificate(
+        cert: SignedLicenseCert,
+        canonicalCode: String,
+        fp: DeviceFingerprint,
+        nowEpochSec: Long,
+        devices: List<BoundDeviceInfo>,
+        httpStatus: Int?
+    ): ActivateResult {
+        val check = Ag47LicenseCore.verifySignedCertificate(
+            cert = cert,
+            localFpParts = fp.fpParts,
+            nowEpochSec = nowEpochSec,
+            embeddedPublicKeyB64 = embeddedPublicKeyB64,
+            expectedAppId = expectedAppId,
+            lastSeenClockUtc = null,
+            localFpHash = fp.fpHash
+        )
+        return when (check) {
+            is LicenseVerificationResult.Valid -> {
+                val envelope = PersistedCertEnvelope(cert = cert, canonicalCode = canonicalCode)
+                try {
+                    store.writeCertEnvelope(envelope)
+                    advanceClockWatermark(nowEpochSec, check.payload.issuedAt)
+                } catch (_: Exception) {
+                    return ActivateResult.Error("离线证书写入本机失败，请检查存储空间后重试。", httpStatus = httpStatus)
+                }
+                val readBack = evaluateOffline(nowEpochSec)
+                if (!readBack.isLicensed || readBack.payload == null) {
+                    return ActivateResult.Error(
+                        readBack.errorReason ?: "离线证书落盘后复检失败，已拒绝解锁。",
+                        httpStatus = httpStatus
+                    )
+                }
+                ActivateResult.Success(cert = cert, payload = readBack.payload, devices = devices)
+            }
+            is LicenseVerificationResult.Invalid -> {
+                ActivateResult.Error(check.reason, httpStatus = httpStatus)
+            }
+        }
+    }
+
     /**
      * Unbinds a target idle device from the given activation code (`POST /api/v1/unbind`).
      */
@@ -209,8 +252,8 @@ class Ag47LicenseClient(
                 "target_fp_hash" to cleanTarget
             )
         )
-        val resp = postJson("/api/v1/unbind", bodyJson)
-            ?: return UnbindResult.Error("无法连接授权服务器，请检查网络后重试。")
+        val resp = postJsonWithFailover("/api/v1/unbind", bodyJson)
+            ?: return UnbindResult.Error("无法连接授权服务器（主备线路均不可达），请检查网络后重试。")
 
         val obj = MinimalJson.parseObject(resp.body)
         val serverError = obj?.string("error")?.takeIf { it.isNotBlank() }
@@ -317,7 +360,7 @@ class Ag47LicenseClient(
             )
         )
 
-        val resp = postJson("/api/v1/ping", bodyJson) ?: return false
+        val resp = postJsonWithFailover("/api/v1/ping", bodyJson) ?: return false
         if (resp.statusCode in 200..299) {
             store.writeLastPingDayCst(todayCst)
             return true
@@ -349,12 +392,34 @@ class Ag47LicenseClient(
         }
     }
 
-    private data class HttpResp(val statusCode: Int, val body: String)
+    private data class HttpResp(val statusCode: Int, val body: String, val baseUrlUsed: String)
 
-    private fun postJson(path: String, jsonBody: String): HttpResp? {
+    /**
+     * Multi-endpoint automatic failover POST:
+     * - Retries the next candidate on network exception, timeout (default 6s), or HTTP 5xx.
+     * - NEVER retries on HTTP 2xx/3xx/4xx business responses (e.g., 400/403/404/409/429).
+     */
+    private fun postJsonWithFailover(path: String, jsonBody: String): HttpResp? {
+        if (apiCandidates.isEmpty()) return null
+        var lastServer5xx: HttpResp? = null
+        for (candidate in apiCandidates) {
+            val resp = postJsonSingle(candidate, path, jsonBody)
+            if (resp == null) {
+                continue // network error or 6s timeout -> fail over to next endpoint
+            }
+            if (resp.statusCode >= 500) {
+                lastServer5xx = resp
+                continue // 5xx -> fail over to next endpoint
+            }
+            return resp // 2xx/3xx/4xx -> return immediately without retrying
+        }
+        return lastServer5xx
+    }
+
+    private fun postJsonSingle(candidateBase: String, path: String, jsonBody: String): HttpResp? {
         var conn: HttpURLConnection? = null
         return try {
-            val cleanBase = baseUrl.trimEnd('/')
+            val cleanBase = candidateBase.trimEnd('/')
             val url = URL("$cleanBase$path")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -375,7 +440,7 @@ class Ag47LicenseClient(
             val code = conn.responseCode
             val stream: InputStream? = if (code in 200..399) conn.inputStream else conn.errorStream
             val body = stream?.use { readBoundedUtf8(it, MAX_RESPONSE_BYTES) }.orEmpty()
-            HttpResp(code, body)
+            HttpResp(code, body, cleanBase)
         } catch (_: Exception) {
             null
         } finally {

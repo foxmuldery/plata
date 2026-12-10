@@ -473,6 +473,248 @@ class Ag47LicenseTest {
         assertNull("Failed offline ping must not suppress retry later the same day", offlineStore.readLastPingDayCst())
     }
 
+    // ---------- 5. Multi-Endpoint Failover (5xx/Network/Timeout Retry, 4xx No Retry) ----------
+
+    @Test
+    fun multiEndpointFailoverRetriesOn5xxAndNetworkErrorButNeverOn4xx() {
+        val kp = generateJavaEd25519KeyPair()
+        val pubB64 = extractRawEd25519PubB64(kp)
+        val fp = DeviceFingerprint(
+            fpParts = listOf("p0", "p1", "p2"),
+            fpHash = "a1b2c3d4e5f607081122334455667788",
+            deviceName = "Pixel 9 Pro",
+            platform = "Android"
+        )
+        val now = 1_800_000_000L
+        val code = makeValidCode("AG47FA1L0VER1234")
+
+        // 1) URL list parsing (comma/semicolon/whitespace + dedupe + trailing slash trim)
+        val cands = Ag47LicenseCore.resolveLicenseApiCandidates(
+            "https://license.foxlaoy.com/, https://backup.foxlaoy.com/",
+            "https://license.foxlaoy.com; https://backup2.foxlaoy.com"
+        )
+        assertEquals(
+            listOf("https://license.foxlaoy.com", "https://backup.foxlaoy.com", "https://backup2.foxlaoy.com"),
+            cands
+        )
+
+        // 2) Primary 502 -> automatically fails over to Backup 200 and verifies cert!
+        val primaryHits = AtomicInteger(0)
+        val backupHits = AtomicInteger(0)
+        withMockServer({ _, _ ->
+            primaryHits.incrementAndGet()
+            502 to """{"ok":false,"error":"Bad Gateway"}"""
+        }) { primaryUrl ->
+            withMockServer({ _, _ ->
+                backupHits.incrementAndGet()
+                val cert = signTestCert(kp.private, "ag47", fp.fpParts, now - 5, now + 14 * 86400L, null)
+                200 to MinimalJson.buildObject(
+                    listOf(
+                        "ok" to true,
+                        "cert" to mapOf("payload_json" to cert.payloadJson, "signature_b64" to cert.signatureB64)
+                    )
+                )
+            }) { backupUrl ->
+                val store = InMemoryLicenseStore()
+                val client = Ag47LicenseClient(
+                    store = store,
+                    fingerprintProvider = { fp },
+                    appVersion = "2.9.16",
+                    baseUrl = "$primaryUrl, $backupUrl",
+                    embeddedPublicKeyB64 = pubB64,
+                    connectTimeoutMs = 2000,
+                    readTimeoutMs = 2000
+                )
+                val res = client.activate(code, nowEpochSec = now)
+                assertTrue("502 on primary must fail over to backup", res is ActivateResult.Success)
+                assertEquals(1, primaryHits.get())
+                assertEquals(1, backupHits.get())
+                assertTrue(client.evaluateOffline(now).isLicensed)
+            }
+        }
+
+        // 3) Unreachable primary port -> automatically fails over to Backup 200
+        backupHits.set(0)
+        withMockServer({ _, _ ->
+            backupHits.incrementAndGet()
+            val cert = signTestCert(kp.private, "ag47", fp.fpParts, now - 5, now + 14 * 86400L, null)
+            200 to MinimalJson.buildObject(
+                listOf(
+                    "ok" to true,
+                    "cert" to mapOf("payload_json" to cert.payloadJson, "signature_b64" to cert.signatureB64)
+                )
+            )
+        }) { backupUrl ->
+            val store = InMemoryLicenseStore()
+            val client = Ag47LicenseClient(
+                store = store,
+                fingerprintProvider = { fp },
+                appVersion = "2.9.16",
+                baseUrl = "http://127.0.0.1:1, $backupUrl",
+                embeddedPublicKeyB64 = pubB64,
+                connectTimeoutMs = 1000,
+                readTimeoutMs = 1000
+            )
+            val res = client.activate(code, nowEpochSec = now)
+            assertTrue("Network error on primary must fail over to backup", res is ActivateResult.Success)
+            assertEquals(1, backupHits.get())
+        }
+
+        // 4) Primary 403 business error -> MUST NOT retry backup!
+        primaryHits.set(0)
+        backupHits.set(0)
+        withMockServer({ _, _ ->
+            primaryHits.incrementAndGet()
+            403 to """{"ok":false,"risk_locked":true,"error":"风控锁码"}"""
+        }) { primaryUrl ->
+            withMockServer({ _, _ ->
+                backupHits.incrementAndGet()
+                200 to "{}"
+            }) { backupUrl ->
+                val client = Ag47LicenseClient(
+                    store = InMemoryLicenseStore(),
+                    fingerprintProvider = { fp },
+                    appVersion = "2.9.16",
+                    baseUrl = "$primaryUrl,$backupUrl",
+                    embeddedPublicKeyB64 = pubB64
+                )
+                val res = client.activate(code, nowEpochSec = now)
+                assertTrue(res is ActivateResult.Forbidden)
+                assertEquals(1, primaryHits.get())
+                assertEquals("4xx must NEVER fail over to backup endpoint", 0, backupHits.get())
+            }
+        }
+    }
+
+    // ---------- 6. Pure-Offline Emergency Rescue Token (GR-OFFLINE-V1) ----------
+
+    @Test
+    fun offlineRescueTokenVerifiesZeroNetworkSupportsFpPrefixAnd31DayOfflineAnyCap() {
+        val kp = generateJavaEd25519KeyPair()
+        val pubB64 = extractRawEd25519PubB64(kp)
+        val fp = DeviceFingerprint(
+            fpParts = listOf("p0", "p1", "p2"),
+            fpHash = "a1b2c3d4e5f607081122334455667788",
+            deviceName = "Offline Camera Phone",
+            platform = "Android"
+        )
+        val otherFp = fp.copy(fpHash = "ffffffff000000001122334455667788")
+        val now = 1_800_000_000L
+
+        fun buildOfflineToken(
+            appId: String,
+            fpPart0: String,
+            issuedAt: Long,
+            expiresAt: Long?,
+            graceUntil: Long,
+            signingKey: PrivateKey = kp.private
+        ): String {
+            val cert = signTestCert(
+                privateKey = signingKey,
+                appId = appId,
+                fpParts = listOf(fpPart0, "", ""),
+                issuedAt = issuedAt,
+                graceUntil = graceUntil,
+                expiresAt = expiresAt,
+                plan = "offline_rescue",
+                licId = "OFF-AG4701"
+            )
+            val pB64u = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(cert.payloadJson.toByteArray(Charsets.UTF_8))
+            val sigRaw = Base64.getDecoder().decode(cert.signatureB64)
+            val sB64u = Base64.getUrlEncoder().withoutPadding().encodeToString(sigRaw)
+            return "GR-OFFLINE-V1.$pB64u.$sB64u"
+        }
+
+        // Point client at unreachable port 1 -> proves ZERO network calls are attempted!
+        val store = InMemoryLicenseStore()
+        val client = Ag47LicenseClient(
+            store = store,
+            fingerprintProvider = { fp },
+            appVersion = "2.9.16",
+            baseUrl = "http://127.0.0.1:1",
+            embeddedPublicKeyB64 = pubB64,
+            connectTimeoutMs = 300,
+            readTimeoutMs = 300
+        )
+
+        // 1) Single-device FP_PREFIX (8-char prefix) embedded inside WeChat support text -> unlocks offline!
+        val singleDevToken = buildOfflineToken(
+            appId = "ag47",
+            fpPart0 = "FP_PREFIX:A1B2C3D4",
+            issuedAt = now - 60,
+            expiresAt = null,
+            graceUntil = now + 3650L * 86400L
+        )
+        val res1 = client.activate("断网应急凭证如下，直接粘贴：\n$singleDevToken\n无需联网", nowEpochSec = now)
+        assertTrue("Valid FP_PREFIX GR-OFFLINE-V1 must activate with zero network", res1 is ActivateResult.Success)
+        assertTrue(client.evaluateOffline(now).isLicensed)
+        assertEquals("offline_rescue", client.evaluateOffline(now).payload?.plan)
+
+        // 2) Wrong device with same FP_PREFIX token -> REJECT
+        val otherClient = Ag47LicenseClient(
+            store = InMemoryLicenseStore(),
+            fingerprintProvider = { otherFp },
+            appVersion = "2.9.16",
+            baseUrl = "http://127.0.0.1:1",
+            embeddedPublicKeyB64 = pubB64
+        )
+        val wrongDevRes = otherClient.activate(singleDevToken, nowEpochSec = now)
+        assertTrue("FP_PREFIX mismatch must reject", wrongDevRes is ActivateResult.Error)
+        assertFalse(otherClient.evaluateOffline(now).isLicensed)
+
+        // 3) Too-short FP_PREFIX (< 8 chars) -> REJECT
+        val shortPrefixToken = buildOfflineToken("ag47", "FP_PREFIX:a1b2c3", now - 60, null, now + 30 * 86400L)
+        assertTrue(client.activate(shortPrefixToken, nowEpochSec = now) is ActivateResult.Error)
+
+        // 4) Cross-app GR-OFFLINE-V1 (`app_id = "gaoren-tiku"`) -> REJECT
+        val crossAppToken = buildOfflineToken("gaoren-tiku", "FP_PREFIX:a1b2c3d4", now - 60, null, now + 30 * 86400L)
+        assertTrue(client.activate(crossAppToken, nowEpochSec = now) is ActivateResult.Error)
+
+        // 5) OFFLINE_ANY universal rescue <= 31 days -> ALLOW on any device
+        val okAnyToken = buildOfflineToken(
+            appId = "ag47",
+            fpPart0 = "OFFLINE_ANY",
+            issuedAt = now - 60,
+            expiresAt = now - 60 + 14L * 86400L,
+            graceUntil = now - 60 + 14L * 86400L
+        )
+        val okAnyRes = otherClient.activate(okAnyToken, nowEpochSec = now)
+        assertTrue("<=31d OFFLINE_ANY must succeed on any device", okAnyRes is ActivateResult.Success)
+        assertTrue(otherClient.evaluateOffline(now).isLicensed)
+
+        // 6) OFFLINE_ANY > 31 days OR lifetime (expires_at == null) -> REJECT
+        val badAny35d = buildOfflineToken(
+            appId = "ag47",
+            fpPart0 = "OFFLINE_ANY",
+            issuedAt = now - 60,
+            expiresAt = now - 60 + 35L * 86400L,
+            graceUntil = now - 60 + 35L * 86400L
+        )
+        val badAnyLifetime = buildOfflineToken(
+            appId = "ag47",
+            fpPart0 = "OFFLINE_ANY",
+            issuedAt = now - 60,
+            expiresAt = null,
+            graceUntil = now + 365L * 86400L
+        )
+        val freshStoreClient = Ag47LicenseClient(
+            store = InMemoryLicenseStore(),
+            fingerprintProvider = { otherFp },
+            appVersion = "2.9.16",
+            baseUrl = "http://127.0.0.1:1",
+            embeddedPublicKeyB64 = pubB64
+        )
+        assertTrue(">31d OFFLINE_ANY must reject", freshStoreClient.activate(badAny35d, nowEpochSec = now) is ActivateResult.Error)
+        assertTrue("Lifetime OFFLINE_ANY must reject", freshStoreClient.activate(badAnyLifetime, nowEpochSec = now) is ActivateResult.Error)
+        assertFalse(freshStoreClient.evaluateOffline(now).isLicensed)
+
+        // 7) Tampered signature on GR-OFFLINE-V1 -> REJECT
+        val attackerKp = generateJavaEd25519KeyPair()
+        val forgedToken = buildOfflineToken("ag47", "FP_PREFIX:a1b2c3d4", now - 60, null, now + 30 * 86400L, signingKey = attackerKp.private)
+        assertTrue(freshStoreClient.activate(forgedToken, nowEpochSec = now) is ActivateResult.Error)
+    }
+
     // ---------- Test Helpers ----------
 
     private class InMemoryLicenseStore : Ag47LicenseStore {
@@ -513,13 +755,15 @@ class Ag47LicenseTest {
         fpParts: List<String>,
         issuedAt: Long,
         graceUntil: Long,
-        expiresAt: Long?
+        expiresAt: Long?,
+        plan: String = "lifetime_v2",
+        licId: String = "LIC-AG47TEST01"
     ): SignedLicenseCert {
         val payloadJson = MinimalJson.buildObject(
             listOf(
                 "app_id" to appId,
-                "lic_id" to "LIC-AG47TEST01",
-                "plan" to "lifetime_v2",
+                "lic_id" to licId,
+                "plan" to plan,
                 "features" to listOf("all_pro_local"),
                 "fp_parts" to fpParts,
                 "issued_at" to issuedAt,

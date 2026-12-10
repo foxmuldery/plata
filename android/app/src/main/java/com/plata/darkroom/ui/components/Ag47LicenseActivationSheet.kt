@@ -49,6 +49,7 @@ import com.plata.darkroom.license.Ag47LicenseCore
 import com.plata.darkroom.license.BoundDeviceInfo
 import com.plata.darkroom.license.CodeParseResult
 import com.plata.darkroom.license.OfflineLicenseSnapshot
+import com.plata.darkroom.license.OfflineRescueParseResult
 import com.plata.darkroom.model.LocalAppLanguage
 import com.plata.darkroom.model.PlataL10n
 import com.plata.darkroom.model.tr
@@ -93,9 +94,15 @@ fun Ag47LicenseActivationSheet(
     var deviceFullState by remember { mutableStateOf<ActivateResult.DeviceFull?>(null) }
     var unbindingFpHash by remember { mutableStateOf<String?>(null) }
 
-    val localParse: CodeParseResult? = remember(rawInput) {
-        if (rawInput.isBlank()) null else Ag47LicenseCore.extractAndValidateCode(rawInput)
+    val offlineParse: OfflineRescueParseResult = remember(rawInput) {
+        if (rawInput.isBlank()) OfflineRescueParseResult.NotOfflineToken
+        else Ag47LicenseCore.parseOfflineRescueToken(rawInput)
     }
+    val localParse: CodeParseResult? = remember(rawInput, offlineParse) {
+        if (rawInput.isBlank() || offlineParse !is OfflineRescueParseResult.NotOfflineToken) null
+        else Ag47LicenseCore.extractAndValidateCode(rawInput)
+    }
+    val deviceCode8 = remember(fp) { fp.fpHash.take(8).uppercase() }
 
     fun handleActivateResult(result: ActivateResult) {
         when (result) {
@@ -249,43 +256,45 @@ fun Ag47LicenseActivationSheet(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
-                                .clickable(enabled = !isBusy) {
-                                    audio.playFilterClick()
-                                    isBusy = true
-                                    errorMessage = null
-                                    statusMessage = t("正在联网刷新离线证书…")
-                                    scope.launch {
-                                        val ok = licenseManager.silentRenewIfNeeded(force = true)
-                                        val updated = licenseManager.evaluateOffline()
-                                        snapshot = updated
-                                        isBusy = false
-                                        if (ok && updated.isLicensed) {
-                                            statusMessage = t("离线证书已刷新并延长宽限期")
-                                            onLicenseChanged(updated, t("离线证书已续租"))
-                                        } else if (!updated.isLicensed) {
-                                            statusMessage = null
-                                            errorMessage = updated.errorReason ?: t("授权已失效或被封禁，请重新激活")
-                                            onLicenseChanged(updated, null)
-                                        } else {
-                                            statusMessage = null
-                                            errorMessage = t("当前网络不可用，原有离线证书在宽限期内仍可正常使用")
+                        if (!snapshot.canonicalCode.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                                    .clickable(enabled = !isBusy) {
+                                        audio.playFilterClick()
+                                        isBusy = true
+                                        errorMessage = null
+                                        statusMessage = t("正在联网刷新离线证书…")
+                                        scope.launch {
+                                            val ok = licenseManager.silentRenewIfNeeded(force = true)
+                                            val updated = licenseManager.evaluateOffline()
+                                            snapshot = updated
+                                            isBusy = false
+                                            if (ok && updated.isLicensed) {
+                                                statusMessage = t("离线证书已刷新并延长宽限期")
+                                                onLicenseChanged(updated, t("离线证书已续租"))
+                                            } else if (!updated.isLicensed) {
+                                                statusMessage = null
+                                                errorMessage = updated.errorReason ?: t("授权已失效或被封禁，请重新激活")
+                                                onLicenseChanged(updated, null)
+                                            } else {
+                                                statusMessage = null
+                                                errorMessage = t("当前网络不可用，原有离线证书在宽限期内仍可正常使用")
+                                            }
                                         }
                                     }
-                                }
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = tr("刷新证书"),
-                                color = Color.White,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = tr("刷新证书"),
+                                    color = Color.White,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
@@ -379,33 +388,33 @@ fun Ag47LicenseActivationSheet(
                 }
 
                 Text(
-                    text = tr("支持直接整段粘贴微信/淘宝/小红书发货消息，自动提取 18 位激活码并纠错（O→0、I/L→1）。"),
+                    text = tr("支持直接整段粘贴微信/淘宝/小红书发货消息（自动提取 18 位激活码并纠错 O→0、I/L→1），或直接粘贴 GR-OFFLINE-V1 纯离线应急凭证。"),
                     color = PlataColors.TextMuted,
                     fontSize = 10.5.sp,
                     lineHeight = 15.sp
                 )
+
+                val inputBorderColor = when {
+                    offlineParse is OfflineRescueParseResult.Valid || localParse is CodeParseResult.Valid ->
+                        LicenseGreen.copy(alpha = 0.55f)
+                    offlineParse is OfflineRescueParseResult.Invalid || localParse is CodeParseResult.Invalid ->
+                        LicenseAmber.copy(alpha = 0.45f)
+                    else -> Color.White.copy(alpha = 0.14f)
+                }
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(9.dp))
                         .background(Color(0xFF17191E))
-                        .border(
-                            0.9.dp,
-                            when (localParse) {
-                                is CodeParseResult.Valid -> LicenseGreen.copy(alpha = 0.55f)
-                                is CodeParseResult.Invalid -> LicenseAmber.copy(alpha = 0.45f)
-                                null -> Color.White.copy(alpha = 0.14f)
-                            },
-                            RoundedCornerShape(9.dp)
-                        )
+                        .border(0.9.dp, inputBorderColor, RoundedCornerShape(9.dp))
                         .padding(horizontal = 12.dp, vertical = 11.dp)
                 ) {
                     if (rawInput.isEmpty()) {
                         Text(
-                            text = "XXXX-XXXX-XXXX-XXXX-XX",
+                            text = "XXXX-XXXX-XXXX-XXXX-XX  /  GR-OFFLINE-V1...",
                             color = PlataColors.TextMuted.copy(alpha = 0.55f),
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace
                         )
                     }
@@ -428,9 +437,15 @@ fun Ag47LicenseActivationSheet(
                     )
                 }
 
-                // Local real-time Crockford + CRC-10 check feedback
-                when (localParse) {
-                    is CodeParseResult.Valid -> {
+                // Local real-time GR-OFFLINE-V1 OR Crockford + CRC-10 check feedback
+                when (offlineParse) {
+                    is OfflineRescueParseResult.Valid -> {
+                        val p0 = offlineParse.payload.fpParts.firstOrNull().orEmpty()
+                        val modeTag = when {
+                            p0.startsWith(Ag47LicenseCore.FP_PREFIX_MARKER) -> tr("单机设备码绑定")
+                            p0 == Ag47LicenseCore.OFFLINE_ANY_MARKER -> tr("通用应急")
+                            else -> tr("离线凭证")
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -442,27 +457,60 @@ fun Ag47LicenseActivationSheet(
                         ) {
                             Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(LicenseGreen))
                             Text(
-                                text = "${tr("本地校验通过")}：${localParse.canonicalCode}",
+                                text = "${tr("已识别纯离线应急凭证")}（$modeTag · ${offlineParse.payload.licId} · ${tr("不发起网络请求")}）",
                                 color = LicenseGreen,
-                                fontSize = 11.sp,
+                                fontSize = 10.8.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = FontFamily.Monospace
                             )
                         }
                     }
-                    is CodeParseResult.Invalid -> {
+                    is OfflineRescueParseResult.Invalid -> {
                         Text(
-                            text = localParse.errorMessage,
+                            text = offlineParse.errorMessage,
                             color = LicenseAmber,
                             fontSize = 10.8.sp,
                             lineHeight = 15.sp
                         )
                     }
-                    null -> Unit
+                    OfflineRescueParseResult.NotOfflineToken -> {
+                        when (localParse) {
+                            is CodeParseResult.Valid -> {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(LicenseGreen.copy(alpha = 0.10f))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(LicenseGreen))
+                                    Text(
+                                        text = "${tr("本地校验通过")}：${localParse.canonicalCode}",
+                                        color = LicenseGreen,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            }
+                            is CodeParseResult.Invalid -> {
+                                Text(
+                                    text = localParse.errorMessage,
+                                    color = LicenseAmber,
+                                    fontSize = 10.8.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                            null -> Unit
+                        }
+                    }
                 }
 
-                // Primary Activate CTA
-                val canSubmit = !isBusy && localParse is CodeParseResult.Valid
+                // Primary Activate CTA (online code OR zero-network GR-OFFLINE-V1 rescue)
+                val isOfflineMode = offlineParse is OfflineRescueParseResult.Valid
+                val canSubmit = !isBusy && (isOfflineMode || localParse is CodeParseResult.Valid)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -484,7 +532,11 @@ fun Ag47LicenseActivationSheet(
                             audio.playFilterClick()
                             isBusy = true
                             errorMessage = null
-                            statusMessage = t("正在联网验证并签发离线证书…")
+                            statusMessage = if (isOfflineMode) {
+                                t("正在执行本地 Ed25519 离线验签…")
+                            } else {
+                                t("正在联网验证并签发离线证书…")
+                            }
                             deviceFullState = null
                             scope.launch {
                                 val res = licenseManager.activate(rawInput)
@@ -504,7 +556,11 @@ fun Ag47LicenseActivationSheet(
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
-                        text = if (isBusy && unbindingFpHash == null) tr("验证中…") else tr("在线验证并激活 Ag47+"),
+                        text = when {
+                            isBusy && unbindingFpHash == null -> tr("验证中…")
+                            isOfflineMode -> tr("纯离线验签并解锁 Ag47+")
+                            else -> tr("在线验证并激活 Ag47+")
+                        },
                         color = if (canSubmit) Color.White else PlataColors.TextMuted,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
@@ -687,21 +743,56 @@ fun Ag47LicenseActivationSheet(
                 }
             }
 
-            // 5. Device & Offline Verification Footer Note
+            // 5. Dedicated 8-Char Device Rescue Code Plaque & Offline Verification Footer
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = 0.03f))
+                    .background(Color(0xFF0E1014))
+                    .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
                     .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Text(
-                    text = "${tr("本机设备")}：${fp.deviceName} (${fp.fpHash.take(8).uppercase()})",
-                    color = PlataColors.BrushedSilverMid,
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = tr("本机 8 位设备码（断网售后应急核对）"),
+                            color = PlataColors.TextMuted,
+                            fontSize = 10.sp
+                        )
+                        Text(
+                            text = "$deviceCode8  ·  ${fp.deviceName}",
+                            color = LicenseGold,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = tr("复制设备码"),
+                        color = Color.White,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .border(0.5.dp, LicenseGold.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                            .clickable {
+                                audio.playFilterClick()
+                                clipboard.setText(AnnotatedString(deviceCode8))
+                                statusMessage = t("已复制本机 8 位设备码：$deviceCode8")
+                            }
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                }
+                Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color.White.copy(alpha = 0.07f)))
                 Text(
                     text = tr("• 激活后证书经编译期内置 Ed25519 公钥纯本地离线验签落盘，断网拍照与暗房精修照常可用。"),
                     color = PlataColors.TextMuted,
@@ -709,7 +800,7 @@ fun Ag47LicenseActivationSheet(
                     lineHeight = 15.sp
                 )
                 Text(
-                    text = tr("• 单码默认支持 2 台设备，离线宽限期剩余不足 3 天时将在联网启动后后台静默自动续租。"),
+                    text = tr("• 若遇极端断网环境，可将上方 8 位设备码发给客服获取 GR-OFFLINE-V1 纯离线应急凭证直接解锁。"),
                     color = PlataColors.TextMuted,
                     fontSize = 10.2.sp,
                     lineHeight = 15.sp
@@ -724,5 +815,6 @@ private fun planDisplayName(plan: String): String = when (plan.lowercase()) {
     "annual" -> "ANNUAL"
     "semester" -> "SEMESTER"
     "team" -> "TEAM"
+    "offline_rescue" -> "OFFLINE RESCUE"
     else -> plan.uppercase()
 }

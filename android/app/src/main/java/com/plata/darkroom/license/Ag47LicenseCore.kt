@@ -27,8 +27,78 @@ object Ag47LicenseCore {
     const val CROCKFORD_ALPHABET: String = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
     const val GRACE_RENEWAL_LEAD_SECS: Long = 3L * 86400L
     const val CLOCK_SKEW_TOLERANCE_SECS: Long = 1800L
+    const val OFFLINE_ANY_MAX_DURATION_SECS: Long = 31L * 86400L
+    const val FP_PREFIX_MARKER: String = "FP_PREFIX:"
+    const val OFFLINE_ANY_MARKER: String = "OFFLINE_ANY"
+    const val DEFAULT_FAILOVER_TIMEOUT_MS: Int = 6_000
+    private val OFFLINE_RESCUE_REGEX = Regex("""GR-OFFLINE-V1\.([A-Za-z0-9_-]{16,})\.([A-Za-z0-9_-]{60,120})""")
+    private val URL_SPLIT_REGEX = Regex("""[\s,;]+""")
     private val BEIJING_ZONE: ZoneOffset = ZoneOffset.ofHours(8)
     private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+
+    /**
+     * Parses comma/semicolon/whitespace-separated primary & backup license server URLs,
+     * stripping trailing slashes and deduplicating while preserving priority order.
+     */
+    fun resolveLicenseApiCandidates(vararg rawSources: String?): List<String> {
+        val seen = LinkedHashSet<String>()
+        for (src in rawSources) {
+            if (src.isNullOrBlank()) continue
+            for (part in src.split(URL_SPLIT_REGEX)) {
+                val clean = part.trim().trimEnd('/')
+                if (clean.startsWith("https://", ignoreCase = true) ||
+                    clean.startsWith("http://", ignoreCase = true)
+                ) {
+                    seen.add(clean)
+                }
+            }
+        }
+        return seen.toList()
+    }
+
+    /**
+     * Extracts a pure-offline emergency rescue token `GR-OFFLINE-V1.<payload_b64u>.<sig_b64u>`
+     * from arbitrary pasted text (e.g. WeChat/support message). Does NOT perform network IO.
+     */
+    fun parseOfflineRescueToken(rawInput: String?): OfflineRescueParseResult {
+        val raw = rawInput.orEmpty()
+        if (!raw.contains("GR-OFFLINE-V1.")) {
+            return OfflineRescueParseResult.NotOfflineToken
+        }
+        val match = OFFLINE_RESCUE_REGEX.find(raw)
+            ?: return OfflineRescueParseResult.Invalid("检测到 GR-OFFLINE-V1 离线凭证前缀，但格式不完整，请核对是否漏复制。")
+
+        val payloadB64u = match.groupValues[1]
+        val sigB64u = match.groupValues[2]
+        return try {
+            val payloadBytes = Base64.getDecoder().decode(base64UrlToStandard(payloadB64u))
+            val payloadJson = String(payloadBytes, Charsets.UTF_8)
+            val payload = parseLicensePayload(payloadJson)
+                ?: return OfflineRescueParseResult.Invalid("离线应急凭证载荷损坏或缺少必要字段。")
+            val sigB64 = base64UrlToStandard(sigB64u)
+            val sigBytes = Base64.getDecoder().decode(sigB64)
+            if (sigBytes.size != 64) {
+                return OfflineRescueParseResult.Invalid("离线应急凭证签名长度无效。")
+            }
+            OfflineRescueParseResult.Valid(
+                cert = SignedLicenseCert(payloadJson = payloadJson, signatureB64 = sigB64),
+                payload = payload
+            )
+        } catch (_: Exception) {
+            OfflineRescueParseResult.Invalid("离线应急凭证解码失败，请核对是否复制完整。")
+        }
+    }
+
+    private fun base64UrlToStandard(b64u: String): String {
+        val norm = b64u.replace('-', '+').replace('_', '/')
+        val pad = when (norm.length % 4) {
+            0 -> ""
+            2 -> "=="
+            3 -> "="
+            else -> throw IllegalArgumentException("Invalid base64url length")
+        }
+        return norm + pad
+    }
 
     /**
      * Computes 2-char Crockford Base32 CRC-10 checksum over the 16-char activation code body.
@@ -121,6 +191,31 @@ object Ag47LicenseCore {
     }
 
     /**
+     * Validates hardware binding for both online certs (strict 3-choose-2) and pure-offline
+     * `GR-OFFLINE-V1` emergency certificates:
+     * - `FP_PREFIX:<8+ hex prefix of local fp_hash>` -> single-device offline binding
+     * - `OFFLINE_ANY` -> universal offline rescue capped strictly at `expires_at != null` and `<= 31 days`
+     * - Standard online cert -> strict 3-choose-2 `fp_parts` match
+     */
+    fun matchesDeviceOrOfflineRescue(
+        payload: LicensePayload,
+        localFpParts: List<String>,
+        localFpHash: String
+    ): Boolean {
+        val p0 = payload.fpParts.firstOrNull()?.trim().orEmpty()
+        if (p0.startsWith(FP_PREFIX_MARKER)) {
+            val prefix = p0.removePrefix(FP_PREFIX_MARKER).trim().lowercase()
+            val localHashLower = localFpHash.trim().lowercase()
+            return prefix.length >= 8 && localHashLower.startsWith(prefix)
+        }
+        if (p0 == OFFLINE_ANY_MARKER) {
+            val exp = payload.expiresAt ?: return false
+            return exp > payload.issuedAt && (exp - payload.issuedAt) <= OFFLINE_ANY_MAX_DURATION_SECS
+        }
+        return matchesFingerprint(payload.fpParts, localFpParts)
+    }
+
+    /**
      * Performs full offline verification of a signed license certificate using ONLY the
      * compile-time embedded Ed25519 public key.
      */
@@ -130,7 +225,8 @@ object Ag47LicenseCore {
         nowEpochSec: Long,
         embeddedPublicKeyB64: String = EMBEDDED_ED25519_PUBLIC_KEY_B64,
         expectedAppId: String = APP_ID,
-        lastSeenClockUtc: Long? = null
+        lastSeenClockUtc: Long? = null,
+        localFpHash: String = ""
     ): LicenseVerificationResult {
         val pubKeyBytes = try {
             Base64.getDecoder().decode(embeddedPublicKeyB64.trim())
@@ -183,9 +279,18 @@ object Ag47LicenseCore {
             )
         }
 
-        if (!matchesFingerprint(payload.fpParts, localFpParts)) {
+        if (!matchesDeviceOrOfflineRescue(payload, localFpParts, localFpHash)) {
+            val p0 = payload.fpParts.firstOrNull()?.trim().orEmpty()
+            val msg = when {
+                p0.startsWith(FP_PREFIX_MARKER) ->
+                    "该离线应急凭证绑定的设备码与本机不匹配，请核对本机 8 位设备码。"
+                p0 == OFFLINE_ANY_MARKER ->
+                    "该通用离线应急凭证有效期超出 31 天上限或格式非法，已拒绝。"
+                else ->
+                    "当前授权证书与本机设备指纹不匹配（需满足 3 选 2），请重新联网激活。"
+            }
             return LicenseVerificationResult.Invalid(
-                reason = "当前授权证书与本机设备指纹不匹配（需满足 3 选 2），请重新联网激活。",
+                reason = msg,
                 code = VerificationErrorCode.FINGERPRINT_MISMATCH
             )
         }
@@ -258,6 +363,15 @@ object Ag47LicenseCore {
 sealed class CodeParseResult {
     data class Valid(val canonicalCode: String) : CodeParseResult()
     data class Invalid(val errorMessage: String) : CodeParseResult()
+}
+
+sealed class OfflineRescueParseResult {
+    data object NotOfflineToken : OfflineRescueParseResult()
+    data class Valid(
+        val cert: SignedLicenseCert,
+        val payload: LicensePayload
+    ) : OfflineRescueParseResult()
+    data class Invalid(val errorMessage: String) : OfflineRescueParseResult()
 }
 
 data class SignedLicenseCert(

@@ -19,6 +19,11 @@ android {
         val otaPubKeyB64 = (System.getenv("AG47_OTA_PUBKEY_B64") ?: "").replace("\"", "").trim()
         buildConfigField("String", "OTA_MANIFEST_PUBKEY_B64", "\"$otaPubKeyB64\"")
 
+        val licenseApiBase = (System.getenv("AG47_LICENSE_API_BASE") ?: "https://license.foxlaoy.com").replace("\"", "").trim()
+        val licenseApiFallbacks = (System.getenv("AG47_LICENSE_API_FALLBACKS") ?: "").replace("\"", "").trim()
+        buildConfigField("String", "LICENSE_API_BASE", "\"$licenseApiBase\"")
+        buildConfigField("String", "LICENSE_API_FALLBACKS", "\"$licenseApiFallbacks\"")
+
         vectorDrawables {
             useSupportLibrary = true
         }
