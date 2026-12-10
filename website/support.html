@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>技术支持与常见问题 · Support — • Ag47</title>
+  <meta name="theme-color" content="#111111" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <style>
+    :root {
+      --bg: #111111;
+      --panel: #18191D;
+      --silver-1: #E8E9EC;
+      --silver-2: #A6AAB2;
+      --silver-3: #6C7078;
+      --red: #C8232C;
+      --ag-gold: #E2C894;
+      --line: rgba(255, 255, 255, 0.10);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang SC", "Noto Sans SC", sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--silver-1);
+      font-family: var(--font-sans);
+      line-height: 1.75;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--silver-1); }
+    .wrap { max-width: 780px; margin: 0 auto; padding: 36px 24px 80px; }
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 24px;
+      margin-bottom: 36px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; text-decoration: none; letter-spacing: -0.03em; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+    .nav-right { display: flex; gap: 18px; font-size: 13px; }
+    .nav-right a { text-decoration: none; color: var(--silver-2); }
+    .nav-right a:hover { color: var(--silver-1); }
+    h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -0.02em; }
+    .meta { font-family: var(--font-mono); font-size: 12px; color: var(--silver-3); margin-bottom: 32px; }
+    details {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 18px 22px;
+      margin-bottom: 14px;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 15px;
+      color: var(--silver-1);
+    }
+    details p { margin: 12px 0 0; font-size: 14px; color: var(--silver-2); }
+    code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ag-gold);
+      word-break: break-all;
+    }
+    .en-block { margin-top: 48px; padding-top: 36px; border-top: 1px solid var(--line); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="./index.html"><span class="dot"></span>Ag47</a>
+      <div class="nav-right">
+        <a href="./index.html">返回官网 / Home</a>
+        <a href="./privacy.html">隐私政策 / Privacy</a>
+      </div>
+    </header>
+
+    <main>
+      <h1>技术支持与常见问题</h1>
+      <div class="meta">Ag47 v2.9.14 · iOS (TestFlight Build 52) &amp; Android (Build 57)</div>
+
+      <details open>
+        <summary>1. 如何恢复已购买的 Ag47+ 完整版？</summary>
+        <p>在 iOS（App Store）或 Android（Google Play）端，打开 Ag47 设置页点击「恢复购买」，系统将通过您当前的 Apple ID 或 Google 账号自动恢复一次买断授权。Ag47+ 为一次性买断，彻底零订阅，不包含家庭共享。</p>
+      </details>
+
+      <details>
+        <summary>2. iOS 与 Android 之间如何离线互传暗房调色卡？</summary>
+        <p>在 B 面暗房底栏打开「R 调色卡」索引盒，可直接导出 1440×1920 离线二维码分享卡或复制口令；另一台设备（无论 iOS 或 Android）扫码导入即可永久免费使用，并可自由钉选至暗房台面 R1 / R2 / R3 快捷条，全程无需服务器或网络。</p>
+      </details>
+
+      <details>
+        <summary>3. Android 官方直装 APK 如何安全校验与覆盖更新？</summary>
+        <p>请从官网或 GitHub Release 官方页面下载最新版 APK，支持直接覆盖安装而不丢失本地底片保险库与调色卡。<br /><br />
+        当前正式签名版本：<code>Ag47-Android-v2.9.14-Build57.apk</code><br />
+        APK SHA-256：<code>0bee9382be1c3a5ef5aa75b0cbcfb95043d3825c9bcf60ee5f81cb190f910a65</code><br />
+        官方发布签名证书 SHA-256（CN=Ag47 Release）：<code>b2dd4da308aab999300f89942b9d0d170732702dfb077ef3d18f7b97fc878b83</code></p>
+      </details>
+
+      <details>
+        <summary>4. 联系支持团队</summary>
+        <p>如遇闪退、兼容或授权问题，请在 App 设置页手动导出脱敏诊断日志并发送至：<a href="mailto:support@ag47.camera">support@ag47.camera</a>。</p>
+      </details>
+
+      <section class="en-block" lang="en">
+        <h1>Support &amp; FAQ</h1>
+        <div class="meta">Ag47 v2.9.14 · iOS &amp; Android</div>
+
+        <details open>
+          <summary>1. How do I restore my Ag47+ one-time buyout?</summary>
+          <p>Open Ag47 Settings and tap “Restore Purchases” while signed into the same Apple ID or Google account. Ag47+ is a single one-time buyout with zero subscriptions (Family Sharing is not enabled).</p>
+        </details>
+
+        <details>
+          <summary>2. How do I share darkroom toning cards between iOS and Android offline?</summary>
+          <p>Open the Darkroom Toning Box ([R]) to export a 1440×1920 offline QR card or recipe code. Scanning and importing a friend's card—and pinning it to R1/R2/R3—is free forever and works 100% offline across iOS and Android.</p>
+        </details>
+
+        <details>
+          <summary>3. How do I verify the official Android direct-install APK?</summary>
+          <p>Download only from our official website or GitHub Releases. In-place updates preserve your Negative Vault and toning cards.<br /><br />
+          APK SHA-256: <code>0bee9382be1c3a5ef5aa75b0cbcfb95043d3825c9bcf60ee5f81cb190f910a65</code><br />
+          Signing Cert SHA-256: <code>b2dd4da308aab999300f89942b9d0d170732702dfb077ef3d18f7b97fc878b83</code></p>
+        </details>
+
+        <details>
+          <summary>4. Contact Support</summary>
+          <p>Email <a href="mailto:support@ag47.camera">support@ag47.camera</a> with your device model, OS version, and optional sanitized diagnostic log from Settings.</p>
+        </details>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

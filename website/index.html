@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>• Ag47 — 纯粹黑白胶片相机与独立机械银盐暗房</title>
+  <meta name="description" content="Ag47：100% 本地运算、零广告、零订阅、纯离线黑白胶片相机与独立机械银盐暗房（iOS / Android）。" />
+  <meta name="theme-color" content="#111111" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <style>
+    :root {
+      --bg-deep: #111111;
+      --bg-chassis: #141518;
+      --panel-1: #18191D;
+      --panel-2: #1D1E22;
+      --silver-1: #E8E9EC;
+      --silver-2: #A6AAB2;
+      --silver-3: #6C7078;
+      --red: #C8232C;
+      --ag-gold: #E2C894;
+      --tone-silver: #DBDBDB;
+      --tone-selenium: #8FA8D8;
+      --tone-warm: #D9B67F;
+      --baryta: #F2F2F4;
+      --cotton: #F3EFE8;
+      --line: rgba(255, 255, 255, 0.10);
+      --line-strong: rgba(255, 255, 255, 0.16);
+      --ease: cubic-bezier(0.23, 1, 0.32, 1);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang SC", "Hiragino Sans", "Noto Sans SC", sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Roboto Mono", Menlo, monospace;
+      --radius: 12px;
+      --max-w: 1120px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg-deep);
+      color: var(--silver-1);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      background: var(--bg-deep);
+      color: var(--silver-1);
+      overflow-x: hidden;
+      line-height: 1.65;
+    }
+    img { display: block; max-width: 100%; }
+    button { font-family: inherit; cursor: pointer; }
+    a { color: inherit; text-decoration: none; }
+
+    .tnum {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+    .pressable {
+      transition: transform 140ms var(--ease), background-color 180ms var(--ease), border-color 180ms var(--ease), color 180ms var(--ease), opacity 180ms var(--ease);
+    }
+    .pressable:active { transform: scale(0.97); }
+    .wrap {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 clamp(20px, 5vw, 48px);
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #E03A43 0%, var(--red) 62%, #8F151C 100%);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28), 0 0 8px rgba(200, 35, 44, 0.45);
+      flex-shrink: 0;
+    }
+    .ag-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(226, 200, 148, 0.34);
+      background: rgba(226, 200, 148, 0.08);
+      color: var(--ag-gold);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .ag-badge::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--ag-gold);
+    }
+
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 80;
+      height: 64px;
+      background: rgba(17, 17, 17, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 44px;
+      padding-right: 8px;
+    }
+    .brand-word {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: var(--silver-1);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+    .nav-links a {
+      font-size: 13px;
+      color: var(--silver-2);
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      letter-spacing: 0.04em;
+      transition: color 180ms var(--ease);
+    }
+    .nav-links a:hover { color: var(--silver-1); }
+
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      background: var(--panel-1);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px;
+    }
+    .lang-btn {
+      min-width: 36px;
+      min-height: 36px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--silver-2);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .lang-btn.active {
+      background: var(--panel-2);
+      color: var(--silver-1);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    .hero {
+      position: relative;
+      min-height: min(92vh, 840px);
+      display: flex;
+      align-items: flex-end;
+      padding: 112px 0 64px;
+      overflow: hidden;
+      background: var(--bg-deep);
+    }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(17, 17, 17, 0.56) 0%, rgba(17, 17, 17, 0.34) 44%, rgba(17, 17, 17, 0.98) 100%),
+        url("./assets/rain.jpg") center 38% / cover no-repeat;
+      filter: grayscale(100%) contrast(1.16) brightness(0.72);
+      transform: scale(1.02);
+    }
+    .hero-inner {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+      gap: 48px;
+      align-items: end;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      color: var(--silver-2);
+      margin-bottom: 18px;
+    }
+    .hero h1 {
+      margin: 0 0 20px;
+      font-size: clamp(36px, 5.8vw, 66px);
+      font-weight: 600;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      color: var(--silver-1);
+    }
+    .hero-sub {
+      margin: 0 0 32px;
+      max-width: 540px;
+      font-size: clamp(15px, 1.8vw, 17px);
+      color: var(--silver-2);
+      line-height: 1.72;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .btn-red {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 48px;
+      padding: 0 24px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: linear-gradient(180deg, #D52B34 0%, var(--red) 100%);
+      color: #F7F7F8;
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 26px rgba(200, 35, 44, 0.28);
+    }
+    .btn-red:hover { filter: brightness(1.06); }
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 0 22px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: rgba(24, 25, 29, 0.78);
+      color: var(--silver-1);
+      font-size: 14px;
+      font-weight: 500;
+      backdrop-filter: blur(8px);
+    }
+    .btn-ghost:hover {
+      border-color: rgba(255, 255, 255, 0.28);
+      background: rgba(29, 30, 34, 0.92);
+    }
+
+    .hero-emblem {
+      justify-self: end;
+      width: 210px;
+      aspect-ratio: 1 / 1;
+      border-radius: 44px;
+      background: linear-gradient(160deg, #1B1C21 0%, #141518 62%, #0E0F12 100%);
+      border: 1px solid var(--line-strong);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        inset 0 -10px 24px rgba(0, 0, 0, 0.65),
+        0 28px 64px rgba(0, 0, 0, 0.65);
+      position: relative;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .emblem-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .emblem-lever {
+      width: 68px;
+      height: 24px;
+      border-radius: 999px;
+      background: repeating-linear-gradient(90deg, rgba(255,255,255,0.06) 0 1px, transparent 1px 3px),
+                  linear-gradient(180deg, #EEF0F4 0%, #B8BEC8 52%, #DCE0E6 100%);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      transform: rotate(-16deg);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 4px;
+    }
+    .totem {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: linear-gradient(90deg, #141518 0 50%, #E8E9EC 50% 100%);
+      border: 1px solid #B8BEC8;
+      flex-shrink: 0;
+    }
+    .emblem-word {
+      font-size: 46px;
+      font-weight: 700;
+      line-height: 0.94;
+      letter-spacing: -0.04em;
+      color: var(--silver-1);
+    }
+    .emblem-word span { display: block; color: var(--silver-2); }
+
+    .pledge-strip {
+      background: var(--panel-1);
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .pledge-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .pledge-item {
+      padding: 26px 24px;
+      border-right: 1px solid var(--line);
+    }
+    .pledge-item:last-child { border-right: none; }
+    .pledge-num {
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: var(--ag-gold);
+      margin-bottom: 8px;
+      display: block;
+    }
+    .pledge-title {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--silver-1);
+    }
+    .pledge-desc {
+      margin: 0;
+      font-size: 13px;
+      color: var(--silver-2);
+      line-height: 1.55;
+    }
+
+    .band {
+      padding: clamp(72px, 9vw, 114px) 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .band-chassis { background: var(--bg-chassis); }
+    .band-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 46px;
+    }
+    .band-index {
+      display: block;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--silver-3);
+      margin-bottom: 12px;
+    }
+    .band h2 {
+      margin: 0;
+      font-size: clamp(26px, 3.6vw, 38px);
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.18;
+      color: var(--silver-1);
+    }
+    .band-note {
+      margin: 0;
+      max-width: 430px;
+      font-size: 14px;
+      color: var(--silver-2);
+      line-height: 1.65;
+    }
+
+    .philo-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .philo-card {
+      background: var(--panel-1);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 22px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .philo-visual {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .ratio-bar {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      background: var(--bg-deep);
+      border: 1px solid var(--line-strong);
+    }
+    .ratio-80 { width: 80%; background: var(--bg-chassis); }
+    .ratio-20 { width: 20%; background: linear-gradient(90deg, #9CA2AE 0%, #E8E9EC 60%, #C6CBD4 100%); }
+    .layer-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .layer-pill {
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--line-strong);
+      background: var(--panel-2);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: var(--silver-1);
+    }
+    .swatch-row { display: flex; align-items: center; gap: 8px; }
+    .swatch {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid var(--line-strong);
+    }
+    .philo-card h3 {
+      margin: 0 0 10px;
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--silver-1);
+    }
+    .philo-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--silver-2);
+      line-height: 1.65;
+    }
+    .philo-meta {
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: var(--silver-3);
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+    }
+
+    .stage-grid {
+      display: grid;
+      grid-template-columns: minmax(290px, 336px) minmax(0, 1fr);
+      gap: clamp(32px, 6vw, 72px);
+      align-items: center;
+    }
+    .phone-frame {
+      width: 100%;
+      max-width: 332px;
+      margin: 0 auto;
+      padding: 12px;
+      border-radius: 44px;
+      background: linear-gradient(155deg, #2A2C33 0%, #18191D 40%, #111111 100%);
+      border: 1px solid var(--line-strong);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.20), 0 30px 72px rgba(0, 0, 0, 0.72);
+    }
+    .phone-screen {
+      position: relative;
+      border-radius: 34px;
+      overflow: hidden;
+      background: var(--bg-deep);
+      aspect-ratio: 9 / 19.2;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      user-select: none;
+    }
+    .phone-notch {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 84px;
+      height: 22px;
+      border-radius: 999px;
+      background: #060607;
+      z-index: 6;
+    }
+    .screen-pane {
+      flex: 1;
+      display: none;
+      flex-direction: column;
+      padding: 40px 14px 16px;
+      background: var(--bg-deep);
+    }
+    .screen-pane.active { display: flex; }
+
+    .cam-hud-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--silver-1);
+      padding: 0 4px 10px;
+    }
+    .cam-hud-pill {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--panel-1);
+      border: 1px solid var(--line);
+    }
+    .viewfinder {
+      position: relative;
+      flex: 1;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #09090A;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .viewfinder img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: filter 220ms var(--ease);
+    }
+    .viewfinder-blackout {
+      position: absolute;
+      inset: 0;
+      background: #111111;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 60ms linear;
+    }
+    .viewfinder-blackout.flash { opacity: 1; }
+    .vf-tag {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(17, 17, 17, 0.56);
+      backdrop-filter: blur(4px);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--silver-1);
+    }
+    .vf-compare-hint {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(17, 17, 17, 0.62);
+      font-size: 10px;
+      color: var(--ag-gold);
+    }
+
+    .taste-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin: 12px 0 14px;
+    }
+    .taste-btn {
+      min-height: 38px;
+      padding: 6px 4px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--panel-1);
+      color: var(--silver-2);
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .taste-btn.active {
+      background: var(--panel-2);
+      border-color: rgba(232, 233, 236, 0.36);
+      color: var(--silver-1);
+    }
+
+    .shutter-deck {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px 6px;
+    }
+    .deck-chip {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      background: var(--panel-1);
+      border: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: var(--silver-1);
+    }
+    .shutter-btn {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      padding: 4px;
+      border: 2px solid var(--red);
+      background: linear-gradient(145deg, #E8E9EC 0%, #9CA2AE 55%, #D4D8DF 100%);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .shutter-core {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: #141518;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .shutter-core .totem { width: 22px; height: 22px; }
+
+    .r-slots {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .r-slot {
+      min-height: 30px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--panel-1);
+      color: var(--silver-2);
+      font-size: 10px;
+      letter-spacing: 0.06em;
+    }
+    .r-slot.active {
+      border-color: var(--red);
+      color: var(--silver-1);
+      background: rgba(200, 35, 44, 0.14);
+    }
+    .dr-keys {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin: 8px 0;
+    }
+    .dr-key {
+      position: relative;
+      min-height: 40px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      color: var(--silver-2);
+      font-size: 9px;
+      letter-spacing: 0.06em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .dr-key.active {
+      background: #141518;
+      color: var(--silver-1);
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.72);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+    .knurled-track {
+      height: 26px;
+      border-radius: 6px;
+      background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.09) 0 1px, transparent 1px 5px), #0C0D10;
+      border: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      margin-bottom: 8px;
+      padding: 0 10px;
+    }
+    .knurled-slider { width: 100%; margin: 0; accent-color: var(--silver-1); cursor: pointer; }
+    .tone-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 3px;
+      border-radius: 8px;
+      background: #0B0C0F;
+      border: 1px solid var(--line);
+    }
+    .tone-opt {
+      min-height: 32px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--silver-3);
+      font-size: 9px;
+      letter-spacing: 0.08em;
+    }
+    .tone-opt.active {
+      background: linear-gradient(180deg, #E3E7EE 0%, #B8BEC8 100%);
+      color: #111111;
+      font-weight: 700;
+    }
+
+    .side-switcher {
+      display: inline-flex;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--panel-1);
+      border: 1px solid var(--line);
+      margin-bottom: 24px;
+    }
+    .side-tab {
+      min-height: 44px;
+      padding: 0 20px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--silver-2);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .side-tab.active {
+      background: var(--panel-2);
+      color: var(--silver-1);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    .stage-copy h3 {
+      margin: 0 0 14px;
+      font-size: clamp(22px, 2.8vw, 28px);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--silver-1);
+    }
+    .stage-copy > p {
+      margin: 0 0 28px;
+      font-size: 15px;
+      color: var(--silver-2);
+      line-height: 1.72;
+      max-width: 520px;
+    }
+    .sealed-box {
+      background: var(--panel-1);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 24px 26px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .sealed-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .sealed-title {
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ag-gold);
+    }
+    .sealed-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 12px;
+    }
+    .sealed-list li {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      font-size: 14px;
+    }
+    .sealed-list strong { font-weight: 600; color: var(--silver-1); }
+    .sealed-list span { font-size: 13px; color: var(--silver-2); text-align: right; }
+
+    .gallery-band {
+      background: var(--baryta);
+      color: #16181D;
+      padding: clamp(76px, 9vw, 118px) 0;
+    }
+    .gallery-band .band-index { color: #6B7280; }
+    .gallery-band h2 { color: #111111; }
+    .gallery-band .band-note { color: #4B5563; }
+    .prints-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: clamp(20px, 3vw, 32px);
+    }
+    .print-frame {
+      background: var(--cotton);
+      padding: 18px 18px 25px;
+      border: 1px solid rgba(17, 17, 17, 0.08);
+      box-shadow: 0 18px 42px rgba(17, 17, 17, 0.08);
+      margin: 0;
+    }
+    .print-frame.baryta-mat { background: #F7F7F9; }
+    .print-photo {
+      aspect-ratio: 4 / 5;
+      overflow: hidden;
+      background: #111111;
+      padding: 2px;
+    }
+    .print-photo img { width: 100%; height: 100%; object-fit: cover; }
+    .filter-mono { filter: grayscale(100%) contrast(1.16) brightness(0.98); }
+    .filter-hicon { filter: grayscale(100%) contrast(1.42) brightness(0.92); }
+    .filter-street { filter: grayscale(100%) contrast(1.22) brightness(1.02); }
+    .print-caption {
+      margin-top: 16px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: #4B5563;
+    }
+    .print-stamp { font-weight: 700; color: #111111; letter-spacing: -0.02em; }
+
+    .buyout-band {
+      background: var(--bg-chassis);
+      padding: clamp(68px, 8vw, 104px) 0 84px;
+    }
+    .plaque {
+      background: linear-gradient(160deg, var(--panel-1) 0%, #121316 100%);
+      border: 1px solid var(--line-strong);
+      border-radius: 18px;
+      padding: clamp(28px, 4.5vw, 46px);
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+      gap: 36px;
+      align-items: start;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .price-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 14px;
+      margin: 18px 0 16px;
+    }
+    .price-main {
+      font-size: clamp(30px, 4vw, 40px);
+      font-weight: 700;
+      color: var(--silver-1);
+      letter-spacing: -0.03em;
+    }
+    .price-note { font-size: 13px; color: var(--ag-gold); }
+    .plaque p {
+      margin: 0 0 22px;
+      font-size: 14px;
+      color: var(--silver-2);
+      line-height: 1.7;
+    }
+    .plaque-table {
+      display: grid;
+      gap: 12px;
+      padding-left: 28px;
+      border-left: 1px solid var(--line);
+    }
+    .plaque-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .plaque-row:last-child { padding-bottom: 0; border-bottom: none; }
+    .plaque-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .plaque-row-top strong { color: var(--silver-1); font-weight: 600; }
+    .plaque-row-sub { font-size: 12px; color: var(--silver-2); }
+
+    .android-bar {
+      margin-top: 24px;
+      background: var(--panel-1);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .android-meta { font-size: 13px; color: var(--silver-2); }
+    .android-meta strong { color: var(--silver-1); display: block; margin-bottom: 4px; font-size: 14px; }
+    .sha-details { margin-top: 8px; font-size: 11px; color: var(--silver-3); word-break: break-all; }
+    .sha-details summary { cursor: pointer; color: var(--silver-2); }
+
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 28px 0 calc(28px + env(safe-area-inset-bottom));
+      background: var(--bg-deep);
+      font-size: 12px;
+      color: var(--silver-2);
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .footer-links { display: flex; align-items: center; gap: 22px; }
+    .footer-links a:hover { color: var(--silver-1); }
+
+    .mobile-dock {
+      display: none;
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: calc(12px + env(safe-area-inset-bottom));
+      z-index: 90;
+      height: 58px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: rgba(24, 25, 29, 0.90);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--line-strong);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.54);
+      grid-template-columns: repeat(4, 1fr);
+      align-items: center;
+    }
+    .mobile-dock a {
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--silver-1);
+      border-radius: 999px;
+    }
+    .mobile-dock a.dock-cta {
+      background: var(--red);
+      color: #F7F7F8;
+      font-weight: 600;
+    }
+
+    @media (max-width: 960px) {
+      .hero-inner { grid-template-columns: 1fr; gap: 32px; }
+      .hero-emblem { display: none; }
+      .pledge-grid { grid-template-columns: repeat(2, 1fr); }
+      .pledge-item:nth-child(2n) { border-right: none; }
+      .pledge-item:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+      .philo-grid { grid-template-columns: 1fr; }
+      .stage-grid { grid-template-columns: 1fr; }
+      .prints-grid { grid-template-columns: 1fr; max-width: 440px; margin: 0 auto; }
+      .plaque { grid-template-columns: 1fr; }
+      .plaque-table { padding-left: 0; padding-top: 24px; border-left: none; border-top: 1px solid var(--line); }
+    }
+    @media (max-width: 680px) {
+      .nav-links { display: none; }
+      .band-head { flex-direction: column; align-items: flex-start; margin-bottom: 32px; }
+      .pledge-grid { grid-template-columns: 1fr; }
+      .pledge-item { border-right: none; border-bottom: 1px solid var(--line); padding: 20px 18px; }
+      .pledge-item:last-child { border-bottom: none; }
+      .mobile-dock { display: grid; }
+      footer { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .pressable, .viewfinder img { transition: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a href="#top" class="brand-mark" aria-label="Ag47">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-word">Ag47</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#philosophy" data-i18n="nav_philo">理念</a>
+        <a href="#interface" data-i18n="nav_ui">界面</a>
+        <a href="#gallery" data-i18n="nav_gallery">展厅</a>
+        <a href="#buyout" data-i18n="nav_buyout">Ag47+</a>
+      </nav>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn pressable active" data-lang="zh" type="button">中</button>
+        <button class="lang-btn pressable" data-lang="en" type="button">EN</button>
+        <button class="lang-btn pressable" data-lang="ja" type="button">日</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="wrap hero-inner">
+        <div>
+          <div class="eyebrow">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <span data-i18n="hero_eyebrow">IOS &amp; ANDROID · v2.9.14 · 100% OFFLINE MONOCHROME CAMERA</span>
+          </div>
+          <h1 data-i18n="hero_title">只留黑白，与快门。</h1>
+          <p class="hero-sub" data-i18n="hero_sub">
+            一款彻底断网也能安心使用的精密黑白胶片相机与独立机械银盐暗房。100% 本地运算，零广告、零订阅、零账号，满幅出片永远零水印。
+          </p>
+          <div class="hero-actions">
+            <a href="#interface" class="btn-red pressable" data-i18n="hero_cta_primary">预览实机双面</a>
+            <a href="#buyout" class="btn-ghost pressable" data-i18n="hero_cta_secondary">iOS / Android · 即将上架</a>
+          </div>
+        </div>
+
+        <div class="hero-emblem" aria-label="Ag47 Emblem">
+          <div class="emblem-top">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <div class="emblem-lever" aria-hidden="true"><span class="totem"></span></div>
+          </div>
+          <div class="emblem-word">Ag<span>47</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pledge-strip" aria-label="Core Promises">
+      <div class="wrap">
+        <div class="pledge-grid">
+          <div class="pledge-item">
+            <span class="pledge-num tnum">01 / LOCAL</span>
+            <h3 class="pledge-title" data-i18n="p1_t">100% 本地运算</h3>
+            <p class="pledge-desc" data-i18n="p1_d">照片、无损底片保险库与离线二维码配方全程留存本机，永不上传云端。</p>
+          </div>
+          <div class="pledge-item">
+            <span class="pledge-num tnum">02 / ZERO ADS</span>
+            <h3 class="pledge-title" data-i18n="p2_t">零广告零追踪</h3>
+            <p class="pledge-desc" data-i18n="p2_d">零开屏推广、零第三方统计 SDK、零社区噪音，抬手即拍。</p>
+          </div>
+          <div class="pledge-item">
+            <span class="pledge-num tnum">03 / ONE-TIME</span>
+            <h3 class="pledge-title" data-i18n="p3_t">一次买断 · 零订阅</h3>
+            <p class="pledge-desc" data-i18n="p3_d">所有效果均可先免费实时预览，喜欢再一次买断 Ag47+ 永久拥有。</p>
+          </div>
+          <div class="pledge-item">
+            <span class="pledge-num tnum">04 / OFFLINE</span>
+            <h3 class="pledge-title" data-i18n="p4_t">纯离线相机</h3>
+            <p class="pledge-desc" data-i18n="p4_d">无需登录注册，飞行模式下全部胶卷、光学滤镜与暗房照常运转。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="philosophy" class="band">
+      <div class="wrap">
+        <div class="band-head">
+          <div>
+            <span class="band-index tnum">01 / DESIGN PHILOSOPHY</span>
+            <h2 data-i18n="philo_h">克制，是唯一多余的装饰。</h2>
+          </div>
+          <p class="band-note" data-i18n="philo_note">
+            取名自银元素原子序数 47（Ag）。不堆砌浮夸参数与廉价滤镜感，以古典精密工业逻辑重构手机黑白摄影。
+          </p>
+        </div>
+
+        <div class="philo-grid">
+          <article class="philo-card">
+            <div>
+              <div class="philo-visual">
+                <div class="ratio-bar" aria-hidden="true">
+                  <div class="ratio-80"></div>
+                  <div class="ratio-20"></div>
+                </div>
+              </div>
+              <h3 data-i18n="ph1_t">80 / 20 极简拟物</h3>
+              <p data-i18n="ph1_d">80% 阳极氧化铝哑光炭黑保持零噪点专注；仅在快门环、拨杆与滚花游标等 20% 高频触点呈现精工拉丝银。</p>
+            </div>
+            <div class="philo-meta tnum">#141518 CHASSIS × #E8E9EC SILVER</div>
+          </article>
+
+          <article class="philo-card">
+            <div>
+              <div class="philo-visual">
+                <div class="layer-pills tnum">
+                  <span class="layer-pill">FILM ×8</span>
+                  <span class="layer-pill">FILTER ×7</span>
+                  <span class="layer-pill">R1–R3</span>
+                  <span class="layer-pill">M1–M3</span>
+                </div>
+              </div>
+              <h3 data-i18n="ph2_t">正交四层架构</h3>
+              <p data-i18n="ph2_d">实体胶卷、光学玻璃滤镜、暗房调色卡与机身记忆档彻底解耦——调色卡绝不混入胶卷盒，各归其位。</p>
+            </div>
+            <div class="philo-meta tnum">ORTHOGONAL PIPELINE · METAL &amp; GLES 3.0</div>
+          </article>
+
+          <article class="philo-card">
+            <div>
+              <div class="philo-visual">
+                <div class="swatch-row" aria-hidden="true">
+                  <span class="swatch" style="background:var(--tone-silver);"></span>
+                  <span class="swatch" style="background:var(--tone-selenium);"></span>
+                  <span class="swatch" style="background:var(--tone-warm);"></span>
+                </div>
+              </div>
+              <h3 data-i18n="ph3_t">零色偏中性灰暗房</h3>
+              <p data-i18n="ph3_d">审片画布锁定 #111111 绝对中性灰与拉丝钢尺压片框，在纯银、硒调与暖调相纸间做出诚实的灰阶判断。</p>
+            </div>
+            <div class="philo-meta tnum">#111111 DARKROOM · SILVER / SELENIUM / WARM</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="interface" class="band band-chassis">
+      <div class="wrap">
+        <div class="band-head">
+          <div>
+            <span class="band-index tnum">02 / INTERFACE PREVIEW</span>
+            <h2 data-i18n="ui_h">一机双面，点到为止。</h2>
+          </div>
+          <p class="band-note" data-i18n="ui_note">
+            网页仅开放 3 卷永久免费胶片试映。其余 5 卷胶片、完整光学玻璃镜组、烟熏胡桃木陈列柜与 7 款博物馆装裱，留待装机亲手开启。
+          </p>
+        </div>
+
+        <div class="stage-grid">
+          <div class="phone-frame">
+            <div class="phone-screen">
+              <div class="phone-notch" aria-hidden="true"></div>
+
+              <div id="paneCamera" class="screen-pane active">
+                <div class="cam-hud-top tnum">
+                  <span class="cam-hud-pill" id="hudStock">MONO 125</span>
+                  <span>35mm · EV 0.0</span>
+                </div>
+                <div class="viewfinder">
+                  <img id="camImg" src="./assets/arch.jpg" alt="Ag47 Camera Viewfinder" class="filter-mono" />
+                  <div id="vfBlackout" class="viewfinder-blackout" aria-hidden="true"></div>
+                  <span class="vf-tag tnum" id="vfCaption">ISO 125 · UV</span>
+                </div>
+
+                <div class="taste-strip" role="group" aria-label="Free Preview Emulsions">
+                  <button class="taste-btn pressable active tnum" type="button" data-stock="mono">MONO 125</button>
+                  <button class="taste-btn pressable tnum" type="button" data-stock="hicon">HI-CON 400</button>
+                  <button class="taste-btn pressable tnum" type="button" data-stock="street">STREET 400</button>
+                </div>
+
+                <div class="shutter-deck">
+                  <div class="deck-chip tnum" id="shotCounter">036</div>
+                  <button id="shutterBtn" class="shutter-btn pressable" type="button" aria-label="Shutter">
+                    <span class="shutter-core"><span class="totem"></span></span>
+                  </button>
+                  <button id="flipToDarkroom" class="deck-chip pressable tnum" type="button" title="Side B">暗房</button>
+                </div>
+              </div>
+
+              <div id="paneDarkroom" class="screen-pane">
+                <div class="cam-hud-top tnum">
+                  <span class="cam-hud-pill">DARKROOM</span>
+                  <span id="drReadout">反差 +0.8</span>
+                </div>
+                <div class="viewfinder" id="drViewport" title="按住看原片">
+                  <img id="drImg" src="./assets/craftsman.jpg" alt="Ag47 Mechanical Darkroom" />
+                  <span class="vf-tag tnum" id="drToneTag">SILVER · R1</span>
+                  <span class="vf-compare-hint" data-i18n="dr_hold">按住看原片</span>
+                </div>
+
+                <div class="r-slots" role="group" aria-label="Darkroom Quick Slots">
+                  <button class="r-slot pressable active tnum" type="button" data-slot="r1">R1 硬调</button>
+                  <button class="r-slot pressable tnum" type="button" data-slot="r2">R2 硒冷</button>
+                  <button class="r-slot pressable tnum" type="button" data-slot="r3">R3 暖雾</button>
+                </div>
+
+                <div class="dr-keys">
+                  <button class="dr-key pressable active" type="button" data-param="grade" data-i18n="k_grade">反差</button>
+                  <button class="dr-key pressable" type="button" data-param="highlights" data-i18n="k_high">高光</button>
+                  <button class="dr-key pressable" type="button" data-param="shadows" data-i18n="k_shad">低光</button>
+                  <button class="dr-key pressable" type="button" data-param="grain" data-i18n="k_grain">颗粒</button>
+                </div>
+
+                <div class="knurled-track">
+                  <input id="drSlider" class="knurled-slider" type="range" min="-3" max="3" step="0.2" value="0.8" aria-label="Darkroom adjustment" />
+                </div>
+
+                <div class="tone-bar" role="group" aria-label="Paper Toning">
+                  <button class="tone-opt pressable active tnum" type="button" data-tone="silver">SILVER</button>
+                  <button class="tone-opt pressable tnum" type="button" data-tone="selenium">SELENIUM</button>
+                  <button class="tone-opt pressable tnum" type="button" data-tone="warm">WARM</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-copy">
+            <div class="side-switcher" role="tablist">
+              <button class="side-tab pressable active" type="button" data-side="camera" role="tab" aria-selected="true" data-i18n="tab_a">A 面 · 黑白快拍相机</button>
+              <button class="side-tab pressable" type="button" data-side="darkroom" role="tab" aria-selected="false" data-i18n="tab_b">B 面 · 机械银盐暗房</button>
+            </div>
+
+            <h3 id="sideTitle" data-i18n="side_a_h">抬手即拍，全彩底片静默入库</h3>
+            <p id="sideDesc" data-i18n="side_a_p">
+              轻点下方 3 卷永久免费胶片或按下红环快门，感受干净的取景节奏；实机拍摄时全彩无损底片同步静默存入本地「底片保险库」，随时切入 B 面机械暗房二次冲印。
+            </p>
+
+            <div class="sealed-box">
+              <div class="sealed-head">
+                <span class="sealed-title tnum" data-i18n="sealed_tag">SEALED INSIDE APP</span>
+                <span class="ag-badge">Ag+</span>
+              </div>
+              <ul class="sealed-list">
+                <li>
+                  <strong data-i18n="s1_k">8 卷实体银盐胶卷</strong>
+                  <span data-i18n="s1_v">网页仅试映 3 卷免费卷，其余 5 卷留待装机探索</span>
+                </li>
+                <li>
+                  <strong data-i18n="s2_k">UV + 6 片光学玻璃滤镜</strong>
+                  <span data-i18n="s2_v">含黄/橙/绿免费镜组与暴风红/1/4 黑柔/4 线星芒</span>
+                </li>
+                <li>
+                  <strong data-i18n="s3_k">烟熏胡桃木陈列柜 &amp; 暗房调色卡盒</strong>
+                  <span data-i18n="s3_v">长按胶卷盒拖入 35mm 暗仓、离线二维码跨端传配方</span>
+                </li>
+                <li>
+                  <strong data-i18n="s4_k">7 款博物馆级画廊装裱</strong>
+                  <span data-i18n="s4_v">满幅永远零水印，支持自定义个人署名与双图流导出</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="gallery" class="gallery-band">
+      <div class="wrap">
+        <div class="band-head">
+          <div>
+            <span class="band-index tnum">03 / EXHIBITION PRINTS</span>
+            <h2 data-i18n="gal_h">三张样片，见黑白层次。</h2>
+          </div>
+          <p class="band-note" data-i18n="gal_note">
+            采用博物馆级钡地白与暖白卡纸基底，下部 1.35× 重力补偿留白；满幅直出永远 100% 零水印。
+          </p>
+        </div>
+
+        <div class="prints-grid">
+          <figure class="print-frame baryta-mat">
+            <div class="print-photo">
+              <img src="./assets/arch.jpg" alt="Architectural monochrome study" class="filter-mono" loading="lazy" />
+            </div>
+            <figcaption class="print-caption tnum">
+              <span>MONO 125 · R25</span>
+              <span class="print-stamp">• Ag47</span>
+            </figcaption>
+          </figure>
+
+          <figure class="print-frame">
+            <div class="print-photo">
+              <img src="./assets/craftsman.jpg" alt="Portrait monochrome study" class="filter-hicon" loading="lazy" />
+            </div>
+            <figcaption class="print-caption tnum">
+              <span>GRIT 3200 · BM</span>
+              <span class="print-stamp">• Ag47</span>
+            </figcaption>
+          </figure>
+
+          <figure class="print-frame baryta-mat">
+            <div class="print-photo">
+              <img src="./assets/botanical.jpg" alt="Botanical monochrome study" class="filter-street" loading="lazy" />
+            </div>
+            <figcaption class="print-caption tnum">
+              <span>INFRA 400 · UV</span>
+              <span class="print-stamp">• Ag47</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="buyout" class="buyout-band">
+      <div class="wrap">
+        <div class="plaque">
+          <div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+              <span class="band-index tnum" style="margin:0;">04 / Ag47+</span>
+              <span class="ag-badge">Ag+</span>
+            </div>
+            <h2 data-i18n="buy_h">先免费试看，喜欢再一次买断。</h2>
+            <div class="price-row">
+              <span class="price-main tnum" data-i18n="price_main">¥48 / $9.99</span>
+              <span class="price-note" data-i18n="price_note">首发早鸟一次买断（常规价 ¥68 / $14.99 · 彻底零订阅）</span>
+            </div>
+            <p data-i18n="buy_p">
+              所有胶卷、光学滤镜与画廊装裱均支持免费实时预览。升级完整版包含以下功能，一次买断永久有效，绝无按月扣费；9 国语言全端同步。
+            </p>
+            <div class="hero-actions">
+              <a href="./support.html" class="btn-red pressable" data-i18n="dl_apk">获取与校验说明</a>
+              <a href="./privacy.html" class="btn-ghost pressable" data-i18n="dl_release">查看隐私承诺</a>
+            </div>
+          </div>
+
+          <div class="plaque-table">
+            <div class="plaque-row">
+              <div class="plaque-row-top">
+                <strong data-i18n="r1_k">8 卷实体银盐胶卷</strong>
+                <span class="ag-badge">Ag+</span>
+              </div>
+              <div class="plaque-row-sub" data-i18n="r1_v">前 3 卷（MONO 125 / HI-CON 400 / STREET 400）永久免费；升级解锁其余 5 卷</div>
+            </div>
+            <div class="plaque-row">
+              <div class="plaque-row-top">
+                <strong data-i18n="r2_k">UV + 6 片光学玻璃滤镜</strong>
+                <span class="ag-badge">Ag+</span>
+              </div>
+              <div class="plaque-row-sub" data-i18n="r2_v">UV / 黄镜 Y2 / 橙镜 O2 / 绿镜 G11 永久免费；升级解锁暴风红、黑柔、星芒</div>
+            </div>
+            <div class="plaque-row">
+              <div class="plaque-row-top">
+                <strong data-i18n="r3_k">暗房冲印 &amp; R1–R3 调色卡</strong>
+                <span class="ag-badge">Ag+</span>
+              </div>
+              <div class="plaque-row-sub" data-i18n="r3_v">含 5 次免费暗房精印，扫码导入好友卡永久免费；升级无限冲印与导出二维码配方卡</div>
+            </div>
+            <div class="plaque-row">
+              <div class="plaque-row-top">
+                <strong data-i18n="r4_k">7 款博物馆装裱 &amp; 机身记忆档</strong>
+                <span class="ag-badge">Ag+</span>
+              </div>
+              <div class="plaque-row-sub" data-i18n="r4_v">满幅零水印、画廊白卡与 M1 永久免费；升级解锁全部 7 款装裱、个人署名与 M1–M3</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="android-bar">
+          <div class="android-meta">
+            <strong data-i18n="and_h">Android 官方正式签名直装校验（v2.9.14 · Build 57）</strong>
+            <span data-i18n="and_sub">大小 14.3 MB · 支持直接覆盖更新 · 零第三方加固与追踪</span>
+            <details class="sha-details tnum">
+              <summary data-i18n="and_sha_toggle">展开 APK 与签名证书 SHA-256 指纹</summary>
+              <div style="margin-top:6px;">APK SHA-256: 0bee9382be1c3a5ef5aa75b0cbcfb95043d3825c9bcf60ee5f81cb190f910a65</div>
+              <div>CERT SHA-256 (CN=Ag47 Release): b2dd4da308aab999300f89942b9d0d170732702dfb077ef3d18f7b97fc878b83</div>
+            </details>
+          </div>
+          <a href="./support.html" class="btn-ghost pressable" data-i18n="and_help">安装与校验指南</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div class="tnum">• Ag47 · 100% LOCAL · ZERO ADS · ZERO SUBSCRIPTION</div>
+      <div class="footer-links">
+        <a href="./privacy.html" data-i18n="foot_privacy">隐私政策</a>
+        <a href="./support.html" data-i18n="foot_support">技术支持与 FAQ</a>
+        <a href="#top" data-i18n="foot_top">返回顶部</a>
+      </div>
+    </div>
+  </footer>
+
+  <nav class="mobile-dock" aria-label="Mobile navigation">
+    <a href="#philosophy" class="pressable" data-i18n="nav_philo">理念</a>
+    <a href="#interface" class="pressable" data-i18n="nav_ui">界面</a>
+    <a href="#gallery" class="pressable" data-i18n="nav_gallery">展厅</a>
+    <a href="#buyout" class="pressable dock-cta" data-i18n="nav_buyout">Ag47+</a>
+  </nav>
+
+  <script>
+    (function () {
+      const I18N = {
+        zh: {
+          nav_philo: '理念', nav_ui: '界面', nav_gallery: '展厅', nav_buyout: 'Ag47+',
+          hero_eyebrow: 'IOS & ANDROID · v2.9.14 · 100% 离线黑白相机',
+          hero_title: '只留黑白，与快门。',
+          hero_sub: '一款彻底断网也能安心使用的精密黑白胶片相机与独立机械银盐暗房。100% 本地运算，零广告、零订阅、零账号，满幅出片永远零水印。',
+          hero_cta_primary: '预览实机双面',
+          hero_cta_secondary: 'iOS / Android · 即将上架',
+          p1_t: '100% 本地运算', p1_d: '照片、无损底片保险库与离线二维码配方全程留存本机，永不上传云端。',
+          p2_t: '零广告零追踪', p2_d: '零开屏推广、零第三方统计 SDK、零社区噪音，抬手即拍。',
+          p3_t: '一次买断 · 零订阅', p3_d: '所有效果均可先免费实时预览，喜欢再一次买断 Ag47+ 永久拥有。',
+          p4_t: '纯离线相机', p4_d: '无需登录注册，飞行模式下全部胶卷、光学滤镜与暗房照常运转。',
+          philo_h: '克制，是唯一多余的装饰。',
+          philo_note: '取名自银元素原子序数 47（Ag）。不堆砌浮夸参数与廉价滤镜感，以古典精密工业逻辑重构手机黑白摄影。',
+          ph1_t: '80 / 20 极简拟物', ph1_d: '80% 阳极氧化铝哑光炭黑保持零噪点专注；仅在快门环、拨杆与滚花游标等 20% 高频触点呈现精工拉丝银。',
+          ph2_t: '正交四层架构', ph2_d: '实体胶卷、光学玻璃滤镜、暗房调色卡与机身记忆档彻底解耦——调色卡绝不混入胶卷盒，各归其位。',
+          ph3_t: '零色偏中性灰暗房', ph3_d: '审片画布锁定 #111111 绝对中性灰与拉丝钢尺压片框，在纯银、硒调与暖调相纸间做出诚实的灰阶判断。',
+          ui_h: '一机双面，点到为止。',
+          ui_note: '网页仅开放 3 卷永久免费胶片试映。其余 5 卷胶片、完整光学玻璃镜组、烟熏胡桃木陈列柜与 7 款博物馆装裱，留待装机亲手开启。',
+          tab_a: 'A 面 · 黑白快拍相机', tab_b: 'B 面 · 机械银盐暗房',
+          side_a_h: '抬手即拍，全彩底片静默入库',
+          side_a_p: '轻点下方 3 卷永久免费胶片或按下红环快门，感受干净的取景节奏；实机拍摄时全彩无损底片同步静默存入本地「底片保险库」，随时切入 B 面机械暗房二次冲印。',
+          side_b_h: 'R1–R3 快捷调色卡与滚花暗房台',
+          side_b_p: '台面常驻 R1/R2/R3 快捷调色卡条，单击秒切个人暗房风格；配以 4 颗精密铣削键、通栏滚花游标尺与三档物理相纸拨杆，长按画面即可柔和对比原片。',
+          dr_hold: '按住看原片',
+          k_grade: '反差', k_high: '高光', k_shad: '低光', k_grain: '颗粒',
+          sealed_tag: 'SEALED INSIDE APP',
+          s1_k: '8 卷实体银盐胶卷', s1_v: '网页仅试映 3 卷免费卷，其余 5 卷留待装机探索',
+          s2_k: 'UV + 6 片光学玻璃滤镜', s2_v: '含黄/橙/绿免费镜组与暴风红/1/4 黑柔/4 线星芒',
+          s3_k: '烟熏胡桃木陈列柜 & 暗房调色卡盒', s3_v: '长按胶卷盒拖入 35mm 暗仓、离线二维码跨端传配方',
+          s4_k: '7 款博物馆级画廊装裱', s4_v: '满幅永远零水印，支持自定义个人署名与双图流导出',
+          gal_h: '三张样片，见黑白层次。',
+          gal_note: '采用博物馆级钡地白与暖白卡纸基底，下部 1.35× 重力补偿留白；满幅直出永远 100% 零水印。',
+          buy_h: '先免费试看，喜欢再一次买断。',
+          price_main: '¥48 / $9.99',
+          price_note: '首发早鸟一次买断（常规价 ¥68 / $14.99 · 彻底零订阅）',
+          buy_p: '所有胶卷、光学滤镜与画廊装裱均支持免费实时预览。升级完整版包含以下功能，一次买断永久有效，绝无按月扣费；9 国语言全端同步。',
+          dl_apk: '获取与校验说明', dl_release: '查看隐私承诺',
+          r1_k: '8 卷实体银盐胶卷', r1_v: '前 3 卷（MONO 125 / HI-CON 400 / STREET 400）永久免费；升级解锁其余 5 卷',
+          r2_k: 'UV + 6 片光学玻璃滤镜', r2_v: 'UV / 黄镜 Y2 / 橙镜 O2 / 绿镜 G11 永久免费；升级解锁暴风红、黑柔、星芒',
+          r3_k: '暗房冲印 & R1–R3 调色卡', r3_v: '含 5 次免费暗房精印，扫码导入好友卡永久免费；升级无限冲印与导出二维码配方卡',
+          r4_k: '7 款博物馆装裱 & 机身记忆档', r4_v: '满幅零水印、画廊白卡与 M1 永久免费；升级解锁全部 7 款装裱、个人署名与 M1–M3',
+          and_h: 'Android 官方正式签名直装校验（v2.9.14 · Build 57）',
+          and_sub: '大小 14.3 MB · 支持直接覆盖更新 · 零第三方加固与追踪',
+          and_sha_toggle: '展开 APK 与签名证书 SHA-256 指纹',
+          and_help: '安装与校验指南',
+          foot_privacy: '隐私政策', foot_support: '技术支持与 FAQ', foot_top: '返回顶部'
+        },
+        en: {
+          nav_philo: 'Philosophy', nav_ui: 'Interface', nav_gallery: 'Prints', nav_buyout: 'Ag47+',
+          hero_eyebrow: 'IOS & ANDROID · v2.9.14 · 100% OFFLINE MONOCHROME CAMERA',
+          hero_title: 'Just light, silver, and a shutter.',
+          hero_sub: 'A precision monochrome film camera and standalone mechanical darkroom that runs 100% locally. Zero ads, zero subscriptions, zero accounts, and forever watermark-free full-bleed prints.',
+          hero_cta_primary: 'Preview Two Sides',
+          hero_cta_secondary: 'iOS / Android · Coming Soon',
+          p1_t: '100% On-Device', p1_d: 'Photos, lossless Negative Vault, and offline QR toning cards stay strictly on your phone.',
+          p2_t: 'Zero Ads & Tracking', p2_d: 'No banners, no third-party analytics SDKs, no social clutter. Open and shoot.',
+          p3_t: 'One-Time Buyout', p3_d: 'Preview every stock, filter, and frame free before unlocking Ag47+ once forever.',
+          p4_t: 'Pure Offline Camera', p4_d: 'No login required. Every film stock, optical filter, and darkroom tool works in airplane mode.',
+          philo_h: 'Restraint is the only ornament.',
+          philo_note: 'Named after atomic number 47—Silver (Ag). Built with classical precision engineering so every frame returns to pure tonality.',
+          ph1_t: '80 / 20 Minimalist Hardware', ph1_d: '80% matte charcoal anodized aluminum for calm focus; 20% brushed silver reserved strictly for high-frequency controls.',
+          ph2_t: 'Four Orthogonal Layers', ph2_d: 'Physical film stocks, optical glass filters, darkroom toning cards, and camera memory slots stay cleanly decoupled.',
+          ph3_t: 'Color-Neutral Darkroom', ph3_d: 'Anchored in neutral #111111 viewing gray with steel easel framing for honest Silver, Selenium, and Warm paper judgment.',
+          ui_h: 'Two sides. Just a glimpse.',
+          ui_note: 'Only the 3 free emulsions are teased on the web. The other 5 stocks, full optical filter set, smoked walnut cabinet, and 7 museum frames await inside the app.',
+          tab_a: 'Side A · Camera', tab_b: 'Side B · Darkroom',
+          side_a_h: 'Instant viewfinder, lossless Negative Vault',
+          side_a_p: 'Try the 3 forever-free emulsions or tap the red-ring shutter. On device, full-color lossless negatives save silently to your local Negative Vault for re-printing anytime.',
+          side_b_h: 'R1–R3 quick toning bar & knurled slider',
+          side_b_p: 'Switch personal darkroom toning cards in one tap via R1/R2/R3, refine highlights, shadows, grade, and grain on the knurled bar, and press-hold to compare with the original.',
+          dr_hold: 'Hold for original',
+          k_grade: 'GRADE', k_high: 'HIGH', k_shad: 'SHAD', k_grain: 'GRAIN',
+          sealed_tag: 'SEALED INSIDE APP',
+          s1_k: '8 Built-In Film Emulsions', s1_v: '3 free teased here; 5 more sealed inside the app',
+          s2_k: 'UV + 6 Optical Glass Filters', s2_v: 'Free Y2/O2/G11 plus R25 Red, 1/4 Black Mist & 4× Star',
+          s3_k: 'Smoked Walnut Cabinet & Toning Box', s3_v: 'Drag film canisters into 35mm chamber & offline QR cards',
+          s4_k: '7 Museum Gallery Mats', s4_v: 'Full-bleed always watermark-free, custom signature export',
+          gal_h: 'Three prints. Pure silver tone.',
+          gal_note: 'Mounted on museum Baryta White and Warm Cotton mats with 1.35× weighted bottom margins; full-bleed is forever watermark-free.',
+          buy_h: 'Preview free. Own it once.',
+          price_main: '$9.99 / ¥48',
+          price_note: 'Early-bird one-time buyout (Regular $14.99 / ¥68 · Zero subscriptions)',
+          buy_p: 'Live-preview every film stock, filter, and frame for free. Upgrading to the full version unlocks everything below permanently across 9 languages.',
+          dl_apk: 'Install & Verify Guide', dl_release: 'Privacy Policy',
+          r1_k: '8 Built-In Film Emulsions', r1_v: 'First 3 (MONO 125 / HI-CON 400 / STREET 400) free forever; unlock all 8',
+          r2_k: 'UV + 6 Optical Glass Filters', r2_v: 'UV / Y2 / O2 / G11 free forever; unlock R25 Red, 1/4 Black Mist & 4× Star',
+          r3_k: 'Darkroom & R1–R3 Toning Cards', r3_v: '5 free darkroom exports & free QR import; unlock unlimited prints & QR share cards',
+          r4_k: '7 Gallery Mats & Memory Slots', r4_v: 'Watermark-free Full Bleed, Gallery Mat & M1 free; unlock all 7 mats, signature & M1–M3',
+          and_h: 'Android Official Signed APK Verification (v2.9.14 · Build 57)',
+          and_sub: '14.3 MB · Direct in-place updates · Zero third-party trackers',
+          and_sha_toggle: 'Show APK & Signing Certificate SHA-256',
+          and_help: 'Install & Verify Guide',
+          foot_privacy: 'Privacy Policy', foot_support: 'Support & FAQ', foot_top: 'Back to Top'
+        },
+        ja: {
+          nav_philo: '思想', nav_ui: '画面', nav_gallery: '作品', nav_buyout: 'Ag47+',
+          hero_eyebrow: 'IOS & ANDROID · v2.9.14 · 完全オフライン白黒カメラ',
+          hero_title: '黒と白、そしてシャッターだけ。',
+          hero_sub: '完全オフラインで動く精密モノクロフィルムカメラと独立した機械式暗室。100%ローカル処理・広告ゼロ・サブスクゼロ・アカウント不要・全面出力は永久ウォーターマークなし。',
+          hero_cta_primary: '二面UIをプレビュー',
+          hero_cta_secondary: 'iOS / Android · 近日公開',
+          p1_t: '100% ローカル処理', p1_d: '写真・ネガ保管庫・オフラインQR調色カードはすべて端末内完結。',
+          p2_t: '広告・追跡ゼロ', p2_d: '広告や外部解析SDK一切なし。開いてすぐ撮影に集中できます。',
+          p3_t: '一度の買い切り', p3_d: '全機能を無料でリアルタイム試写。気に入れば Ag47+ を一度の買い切りで永久所有。',
+          p4_t: '完全オフライン', p4_d: 'ログイン不要。機内モードでも全フィルム・フィルター・暗室が動作。',
+          philo_h: '節度こそ、唯一の装飾。',
+          philo_note: '銀の原子番号47（Ag）に由来。過剰な装飾を削ぎ落とし、精密工業の美学で白黒写真を再構築しました。',
+          ph1_t: '80 / 20 ミニマル設計', ph1_d: '80%のマット黒アルミで集中を守り、シャッター環やローレットバーなど20%の要所のみ切削シルバー仕上げ。',
+          ph2_t: '直交4レイヤー設計', ph2_d: '実体フィルム・光学ガラスフィルター・暗室調色カード・カメラ記憶枠を明確に分離。',
+          ph3_t: '無彩色グレー暗室', ph3_d: '#111111 の無彩色基準グレーと鋼製イーゼル枠で、純銀・セレン・暖調の階調を正確に判断。',
+          ui_h: '表と裏、その入口だけ。',
+          ui_note: 'Webでは無料フィルム3本のみ試写可能。残り5本、全光学フィルター、胡桃木キャビネット、7種の展示額装はアプリ内で。',
+          tab_a: 'A面 · カメラ', tab_b: 'B面 · 機械式暗室',
+          side_a_h: '構えて即撮影、カラー原板を静かに保管',
+          side_a_p: '3本の無料フィルムと赤環シャッターを体験できます。実機では無劣化カラー原板もローカル保管庫へ自動保存され、いつでも暗室で再プリント可能。',
+          side_b_h: 'R1–R3 クイック調色バーと機械式暗室',
+          side_b_p: 'R1/R2/R3 で自作の調色カードをワンタップ切替。4つの切削キーとローレットバー、3段印画紙レバーを備え、長押しで原画比較できます。',
+          dr_hold: '長押しで原画',
+          k_grade: '硬調', k_high: '明部', k_shad: '暗部', k_grain: '粒子',
+          sealed_tag: 'SEALED INSIDE APP',
+          s1_k: '8本の厳選モノクロフィルム', s1_v: 'Webでは無料3本のみ公開、残り5本はアプリ内で',
+          s2_k: 'UV + 6枚の光学ガラスフィルター', s2_v: '黄・橙・緑は永久無料、赤25・ブラックミスト・4線スター搭載',
+          s3_k: '胡桃木キャビネット & 調色カード箱', s3_v: '35mm暗室装填ドラッグ操作、オフラインQRでレシピ共有',
+          s4_k: '7種の美術館級額装マット', s4_v: '全面出力は永久ロゴなし、カスタム署名に対応',
+          gal_h: '3枚のプリントで知る銀塩階調。',
+          gal_note: 'バライタ白と暖白コットン台紙に1.35×重力余白。全面出力は永久にウォーターマークなし。',
+          buy_h: '無料で試写、気に入れば買い切り。',
+          price_main: '$9.99 / ¥48',
+          price_note: '早期買い切り価格（通常 $14.99 / ¥68 · サブスクなし）',
+          buy_p: '全フィルム・フィルター・額装を無料でリアルタイム試写可能。フル版へ一度アップグレードすれば以下の全機能が永久解放されます（9言語対応）。',
+          dl_apk: 'インストール・検証ガイド', dl_release: 'プライバシーポリシー',
+          r1_k: '8本の厳選モノクロフィルム', r1_v: '最初の3本は永久無料、アップグレードで全8本を解放',
+          r2_k: 'UV + 6枚の光学ガラスフィルター', r2_v: 'UV / Y2 / O2 / G11 は永久無料、赤・黒柔・星芒を解放',
+          r3_k: '暗室プリント & R1–R3 調色カード', r3_v: '暗室5枚無料・QR取込は永久無料、無制限出力とQRカード作成を解放',
+          r4_k: '7種の額装マット & 記憶スロット', r4_v: '全面・白マット・M1 は永久無料、全7種額装・個人署名・M1–M3を解放',
+          and_h: 'Android 公式署名APK検証（v2.9.14 · Build 57）',
+          and_sub: '14.3 MB · 上書き更新対応 · 外部トラッカーゼロ',
+          and_sha_toggle: 'APKおよび署名証明書の SHA-256 を表示',
+          and_help: 'インストール・検証ガイド',
+          foot_privacy: 'プライバシーポリシー', foot_support: 'サポート & FAQ', foot_top: 'トップへ'
+        }
+      };
+
+      const STOCKS = {
+        mono:   { label: 'MONO 125',   meta: 'ISO 125 · UV', filter: 'grayscale(100%) contrast(1.16) brightness(0.98)' },
+        hicon:  { label: 'HI-CON 400', meta: 'ISO 400 · Y2', filter: 'grayscale(100%) contrast(1.44) brightness(0.92)' },
+        street: { label: 'STREET 400', meta: 'ISO 400 · O2', filter: 'grayscale(100%) contrast(1.24) brightness(1.01)' }
+      };
+
+      const SLOTS = {
+        r1: { label: 'R1', grade: 1.4, highlights: 0.2, shadows: -0.6, grain: 0.6, tone: 'silver' },
+        r2: { label: 'R2', grade: 0.6, highlights: -0.4, shadows: 0.4, grain: 0.2, tone: 'selenium' },
+        r3: { label: 'R3', grade: -0.2, highlights: 0.6, shadows: 0.8, grain: 0.8, tone: 'warm' }
+      };
+
+      let lang = localStorage.getItem('ag47_lang') || 'zh';
+      if (!I18N[lang]) lang = 'zh';
+      let currentSide = 'camera';
+      let shotsLeft = 36;
+      let activeParam = 'grade';
+      let activeTone = 'silver';
+      let activeSlot = 'r1';
+      const drValues = { grade: 0.8, highlights: 0.0, shadows: 0.0, grain: 0.4 };
+
+      function applyLang(nextLang) {
+        lang = nextLang;
+        localStorage.setItem('ag47_lang', lang);
+        document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+        document.querySelectorAll('.lang-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.lang === lang);
+        });
+        const dict = I18N[lang];
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const key = el.dataset.i18n;
+          if (dict[key]) el.textContent = dict[key];
+        });
+        syncSideCopy();
+        updateDarkroomVisual(false);
+      }
+
+      function syncSideCopy() {
+        const dict = I18N[lang];
+        document.getElementById('sideTitle').textContent = currentSide === 'camera' ? dict.side_a_h : dict.side_b_h;
+        document.getElementById('sideDesc').textContent = currentSide === 'camera' ? dict.side_a_p : dict.side_b_p;
+      }
+
+      function setSide(side) {
+        currentSide = side;
+        document.getElementById('paneCamera').classList.toggle('active', side === 'camera');
+        document.getElementById('paneDarkroom').classList.toggle('active', side === 'darkroom');
+        document.querySelectorAll('.side-tab').forEach(tab => {
+          const on = tab.dataset.side === side;
+          tab.classList.toggle('active', on);
+          tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        syncSideCopy();
+      }
+
+      function updateDarkroomVisual(comparing) {
+        const img = document.getElementById('drImg');
+        if (comparing) {
+          img.style.filter = 'none';
+          return;
+        }
+        const c = 1.12 + drValues.grade * 0.14;
+        const b = 0.98 + (drValues.highlights + drValues.shadows) * 0.04;
+        let toneFilter = 'grayscale(100%)';
+        if (activeTone === 'selenium') toneFilter = 'grayscale(100%) sepia(14%) hue-rotate(185deg) saturate(1.25)';
+        if (activeTone === 'warm') toneFilter = 'grayscale(100%) sepia(22%) saturate(0.95)';
+        img.style.filter = `${toneFilter} contrast(${c.toFixed(2)}) brightness(${b.toFixed(2)})`;
+        const val = drValues[activeParam];
+        const sign = val >= 0 ? '+' : '';
+        const keyMap = { grade: 'k_grade', highlights: 'k_high', shadows: 'k_shad', grain: 'k_grain' };
+        const pName = I18N[lang][keyMap[activeParam]] || activeParam.toUpperCase();
+        document.getElementById('drReadout').textContent = `${pName} ${sign}${val.toFixed(1)}`;
+        document.getElementById('drToneTag').textContent = `${activeTone.toUpperCase()} · ${activeSlot.toUpperCase()}`;
+      }
+
+      document.querySelectorAll('.lang-btn').forEach(btn => {
+        btn.addEventListener('click', () => applyLang(btn.dataset.lang));
+      });
+      document.querySelectorAll('.side-tab').forEach(tab => {
+        tab.addEventListener('click', () => setSide(tab.dataset.side));
+      });
+      document.getElementById('flipToDarkroom').addEventListener('click', () => setSide('darkroom'));
+
+      document.querySelectorAll('.taste-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const s = STOCKS[btn.dataset.stock];
+          document.querySelectorAll('.taste-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById('hudStock').textContent = s.label;
+          document.getElementById('vfCaption').textContent = s.meta;
+          document.getElementById('camImg').style.filter = s.filter;
+        });
+      });
+
+      document.getElementById('shutterBtn').addEventListener('click', () => {
+        const blackout = document.getElementById('vfBlackout');
+        blackout.classList.add('flash');
+        setTimeout(() => blackout.classList.remove('flash'), 62);
+        shotsLeft = shotsLeft > 1 ? shotsLeft - 1 : 36;
+        document.getElementById('shotCounter').textContent = String(shotsLeft).padStart(3, '0');
+      });
+
+      const slider = document.getElementById('drSlider');
+      document.querySelectorAll('.r-slot').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeSlot = btn.dataset.slot;
+          const preset = SLOTS[activeSlot];
+          drValues.grade = preset.grade;
+          drValues.highlights = preset.highlights;
+          drValues.shadows = preset.shadows;
+          drValues.grain = preset.grain;
+          activeTone = preset.tone;
+          document.querySelectorAll('.r-slot').forEach(s => s.classList.remove('active'));
+          btn.classList.add('active');
+          document.querySelectorAll('.tone-opt').forEach(t => t.classList.toggle('active', t.dataset.tone === activeTone));
+          slider.value = drValues[activeParam];
+          updateDarkroomVisual(false);
+        });
+      });
+
+      document.querySelectorAll('.dr-key').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeParam = btn.dataset.param;
+          document.querySelectorAll('.dr-key').forEach(k => k.classList.remove('active'));
+          btn.classList.add('active');
+          slider.value = drValues[activeParam];
+          updateDarkroomVisual(false);
+        });
+      });
+      slider.addEventListener('input', () => {
+        drValues[activeParam] = parseFloat(slider.value);
+        updateDarkroomVisual(false);
+      });
+      document.querySelectorAll('.tone-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeTone = btn.dataset.tone;
+          document.querySelectorAll('.tone-opt').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          updateDarkroomVisual(false);
+        });
+      });
+
+      const drVp = document.getElementById('drViewport');
+      drVp.addEventListener('pointerdown', () => updateDarkroomVisual(true));
+      drVp.addEventListener('pointerup', () => updateDarkroomVisual(false));
+      drVp.addEventListener('pointerleave', () => updateDarkroomVisual(false));
+      drVp.addEventListener('pointercancel', () => updateDarkroomVisual(false));
+
+      applyLang(lang);
+    })();
+  </script>
+</body>
+</html>
