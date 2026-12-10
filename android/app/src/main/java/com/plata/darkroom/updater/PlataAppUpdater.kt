@@ -12,6 +12,9 @@ import androidx.core.content.FileProvider
 import com.plata.darkroom.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -20,6 +23,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.math.BigInteger
 import java.net.HttpURLConnection
@@ -32,6 +36,8 @@ import java.security.spec.ECFieldFp
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 data class DeltaPatchInfo(
     val fromVersionCode: Int,
@@ -104,8 +110,12 @@ object PlataAppUpdater {
     private const val MAX_MANIFEST_BYTES: Int = 256 * 1024
     private const val MAX_SIG_BYTES: Int = 4 * 1024
     private const val MAX_REDIRECT_HOPS: Int = 5
-    private const val MAX_TOTAL_OPERATION_MS: Long = 300_000L
+    private const val MAX_TOTAL_OPERATION_MS: Long = 360_000L
     private const val MAX_RESUME_ATTEMPTS_PER_URL: Int = 4
+    private const val PARALLEL_CONNECTIONS: Int = 4
+    private const val PARALLEL_CHUNK_BYTES: Long = 512L * 1024L
+    private const val PARALLEL_MIN_FILE_BYTES: Long = 1024L * 1024L
+    private const val STREAM_BUFFER_BYTES: Int = 64 * 1024
     private const val PARTIAL_RETENTION_MS: Long = 24L * 60L * 60L * 1000L
     private val CONTENT_RANGE_REGEX = Regex("^bytes\\s+(\\d+)-(\\d+)/(\\d+)$", RegexOption.IGNORE_CASE)
 
@@ -289,17 +299,40 @@ object PlataAppUpdater {
         val delta = release.deltaFor(currentVersionCode)
         if (delta != null) {
             val patchPart = File(partialDir, "delta-${delta.patchSha256.trim().lowercase().take(16)}.agdelta.part")
-            val len = if (patchPart.exists()) patchPart.length() else 0L
+            val len = savedBytesForTarget(patchPart)
             if (len in 1L..delta.patchSizeBytes) {
                 return SavedPartialInfo(downloadedBytes = len, totalBytes = delta.patchSizeBytes, isDelta = true)
             }
         }
         val fullPart = File(partialDir, "full-$targetShaPrefix.apk.part")
-        val fullLen = if (fullPart.exists()) fullPart.length() else 0L
+        val fullLen = savedBytesForTarget(fullPart)
         if (fullLen > 0L && (release.sizeBytes <= 0L || fullLen <= release.sizeBytes)) {
             return SavedPartialInfo(downloadedBytes = fullLen, totalBytes = release.sizeBytes, isDelta = false)
         }
         return null
+    }
+
+    private fun savedBytesForTarget(partFile: File): Long {
+        val singleLen = if (partFile.exists()) partFile.length() else 0L
+        val chunksDir = File(partFile.parentFile, "${partFile.name}.chunks")
+        var chunkTotal = 0L
+        if (chunksDir.exists() && chunksDir.isDirectory) {
+            chunksDir.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.endsWith(".bin")) {
+                    chunkTotal += f.length()
+                }
+            }
+        }
+        return maxOf(singleLen, chunkTotal)
+    }
+
+    internal fun formatSpeedLabel(bytesPerSec: Double): String {
+        if (!bytesPerSec.isFinite() || bytesPerSec <= 0.0) return ""
+        return if (bytesPerSec >= 1024.0 * 1024.0) {
+            String.format(java.util.Locale.US, "%.1f MB/s", bytesPerSec / (1024.0 * 1024.0))
+        } else {
+            String.format(java.util.Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
+        }
     }
 
     suspend fun downloadAndVerifyUpdate(
@@ -359,7 +392,7 @@ object PlataAppUpdater {
                     for (candidateUrl in patchCandidates) {
                         currentCoroutineContext().ensureActive()
                         try {
-                            downloadFileResumable(
+                            downloadFileFastResumable(
                                 urlStr = candidateUrl,
                                 dest = patchPartFile,
                                 fallbackLength = delta.patchSizeBytes,
@@ -447,7 +480,7 @@ object PlataAppUpdater {
             for (candidateUrl in candidates) {
                 currentCoroutineContext().ensureActive()
                 try {
-                    downloadFileResumable(
+                    downloadFileFastResumable(
                         urlStr = candidateUrl,
                         dest = fullPartFile,
                         fallbackLength = release.sizeBytes,
@@ -865,6 +898,294 @@ object PlataAppUpdater {
         }
     }.getOrNull()
 
+    /**
+     * High-throughput 4-way parallel 512 KB Range `206` chunked downloader with persistent
+     * per-chunk resume (survives network drops, pauses, and mirror switchovers) and automatic
+     * fallback to sequential [downloadFileResumable] when the server does not support Range `206`.
+     */
+    internal suspend fun downloadFileFastResumable(
+        urlStr: String,
+        dest: File,
+        fallbackLength: Long,
+        deadlineMs: Long,
+        onProgress: (Float) -> Unit,
+        onStageText: ((String) -> Unit)? = null,
+        stageLabel: String = "安装包",
+        enforceTrustedUrl: Boolean = true,
+        parallelConnections: Int = PARALLEL_CONNECTIONS,
+        chunkSizeBytes: Long = PARALLEL_CHUNK_BYTES,
+        minParallelFileBytes: Long = PARALLEL_MIN_FILE_BYTES
+    ) {
+        if (fallbackLength > 0L && dest.exists() && dest.length() == fallbackLength) {
+            onProgress(1f)
+            return
+        }
+        val useParallel = fallbackLength in minParallelFileBytes..MAX_DOWNLOAD_BYTES && parallelConnections > 1
+        if (!useParallel) {
+            downloadFileResumable(
+                urlStr = urlStr,
+                dest = dest,
+                fallbackLength = fallbackLength,
+                deadlineMs = deadlineMs,
+                onProgress = onProgress,
+                onStageText = onStageText,
+                stageLabel = stageLabel,
+                enforceTrustedUrl = enforceTrustedUrl
+            )
+            return
+        }
+
+        val chunksDir = File(dest.parentFile, "${dest.name}.chunks").apply { if (!exists()) mkdirs() }
+        val chunkCount = ((fallbackLength + chunkSizeBytes - 1L) / chunkSizeBytes).toInt()
+        val ranges = Array(chunkCount) { idx ->
+            val start = idx.toLong() * chunkSizeBytes
+            val end = minOf(start + chunkSizeBytes - 1L, fallbackLength - 1L)
+            start to end
+        }
+
+        fun chunkFile(idx: Int): File = File(chunksDir, String.format(java.util.Locale.US, "chunk-%04d.bin", idx))
+
+        // Count already-completed valid chunks from prior sessions (zero wasted re-downloads!)
+        var initialDoneBytes = 0L
+        val pendingIndices = ArrayList<Int>(chunkCount)
+        for (idx in 0 until chunkCount) {
+            val (s, e) = ranges[idx]
+            val expectedLen = e - s + 1L
+            val f = chunkFile(idx)
+            if (f.exists() && f.length() == expectedLen) {
+                initialDoneBytes += expectedLen
+            } else {
+                if (f.exists()) f.delete()
+                pendingIndices.add(idx)
+            }
+        }
+
+        if (pendingIndices.isEmpty()) {
+            assembleChunksIntoDest(chunksDir, chunkCount, dest, fallbackLength)
+            onProgress(1f)
+            return
+        }
+
+        val totalDownloaded = AtomicLong(initialDoneBytes)
+        val sessionBytes = AtomicLong(0L)
+        val startWallMs = System.currentTimeMillis()
+        val lastUiUpdateMs = AtomicLong(0L)
+        val totalMb = String.format(java.util.Locale.US, "%.1f", fallbackLength / (1024.0 * 1024.0))
+
+        fun emitProgressAndSpeed(force: Boolean = false) {
+            val done = totalDownloaded.get().coerceIn(0L, fallbackLength)
+            onProgress((done.toFloat() / fallbackLength.toFloat()).coerceIn(0f, 0.99f))
+            val nowMs = System.currentTimeMillis()
+            val prev = lastUiUpdateMs.get()
+            if (force || nowMs - prev >= 350L) {
+                if (lastUiUpdateMs.compareAndSet(prev, nowMs)) {
+                    val elapsedSec = ((nowMs - startWallMs).coerceAtLeast(250L)) / 1000.0
+                    val speed = formatSpeedLabel(sessionBytes.get() / elapsedSec)
+                    val doneMb = String.format(java.util.Locale.US, "%.1f", done / (1024.0 * 1024.0))
+                    val prefix = if (initialDoneBytes > 0L) "断点续传" else "并发加速下载"
+                    val speedSuffix = if (speed.isNotEmpty()) " · $speed" else ""
+                    onStageText?.invoke("${prefix}${stageLabel} ($doneMb / $totalMb MB$speedSuffix)")
+                }
+            }
+        }
+
+        emitProgressAndSpeed(force = true)
+
+        // Probe first pending chunk to verify server supports bounded Range 206; if server returns 200 OK, fall back cleanly!
+        val firstIdx = pendingIndices.first()
+        val firstSupported206 = downloadSingleChunk(
+            urlStr = urlStr,
+            start = ranges[firstIdx].first,
+            end = ranges[firstIdx].second,
+            expectedTotal = fallbackLength,
+            outFile = chunkFile(firstIdx),
+            deadlineMs = deadlineMs,
+            enforceTrustedUrl = enforceTrustedUrl,
+            onBytesDelta = { delta ->
+                totalDownloaded.addAndGet(delta)
+                sessionBytes.addAndGet(delta)
+                emitProgressAndSpeed()
+            }
+        )
+        if (!firstSupported206) {
+            chunksDir.deleteRecursively()
+            downloadFileResumable(
+                urlStr = urlStr,
+                dest = dest,
+                fallbackLength = fallbackLength,
+                deadlineMs = deadlineMs,
+                onProgress = onProgress,
+                onStageText = onStageText,
+                stageLabel = stageLabel,
+                enforceTrustedUrl = enforceTrustedUrl
+            )
+            return
+        }
+
+        val remaining = pendingIndices.drop(1)
+        if (remaining.isNotEmpty()) {
+            val cursor = AtomicInteger(0)
+            val workers = minOf(parallelConnections, remaining.size)
+            coroutineScope {
+                List(workers) {
+                    async(Dispatchers.IO) {
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val pos = cursor.getAndIncrement()
+                            if (pos >= remaining.size) break
+                            val idx = remaining[pos]
+                            val (s, e) = ranges[idx]
+                            var ok = false
+                            var lastErr: Throwable? = null
+                            repeat(3) { attempt ->
+                                currentCoroutineContext().ensureActive()
+                                if (ok) return@repeat
+                                try {
+                                    val supported = downloadSingleChunk(
+                                        urlStr = urlStr,
+                                        start = s,
+                                        end = e,
+                                        expectedTotal = fallbackLength,
+                                        outFile = chunkFile(idx),
+                                        deadlineMs = deadlineMs,
+                                        enforceTrustedUrl = enforceTrustedUrl,
+                                        onBytesDelta = { delta ->
+                                            totalDownloaded.addAndGet(delta)
+                                            sessionBytes.addAndGet(delta)
+                                            emitProgressAndSpeed()
+                                        }
+                                    )
+                                    if (!supported) error("服务端中途降级为非 Range 响应")
+                                    ok = true
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (t: Throwable) {
+                                    lastErr = t
+                                    if (attempt < 2) delay(350L * (attempt + 1))
+                                }
+                            }
+                            if (!ok) {
+                                throw (lastErr ?: IllegalStateException("分片 #$idx 下载失败"))
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+        }
+
+        emitProgressAndSpeed(force = true)
+        assembleChunksIntoDest(chunksDir, chunkCount, dest, fallbackLength)
+        onProgress(1f)
+    }
+
+    /**
+     * Downloads a single bounded Range `[start, end]` chunk atomically.
+     * Returns `true` if server honored HTTP `206`, or `false` if server returned `200 OK` (no Range support).
+     */
+    private suspend fun downloadSingleChunk(
+        urlStr: String,
+        start: Long,
+        end: Long,
+        expectedTotal: Long,
+        outFile: File,
+        deadlineMs: Long,
+        enforceTrustedUrl: Boolean,
+        onBytesDelta: (Long) -> Unit
+    ): Boolean {
+        val expectedLen = end - start + 1L
+        val tmpFile = File(outFile.parentFile, "${outFile.name}.tmp")
+        var accounted = 0L
+        var conn: HttpURLConnection? = null
+        try {
+            conn = openFollowedConnection(
+                urlStr = urlStr,
+                deadlineMs = deadlineMs,
+                rangeStartBytes = start,
+                rangeEndBytes = end,
+                enforceTrustedUrl = enforceTrustedUrl
+            )
+            val code = conn.responseCode
+            if (code == 200) {
+                return false
+            }
+            if (code != 206) {
+                error("分片请求返回 HTTP $code")
+            }
+            val cr = parseContentRange(conn.getHeaderField("Content-Range"))
+                ?: error("分片响应缺少有效 Content-Range")
+            if (cr.start != start || cr.end != end || cr.total != expectedTotal) {
+                error("分片区间不匹配 (${cr.start}-${cr.end}/${cr.total} != $start-$end/$expectedTotal)")
+            }
+            val buf = ByteArray(STREAM_BUFFER_BYTES)
+            var copied = 0L
+            conn.inputStream.use { input ->
+                FileOutputStream(tmpFile, false).use { output ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val remMs = deadlineMs - System.currentTimeMillis()
+                        if (remMs <= 0L) error("下载总耗时超出安全上限（已保留完成分片，重试自动续传）")
+                        conn.readTimeout = minOf(20_000, remMs.toInt()).coerceAtLeast(1_000)
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        copied += n
+                        if (copied > expectedLen) {
+                            error("分片返回字节超出请求范围 ($copied > $expectedLen)")
+                        }
+                        output.write(buf, 0, n)
+                        accounted += n
+                        onBytesDelta(n.toLong())
+                    }
+                    output.flush()
+                }
+            }
+            if (copied != expectedLen) {
+                error("分片连接提前中断 ($copied / $expectedLen B)")
+            }
+            moveAtomically(tmpFile, outFile)
+            return true
+        } catch (t: Throwable) {
+            tmpFile.delete()
+            if (accounted > 0L) {
+                onBytesDelta(-accounted)
+            }
+            throw t
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun assembleChunksIntoDest(chunksDir: File, chunkCount: Int, dest: File, expectedTotal: Long) {
+        val tmpDest = File(dest.parentFile, "${dest.name}.assemble.tmp")
+        val buf = ByteArray(STREAM_BUFFER_BYTES)
+        var written = 0L
+        try {
+            FileOutputStream(tmpDest, false).use { out ->
+                for (idx in 0 until chunkCount) {
+                    val f = File(chunksDir, String.format(java.util.Locale.US, "chunk-%04d.bin", idx))
+                    if (!f.exists()) error("缺少分片 #$idx")
+                    FileInputStream(f).use { input ->
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            written += n
+                        }
+                    }
+                }
+                out.flush()
+            }
+            if (written != expectedTotal) {
+                tmpDest.delete()
+                error("分片合并长度不符 ($written != $expectedTotal)")
+            }
+            moveAtomically(tmpDest, dest)
+            chunksDir.deleteRecursively()
+        } catch (t: Throwable) {
+            tmpDest.delete()
+            throw t
+        }
+    }
+
     internal suspend fun downloadFileResumable(
         urlStr: String,
         dest: File,
@@ -954,7 +1275,10 @@ object PlataAppUpdater {
                     }
 
                     var copied = startOffset
-                    val buf = ByteArray(16 * 1024)
+                    val buf = ByteArray(STREAM_BUFFER_BYTES)
+                    val streamStartMs = System.currentTimeMillis()
+                    var sessionCopied = 0L
+                    var lastSpeedUpdateMs = 0L
                     conn.inputStream.use { input ->
                         FileOutputStream(dest, appendMode).use { output ->
                             while (true) {
@@ -964,10 +1288,11 @@ object PlataAppUpdater {
                                     output.flush()
                                     error("下载总耗时超出安全上限（已保留断点，请重试续传）")
                                 }
-                                conn.readTimeout = minOf(15_000, remMs.toInt()).coerceAtLeast(1_000)
+                                conn.readTimeout = minOf(20_000, remMs.toInt()).coerceAtLeast(1_000)
                                 val read = input.read(buf)
                                 if (read <= 0) break
                                 copied += read
+                                sessionCopied += read
                                 if (copied > MAX_DOWNLOAD_BYTES) {
                                     output.flush()
                                     dest.delete()
@@ -976,6 +1301,16 @@ object PlataAppUpdater {
                                 output.write(buf, 0, read)
                                 if (expectedTotal > 0L) {
                                     onProgress((copied.toFloat() / expectedTotal.toFloat()).coerceIn(0f, 1f))
+                                    val nowMs = System.currentTimeMillis()
+                                    if (nowMs - lastSpeedUpdateMs >= 450L) {
+                                        lastSpeedUpdateMs = nowMs
+                                        val elapsedSec = ((nowMs - streamStartMs).coerceAtLeast(250L)) / 1000.0
+                                        val speed = formatSpeedLabel(sessionCopied / elapsedSec)
+                                        val doneMb = String.format(java.util.Locale.US, "%.1f", copied / (1024.0 * 1024.0))
+                                        val totMb = String.format(java.util.Locale.US, "%.1f", expectedTotal / (1024.0 * 1024.0))
+                                        val sp = if (speed.isNotEmpty()) " · $speed" else ""
+                                        onStageText?.invoke("正在下载${stageLabel} ($doneMb / $totMb MB$sp)")
+                                    }
                                 }
                             }
                             output.flush()
@@ -1015,6 +1350,7 @@ object PlataAppUpdater {
         urlStr: String,
         deadlineMs: Long,
         rangeStartBytes: Long = 0L,
+        rangeEndBytes: Long? = null,
         enforceTrustedUrl: Boolean = true
     ): HttpURLConnection {
         var currentUrl = urlStr
@@ -1029,9 +1365,11 @@ object PlataAppUpdater {
                 connectTimeout = perHopTimeout
                 readTimeout = perHopTimeout
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "Ag47-Android-Updater/2.3")
+                setRequestProperty("User-Agent", "Ag47-Android-Updater/2.4")
                 setRequestProperty("Accept", "application/json, application/octet-stream, */*")
-                if (rangeStartBytes > 0L) {
+                if (rangeEndBytes != null) {
+                    setRequestProperty("Range", "bytes=$rangeStartBytes-$rangeEndBytes")
+                } else if (rangeStartBytes > 0L) {
                     setRequestProperty("Range", "bytes=$rangeStartBytes-")
                 }
             }

@@ -109,7 +109,8 @@ function isAllowedUpstreamUrl(rawUrl: string): boolean {
 async function fetchWithValidatedRedirects(
   initialUrl: string,
   init: RequestInit,
-  timeoutMs = UPSTREAM_TIMEOUT_MS
+  timeoutMs = UPSTREAM_TIMEOUT_MS,
+  keepBodyAliveAfterHeaders = false
 ): Promise<Response> {
   const deadline = Date.now() + timeoutMs;
   let currentUrl = initialUrl;
@@ -121,11 +122,22 @@ async function fetchWithValidatedRedirects(
     if (remainingMs <= 0) {
       throw new Error("upstream_timeout");
     }
-    const resp = await fetch(currentUrl, {
-      ...init,
-      redirect: "manual",
-      signal: AbortSignal.timeout(remainingMs),
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), remainingMs);
+    let resp: Response;
+    try {
+      resp = await fetch(currentUrl, {
+        ...init,
+        redirect: "manual",
+        signal: controller.signal,
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      throw err;
+    }
+    if (keepBodyAliveAfterHeaders || (resp.status >= 300 && resp.status < 400)) {
+      clearTimeout(timer);
+    }
     if (resp.status >= 300 && resp.status < 400) {
       const location = resp.headers.get("location");
       if (!location || hop >= MAX_REDIRECT_HOPS) {
@@ -173,6 +185,59 @@ async function readBoundedStreamBytes(
     offset += c.byteLength;
   }
   return merged;
+}
+
+function parseByteRangeHeader(
+  rangeHeader: string,
+  totalBytes: number
+): { start: number; end: number } | null {
+  const m = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader);
+  if (!m) return null;
+  const start = Number(m[1]);
+  const end = m[2] ? Math.min(Number(m[2]), totalBytes - 1) : totalBytes - 1;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= totalBytes || end < start) {
+    return null;
+  }
+  return { start, end };
+}
+
+function sliceStreamRange(
+  source: ReadableStream<Uint8Array>,
+  start: number,
+  end: number
+): ReadableStream<Uint8Array> {
+  const reader = source.getReader();
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        if (!value || value.byteLength === 0) continue;
+        const chunkStart = offset;
+        const chunkEnd = offset + value.byteLength - 1;
+        offset += value.byteLength;
+        if (chunkEnd < start) continue;
+        const sliceStart = Math.max(0, start - chunkStart);
+        const sliceEndExclusive = Math.min(value.byteLength, end - chunkStart + 1);
+        if (sliceEndExclusive > sliceStart) {
+          controller.enqueue(value.subarray(sliceStart, sliceEndExclusive));
+        }
+        if (chunkEnd >= end) {
+          await reader.cancel();
+          controller.close();
+          return;
+        }
+        return;
+      }
+    },
+    async cancel() {
+      await reader.cancel();
+    },
+  });
 }
 
 function createBoundedAssetStream(
@@ -452,7 +517,7 @@ export default {
       }
     }
 
-    // China-direct Android OTA APK & Delta Patch streaming proxy (strictly whitelisted tag + .apk/.agdelta + HTTP Range 206 resume + runtime 64 MiB byte cap)
+    // China-direct Android OTA APK & Delta Patch streaming proxy (edge-cached immutable assets + HTTP Range 206 resume + no mid-stream 30s abort)
     if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/ota/android/apk/")) {
       const rest = url.pathname.slice("/ota/android/apk/".length);
       const parts = rest.split("/");
@@ -463,17 +528,95 @@ export default {
       const upstreamUrl = `${GITHUB_RELEASE_DOWNLOAD_PREFIX}${tag}/${file}`;
       const incomingRange = request.headers.get("range")?.trim() ?? "";
       const validRange = /^bytes=\d+-\d*$/.test(incomingRange) ? incomingRange : "";
+
+      // Check Cloudflare Edge Cache first (immutable tag + filename, v2 key carries x-ag47-total-bytes)
+      const cache = caches.default;
+      const canonicalCacheUrl = `${url.origin}/ota/android/apk/${tag}/${file}?__ag47_v=2`;
+      const rangeCacheUrl = validRange
+        ? `${url.origin}/ota/android/apk/${tag}/${file}?__ag47_v=2&range=${encodeURIComponent(validRange)}`
+        : "";
+
+      // 1) Exact Range-chunk edge cache HIT (instant 206 without scanning preceding bytes!)
+      if (validRange && request.method === "GET") {
+        const cachedChunk = await cache.match(new Request(rangeCacheUrl, { method: "GET" }));
+        if (cachedChunk) {
+          const cr = cachedChunk.headers.get("x-ag47-content-range");
+          const sliceBytes = cachedChunk.headers.get("x-ag47-slice-bytes") ?? cachedChunk.headers.get("content-length");
+          if (cr && sliceBytes) {
+            const chunkHeaders = new Headers(cachedChunk.headers);
+            chunkHeaders.delete("x-ag47-content-range");
+            chunkHeaders.delete("x-ag47-slice-bytes");
+            chunkHeaders.set("content-range", cr);
+            chunkHeaders.set("content-length", sliceBytes);
+            chunkHeaders.set("accept-ranges", "bytes");
+            chunkHeaders.set("x-ag47-cache", "HIT-RANGE");
+            return new Response(cachedChunk.body, { status: 206, headers: chunkHeaders });
+          }
+        }
+      }
+
+      // 2) Full-object edge cache HIT (serves full 200 directly, or slices exact 206 in Worker!)
+      const cachedFull = await cache.match(new Request(canonicalCacheUrl, { method: "GET" }));
+      if (cachedFull) {
+        const totalLen = Number(
+          cachedFull.headers.get("x-ag47-total-bytes") ?? cachedFull.headers.get("content-length") ?? "0"
+        );
+        if (validRange && totalLen > 0) {
+          const parsedRange = parseByteRangeHeader(validRange, totalLen);
+          if (!parsedRange) {
+            return new Response(null, {
+              status: 416,
+              headers: {
+                "accept-ranges": "bytes",
+                "content-range": `bytes */${totalLen}`,
+              },
+            });
+          }
+          const sliceLen = parsedRange.end - parsedRange.start + 1;
+          const hitHeaders = new Headers(cachedFull.headers);
+          hitHeaders.delete("x-ag47-total-bytes");
+          hitHeaders.set("accept-ranges", "bytes");
+          hitHeaders.set("content-range", `bytes ${parsedRange.start}-${parsedRange.end}/${totalLen}`);
+          hitHeaders.set("content-length", String(sliceLen));
+          hitHeaders.set("x-ag47-cache", "HIT-SLICE");
+          if (request.method === "HEAD") {
+            return new Response(null, { status: 206, headers: hitHeaders });
+          }
+          if (cachedFull.body) {
+            return new Response(sliceStreamRange(cachedFull.body, parsedRange.start, parsedRange.end), {
+              status: 206,
+              headers: hitHeaders,
+            });
+          }
+        } else if (!validRange) {
+          const hitHeaders = new Headers(cachedFull.headers);
+          hitHeaders.delete("x-ag47-total-bytes");
+          hitHeaders.set("x-ag47-cache", "HIT");
+          hitHeaders.set("accept-ranges", "bytes");
+          return new Response(request.method === "HEAD" ? null : cachedFull.body, {
+            status: 200,
+            headers: hitHeaders,
+          });
+        }
+      }
+
       const upstreamHeaders: Record<string, string> = {
-        "user-agent": "AG47-OTA-Proxy/2.3",
+        "user-agent": "AG47-OTA-Proxy/2.4",
       };
       if (validRange) {
         upstreamHeaders["range"] = validRange;
       }
       try {
-        const upstream = await fetchWithValidatedRedirects(upstreamUrl, {
-          method: request.method,
-          headers: upstreamHeaders,
-        });
+        // Clear header timeout once upstream headers arrive so slow mobile downloads are NEVER killed at 30s!
+        const upstream = await fetchWithValidatedRedirects(
+          upstreamUrl,
+          {
+            method: request.method,
+            headers: upstreamHeaders,
+          },
+          UPSTREAM_TIMEOUT_MS,
+          true
+        );
         if (upstream.status === 416) {
           const headers416 = new Headers();
           headers416.set("accept-ranges", "bytes");
@@ -495,9 +638,10 @@ export default {
           file.endsWith(".agdelta") ? "application/octet-stream" : "application/vnd.android.package-archive"
         );
         headers.set("content-disposition", `attachment; filename="${file}"`);
-        headers.set("cache-control", "public, max-age=3600, immutable");
+        headers.set("cache-control", "public, max-age=31536000, immutable");
         headers.set("accept-ranges", "bytes");
         headers.set("content-length", String(Math.floor(contentLen)));
+        headers.set("x-ag47-cache", "MISS");
         if (upstream.status === 206) {
           const contentRange = upstream.headers.get("content-range");
           if (contentRange) {
@@ -512,6 +656,46 @@ export default {
         }
         // Enforce runtime byte ceiling even if upstream misreports Content-Length
         const boundedBody = createBoundedAssetStream(upstream.body, MAX_OTA_ASSET_BYTES);
+
+        // Populate Cloudflare Edge Cache on full 200 GET (with explicit x-ag47-total-bytes for reliable Range slicing)
+        if (request.method === "GET" && upstream.status === 200 && !validRange) {
+          const [clientBranch, cacheBranch] = boundedBody.tee();
+          const cacheHeaders = new Headers(headers);
+          cacheHeaders.delete("x-ag47-cache");
+          cacheHeaders.set("x-ag47-total-bytes", String(Math.floor(contentLen)));
+          ctx.waitUntil(
+            cache
+              .put(
+                new Request(canonicalCacheUrl, { method: "GET" }),
+                new Response(cacheBranch, { status: 200, headers: cacheHeaders })
+              )
+              .catch(() => {})
+          );
+          return new Response(clientBranch, { status: 200, headers });
+        }
+
+        // Cache bounded Range 206 chunks (<= 2 MiB) directly in edge cache for instant repeat/resume hits
+        if (request.method === "GET" && upstream.status === 206 && validRange && contentLen <= 2 * 1024 * 1024) {
+          const cr = upstream.headers.get("content-range");
+          if (cr) {
+            const [clientBranch, chunkCacheBranch] = boundedBody.tee();
+            const chunkCacheHeaders = new Headers(headers);
+            chunkCacheHeaders.delete("x-ag47-cache");
+            chunkCacheHeaders.delete("content-range");
+            chunkCacheHeaders.set("x-ag47-content-range", cr);
+            chunkCacheHeaders.set("x-ag47-slice-bytes", String(Math.floor(contentLen)));
+            ctx.waitUntil(
+              cache
+                .put(
+                  new Request(rangeCacheUrl, { method: "GET" }),
+                  new Response(chunkCacheBranch, { status: 200, headers: chunkCacheHeaders })
+                )
+                .catch(() => {})
+            );
+            return new Response(clientBranch, { status: 206, headers });
+          }
+        }
+
         return new Response(boundedBody, {
           status: upstream.status,
           headers,

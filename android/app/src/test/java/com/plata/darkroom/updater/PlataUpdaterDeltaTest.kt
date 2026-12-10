@@ -784,6 +784,101 @@ class PlataUpdaterDeltaTest {
         }
     }
 
+    @Test
+    fun downloadFileFastResumableParallelChunksAndChunkLevelResume() {
+        val totalLen = 200 * 1024 // 200 KB split into 4 x 50 KB chunks
+        val chunkSize = 50L * 1024L
+        val payload = ByteArray(totalLen) { idx -> ((idx * 37 + 19) and 0xFF).toByte() }
+        val rangeCalls = AtomicInteger(0)
+
+        val (server, stopServer) = startMiniHttpServer { _, rangeHeader, out ->
+            rangeCalls.incrementAndGet()
+            val m = Regex("^bytes=(\\d+)-(\\d+)$").matchEntire(rangeHeader ?: "")
+            assertNotNull("Parallel chunk downloader must send bounded Range header", m)
+            val s = m!!.groupValues[1].toInt()
+            val e = m.groupValues[2].toInt()
+            val slice = payload.copyOfRange(s, e + 1)
+            val hdr = "HTTP/1.1 206 Partial Content\r\n" +
+                "Accept-Ranges: bytes\r\n" +
+                "Content-Range: bytes $s-$e/$totalLen\r\n" +
+                "Content-Length: ${slice.size}\r\n" +
+                "Connection: close\r\n\r\n"
+            out.write(hdr.toByteArray(Charsets.US_ASCII))
+            out.write(slice)
+        }
+
+        val workDir = File.createTempFile("ag47_parallel_", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        val dest = File(workDir, "target.apk.part")
+        // Pre-seed chunk #1 (bytes 50KB..100KB-1) to verify chunk-level resume skips already-completed chunks!
+        val chunksDir = File(workDir, "${dest.name}.chunks").apply { mkdirs() }
+        File(chunksDir, "chunk-0001.bin").writeBytes(payload.copyOfRange(50 * 1024, 100 * 1024))
+
+        try {
+            val url = "http://127.0.0.1:${server.localPort}/parallel.apk"
+            val stages = mutableListOf<String>()
+            runBlocking {
+                PlataAppUpdater.downloadFileFastResumable(
+                    urlStr = url,
+                    dest = dest,
+                    fallbackLength = totalLen.toLong(),
+                    deadlineMs = System.currentTimeMillis() + 30_000L,
+                    onProgress = {},
+                    onStageText = { stages.add(it) },
+                    stageLabel = "安装包",
+                    enforceTrustedUrl = false,
+                    parallelConnections = 4,
+                    chunkSizeBytes = chunkSize,
+                    minParallelFileBytes = chunkSize
+                )
+            }
+            assertArrayEquals("Parallel assembled file must match byte-for-byte", payload, dest.readBytes())
+            assertEquals("Pre-seeded chunk #1 must be skipped -> only 3 HTTP Range requests", 3, rangeCalls.get())
+            assertFalse("Chunks dir must be cleaned up after assembly", chunksDir.exists())
+            assertTrue("Stage text must report resume progress", stages.any { it.contains("断点续传") })
+        } finally {
+            stopServer()
+            workDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun downloadFileFastResumableFallsBackCleanlyOn200Ok() {
+        val payload = ByteArray(96 * 1024) { idx -> ((idx * 17 + 3) and 0xFF).toByte() }
+        val (server, stopServer) = startMiniHttpServer { _, _, out ->
+            val hdr = "HTTP/1.1 200 OK\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+            out.write(hdr.toByteArray(Charsets.US_ASCII))
+            out.write(payload)
+        }
+        val workDir = File.createTempFile("ag47_parallel_200_", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        val dest = File(workDir, "fallback.apk.part")
+        try {
+            val url = "http://127.0.0.1:${server.localPort}/no_range_parallel.apk"
+            runBlocking {
+                PlataAppUpdater.downloadFileFastResumable(
+                    urlStr = url,
+                    dest = dest,
+                    fallbackLength = payload.size.toLong(),
+                    deadlineMs = System.currentTimeMillis() + 30_000L,
+                    onProgress = {},
+                    enforceTrustedUrl = false,
+                    parallelConnections = 4,
+                    chunkSizeBytes = 32L * 1024L,
+                    minParallelFileBytes = 32L * 1024L
+                )
+            }
+            assertArrayEquals("200 OK server must fall back seamlessly to sequential download", payload, dest.readBytes())
+        } finally {
+            stopServer()
+            workDir.deleteRecursively()
+        }
+    }
+
     private fun assertThrowsAndCleansUp(outFile: File, block: () -> Unit) {
         var threw = false
         try {

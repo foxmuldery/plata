@@ -98,7 +98,9 @@ import com.plata.darkroom.ui.supersnap.SuperSnapScreen
 import com.plata.darkroom.ui.theme.PlataTheme
 import androidx.core.content.FileProvider
 import java.io.File
+import androidx.compose.runtime.collectAsState
 import com.plata.darkroom.updater.PlataAppUpdater
+import com.plata.darkroom.updater.PlataOtaDownloadService
 import com.plata.darkroom.updater.UpdateCheckResult
 import com.plata.darkroom.updater.UpdateReleaseInfo
 import kotlinx.coroutines.Dispatchers
@@ -256,8 +258,15 @@ private fun PlataAppRoot(
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
     var updateStatusText by remember { mutableStateOf<String?>(null) }
-    var downloadProgress by remember { mutableStateOf<Float?>(null) }
-    var updateDownloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val otaServiceState by PlataOtaDownloadService.state.collectAsState()
+    val effectiveUpdateStatusText = otaServiceState.statusText ?: updateStatusText
+    val effectiveDownloadProgress = otaServiceState.progress
+    LaunchedEffect(otaServiceState.completedNonce) {
+        val outcome = otaServiceState.completedOutcome ?: return@LaunchedEffect
+        val dlMb = String.format(java.util.Locale.US, "%.1f", outcome.downloadedBytes / (1024.0 * 1024.0))
+        val modeTag = if (outcome.usedDelta) "DELTA ($dlMb MB)" else "FULL ($dlMb MB)"
+        diagnostics.log("Updater", "Foreground service verified [$modeTag] ${outcome.apkFile.name}")
+    }
 
     var surfaceMode by remember {
         mutableStateOf(
@@ -1595,8 +1604,8 @@ private fun PlataAppRoot(
                     sessions = diagnostics.recentSessions(),
                     isCheckingUpdate = isCheckingUpdate,
                     availableUpdate = availableUpdate,
-                    updateStatusText = updateStatusText,
-                    downloadProgress = downloadProgress,
+                    updateStatusText = effectiveUpdateStatusText,
+                    downloadProgress = effectiveDownloadProgress,
                     autoUploadDiagnosticsEnabled = autoUploadDiagnosticsEnabled,
                     isUploadingDiagnostics = isUploadingDiagnostics,
                     diagnosticsUploadReportId = diagnosticsUploadReportId,
@@ -1638,58 +1647,12 @@ private fun PlataAppRoot(
                             runCatching { context.startActivity(PlataAppUpdater.buildInstallPermissionIntent(context)) }
                             return@DiagnosticsSheet
                         }
-                        updateDownloadJob?.cancel()
-                        val existingPartial = PlataAppUpdater.getSavedPartialInfo(context, release, currentVersionCode)
-                        downloadProgress = if (existingPartial != null && existingPartial.totalBytes > 0L) {
-                            (existingPartial.downloadedBytes.toFloat() / existingPartial.totalBytes.toFloat()).coerceIn(0.02f, 0.95f)
-                        } else {
-                            0.02f
-                        }
-                        updateDownloadJob = scope.launch {
-                            try {
-                                val result = PlataAppUpdater.downloadAndVerifyUpdate(
-                                    context = context,
-                                    release = release,
-                                    currentVersionCode = currentVersionCode,
-                                    onProgress = { p -> downloadProgress = p },
-                                    onStageText = { stage -> updateStatusText = stage }
-                                )
-                                downloadProgress = null
-                                result.onSuccess { outcome ->
-                                    val dlMb = String.format(java.util.Locale.US, "%.1f", outcome.downloadedBytes / (1024.0 * 1024.0))
-                                    val modeTag = if (outcome.usedDelta) "DELTA ($dlMb MB)" else "FULL ($dlMb MB)"
-                                    diagnostics.log("Updater", "Verified [$modeTag] & launching installer for ${outcome.apkFile.name}")
-                                    if (outcome.usedDelta) {
-                                        updateStatusText = "增量合成校验通过（仅下载 $dlMb MB），正在唤起安装..."
-                                    }
-                                    PlataAppUpdater.launchApkInstaller(
-                                        context = context,
-                                        apkFile = outcome.apkFile,
-                                        expectedVersionCode = release.versionCode.toLong(),
-                                        expectedSignerCertSha256 = release.signerCertSha256.takeIf { it.isNotBlank() }
-                                    ).onFailure { err ->
-                                        updateStatusText = PlataL10n.trf("唤起系统安装器失败：%@", appLanguage, err.message ?: "")
-                                        diagnostics.log("Updater", "Installer launch failed: ${err.message}", level = "ERROR")
-                                    }
-                                }.onFailure { err ->
-                                    updateStatusText = PlataL10n.trf("下载失败：%@", appLanguage, err.message ?: "")
-                                    diagnostics.log("Updater", "APK download failed: ${err.message}", level = "ERROR")
-                                }
-                            } catch (ce: kotlinx.coroutines.CancellationException) {
-                                downloadProgress = null
-                                updateStatusText = "已暂停下载（断点进度已保存，点击可继续续传）"
-                                throw ce
-                            } finally {
-                                updateDownloadJob = null
-                            }
-                        }
+                        diagnostics.log("Updater", "Starting Foreground Service OTA download for v${release.versionName} (b${release.versionCode})")
+                        PlataOtaDownloadService.startDownload(context, release, currentVersionCode)
                     },
                     onCancelUpdate = {
-                        updateDownloadJob?.cancel()
-                        updateDownloadJob = null
-                        downloadProgress = null
-                        updateStatusText = "已暂停下载（断点进度已保存，点击可继续续传）"
-                        diagnostics.log("Updater", "User paused OTA download (partial preserved)")
+                        PlataOtaDownloadService.requestPause(context)
+                        diagnostics.log("Updater", "User paused Foreground Service OTA download (chunks preserved)")
                     },
                     onToggleSound = { enabled ->
                         soundEnabled = enabled
