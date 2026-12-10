@@ -8,49 +8,77 @@
 
 /* Begin PBXBuildFile section */
 		0A5BADDD8818114ED2DFEDF3 /* NegativeVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39AF7E6DA40C2C2C4596C061 /* NegativeVault.swift */; };
-		A10000010000000000000001 /* LaunchDiagnosticsLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000010000000000000001 /* LaunchDiagnosticsLogger.swift */; };
-		A10000020000000000000002 /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000020000000000000002 /* SoundEngine.swift */; };
-		A10000030000000000000003 /* DiagnosticsAboutSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000030000000000000003 /* DiagnosticsAboutSheet.swift */; };
-		A10000040000000000000004 /* FilmBoxArtView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000004 /* FilmBoxArtView.swift */; };
-		A10000050000000000000005 /* FilmCatalogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000050000000000000005 /* FilmCatalogSheet.swift */; };
-		A10000210000000000000021 /* OpticalFilterCatalogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000210000000000000021 /* OpticalFilterCatalogSheet.swift */; };
-		A10000060000000000000006 /* Sounds in Resources */ = {isa = PBXBuildFile; fileRef = B10000060000000000000006 /* Sounds */; };
-		A10000070000000000000007 /* ProCalibrationLabSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000070000000000000007 /* ProCalibrationLabSheet.swift */; };
-		A10000080000000000000008 /* SpectralLUTs in Resources */ = {isa = PBXBuildFile; fileRef = B10000080000000000000008 /* SpectralLUTs */; };
-		A10000090000000000000009 /* RecipeShareCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000090000000000000009 /* RecipeShareCodec.swift */; };
-		A10000100000000000000010 /* HorizonLevelMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000100000000000000010 /* HorizonLevelMonitor.swift */; };
-		A10000110000000000000011 /* RecipeShareAndImportSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000110000000000000011 /* RecipeShareAndImportSheets.swift */; };
-		A10000140000000000000014 /* PlataL10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000140000000000000014 /* PlataL10n.swift */; };
-		A10000150000000000000015 /* RawPipelineGuideSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000150000000000000015 /* RawPipelineGuideSheet.swift */; };
-		A10000160000000000000016 /* SuperSnapModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000160000000000000016 /* SuperSnapModels.swift */; };
-		A10000170000000000000017 /* SuperSnapScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000170000000000000017 /* SuperSnapScreenView.swift */; };
-		A10000180000000000000018 /* ContactSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000180000000000000018 /* ContactSheetView.swift */; };
-		A10000190000000000000019 /* plata_l10n_9lang.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000190000000000000019 /* plata_l10n_9lang.json */; };
-		A10000200000000000000020 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B10000200000000000000020 /* PrivacyInfo.xcprivacy */; };
-		A10000120000000000000012 /* CoreMotion.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B10000120000000000000012 /* CoreMotion.framework */; };
-		A10000130000000000000013 /* Vision.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B10000130000000000000013 /* Vision.framework */; };
 		0B6A6B4525A9962E5863D433 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92CA069EFD1FCDA577C6E8E1 /* MetalKit.framework */; };
+		0B77D7EA555C5703FD4F415C /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F7843FEDD108E66DCD8D4353 /* AppIntents.framework */; };
+		0BC897FFFBD58D881BC55121 /* OpticalFilterCatalogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BFE253015125827911715D3 /* OpticalFilterCatalogSheet.swift */; };
+		0C18E7ABD9AB97BD5CAC1D5E /* film_load.wav in Resources */ = {isa = PBXBuildFile; fileRef = 2F05F2B82BCCEEBE010C3FF4 /* film_load.wav */; };
+		119C6E60F9F50420A83D572D /* SuperSnapModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5550BA0B9F1B319B2EABEDBD /* SuperSnapModels.swift */; };
+		14C4DE93ED2252A44EB3EDAF /* Ag47WidgetL10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 480CB2C8796744364069F239 /* Ag47WidgetL10n.swift */; };
 		16EB58BD926AEF9B914C04FB /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B32A549AD3B3B9EA0E9AEC8E /* AVFoundation.framework */; };
 		1BE495B9F9A69175D5A6B8B4 /* CoreHaptics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1DBBE0B2161D297609BA68D6 /* CoreHaptics.framework */; };
+		1E3B887E13F68F8B0EF2A63A /* DiagnosticsAboutSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1297CF8E79624009D65D344C /* DiagnosticsAboutSheet.swift */; };
+		1FB59F14CCF32C53E377BA6E /* ContactSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68991153A87BE84FB3F2EABD /* ContactSheetView.swift */; };
 		2161A9E82BFA57E9D52BE2A6 /* CoreImage.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C1C7F4AE571CB7479A6A8C2A /* CoreImage.framework */; };
+		21EEB457914E622ED052EA18 /* ProCalibrationLabSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D1A04EE7898781ED28052C4 /* ProCalibrationLabSheet.swift */; };
 		26B099E12557F0C7E1EF1BAC /* CameraScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F69D9864262B53D3D7EDDB4B /* CameraScreenView.swift */; };
+		29E59A7A6748C111BC33F722 /* PlataL10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 026FCA306162EB0D3B6F7E8E /* PlataL10n.swift */; };
+		2E9158DF40D30DC6C4375BEE /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DA9FB72FB30807BAB67DF412 /* WidgetKit.framework */; };
 		301D87C61F3D78E50A63FF8E /* CameraSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77444DD98F08DB620D99E021 /* CameraSessionManager.swift */; };
+		3A70F32784ABB5FF7C861FD3 /* RecipeShareCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC8A22D6955E86F742CDA70 /* RecipeShareCodec.swift */; };
+		4056511E884911F9869F2CC6 /* detent_tick.wav in Resources */ = {isa = PBXBuildFile; fileRef = D374D287EDF7F8A2ECFA54D4 /* detent_tick.wav */; };
+		43BE613241C7A7037F692CFC /* vernier_zero.wav in Resources */ = {isa = PBXBuildFile; fileRef = 42F7CCF122E3D5BDAAD9ABF1 /* vernier_zero.wav */; };
+		443EF61626EB565ABC8367A4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0235BF3E5C30B0F4ADA8D18C /* PrivacyInfo.xcprivacy */; };
+		46281B4F9BA5B7F3ED857726 /* RawPipelineGuideSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C6102B27CD04A75763887E3 /* RawPipelineGuideSheet.swift */; };
+		5567BD201F4C27E984DE9D7A /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DA9FB72FB30807BAB67DF412 /* WidgetKit.framework */; };
+		5ADC700A0A983F5E65A1FB4F /* Ag47CameraDeckWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5546F52A45E6A6786617480 /* Ag47CameraDeckWidget.swift */; };
+		5D77B7CF54F8114A8276BF9D /* Ag47GalleryFrameWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CDCC49A48E76242DDBFA1F7 /* Ag47GalleryFrameWidget.swift */; };
+		602283D037171D54336B6E75 /* Ag47EcosystemModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BBBB6089100469729250176 /* Ag47EcosystemModels.swift */; };
+		67EC490CF0B2CA962348B24C /* Ag47WidgetL10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 480CB2C8796744364069F239 /* Ag47WidgetL10n.swift */; };
 		6837A8A32F40065ACDE3E69D /* FilmStock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C559671C150E6073ECA741A /* FilmStock.swift */; };
+		6D72AE1844BCE2F7492CECDC /* plata_spectral_81wl_384x320_f16.bin in Resources */ = {isa = PBXBuildFile; fileRef = CEB24B1210618D4BA3754E94 /* plata_spectral_81wl_384x320_f16.bin */; };
+		71D7BDF88DCB4F44ACC5E1CC /* Ag47AppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F93866DBEADA00765A82CBB /* Ag47AppIntents.swift */; };
+		7D70D41D21BF2F2568142B62 /* darkroom_done.wav in Resources */ = {isa = PBXBuildFile; fileRef = FF043759CA25AC7467D05E70 /* darkroom_done.wav */; };
 		8276149859BC2D3DCA999C2E /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 622A707A71822C23872205AB /* InfoPlist.strings */; };
+		89EDA331B7B0F0962443D275 /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88985A5EF9546B75AC769490 /* SoundEngine.swift */; };
+		909311FE4AA42783988BE956 /* SuperSnapScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC720BF11722C502663199EB /* SuperSnapScreenView.swift */; };
+		90ED511BF2BC97767F176E73 /* Ag47EcosystemBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2575FB0E1464665CC2BBB3E /* Ag47EcosystemBridge.swift */; };
+		9B10DEA611C458CC62D59C6B /* LaunchDiagnosticsLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD76B6E78F6CCBC53FF71D3 /* LaunchDiagnosticsLogger.swift */; };
 		9F39A07C4F8F4F1431C3D26B /* PLATAApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 405CC6CC9BE3605818F9BCFF /* PLATAApp.swift */; };
 		A293486B68F230CB24E76CCB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1F15810032FF7D1461BE7C65 /* Assets.xcassets */; };
 		A3035E145D969024E5CA5F16 /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BE28BC75880E7D4362203CE1 /* StoreKit.framework */; };
+		A7BAEF227D93A7B402A2874A /* Ag47CameraDeckWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5546F52A45E6A6786617480 /* Ag47CameraDeckWidget.swift */; };
 		AA19334097B353075C2DA1A5 /* PlataEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */; };
+		AA60A88BF6BE4C9547D3496F /* Ag47WidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EB5E5E2689E4F2709CA30630 /* Ag47WidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AC4349121B3CFE17167F9135 /* DarkroomPaywallSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 700C0072F451BFC6389E0613 /* DarkroomPaywallSheet.swift */; };
+		B053E4B3CAFC245BBF6E0CB5 /* FilmBoxArtView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE96F663149FD9EFC1EB240D /* FilmBoxArtView.swift */; };
+		B5088B86FF5AE0E61E20684E /* switch_snap.wav in Resources */ = {isa = PBXBuildFile; fileRef = E80E75DA306708F7031D3B02 /* switch_snap.wav */; };
 		B8428DD41F8605770C136CA1 /* MonochromeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EEA10CF0903995C9E0B1DF2 /* MonochromeEngine.swift */; };
 		B8ADDDEDA9D6EAB1D81E3878 /* StoreManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A60EE4A7379A25029A7E1B /* StoreManager.swift */; };
 		BBAB47C07F0D85B9F7EFD63A /* PhotosUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F9E7BDB91171DE58260DDB41 /* PhotosUI.framework */; };
 		BEEBDCBFDCC0CC2AD221E89A /* PlataDesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = D39A5AE89D4DD78C7A984607 /* PlataDesignTokens.swift */; };
 		C0017C05F515B6B54B0003BA /* Photos.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 905AC79E88B472186589A9F8 /* Photos.framework */; };
+		C0E39A3E3DB3AF9814709BE3 /* Ag47GalleryFrameWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CDCC49A48E76242DDBFA1F7 /* Ag47GalleryFrameWidget.swift */; };
+		C16605B6DD7B941FED2CE378 /* darkroom_expose.wav in Resources */ = {isa = PBXBuildFile; fileRef = 9E4E35A9CE1342145DE96529 /* darkroom_expose.wav */; };
 		C543EE3053AB38010F088FF8 /* HapticEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F02BD110AE3D7D6AE55F9EA3 /* HapticEngine.swift */; };
+		C544846DD203AA6B3F29C29B /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F7843FEDD108E66DCD8D4353 /* AppIntents.framework */; };
+		C6A3833B8CD371E33EDF3D59 /* CoreMotion.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8AF2E7B92CA468EC2A8E69E4 /* CoreMotion.framework */; };
+		C8FC9E63686B4F894E097A2C /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03BFFFA3FCE79565B0789189 /* SwiftUI.framework */; };
+		CB1CFC03590CC5788E6C5060 /* Ag47ControlWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B536B0C32E27FFDD0039D76A /* Ag47ControlWidgets.swift */; };
+		CC2CD2A47086F6AF20CABD41 /* plata_l10n_9lang.json in Resources */ = {isa = PBXBuildFile; fileRef = 36DF3A6550F018A3896C5DB7 /* plata_l10n_9lang.json */; };
 		D18AD0E9F5C127110A16DC59 /* DarkroomScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB628ED3DA7EA70A8BFCC362 /* DarkroomScreenView.swift */; };
+		D20DC37BFD7A4CD65ACD2285 /* RecipeShareAndImportSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB824E5FAE89DCA4BA1E2B84 /* RecipeShareAndImportSheets.swift */; };
+		D24F29DB7A9BE6FE725627DE /* Vision.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 00F2AED93FA140959D255254 /* Vision.framework */; };
+		D3EBCD6F834EA1B9D10CCC7A /* filter_click.wav in Resources */ = {isa = PBXBuildFile; fileRef = EFBF76A11026B10A89A1C028 /* filter_click.wav */; };
+		D7FA082C85A9E1866F3777D5 /* FilmCatalogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D7B2DF5256C83B99AB504FA /* FilmCatalogSheet.swift */; };
 		E19AC700A97E967B7DAE4348 /* Plata.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 16CB9453627819CFB6958423 /* Plata.storekit */; };
 		E3FBE637DB846FA958A1E72F /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B7E075994EC68FD17BC728F6 /* Metal.framework */; };
+		E444B0A3EFCD6AAEC567A3E0 /* Ag47WidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC094F4A1D5646B4F320EDF9 /* Ag47WidgetsBundle.swift */; };
+		E53388EB0C61222DA0B67641 /* Ag47AppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F93866DBEADA00765A82CBB /* Ag47AppIntents.swift */; };
+		E935D84F45B959CB01A2931C /* shutter_release.wav in Resources */ = {isa = PBXBuildFile; fileRef = 338FB4565A0F301B1CD5DB3D /* shutter_release.wav */; };
+		F03C7493D94D800A76097C31 /* plata_spectral_meta.json in Resources */ = {isa = PBXBuildFile; fileRef = D1F228DB27480245B8AF814B /* plata_spectral_meta.json */; };
+		F34590472752AF25F16725A3 /* Ag47EcosystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EBB1F7639F39135CE41991C /* Ag47EcosystemTests.swift */; };
+		F4EF1A12FACF5B4C5651B8BB /* Ag47EcosystemModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BBBB6089100469729250176 /* Ag47EcosystemModels.swift */; };
+		F5047EF11BE6B076264479ED /* HorizonLevelMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BE9A5E48AED823598A056B0 /* HorizonLevelMonitor.swift */; };
 		FDDF4D5978F753CADF7CB44D /* MonochromeShaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = 3F77ADA9A6476AD4672A2104 /* MonochromeShaders.metal */; };
 /* End PBXBuildFile section */
 
@@ -62,61 +90,116 @@
 			remoteGlobalIDString = 2927FD7D569F5A028C24CC8C;
 			remoteInfo = PLATA;
 		};
+		624A4E0FB8FC3BFC611B85F3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4CC6F2318252B1F002443E83 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 160267605224ACE957DBD0D3;
+			remoteInfo = Ag47WidgetsExtension;
+		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		C1BE229D5E8C87D1CF2B2369 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AA60A88BF6BE4C9547D3496F /* Ag47WidgetsExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		00F2AED93FA140959D255254 /* Vision.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Vision.framework; path = System/Library/Frameworks/Vision.framework; sourceTree = SDKROOT; };
+		0235BF3E5C30B0F4ADA8D18C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		026FCA306162EB0D3B6F7E8E /* PlataL10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlataL10n.swift; sourceTree = "<group>"; };
+		03BFFFA3FCE79565B0789189 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlataEngineTests.swift; sourceTree = "<group>"; };
+		1297CF8E79624009D65D344C /* DiagnosticsAboutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsAboutSheet.swift; sourceTree = "<group>"; };
 		16CB9453627819CFB6958423 /* Plata.storekit */ = {isa = PBXFileReference; path = Plata.storekit; sourceTree = "<group>"; };
+		1BBBB6089100469729250176 /* Ag47EcosystemModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47EcosystemModels.swift; sourceTree = "<group>"; };
 		1DBBE0B2161D297609BA68D6 /* CoreHaptics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreHaptics.framework; path = System/Library/Frameworks/CoreHaptics.framework; sourceTree = SDKROOT; };
 		1F0EB56A1B989796C66949C1 /* PLATA.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PLATA.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1F15810032FF7D1461BE7C65 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		271BF1CD3AFB2B0114148A26 /* Ag47WidgetsExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Ag47WidgetsExtension.entitlements; sourceTree = "<group>"; };
+		2BE9A5E48AED823598A056B0 /* HorizonLevelMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonLevelMonitor.swift; sourceTree = "<group>"; };
+		2BFE253015125827911715D3 /* OpticalFilterCatalogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpticalFilterCatalogSheet.swift; sourceTree = "<group>"; };
 		2C559671C150E6073ECA741A /* FilmStock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmStock.swift; sourceTree = "<group>"; };
+		2F05F2B82BCCEEBE010C3FF4 /* film_load.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = film_load.wav; sourceTree = "<group>"; };
+		338FB4565A0F301B1CD5DB3D /* shutter_release.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = shutter_release.wav; sourceTree = "<group>"; };
 		352C450A3407E592029BEAD4 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		36DF3A6550F018A3896C5DB7 /* plata_l10n_9lang.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = plata_l10n_9lang.json; sourceTree = "<group>"; };
 		39AF7E6DA40C2C2C4596C061 /* NegativeVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NegativeVault.swift; sourceTree = "<group>"; };
 		3F77ADA9A6476AD4672A2104 /* MonochromeShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = MonochromeShaders.metal; sourceTree = "<group>"; };
 		405CC6CC9BE3605818F9BCFF /* PLATAApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PLATAApp.swift; sourceTree = "<group>"; };
+		42F7CCF122E3D5BDAAD9ABF1 /* vernier_zero.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = vernier_zero.wav; sourceTree = "<group>"; };
 		46FC9D7507454E71316BB5D3 /* PLATATests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PLATATests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		480CB2C8796744364069F239 /* Ag47WidgetL10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47WidgetL10n.swift; sourceTree = "<group>"; };
+		4D1A04EE7898781ED28052C4 /* ProCalibrationLabSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProCalibrationLabSheet.swift; sourceTree = "<group>"; };
+		4EBB1F7639F39135CE41991C /* Ag47EcosystemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47EcosystemTests.swift; sourceTree = "<group>"; };
 		4EEA10CF0903995C9E0B1DF2 /* MonochromeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonochromeEngine.swift; sourceTree = "<group>"; };
+		5550BA0B9F1B319B2EABEDBD /* SuperSnapModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuperSnapModels.swift; sourceTree = "<group>"; };
+		68991153A87BE84FB3F2EABD /* ContactSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSheetView.swift; sourceTree = "<group>"; };
+		6AD76B6E78F6CCBC53FF71D3 /* LaunchDiagnosticsLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchDiagnosticsLogger.swift; sourceTree = "<group>"; };
+		6CDCC49A48E76242DDBFA1F7 /* Ag47GalleryFrameWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47GalleryFrameWidget.swift; sourceTree = "<group>"; };
 		700C0072F451BFC6389E0613 /* DarkroomPaywallSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarkroomPaywallSheet.swift; sourceTree = "<group>"; };
 		77444DD98F08DB620D99E021 /* CameraSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraSessionManager.swift; sourceTree = "<group>"; };
+		7EC8A22D6955E86F742CDA70 /* RecipeShareCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeShareCodec.swift; sourceTree = "<group>"; };
+		7F93866DBEADA00765A82CBB /* Ag47AppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47AppIntents.swift; sourceTree = "<group>"; };
+		88985A5EF9546B75AC769490 /* SoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEngine.swift; sourceTree = "<group>"; };
+		8ABF3F3DE33396BD1D2E43E6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8AF2E7B92CA468EC2A8E69E4 /* CoreMotion.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMotion.framework; path = System/Library/Frameworks/CoreMotion.framework; sourceTree = SDKROOT; };
 		8D3DA30A194080F8BA8DFBC8 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		8D7B2DF5256C83B99AB504FA /* FilmCatalogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmCatalogSheet.swift; sourceTree = "<group>"; };
 		905AC79E88B472186589A9F8 /* Photos.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Photos.framework; path = System/Library/Frameworks/Photos.framework; sourceTree = SDKROOT; };
 		92CA069EFD1FCDA577C6E8E1 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
+		9C6102B27CD04A75763887E3 /* RawPipelineGuideSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RawPipelineGuideSheet.swift; sourceTree = "<group>"; };
+		9E4E35A9CE1342145DE96529 /* darkroom_expose.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = darkroom_expose.wav; sourceTree = "<group>"; };
+		AC720BF11722C502663199EB /* SuperSnapScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuperSnapScreenView.swift; sourceTree = "<group>"; };
 		B32A549AD3B3B9EA0E9AEC8E /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		B536B0C32E27FFDD0039D76A /* Ag47ControlWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47ControlWidgets.swift; sourceTree = "<group>"; };
 		B7E075994EC68FD17BC728F6 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		BE28BC75880E7D4362203CE1 /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
 		C1C7F4AE571CB7479A6A8C2A /* CoreImage.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreImage.framework; path = System/Library/Frameworks/CoreImage.framework; sourceTree = SDKROOT; };
+		CA388B0FB3F2C2159EFF27B5 /* PLATA.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PLATA.entitlements; sourceTree = "<group>"; };
 		CB628ED3DA7EA70A8BFCC362 /* DarkroomScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarkroomScreenView.swift; sourceTree = "<group>"; };
+		CEB24B1210618D4BA3754E94 /* plata_spectral_81wl_384x320_f16.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = plata_spectral_81wl_384x320_f16.bin; sourceTree = "<group>"; };
+		D1F228DB27480245B8AF814B /* plata_spectral_meta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = plata_spectral_meta.json; sourceTree = "<group>"; };
+		D374D287EDF7F8A2ECFA54D4 /* detent_tick.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = detent_tick.wav; sourceTree = "<group>"; };
 		D39A5AE89D4DD78C7A984607 /* PlataDesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlataDesignTokens.swift; sourceTree = "<group>"; };
+		DA9FB72FB30807BAB67DF412 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		DC2C8F9DB9CAE82A07FDDEA3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		DE96F663149FD9EFC1EB240D /* FilmBoxArtView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmBoxArtView.swift; sourceTree = "<group>"; };
+		E80E75DA306708F7031D3B02 /* switch_snap.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = switch_snap.wav; sourceTree = "<group>"; };
+		EB5E5E2689E4F2709CA30630 /* Ag47WidgetsExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = Ag47WidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		EB824E5FAE89DCA4BA1E2B84 /* RecipeShareAndImportSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeShareAndImportSheets.swift; sourceTree = "<group>"; };
+		EFBF76A11026B10A89A1C028 /* filter_click.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = filter_click.wav; sourceTree = "<group>"; };
 		F02BD110AE3D7D6AE55F9EA3 /* HapticEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticEngine.swift; sourceTree = "<group>"; };
+		F2575FB0E1464665CC2BBB3E /* Ag47EcosystemBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47EcosystemBridge.swift; sourceTree = "<group>"; };
 		F2A60EE4A7379A25029A7E1B /* StoreManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreManager.swift; sourceTree = "<group>"; };
+		F5546F52A45E6A6786617480 /* Ag47CameraDeckWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47CameraDeckWidget.swift; sourceTree = "<group>"; };
 		F69D9864262B53D3D7EDDB4B /* CameraScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraScreenView.swift; sourceTree = "<group>"; };
+		F7843FEDD108E66DCD8D4353 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		F9E7BDB91171DE58260DDB41 /* PhotosUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = PhotosUI.framework; path = System/Library/Frameworks/PhotosUI.framework; sourceTree = SDKROOT; };
-		B10000010000000000000001 /* LaunchDiagnosticsLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchDiagnosticsLogger.swift; sourceTree = "<group>"; };
-		B10000020000000000000002 /* SoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEngine.swift; sourceTree = "<group>"; };
-		B10000030000000000000003 /* DiagnosticsAboutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsAboutSheet.swift; sourceTree = "<group>"; };
-		B10000040000000000000004 /* FilmBoxArtView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmBoxArtView.swift; sourceTree = "<group>"; };
-		B10000050000000000000005 /* FilmCatalogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmCatalogSheet.swift; sourceTree = "<group>"; };
-		B10000210000000000000021 /* OpticalFilterCatalogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpticalFilterCatalogSheet.swift; sourceTree = "<group>"; };
-		B10000060000000000000006 /* Sounds */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Sounds; sourceTree = "<group>"; };
-		B10000070000000000000007 /* ProCalibrationLabSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProCalibrationLabSheet.swift; sourceTree = "<group>"; };
-		B10000080000000000000008 /* SpectralLUTs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = SpectralLUTs; sourceTree = "<group>"; };
-		B10000090000000000000009 /* RecipeShareCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeShareCodec.swift; sourceTree = "<group>"; };
-		B10000100000000000000010 /* HorizonLevelMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonLevelMonitor.swift; sourceTree = "<group>"; };
-		B10000110000000000000011 /* RecipeShareAndImportSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeShareAndImportSheets.swift; sourceTree = "<group>"; };
-		B10000140000000000000014 /* PlataL10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlataL10n.swift; sourceTree = "<group>"; };
-		B10000150000000000000015 /* RawPipelineGuideSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RawPipelineGuideSheet.swift; sourceTree = "<group>"; };
-		B10000160000000000000016 /* SuperSnapModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuperSnapModels.swift; sourceTree = "<group>"; };
-		B10000170000000000000017 /* SuperSnapScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuperSnapScreenView.swift; sourceTree = "<group>"; };
-		B10000180000000000000018 /* ContactSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSheetView.swift; sourceTree = "<group>"; };
-		B10000190000000000000019 /* plata_l10n_9lang.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = plata_l10n_9lang.json; sourceTree = "<group>"; };
-		B10000200000000000000020 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		B10000120000000000000012 /* CoreMotion.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMotion.framework; path = System/Library/Frameworks/CoreMotion.framework; sourceTree = SDKROOT; };
-		B10000130000000000000013 /* Vision.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Vision.framework; path = System/Library/Frameworks/Vision.framework; sourceTree = SDKROOT; };
+		FC094F4A1D5646B4F320EDF9 /* Ag47WidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47WidgetsBundle.swift; sourceTree = "<group>"; };
+		FF043759CA25AC7467D05E70 /* darkroom_done.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = darkroom_done.wav; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		53C9839BED796DDE92560C74 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5567BD201F4C27E984DE9D7A /* WidgetKit.framework in Frameworks */,
+				C8FC9E63686B4F894E097A2C /* SwiftUI.framework in Frameworks */,
+				C544846DD203AA6B3F29C29B /* AppIntents.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B6A8341DA1C716C5676D1665 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -129,42 +212,71 @@
 				BBAB47C07F0D85B9F7EFD63A /* PhotosUI.framework in Frameworks */,
 				1BE495B9F9A69175D5A6B8B4 /* CoreHaptics.framework in Frameworks */,
 				A3035E145D969024E5CA5F16 /* StoreKit.framework in Frameworks */,
-				A10000120000000000000012 /* CoreMotion.framework in Frameworks */,
-				A10000130000000000000013 /* Vision.framework in Frameworks */,
+				C6A3833B8CD371E33EDF3D59 /* CoreMotion.framework in Frameworks */,
+				D24F29DB7A9BE6FE725627DE /* Vision.framework in Frameworks */,
+				2E9158DF40D30DC6C4375BEE /* WidgetKit.framework in Frameworks */,
+				0B77D7EA555C5703FD4F415C /* AppIntents.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		02F25157EA0929004FB4E9A0 /* Ag47WidgetsExtension */ = {
+			isa = PBXGroup;
+			children = (
+				B536B0C32E27FFDD0039D76A /* Ag47ControlWidgets.swift */,
+				FC094F4A1D5646B4F320EDF9 /* Ag47WidgetsBundle.swift */,
+				271BF1CD3AFB2B0114148A26 /* Ag47WidgetsExtension.entitlements */,
+				8ABF3F3DE33396BD1D2E43E6 /* Info.plist */,
+			);
+			path = Ag47WidgetsExtension;
+			sourceTree = "<group>";
+		};
 		1C0858C81728188821995459 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
 				1F15810032FF7D1461BE7C65 /* Assets.xcassets */,
 				DC2C8F9DB9CAE82A07FDDEA3 /* Info.plist */,
+				36DF3A6550F018A3896C5DB7 /* plata_l10n_9lang.json */,
+				CA388B0FB3F2C2159EFF27B5 /* PLATA.entitlements */,
 				16CB9453627819CFB6958423 /* Plata.storekit */,
+				0235BF3E5C30B0F4ADA8D18C /* PrivacyInfo.xcprivacy */,
 				622A707A71822C23872205AB /* InfoPlist.strings */,
-				B10000060000000000000006 /* Sounds */,
-				B10000080000000000000008 /* SpectralLUTs */,
-				B10000190000000000000019 /* plata_l10n_9lang.json */,
-				B10000200000000000000020 /* PrivacyInfo.xcprivacy */,
+				F1EC75381D066D02277F54F9 /* Sounds */,
+				FF60C5AB538CE2B57E7DF87F /* SpectralLUTs */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		4F85F30BB59D0BB3A8EE2086 /* SharedEcosystem */ = {
+			isa = PBXGroup;
+			children = (
+				7F93866DBEADA00765A82CBB /* Ag47AppIntents.swift */,
+				F5546F52A45E6A6786617480 /* Ag47CameraDeckWidget.swift */,
+				1BBBB6089100469729250176 /* Ag47EcosystemModels.swift */,
+				6CDCC49A48E76242DDBFA1F7 /* Ag47GalleryFrameWidget.swift */,
+				480CB2C8796744364069F239 /* Ag47WidgetL10n.swift */,
+			);
+			path = SharedEcosystem;
 			sourceTree = "<group>";
 		};
 		5132E2352642E378E81483CF /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				F7843FEDD108E66DCD8D4353 /* AppIntents.framework */,
 				B32A549AD3B3B9EA0E9AEC8E /* AVFoundation.framework */,
 				1DBBE0B2161D297609BA68D6 /* CoreHaptics.framework */,
 				C1C7F4AE571CB7479A6A8C2A /* CoreImage.framework */,
+				8AF2E7B92CA468EC2A8E69E4 /* CoreMotion.framework */,
 				B7E075994EC68FD17BC728F6 /* Metal.framework */,
 				92CA069EFD1FCDA577C6E8E1 /* MetalKit.framework */,
 				905AC79E88B472186589A9F8 /* Photos.framework */,
 				F9E7BDB91171DE58260DDB41 /* PhotosUI.framework */,
 				BE28BC75880E7D4362203CE1 /* StoreKit.framework */,
-				B10000120000000000000012 /* CoreMotion.framework */,
-				B10000130000000000000013 /* Vision.framework */,
+				03BFFFA3FCE79565B0789189 /* SwiftUI.framework */,
+				00F2AED93FA140959D255254 /* Vision.framework */,
+				DA9FB72FB30807BAB67DF412 /* WidgetKit.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -172,6 +284,7 @@
 		6B061FD2121EA21AC0D50374 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				EB5E5E2689E4F2709CA30630 /* Ag47WidgetsExtension.appex */,
 				1F0EB56A1B989796C66949C1 /* PLATA.app */,
 				46FC9D7507454E71316BB5D3 /* PLATATests.xctest */,
 			);
@@ -185,6 +298,7 @@
 				7C440447F8665EC2E5F1EC41 /* Engine */,
 				96912AE90C29E53F6856023A /* Models */,
 				1C0858C81728188821995459 /* Resources */,
+				4F85F30BB59D0BB3A8EE2086 /* SharedEcosystem */,
 				E3A69019F0233309292AC89E /* Views */,
 			);
 			path = PLATA;
@@ -203,6 +317,7 @@
 		8382EFECAC934DAAE1446211 = {
 			isa = PBXGroup;
 			children = (
+				02F25157EA0929004FB4E9A0 /* Ag47WidgetsExtension */,
 				6D794473E06B4FBD0CA6FC07 /* PLATA */,
 				E659700B27E6264B41C3520D /* PLATATests */,
 				5132E2352642E378E81483CF /* Frameworks */,
@@ -213,16 +328,17 @@
 		96912AE90C29E53F6856023A /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				F2575FB0E1464665CC2BBB3E /* Ag47EcosystemBridge.swift */,
 				2C559671C150E6073ECA741A /* FilmStock.swift */,
 				F02BD110AE3D7D6AE55F9EA3 /* HapticEngine.swift */,
+				2BE9A5E48AED823598A056B0 /* HorizonLevelMonitor.swift */,
+				6AD76B6E78F6CCBC53FF71D3 /* LaunchDiagnosticsLogger.swift */,
 				39AF7E6DA40C2C2C4596C061 /* NegativeVault.swift */,
+				026FCA306162EB0D3B6F7E8E /* PlataL10n.swift */,
+				7EC8A22D6955E86F742CDA70 /* RecipeShareCodec.swift */,
+				88985A5EF9546B75AC769490 /* SoundEngine.swift */,
 				F2A60EE4A7379A25029A7E1B /* StoreManager.swift */,
-				B10000010000000000000001 /* LaunchDiagnosticsLogger.swift */,
-				B10000020000000000000002 /* SoundEngine.swift */,
-				B10000090000000000000009 /* RecipeShareCodec.swift */,
-				B10000100000000000000010 /* HorizonLevelMonitor.swift */,
-				B10000140000000000000014 /* PlataL10n.swift */,
-				B10000160000000000000016 /* SuperSnapModels.swift */,
+				5550BA0B9F1B319B2EABEDBD /* SuperSnapModels.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -239,18 +355,18 @@
 			isa = PBXGroup;
 			children = (
 				F69D9864262B53D3D7EDDB4B /* CameraScreenView.swift */,
+				68991153A87BE84FB3F2EABD /* ContactSheetView.swift */,
 				700C0072F451BFC6389E0613 /* DarkroomPaywallSheet.swift */,
 				CB628ED3DA7EA70A8BFCC362 /* DarkroomScreenView.swift */,
+				1297CF8E79624009D65D344C /* DiagnosticsAboutSheet.swift */,
+				DE96F663149FD9EFC1EB240D /* FilmBoxArtView.swift */,
+				8D7B2DF5256C83B99AB504FA /* FilmCatalogSheet.swift */,
+				2BFE253015125827911715D3 /* OpticalFilterCatalogSheet.swift */,
 				D39A5AE89D4DD78C7A984607 /* PlataDesignTokens.swift */,
-				B10000030000000000000003 /* DiagnosticsAboutSheet.swift */,
-				B10000040000000000000004 /* FilmBoxArtView.swift */,
-				B10000050000000000000005 /* FilmCatalogSheet.swift */,
-				B10000210000000000000021 /* OpticalFilterCatalogSheet.swift */,
-				B10000070000000000000007 /* ProCalibrationLabSheet.swift */,
-				B10000110000000000000011 /* RecipeShareAndImportSheets.swift */,
-				B10000150000000000000015 /* RawPipelineGuideSheet.swift */,
-				B10000170000000000000017 /* SuperSnapScreenView.swift */,
-				B10000180000000000000018 /* ContactSheetView.swift */,
+				4D1A04EE7898781ED28052C4 /* ProCalibrationLabSheet.swift */,
+				9C6102B27CD04A75763887E3 /* RawPipelineGuideSheet.swift */,
+				EB824E5FAE89DCA4BA1E2B84 /* RecipeShareAndImportSheets.swift */,
+				AC720BF11722C502663199EB /* SuperSnapScreenView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -258,14 +374,57 @@
 		E659700B27E6264B41C3520D /* PLATATests */ = {
 			isa = PBXGroup;
 			children = (
+				4EBB1F7639F39135CE41991C /* Ag47EcosystemTests.swift */,
 				05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */,
 			);
 			path = PLATATests;
 			sourceTree = "<group>";
 		};
+		F1EC75381D066D02277F54F9 /* Sounds */ = {
+			isa = PBXGroup;
+			children = (
+				FF043759CA25AC7467D05E70 /* darkroom_done.wav */,
+				9E4E35A9CE1342145DE96529 /* darkroom_expose.wav */,
+				D374D287EDF7F8A2ECFA54D4 /* detent_tick.wav */,
+				2F05F2B82BCCEEBE010C3FF4 /* film_load.wav */,
+				EFBF76A11026B10A89A1C028 /* filter_click.wav */,
+				338FB4565A0F301B1CD5DB3D /* shutter_release.wav */,
+				E80E75DA306708F7031D3B02 /* switch_snap.wav */,
+				42F7CCF122E3D5BDAAD9ABF1 /* vernier_zero.wav */,
+			);
+			path = Sounds;
+			sourceTree = "<group>";
+		};
+		FF60C5AB538CE2B57E7DF87F /* SpectralLUTs */ = {
+			isa = PBXGroup;
+			children = (
+				CEB24B1210618D4BA3754E94 /* plata_spectral_81wl_384x320_f16.bin */,
+				D1F228DB27480245B8AF814B /* plata_spectral_meta.json */,
+			);
+			path = SpectralLUTs;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		160267605224ACE957DBD0D3 /* Ag47WidgetsExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2FC20E1905136523890C8B18 /* Build configuration list for PBXNativeTarget "Ag47WidgetsExtension" */;
+			buildPhases = (
+				CCE2391F87282BF4C1219DCE /* Sources */,
+				53C9839BED796DDE92560C74 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Ag47WidgetsExtension;
+			packageProductDependencies = (
+			);
+			productName = Ag47WidgetsExtension;
+			productReference = EB5E5E2689E4F2709CA30630 /* Ag47WidgetsExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		2927FD7D569F5A028C24CC8C /* PLATA */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 646FE0CAEE52C4CDD8DAA0E0 /* Build configuration list for PBXNativeTarget "PLATA" */;
@@ -273,10 +432,12 @@
 				D5F503970F0B404B8C415A30 /* Sources */,
 				931A3E189B64EA8360309CEC /* Resources */,
 				B6A8341DA1C716C5676D1665 /* Frameworks */,
+				C1BE229D5E8C87D1CF2B2369 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				10203976AFD42DA7BD121329 /* PBXTargetDependency */,
 			);
 			name = PLATA;
 			packageProductDependencies = (
@@ -312,6 +473,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					160267605224ACE957DBD0D3 = {
+						DevelopmentTeam = 4V3S2T3VFY;
+						ProvisioningStyle = Automatic;
+					};
 					2927FD7D569F5A028C24CC8C = {
 						DevelopmentTeam = 4V3S2T3VFY;
 						ProvisioningStyle = Automatic;
@@ -338,6 +503,7 @@
 			projectRoot = "";
 			targets = (
 				2927FD7D569F5A028C24CC8C /* PLATA */,
+				160267605224ACE957DBD0D3 /* Ag47WidgetsExtension */,
 				5AA505F5A2BCEB652B1F3A53 /* PLATATests */,
 			);
 		};
@@ -351,10 +517,18 @@
 				A293486B68F230CB24E76CCB /* Assets.xcassets in Resources */,
 				8276149859BC2D3DCA999C2E /* InfoPlist.strings in Resources */,
 				E19AC700A97E967B7DAE4348 /* Plata.storekit in Resources */,
-				A10000060000000000000006 /* Sounds in Resources */,
-				A10000080000000000000008 /* SpectralLUTs in Resources */,
-				A10000190000000000000019 /* plata_l10n_9lang.json in Resources */,
-				A10000200000000000000020 /* PrivacyInfo.xcprivacy in Resources */,
+				443EF61626EB565ABC8367A4 /* PrivacyInfo.xcprivacy in Resources */,
+				7D70D41D21BF2F2568142B62 /* darkroom_done.wav in Resources */,
+				C16605B6DD7B941FED2CE378 /* darkroom_expose.wav in Resources */,
+				4056511E884911F9869F2CC6 /* detent_tick.wav in Resources */,
+				0C18E7ABD9AB97BD5CAC1D5E /* film_load.wav in Resources */,
+				D3EBCD6F834EA1B9D10CCC7A /* filter_click.wav in Resources */,
+				CC2CD2A47086F6AF20CABD41 /* plata_l10n_9lang.json in Resources */,
+				6D72AE1844BCE2F7492CECDC /* plata_spectral_81wl_384x320_f16.bin in Resources */,
+				F03C7493D94D800A76097C31 /* plata_spectral_meta.json in Resources */,
+				E935D84F45B959CB01A2931C /* shutter_release.wav in Resources */,
+				B5088B86FF5AE0E61E20684E /* switch_snap.wav in Resources */,
+				43BE613241C7A7037F692CFC /* vernier_zero.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -365,7 +539,22 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F34590472752AF25F16725A3 /* Ag47EcosystemTests.swift in Sources */,
 				AA19334097B353075C2DA1A5 /* PlataEngineTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CCE2391F87282BF4C1219DCE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E53388EB0C61222DA0B67641 /* Ag47AppIntents.swift in Sources */,
+				5ADC700A0A983F5E65A1FB4F /* Ag47CameraDeckWidget.swift in Sources */,
+				CB1CFC03590CC5788E6C5060 /* Ag47ControlWidgets.swift in Sources */,
+				F4EF1A12FACF5B4C5651B8BB /* Ag47EcosystemModels.swift in Sources */,
+				5D77B7CF54F8114A8276BF9D /* Ag47GalleryFrameWidget.swift in Sources */,
+				67EC490CF0B2CA962348B24C /* Ag47WidgetL10n.swift in Sources */,
+				E444B0A3EFCD6AAEC567A3E0 /* Ag47WidgetsBundle.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -373,39 +562,50 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				71D7BDF88DCB4F44ACC5E1CC /* Ag47AppIntents.swift in Sources */,
+				A7BAEF227D93A7B402A2874A /* Ag47CameraDeckWidget.swift in Sources */,
+				90ED511BF2BC97767F176E73 /* Ag47EcosystemBridge.swift in Sources */,
+				602283D037171D54336B6E75 /* Ag47EcosystemModels.swift in Sources */,
+				C0E39A3E3DB3AF9814709BE3 /* Ag47GalleryFrameWidget.swift in Sources */,
+				14C4DE93ED2252A44EB3EDAF /* Ag47WidgetL10n.swift in Sources */,
 				26B099E12557F0C7E1EF1BAC /* CameraScreenView.swift in Sources */,
 				301D87C61F3D78E50A63FF8E /* CameraSessionManager.swift in Sources */,
+				1FB59F14CCF32C53E377BA6E /* ContactSheetView.swift in Sources */,
 				AC4349121B3CFE17167F9135 /* DarkroomPaywallSheet.swift in Sources */,
 				D18AD0E9F5C127110A16DC59 /* DarkroomScreenView.swift in Sources */,
+				1E3B887E13F68F8B0EF2A63A /* DiagnosticsAboutSheet.swift in Sources */,
+				B053E4B3CAFC245BBF6E0CB5 /* FilmBoxArtView.swift in Sources */,
+				D7FA082C85A9E1866F3777D5 /* FilmCatalogSheet.swift in Sources */,
 				6837A8A32F40065ACDE3E69D /* FilmStock.swift in Sources */,
 				C543EE3053AB38010F088FF8 /* HapticEngine.swift in Sources */,
+				F5047EF11BE6B076264479ED /* HorizonLevelMonitor.swift in Sources */,
+				9B10DEA611C458CC62D59C6B /* LaunchDiagnosticsLogger.swift in Sources */,
 				B8428DD41F8605770C136CA1 /* MonochromeEngine.swift in Sources */,
 				FDDF4D5978F753CADF7CB44D /* MonochromeShaders.metal in Sources */,
 				0A5BADDD8818114ED2DFEDF3 /* NegativeVault.swift in Sources */,
+				0BC897FFFBD58D881BC55121 /* OpticalFilterCatalogSheet.swift in Sources */,
 				9F39A07C4F8F4F1431C3D26B /* PLATAApp.swift in Sources */,
 				BEEBDCBFDCC0CC2AD221E89A /* PlataDesignTokens.swift in Sources */,
+				29E59A7A6748C111BC33F722 /* PlataL10n.swift in Sources */,
+				21EEB457914E622ED052EA18 /* ProCalibrationLabSheet.swift in Sources */,
+				46281B4F9BA5B7F3ED857726 /* RawPipelineGuideSheet.swift in Sources */,
+				D20DC37BFD7A4CD65ACD2285 /* RecipeShareAndImportSheets.swift in Sources */,
+				3A70F32784ABB5FF7C861FD3 /* RecipeShareCodec.swift in Sources */,
+				89EDA331B7B0F0962443D275 /* SoundEngine.swift in Sources */,
 				B8ADDDEDA9D6EAB1D81E3878 /* StoreManager.swift in Sources */,
-				A10000010000000000000001 /* LaunchDiagnosticsLogger.swift in Sources */,
-				A10000020000000000000002 /* SoundEngine.swift in Sources */,
-				A10000030000000000000003 /* DiagnosticsAboutSheet.swift in Sources */,
-				A10000040000000000000004 /* FilmBoxArtView.swift in Sources */,
-				A10000050000000000000005 /* FilmCatalogSheet.swift in Sources */,
-				A10000210000000000000021 /* OpticalFilterCatalogSheet.swift in Sources */,
-				A10000070000000000000007 /* ProCalibrationLabSheet.swift in Sources */,
-				A10000090000000000000009 /* RecipeShareCodec.swift in Sources */,
-				A10000100000000000000010 /* HorizonLevelMonitor.swift in Sources */,
-				A10000110000000000000011 /* RecipeShareAndImportSheets.swift in Sources */,
-				A10000140000000000000014 /* PlataL10n.swift in Sources */,
-				A10000150000000000000015 /* RawPipelineGuideSheet.swift in Sources */,
-				A10000160000000000000016 /* SuperSnapModels.swift in Sources */,
-				A10000170000000000000017 /* SuperSnapScreenView.swift in Sources */,
-				A10000180000000000000018 /* ContactSheetView.swift in Sources */,
+				119C6E60F9F50420A83D572D /* SuperSnapModels.swift in Sources */,
+				909311FE4AA42783988BE956 /* SuperSnapScreenView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		10203976AFD42DA7BD121329 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 160267605224ACE957DBD0D3 /* Ag47WidgetsExtension */;
+			targetProxy = 624A4E0FB8FC3BFC611B85F3 /* PBXContainerItemProxy */;
+		};
 		370AEFE16FAB80FF1D27C716 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 2927FD7D569F5A028C24CC8C /* PLATA */;
@@ -426,15 +626,32 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		1E60C4B5DA8473C854F3695D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Ag47WidgetsExtension/Ag47WidgetsExtension.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Ag47WidgetsExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.plata.darkroom.widgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		35F64763074B4F3655318D8B /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.plata.darkroom.tests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PLATA.app/PLATA";
@@ -445,9 +662,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = 4V3S2T3VFY;
+				CODE_SIGN_ENTITLEMENTS = PLATA/Resources/PLATA.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PLATA/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Ag47;
@@ -460,8 +676,9 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.plata.darkroom;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -498,10 +715,10 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 55;
-				DEBUG_INFORMATION_FORMAT = dwarf;
 				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 56;
+				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 4V3S2T3VFY;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -520,13 +737,11 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				INFOPLIST_FILE = PLATA/Resources/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.plata.darkroom;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -535,6 +750,21 @@
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
+		};
+		95A441A5A6F50888634F5B59 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Ag47WidgetsExtension/Ag47WidgetsExtension.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Ag47WidgetsExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.plata.darkroom.widgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
 		};
 		C41D96EFEF54C0D2575A9962 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -569,10 +799,10 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 55;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 56;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 4V3S2T3VFY;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -585,12 +815,10 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				INFOPLIST_FILE = PLATA/Resources/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.plata.darkroom;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -604,9 +832,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = 4V3S2T3VFY;
+				CODE_SIGN_ENTITLEMENTS = PLATA/Resources/PLATA.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PLATA/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Ag47;
@@ -619,8 +846,9 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.plata.darkroom;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -628,11 +856,13 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.plata.darkroom.tests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PLATA.app/PLATA";
@@ -647,6 +877,15 @@
 			buildConfigurations = (
 				765AAFB86A7FF81BB4350A03 /* Debug */,
 				C41D96EFEF54C0D2575A9962 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		2FC20E1905136523890C8B18 /* Build configuration list for PBXNativeTarget "Ag47WidgetsExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1E60C4B5DA8473C854F3695D /* Debug */,
+				95A441A5A6F50888634F5B59 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

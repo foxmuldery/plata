@@ -66,6 +66,10 @@ final class PLATAAppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
+extension Notification.Name {
+    static let ag47RouteToCameraAction = Notification.Name("com.plata.darkroom.ag47RouteToCameraAction")
+}
+
 struct DarkroomSessionPayload: Identifiable {
     let id = UUID()
     let image: UIImage
@@ -143,6 +147,10 @@ struct PLATAApp: App {
                 .environmentObject(recipeStore)
             }
             .onOpenURL { url in
+                if let deepLink = Ag47DeepLink.parse(url) {
+                    handleDeepLink(deepLink)
+                    return
+                }
                 if let payload = try? RecipeShareCodec.decode(from: url.absoluteString) {
                     incomingRecipePayload = payload
                     LaunchDiagnosticsLogger.shared.log(category: "Recipe", "Opened plata:// recipe link (\(payload.displayTitle))")
@@ -163,14 +171,40 @@ struct PLATAApp: App {
                     #else
                     OrientationController.shared.apply(OpticalPreferences.shared.screenOrientationMode)
                     #endif
+                    if let pending = Ag47PendingActionStore.consume() {
+                        handleDeepLink(pending)
+                    }
+                    syncEcosystemBridge(immediate: false)
                     LaunchDiagnosticsLogger.shared.log(category: "Lifecycle", "Scene became active")
                 case .inactive:
                     LaunchDiagnosticsLogger.shared.log(category: "Lifecycle", "Scene became inactive")
                 case .background:
+                    syncEcosystemBridge(immediate: true)
                     LaunchDiagnosticsLogger.shared.log(category: "Lifecycle", "Scene entered background")
                 @unknown default:
                     break
                 }
+            }
+            .onChange(of: negativeVault.negatives) { _, _ in
+                syncEcosystemBridge(immediate: false)
+            }
+            .onChange(of: storeManager.isDarkroomUnlocked) { _, _ in
+                syncEcosystemBridge(immediate: true)
+            }
+            .onChange(of: storeManager.simulateFreeTierPreview) { _, _ in
+                syncEcosystemBridge(immediate: true)
+            }
+            .onReceive(SuperSnapRollStore.shared.$activeRoll) { _ in
+                syncEcosystemBridge(immediate: false)
+            }
+            .onReceive(CameraMemoryStore.shared.$slots) { _ in
+                syncEcosystemBridge(immediate: false)
+            }
+            .onReceive(CameraMemoryStore.shared.$activeSlotIndex) { _ in
+                syncEcosystemBridge(immediate: false)
+            }
+            .onReceive(PlataL10n.shared.$language) { _ in
+                syncEcosystemBridge(immediate: true)
             }
             .onReceive(NotificationCenter.default.publisher(for: OpticalPreferences.orientationModeDidChangeNotification)) { _ in
                 OrientationController.shared.apply(OpticalPreferences.shared.screenOrientationMode, snapAutoToDevice: true)
@@ -180,6 +214,10 @@ struct PLATAApp: App {
                 LaunchDiagnosticsLogger.shared.log(category: "System", level: .warning, "Received iOS memory warning (flushed Metal texture cache)")
             }
             .task {
+                if let pending = Ag47PendingActionStore.consume() {
+                    handleDeepLink(pending)
+                }
+                syncEcosystemBridge(immediate: false)
                 // Delay opt-in auto-upload check so cold start & camera preview remain zero-overhead.
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
                 await LaunchDiagnosticsLogger.shared.autoUploadPreviousSessionIfNeeded()
@@ -247,6 +285,55 @@ struct PLATAApp: App {
                 }
             }
             #endif
+        }
+    }
+
+    private func syncEcosystemBridge(immediate: Bool) {
+        Ag47EcosystemBridge.shared.scheduleSync(
+            recipeStore: recipeStore,
+            negativeVault: negativeVault,
+            storeManager: storeManager,
+            immediate: immediate
+        )
+    }
+
+    private func handleDeepLink(_ link: Ag47DeepLink) {
+        LaunchDiagnosticsLogger.shared.log(category: "Ecosystem", "Handling deep link: \(link.url.absoluteString)")
+        switch link {
+        case .shoot, .superSnap:
+            activeDarkroomSession = nil
+            incomingRecipePayload = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                NotificationCenter.default.post(name: .ag47RouteToCameraAction, object: link)
+            }
+        case .darkroomLatest:
+            incomingRecipePayload = nil
+            let latest = negativeVault.latestNegative
+            let image = latest.flatMap { negativeVault.loadImage(for: $0) } ?? PlataStarterPhoto.create()
+            let stock = latest.flatMap { neg in recipeStore.stocks.first(where: { $0.id == neg.capturedStockId }) } ?? recipeStore.selectedStock
+            let filter = latest?.capturedFilter ?? .off
+            let format = latest?.capturedFormat ?? .threeFour
+            activeDarkroomSession = DarkroomSessionPayload(
+                image: image,
+                stock: stock,
+                filter: filter,
+                format: format,
+                openInPrintRoom: false
+            )
+        case .printRoom(let negId):
+            incomingRecipePayload = nil
+            let target = negId.flatMap { id in negativeVault.negatives.first(where: { $0.id == id }) } ?? negativeVault.latestNegative
+            let image = target.flatMap { negativeVault.loadImage(for: $0) } ?? PlataStarterPhoto.create()
+            let stock = target.flatMap { neg in recipeStore.stocks.first(where: { $0.id == neg.capturedStockId }) } ?? recipeStore.selectedStock
+            let filter = target?.capturedFilter ?? .off
+            let format = target?.capturedFormat ?? .threeFour
+            activeDarkroomSession = DarkroomSessionPayload(
+                image: image,
+                stock: stock,
+                filter: filter,
+                format: format,
+                openInPrintRoom: true
+            )
         }
     }
 }

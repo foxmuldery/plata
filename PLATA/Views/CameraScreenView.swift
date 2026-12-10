@@ -241,6 +241,30 @@ struct CameraScreenView: View {
                     }
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .ag47RouteToCameraAction)) { note in
+                guard let link = note.object as? Ag47DeepLink else { return }
+                isEVVernierOpen = false
+                isFilmFilterDrawerOpen = false
+                showFilmCatalog = false
+                showDiagnosticsSheet = false
+                switch link {
+                case .shoot(let slot):
+                    showSuperSnap = false
+                    if let slot, cameraMemory.slots.indices.contains(slot) {
+                        let preset = cameraMemory.slots[slot]
+                        if storeManager.isMemorySlotUnlocked(slot + 1) {
+                            cameraMemory.activeSlotIndex = slot
+                            applyCameraMemoryPreset(preset, announceLabel: preset.label)
+                        } else {
+                            paywallContext = .memorySlot(label: preset.label)
+                        }
+                    }
+                case .superSnap:
+                    showSuperSnap = true
+                case .darkroomLatest, .printRoom:
+                    break
+                }
+            }
             .onChange(of: rootGeo.size) { _, newSize in
                 let nextLandscape = newSize.width > newSize.height
                 if nextLandscape != isLandscapeLayout {

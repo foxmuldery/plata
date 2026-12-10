@@ -29,6 +29,7 @@
             <string>com.plata.darkroom.recipe</string>
             <key>CFBundleURLSchemes</key>
             <array>
+                <string>ag47</string>
                 <string>plata</string>
             </array>
         </dict>

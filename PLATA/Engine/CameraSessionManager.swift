@@ -1531,6 +1531,12 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
     // MARK: - iOS 18+ Hardware Camera Control (Side Capacitive Dial for Film Stock & EV Bias)
 
+    /// Dynamic 8-stock list aligned 1:1 with `FilmStock.builtInStocks` so iPhone 16/17 Camera Control
+    /// indices never drift from the viewfinder's active film catalog.
+    nonisolated static var hardwareFilmStockTitles: [String] {
+        FilmStock.builtInStocks.map(\.code)
+    }
+
     @available(iOS 18.0, *)
     private nonisolated func configureHardwareCameraControlsIfSupported(
         session captureSession: AVCaptureSession,
@@ -1542,7 +1548,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
             captureSession.removeControl(existing)
         }
 
-        let stockTitles = ["PAN 50", "ORTHO 100", "STREET 400", "CINE 250", "NOIR 1600", "GRIT 3200"]
+        let stockTitles = Self.hardwareFilmStockTitles
         let filmPicker = AVCaptureIndexPicker("Film Stock", symbolName: "film", localizedIndexTitles: stockTitles)
         filmPicker.setActionQueue(DispatchQueue.main) { [weak self] index in
             Task { @MainActor [weak self] in
