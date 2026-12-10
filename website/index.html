@@ -337,28 +337,41 @@
     }
 
     /* =====================================================================
-       CHAPTER 02 · ETHOS (CORE PHILOSOPHY · MUJI 4-COLUMN HAIRLINE LEDGER)
+       CHAPTER 02 · ETHOS (CORE PHILOSOPHY · COMPACT ICON + SHORT-LINE STRIP)
        ===================================================================== */
     .chapter-band {
-      padding: clamp(96px, 13vh, 168px) 0;
+      padding: clamp(72px, 9.5vh, 124px) 0;
       border-bottom: 1px solid var(--line);
+    }
+
+    .ethos-band {
+      padding: clamp(52px, 6.5vh, 80px) 0;
     }
 
     .chapter-intro {
       max-width: 600px;
-      margin-bottom: clamp(56px, 8vh, 96px);
+      margin-bottom: clamp(40px, 5.5vh, 68px);
+    }
+
+    .ethos-intro {
+      margin-bottom: clamp(28px, 3.8vh, 42px);
     }
 
     .chapter-heading {
-      margin: 0 0 16px;
+      margin: 0 0 14px;
       font-family: var(--font-serif);
-      font-size: clamp(28px, 3.2vw, 40px);
+      font-size: clamp(26px, 3vw, 38px);
       font-weight: 300;
       line-height: 1.38;
       letter-spacing: 0.02em;
       color: var(--ink);
       overflow-wrap: break-word;
       min-width: 0;
+    }
+
+    .ethos-intro .chapter-heading {
+      margin-bottom: 0;
+      font-size: clamp(22px, 2.4vw, 30px);
     }
 
     .chapter-sub {
@@ -377,7 +390,7 @@
     }
 
     .ethos-item {
-      padding: clamp(28px, 3.8vw, 44px) clamp(20px, 2.4vw, 32px);
+      padding: clamp(22px, 2.5vw, 30px) clamp(18px, 2vw, 26px);
       border-right: 1px solid var(--line);
       min-width: 0;
       display: flex;
@@ -387,17 +400,18 @@
     .ethos-item:first-child { padding-left: 0; }
     .ethos-item:last-child { padding-right: 0; border-right: none; }
 
-    .ethos-idx {
-      font-size: 11.5px;
-      letter-spacing: 0.14em;
-      color: var(--ink-3);
-      margin-bottom: 24px;
+    .ethos-icon {
+      width: 22px;
+      height: 22px;
+      color: var(--ink);
+      margin-bottom: 16px;
+      flex-shrink: 0;
     }
 
     .ethos-title {
-      margin: 0 0 14px;
+      margin: 0 0 6px;
       font-family: var(--font-serif);
-      font-size: 21px;
+      font-size: 17px;
       font-weight: 400;
       line-height: 1.35;
       color: var(--ink);
@@ -405,10 +419,10 @@
 
     .ethos-desc {
       margin: 0;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 300;
       color: var(--ink-2);
-      line-height: 1.85;
+      line-height: 1.65;
     }
 
     /* =====================================================================
@@ -1031,11 +1045,13 @@
       .hero { padding: 28px 0 60px; }
       .hero-emblem-row { margin-bottom: 20px; }
       .hero-logo { width: 42px; height: 42px; border-radius: 10px; }
-      .ethos-grid { grid-template-columns: 1fr; }
+      .ethos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .ethos-item,
       .ethos-item:nth-child(odd),
-      .ethos-item:nth-child(even) { padding: 24px 0; border-right: none; border-bottom: 1px solid var(--line); }
-      .ethos-item:last-child { border-bottom: none; }
+      .ethos-item:nth-child(even) { padding: 20px 14px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+      .ethos-item:nth-child(odd) { padding-left: 0; }
+      .ethos-item:nth-child(even) { padding-right: 0; border-right: none; }
+      .ethos-item:nth-last-child(-n+2) { border-bottom: none; }
       .filters-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .pledge-row { grid-template-columns: 1fr; gap: 6px; padding: 20px 0; }
       .device-trigger { max-width: 236px; }
@@ -1108,35 +1124,34 @@
       </div>
     </section>
 
-    <!-- 02 · 念（核心理念 · 专注黑白 / 简洁优雅 / 本地安全 / 零广告零订阅） -->
-    <section id="ethos" class="chapter-band">
+    <!-- 02 · 念（核心理念 · 四枚图标配短句） -->
+    <section id="ethos" class="chapter-band ethos-band">
       <div class="container">
-        <div class="chapter-intro">
+        <div class="chapter-intro ethos-intro">
           <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span data-i18n="ch2">02  念</span></div>
           <h2 class="chapter-heading" data-i18n="eth_h">克制、专注、完全归你。</h2>
-          <p class="chapter-sub" data-i18n="eth_sub">不做万能修图，只造一台伴随十年的黑白相机。</p>
         </div>
 
         <div class="ethos-grid">
           <article class="ethos-item">
-            <span class="ethos-idx tnum">01</span>
+            <svg class="ethos-icon" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12z"/></svg>
             <h3 class="ethos-title" data-i18n="e1_t">专注黑白</h3>
-            <p class="ethos-desc" data-i18n="e1_d">拒绝浮夸滤镜堆砌，全链路围绕银盐灰阶、微粒与光学反差精雕。</p>
+            <p class="ethos-desc" data-i18n="e1_d">只雕琢银盐灰阶微粒。</p>
           </article>
           <article class="ethos-item">
-            <span class="ethos-idx tnum">02</span>
+            <svg class="ethos-icon" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" x2="2" y1="6" y2="6"/><line x1="22" x2="2" y1="18" y2="18"/><line x1="6" x2="6" y1="2" y2="22"/><line x1="18" x2="18" y1="2" y2="22"/></svg>
             <h3 class="ethos-title" data-i18n="e2_t">简洁优雅</h3>
-            <p class="ethos-desc" data-i18n="e2_d">界面退隐炭黑，触控落在物理刻度，让视线只停留在光影本身。</p>
+            <p class="ethos-desc" data-i18n="e2_d">界面退隐，只留光影。</p>
           </article>
           <article class="ethos-item">
-            <span class="ethos-idx tnum">03</span>
+            <svg class="ethos-icon" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
             <h3 class="ethos-title" data-i18n="e3_t">本地安全</h3>
-            <p class="ethos-desc" data-i18n="e3_d">100% 离线运行，无账号不云传，照片、底片与暗房配方永远留存本机。</p>
+            <p class="ethos-desc" data-i18n="e3_d">完全离线，永留本机。</p>
           </article>
           <article class="ethos-item">
-            <span class="ethos-idx tnum">04</span>
+            <svg class="ethos-icon" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M4.929 4.929 19.07 19.071"/></svg>
             <h3 class="ethos-title" data-i18n="e4_t">零广告零订阅</h3>
-            <p class="ethos-desc" data-i18n="e4_d">无开屏、无弹窗、无商业追踪，免费版即可安心拍片，买断版终身拥有。</p>
+            <p class="ethos-desc" data-i18n="e4_d">无广告，一次买断。</p>
           </article>
         </div>
       </div>
@@ -1430,11 +1445,10 @@
           hero_line: "纯离线黑白相机，与独立机械暗房。",
           hero_read: "翻阅画册",
           eth_h: "克制、专注、完全归你。",
-          eth_sub: "不做万能修图，只造一台伴随十年的黑白相机。",
-          e1_t: "专注黑白", e1_d: "拒绝浮夸滤镜堆砌，全链路围绕银盐灰阶、微粒与光学反差精雕。",
-          e2_t: "简洁优雅", e2_d: "界面退隐炭黑，触控落在物理刻度，让视线只停留在光影本身。",
-          e3_t: "本地安全", e3_d: "100% 离线运行，无账号不云传，照片、底片与暗房配方永远留存本机。",
-          e4_t: "零广告零订阅", e4_d: "无开屏、无弹窗、无商业追踪，免费版即可安心拍片，买断版终身拥有。",
+          e1_t: "专注黑白", e1_d: "只雕琢银盐灰阶微粒。",
+          e2_t: "简洁优雅", e2_d: "界面退隐，只留光影。",
+          e3_t: "本地安全", e3_d: "完全离线，永留本机。",
+          e4_t: "零广告零订阅", e4_d: "无广告，一次买断。",
           inst_h: "四座工作台",
           inst_sub: "以实机作答，把界面让位给光影。",
           b1_n: "一", b1_t: "A 面 · 快拍相机", b1_p: "炭黑藏身，拉丝银落指。", b1_m: "80/20 极简拟物材质，静默留存全彩无损底片。",
@@ -1473,11 +1487,10 @@
           hero_line: "A pure offline monochrome camera and mechanical darkroom.",
           hero_read: "Read the monograph",
           eth_h: "Quiet, focused, wholly yours.",
-          eth_sub: "Not an all-in-one editor—a dedicated monochrome instrument built to last.",
-          e1_t: "Monochrome Only", e1_d: "No trendy presets—every stage is calibrated strictly for silver-halide tone and grain.",
-          e2_t: "Quiet Craft", e2_d: "The interface recedes into matte charcoal so your eye rests only on light and shadow.",
-          e3_t: "Private On-Device", e3_d: "100% offline with zero accounts. Photographs, negatives, and recipes never leave your phone.",
-          e4_t: "No Ads, No Rent", e4_d: "Zero ads, zero trackers, zero monthly fees. Shoot free forever, or own Ag47+ once.",
+          e1_t: "Monochrome Only", e1_d: "Silver tone and grain only.",
+          e2_t: "Quiet Craft", e2_d: "Interface recedes to light.",
+          e3_t: "Private On-Device", e3_d: "100% offline, never uploaded.",
+          e4_t: "No Ads, No Rent", e4_d: "Zero ads. Own it once.",
           inst_h: "Four Benches",
           inst_sub: "Real hardware screens. Nothing in the way of light.",
           b1_n: "I", b1_t: "Side A · Camera", b1_p: "Charcoal recedes, brushed silver meets touch.", b1_m: "80/20 anodized craft, silently keeping full-color negatives.",
@@ -1516,11 +1529,10 @@
           hero_line: "完全オフラインの白黒カメラと、独立した機械式暗室。",
           hero_read: "画集をめくる",
           eth_h: "静かに、ただ白黒を、手元に。",
-          eth_sub: "万能加工アプリではなく、十年使える白黒カメラを。",
-          e1_t: "白黒への専念", e1_d: "過剰な装飾を排し、銀塩の階調・粒子・光学コントラストのみを研ぎ澄ます。",
-          e2_t: "端正な佇まい", e2_d: "界面を炭黒の影へ退け、視線と指先が光と構図だけに宿る設計。",
-          e3_t: "端末内完結の安心", e3_d: "完全オフライン、アカウント不要。写真もネガも処方も、端末から一歩も出ない。",
-          e4_t: "広告ゼロ・買い切り", e4_d: "広告も追跡も月額課金もない。無料で安心して撮り、買い切りで生涯所有できる。",
+          e1_t: "白黒への専念", e1_d: "銀塩の階調と粒子だけ。",
+          e2_t: "端正な佇まい", e2_d: "界面を退け、光だけを見る。",
+          e3_t: "端末内完結", e3_d: "完全オフライン、端末に留まる。",
+          e4_t: "広告ゼロ・買い切り", e4_d: "追跡も月額もない。",
           inst_h: "四つの作業台",
           inst_sub: "実機で語り、余計な装飾を削ぐ。",
           b1_n: "一", b1_t: "A面 · カメラ", b1_p: "炭黒に沈め、切削の銀に触れる。", b1_m: "80/20 の質感比率。カラー原板を静かに保管。",
