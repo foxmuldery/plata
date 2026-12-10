@@ -1739,7 +1739,7 @@ struct FilmCatalogSheet: View {
                         SoundEngine.shared.playFilterClick()
                         paywallContext = .proFilm(code: stock.code)
                     } label: {
-                        Text(l10n.tr("解锁 PRO"))
+                        Text(l10n.tr("解锁 Ag47+"))
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)

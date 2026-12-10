@@ -19,7 +19,7 @@ struct Ag47ProMicroBadge: View {
                     .fill(warmTitanium)
                     .frame(width: compact ? 3.2 : 3.8, height: compact ? 3.2 : 3.8)
             }
-            Text("PRO")
+            Text("Ag+")
                 .font(.system(size: compact ? 7.0 : 7.8, weight: .heavy, design: .monospaced))
                 .tracking(0.5)
                 .foregroundStyle(warmTitanium)
@@ -104,7 +104,7 @@ struct DarkroomPaywallSheet: View {
             HStack {
                 HStack(spacing: 6) {
                     CrimsonPilotDot(size: 6.5, glow: true)
-                    Text("Ag47 PRO")
+                    Text("Ag47+")
                         .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                         .tracking(0.8)
                         .foregroundStyle(PlataColors.engravedLabel)

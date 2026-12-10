@@ -1102,14 +1102,14 @@ private fun PlataAppRoot(
                         simulateFreeTier = false
                         proStateNonce += 1
                         paywallContext = null
-                        postBanner(PlataL10n.tr("Ag47 PRO 已解锁 · 全功能永久生效", appLanguage))
+                        postBanner(PlataL10n.tr("Ag47+ 已解锁 · 全功能永久生效", appLanguage))
                     },
                     onRestorePurchases = {
                         recipeRepo.setDarkroomProUnlocked(true)
                         simulateFreeTier = false
                         proStateNonce += 1
                         paywallContext = null
-                        postBanner(PlataL10n.tr("已恢复 Ag47 PRO 买断权益", appLanguage))
+                        postBanner(PlataL10n.tr("已恢复 Ag47+ 买断权益", appLanguage))
                     },
                     onDismiss = { paywallContext = null }
                 )
@@ -1752,7 +1752,7 @@ private fun PlataAppRoot(
                         proStateNonce += 1
                         postBanner(
                             PlataL10n.tr(
-                                if (enabled) "已开启免费版视角模拟（可体验 PRO 标记与弹窗）" else "已关闭免费版模拟 · 恢复 Beta 全解锁",
+                                if (enabled) "已开启免费版视角模拟（可体验 Ag+ 标记与弹窗）" else "已关闭免费版模拟 · 恢复 Beta 全解锁",
                                 appLanguage
                             )
                         )
@@ -1813,9 +1813,9 @@ private fun PlataAppRoot(
                     initialWaistbandOpen = (launchScreenExtra == "waistband"),
                     lockedPreviewLabel = resolveLockedCameraContext()?.let { ctx ->
                         when (ctx) {
-                            is Ag47PaywallContext.ProFilm -> "${ctx.code} · PRO"
-                            is Ag47PaywallContext.ProFilter -> "${ctx.title} · PRO"
-                            else -> "PRO"
+                            is Ag47PaywallContext.ProFilm -> PlataL10n.trf("%@ 实时试看", appLanguage, ctx.code)
+                            is Ag47PaywallContext.ProFilter -> PlataL10n.trf("%@ 实时试看", appLanguage, ctx.title)
+                            else -> PlataL10n.tr("Ag47+ 实时试看", appLanguage)
                         }
                     },
                     isMemorySlotUnlocked = { slotOneBased -> hasProAccess || recipeRepo.isMemorySlotUnlocked(slotOneBased) },

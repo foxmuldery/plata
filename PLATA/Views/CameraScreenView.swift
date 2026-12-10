@@ -905,7 +905,7 @@ struct CameraScreenView: View {
                             switch lockedCtx {
                             case .proFilm(let c):   return l10n.trf("%@ 实时试看", c)
                             case .proFilter(let t): return l10n.trf("%@ 实时试看", t)
-                            default:                return l10n.tr("PRO 实时试看")
+                            default:                return l10n.tr("Ag47+ 实时试看")
                             }
                         }()
                         VStack {

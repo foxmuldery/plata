@@ -55,15 +55,15 @@ sealed class Ag47PaywallContext {
 
     @Composable
     fun pillTag(): String = when (this) {
-        General -> tr("Ag47 PRO · 一次永久买断")
-        is ProFilm -> trf("正在试看 %@ · PRO 银盐胶卷", code)
-        is ProFilter -> trf("正在试看 %@ · PRO 光学玻璃", title)
-        is ProMount -> trf("正在预览 %@ · PRO 博物馆装裱", name)
-        is MemorySlot -> trf("%@ · PRO 机身记忆档", label)
-        RecipeCard -> tr("PRO 双图流 · 暗房配方卡与色卡")
-        BrandStamp -> tr("PRO 纯净落款 · 隐藏 • Ag47 标识")
+        General -> tr("Ag47+ · 一次永久买断")
+        is ProFilm -> trf("正在试看 %@ · Ag47+ 银盐胶卷", code)
+        is ProFilter -> trf("正在试看 %@ · Ag47+ 光学玻璃", title)
+        is ProMount -> trf("正在预览 %@ · Ag47+ 博物馆装裱", name)
+        is MemorySlot -> trf("%@ · Ag47+ 机身记忆档", label)
+        RecipeCard -> tr("Ag47+ 双图流 · 暗房配方卡与色卡")
+        BrandStamp -> tr("Ag47+ 纯净落款 · 隐藏 • Ag47 标识")
         DarkroomPrints -> tr("试印相纸盒已用完 · 无限暗房冲印")
-        CustomRecipe -> tr("PRO 自定义配方 · 回流相机滚轮")
+        CustomRecipe -> tr("Ag47+ 自定义配方 · 回流相机滚轮")
     }
 
     @Composable
@@ -118,7 +118,7 @@ fun Ag47ProMicroBadge(
             )
         }
         Text(
-            text = "PRO",
+            text = "Ag+",
             color = WarmTitaniumGold,
             fontSize = if (compact) 6.8.sp else 7.8.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -210,7 +210,7 @@ fun Ag47PaywallSheet(
             ) {
                 CrimsonPilotDot(size = 6.5.dp, glow = true)
                 Text(
-                    text = "Ag47 PRO",
+                    text = "Ag47+",
                     color = PlataMaterialColors.EngravedLabel,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,

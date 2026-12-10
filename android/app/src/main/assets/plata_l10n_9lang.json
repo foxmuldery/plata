@@ -6335,5 +6335,165 @@
     "fr": "Débloquer et exporter ce cadre",
     "es": "Desbloquear y exportar marco",
     "it": "Sblocca ed esporta cornice"
+  },
+  "Ag47+ · 一次永久买断": {
+    "zh-Hant": "Ag47+ · 一次永久買斷",
+    "en": "Ag47+ · One-Time Buyout",
+    "ja": "Ag47+ · 買い切り版",
+    "ko": "Ag47+ · 평생 소장",
+    "de": "Ag47+ · Einmalkauf",
+    "fr": "Ag47+ · Achat unique",
+    "es": "Ag47+ · Compra única",
+    "it": "Ag47+ · Acquisto unico"
+  },
+  "Ag47+ · 已解锁": {
+    "zh-Hant": "Ag47+ · 已解鎖",
+    "en": "Ag47+ · Unlocked",
+    "ja": "Ag47+ · 解放済み",
+    "ko": "Ag47+ · 잠금 해제됨",
+    "de": "Ag47+ · Freigeschaltet",
+    "fr": "Ag47+ · Débloqué",
+    "es": "Ag47+ · Desbloqueado",
+    "it": "Ag47+ · Sbloccato"
+  },
+  "Ag47+ 已解锁 · 全功能永久生效": {
+    "zh-Hant": "Ag47+ 已解鎖 · 全功能永久生效",
+    "en": "Ag47+ Unlocked · All Features Active Forever",
+    "ja": "Ag47+ 解放完了 · 全機能が永久有効",
+    "ko": "Ag47+ 잠금 해제 완료 · 모든 기능 영구 활성화",
+    "de": "Ag47+ freigeschaltet · Alle Funktionen dauerhaft aktiv",
+    "fr": "Ag47+ débloqué · Toutes les fonctions actives à vie",
+    "es": "Ag47+ desbloqueado · Todas las funciones activas para siempre",
+    "it": "Ag47+ sbloccato · Tutte le funzioni attive per sempre"
+  },
+  "已恢复 Ag47+ 买断权益": {
+    "zh-Hant": "已恢復 Ag47+ 買斷權益",
+    "en": "Ag47+ Purchase Restored",
+    "ja": "Ag47+ の購入を復元しました",
+    "ko": "Ag47+ 구매 내역을 복원했습니다",
+    "de": "Ag47+ Kauf wiederhergestellt",
+    "fr": "Achat Ag47+ restauré",
+    "es": "Compra de Ag47+ restaurada",
+    "it": "Acquisto Ag47+ ripristinato"
+  },
+  "暗房试印剩余 %d/%d 张 · 可免费预览全部 Ag47+ 效果": {
+    "zh-Hant": "暗房試印剩餘 %d/%d 張 · 可免費預覽全部 Ag47+ 效果",
+    "en": "%d/%d free darkroom prints left · Live-preview every Ag47+ feature free",
+    "ja": "無料試作プリント残り %d/%d 枚・全 Ag47+ 効果を無料プレビュー可能",
+    "ko": "무료 암실 인화 %d/%d장 남음 · 모든 Ag47+ 효과 무료 미리보기",
+    "de": "%d/%d kostenlose Abzüge übrig · Alle Ag47+-Effekte live vorschaufähig",
+    "fr": "%d/%d tirages d'essai restants · Aperçu libre de tous les effets Ag47+",
+    "es": "%d/%d impresiones de prueba · Vista previa libre de todo Ag47+",
+    "it": "%d/%d stampe di prova rimaste · Anteprima libera di tutto Ag47+"
+  },
+  "内测专用 · 开启后可实测所有 Ag+ 徽标与买断弹窗": {
+    "zh-Hant": "內測專用 · 開啟後可實測所有 Ag+ 徽標與買斷彈窗",
+    "en": "Beta QA · Preview all Ag+ micro-badges & context buyout sheets",
+    "ja": "ベータ検証用・全ての Ag+ バッジと購入シートをテスト可能",
+    "ko": "베타 QA 전용 · 모든 Ag+ 배지 및 결제 시트 미리보기",
+    "de": "Beta-QA · Alle Ag+-Badges & Kaufansichten testen",
+    "fr": "QA Bêta · Tester tous les badges Ag+ et écrans d'achat",
+    "es": "QA Beta · Probar todas las insignias Ag+ y pantallas de compra",
+    "it": "QA Beta · Testa tutti i badge Ag+ e le schermate di acquisto"
+  },
+  "已开启免费版视角模拟（可体验 Ag+ 标记与弹窗）": {
+    "zh-Hant": "已開啟免費版視角模擬（可體驗 Ag+ 標記與彈窗）",
+    "en": "Free-Tier Preview ON (test Ag+ badges & buyout sheet)",
+    "ja": "無料版シミュレート ON（Ag+ バッジ＆購入画面を確認可能）",
+    "ko": "무료 버전 시뮬레이션 ON (Ag+ 배지 및 결제창 테스트)",
+    "de": "Gratis-Simulation EIN (Ag+-Badges & Kaufansicht testen)",
+    "fr": "Simulation gratuite ACTIVÉE (badges Ag+ et écran d'achat)",
+    "es": "Simulación gratuita ACTIVADA (insignias Ag+ y compra)",
+    "it": "Simulazione gratuita ATTIVA (badge Ag+ e schermata acquisto)"
+  },
+  "解锁 Ag47+": {
+    "zh-Hant": "解鎖 Ag47+",
+    "en": "Unlock Ag47+",
+    "ja": "Ag47+ を解放",
+    "ko": "Ag47+ 잠금 해제",
+    "de": "Ag47+ freischalten",
+    "fr": "Débloquer Ag47+",
+    "es": "Desbloquear Ag47+",
+    "it": "Sblocca Ag47+"
+  },
+  "Ag47+ 实时试看": {
+    "zh-Hant": "Ag47+ 即時試看",
+    "en": "Ag47+ Live Preview",
+    "ja": "Ag47+ ライブ試写中",
+    "ko": "Ag47+ 실시간 미리보기",
+    "de": "Ag47+ Live-Vorschau",
+    "fr": "Aperçu Ag47+ en direct",
+    "es": "Vista previa Ag47+",
+    "it": "Anteprima Ag47+"
+  },
+  "正在试看 %@ · Ag47+ 银盐胶卷": {
+    "zh-Hant": "正在試看 %@ · Ag47+ 銀鹽底片",
+    "en": "Previewing %@ · Ag47+ Silver Film",
+    "ja": "%@ を試写中・Ag47+ 銀塩フィルム",
+    "ko": "%@ 미리보기 중 · Ag47+ 은염 필름",
+    "de": "Vorschau %@ · Ag47+ Silberfilm",
+    "fr": "Aperçu %@ · Film argentique Ag47+",
+    "es": "Vista previa %@ · Película Ag47+",
+    "it": "Anteprima %@ · Pellicola Ag47+"
+  },
+  "正在试看 %@ · Ag47+ 光学玻璃": {
+    "zh-Hant": "正在試看 %@ · Ag47+ 光學玻璃",
+    "en": "Previewing %@ · Ag47+ Optical Glass",
+    "ja": "%@ を試写中・Ag47+ 光学ガラス",
+    "ko": "%@ 미리보기 중 · Ag47+ 광학 유리",
+    "de": "Vorschau %@ · Ag47+ Glasfilter",
+    "fr": "Aperçu %@ · Verre optique Ag47+",
+    "es": "Vista previa %@ · Filtro Ag47+",
+    "it": "Anteprima %@ · Filtro ottico Ag47+"
+  },
+  "正在预览 %@ · Ag47+ 博物馆装裱": {
+    "zh-Hant": "正在預覽 %@ · Ag47+ 博物館裝裱",
+    "en": "Previewing %@ · Ag47+ Gallery Mount",
+    "ja": "%@ をプレビュー中・Ag47+ 美術館額装",
+    "ko": "%@ 미리보기 중 · Ag47+ 갤러리 액자",
+    "de": "Vorschau %@ · Ag47+ Museumsrahmen",
+    "fr": "Aperçu %@ · Cadre galerie Ag47+",
+    "es": "Vista previa %@ · Marco Ag47+",
+    "it": "Anteprima %@ · Cornice Ag47+"
+  },
+  "%@ · Ag47+ 机身记忆档": {
+    "zh-Hant": "%@ · Ag47+ 機身記憶檔",
+    "en": "%@ · Ag47+ Memory Bank",
+    "ja": "%@ · Ag47+ ボディメモリー",
+    "ko": "%@ · Ag47+ 바디 메모리",
+    "de": "%@ · Ag47+ Kameraspeicher",
+    "fr": "%@ · Mémoire Ag47+",
+    "es": "%@ · Memoria Ag47+",
+    "it": "%@ · Memoria Ag47+"
+  },
+  "Ag47+ 双图流 · 暗房配方卡与色卡": {
+    "zh-Hant": "Ag47+ 雙圖流 · 暗房配方卡與色卡",
+    "en": "Ag47+ Dual-Slide · Recipe & Swatch Card",
+    "ja": "Ag47+ 2枚組・暗室レシピカード＆階調チャート",
+    "ko": "Ag47+ 듀얼 슬라이드 · 레시피 카드 & 톤 차트",
+    "de": "Ag47+ Doppel-Export · Rezept- & Graukeilkarte",
+    "fr": "Ag47+ Double Export · Carte Recette & Nuancier",
+    "es": "Ag47+ Exportación Dual · Tarjeta de Receta",
+    "it": "Ag47+ Doppio Export · Scheda Ricetta & Scala Toni"
+  },
+  "Ag47+ 纯净落款 · 隐藏 • Ag47 标识": {
+    "zh-Hant": "Ag47+ 純淨落款 · 隱藏 • Ag47 標誌",
+    "en": "Ag47+ Clean Plaque · Hide • Ag47 Mark",
+    "ja": "Ag47+ 無銘額装・• Ag47 ロゴを非表示",
+    "ko": "Ag47+ 클린 액자 · • Ag47 각인 숨기기",
+    "de": "Ag47+ Reiner Rahmen · • Ag47 Zeichen ausblenden",
+    "fr": "Ag47+ Cadre épuré · Masquer la marque • Ag47",
+    "es": "Ag47+ Marco limpio · Ocultar marca • Ag47",
+    "it": "Ag47+ Cornice pulita · Nascondi marchio • Ag47"
+  },
+  "Ag47+ 自定义配方 · 回流相机滚轮": {
+    "zh-Hant": "Ag47+ 自訂配方 · 回流相機滾輪",
+    "en": "Ag47+ Custom Recipes · Camera Dial Sync",
+    "ja": "Ag47+ カスタムレシピ・カメラダイヤル同期",
+    "ko": "Ag47+ 커스텀 레시피 · 카메라 다이얼 저장",
+    "de": "Ag47+ Eigene Rezepte · Kamera-Wahlrad",
+    "fr": "Ag47+ Recettes perso · Molette caméra",
+    "es": "Ag47+ Recetas propias · Dial de cámara",
+    "it": "Ag47+ Ricette personali · Ghiera fotocamera"
   }
 }

@@ -83,7 +83,7 @@ struct DiagnosticsAboutSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         CrimsonPilotDot(size: 6, glow: unlocked)
-                        Text(unlocked ? l10n.tr("Ag47 PRO · 已解锁") : l10n.tr("Ag47 免费体验版"))
+                        Text(unlocked ? l10n.tr("Ag47+ · 已解锁") : l10n.tr("Ag47 免费体验版"))
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(.white)
                         if !unlocked {
@@ -92,7 +92,7 @@ struct DiagnosticsAboutSheet: View {
                     }
                     Text(unlocked
                          ? l10n.tr("全系 8 卷胶卷 · 6 片光学镜 · 无限暗房与装裱已启用")
-                         : l10n.trf("暗房试印剩余 %d/%d 张 · 可免费预览全部 PRO 效果", storeManager.remainingFreePrints, StoreManager.freeDarkroomTrialLimit))
+                         : l10n.trf("暗房试印剩余 %d/%d 张 · 可免费预览全部 Ag47+ 效果", storeManager.remainingFreePrints, StoreManager.freeDarkroomTrialLimit))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(PlataColors.dimEngraving)
                 }
@@ -104,7 +104,7 @@ struct DiagnosticsAboutSheet: View {
                     SoundEngine.shared.playFilterClick()
                     showPaywallPreview = true
                 } label: {
-                    Text(unlocked ? l10n.tr("查看权益") : l10n.tr("解锁 PRO"))
+                    Text(unlocked ? l10n.tr("查看权益") : l10n.tr("解锁 Ag47+"))
                         .font(.system(size: 11.5, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 11)
@@ -124,7 +124,7 @@ struct DiagnosticsAboutSheet: View {
                 panelDivider
                 knurledToggleRow(
                     title: l10n.tr("模拟免费版视角"),
-                    subtitle: l10n.tr("内测专用 · 开启后可实测所有 PRO 徽标与买断弹窗"),
+                    subtitle: l10n.tr("内测专用 · 开启后可实测所有 Ag+ 徽标与买断弹窗"),
                     isOn: Binding(
                         get: { storeManager.simulateFreeTierPreview },
                         set: { next in

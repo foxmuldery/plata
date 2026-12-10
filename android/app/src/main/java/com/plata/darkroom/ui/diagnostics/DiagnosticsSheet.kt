@@ -286,7 +286,7 @@ fun DiagnosticsSheet(
                                 ) {
                                     CrimsonPilotDot(size = 6.dp, glow = hasProAccess)
                                     Text(
-                                        text = if (hasProAccess) tr("Ag47 PRO · 已解锁") else tr("Ag47 免费体验版"),
+                                        text = if (hasProAccess) tr("Ag47+ · 已解锁") else tr("Ag47 免费体验版"),
                                         color = Color.White,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold
@@ -297,7 +297,7 @@ fun DiagnosticsSheet(
                                 }
                                 Text(
                                     text = if (hasProAccess) tr("全系 8 卷胶卷 · 6 片光学镜 · 无限暗房与装裱已启用")
-                                    else trf("暗房试印剩余 %d/%d 张 · 可免费预览全部 PRO 效果", remainingFreePrints, RecipeRepository.MAX_FREE_PRINTS),
+                                    else trf("暗房试印剩余 %d/%d 张 · 可免费预览全部 Ag47+ 效果", remainingFreePrints, RecipeRepository.MAX_FREE_PRINTS),
                                     color = PlataColors.TextMuted,
                                     fontSize = 11.sp
                                 )
@@ -315,7 +315,7 @@ fun DiagnosticsSheet(
                                     .padding(horizontal = 11.dp, vertical = 6.dp)
                             ) {
                                 Text(
-                                    text = if (hasProAccess) tr("查看权益") else tr("解锁 PRO"),
+                                    text = if (hasProAccess) tr("查看权益") else tr("解锁 Ag47+"),
                                     color = Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
@@ -332,7 +332,7 @@ fun DiagnosticsSheet(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(tr("模拟免费版视角"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(tr("内测专用 · 开启后可实测所有 PRO 徽标与买断弹窗"), color = PlataColors.TextMuted, fontSize = 10.5.sp)
+                                    Text(tr("内测专用 · 开启后可实测所有 Ag+ 徽标与买断弹窗"), color = PlataColors.TextMuted, fontSize = 10.5.sp)
                                 }
                                 MachinedKnurledToggleSwitch(
                                     isOn = simulateFreeTierEnabled,
