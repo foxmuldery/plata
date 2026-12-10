@@ -1,0 +1,19 @@
+{
+  "name": "ag47-website",
+  "compatibility_date": "2026-12-10",
+  "assets": {
+    "directory": "../../website"
+  },
+  "routes": [
+    {
+      "pattern": "ag47.foxlaoy.com",
+      "custom_domain": true
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  }
+}
