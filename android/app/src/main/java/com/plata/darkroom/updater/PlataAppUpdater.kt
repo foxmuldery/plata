@@ -69,6 +69,12 @@ data class UpdateDownloadOutcome(
     val fullApkBytes: Long
 )
 
+data class SavedPartialInfo(
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val isDelta: Boolean
+)
+
 sealed class UpdateCheckResult {
     data class UpdateAvailable(val release: UpdateReleaseInfo) : UpdateCheckResult()
     data class UpToDate(val latestVersionName: String, val latestVersionCode: Int) : UpdateCheckResult()
@@ -269,6 +275,31 @@ object PlataAppUpdater {
             return null
         }
         return delta
+    }
+
+    fun getSavedPartialInfo(
+        context: Context,
+        release: UpdateReleaseInfo,
+        currentVersionCode: Int
+    ): SavedPartialInfo? {
+        if (!BuildConfig.ENABLE_SELF_UPDATER || !isValidSha256(release.sha256)) return null
+        val targetShaPrefix = release.sha256.trim().lowercase().take(16)
+        val partialDir = File(File(context.cacheDir, "updates"), "part-$targetShaPrefix")
+        if (!partialDir.exists()) return null
+        val delta = release.deltaFor(currentVersionCode)
+        if (delta != null) {
+            val patchPart = File(partialDir, "delta-${delta.patchSha256.trim().lowercase().take(16)}.agdelta.part")
+            val len = if (patchPart.exists()) patchPart.length() else 0L
+            if (len in 1L..delta.patchSizeBytes) {
+                return SavedPartialInfo(downloadedBytes = len, totalBytes = delta.patchSizeBytes, isDelta = true)
+            }
+        }
+        val fullPart = File(partialDir, "full-$targetShaPrefix.apk.part")
+        val fullLen = if (fullPart.exists()) fullPart.length() else 0L
+        if (fullLen > 0L && (release.sizeBytes <= 0L || fullLen <= release.sizeBytes)) {
+            return SavedPartialInfo(downloadedBytes = fullLen, totalBytes = release.sizeBytes, isDelta = false)
+        }
+        return null
     }
 
     suspend fun downloadAndVerifyUpdate(

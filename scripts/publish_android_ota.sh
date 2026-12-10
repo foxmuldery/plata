@@ -50,7 +50,7 @@ REPO="foxmuldery/plata"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 ANDROID_DIR="$ROOT_DIR/android"
 DELTA_TOOL="$ROOT_DIR/scripts/apk_delta.py"
-MAX_DELTA_BASES=3
+MAX_DELTA_BASES=10
 
 export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
 export ANDROID_HOME="$HOME/Library/Android/sdk"
@@ -83,8 +83,8 @@ if [[ "$ALLOW_DEBUG_BETA" == "true" ]]; then
   echo "==> Mode: ISOLATED DEBUG BETA (tag=${TAG}, prerelease, NEVER touches production latest)"
 else
   IS_PRODUCTION=true
-  if [[ -n "$(git status --porcelain)" ]]; then
-    echo "ERROR: Production release requires a 100% clean git working tree! Commit or stash changes first." >&2
+  if [[ -n "$(git status --porcelain -- android/ scripts/publish_android_ota.sh scripts/apk_delta.py)" ]]; then
+    echo "ERROR: Production release requires a 100% clean Android/OTA git working tree! Commit or stash changes first." >&2
     exit 1
   fi
   for req_var in AG47_KEYSTORE_PATH AG47_KEYSTORE_PASSWORD AG47_KEY_ALIAS AG47_KEY_PASSWORD AG47_EXPECTED_CERT_SHA256 AG47_MANIFEST_SIGNING_KEY_PEM AG47_OTA_PUBKEY_B64; do

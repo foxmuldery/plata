@@ -255,6 +255,7 @@ private fun PlataAppRoot(
     var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
     var updateStatusText by remember { mutableStateOf<String?>(null) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
+    var updateDownloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     var surfaceMode by remember {
         mutableStateOf(
@@ -1590,37 +1591,58 @@ private fun PlataAppRoot(
                             runCatching { context.startActivity(PlataAppUpdater.buildInstallPermissionIntent(context)) }
                             return@DiagnosticsSheet
                         }
-                        downloadProgress = 0.02f
-                        scope.launch {
-                            val result = PlataAppUpdater.downloadAndVerifyUpdate(
-                                context = context,
-                                release = release,
-                                currentVersionCode = currentVersionCode,
-                                onProgress = { p -> downloadProgress = p },
-                                onStageText = { stage -> updateStatusText = stage }
-                            )
-                            downloadProgress = null
-                            result.onSuccess { outcome ->
-                                val dlMb = String.format(java.util.Locale.US, "%.1f", outcome.downloadedBytes / (1024.0 * 1024.0))
-                                val modeTag = if (outcome.usedDelta) "DELTA ($dlMb MB)" else "FULL ($dlMb MB)"
-                                diagnostics.log("Updater", "Verified [$modeTag] & launching installer for ${outcome.apkFile.name}")
-                                if (outcome.usedDelta) {
-                                    updateStatusText = "增量合成校验通过（仅下载 $dlMb MB），正在唤起安装..."
-                                }
-                                PlataAppUpdater.launchApkInstaller(
+                        updateDownloadJob?.cancel()
+                        val existingPartial = PlataAppUpdater.getSavedPartialInfo(context, release, currentVersionCode)
+                        downloadProgress = if (existingPartial != null && existingPartial.totalBytes > 0L) {
+                            (existingPartial.downloadedBytes.toFloat() / existingPartial.totalBytes.toFloat()).coerceIn(0.02f, 0.95f)
+                        } else {
+                            0.02f
+                        }
+                        updateDownloadJob = scope.launch {
+                            try {
+                                val result = PlataAppUpdater.downloadAndVerifyUpdate(
                                     context = context,
-                                    apkFile = outcome.apkFile,
-                                    expectedVersionCode = release.versionCode.toLong(),
-                                    expectedSignerCertSha256 = release.signerCertSha256.takeIf { it.isNotBlank() }
-                                ).onFailure { err ->
-                                    updateStatusText = PlataL10n.trf("唤起系统安装器失败：%@", appLanguage, err.message ?: "")
-                                    diagnostics.log("Updater", "Installer launch failed: ${err.message}", level = "ERROR")
+                                    release = release,
+                                    currentVersionCode = currentVersionCode,
+                                    onProgress = { p -> downloadProgress = p },
+                                    onStageText = { stage -> updateStatusText = stage }
+                                )
+                                downloadProgress = null
+                                result.onSuccess { outcome ->
+                                    val dlMb = String.format(java.util.Locale.US, "%.1f", outcome.downloadedBytes / (1024.0 * 1024.0))
+                                    val modeTag = if (outcome.usedDelta) "DELTA ($dlMb MB)" else "FULL ($dlMb MB)"
+                                    diagnostics.log("Updater", "Verified [$modeTag] & launching installer for ${outcome.apkFile.name}")
+                                    if (outcome.usedDelta) {
+                                        updateStatusText = "增量合成校验通过（仅下载 $dlMb MB），正在唤起安装..."
+                                    }
+                                    PlataAppUpdater.launchApkInstaller(
+                                        context = context,
+                                        apkFile = outcome.apkFile,
+                                        expectedVersionCode = release.versionCode.toLong(),
+                                        expectedSignerCertSha256 = release.signerCertSha256.takeIf { it.isNotBlank() }
+                                    ).onFailure { err ->
+                                        updateStatusText = PlataL10n.trf("唤起系统安装器失败：%@", appLanguage, err.message ?: "")
+                                        diagnostics.log("Updater", "Installer launch failed: ${err.message}", level = "ERROR")
+                                    }
+                                }.onFailure { err ->
+                                    updateStatusText = PlataL10n.trf("下载失败：%@", appLanguage, err.message ?: "")
+                                    diagnostics.log("Updater", "APK download failed: ${err.message}", level = "ERROR")
                                 }
-                            }.onFailure { err ->
-                                updateStatusText = PlataL10n.trf("下载失败：%@", appLanguage, err.message ?: "")
-                                diagnostics.log("Updater", "APK download failed: ${err.message}", level = "ERROR")
+                            } catch (ce: kotlinx.coroutines.CancellationException) {
+                                downloadProgress = null
+                                updateStatusText = "已暂停下载（断点进度已保存，点击可继续续传）"
+                                throw ce
+                            } finally {
+                                updateDownloadJob = null
                             }
                         }
+                    },
+                    onCancelUpdate = {
+                        updateDownloadJob?.cancel()
+                        updateDownloadJob = null
+                        downloadProgress = null
+                        updateStatusText = "已暂停下载（断点进度已保存，点击可继续续传）"
+                        diagnostics.log("Updater", "User paused OTA download (partial preserved)")
                     },
                     onToggleSound = { enabled ->
                         soundEnabled = enabled

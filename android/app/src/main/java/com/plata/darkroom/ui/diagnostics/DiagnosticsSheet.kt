@@ -65,6 +65,7 @@ import com.plata.darkroom.ui.components.MachinedSlottedScrew
 import com.plata.darkroom.ui.components.cncRecessedWell
 import com.plata.darkroom.ui.components.sculptedKeyBackground
 import com.plata.darkroom.ui.theme.PlataColors
+import com.plata.darkroom.updater.PlataAppUpdater
 import com.plata.darkroom.updater.UpdateReleaseInfo
 
 /**
@@ -109,6 +110,7 @@ fun DiagnosticsSheet(
     onOpenCalibrationLab: () -> Unit,
     onCheckForUpdate: () -> Unit,
     onInstallUpdate: (UpdateReleaseInfo) -> Unit,
+    onCancelUpdate: () -> Unit = {},
     onToggleSound: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onToggleVolumeShutter: (Boolean) -> Unit,
@@ -525,19 +527,58 @@ fun DiagnosticsSheet(
                                         color = PlataColors.MechanicalRedGlow,
                                         trackColor = Color(0xFF0C0D10)
                                     )
-                                    Text(
-                                        text = trf("正在下载更新 · %@%%", (downloadProgress * 100).toInt()),
-                                        color = PlataColors.BrushedSilver,
-                                        fontSize = 10.sp,
-                                        fontFamily = FontFamily.Monospace
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = updateStatusText?.takeIf { it.isNotBlank() }?.let {
+                                                "$it · ${(downloadProgress * 100).toInt()}%"
+                                            } ?: trf("正在下载更新 · %@%%", (downloadProgress * 100).toInt()),
+                                            color = PlataColors.BrushedSilver,
+                                            fontSize = 10.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color(0xFF1E2026))
+                                                .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                                                .clickable {
+                                                    audio.playSwitchSnap()
+                                                    onCancelUpdate()
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "暂停",
+                                                color = PlataColors.TextPrimary,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
                                 } else {
                                     val currentCode = buildNumber.toIntOrNull() ?: 0
                                     val matchedDelta = availableUpdate.deltaFor(currentCode)
-                                    val actionLabel = if (matchedDelta != null && availableUpdate.sizeBytes > 0L && matchedDelta.patchSizeBytes < availableUpdate.sizeBytes) {
+                                    val appContext = LocalContext.current
+                                    val savedPartial = remember(availableUpdate.sha256, currentCode, updateStatusText, downloadProgress) {
+                                        PlataAppUpdater.getSavedPartialInfo(appContext, availableUpdate, currentCode)
+                                    }
+                                    val actionLabel = if (savedPartial != null && savedPartial.totalBytes > 0L) {
+                                        val doneMb = String.format(java.util.Locale.US, "%.1f", savedPartial.downloadedBytes / (1024.0 * 1024.0))
+                                        val totalMb = String.format(java.util.Locale.US, "%.1f", savedPartial.totalBytes / (1024.0 * 1024.0))
+                                        val kindTag = if (savedPartial.isDelta) "增量" else "全量"
+                                        "继续断点续传 v${availableUpdate.versionName} · ${kindTag} ${doneMb}/${totalMb}MB"
+                                    } else if (matchedDelta != null && availableUpdate.sizeBytes > 0L && matchedDelta.patchSizeBytes < availableUpdate.sizeBytes) {
                                         val deltaMb = String.format(java.util.Locale.US, "%.1f", matchedDelta.patchSizeBytes / (1024.0 * 1024.0))
                                         val savePct = (((availableUpdate.sizeBytes - matchedDelta.patchSizeBytes) * 100L) / availableUpdate.sizeBytes).toInt()
-                                        "${trf("下载并安装 v%@", availableUpdate.versionName)} · ${deltaMb}MB (-${savePct}%)"
+                                        "${trf("下载并安装 v%@", availableUpdate.versionName)} · 增量 ${deltaMb}MB (-${savePct}%)"
                                     } else {
                                         trf("下载并安装 v%@", availableUpdate.versionName)
                                     }
@@ -561,7 +602,18 @@ fun DiagnosticsSheet(
                                             color = Color.White,
                                             fontSize = 12.2.sp,
                                             fontWeight = FontWeight.Bold,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 8.dp)
+                                        )
+                                    }
+                                    if (!updateStatusText.isNullOrBlank()) {
+                                        Text(
+                                            text = updateStatusText,
+                                            color = PlataColors.TextSecondary,
+                                            fontSize = 10.5.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
