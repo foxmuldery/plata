@@ -95,10 +95,24 @@
       position: sticky;
       top: 0;
       z-index: 60;
-      background: rgba(244, 243, 238, 0.90);
+      background: rgba(244, 243, 238, 0.92);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--line);
+    }
+
+    .scroll-progress {
+      position: absolute;
+      left: 0;
+      bottom: -1px;
+      width: 100%;
+      height: 1.5px;
+      background: var(--ink);
+      opacity: 0.32;
+      transform: scaleX(0);
+      transform-origin: left center;
+      pointer-events: none;
+      will-change: transform;
     }
 
     .topbar-inner {
@@ -190,15 +204,18 @@
       border-color: var(--ink);
     }
 
+    section[id] {
+      scroll-margin-top: 68px;
+    }
+
     /* =====================================================================
        CHAPTER 01 · PROLOGUE (50/50 MUJI BOOK SPREAD HERO)
        ===================================================================== */
     .hero {
-      min-height: calc(100svh - 68px);
+      min-height: min(calc(100svh - 68px), 740px);
       display: flex;
       align-items: center;
-      padding: clamp(44px, 7vh, 88px) 0 clamp(60px, 9vh, 108px);
-      border-bottom: 1px solid var(--line);
+      padding: clamp(32px, 5vh, 64px) 0 clamp(36px, 5vh, 56px);
     }
 
     .hero-spread {
@@ -218,7 +235,7 @@
     .chapter-mark {
       font-size: 12px;
       color: var(--ink-3);
-      margin-bottom: clamp(28px, 4vh, 44px);
+      margin-bottom: 16px;
       display: inline-flex;
       align-items: center;
       gap: 10px;
@@ -340,25 +357,33 @@
        CHAPTER 02 · ETHOS (CORE PHILOSOPHY · COMPACT ICON + SHORT-LINE STRIP)
        ===================================================================== */
     .chapter-band {
-      padding: clamp(72px, 9.5vh, 124px) 0;
-      border-bottom: 1px solid var(--line);
+      padding: 0 0 clamp(56px, 7vh, 80px);
+    }
+
+    .chapter-band > .container {
+      padding-top: clamp(48px, 6.2vh, 72px);
+      border-top: 1px solid var(--line);
     }
 
     .ethos-band {
-      padding: clamp(52px, 6.5vh, 80px) 0;
+      padding: 0 0 clamp(44px, 5.5vh, 64px);
+    }
+
+    .ethos-band > .container {
+      padding-top: clamp(40px, 5vh, 56px);
     }
 
     .chapter-intro {
       max-width: 600px;
-      margin-bottom: clamp(40px, 5.5vh, 68px);
+      margin-bottom: clamp(28px, 3.8vh, 44px);
     }
 
     .ethos-intro {
-      margin-bottom: clamp(28px, 3.8vh, 42px);
+      margin-bottom: clamp(22px, 2.8vh, 32px);
     }
 
     .chapter-heading {
-      margin: 0 0 14px;
+      margin: 0 0 12px;
       font-family: var(--font-serif);
       font-size: clamp(26px, 3vw, 38px);
       font-weight: 300;
@@ -385,12 +410,10 @@
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 0;
-      border-top: 1px solid var(--line);
-      border-bottom: 1px solid var(--line);
     }
 
     .ethos-item {
-      padding: clamp(22px, 2.5vw, 30px) clamp(18px, 2vw, 26px);
+      padding: 8px clamp(18px, 2vw, 26px);
       border-right: 1px solid var(--line);
       min-width: 0;
       display: flex;
@@ -404,7 +427,7 @@
       width: 22px;
       height: 22px;
       color: var(--ink);
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       flex-shrink: 0;
     }
 
@@ -431,7 +454,7 @@
     .bench-diptych {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: clamp(56px, 8vh, 92px) clamp(28px, 4.5vw, 64px);
+      gap: clamp(40px, 5.5vh, 64px) clamp(28px, 4.5vw, 60px);
       align-items: start;
     }
 
@@ -733,14 +756,14 @@
     .filter-note.plus { color: var(--gold); }
 
     /* =====================================================================
-       CHAPTER 04 · PRINTS (SILENT MUSEUM WALL)
+       CHAPTER 05 · PRINTS (SILENT MUSEUM WALL)
        ===================================================================== */
     .prints-verse {
       text-align: center;
-      margin: 0 auto clamp(72px, 11vh, 136px);
+      margin: 0 auto clamp(44px, 6vh, 72px);
       max-width: 24ch;
       font-family: var(--font-serif);
-      font-size: clamp(24px, 3vw, 38px);
+      font-size: clamp(24px, 3vw, 36px);
       font-weight: 300;
       line-height: 1.55;
       color: var(--ink);
@@ -750,7 +773,7 @@
     .prints-gallery {
       display: grid;
       grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: clamp(48px, 7vw, 96px) clamp(24px, 4vw, 56px);
+      gap: clamp(32px, 4.5vw, 56px) clamp(24px, 3.5vw, 48px);
       align-items: start;
     }
 
@@ -761,7 +784,7 @@
     }
 
     .print-work.w1 { grid-column: 1 / span 7; }
-    .print-work.w2 { grid-column: 8 / span 5; margin-top: clamp(0px, 10vh, 110px); }
+    .print-work.w2 { grid-column: 8 / span 5; margin-top: clamp(0px, 5vh, 56px); }
     .print-work.w3 { grid-column: 3 / span 8; }
 
     .print-mat {
@@ -809,7 +832,7 @@
     }
 
     .pledge-head {
-      margin-bottom: clamp(44px, 6vh, 68px);
+      margin-bottom: clamp(32px, 4.5vh, 48px);
     }
 
     .pledge-rows {
@@ -862,7 +885,8 @@
        QUIET MONOGRAPH FOOTER
        ===================================================================== */
     footer {
-      padding: clamp(56px, 8vh, 96px) 0 clamp(44px, 6vh, 64px);
+      padding: clamp(40px, 5.5vh, 64px) 0 clamp(36px, 5vh, 56px);
+      border-top: 1px solid var(--line);
     }
 
     .footer-inner {
@@ -1090,6 +1114,7 @@
         <button id="openDlTop" class="top-cta" type="button" data-i18n="cta">获取 Ag47</button>
       </div>
     </div>
+    <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
   </header>
 
   <main>
@@ -1717,7 +1742,24 @@
         if (e.key === "Escape") { closeZoom(); closeDl(); }
       });
 
-      // Quiet chapter highlight
+      // Quiet chapter highlight + reading progress hairline
+      const progressBar = document.getElementById("scrollProgress");
+      let rafTick = false;
+      const updateProgress = () => {
+        rafTick = false;
+        if (!progressBar) return;
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+        progressBar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      };
+      window.addEventListener("scroll", () => {
+        if (!rafTick) {
+          rafTick = true;
+          requestAnimationFrame(updateProgress);
+        }
+      }, { passive: true });
+      updateProgress();
+
       if ("IntersectionObserver" in window) {
         const navLinks = Array.from(document.querySelectorAll(".chapters a"));
         const sections = ["prologue", "ethos", "instrument", "emulsions", "prints", "pledge"]
@@ -1728,7 +1770,7 @@
               navLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + en.target.id));
             }
           });
-        }, { rootMargin: "-35% 0px -55% 0px" });
+        }, { rootMargin: "-25% 0px -60% 0px" });
         sections.forEach((s) => io.observe(s));
       }
 
