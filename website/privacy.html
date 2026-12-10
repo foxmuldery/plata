@@ -3,75 +3,272 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Ag47 — Privacy Policy / 隐私政策</title>
+  <title>Ag47 — 隐私政策 · Privacy Policy</title>
   <meta name="description" content="Ag47 隐私政策：100% 本地运算、零账号、零上传、零广告与第三方统计 SDK。" />
-  <meta name="theme-color" content="#0E0F12" />
+  <meta name="theme-color" content="#F4F3EE" />
   <link rel="canonical" href="https://ag47.foxlaoy.com/privacy.html" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Ag47" />
-  <meta property="og:title" content="Ag47 — Privacy Policy / 隐私政策" />
+  <meta property="og:title" content="Ag47 — 隐私政策 · Privacy Policy" />
   <meta property="og:description" content="Ag47 隐私政策：100% 本地运算、零账号、零上传、零广告与第三方统计 SDK。" />
   <meta property="og:url" content="https://ag47.foxlaoy.com/privacy.html" />
   <meta property="og:image" content="https://ag47.foxlaoy.com/assets/rain.jpg" />
   <meta property="og:image:width" content="1440" />
   <meta property="og:image:height" content="960" />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Ag47 — 隐私政策 · Privacy Policy" />
+  <meta name="twitter:description" content="Ag47 隐私政策：100% 本地运算、零账号、零上传、零广告与第三方统计 SDK。" />
   <meta name="twitter:image" content="https://ag47.foxlaoy.com/assets/rain.jpg" />
   <link rel="icon" type="image/png" href="assets/ag47-logo.png" />
   <link rel="apple-touch-icon" href="assets/ag47-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400&family=Noto+Sans+JP:wght@300;400;500&family=Noto+Sans+SC:wght@300;400;500&family=Noto+Serif+JP:wght@300;400&family=Noto+Serif+SC:wght@300;400&display=swap" rel="stylesheet" />
   <style>
-    :root { --chassis:#0E0F12; --surface:#16181D; --ink:#E5E7EB; --ink2:#A1A7B3; --silver:#EEF0F4; --line:rgba(255,255,255,0.1); --safe:#E5A93C; }
-    * { box-sizing:border-box; }
-    body { margin:0; background:var(--chassis); color:var(--ink); font-family:"Inter","Noto Sans SC","Noto Sans JP",-apple-system,sans-serif; line-height:1.75; font-size:14.5px; }
-    a { color:var(--silver); }
-    .wrap { max-width:780px; margin:0 auto; padding:56px 24px 88px; }
-    .top { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-bottom:24px; border-bottom:1px solid var(--line); margin-bottom:40px; }
-    .brand { display:inline-flex; align-items:center; gap:10px; color:var(--silver); text-decoration:none; font-weight:500; font-size:15px; }
-    .brand-logo { width:24px; height:24px; border-radius:6px; object-fit:cover; border:1px solid rgba(238,240,244,0.22); display:block; }
-    .nav-actions { display:flex; align-items:center; gap:10px; }
-    .back { color:var(--ink2); text-decoration:none; font-family:ui-monospace,monospace; font-size:11.5px; letter-spacing:0.08em; border:1px solid var(--line); padding:6px 12px; }
-    .back:hover { color:var(--silver); border-color:rgba(255,255,255,0.3); }
-    h1 { font-size:28px; font-weight:300; letter-spacing:-0.02em; color:var(--silver); margin:0 0 8px; }
-    .meta { font-family:ui-monospace,monospace; font-size:11px; color:var(--safe); letter-spacing:0.12em; margin-bottom:36px; }
-    section { padding:24px 0; border-top:1px solid var(--line); }
-    h2 { font-size:15px; font-weight:500; color:var(--silver); margin:0 0 10px; }
-    p { margin:0 0 10px; color:var(--ink2); }
+    :root {
+      --paper: #F4F3EE;
+      --paper-soft: #ECEAE3;
+      --ink: #181817;
+      --ink-2: #5F5E59;
+      --ink-3: #8D8B84;
+      --line: rgba(24, 24, 23, 0.10);
+      --line-strong: rgba(24, 24, 23, 0.22);
+      --seal: #B8292F;
+      --gold: #8A6D3B;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --font-serif: "Noto Serif SC", "Noto Serif JP", "Newsreader", "Songti SC", "Hiragino Mincho ProN", Georgia, serif;
+      --font-sans: "Inter", "Noto Sans SC", "Noto Sans JP", "PingFang SC", "Hiragino Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      overflow-x: clip;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      margin: 0;
+      overflow-x: clip;
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 15.5px;
+      line-height: 1.85;
+    }
+
+    a {
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    :focus-visible {
+      outline: 1.5px solid var(--ink);
+      outline-offset: 3px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(244, 243, 238, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .topbar-inner {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 0 clamp(24px, 5vw, 48px);
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      font-size: 15px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      object-fit: cover;
+      border: 1px solid var(--line-strong);
+      display: block;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 13px;
+      color: var(--ink-2);
+    }
+
+    .nav-actions a {
+      color: var(--ink-2);
+      padding: 6px 0;
+      border-bottom: 1px solid transparent;
+      transition: color 180ms var(--ease), border-color 180ms var(--ease);
+    }
+
+    .nav-actions a:hover {
+      color: var(--ink);
+      border-bottom-color: var(--ink);
+    }
+
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: clamp(56px, 9vh, 96px) clamp(24px, 5vw, 48px) clamp(88px, 12vh, 136px);
+    }
+
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      color: var(--ink-3);
+      margin-bottom: 18px;
+    }
+
+    .kicker::before {
+      content: "";
+      width: 18px;
+      height: 1px;
+      background: var(--seal);
+      display: inline-block;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-weight: 300;
+      font-size: clamp(28px, 4.2vw, 40px);
+      line-height: 1.28;
+      letter-spacing: -0.015em;
+      margin: 0 0 14px;
+      color: var(--ink);
+    }
+
+    .meta {
+      font-size: 13px;
+      color: var(--ink-2);
+      margin: 0 0 56px;
+    }
+
+    section {
+      padding: 36px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    section:last-of-type {
+      border-bottom: 1px solid var(--line);
+    }
+
+    h2 {
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-size: 18px;
+      color: var(--ink);
+      margin: 0 0 16px;
+      letter-spacing: 0.01em;
+    }
+
+    p {
+      margin: 0 0 14px;
+      color: var(--ink-2);
+      max-width: 66ch;
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    p a {
+      color: var(--ink);
+      border-bottom: 1px solid var(--line-strong);
+      padding-bottom: 1px;
+      transition: border-color 180ms var(--ease);
+    }
+
+    p a:hover {
+      border-bottom-color: var(--ink);
+    }
+
+    .foot {
+      margin-top: 48px;
+      font-size: 12.5px;
+      color: var(--ink-3);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header class="top">
-      <a class="brand" href="index.html"><img class="brand-logo" src="assets/ag47-logo.png" alt="Ag47" width="24" height="24" /><span>Ag47</span></a>
-      <div class="nav-actions">
-        <a class="back" href="support.html">SUPPORT</a>
-        <a class="back" href="index.html">← BACK TO AG47</a>
-      </div>
-    </header>
-    <h1>隐私政策 · Privacy Policy · プライバシーポリシー</h1>
-    <div class="meta">ZERO ACCOUNT · ZERO CLOUD UPLOAD · ZERO TRACKING · Ag47 v2.9.14</div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <img class="brand-logo" src="assets/ag47-logo.png" alt="Ag47" width="28" height="28" />
+        <span>Ag47</span>
+      </a>
+      <nav class="nav-actions" aria-label="页面导航">
+        <a href="support.html">支持 · Support</a>
+        <a href="index.html">返回 Ag47</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="kicker">PRIVACY</div>
+    <h1>隐私政策</h1>
+    <p class="meta">零账号 · 零云端上传 · 零广告追踪 · Ag47 v2.9.14</p>
 
     <section>
       <h2>中文（简体）</h2>
-      <p>Ag47 是一款完全运行于本机的黑白相机与银盐暗房应用。我们不要求注册账号，不收集个人身份信息，亦绝不向任何云端服务器上传你的照片、底片或暗房配方。</p>
-      <p>你拍摄的所有黑白成片与 14-bit 彩色数字底片均 100% 存储在你的设备本地相册与应用沙盒内；本官网内置的「试冲本地照片」功能亦仅在浏览器本机内存中完成 GPU 渲染，绝不上传图片。</p>
-      <p>应用与官网均不接入任何第三方广告 SDK 或商业行为追踪工具。仅当你主动在设置页手动导出并提交诊断日志时，才会发送脱敏运行参数（不含任何照片或个人隐私）。</p>
+      <p>Ag47 是一款完全运行于本机的黑白相机与独立机械暗房应用。我们不要求注册账号，不收集个人身份信息，也绝不向任何云端服务器上传你的照片、底片或暗房配方。</p>
+      <p>你拍摄的所有黑白成片与全彩原始数字底片均 100% 存储在你的设备本地相册与应用沙盒内；本官网为纯静态页面，同样不写入追踪 Cookie，不采集访客行为数据。</p>
+      <p>应用与官网均不接入任何第三方广告 SDK 或商业统计工具。仅当你主动在设置页手动导出并发送诊断日志时，才会包含脱敏运行参数，不含任何照片或个人隐私。</p>
       <p>如有隐私相关疑问，请联系：<a href="mailto:ag47@foxlaoy.com">ag47@foxlaoy.com</a></p>
     </section>
 
-    <section>
+    <section lang="en">
       <h2>English</h2>
-      <p>Ag47 is a 100% on-device monochrome camera and silver-halide darkroom instrument. We require no account, collect no personal data, and never upload your photographs, negatives, or recipes to any server.</p>
-      <p>All captured prints and silent full-color digital negatives remain strictly on your device. The local photo preview tool on this website processes images entirely inside your browser's local memory via WebGL 2.</p>
-      <p>Ag47 contains zero third-party advertising SDKs and zero commercial behavioral tracking. Sanitized diagnostic logs are only ever sent when you explicitly export and submit them in Settings.</p>
-      <p>For privacy inquiries, email <a href="mailto:ag47@foxlaoy.com">ag47@foxlaoy.com</a>.</p>
+      <p>Ag47 is a 100% on-device monochrome camera and independent silver-halide darkroom. We require no account, collect no personal data, and never upload your photographs, negatives, or recipes to any server.</p>
+      <p>All captured monochrome prints and full-color digital negatives stay strictly on your device. This website is a plain static publication with zero tracking cookies and zero behavioral analytics.</p>
+      <p>Ag47 contains zero third-party advertising SDKs and zero commercial trackers. Sanitized diagnostic logs are sent only when you explicitly export and email them from Settings.</p>
+      <p>For privacy inquiries, write to <a href="mailto:ag47@foxlaoy.com">ag47@foxlaoy.com</a>.</p>
     </section>
 
-    <section>
+    <section lang="ja">
       <h2>日本語</h2>
-      <p>Ag47 は端末内で完結するモノクロカメラ・銀塩暗室アプリです。アカウント登録は不要で、個人情報の収集や写真・ネガ・処方データのクラウド送信は一切行いません。</p>
-      <p>撮影された写真および本サイトのローカル試現像機能は、すべてお使いの端末またはブラウザ内のローカルメモリのみで処理されます。サードパーティ製広告 SDK や行動追跡も一切含みません。</p>
+      <p>Ag47 は端末内で完結するモノクロカメラおよび独立した銀塩暗室アプリです。アカウント登録は不要で、個人情報の収集や写真・ネガ・処方データのクラウド送信は一切行いません。</p>
+      <p>撮影された写真とデジタルネガはすべてお使いの端末内に保存されます。本サイトも純粋な静的ページであり、サードパーティ製広告 SDK や行動追跡を含みません。</p>
       <p>お問い合わせ：<a href="mailto:ag47@foxlaoy.com">ag47@foxlaoy.com</a></p>
     </section>
-  </div>
+
+    <footer class="foot">
+      <span>Ag47 · Silver Halide Monochrome Camera</span>
+      <span>ag47.foxlaoy.com</span>
+    </footer>
+  </main>
 </body>
 </html>
