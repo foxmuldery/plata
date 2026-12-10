@@ -524,21 +524,23 @@ private fun PlataAppRoot(
         activeNegativeIndex = 0
         diagnostics.log("Storage", "Reference & latest negative loaded (${latest.width}x${latest.height}, vault=${files.size})")
 
-        // Silent non-blocking startup license grace renewal (<3d remaining) + CST daily anonymous ping
-        scope.launch {
-            runCatching {
-                val prevLicensed = licenseManager.isLicensedOffline()
-                val renewed = licenseManager.silentRenewIfNeeded()
-                val afterLicensed = licenseManager.isLicensedOffline()
-                if (renewed || prevLicensed != afterLicensed) {
-                    proStateNonce += 1
-                    diagnostics.log("License", "Background renewal checked (renewed=$renewed, licensed=$afterLicensed)")
+        // Silent non-blocking startup license grace renewal (<3d remaining) + CST daily anonymous ping (direct web-purchase flavor only)
+        if (BuildConfig.ENABLE_LICENSE_CODE) {
+            scope.launch {
+                runCatching {
+                    val prevLicensed = licenseManager.isLicensedOffline()
+                    val renewed = licenseManager.silentRenewIfNeeded()
+                    val afterLicensed = licenseManager.isLicensedOffline()
+                    if (renewed || prevLicensed != afterLicensed) {
+                        proStateNonce += 1
+                        diagnostics.log("License", "Background renewal checked (renewed=$renewed, licensed=$afterLicensed)")
+                    }
                 }
-            }
-            runCatching {
-                val pinged = licenseManager.sendDailyAnonymousPingIfNeeded()
-                if (pinged) {
-                    diagnostics.log("License", "Sent daily anonymous active/trial ping (CST deduped)")
+                runCatching {
+                    val pinged = licenseManager.sendDailyAnonymousPingIfNeeded()
+                    if (pinged) {
+                        diagnostics.log("License", "Sent daily anonymous active/trial ping (CST deduped)")
+                    }
                 }
             }
         }
