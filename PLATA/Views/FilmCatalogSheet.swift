@@ -372,9 +372,41 @@ struct FilmCatalogSheet: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, isCompactLandscape ? 5 : 8)
+                    } else if !isFilmSectionExpanded {
+                        // Filter-Focused Zero-Void Portrait Layout:
+                        // Top Dual A/B Comparison Stage fills ALL remaining vertical space so filter contrast, sky & halation pop like gallery prints!
+                        splitComparisonStageView(fixedHeight: nil)
+                            .frame(maxWidth: .infinity, minHeight: 220, maxHeight: .infinity)
+                            .padding(.horizontal, 14)
+                            .padding(.top, 4)
+                            .padding(.bottom, 8)
+
+                        Rectangle()
+                            .fill(Color.white.opacity(0.10))
+                            .frame(height: 0.7)
+
+                        VStack(spacing: 0) {
+                            filterDrawerHeaderBar(compact: false)
+
+                            if isFilterSectionExpanded {
+                                VStack(spacing: 0) {
+                                    standingFilterDiscShelf(compactLandscape: false, soloExpanded: true)
+                                    inlineOpticalFilterDatasheetCard(compact: false)
+                                }
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
+
+                            filmDrawerHeaderBar(compact: false)
+                        }
+                        .background(walnutCabinetInteriorBackdrop)
+
+                        bottomFilterMountDock(compact: false)
                     } else {
-                        // Recessed Museum Lightbox Dual Portrait Comparison Stage (balanced so Filter Shelf + 2 Film Shelves fit cleanly!)
-                        let portraitStageH = min(max(rootGeo.size.height * 0.255, 198), 268)
+                        // Film-Expanded Portrait Layout: lush comparison stage when Filter is collapsed; compact when both drawers are open
+                        let stageFraction: CGFloat = isFilterSectionExpanded ? 0.255 : 0.305
+                        let minH: CGFloat = isFilterSectionExpanded ? 198 : 226
+                        let maxH: CGFloat = isFilterSectionExpanded ? 268 : 316
+                        let portraitStageH = min(max(rootGeo.size.height * stageFraction, minH), maxH)
                         splitComparisonStageView(fixedHeight: portraitStageH)
                             .padding(.horizontal, 14)
                             .padding(.top, 4)
@@ -387,17 +419,13 @@ struct FilmCatalogSheet: View {
                         cabinetShelvesScrollView(compactLandscape: false)
 
                         // Contextual Film Datasheet Detail Card (opens when tapping any box/nameplate in Cabinet Mode!)
-                        if isFilmSectionExpanded && !isDatasheetMode, let stock = detailStock {
+                        if !isDatasheetMode, let stock = detailStock {
                             filmDatasheetDetailCard(stock: stock)
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
 
-                        // Bottom Dock: 35mm Film-Loading Chamber when Film Cabinet is open; Optical Filter Mount Dock when Filter-focused
-                        if isFilmSectionExpanded {
-                            bottomActionBarView(chamberHeight: 108)
-                        } else {
-                            bottomFilterMountDock(compact: false)
-                        }
+                        // Bottom Pure Drag-to-Load Recessed 35mm Film-Loading Chamber
+                        bottomActionBarView(chamberHeight: 108)
                     }
                 }
                 .background(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0).ignoresSafeArea())
@@ -1163,10 +1191,10 @@ struct FilmCatalogSheet: View {
 
     // MARK: - Proposal D: Standing 3/4 CNC Optical Filter Disc Shelf (Matching Walnut Cabinet Perspective)
 
-    private func standingFilterDiscShelf(compactLandscape: Bool) -> some View {
+    private func standingFilterDiscShelf(compactLandscape: Bool, soloExpanded: Bool = false) -> some View {
         let filters = OpticalColorFilter.dialOrder
-        let discHeight: CGFloat = compactLandscape ? 42 : 50
-        let deckHeight: CGFloat = compactLandscape ? 60 : 72
+        let discHeight: CGFloat = compactLandscape ? 42 : (soloExpanded ? 56 : 50)
+        let deckHeight: CGFloat = compactLandscape ? 60 : (soloExpanded ? 80 : 72)
 
         return VStack(spacing: 0) {
             // Warm museum top-down illumination + 7 standing ultra-thin translucent 3/4 CNC filter discs

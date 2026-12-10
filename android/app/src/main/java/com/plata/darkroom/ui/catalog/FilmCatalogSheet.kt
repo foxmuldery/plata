@@ -1348,7 +1348,11 @@ fun FilmCatalogSheet(
             // Unfolded tall-portrait foldables (e.g. Z Fold portrait ~0.65-0.85) stay vertical so the dual A/B
             // comparison never gets squished into narrow portrait slivers that crop faces!
             val isTwoColumn = maxWidth > maxHeight * 1.05f
-            val portraitStageHeight = (maxHeight * 0.255f).coerceIn(196.dp, 268.dp)
+            val portraitStageHeight = if (isFilterSectionExpanded) {
+                (maxHeight * 0.255f).coerceIn(196.dp, 268.dp)
+            } else {
+                (maxHeight * 0.305f).coerceIn(226.dp, 316.dp)
+            }
 
             Column(modifier = Modifier.fillMaxSize()) {
                 // Brushed Gunmetal Cabinet Header Plate
@@ -1492,8 +1496,49 @@ fun FilmCatalogSheet(
                             }
                         }
                     }
+                } else if (!isFilmSectionExpanded) {
+                    // Filter-Focused Zero-Void Portrait Layout:
+                    // Top Dual A/B Comparison Stage fills ALL remaining vertical space so optical filter differences pop cleanly!
+                    comparisonStage(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.7.dp)
+                            .background(Color.White.copy(alpha = 0.10f))
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFF171311), Color(0xFF110E0C), Color(0xFF0C0A09)))
+                            )
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        filterDrawerHeader()
+                        AnimatedVisibility(
+                            visible = isFilterSectionExpanded,
+                            enter = expandVertically(animationSpec = drawerExpandSpec) + fadeIn(),
+                            exit = shrinkVertically(animationSpec = drawerExpandSpec) + fadeOut()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                StandingOpticalFilterShelfRow(
+                                    candidateFilter = candidateFilter,
+                                    onSelectFilter = selectCandidateFilter
+                                )
+                                inlineOpticalFilterDatasheetCard()
+                            }
+                        }
+                        filmDrawerHeader()
+                    }
+                    bottomFilterMountDock()
                 } else {
-                    // Scale comparison stage gracefully on tall unfolded foldables / tablets while staying compact on phones
+                    // Film-Expanded Portrait Layout: lush comparison stage when Filter is collapsed; compact when both drawers are open
                     comparisonStage(
                         Modifier
                             .fillMaxWidth()
@@ -1507,10 +1552,10 @@ fun FilmCatalogSheet(
                             .background(Color.White.copy(alpha = 0.10f))
                     )
                     cabinetShelves(Modifier.weight(1f).fillMaxWidth())
-                    if (isFilmSectionExpanded && !isDatasheetMode && inspectedRecipe != null) {
+                    if (!isDatasheetMode && inspectedRecipe != null) {
                         datasheetDetailCard(inspectedRecipe)
                     }
-                    if (isFilmSectionExpanded) bottomActionBar() else bottomFilterMountDock()
+                    bottomActionBar()
                 }
             }
         }
