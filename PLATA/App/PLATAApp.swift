@@ -196,10 +196,14 @@ struct PLATAApp: App {
                 }
                 if ProcessInfo.processInfo.environment["PLATA_LAUNCH_DARKROOM"] == "1", activeDarkroomSession == nil {
                     let darkFormat: EaselFormat = (ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1") ? .threeTwo : .threeFour
+                    let requestedStock = ProcessInfo.processInfo.environment["PLATA_LAUNCH_STOCK_ID"].flatMap { sid in
+                        recipeStore.stocks.first(where: { $0.id == sid })
+                    } ?? recipeStore.selectedStock
+                    let requestedFilter = ProcessInfo.processInfo.environment["PLATA_LAUNCH_FILTER_CODE"].flatMap { OpticalColorFilter(rawValue: $0) } ?? .off
                     activeDarkroomSession = DarkroomSessionPayload(
                         image: PlataStarterPhoto.create(),
-                        stock: recipeStore.selectedStock,
-                        filter: .off,
+                        stock: requestedStock,
+                        filter: requestedFilter,
                         format: darkFormat
                     )
                 }

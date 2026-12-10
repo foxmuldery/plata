@@ -201,6 +201,12 @@ struct FilmCatalogSheet: View {
         self.onSelectFilter = onSelectFilter
         let startFilter = initialFilter ?? activeFilter
         _candidateStockId = State(initialValue: initialStockId)
+        #if DEBUG
+        if let detailId = ProcessInfo.processInfo.environment["PLATA_LAUNCH_DETAIL_STOCK"], !detailId.isEmpty {
+            _candidateStockId = State(initialValue: detailId)
+            _detailStockId = State(initialValue: detailId)
+        }
+        #endif
         _candidateFilter = State(initialValue: startFilter)
         _mountedFilter = State(initialValue: activeFilter)
         _isFilterSectionExpanded = State(initialValue: initialFocus == .filter)
@@ -376,9 +382,10 @@ struct FilmCatalogSheet: View {
                         .padding(.vertical, isCompactLandscape ? 5 : 8)
                     } else if !isFilmSectionExpanded {
                         // Filter-Focused Zero-Void Portrait Layout:
-                        // Top Dual A/B Comparison Stage fills ALL remaining vertical space so filter contrast, sky & halation pop like gallery prints!
+                        // Cap stage height cleanly by width so portrait faces are never vertically stretched or cropped!
+                        let maxPortraitFilterStageH = min(rootGeo.size.width * 0.90, 390)
                         splitComparisonStageView(fixedHeight: nil)
-                            .frame(maxWidth: .infinity, minHeight: 220, maxHeight: .infinity)
+                            .frame(maxWidth: .infinity, minHeight: 220, maxHeight: maxPortraitFilterStageH)
                             .padding(.horizontal, 14)
                             .padding(.top, 4)
                             .padding(.bottom, 8)
@@ -404,15 +411,19 @@ struct FilmCatalogSheet: View {
 
                         bottomFilterMountDock(compact: false)
                     } else {
-                        // Film-Expanded Portrait Layout: lush comparison stage when Filter is collapsed; compact when both drawers are open
-                        let stageFraction: CGFloat = isFilterSectionExpanded ? 0.255 : 0.305
-                        let minH: CGFloat = isFilterSectionExpanded ? 198 : 226
-                        let maxH: CGFloat = isFilterSectionExpanded ? 268 : 316
+                        // Film-Expanded Portrait Layout:
+                        // Smoothly compress top A/B stage when the Film Detail Card opens so BOTH rows of film boxes + nameplates stay 100% uncovered!
+                        let hasDetailCard = (!isDatasheetMode && detailStock != nil)
+                        let stageFraction: CGFloat = hasDetailCard
+                            ? (isFilterSectionExpanded ? 0.185 : 0.205)
+                            : (isFilterSectionExpanded ? 0.255 : 0.305)
+                        let minH: CGFloat = hasDetailCard ? 146 : (isFilterSectionExpanded ? 198 : 226)
+                        let maxH: CGFloat = hasDetailCard ? 196 : (isFilterSectionExpanded ? 268 : 316)
                         let portraitStageH = min(max(rootGeo.size.height * stageFraction, minH), maxH)
                         splitComparisonStageView(fixedHeight: portraitStageH)
                             .padding(.horizontal, 14)
                             .padding(.top, 4)
-                            .padding(.bottom, 7)
+                            .padding(.bottom, hasDetailCard ? 4 : 7)
 
                         Rectangle()
                             .fill(Color.white.opacity(0.10))
@@ -420,14 +431,14 @@ struct FilmCatalogSheet: View {
 
                         cabinetShelvesScrollView(compactLandscape: false)
 
-                        // Contextual Film Datasheet Detail Card (opens when tapping any box/nameplate in Cabinet Mode!)
+                        // Contextual Film Datasheet Detail Card (opens cleanly below BOTH uncovered shelf rows!)
                         if !isDatasheetMode, let stock = detailStock {
                             filmDatasheetDetailCard(stock: stock)
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
 
                         // Bottom Pure Drag-to-Load Recessed 35mm Film-Loading Chamber
-                        bottomActionBarView(chamberHeight: 108)
+                        bottomActionBarView(chamberHeight: hasDetailCard ? 92 : 108)
                     }
                 }
                 .background(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0).ignoresSafeArea())
@@ -485,7 +496,12 @@ struct FilmCatalogSheet: View {
         SoundEngine.shared.playSwitchSnap()
         withAnimation(drawerToggleAnimation) {
             isFilterSectionExpanded.toggle()
-            if isFilterSectionExpanded && !isFilmSectionExpanded {
+            // Keep at least one drawer open so the comparison stage never stretches into narrow face-cropping slivers.
+            if !isFilterSectionExpanded && !isFilmSectionExpanded {
+                isFilmSectionExpanded = true
+                compareBaseline = .neutral
+                metalRefreshToken += 1
+            } else if isFilterSectionExpanded && !isFilmSectionExpanded {
                 compareBaseline = .bareLens
                 metalRefreshToken += 1
             }
@@ -499,10 +515,12 @@ struct FilmCatalogSheet: View {
             isFilmSectionExpanded.toggle()
             if !isFilmSectionExpanded {
                 detailStockId = nil
-                if isFilterSectionExpanded {
-                    compareBaseline = .bareLens
-                    metalRefreshToken += 1
+                // Auto-expand Filter drawer whenever Film drawer is collapsed so both drawers are never closed simultaneously.
+                if !isFilterSectionExpanded {
+                    isFilterSectionExpanded = true
                 }
+                compareBaseline = .bareLens
+                metalRefreshToken += 1
             }
         }
     }
@@ -1770,7 +1788,7 @@ struct FilmCatalogSheet: View {
             TonalZoneStrip(params: stock.params)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, 7.5)
         .background(
             LinearGradient(
                 colors: [Color(white: 0.14), Color(white: 0.10)],

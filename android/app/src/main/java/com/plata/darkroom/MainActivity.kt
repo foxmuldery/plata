@@ -2580,6 +2580,48 @@ private fun PlataAppRoot(
                     hasProAccess = hasProAccess,
                     isMatStyleUnlocked = { style -> hasProAccess || recipeRepo.isMatStyleUnlocked(style) },
                     isPrintLocked = (resolveLockedPrintContext() != null),
+                    lockedExportButtonLabel = resolveLockedPrintContext()?.let { ctx ->
+                        when (ctx) {
+                            is Ag47PaywallContext.ProFilm -> PlataL10n.trf("解锁 %@ 并导出", appLanguage, ctx.code)
+                            is Ag47PaywallContext.ProFilter -> PlataL10n.trf("解锁 %@ 并导出", appLanguage, ctx.title)
+                            is Ag47PaywallContext.ProMount -> PlataL10n.trf("解锁「%@」并导出", appLanguage, ctx.name)
+                            Ag47PaywallContext.BrandStamp -> PlataL10n.tr("解锁隐藏落款并导出", appLanguage)
+                            Ag47PaywallContext.RecipeCard -> PlataL10n.tr("解锁配方卡并导出", appLanguage)
+                            Ag47PaywallContext.DarkroomPrints -> PlataL10n.tr("试印用完 · 解锁无限冲印", appLanguage)
+                            else -> PlataL10n.tr("解锁 Ag47+ 并导出", appLanguage)
+                        }
+                    },
+                    lockedEmulsionSummary = if (!hasProAccess) {
+                        buildList {
+                            if (!selectedRecipe.isCustom && !recipeRepo.isStockUnlocked(selectedRecipe.id)) {
+                                add(selectedRecipe.name)
+                            }
+                            if (!recipeRepo.isFilterUnlocked(params.colorFilter.code)) {
+                                add(params.colorFilter.code)
+                            }
+                        }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+                    } else null,
+                    onSwitchToFreeEmulsion = {
+                        val freeStock = recipes.firstOrNull { it.id == "street_400" }
+                            ?: recipes.firstOrNull { recipeRepo.isStockUnlocked(it.id) }
+                            ?: selectedRecipe
+                        selectedRecipe = freeStock
+                        recipeRepo.saveSelectedRecipeId(freeStock.id)
+                        val nextFilter = if (recipeRepo.isFilterUnlocked(params.colorFilter.code)) params.colorFilter else OpticalColorFilter.OFF
+                        params = DarkroomParams.fromRecipe(
+                            recipe = freeStock,
+                            activeFilter = nextFilter,
+                            aspectRatio = params.aspectRatio,
+                            paperBorder = params.paperBorder,
+                            grainSeed = params.grainSeed,
+                            maxAutoGain = maxAutoGain,
+                            useSpectralLUT = spectralEngineEnabled
+                        ).copy(
+                            matStyle = params.effectiveMatStyle,
+                            showHighlightZebra = params.showHighlightZebra
+                        )
+                        postBanner(PlataL10n.tr("已切换至免费胶卷 STREET 400 · 无滤镜", appLanguage))
+                    },
                     artistNote = artistExhibitionNote,
                     isExposing = isExposing,
                     isPreparingShare = isPreparingShare,

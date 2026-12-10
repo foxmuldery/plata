@@ -555,7 +555,10 @@ fun FilmCatalogSheet(
                     audio.playSwitchSnap()
                     val next = !isFilterSectionExpanded
                     isFilterSectionExpanded = next
-                    if (next && !isFilmSectionExpanded) {
+                    if (!next && !isFilmSectionExpanded) {
+                        isFilmSectionExpanded = true
+                        baselineMode = CatalogBaselineMode.NEUTRAL
+                    } else if (next && !isFilmSectionExpanded) {
                         baselineMode = CatalogBaselineMode.BARE_LENS
                     }
                 }
@@ -638,9 +641,10 @@ fun FilmCatalogSheet(
                     isFilmSectionExpanded = next
                     if (!next) {
                         inspectedRecipeId = null
-                        if (isFilterSectionExpanded) {
-                            baselineMode = CatalogBaselineMode.BARE_LENS
+                        if (!isFilterSectionExpanded) {
+                            isFilterSectionExpanded = true
                         }
+                        baselineMode = CatalogBaselineMode.BARE_LENS
                     }
                 }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1393,10 +1397,12 @@ fun FilmCatalogSheet(
             // Unfolded tall-portrait foldables (e.g. Z Fold portrait ~0.65-0.85) stay vertical so the dual A/B
             // comparison never gets squished into narrow portrait slivers that crop faces!
             val isTwoColumn = maxWidth > maxHeight * 1.05f
-            val portraitStageHeight = if (isFilterSectionExpanded) {
-                (maxHeight * 0.255f).coerceIn(196.dp, 268.dp)
-            } else {
-                (maxHeight * 0.305f).coerceIn(226.dp, 316.dp)
+            val hasDetailCard = (!isDatasheetMode && inspectedRecipe != null)
+            val portraitStageHeight = when {
+                hasDetailCard && isFilterSectionExpanded -> (maxHeight * 0.185f).coerceIn(142.dp, 186.dp)
+                hasDetailCard -> (maxHeight * 0.205f).coerceIn(146.dp, 196.dp)
+                isFilterSectionExpanded -> (maxHeight * 0.255f).coerceIn(196.dp, 268.dp)
+                else -> (maxHeight * 0.305f).coerceIn(226.dp, 316.dp)
             }
 
             Column(modifier = Modifier.fillMaxSize()) {

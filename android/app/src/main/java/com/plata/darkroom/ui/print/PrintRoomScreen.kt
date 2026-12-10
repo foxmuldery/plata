@@ -118,6 +118,9 @@ fun PrintRoomScreen(
     hasProAccess: Boolean = true,
     isMatStyleUnlocked: (PrintMatStyle) -> Boolean = { true },
     isPrintLocked: Boolean = false,
+    lockedExportButtonLabel: String? = null,
+    lockedEmulsionSummary: String? = null,
+    onSwitchToFreeEmulsion: (() -> Unit)? = null,
     artistNote: String,
     isExposing: Boolean,
     isPreparingShare: Boolean,
@@ -1917,6 +1920,50 @@ fun PrintRoomScreen(
     }
 
     val workbenchActionDock: @Composable (androidx.compose.ui.unit.Dp, Boolean) -> Unit = { hPad, compact ->
+            if (lockedEmulsionSummary != null && onSwitchToFreeEmulsion != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = hPad)
+                        .padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = 0.05f))
+                        .border(0.7.dp, Color(0xFFE2C894).copy(alpha = 0.28f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Ag47ProMicroBadge(compact = true)
+                    Text(
+                        text = com.plata.darkroom.model.trf("当前底片含 Ag+ 效果（%@）", lockedEmulsionSummary),
+                        color = Color(0xFFD2D2D6),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                            .clickable {
+                                audio.playFilmLoad()
+                                onSwitchToFreeEmulsion()
+                            }
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = tr("切回免费卷"),
+                            color = Color.White,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
             // Bottom Permanent Skeuomorphic Machined Action Bar: Left [Sculpted Gunmetal 分享] + Right [Recessed Crimson-Enamel 冲印保存 · EXPOSE]
             Row(
                 modifier = Modifier
@@ -2004,13 +2051,15 @@ fun PrintRoomScreen(
                             }
                             Text(
                                 text = if (isExposing) tr("正在冲印...")
-                                else if (isPrintLocked) tr("解锁并导出此装裱")
+                                else if (isPrintLocked) (lockedExportButtonLabel ?: tr("解锁 Ag47+ 并导出"))
                                 else "${tr("冲印保存")} · EXPOSE",
                                 color = Color.White,
-                                fontSize = 13.5.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
-                                letterSpacing = 0.85.sp
+                                letterSpacing = 0.6.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

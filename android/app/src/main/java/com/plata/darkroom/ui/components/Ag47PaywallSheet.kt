@@ -1,6 +1,9 @@
 package com.plata.darkroom.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,22 +12,32 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -32,15 +45,30 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.plata.darkroom.R
 import com.plata.darkroom.audio.PlataAudioHaptics
+import com.plata.darkroom.data.DarkroomRecipeCardRenderer
+import com.plata.darkroom.data.PlataRecipePayload
 import com.plata.darkroom.data.RecipeRepository
 import com.plata.darkroom.model.AppLanguage
+import com.plata.darkroom.model.BuiltInFilms
+import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.LocalAppLanguage
+import com.plata.darkroom.model.OpticalColorFilter
+import com.plata.darkroom.model.PaperTone
+import com.plata.darkroom.model.PrintMatStyle
 import com.plata.darkroom.model.tr
 import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.theme.PlataColors
 
 private val WarmTitaniumGold = Color(0xFFE2C894)
+
+enum class Ag47FeatureShowcaseKind {
+    FILMS_AND_FILTERS,
+    DARKROOM_AND_MEMORY,
+    GALLERY_MOUNTS,
+    RECIPE_CARD
+}
 
 sealed class Ag47PaywallContext {
     data object General : Ag47PaywallContext()
@@ -56,32 +84,32 @@ sealed class Ag47PaywallContext {
     @Composable
     fun pillTag(): String = when (this) {
         General -> tr("Ag47+ · 一次永久买断")
-        is ProFilm -> trf("正在试看 %@ · Ag47+ 银盐胶卷", code)
-        is ProFilter -> trf("正在试看 %@ · Ag47+ 光学玻璃", title)
-        is ProMount -> trf("正在预览 %@ · Ag47+ 博物馆装裱", name)
+        is ProFilm -> trf("正在试看 %@ · Ag47+ 专属胶卷", code)
+        is ProFilter -> trf("正在试看 %@ · Ag47+ 特效滤镜", title)
+        is ProMount -> trf("正在预览 %@ · Ag47+ 画廊装裱", name)
         is MemorySlot -> trf("%@ · Ag47+ 机身记忆档", label)
-        RecipeCard -> tr("Ag47+ 双图流 · 暗房配方卡与色卡")
-        BrandStamp -> tr("Ag47+ 纯净落款 · 隐藏 • Ag47 标识")
-        DarkroomPrints -> tr("试印相纸盒已用完 · 无限暗房冲印")
-        CustomRecipe -> tr("Ag47+ 自定义配方 · 回流相机滚轮")
+        RecipeCard -> tr("Ag47+ · 暗房配方分享卡")
+        BrandStamp -> tr("Ag47+ · 隐藏边框 • Ag47 落款")
+        DarkroomPrints -> tr("免费试印已用完 · 无限暗房导出")
+        CustomRecipe -> tr("Ag47+ · 自定义调色配方")
     }
 
     @Composable
     fun headline(): String = when (this) {
-        General -> tr("一次买断 · 永久拥有完整银盐暗房")
-        is ProFilm -> trf("解锁 %@ 与全系 81λ 银盐乳剂", code)
-        is ProFilter -> trf("解锁 %@ 与特种光学玻璃滤镜", title)
-        is ProMount -> trf("解锁「%@」与全部 7 款博物馆装裱", name)
+        General -> tr("一次买断 · 解锁全部胶卷、滤镜与暗房")
+        is ProFilm -> trf("解锁 %@ 与全部 Ag47+ 权益", code)
+        is ProFilter -> trf("解锁 %@ 与全部 Ag47+ 权益", title)
+        is ProMount -> trf("解锁「%@」与全部 7 款画廊装裱", name)
         is MemorySlot -> trf("解锁 %@ 与完整 M1–M3 机身记忆档", label)
-        RecipeCard -> tr("解锁专属 Ag47-R1 配方卡与 7 阶色卡")
-        BrandStamp -> tr("解锁纯净无落款展陈与自定义作者署名")
-        DarkroomPrints -> tr("解锁无限量机械银盐暗房冲印")
-        CustomRecipe -> tr("解锁无限自定义配方并回流相机主滚轮")
+        RecipeCard -> tr("解锁暗房配方分享卡与 7 阶色卡")
+        BrandStamp -> tr("解锁隐藏边框署名与自定义作者留言")
+        DarkroomPrints -> tr("解除 5 张试印上限 · 无限暗房精修")
+        CustomRecipe -> tr("无限保存自定义配方并同步至相机")
     }
 }
 
 /**
- * Refined German-industrial micro-plaque badge indicating a PRO-locked item that remains 100% live-previewable.
+ * Refined German-industrial micro-plaque badge indicating an Ag47+ locked item that remains 100% live-previewable.
  * Warm champagne-titanium engraved hairline on matte obsidian — zero garish gold crowns.
  */
 @Composable
@@ -120,18 +148,16 @@ fun Ag47ProMicroBadge(
         Text(
             text = "Ag+",
             color = WarmTitaniumGold,
-            fontSize = if (compact) 6.8.sp else 7.8.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontSize = if (compact) 7.5.sp else 8.5.sp,
+            fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.5.sp,
-            maxLines = 1
+            letterSpacing = if (compact) 0.4.sp else 0.6.sp
         )
     }
 }
 
 /**
- * Non-intrusive live-viewfinder floating pill shown ONLY when a Free user is actively live-previewing
- * a PRO silver-gelatin film or PRO optical glass filter.
+ * Sleek non-intrusive floating viewfinder pill shown when previewing an Ag47+ film or specialty optical glass filter.
  */
 @Composable
 fun Ag47ProPreviewFloatingPill(
@@ -149,31 +175,32 @@ fun Ag47ProPreviewFloatingPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Ag47ProMicroBadge(compact = true, showLock = true)
+        Ag47ProMicroBadge(compact = false, showLock = true)
         Text(
             text = label,
             color = Color.White.copy(alpha = 0.94f),
-            fontSize = 10.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.Monospace,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = tr("解锁拍下"),
             color = Color.White,
-            fontSize = 9.5.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .background(PlataColors.MechanicalRed)
-                .padding(horizontal = 7.dp, vertical = 2.dp)
+                .padding(horizontal = 7.5.dp, vertical = 2.5.dp)
         )
     }
 }
 
 /**
- * Context-aware German precision industrial one-time buyout overlay for Ag47 PRO (Android 1:1 with iOS).
- * Zero subscription, single non-consumable buyout (`com.plata.darkroom.pro`), Family Sharing OFF.
+ * Context-aware German precision industrial one-time buyout overlay for Ag47+ (Android 1:1 with iOS).
+ * Zero subscription, plain-language copy, tappable visual showcase popups on every feature row.
  */
 @Composable
 fun Ag47PaywallSheet(
@@ -185,6 +212,17 @@ fun Ag47PaywallSheet(
     onRestorePurchases: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var activeShowcase by remember { mutableStateOf<Ag47FeatureShowcaseKind?>(null) }
+
+    if (activeShowcase != null) {
+        Ag47FeatureShowcaseModal(
+            kind = activeShowcase!!,
+            audio = audio,
+            onDismiss = { activeShowcase = null }
+        )
+        return
+    }
+
     BackHandler { onDismiss() }
     val resolvedLang = LocalAppLanguage.current.resolvedConcrete()
     val isZh = resolvedLang == AppLanguage.ZH_HANS || resolvedLang == AppLanguage.ZH_HANT
@@ -240,13 +278,13 @@ fun Ag47PaywallSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Context-Aware Hero Plaque
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -279,14 +317,14 @@ fun Ag47PaywallSheet(
                 )
 
                 Text(
-                    text = tr("彻底零订阅 · 无月费 · 无云端账号 · 81λ 线性物理银盐本地渲染"),
+                    text = tr("一次付款永久使用 · 零订阅 · 无月费 · 纯本地离线处理"),
                     color = PlataColors.TextMuted,
                     fontSize = 11.sp,
                     textAlign = TextAlign.Center
                 )
             }
 
-            // Price & Trial Paper Box Card
+            // Price & Trial Paper Box Card (clear separation: One-Time Permanent vs 5 Trial Prints)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -298,7 +336,7 @@ fun Ag47PaywallSheet(
                     )
                     .border(0.9.dp, PlataColors.MechanicalRed.copy(alpha = 0.45f), RoundedCornerShape(13.dp))
                     .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -323,7 +361,7 @@ fun Ag47PaywallSheet(
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        text = tr("一次性买断"),
+                        text = tr("一次买断 · 永久有效"),
                         color = Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -331,7 +369,7 @@ fun Ag47PaywallSheet(
                             .padding(bottom = 4.dp)
                             .clip(RoundedCornerShape(50))
                             .background(PlataColors.MechanicalRed)
-                            .padding(horizontal = 8.dp, vertical = 3.5.dp)
+                            .padding(horizontal = 8.5.dp, vertical = 4.dp)
                     )
                 }
 
@@ -346,54 +384,90 @@ fun Ag47PaywallSheet(
                 ) {
                     CrimsonPilotDot(size = 5.5.dp, glow = false)
                     Text(
-                        text = trf("暗房试印相纸盒 · 剩余 %d / %d 张", remainingFreePrints, RecipeRepository.MAX_FREE_PRINTS),
+                        text = trf(
+                            "免费版含 %d 张暗房试印（当前剩余 %d / %d 张）",
+                            RecipeRepository.MAX_FREE_PRINTS,
+                            remainingFreePrints,
+                            RecipeRepository.MAX_FREE_PRINTS
+                        ),
                         color = PlataColors.BrushedSilver,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = tr("永久有效"),
-                        color = WarmTitaniumGold,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            // 4 Grouped High-Impact Entitlements (Covering All 7 PRO Points)
+            // 4 Tappable Plain-Language Feature Rows — each opens a real visual showcase modal!
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(13.dp))
                     .background(Color(0xFF0A0B0D))
                     .border(0.8.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(13.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
-                PaywallFeatureRow(
-                    badge = "81λ",
-                    title = tr("全系 8 卷 81λ 银盐胶卷 + 6 片光学玻璃"),
-                    detail = tr("解锁 5 款专业银盐胶卷（含 720nm INFRA 400、GRIT 3200）与 3 片特种滤镜（R25 暴风红 / BM 黑柔 / ST 星芒）")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = tr("升级 Ag47+ 包含以下权益"),
+                        color = PlataColors.BrushedSilverMid,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = tr("点击任意项查看实拍图"),
+                        color = WarmTitaniumGold.copy(alpha = 0.86f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color.White.copy(alpha = 0.08f)))
+
+                TappablePaywallFeatureRow(
+                    badge = "FILM",
+                    title = tr("解锁全部 8 款黑白胶卷 + 6 片光学滤镜"),
+                    detail = tr("免费版含 3 卷 3 镜；升级新增 5 款高阶胶卷（含红外 INFRA 400、粗粒 GRIT 3200）与 3 片特效滤镜（R25 红镜 / BM 黑柔 / ST 星芒）"),
+                    onClick = {
+                        audio.playFilterClick()
+                        activeShowcase = Ag47FeatureShowcaseKind.FILMS_AND_FILTERS
+                    }
                 )
-                Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color.White.copy(alpha = 0.07f)))
-                PaywallFeatureRow(
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(0.6.dp).background(Color.White.copy(alpha = 0.07f)))
+                TappablePaywallFeatureRow(
                     badge = "M3",
-                    title = tr("无限机械暗房 · 自定义配方 · M1–M3 记忆档"),
-                    detail = tr("无限量银盐冲印（局部加减光 / 4 种化学显影 / 硒暖调色），无限保存自定义配方回流相机滚轮，解锁全部 M1–M3 机身记忆档")
+                    title = tr("无限暗房精修 · 自定义配方 · M1–M3 记忆档"),
+                    detail = tr("解除 5 张试印上限，不限次数精修导出，无限保存个人调色配方回流相机，解锁全部 3 组快捷键记忆档"),
+                    onClick = {
+                        audio.playFilterClick()
+                        activeShowcase = Ag47FeatureShowcaseKind.DARKROOM_AND_MEMORY
+                    }
                 )
-                Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color.White.copy(alpha = 0.07f)))
-                PaywallFeatureRow(
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(0.6.dp).background(Color.White.copy(alpha = 0.07f)))
+                TappablePaywallFeatureRow(
                     badge = "MAT",
-                    title = tr("7 款博物馆装裱 · 自由去除 • Ag47 标识"),
-                    detail = tr("解锁手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片 5 款高阶装裱；可一键隐藏边框 • Ag47 厂牌落款或定制个人署名（满幅原图永远零水印）")
+                    title = tr("解锁全部 7 款画廊装裱 · 自由隐藏边框署名"),
+                    detail = tr("在满幅与画廊白卡之外，新增 5 款展陈边框（手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片），支持隐藏边框 • Ag47 署名（满幅原图始终无水印）"),
+                    onClick = {
+                        audio.playFilterClick()
+                        activeShowcase = Ag47FeatureShowcaseKind.GALLERY_MOUNTS
+                    }
                 )
-                Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color.White.copy(alpha = 0.07f)))
-                PaywallFeatureRow(
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(0.6.dp).background(Color.White.copy(alpha = 0.07f)))
+                TappablePaywallFeatureRow(
                     badge = "QR",
-                    title = tr("专属 Ag47-R1 暗房配方卡与 7 阶色卡"),
-                    detail = tr("双图流一键导出可扫码暗房配方卡与银盐影调色卡；扫码导入他人配方卡永久免费")
+                    title = tr("生成暗房配方分享卡与 7 阶影调色卡"),
+                    detail = tr("导出照片时可同步生成带二维码的配方分享卡与色卡，方便分享参数给好友（扫码导入他人配方始终免费）"),
+                    onClick = {
+                        audio.playFilterClick()
+                        activeShowcase = Ag47FeatureShowcaseKind.RECIPE_CARD
+                    }
                 )
             }
 
@@ -472,9 +546,17 @@ fun Ag47PaywallSheet(
 }
 
 @Composable
-private fun PaywallFeatureRow(badge: String, title: String, detail: String) {
+private fun TappablePaywallFeatureRow(
+    badge: String,
+    title: String,
+    detail: String,
+    onClick: () -> Unit
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
         verticalAlignment = Alignment.Top
     ) {
@@ -489,24 +571,517 @@ private fun PaywallFeatureRow(badge: String, title: String, detail: String) {
             Text(
                 text = badge,
                 color = WarmTitaniumGold,
-                fontSize = 9.sp,
+                fontSize = 8.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
             )
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                color = PlataMaterialColors.EngravedLabel,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold
-            )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    color = PlataMaterialColors.EngravedLabel,
+                    fontSize = 12.4.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "${tr("效果图")} ›",
+                    color = WarmTitaniumGold.copy(alpha = 0.92f),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(WarmTitaniumGold.copy(alpha = 0.12f))
+                        .padding(horizontal = 6.5.dp, vertical = 2.dp)
+                )
+            }
             Text(
                 text = detail,
                 color = PlataColors.TextMuted,
-                fontSize = 11.sp,
-                lineHeight = 15.5.sp
+                fontSize = 10.8.sp,
+                lineHeight = 15.sp
             )
+        }
+    }
+}
+
+@Composable
+private fun Ag47FeatureShowcaseModal(
+    kind: Ag47FeatureShowcaseKind,
+    audio: PlataAudioHaptics,
+    onDismiss: () -> Unit
+) {
+    BackHandler { onDismiss() }
+    val appContext = LocalContext.current.applicationContext
+    val daySample = remember(appContext) {
+        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+        BitmapFactory.decodeResource(appContext.resources, R.drawable.sample_reference_photo, opts)
+    }
+    val nightSample = remember(appContext) {
+        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+        BitmapFactory.decodeResource(appContext.resources, R.drawable.sample_night_reference, opts) ?: daySample
+    }
+
+    val title = when (kind) {
+        Ag47FeatureShowcaseKind.FILMS_AND_FILTERS -> tr("5 款高阶胶卷 + 3 片特效滤镜")
+        Ag47FeatureShowcaseKind.DARKROOM_AND_MEMORY -> tr("无限暗房精修与 M1–M3 记忆档")
+        Ag47FeatureShowcaseKind.GALLERY_MOUNTS -> tr("5 款画廊装裱与自由隐藏署名")
+        Ag47FeatureShowcaseKind.RECIPE_CARD -> tr("暗房配方分享卡与 7 阶色卡")
+    }
+    val subtitle = when (kind) {
+        Ag47FeatureShowcaseKind.FILMS_AND_FILTERS -> tr("以下均为 Ag47 引擎实时渲染的真实成像效果预览")
+        Ag47FeatureShowcaseKind.DARKROOM_AND_MEMORY -> tr("不限次数精细调色、保存配方回流相机、3 组快捷键一键切换")
+        Ag47FeatureShowcaseKind.GALLERY_MOUNTS -> tr("以下为 5 款 Ag47+ 展陈装裱及无落款展陈的真实成片效果")
+        Ag47FeatureShowcaseKind.RECIPE_CARD -> tr("导出照片时可附带一张带二维码与 7 阶色卡的暗房配方海报")
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF141518))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Ag47ProMicroBadge(compact = true)
+                    Text(title, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(subtitle, color = PlataColors.TextMuted, fontSize = 10.8.sp)
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .sculptedKeyBackground(cornerRadius = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        audio.playFilterClick()
+                        onDismiss()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("✕", color = PlataColors.BrushedSilver, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(Color.White.copy(alpha = 0.08f)))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            when (kind) {
+                Ag47FeatureShowcaseKind.FILMS_AND_FILTERS -> {
+                    ShowcaseSectionHeader(tr("5 款 Ag47+ 专属黑白胶卷"))
+                    val proFilms = listOf(
+                        BuiltInFilms.INSTANT_600 to R.drawable.film_box_instant_600,
+                        BuiltInFilms.FROST_100 to R.drawable.film_box_frost_100,
+                        BuiltInFilms.CINE_250 to R.drawable.film_box_cine_250,
+                        BuiltInFilms.GRIT_3200 to R.drawable.film_box_grit_3200,
+                        BuiltInFilms.INFRA_400 to R.drawable.film_box_infra_400
+                    )
+                    proFilms.chunked(2).forEach { pair ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { (film, boxRes) ->
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(Color(0xFF0A0B0D))
+                                        .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
+                                        .padding(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(142.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color.Black)
+                                    ) {
+                                        if (daySample != null) {
+                                            PlataGLViewport(
+                                                bitmap = daySample,
+                                                params = DarkroomParams.fromRecipe(film, OpticalColorFilter.OFF, grainSeed = 19f),
+                                                useExternalCamera = false,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        Image(
+                                            painter = painterResource(id = boxRes),
+                                            contentDescription = film.name,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(6.dp)
+                                                .width(50.dp)
+                                                .height(38.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .border(0.6.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(4.dp))
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(film.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                        Text(tr(film.displayNameZh), color = WarmTitaniumGold, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Text(tr(film.subtitle), color = PlataColors.TextMuted, fontSize = 9.8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
+                                }
+                            }
+                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+
+                    ShowcaseSectionHeader(tr("3 片 Ag47+ 特效光学滤镜"))
+                    val proFilters = listOf(
+                        Triple(OpticalColorFilter.R25, R.drawable.filter_disc_r25, tr("蓝天压至暴风墨黑，建筑与云层反差极强")),
+                        Triple(OpticalColorFilter.BM, R.drawable.filter_disc_bm, tr("柔化夜灯与高光晕染，保留暗部干净银盐质感")),
+                        Triple(OpticalColorFilter.ST, R.drawable.filter_disc_st, tr("夜景路灯与金属反光自然生出四芒光学星辉"))
+                    )
+                    proFilters.forEach { (flt, discRes, desc) ->
+                        val bmp = if (flt == OpticalColorFilter.R25) daySample else nightSample
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(Color(0xFF0A0B0D))
+                                .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
+                                .padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(112.dp)
+                                    .height(88.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.Black)
+                            ) {
+                                if (bmp != null) {
+                                    PlataGLViewport(
+                                        bitmap = bmp,
+                                        params = DarkroomParams.fromRecipe(BuiltInFilms.STREET_400, flt, grainSeed = 23f),
+                                        useExternalCamera = false,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                Image(
+                                    painter = painterResource(id = discRes),
+                                    contentDescription = flt.code,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(4.dp)
+                                        .size(32.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(tr(flt.labelZh), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Ag47ProMicroBadge(compact = true)
+                                }
+                                Text(desc, color = PlataColors.TextMuted, fontSize = 11.sp, lineHeight = 15.sp)
+                            }
+                        }
+                    }
+                }
+
+                Ag47FeatureShowcaseKind.DARKROOM_AND_MEMORY -> {
+                    ShowcaseSectionHeader(tr("暗房相纸调色与无限精修对比"))
+                    val tones = listOf(
+                        Triple(PaperTone.SILVER, tr("纯银中性"), tr("清澈纯净黑白层次")),
+                        Triple(PaperTone.SELENIUM, tr("硒调深黑"), tr("冷润黑位更具立体感")),
+                        Triple(PaperTone.WARM, tr("暖调相纸"), tr("温润奶油纸基与棕调"))
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        tones.forEach { (tone, label, note) ->
+                            val p = DarkroomParams.fromRecipe(BuiltInFilms.STREET_400, OpticalColorFilter.OFF, grainSeed = 29f).copy(
+                                paperTone = tone,
+                                grade = if (tone == PaperTone.SELENIUM) 1.2f else 0f,
+                                shadows = if (tone == PaperTone.SELENIUM) -0.8f else if (tone == PaperTone.WARM) 0.5f else 0f,
+                                highlights = if (tone == PaperTone.WARM) 0.6f else 0f
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF0A0B0D))
+                                    .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+                                    .padding(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(142.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(Color.Black)
+                                ) {
+                                    if (daySample != null) {
+                                        PlataGLViewport(bitmap = daySample, params = p, useExternalCamera = false, modifier = Modifier.fillMaxSize())
+                                    }
+                                }
+                                Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(note, color = PlataColors.TextMuted, fontSize = 9.5.sp, textAlign = TextAlign.Center, lineHeight = 13.sp)
+                            }
+                        }
+                    }
+
+                    ShowcaseSectionHeader(tr("M1–M3 机身记忆档 · 一键切换整套拍摄参数"))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF0A0B0D))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ShowcaseMemoryRow("M1", true, "STREET 400 · 35mm · UV · 0.0EV")
+                        ShowcaseMemoryRow("M2", false, "INFRA 400 · 28mm · R25 · -0.7EV")
+                        ShowcaseMemoryRow("M3", false, "GRIT 3200 · 50mm · BM · +0.3EV")
+                    }
+
+                    ShowcaseSectionHeader(tr("无限自定义配方回流相机"))
+                    Text(
+                        text = tr("在暗房微调高光、暗部、反差、颗粒与调色后，可直接存为个人专属配方，立即出现在相机主取景器的胶卷滚轮中实时拍摄。"),
+                        color = PlataColors.TextMuted,
+                        fontSize = 11.5.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color(0xFF0A0B0D))
+                            .padding(12.dp)
+                    )
+                }
+
+                Ag47FeatureShowcaseKind.GALLERY_MOUNTS -> {
+                    ShowcaseSectionHeader(tr("5 款 Ag47+ 博物馆展陈装裱"))
+                    val proMats = listOf(
+                        PrintMatStyle.FILED_CARRIER,
+                        PrintMatStyle.FILM_STRIP,
+                        PrintMatStyle.OBSIDIAN_MAT,
+                        PrintMatStyle.DOUBLE_RULE,
+                        PrintMatStyle.INSTANT_PLATE
+                    )
+                    proMats.chunked(2).forEach { pair ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { mat ->
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(Color(0xFF0A0B0D))
+                                        .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
+                                        .padding(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    ShowcaseMountFramePreview(mat = mat, sample = daySample, showBrand = true)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(tr(mat.labelZh), color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        Ag47ProMicroBadge(compact = true)
+                                    }
+                                }
+                            }
+                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+
+                    ShowcaseSectionHeader(tr("边框 • Ag47 署名显示对比（满幅原图始终无水印）"))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF0A0B0D)).padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ShowcaseMountFramePreview(mat = PrintMatStyle.MUSEUM_MAT, sample = daySample, showBrand = true)
+                            Text(tr("免费版 · 保留 • Ag47 署名"), color = PlataMaterialColors.EngravedLabel, fontSize = 10.sp, textAlign = TextAlign.Center)
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF0A0B0D)).padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ShowcaseMountFramePreview(mat = PrintMatStyle.MUSEUM_MAT, sample = daySample, showBrand = false)
+                            Text(tr("Ag47+ · 纯净无署名 / 自定义留言"), color = WarmTitaniumGold, fontSize = 10.sp, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+
+                Ag47FeatureShowcaseKind.RECIPE_CARD -> {
+                    ShowcaseSectionHeader(tr("双图流一键输出：洁净成片 + 可扫码配方分享卡"))
+                    val cardBitmap = remember(daySample) {
+                        val p = DarkroomParams.fromRecipe(BuiltInFilms.INFRA_400, OpticalColorFilter.OFF)
+                        val payload = PlataRecipePayload.fromParams(
+                            name = BuiltInFilms.INFRA_400.displayNameZh,
+                            baseStockId = BuiltInFilms.INFRA_400.id,
+                            params = p
+                        )
+                        DarkroomRecipeCardRenderer.renderCard(payload, daySample)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF0A0B0D)).padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(modifier = Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(7.dp)).background(Color.Black)) {
+                                if (daySample != null) {
+                                    PlataGLViewport(
+                                        bitmap = daySample,
+                                        params = DarkroomParams.fromRecipe(BuiltInFilms.INFRA_400, OpticalColorFilter.OFF),
+                                        useExternalCamera = false,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            Text(tr("图 1 · 洁净银盐成片"), color = PlataMaterialColors.EngravedLabel, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF0A0B0D)).padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Image(
+                                bitmap = cardBitmap.asImageBitmap(),
+                                contentDescription = "Recipe Card",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(7.dp))
+                            )
+                            Text(tr("图 2 · 可扫码配方分享卡"), color = WarmTitaniumGold, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Text(
+                        text = tr("发小红书 / Instagram 划两张图时，首图保持干净无字，第二张附带您本张照片的胶卷、滤镜、暗房参数与二维码；好友打开 Ag47 扫码即可一键复刻同款影调（扫码导入始终免费）。"),
+                        color = PlataColors.TextMuted,
+                        fontSize = 11.5.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color(0xFF0A0B0D))
+                            .padding(12.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShowcaseSectionHeader(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        CrimsonPilotDot(size = 5.5.dp, glow = false)
+        Text(text, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ShowcaseMemoryRow(slot: String, free: Boolean, spec: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = 0.38f))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(30.dp)
+                .height(24.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(if (free) Color.White.copy(alpha = 0.14f) else PlataColors.MechanicalRed),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(slot, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+        }
+        Text(spec, color = PlataMaterialColors.EngravedLabel, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (free) {
+            Text(tr("免费"), color = PlataColors.TextMuted, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+        } else {
+            Ag47ProMicroBadge(compact = true)
+        }
+    }
+}
+
+@Composable
+private fun ShowcaseMountFramePreview(mat: PrintMatStyle, sample: Bitmap?, showBrand: Boolean) {
+    val isDark = mat == PrintMatStyle.OBSIDIAN_MAT || mat == PrintMatStyle.FILM_STRIP
+    val bg = when (mat) {
+        PrintMatStyle.OBSIDIAN_MAT, PrintMatStyle.FILM_STRIP -> Color(0xFF141416)
+        PrintMatStyle.DOUBLE_RULE -> Color(0xFFF5F2EB)
+        PrintMatStyle.INSTANT_PLATE -> Color(0xFFF4F3EF)
+        else -> Color(0xFFF2F2F4)
+    }
+    val ink = if (isDark) Color(0xFFD8D8DC) else Color(0xFF222226)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(148.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg)
+            .border(if (mat == PrintMatStyle.DOUBLE_RULE) 1.5.dp else 0.7.dp, if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+            .padding(
+                start = if (mat == PrintMatStyle.FILM_STRIP) 14.dp else 10.dp,
+                end = if (mat == PrintMatStyle.INSTANT_PLATE) 28.dp else if (mat == PrintMatStyle.FILM_STRIP) 14.dp else 10.dp,
+                top = 10.dp,
+                bottom = 22.dp
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(
+                    width = if (mat == PrintMatStyle.FILED_CARRIER) 2.5.dp else if (mat == PrintMatStyle.DOUBLE_RULE) 0.8.dp else 0.dp,
+                    color = if (mat == PrintMatStyle.FILED_CARRIER) Color.Black else Color.Black.copy(alpha = 0.45f)
+                )
+        ) {
+            if (sample != null) {
+                PlataGLViewport(
+                    bitmap = sample,
+                    params = DarkroomParams.fromRecipe(BuiltInFilms.STREET_400, OpticalColorFilter.OFF),
+                    useExternalCamera = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        if (mat != PrintMatStyle.FILM_STRIP) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("STREET 400", color = ink.copy(alpha = 0.7f), fontSize = 6.5.sp, fontFamily = FontFamily.Monospace)
+                Text(
+                    text = if (showBrand) "• Ag47" else "EDITION 01",
+                    color = if (showBrand) ink else ink.copy(alpha = 0.55f),
+                    fontSize = 6.8.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
         }
     }
 }

@@ -1839,6 +1839,27 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             )
         ),
         FilmStock(
+            id: "street_400",
+            code: "STREET 400",
+            displayName: "纪实全色 400",
+            iso: 400,
+            summary: "经典高蓝敏立方形银盐与舒展宽容中灰，全天候耐拉纪实基准。",
+            isCustom: false,
+            params: DarkroomRecipeParams(
+                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
+                filmWeightR: 0.190, filmWeightG: 0.360, filmWeightB: 0.450,
+                blackFloor: 0.012, whiteCeil: 0.980, pivotEV: 0.00,
+                baseContrast: 1.14, nu: 1.24, eps: 0.0024,
+                filmSoftness: 0.12, callierQ: 0.22,
+                acutanceAmount: 0.22, acutanceRadius: 2.2,
+                halationThresh: 0.92, halationGlow: 0.08, halationRadiusFrac: 0.008,
+                grainStrength: 0.040, grainSize: 1.42, grainClumpMix: 0.44, grainShadowFloor: 0.14,
+                grainMorphology: 0.80, spectralProfileIndex: -1,
+                toning: .silver, defaultFilter: .off,
+                vignetteStrength: 0.18, grainLumaMode: .midtonePeak, baseTint: .neutral
+            )
+        ),
+        FilmStock(
             id: "instant_600",
             code: "INSTANT 640",
             displayName: "暖雾相纸 640",
@@ -1878,27 +1899,6 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
                 grainMorphology: 0.26, spectralProfileIndex: -1,
                 toning: .silver, defaultFilter: .off,
                 vignetteStrength: 0.10, grainLumaMode: .shadowWeighted, baseTint: .coolSilverFrost
-            )
-        ),
-        FilmStock(
-            id: "street_400",
-            code: "STREET 400",
-            displayName: "纪实全色 400",
-            iso: 400,
-            summary: "经典高蓝敏立方形银盐与舒展宽容中灰，全天候耐拉纪实基准。",
-            isCustom: false,
-            params: DarkroomRecipeParams(
-                highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.190, filmWeightG: 0.360, filmWeightB: 0.450,
-                blackFloor: 0.012, whiteCeil: 0.980, pivotEV: 0.00,
-                baseContrast: 1.14, nu: 1.24, eps: 0.0024,
-                filmSoftness: 0.12, callierQ: 0.22,
-                acutanceAmount: 0.22, acutanceRadius: 2.2,
-                halationThresh: 0.92, halationGlow: 0.08, halationRadiusFrac: 0.008,
-                grainStrength: 0.040, grainSize: 1.42, grainClumpMix: 0.44, grainShadowFloor: 0.14,
-                grainMorphology: 0.80, spectralProfileIndex: -1,
-                toning: .silver, defaultFilter: .off,
-                vignetteStrength: 0.18, grainLumaMode: .midtonePeak, baseTint: .neutral
             )
         ),
         FilmStock(

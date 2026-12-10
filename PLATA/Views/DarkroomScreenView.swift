@@ -347,7 +347,25 @@ struct DarkroomScreenView: View {
                         onBackToCamera: onBackToCamera,
                         onExposePrint: { triggerDarkroomPrint() },
                         onRenderForShare: { await renderCurrentPrintForShare() },
-                        onRequirePro: { ctx in paywallContext = ctx }
+                        onRequirePro: { ctx in paywallContext = ctx },
+                        onSwitchToFreeEmulsion: {
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playFilmLoad()
+                            let savedMat = params.effectiveMatStyle
+                            let savedBorder = params.addDarkroomBorder
+                            if let freeStock = recipeStore.stocks.first(where: { $0.id == "street_400" })
+                                ?? recipeStore.stocks.first(where: { storeManager.isStockUnlocked($0.id) }) {
+                                baseStock = freeStock
+                                var nextParams = freeStock.params
+                                nextParams.matStyle = savedMat
+                                nextParams.addDarkroomBorder = savedBorder
+                                params = nextParams
+                            }
+                            if !storeManager.isFilterUnlocked(filter) {
+                                filter = .off
+                            }
+                            showStatus(l10n.tr("已切换至免费胶卷 STREET 400 · 无滤镜"))
+                        }
                     )
                     .environmentObject(storeManager)
                     .transition(.opacity)
@@ -2841,6 +2859,7 @@ private struct PrintRoomScreenView: View {
     let onExposePrint: () -> Void
     let onRenderForShare: () async -> UIImage?
     let onRequirePro: (Ag47PaywallContext) -> Void
+    var onSwitchToFreeEmulsion: (() -> Void)? = nil
 
     @State private var activeTab: PrintStudioTab = .mount
     #if DEBUG
@@ -4213,78 +4232,124 @@ private struct PrintRoomScreenView: View {
     }
 
     private func bottomActionDock(hPad: CGFloat, shareWidth: CGFloat) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                HapticEngine.shared.keyClick()
-                SoundEngine.shared.playFilterClick()
-                Task {
-                    if let rendered = await onRenderForShare() {
-                        await MainActor.run {
-                            shareImageItem = PrintRoomShareItem(image: rendered)
+        let camComboLock = storeManager.lockedCameraComboContext(stock: baseStock, filter: filter)
+        let printLockCtx = camComboLock
+            ?? storeManager.lockedPrintExportContext(
+                matStyle: activeMat,
+                showBrandStamp: showBrandStamp,
+                dualCardExport: opticalPrefs.dualCardExportEnabled
+            )
+        let lockedParts: [String] = {
+            var parts: [String] = []
+            if !baseStock.isCustom && !storeManager.isStockUnlocked(baseStock.id) {
+                parts.append(baseStock.code)
+            }
+            if !storeManager.isFilterUnlocked(filter) {
+                parts.append(filter.rawValue)
+            }
+            return parts
+        }()
+
+        return VStack(spacing: 7) {
+            if camComboLock != nil && !lockedParts.isEmpty, let switchFree = onSwitchToFreeEmulsion {
+                HStack(spacing: 7) {
+                    Ag47ProMicroBadge(compact: true)
+                    Text(l10n.trf("当前底片含 Ag+ 效果（%@）", lockedParts.joined(separator: " · ")))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color(white: 0.82))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 4)
+                    Button {
+                        switchFree()
+                    } label: {
+                        Text(l10n.tr("切回免费卷"))
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Color.white.opacity(0.14), in: Capsule())
+                            .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 0.6))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0).opacity(0.28), lineWidth: 0.7)
+                )
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    HapticEngine.shared.keyClick()
+                    SoundEngine.shared.playFilterClick()
+                    Task {
+                        if let rendered = await onRenderForShare() {
+                            await MainActor.run {
+                                shareImageItem = PrintRoomShareItem(image: rendered)
+                            }
                         }
                     }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    if isPreparingShare {
-                        ProgressView()
-                            .progressViewStyle(.circular)
-                            .tint(warmIvory)
-                            .scaleEffect(0.75)
-                    } else {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 12.5, weight: .bold))
+                } label: {
+                    HStack(spacing: 6) {
+                        if isPreparingShare {
+                            ProgressView()
+                                .progressViewStyle(.circular)
+                                .tint(warmIvory)
+                                .scaleEffect(0.75)
+                        } else {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 12.5, weight: .bold))
+                        }
+                        Text(isPreparingShare ? l10n.tr("生成中") : l10n.tr("分享"))
+                            .font(.system(size: 13, weight: .semibold))
+                            .tracking(0.5)
                     }
-                    Text(isPreparingShare ? l10n.tr("生成中") : l10n.tr("分享"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .tracking(0.5)
+                    .foregroundStyle(warmIvory)
+                    .frame(width: shareWidth, height: 46)
+                    .background(SculptedKeyBackground(cornerRadius: 9))
+                    .padding(2.5)
+                    .cncRecessedWell(cornerRadius: 11)
                 }
-                .foregroundStyle(warmIvory)
-                .frame(width: shareWidth, height: 46)
-                .background(SculptedKeyBackground(cornerRadius: 9))
-                .padding(2.5)
-                .cncRecessedWell(cornerRadius: 11)
-            }
-            .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 1.0))
-            .disabled(isPreparingShare || isExposing)
+                .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 1.0))
+                .disabled(isPreparingShare || isExposing)
 
-            let printLockCtx = storeManager.lockedCameraComboContext(stock: baseStock, filter: filter)
-                ?? storeManager.lockedPrintExportContext(
-                    matStyle: activeMat,
-                    showBrandStamp: showBrandStamp,
-                    dualCardExport: opticalPrefs.dualCardExportEnabled
-                )
-            Button {
-                onExposePrint()
-            } label: {
-                HStack(spacing: 8) {
-                    if isExposing {
-                        ProgressView()
-                            .progressViewStyle(.circular)
-                            .tint(.white)
-                            .scaleEffect(0.8)
-                    } else if printLockCtx != nil {
-                        Ag47ProMicroBadge(compact: true, showLock: true)
-                    } else {
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    colors: [Color.white, Color(white: 0.80)],
-                                    center: .topLeading,
-                                    startRadius: 0.5,
-                                    endRadius: 5
+                Button {
+                    onExposePrint()
+                } label: {
+                    HStack(spacing: 8) {
+                        if isExposing {
+                            ProgressView()
+                                .progressViewStyle(.circular)
+                                .tint(.white)
+                                .scaleEffect(0.8)
+                        } else if printLockCtx != nil {
+                            Ag47ProMicroBadge(compact: true, showLock: true)
+                        } else {
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [Color.white, Color(white: 0.80)],
+                                        center: .topLeading,
+                                        startRadius: 0.5,
+                                        endRadius: 5
+                                    )
                                 )
-                            )
-                            .frame(width: 7.5, height: 7.5)
-                            .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 0.6))
+                                .frame(width: 7.5, height: 7.5)
+                                .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 0.6))
+                        }
+                        Text(isExposing
+                             ? l10n.tr("正在冲印...")
+                             : (printLockCtx?.exportButtonLabel ?? "\(l10n.tr("冲印保存")) · EXPOSE"))
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .tracking(0.6)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.78)
+                            .shadow(color: Color.black.opacity(0.45), radius: 1, y: 1)
                     }
-                    Text(isExposing
-                         ? l10n.tr("正在冲印...")
-                         : (printLockCtx != nil ? l10n.tr("解锁并导出此装裱") : "\(l10n.tr("冲印保存")) · EXPOSE"))
-                        .font(.system(size: 13.5, weight: .bold, design: .monospaced))
-                        .tracking(0.9)
-                        .shadow(color: Color.black.opacity(0.45), radius: 1, y: 1)
-                }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
@@ -4325,6 +4390,7 @@ private struct PrintRoomScreenView: View {
             }
             .buttonStyle(MachinedShutterButtonStyle())
             .disabled(isExposing)
+            }
         }
         .padding(.horizontal, hPad)
     }

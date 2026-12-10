@@ -30,37 +30,49 @@ enum Ag47PaywallContext: Identifiable, Equatable {
     var pillTag: String {
         switch self {
         case .general:              return PlataL10n.translate("Ag47+ · 一次永久买断")
-        case .proFilm(let c):       return PlataL10n.translateFormat("正在试看 %@ · Ag47+ 银盐胶卷", c)
-        case .proFilter(let t):     return PlataL10n.translateFormat("正在试看 %@ · Ag47+ 光学玻璃", t)
-        case .proMount(let n):      return PlataL10n.translateFormat("正在预览 %@ · Ag47+ 博物馆装裱", n)
+        case .proFilm(let c):       return PlataL10n.translateFormat("正在试看 %@ · Ag47+ 专属胶卷", c)
+        case .proFilter(let t):     return PlataL10n.translateFormat("正在试看 %@ · Ag47+ 特效滤镜", t)
+        case .proMount(let n):      return PlataL10n.translateFormat("正在预览 %@ · Ag47+ 画廊装裱", n)
         case .memorySlot(let l):    return PlataL10n.translateFormat("%@ · Ag47+ 机身记忆档", l)
-        case .recipeCard:           return PlataL10n.translate("Ag47+ 双图流 · 暗房配方卡与色卡")
-        case .brandStamp:           return PlataL10n.translate("Ag47+ 纯净落款 · 隐藏 • Ag47 标识")
-        case .darkroomPrints:       return PlataL10n.translate("试印相纸盒已用完 · 无限暗房冲印")
-        case .customRecipe:         return PlataL10n.translate("Ag47+ 自定义配方 · 回流相机滚轮")
+        case .recipeCard:           return PlataL10n.translate("Ag47+ · 暗房配方分享卡")
+        case .brandStamp:           return PlataL10n.translate("Ag47+ · 隐藏边框 • Ag47 落款")
+        case .darkroomPrints:       return PlataL10n.translate("免费试印已用完 · 无限暗房导出")
+        case .customRecipe:         return PlataL10n.translate("Ag47+ · 自定义调色配方")
         }
     }
 
     var headline: String {
         switch self {
         case .general:
-            return PlataL10n.translate("一次买断 · 永久拥有完整银盐暗房")
+            return PlataL10n.translate("一次买断 · 解锁全部胶卷、滤镜与暗房")
         case .proFilm(let c):
-            return PlataL10n.translateFormat("解锁 %@ 与全系 81λ 银盐乳剂", c)
+            return PlataL10n.translateFormat("解锁 %@ 与全部 Ag47+ 权益", c)
         case .proFilter(let t):
-            return PlataL10n.translateFormat("解锁 %@ 与特种光学玻璃滤镜", t)
+            return PlataL10n.translateFormat("解锁 %@ 与全部 Ag47+ 权益", t)
         case .proMount(let n):
-            return PlataL10n.translateFormat("解锁「%@」与全部 7 款博物馆装裱", n)
+            return PlataL10n.translateFormat("解锁「%@」与全部 7 款画廊装裱", n)
         case .memorySlot(let l):
             return PlataL10n.translateFormat("解锁 %@ 与完整 M1–M3 机身记忆档", l)
         case .recipeCard:
-            return PlataL10n.translate("解锁专属 Ag47-R1 配方卡与 7 阶色卡")
+            return PlataL10n.translate("解锁暗房配方分享卡与 7 阶色卡")
         case .brandStamp:
-            return PlataL10n.translate("解锁纯净无落款展陈与自定义作者署名")
+            return PlataL10n.translate("解锁隐藏边框署名与自定义作者留言")
         case .darkroomPrints:
-            return PlataL10n.translate("解锁无限量机械银盐暗房冲印")
+            return PlataL10n.translate("解除 5 张试印上限 · 无限暗房精修")
         case .customRecipe:
-            return PlataL10n.translate("解锁无限自定义配方并回流相机主滚轮")
+            return PlataL10n.translate("无限保存自定义配方并同步至相机")
+        }
+    }
+
+    var exportButtonLabel: String {
+        switch self {
+        case .proFilm(let c):       return PlataL10n.translateFormat("解锁 %@ 并导出", c)
+        case .proFilter(let t):     return PlataL10n.translateFormat("解锁 %@ 并导出", t)
+        case .proMount(let n):      return PlataL10n.translateFormat("解锁「%@」并导出", n)
+        case .brandStamp:           return PlataL10n.translate("解锁隐藏落款并导出")
+        case .recipeCard:           return PlataL10n.translate("解锁配方卡并导出")
+        case .darkroomPrints:       return PlataL10n.translate("试印用完 · 解锁无限冲印")
+        default:                    return PlataL10n.translate("解锁 Ag47+ 并导出")
         }
     }
 }

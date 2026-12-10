@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Refined German-industrial micro-plaque badge indicating a PRO-locked item that remains 100% live-previewable.
-/// Warm champagne-titanium engraved hairline on matte obsidian — zero garish gold crowns or oversized padlocks.
+/// Refined German-industrial micro-plaque badge indicating an Ag47+ locked item that remains 100% live-previewable.
+/// Warm champagne-titanium engraved hairline on matte obsidian — zero garish gold crowns.
 struct Ag47ProMicroBadge: View {
     var compact: Bool = false
     var showLock: Bool = false
@@ -12,7 +12,7 @@ struct Ag47ProMicroBadge: View {
         HStack(spacing: compact ? 2 : 3) {
             if showLock {
                 Image(systemName: "lock.fill")
-                    .font(.system(size: compact ? 6.2 : 7.0, weight: .bold))
+                    .font(.system(size: compact ? 6.5 : 7.5, weight: .bold))
                     .foregroundStyle(warmTitanium)
             } else {
                 Circle()
@@ -20,23 +20,21 @@ struct Ag47ProMicroBadge: View {
                     .frame(width: compact ? 3.2 : 3.8, height: compact ? 3.2 : 3.8)
             }
             Text("Ag+")
-                .font(.system(size: compact ? 7.0 : 7.8, weight: .heavy, design: .monospaced))
-                .tracking(0.5)
+                .font(.system(size: compact ? 7.5 : 8.5, weight: .black, design: .monospaced))
+                .tracking(compact ? 0.4 : 0.6)
                 .foregroundStyle(warmTitanium)
         }
         .padding(.horizontal, compact ? 4.5 : 5.5)
-        .padding(.vertical, compact ? 1.8 : 2.2)
-        .background(Color.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .padding(.vertical, compact ? 1.8 : 2.3)
+        .background(Color.black.opacity(0.84), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .stroke(warmTitanium.opacity(0.55), lineWidth: 0.65)
+                .stroke(warmTitanium.opacity(0.56), lineWidth: 0.65)
         )
-        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
     }
 }
 
-/// Non-intrusive translucent live-viewfinder pill shown ONLY when a Free user is actively live-previewing
-/// a PRO silver-gelatin emulsion or PRO specialty optical glass filter. Tap to unlock immediately.
+/// Sleek non-intrusive floating viewfinder pill shown when previewing an Ag47+ film or specialty glass filter.
 struct Ag47ProPreviewFloatingPill: View {
     let label: String
     let onTapUnlock: () -> Void
@@ -51,37 +49,50 @@ struct Ag47ProPreviewFloatingPill: View {
             onTapUnlock()
         } label: {
             HStack(spacing: 6) {
-                Ag47ProMicroBadge(compact: true, showLock: true)
+                Ag47ProMicroBadge(compact: false, showLock: true)
                 Text(label)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.white.opacity(0.94))
                     .lineLimit(1)
                 Text(l10n.tr("解锁拍下"))
-                    .font(.system(size: 9.8, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 7)
+                    .padding(.horizontal, 7.5)
                     .padding(.vertical, 2.5)
-                    .background(PlataColors.crimsonAccent.opacity(0.92), in: Capsule())
+                    .background(PlataColors.crimsonAccent.opacity(0.94), in: Capsule())
             }
             .padding(.leading, 6)
             .padding(.trailing, 5)
             .padding(.vertical, 4)
             .background(Color.black.opacity(0.76), in: Capsule())
-            .overlay(Capsule().stroke(warmTitanium.opacity(0.45), lineWidth: 0.7))
-            .shadow(color: .black.opacity(0.55), radius: 5, y: 2)
+            .overlay(
+                Capsule().stroke(warmTitanium.opacity(0.45), lineWidth: 0.7)
+            )
+            .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
         }
         .buttonStyle(.plain)
     }
 }
 
-/// Context-aware German precision industrial one-time buyout sheet for Ag47 PRO.
-/// Zero subscription, single non-consumable SKU (`com.plata.darkroom.pro`), Family Sharing OFF.
+/// Interactive visual showcase categories triggered by tapping any of the 4 rows in `DarkroomPaywallSheet`.
+enum Ag47FeatureShowcaseKind: String, Identifiable {
+    case filmsAndFilters
+    case darkroomAndMemory
+    case galleryMounts
+    case recipeCard
+
+    var id: String { rawValue }
+}
+
+/// Context-aware German precision industrial one-time buyout sheet for Ag47+.
+/// Zero subscription, zero jargon, tappable visual showcase popups on every feature row.
 struct DarkroomPaywallSheet: View {
     var context: Ag47PaywallContext = .general
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var storeManager: StoreManager
     @ObservedObject private var l10n = PlataL10n.shared
+    @State private var activeShowcase: Ag47FeatureShowcaseKind? = nil
 
     private let warmTitanium = Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0)
 
@@ -100,7 +111,7 @@ struct DarkroomPaywallSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Top anodized grab bar + close button
+            // Top anodized header + close button
             HStack {
                 HStack(spacing: 6) {
                     CrimsonPilotDot(size: 6.5, glow: true)
@@ -133,9 +144,9 @@ struct DarkroomPaywallSheet: View {
             .padding(.bottom, 4)
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 14) {
+                VStack(spacing: 13) {
                     // Context-Aware Hero Plaque
-                    VStack(spacing: 8) {
+                    VStack(spacing: 7) {
                         HStack(spacing: 5) {
                             Circle()
                                 .fill(warmTitanium)
@@ -152,21 +163,21 @@ struct DarkroomPaywallSheet: View {
                         .overlay(Capsule().stroke(warmTitanium.opacity(0.42), lineWidth: 0.7))
 
                         Text(context.headline)
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.system(size: 19.5, weight: .bold))
                             .tracking(-0.3)
                             .multilineTextAlignment(.center)
                             .foregroundStyle(.white)
                             .fixedSize(horizontal: false, vertical: true)
 
-                        Text(l10n.tr("彻底零订阅 · 无月费 · 无云端账号 · 81λ 线性物理银盐本地渲染"))
+                        Text(l10n.tr("一次付款永久使用 · 零订阅 · 无月费 · 纯本地离线处理"))
                             .font(.system(size: 11.5, weight: .medium))
                             .multilineTextAlignment(.center)
                             .foregroundStyle(PlataColors.dimEngraving)
                     }
                     .padding(.top, 2)
 
-                    // Price & Trial Paper Box Card
-                    VStack(spacing: 10) {
+                    // Price & Trial Paper Box Card (clear separation: One-Time Permanent vs 5 Trial Prints)
+                    VStack(spacing: 9) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(localizedPriceLabel)
                                 .font(.system(size: 32, weight: .black, design: .monospaced))
@@ -176,23 +187,22 @@ struct DarkroomPaywallSheet: View {
                                 .strikethrough(true, color: PlataColors.dimEngraving)
                                 .foregroundStyle(PlataColors.dimEngraving)
                             Spacer()
-                            Text(l10n.tr("一次性买断"))
+                            Text(l10n.tr("一次买断 · 永久有效"))
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3.5)
+                                .padding(.horizontal, 8.5)
+                                .padding(.vertical, 4)
                                 .background(PlataColors.crimsonAccent.opacity(0.92), in: Capsule())
                         }
 
                         HStack(spacing: 8) {
                             CrimsonPilotDot(size: 5.5, glow: false)
-                            Text(l10n.trf("暗房试印相纸盒 · 剩余 %d / %d 张", storeManager.remainingFreePrints, StoreManager.freeDarkroomTrialLimit))
+                            Text(l10n.trf("免费版含 %d 张暗房试印（当前剩余 %d / %d 张）", StoreManager.freeDarkroomTrialLimit, storeManager.remainingFreePrints, StoreManager.freeDarkroomTrialLimit))
                                 .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(PlataColors.satinSilverLight)
-                            Spacer()
-                            Text(l10n.tr("永久有效"))
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(warmTitanium)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.82)
+                            Spacer(minLength: 0)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
@@ -215,33 +225,51 @@ struct DarkroomPaywallSheet: View {
                             .stroke(PlataColors.crimsonAccent.opacity(0.45), lineWidth: 0.9)
                     )
 
-                    // 4 High-Impact Grouped Entitlements (Covering All 7 PRO Capabilities)
-                    VStack(alignment: .leading, spacing: 12) {
-                        featureRow(
+                    // 4 Tappable Plain-Language Feature Rows — each opens a real visual effect showcase!
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack {
+                            Text(l10n.tr("升级 Ag47+ 包含以下权益"))
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(PlataColors.satinSilverMid)
+                            Spacer()
+                            Text(l10n.tr("点击任意项查看实拍图"))
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(warmTitanium.opacity(0.86))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 11)
+                        .padding(.bottom, 8)
+
+                        dividerLine
+
+                        tappableFeatureRow(
+                            kind: .filmsAndFilters,
                             icon: "film.stack",
-                            title: l10n.tr("全系 8 卷 81λ 银盐胶卷 + 6 片光学玻璃"),
-                            detail: l10n.tr("解锁 5 款专业银盐胶卷（含 720nm INFRA 400、GRIT 3200）与 3 片特种滤镜（R25 暴风红 / BM 黑柔 / ST 星芒）")
+                            title: l10n.tr("解锁全部 8 款黑白胶卷 + 6 片光学滤镜"),
+                            detail: l10n.tr("免费版含 3 卷 3 镜；升级新增 5 款高阶胶卷（含红外 INFRA 400、粗粒 GRIT 3200）与 3 片特效滤镜（R25 红镜 / BM 黑柔 / ST 星芒）")
                         )
-                        dividerLine
-                        featureRow(
+                        dividerLine.padding(.horizontal, 14)
+                        tappableFeatureRow(
+                            kind: .darkroomAndMemory,
                             icon: "dial.medium",
-                            title: l10n.tr("无限机械暗房 · 自定义配方 · M1–M3 记忆档"),
-                            detail: l10n.tr("无限量银盐冲印（局部加减光 / 4 种化学显影 / 硒暖调色），无限保存自定义配方回流相机滚轮，解锁全部 M1–M3 机身记忆档")
+                            title: l10n.tr("无限暗房精修 · 自定义配方 · M1–M3 记忆档"),
+                            detail: l10n.tr("解除 5 张试印上限，不限次数精修导出，无限保存个人调色配方回流相机，解锁全部 3 组快捷键记忆档")
                         )
-                        dividerLine
-                        featureRow(
+                        dividerLine.padding(.horizontal, 14)
+                        tappableFeatureRow(
+                            kind: .galleryMounts,
                             icon: "photo.artframe",
-                            title: l10n.tr("7 款博物馆装裱 · 自由去除 • Ag47 标识"),
-                            detail: l10n.tr("解锁手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片 5 款高阶装裱；可一键隐藏边框 • Ag47 厂牌落款或定制个人署名（满幅原图永远零水印）")
+                            title: l10n.tr("解锁全部 7 款画廊装裱 · 自由隐藏边框署名"),
+                            detail: l10n.tr("在满幅与画廊白卡之外，新增 5 款展陈边框（手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片），支持隐藏边框 • Ag47 署名（满幅原图始终无水印）")
                         )
-                        dividerLine
-                        featureRow(
+                        dividerLine.padding(.horizontal, 14)
+                        tappableFeatureRow(
+                            kind: .recipeCard,
                             icon: "qrcode",
-                            title: l10n.tr("专属 Ag47-R1 暗房配方卡与 7 阶色卡"),
-                            detail: l10n.tr("双图流一键导出可扫码暗房配方卡与银盐影调色卡；扫码导入他人配方卡永久免费")
+                            title: l10n.tr("生成暗房配方分享卡与 7 阶影调色卡"),
+                            detail: l10n.tr("导出照片时可同步生成带二维码的配方分享卡与色卡，方便分享参数给好友（扫码导入他人配方始终免费）")
                         )
                     }
-                    .padding(14)
                     .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 13, style: .continuous)
@@ -334,6 +362,20 @@ struct DarkroomPaywallSheet: View {
         .background(PlataColors.anodizedChassis.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .presentationDetents([.large])
+        .sheet(item: $activeShowcase) { kind in
+            Ag47FeatureShowcaseSheet(kind: kind)
+        }
+        #if DEBUG
+        .onAppear {
+            if let code = ProcessInfo.processInfo.environment["PLATA_LAUNCH_SHOWCASE"],
+               let parsed = Ag47FeatureShowcaseKind(rawValue: code),
+               activeShowcase == nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    activeShowcase = parsed
+                }
+            }
+        }
+        #endif
     }
 
     private var dividerLine: some View {
@@ -342,22 +384,599 @@ struct DarkroomPaywallSheet: View {
             .frame(height: 0.6)
     }
 
-    private func featureRow(icon: String, title: String, detail: String) -> some View {
-        HStack(alignment: .top, spacing: 11) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(warmTitanium)
-                .frame(width: 24, height: 24)
-                .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 12.8, weight: .bold))
-                    .foregroundStyle(PlataColors.engravedLabel)
-                Text(detail)
-                    .font(.system(size: 11, weight: .regular))
+    private func tappableFeatureRow(
+        kind: Ag47FeatureShowcaseKind,
+        icon: String,
+        title: String,
+        detail: String
+    ) -> some View {
+        Button {
+            HapticEngine.shared.keyClick()
+            SoundEngine.shared.playFilterClick()
+            activeShowcase = kind
+        } label: {
+            HStack(alignment: .top, spacing: 11) {
+                Image(systemName: icon)
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(warmTitanium)
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(warmTitanium.opacity(0.24), lineWidth: 0.6))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(title)
+                            .font(.system(size: 12.6, weight: .bold))
+                            .foregroundStyle(PlataColors.engravedLabel)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 4)
+                        HStack(spacing: 2) {
+                            Text(l10n.tr("效果图"))
+                                .font(.system(size: 9.5, weight: .semibold))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 8.5, weight: .bold))
+                        }
+                        .foregroundStyle(warmTitanium.opacity(0.90))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2.5)
+                        .background(warmTitanium.opacity(0.11), in: Capsule())
+                    }
+                    Text(detail)
+                        .font(.system(size: 10.8, weight: .regular))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineSpacing(1.6)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Interactive Real-Rendered Visual Showcase Detail Sheet (4 Sub-Feature Galleries)
+
+struct Ag47FeatureShowcaseSheet: View {
+    let kind: Ag47FeatureShowcaseKind
+
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var l10n = PlataL10n.shared
+    @State private var renderedFilmThumbs: [String: UIImage] = [:]
+    @State private var renderedFilterThumbs: [OpticalColorFilter: UIImage] = [:]
+    @State private var renderedToneThumbs: [PaperToning: UIImage] = [:]
+    @State private var renderedMountThumbs: [PrintMatStyle: UIImage] = [:]
+    @State private var renderedPlaqueCompare: (withBrand: UIImage, clean: UIImage)? = nil
+    @State private var renderedRecipeCard: UIImage? = nil
+    @State private var renderedPrintThumb: UIImage? = nil
+
+    private let warmTitanium = Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0)
+
+    private var sheetTitle: String {
+        switch kind {
+        case .filmsAndFilters:   return l10n.tr("5 款高阶胶卷 + 3 片特效滤镜")
+        case .darkroomAndMemory: return l10n.tr("无限暗房精修与 M1–M3 记忆档")
+        case .galleryMounts:     return l10n.tr("5 款画廊装裱与自由隐藏署名")
+        case .recipeCard:        return l10n.tr("暗房配方分享卡与 7 阶色卡")
+        }
+    }
+
+    private var sheetSubtitle: String {
+        switch kind {
+        case .filmsAndFilters:   return l10n.tr("以下均为 Ag47 引擎实时渲染的真实成像效果预览")
+        case .darkroomAndMemory: return l10n.tr("不限次数精细调色、保存配方回流相机、3 组快捷键一键切换")
+        case .galleryMounts:     return l10n.tr("以下为 5 款 Ag47+ 展陈装裱及无落款展陈的真实成片效果")
+        case .recipeCard:        return l10n.tr("导出照片时可附带一张带二维码与 7 阶色卡的暗房配方海报")
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Header
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Ag47ProMicroBadge(compact: true)
+                        Text(sheetTitle)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    Text(sheetSubtitle)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    HapticEngine.shared.keyClick()
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(PlataColors.satinSilverLight)
+                        .frame(width: 30, height: 30)
+                        .background(SculptedKeyBackground(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
+
+            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.7)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 16) {
+                    switch kind {
+                    case .filmsAndFilters:
+                        filmsAndFiltersContent
+                    case .darkroomAndMemory:
+                        darkroomAndMemoryContent
+                    case .galleryMounts:
+                        galleryMountsContent
+                    case .recipeCard:
+                        recipeCardContent
+                    }
+                }
+                .padding(16)
+            }
+        }
+        .background(PlataColors.anodizedChassis.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .presentationDetents([.large])
+        .task(id: kind) {
+            await renderShowcaseAssets()
+        }
+    }
+
+    // MARK: - 1. Films & Specialty Filters Visual Gallery
+
+    private var filmsAndFiltersContent: some View {
+        let proStocks = FilmStock.builtInStocks.filter { !StoreManager.freeBuiltInStockIds.contains($0.id) }
+        let proFilters: [(OpticalColorFilter, String, String)] = [
+            (.r25, "filter_disc_r25", l10n.tr("蓝天压至暴风墨黑，建筑与云层反差极强")),
+            (.bm,  "filter_disc_bm",  l10n.tr("柔化夜灯与高光晕染，保留暗部干净银盐质感")),
+            (.st,  "filter_disc_st",  l10n.tr("夜景路灯与金属反光自然生出四芒光学星辉"))
+        ]
+
+        return VStack(alignment: .leading, spacing: 16) {
+            sectionHeader(l10n.tr("5 款 Ag47+ 专属黑白胶卷"))
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(proStocks) { stock in
+                    VStack(alignment: .leading, spacing: 7) {
+                        ZStack(alignment: .bottomTrailing) {
+                            if let img = renderedFilmThumbs[stock.id] {
+                                Image(uiImage: img)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                                    .frame(height: 148)
+                                    .clipped()
+                            } else {
+                                Color(white: 0.10).frame(height: 148)
+                                    .overlay(ProgressView().tint(.white.opacity(0.5)))
+                            }
+                            if let boxImg = UIImage(named: stock.studioBoxAssetName) {
+                                Image(uiImage: boxImg)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                    .frame(width: 54, height: 42)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Color.white.opacity(0.28), lineWidth: 0.6))
+                                    .shadow(color: .black.opacity(0.7), radius: 4, y: 2)
+                                    .padding(6)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 5) {
+                                Text(stock.code)
+                                    .font(.system(size: 11.5, weight: .black, design: .monospaced))
+                                    .foregroundStyle(.white)
+                                Text(stock.displayName)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(warmTitanium)
+                                    .lineLimit(1)
+                            }
+                            Text(stock.summary)
+                                .font(.system(size: 10))
+                                .foregroundStyle(PlataColors.dimEngraving)
+                                .lineLimit(2)
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 4)
+                    }
+                    .padding(6)
+                    .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 0.7))
+                }
+            }
+
+            sectionHeader(l10n.tr("3 片 Ag47+ 特效光学滤镜"))
+
+            VStack(spacing: 10) {
+                ForEach(proFilters, id: \.0.rawValue) { item in
+                    let (flt, assetName, desc) = item
+                    HStack(spacing: 12) {
+                        ZStack(alignment: .bottomLeading) {
+                            if let img = renderedFilterThumbs[flt] {
+                                Image(uiImage: img)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                                    .frame(width: 116, height: 92)
+                                    .clipped()
+                            } else {
+                                Color(white: 0.10).frame(width: 116, height: 92)
+                                    .overlay(ProgressView().tint(.white.opacity(0.5)))
+                            }
+                            if let discImg = UIImage(named: assetName) {
+                                Image(uiImage: discImg)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                    .frame(width: 34, height: 34)
+                                    .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+                                    .padding(4)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(flt.localizedTitle)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(.white)
+                                Ag47ProMicroBadge(compact: true)
+                            }
+                            Text(desc)
+                                .font(.system(size: 11))
+                                .foregroundStyle(PlataColors.dimEngraving)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                    .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 0.7))
+                }
+            }
+        }
+    }
+
+    // MARK: - 2. Darkroom Toning, Custom Recipes & M1-M3 Memory Banks
+
+    private var darkroomAndMemoryContent: some View {
+        let tones: [(PaperToning, String, String)] = [
+            (.silver,   l10n.tr("纯银中性"), l10n.tr("清澈纯净黑白层次")),
+            (.selenium, l10n.tr("硒调深黑"), l10n.tr("冷润黑位更具立体感")),
+            (.warm,     l10n.tr("暖调相纸"), l10n.tr("温润奶油纸基与棕调"))
+        ]
+        return VStack(alignment: .leading, spacing: 16) {
+            sectionHeader(l10n.tr("暗房相纸调色与无限精修对比"))
+
+            HStack(spacing: 8) {
+                ForEach(tones, id: \.0.rawValue) { item in
+                    let (tone, title, note) = item
+                    VStack(spacing: 6) {
+                        if let img = renderedToneThumbs[tone] {
+                            Image(uiImage: img)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(height: 152)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        } else {
+                            Color(white: 0.10).frame(height: 152)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay(ProgressView().tint(.white.opacity(0.5)))
+                        }
+                        Text(title)
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundStyle(.white)
+                        Text(note)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(PlataColors.dimEngraving)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(6)
+                    .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 0.7))
+                }
+            }
+
+            sectionHeader(l10n.tr("M1–M3 机身记忆档 · 一键切换整套拍摄参数"))
+
+            VStack(spacing: 8) {
+                memoryPreviewRow("M1", free: true,  spec: "STREET 400 · 35mm · UV · 0.0EV")
+                memoryPreviewRow("M2", free: false, spec: "INFRA 400 · 28mm · R25 · -0.7EV")
+                memoryPreviewRow("M3", free: false, spec: "GRIT 3200 · 50mm · BM · +0.3EV")
+            }
+            .padding(12)
+            .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 0.7))
+
+            sectionHeader(l10n.tr("无限自定义配方回流相机"))
+            Text(l10n.tr("在暗房微调高光、暗部、反差、颗粒与调色后，可直接存为个人专属配方，立即出现在相机主取景器的胶卷滚轮中实时拍摄。"))
+                .font(.system(size: 11.5))
+                .foregroundStyle(PlataColors.dimEngraving)
+                .lineSpacing(2)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+    }
+
+    private func memoryPreviewRow(_ slot: String, free: Bool, spec: String) -> some View {
+        HStack(spacing: 10) {
+            Text(slot)
+                .font(.system(size: 12, weight: .black, design: .monospaced))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 24)
+                .background(free ? Color.white.opacity(0.14) : PlataColors.crimsonAccent.opacity(0.85), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            Text(spec)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(PlataColors.engravedLabel)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
+            if free {
+                Text(l10n.tr("免费"))
+                    .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(PlataColors.dimEngraving)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .lineSpacing(1.8)
+            } else {
+                Ag47ProMicroBadge(compact: true)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    // MARK: - 3. 5 Gallery Mounts + Brand Plaque ON/OFF Comparison
+
+    private var galleryMountsContent: some View {
+        let proMats: [PrintMatStyle] = [.filedCarrier, .filmStrip, .obsidianMat, .doubleRule, .instantPlate]
+
+        return VStack(alignment: .leading, spacing: 16) {
+            sectionHeader(l10n.tr("5 款 Ag47+ 博物馆展陈装裱"))
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(proMats) { mat in
+                    VStack(spacing: 6) {
+                        if let img = renderedMountThumbs[mat] {
+                            Image(uiImage: img)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(height: 158)
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        } else {
+                            Color(white: 0.10).frame(height: 158)
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .overlay(ProgressView().tint(.white.opacity(0.5)))
+                        }
+                        HStack(spacing: 5) {
+                            Text(mat.shortZh)
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundStyle(.white)
+                            Ag47ProMicroBadge(compact: true)
+                        }
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity)
+                    .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 0.7))
+                }
+            }
+
+            sectionHeader(l10n.tr("边框 • Ag47 署名显示对比（满幅原图始终无水印）"))
+
+            HStack(spacing: 10) {
+                plaqueCompareCard(image: renderedPlaqueCompare?.withBrand, title: l10n.tr("免费版 · 保留 • Ag47 署名"))
+                plaqueCompareCard(image: renderedPlaqueCompare?.clean, title: l10n.tr("Ag47+ · 纯净无署名 / 自定义留言"))
+            }
+        }
+    }
+
+    private func plaqueCompareCard(image: UIImage?, title: String) -> some View {
+        VStack(spacing: 6) {
+            if let img = image {
+                Image(uiImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(height: 160)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            } else {
+                Color(white: 0.10).frame(height: 160)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(ProgressView().tint(.white.opacity(0.5)))
+            }
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(PlataColors.engravedLabel)
+                .multilineTextAlignment(.center)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity)
+        .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 0.7))
+    }
+
+    // MARK: - 4. Real Rendered Archival Recipe Card Preview
+
+    private var recipeCardContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader(l10n.tr("双图流一键输出：洁净成片 + 可扫码配方分享卡"))
+
+            HStack(spacing: 10) {
+                VStack(spacing: 6) {
+                    if let img = renderedPrintThumb {
+                        Image(uiImage: img)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(height: 235)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    } else {
+                        Color(white: 0.10).frame(height: 235)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(ProgressView().tint(.white.opacity(0.5)))
+                    }
+                    Text(l10n.tr("图 1 · 洁净银盐成片"))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(PlataColors.engravedLabel)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(8)
+                .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                VStack(spacing: 6) {
+                    if let card = renderedRecipeCard {
+                        Image(uiImage: card)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(height: 235)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    } else {
+                        Color(white: 0.10).frame(height: 235)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(ProgressView().tint(.white.opacity(0.5)))
+                    }
+                    Text(l10n.tr("图 2 · 可扫码配方分享卡"))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(warmTitanium)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(8)
+                .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            }
+
+            Text(l10n.tr("发小红书 / Instagram 划两张图时，首图保持干净无字，第二张附带您本张照片的胶卷、滤镜、暗房参数与二维码；好友打开 Ag47 扫码即可一键复刻同款影调（扫码导入始终免费）。"))
+                .font(.system(size: 11.5))
+                .foregroundStyle(PlataColors.dimEngraving)
+                .lineSpacing(2)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+    }
+
+    private func sectionHeader(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            CrimsonPilotDot(size: 5.5, glow: false)
+            Text(text)
+                .font(.system(size: 12.5, weight: .bold))
+                .foregroundStyle(.white)
+        }
+    }
+
+    // MARK: - Fast Offscreen GPU Visual Rendering (zero binary bloat, 100% authentic outputs!)
+
+    @MainActor
+    private func renderShowcaseAssets() async {
+        let day = UIImage(named: "SampleReferencePhoto") ?? PlataStarterPhoto.create()
+        let night = UIImage(named: "SampleNightReferencePhoto") ?? day
+        let engine = MonochromeEngine.shared
+
+        switch kind {
+        case .filmsAndFilters:
+            let proStocks = FilmStock.builtInStocks.filter { !StoreManager.freeBuiltInStockIds.contains($0.id) }
+            for stock in proStocks {
+                if renderedFilmThumbs[stock.id] == nil {
+                    let cfg = MonochromeRenderConfig(params: stock.params, filter: .off, grainSeed: 19.0)
+                    if let img = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 440) {
+                        renderedFilmThumbs[stock.id] = img
+                    }
+                }
+            }
+            let baseStock = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) ?? FilmStock.builtInStocks[0]
+            for (flt, src) in [(OpticalColorFilter.r25, day), (.bm, night), (.st, night)] {
+                if renderedFilterThumbs[flt] == nil {
+                    let cfg = MonochromeRenderConfig(params: baseStock.params, filter: flt, grainSeed: 23.0)
+                    if let img = engine.renderFinalPrint(source: src, format: .threeFour, config: cfg, longEdge: 440) {
+                        renderedFilterThumbs[flt] = img
+                    }
+                }
+            }
+
+        case .darkroomAndMemory:
+            let baseStock = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) ?? FilmStock.builtInStocks[0]
+            for tone in [PaperToning.silver, .selenium, .warm] {
+                if renderedToneThumbs[tone] == nil {
+                    var p = baseStock.params
+                    p.toning = tone
+                    if tone == .selenium { p.grade = 1.2; p.shadows = -0.8 }
+                    if tone == .warm { p.highlights = 0.6; p.shadows = 0.5 }
+                    let cfg = MonochromeRenderConfig(params: p, filter: .off, grainSeed: 29.0)
+                    if let img = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 440) {
+                        renderedToneThumbs[tone] = img
+                    }
+                }
+            }
+
+        case .galleryMounts:
+            let baseStock = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) ?? FilmStock.builtInStocks[0]
+            let plaque = ExhibitionPlaqueSpec(
+                showFilmInfo: true,
+                showTonalSwatches: true,
+                showBrandStamp: true,
+                artistNote: "",
+                stockCode: baseStock.code,
+                filterCode: "UV",
+                toningCode: "SILVER",
+                paramsReadout: "",
+                dateStamp: "2026.12.10"
+            )
+            for mat in [PrintMatStyle.filedCarrier, .filmStrip, .obsidianMat, .doubleRule, .instantPlate] {
+                if renderedMountThumbs[mat] == nil {
+                    var p = baseStock.params
+                    p.matStyle = mat
+                    p.addDarkroomBorder = (mat != .fullBleed)
+                    let cfg = MonochromeRenderConfig(params: p, filter: .off, grainSeed: 31.0)
+                    if let img = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 520, plaque: plaque) {
+                        renderedMountThumbs[mat] = img
+                    }
+                }
+            }
+            if renderedPlaqueCompare == nil {
+                var p = baseStock.params
+                p.matStyle = .museumMat
+                p.addDarkroomBorder = true
+                let cfg = MonochromeRenderConfig(params: p, filter: .off, grainSeed: 31.0)
+                let cleanPlaque = ExhibitionPlaqueSpec(
+                    showFilmInfo: true,
+                    showTonalSwatches: true,
+                    showBrandStamp: false,
+                    artistNote: "EDITION 01/10",
+                    stockCode: baseStock.code,
+                    filterCode: "UV",
+                    toningCode: "SILVER",
+                    paramsReadout: "",
+                    dateStamp: "2026.12.10"
+                )
+                if let imgA = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 520, plaque: plaque),
+                   let imgB = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 520, plaque: cleanPlaque) {
+                    renderedPlaqueCompare = (imgA, imgB)
+                }
+            }
+
+        case .recipeCard:
+            let baseStock = FilmStock.builtInStocks.first(where: { $0.id == "infra_400" }) ?? FilmStock.builtInStocks[0]
+            let cfg = MonochromeRenderConfig(params: baseStock.params, filter: .off, grainSeed: 37.0)
+            if renderedPrintThumb == nil {
+                renderedPrintThumb = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 540)
+            }
+            if renderedRecipeCard == nil {
+                let payload = PlataRecipePayload(
+                    name: baseStock.displayName,
+                    baseStockId: baseStock.id,
+                    filter: .off,
+                    params: baseStock.params
+                )
+                renderedRecipeCard = DarkroomRecipeCardRenderer.renderCard(
+                    payload: payload,
+                    previewPrint: renderedPrintThumb ?? day
+                )
             }
         }
     }

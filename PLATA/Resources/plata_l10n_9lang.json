@@ -6505,5 +6505,695 @@
     "fr": "Masquer le panneau",
     "es": "Ocultar panel",
     "it": "Nascondi pannello"
+  },
+  "正在试看 %@ · Ag47+ 专属胶卷": {
+    "zh-Hant": "正在試看 %@ · Ag47+ 專屬底片",
+    "en": "Previewing %@ · Ag47+ Film",
+    "ja": "%@ を試写中・Ag47+ 専用フィルム",
+    "ko": "%@ 미리보기 중 · Ag47+ 전용 필름",
+    "de": "Vorschau %@ · Ag47+ Film",
+    "fr": "Aperçu %@ · Film Ag47+",
+    "es": "Vista previa %@ · Película Ag47+",
+    "it": "Anteprima %@ · Pellicola Ag47+"
+  },
+  "正在试看 %@ · Ag47+ 特效滤镜": {
+    "zh-Hant": "正在試看 %@ · Ag47+ 特效濾鏡",
+    "en": "Previewing %@ · Ag47+ Glass Filter",
+    "ja": "%@ を試写中・Ag47+ 特殊フィルター",
+    "ko": "%@ 미리보기 중 · Ag47+ 특수 필터",
+    "de": "Vorschau %@ · Ag47+ Glasfilter",
+    "fr": "Aperçu %@ · Filtre Ag47+",
+    "es": "Vista previa %@ · Filtro Ag47+",
+    "it": "Anteprima %@ · Filtro Ag47+"
+  },
+  "正在预览 %@ · Ag47+ 画廊装裱": {
+    "zh-Hant": "正在預覽 %@ · Ag47+ 畫廊裝裱",
+    "en": "Previewing %@ · Ag47+ Gallery Mount",
+    "ja": "%@ をプレビュー中・Ag47+ ギャラリー額装",
+    "ko": "%@ 미리보기 중 · Ag47+ 갤러리 액자",
+    "de": "Vorschau %@ · Ag47+ Galerierahmen",
+    "fr": "Aperçu %@ · Cadre Ag47+",
+    "es": "Vista previa %@ · Marco Ag47+",
+    "it": "Anteprima %@ · Cornice Ag47+"
+  },
+  "Ag47+ · 暗房配方分享卡": {
+    "zh-Hant": "Ag47+ · 暗房配方分享卡",
+    "en": "Ag47+ · Shareable Recipe Card",
+    "ja": "Ag47+ · 暗室レシピ共有カード",
+    "ko": "Ag47+ · 암실 레시피 공유 카드",
+    "de": "Ag47+ · Teilbare Rezeptkarte",
+    "fr": "Ag47+ · Carte Recette partageable",
+    "es": "Ag47+ · Tarjeta de receta",
+    "it": "Ag47+ · Scheda ricetta condivisibile"
+  },
+  "Ag47+ · 隐藏边框 • Ag47 落款": {
+    "zh-Hant": "Ag47+ · 隱藏邊框 • Ag47 落款",
+    "en": "Ag47+ · Hide Border • Ag47 Plaque",
+    "ja": "Ag47+ · 枠内 • Ag47 ロゴを非表示",
+    "ko": "Ag47+ · 테두리 • Ag47 각인 숨기기",
+    "de": "Ag47+ · Rahmen-Zeichen • Ag47 ausblenden",
+    "fr": "Ag47+ · Masquer la marque • Ag47",
+    "es": "Ag47+ · Ocultar firma • Ag47",
+    "it": "Ag47+ · Nascondi firma • Ag47"
+  },
+  "免费试印已用完 · 无限暗房导出": {
+    "zh-Hant": "免費試印已用完 · 無限暗房匯出",
+    "en": "Free Trial Prints Used · Unlimited Darkroom",
+    "ja": "無料試作プリント終了・無制限暗室書き出し",
+    "ko": "무료 체험 인화 소진 · 무제한 암실 내보내기",
+    "de": "Testabzüge aufgebraucht · Unbegrenzte Dunkelkammer",
+    "fr": "Tirages d'essai épuisés · Chambre noire illimitée",
+    "es": "Pruebas agotadas · Cuarto oscuro ilimitado",
+    "it": "Stampe di prova esaurite · Camera oscura illimitata"
+  },
+  "Ag47+ · 自定义调色配方": {
+    "zh-Hant": "Ag47+ · 自訂調色配方",
+    "en": "Ag47+ · Custom Recipes",
+    "ja": "Ag47+ · カスタムレシピ",
+    "ko": "Ag47+ · 커스텀 레시피",
+    "de": "Ag47+ · Eigene Rezepte",
+    "fr": "Ag47+ · Recettes personnalisées",
+    "es": "Ag47+ · Recetas propias",
+    "it": "Ag47+ · Ricette personalizzate"
+  },
+  "一次买断 · 解锁全部胶卷、滤镜与暗房": {
+    "zh-Hant": "一次買斷 · 解鎖全部底片、濾鏡與暗房",
+    "en": "Pay Once · Unlock Every Film, Filter & Darkroom",
+    "ja": "一度の買い切りで全フィルム・フィルター・暗室を解放",
+    "ko": "한 번의 결제로 모든 필름·필터·암실 잠금 해제",
+    "de": "Einmal zahlen · Alle Filme, Filter & Dunkelkammer",
+    "fr": "Achat unique · Tous les films, filtres et chambre noire",
+    "es": "Pago único · Todas las películas, filtros y cuarto oscuro",
+    "it": "Paga una volta · Tutte le pellicole, filtri e camera oscura"
+  },
+  "解锁 %@ 与全部 Ag47+ 权益": {
+    "zh-Hant": "解鎖 %@ 與全部 Ag47+ 權益",
+    "en": "Unlock %@ & All Ag47+ Features",
+    "ja": "%@ と全ての Ag47+ 機能を解放",
+    "ko": "%@ 및 모든 Ag47+ 기능 잠금 해제",
+    "de": "%@ & alle Ag47+ Funktionen freischalten",
+    "fr": "Débloquer %@ et tout Ag47+",
+    "es": "Desbloquear %@ y todo Ag47+",
+    "it": "Sblocca %@ e tutto Ag47+"
+  },
+  "解锁「%@」与全部 7 款画廊装裱": {
+    "zh-Hant": "解鎖「%@」與全部 7 款畫廊裝裱",
+    "en": "Unlock \"%@\" & All 7 Gallery Mounts",
+    "ja": "「%@」と全7種のギャラリー額装を解放",
+    "ko": "'%@' 및 7종 갤러리 액자 전체 해제",
+    "de": "„%@“ & alle 7 Galerierahmen freischalten",
+    "fr": "Débloquer « %@ » et les 7 cadres",
+    "es": "Desbloquear \"%@\" y los 7 marcos",
+    "it": "Sblocca \"%@\" e tutte le 7 cornici"
+  },
+  "解锁暗房配方分享卡与 7 阶色卡": {
+    "zh-Hant": "解鎖暗房配方分享卡與 7 階色卡",
+    "en": "Unlock Recipe Share Cards & 7-Step Swatch",
+    "ja": "暗室レシピ共有カード＆7階調チャートを解放",
+    "ko": "암실 레시피 공유 카드 및 7단계 색표 잠금 해제",
+    "de": "Rezept-Teilen-Karten & 7-Stufen-Graukeil",
+    "fr": "Cartes recette partageables & nuancier 7 tons",
+    "es": "Tarjetas de receta y escala de 7 tonos",
+    "it": "Schede ricetta condivisibili e scala a 7 toni"
+  },
+  "解锁隐藏边框署名与自定义作者留言": {
+    "zh-Hant": "解鎖隱藏邊框署名與自訂作者留言",
+    "en": "Hide Border Mark & Custom Artist Note",
+    "ja": "枠ロゴ非表示＆カスタム作家メモを解放",
+    "ko": "테두리 각인 숨김 및 작가 메모 잠금 해제",
+    "de": "Rahmen-Logo ausblenden & eigene Signatur",
+    "fr": "Masquer le logo de cadre & note d'artiste",
+    "es": "Ocultar firma del marco y nota de autor",
+    "it": "Nascondi firma cornice e nota d'autore"
+  },
+  "解除 5 张试印上限 · 无限暗房精修": {
+    "zh-Hant": "解除 5 張試印上限 · 無限暗房精修",
+    "en": "Remove 5-Print Limit · Unlimited Darkroom",
+    "ja": "5枚試作制限を解除・無制限暗室プリント",
+    "ko": "5장 체험 제한 해제 · 무제한 암실 인화",
+    "de": "5-Abzüge-Limit aufheben · Unbegrenzte Abzüge",
+    "fr": "Lever la limite de 5 tirages · Chambre noire illimitée",
+    "es": "Sin límite de 5 impresiones · Cuarto oscuro ilimitado",
+    "it": "Rimuovi il limite di 5 stampe · Camera oscura illimitata"
+  },
+  "无限保存自定义配方并同步至相机": {
+    "zh-Hant": "無限儲存自訂配方並同步至相機",
+    "en": "Save Unlimited Custom Recipes to Camera",
+    "ja": "無制限カスタムレシピ保存＆カメラ同期",
+    "ko": "무제한 커스텀 레시피 저장 및 카메라 동기화",
+    "de": "Unbegrenzte eigene Rezepte in der Kamera",
+    "fr": "Recettes personnalisées illimitées dans l'appareil",
+    "es": "Recetas propias ilimitadas en la cámara",
+    "it": "Salva ricette personalizzate illimitate in fotocamera"
+  },
+  "解锁 %@ 并导出": {
+    "zh-Hant": "解鎖 %@ 並匯出",
+    "en": "Unlock %@ & Export",
+    "ja": "%@ を解放して書き出す",
+    "ko": "%@ 잠금 해제 및 내보내기",
+    "de": "%@ freischalten & exportieren",
+    "fr": "Débloquer %@ et exporter",
+    "es": "Desbloquear %@ y exportar",
+    "it": "Sblocca %@ ed esporta"
+  },
+  "解锁「%@」并导出": {
+    "zh-Hant": "解鎖「%@」並匯出",
+    "en": "Unlock \"%@\" & Export",
+    "ja": "「%@」を解放して書き出す",
+    "ko": "'%@' 잠금 해제 및 내보내기",
+    "de": "„%@“ freischalten & exportieren",
+    "fr": "Débloquer « %@ » et exporter",
+    "es": "Desbloquear \"%@\" y exportar",
+    "it": "Sblocca \"%@\" ed esporta"
+  },
+  "解锁隐藏落款并导出": {
+    "zh-Hant": "解鎖隱藏落款並匯出",
+    "en": "Unlock Clean Border & Export",
+    "ja": "無銘額装を解放して書き出す",
+    "ko": "무각인 액자 해제 및 내보내기",
+    "de": "Reinen Rahmen freischalten & exportieren",
+    "fr": "Cadre sans logo et exporter",
+    "es": "Marco sin marca y exportar",
+    "it": "Cornice pulita ed esporta"
+  },
+  "解锁配方卡并导出": {
+    "zh-Hant": "解鎖配方卡並匯出",
+    "en": "Unlock Recipe Card & Export",
+    "ja": "レシピカードを解放して書き出す",
+    "ko": "레시피 카드 해제 및 내보내기",
+    "de": "Rezeptkarte freischalten & exportieren",
+    "fr": "Carte recette et exporter",
+    "es": "Tarjeta de receta y exportar",
+    "it": "Scheda ricetta ed esporta"
+  },
+  "试印用完 · 解锁无限冲印": {
+    "zh-Hant": "試印用完 · 解鎖無限沖印",
+    "en": "Trial Used · Unlock Unlimited",
+    "ja": "試作終了・無制限プリントを解放",
+    "ko": "체험 종료 · 무제한 인화 잠금 해제",
+    "de": "Test aufgebraucht · Unbegrenzt freischalten",
+    "fr": "Essais épuisés · Débloquer l'illimité",
+    "es": "Pruebas agotadas · Desbloquear ilimitado",
+    "it": "Prove esaurite · Sblocca illimitato"
+  },
+  "解锁 Ag47+ 并导出": {
+    "zh-Hant": "解鎖 Ag47+ 並匯出",
+    "en": "Unlock Ag47+ & Export",
+    "ja": "Ag47+ を解放して書き出す",
+    "ko": "Ag47+ 잠금 해제 및 내보내기",
+    "de": "Ag47+ freischalten & exportieren",
+    "fr": "Débloquer Ag47+ et exporter",
+    "es": "Desbloquear Ag47+ y exportar",
+    "it": "Sblocca Ag47+ ed esporta"
+  },
+  "当前底片含 Ag+ 效果（%@）": {
+    "zh-Hant": "目前底片含 Ag+ 效果（%@）",
+    "en": "Negative uses Ag+ (%@)",
+    "ja": "この写真は Ag+ 効果を使用中（%@）",
+    "ko": "이 사진에 Ag+ 효과 적용 중 (%@)",
+    "de": "Negativ nutzt Ag+ (%@)",
+    "fr": "Ce négatif utilise Ag+ (%@)",
+    "es": "Este negativo usa Ag+ (%@)",
+    "it": "Questo negativo usa Ag+ (%@)"
+  },
+  "切回免费卷": {
+    "zh-Hant": "切回免費卷",
+    "en": "Use Free Film",
+    "ja": "無料フィルムへ",
+    "ko": "무료 필름 전환",
+    "de": "Gratis-Film",
+    "fr": "Film gratuit",
+    "es": "Película gratis",
+    "it": "Pellicola gratis"
+  },
+  "已切换至免费胶卷 STREET 400 · 无滤镜": {
+    "zh-Hant": "已切換至免費底片 STREET 400 · 無濾鏡",
+    "en": "Switched to Free STREET 400 · Bare Lens",
+    "ja": "無料フィルム STREET 400・無フィルターに切替",
+    "ko": "무료 필름 STREET 400 · 무필터로 전환됨",
+    "de": "Auf Gratis-Film STREET 400 · Ohne Filter gewechselt",
+    "fr": "Basculé sur le film gratuit STREET 400 · Sans filtre",
+    "es": "Cambiado a STREET 400 gratis · Sin filtro",
+    "it": "Passato a STREET 400 gratis · Senza filtro"
+  },
+  "一次付款永久使用 · 零订阅 · 无月费 · 纯本地离线处理": {
+    "zh-Hant": "一次付款永久使用 · 零訂閱 · 無月費 · 純本地離線處理",
+    "en": "Pay once, own forever · Zero subscription · 100% offline processing",
+    "ja": "一度の支払いで永久利用・月額なし・完全オフライン処理",
+    "ko": "1회 결제 평생 소장 · 구독 없음 · 100% 오프라인 로컬 처리",
+    "de": "Einmal zahlen, dauerhaft nutzen · Kein Abo · 100 % offline",
+    "fr": "Payez une fois, gardez à vie · Zéro abonnement · 100 % hors ligne",
+    "es": "Paga una vez para siempre · Cero suscripciones · 100 % offline",
+    "it": "Paga una volta per sempre · Zero abbonamenti · 100% offline"
+  },
+  "一次买断 · 永久有效": {
+    "zh-Hant": "一次買斷 · 永久有效",
+    "en": "ONE-TIME · LIFETIME",
+    "ja": "買い切り・永久有効",
+    "ko": "1회 구매 · 평생 유효",
+    "de": "EINMALIG · DAUERHAFT",
+    "fr": "ACHAT UNIQUE · À VIE",
+    "es": "PAGO ÚNICO · DE POR VIDA",
+    "it": "UNA TANTUM · A VITA"
+  },
+  "免费版含 %d 张暗房试印（当前剩余 %d / %d 张）": {
+    "zh-Hant": "免費版含 %d 張暗房試印（目前剩餘 %d / %d 張）",
+    "en": "Free edition includes %d darkroom trial prints (%d / %d left)",
+    "ja": "無料版には暗室試作プリント %d 枚付属（残り %d / %d 枚）",
+    "ko": "무료판 암실 체험 인화 %d장 제공 (현재 %d / %d장 남음)",
+    "de": "Gratis-Edition inkl. %d Dunkelkammer-Testabzüge (%d / %d übrig)",
+    "fr": "L'édition gratuite inclut %d tirages d'essai (%d / %d restants)",
+    "es": "La versión gratis incluye %d pruebas de cuarto oscuro (%d / %d)",
+    "it": "Versione gratuita con %d stampe di prova (%d / %d rimaste)"
+  },
+  "升级 Ag47+ 包含以下权益": {
+    "zh-Hant": "升級 Ag47+ 包含以下權益",
+    "en": "Included in Ag47+",
+    "ja": "Ag47+ に含まれる特典",
+    "ko": "Ag47+ 포함 혜택",
+    "de": "In Ag47+ enthalten",
+    "fr": "Inclus dans Ag47+",
+    "es": "Incluido en Ag47+",
+    "it": "Incluso in Ag47+"
+  },
+  "点击任意项查看实拍图": {
+    "zh-Hant": "點擊任意項查看實拍圖",
+    "en": "Tap any item for visuals",
+    "ja": "タップで実写プレビュー",
+    "ko": "항목을 눌러 실사 보기",
+    "de": "Antippen für Vorschau",
+    "fr": "Toucher pour les aperçus",
+    "es": "Toca para ver ejemplos",
+    "it": "Tocca per le anteprime"
+  },
+  "效果图": {
+    "zh-Hant": "效果圖",
+    "en": "Preview",
+    "ja": "作例",
+    "ko": "예시",
+    "de": "Beispiel",
+    "fr": "Aperçu",
+    "es": "Ver",
+    "it": "Esempi"
+  },
+  "解锁全部 8 款黑白胶卷 + 6 片光学滤镜": {
+    "zh-Hant": "解鎖全部 8 款黑白底片 + 6 片光學濾鏡",
+    "en": "All 8 B&W Films + 6 Optical Glass Filters",
+    "ja": "全8種の白黒フィルム + 光学フィルター6種",
+    "ko": "전체 8종 흑백 필름 + 6종 광학 필터",
+    "de": "Alle 8 S/W-Filme + 6 optische Glasfilter",
+    "fr": "Les 8 films N&B + 6 filtres verre optique",
+    "es": "Las 8 películas B/N + 6 filtros de vidrio",
+    "it": "Tutte le 8 pellicole B/N + 6 filtri in vetro"
+  },
+  "免费版含 3 卷 3 镜；升级新增 5 款高阶胶卷（含红外 INFRA 400、粗粒 GRIT 3200）与 3 片特效滤镜（R25 红镜 / BM 黑柔 / ST 星芒）": {
+    "zh-Hant": "免費版含 3 卷 3 鏡；升級新增 5 款高階底片（含紅外 INFRA 400、粗粒 GRIT 3200）與 3 片特效濾鏡（R25 紅鏡 / BM 黑柔 / ST 星芒）",
+    "en": "Free includes 3 films & 3 filters; Ag47+ adds 5 specialty films (incl. INFRA 400 & GRIT 3200) and 3 specialty filters (R25 Red / BM Black Mist / ST Starburst)",
+    "ja": "無料版は3種フィルム＋3種フィルター；アップグレードで5種の上級フィルム（INFRA 400・GRIT 3200 含む）と3種の特殊フィルター（R25 / BM / ST）を追加",
+    "ko": "무료판 3종 필름+3종 필터 외에 고급 필름 5종(INFRA 400·GRIT 3200 포함)과 특수 필터 3종(R25/BM/ST) 추가 해제",
+    "de": "Gratis enthält 3 Filme & 3 Filter; Ag47+ ergänzt 5 Spezialfilme (inkl. INFRA 400, GRIT 3200) & 3 Spezialfilter (R25 / BM / ST)",
+    "fr": "Gratuit : 3 films & 3 filtres ; Ag47+ ajoute 5 films spéciaux (INFRA 400, GRIT 3200) et 3 filtres (R25 / BM / ST)",
+    "es": "Gratis incluye 3 películas y 3 filtros; Ag47+ añade 5 películas especiales (INFRA 400, GRIT 3200) y 3 filtros (R25 / BM / ST)",
+    "it": "Gratis include 3 pellicole e 3 filtri; Ag47+ aggiunge 5 pellicole speciali (INFRA 400, GRIT 3200) e 3 filtri (R25 / BM / ST)"
+  },
+  "无限暗房精修 · 自定义配方 · M1–M3 记忆档": {
+    "zh-Hant": "無限暗房精修 · 自訂配方 · M1–M3 記憶檔",
+    "en": "Unlimited Darkroom · Custom Recipes · M1–M3",
+    "ja": "無制限暗室プリント・カスタムレシピ・M1–M3",
+    "ko": "무제한 암실 · 커스텀 레시피 · M1–M3 메모리",
+    "de": "Unbegrenzte Dunkelkammer · Rezepte · M1–M3",
+    "fr": "Chambre noire illimitée · Recettes · M1–M3",
+    "es": "Cuarto oscuro ilimitado · Recetas · M1–M3",
+    "it": "Camera oscura illimitata · Ricette · M1–M3"
+  },
+  "解除 5 张试印上限，不限次数精修导出，无限保存个人调色配方回流相机，解锁全部 3 组快捷键记忆档": {
+    "zh-Hant": "解除 5 張試印上限，不限次數精修匯出，無限儲存個人調色配方回流相機，解鎖全部 3 組快捷鍵記憶檔",
+    "en": "Removes the 5-print cap, saves unlimited custom recipes back to your camera dial, and unlocks all 3 quick memory banks (M1–M3)",
+    "ja": "5枚試作上限を解除し無制限プリント、カスタムレシピをカメラへ無制限保存、M1–M3 全3メモリーを解放",
+    "ko": "5장 제한 해제, 무제한 정밀 보정/내보내기, 커스텀 레시피 카메라 저장, M1–M3 전체 메모리 잠금 해제",
+    "de": "Hebt das 5-Abzüge-Limit auf, speichert unbegrenzt eigene Rezepte im Kamera-Wahlrad und schaltet M1–M3 frei",
+    "fr": "Lève la limite de 5 tirages, enregistre des recettes illimitées dans l'appareil et débloque M1–M3",
+    "es": "Elimina el límite de 5 pruebas, guarda recetas ilimitadas en la cámara y desbloquea M1–M3",
+    "it": "Rimuove il limite di 5 stampe, salva ricette illimitate in fotocamera e sblocca M1–M3"
+  },
+  "解锁全部 7 款画廊装裱 · 自由隐藏边框署名": {
+    "zh-Hant": "解鎖全部 7 款畫廊裝裱 · 自由隱藏邊框署名",
+    "en": "All 7 Gallery Mounts · Hide Border Mark",
+    "ja": "全7種のギャラリー額装・枠ロゴ非表示",
+    "ko": "전체 7종 갤러리 액자 · 테두리 각인 숨김",
+    "de": "Alle 7 Galerierahmen · Rahmen-Logo ausblendbar",
+    "fr": "Les 7 cadres galerie · Masquer le logo de cadre",
+    "es": "Los 7 marcos de galería · Ocultar firma de marco",
+    "it": "Tutte le 7 cornici · Nascondi firma cornice"
+  },
+  "在满幅与画廊白卡之外，新增 5 款展陈边框（手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片），支持隐藏边框 • Ag47 署名（满幅原图始终无水印）": {
+    "zh-Hant": "在滿幅與畫廊白卡之外，新增 5 款展陳邊框（手工銼邊、135 齒孔、暗房黑卡、典藏雙線、即影展片），支援隱藏邊框 • Ag47 署名（滿幅原圖始終無浮水印）",
+    "en": "Adds 5 exhibition mounts beyond Full Bleed & White Mat (Filed Negative, 135 Sprocket, Dark Mat, Double Rule, Instant Plate) plus hiding the border • Ag47 mark (full-bleed is always watermark-free)",
+    "ja": "フルブリードと白台紙に加え5種の展覧会額装を追加、枠内の • Ag47 ロゴも非表示可能（フルブリードは常に無透かし）",
+    "ko": "풀블리드·화이트 매트 외 5종 전시 액자 추가 및 테두리 • Ag47 각인 숨김 지원 (풀블리드는 항상 무워터마크)",
+    "de": "Ergänzt 5 Ausstellungsrahmen zusätzlich zu Randlos & Weiß-Passepartout sowie Ausblenden des • Ag47 Zeichens (randlos immer ohne Wasserzeichen)",
+    "fr": "Ajoute 5 cadres d'exposition et permet de masquer la marque • Ag47 sur la bordure (plein cadre toujours sans filigrane)",
+    "es": "Añade 5 marcos de exposición y permite ocultar la marca • Ag47 en el borde (sin bordes siempre sin marca de agua)",
+    "it": "Aggiunge 5 cornici espositive e consente di nascondere il marchio • Ag47 sul bordo (pieno formato sempre senza filigrana)"
+  },
+  "生成暗房配方分享卡与 7 阶影调色卡": {
+    "zh-Hant": "產生暗房配方分享卡與 7 階影調色卡",
+    "en": "Generate Recipe Share Card & 7-Step Swatch",
+    "ja": "暗室レシピ共有カード＆7階調チャート生成",
+    "ko": "암실 레시피 공유 카드 및 7단계 톤 차트 생성",
+    "de": "Rezept-Teilen-Karte & 7-Stufen-Graukeil",
+    "fr": "Générer carte recette & nuancier 7 tons",
+    "es": "Generar tarjeta de receta y escala de 7 tonos",
+    "it": "Genera scheda ricetta e scala a 7 toni"
+  },
+  "导出照片时可同步生成带二维码的配方分享卡与色卡，方便分享参数给好友（扫码导入他人配方始终免费）": {
+    "zh-Hant": "匯出照片時可同步產生帶二維碼的配方分享卡與色卡，方便分享參數給好友（掃碼匯入他人配方始終免費）",
+    "en": "Export a scannable QR recipe & tonal swatch card alongside your print to share settings with friends (importing others' cards is always free)",
+    "ja": "書き出し時にQRコード付きレシピカード＆階調チャートを同時生成（他者のレシピ読み込みは常に無料）",
+    "ko": "사진 내보내기 시 QR 레시피 카드와 톤 차트를 함께 생성해 공유 (타인 레시피 가져오기는 항상 무료)",
+    "de": "Exportiert eine scanbare QR-Rezept- & Graukeilkarte zum Teilen mit Freunden (Import bleibt immer kostenlos)",
+    "fr": "Exporte une carte recette QR & nuancier avec votre tirage (l'importation des recettes d'autrui reste toujours gratuite)",
+    "es": "Exporta una tarjeta QR de receta y escala tonal junto a tu foto (importar recetas de otros siempre es gratis)",
+    "it": "Esporta una scheda QR ricetta e scala toni insieme alla foto (importare le ricette altrui è sempre gratis)"
+  },
+  "5 款高阶胶卷 + 3 片特效滤镜": {
+    "zh-Hant": "5 款高階底片 + 3 片特效濾鏡",
+    "en": "5 Specialty Films + 3 Glass Filters",
+    "ja": "5種の上級フィルム + 3種の特殊フィルター",
+    "ko": "고급 필름 5종 + 특수 필터 3종",
+    "de": "5 Spezialfilme + 3 Glasfilter",
+    "fr": "5 films spéciaux + 3 filtres verre",
+    "es": "5 películas especiales + 3 filtros",
+    "it": "5 pellicole speciali + 3 filtri"
+  },
+  "无限暗房精修与 M1–M3 记忆档": {
+    "zh-Hant": "無限暗房精修與 M1–M3 記憶檔",
+    "en": "Unlimited Darkroom & M1–M3 Banks",
+    "ja": "無制限暗室プリント＆M1–M3 メモリー",
+    "ko": "무제한 암실 및 M1–M3 메모리",
+    "de": "Unbegrenzte Dunkelkammer & M1–M3",
+    "fr": "Chambre noire illimitée & M1–M3",
+    "es": "Cuarto oscuro ilimitado y M1–M3",
+    "it": "Camera oscura illimitata e M1–M3"
+  },
+  "5 款画廊装裱与自由隐藏署名": {
+    "zh-Hant": "5 款畫廊裝裱與自由隱藏署名",
+    "en": "5 Gallery Mounts & Clean Borders",
+    "ja": "5種のギャラリー額装＆無銘表示",
+    "ko": "5종 갤러리 액자 및 무각인 설정",
+    "de": "5 Galerierahmen & reine Ränder",
+    "fr": "5 cadres galerie & bordures épurées",
+    "es": "5 marcos de galería y bordes limpios",
+    "it": "5 cornici da galleria e bordi puliti"
+  },
+  "暗房配方分享卡与 7 阶色卡": {
+    "zh-Hant": "暗房配方分享卡與 7 階色卡",
+    "en": "Recipe Share Card & 7-Step Swatch",
+    "ja": "暗室レシピ共有カード＆7階調チャート",
+    "ko": "암실 레시피 공유 카드 및 7단계 색표",
+    "de": "Rezept-Teilen-Karte & 7-Stufen-Graukeil",
+    "fr": "Carte recette & nuancier 7 tons",
+    "es": "Tarjeta de receta y escala de 7 tonos",
+    "it": "Scheda ricetta e scala a 7 toni"
+  },
+  "以下均为 Ag47 引擎实时渲染的真实成像效果预览": {
+    "zh-Hant": "以下均為 Ag47 引擎即時算繪的真實成像效果預覽",
+    "en": "Real silver-gelatin previews rendered live by the Ag47 engine",
+    "ja": "すべて Ag47 エンジンでリアルタイム演算した実写プレビュー",
+    "ko": "모두 Ag47 엔진이 실시간 렌더링한 실제 결과물 미리보기입니다",
+    "de": "Echte Silber-Vorschauen, live berechnet von der Ag47 Engine",
+    "fr": "Aperçus argentiques réels calculés en direct par Ag47",
+    "es": "Vistas previas reales renderizadas en directo por Ag47",
+    "it": "Anteprime reali renderizzate dal vivo dal motore Ag47"
+  },
+  "不限次数精细调色、保存配方回流相机、3 组快捷键一键切换": {
+    "zh-Hant": "不限次數精細調色、儲存配方回流相機、3 組快捷鍵一鍵切換",
+    "en": "Unlimited toning, custom camera dial recipes & 3 instant memory banks",
+    "ja": "無制限トーン調整・レシピのカメラ同期・3メモリー瞬時切替",
+    "ko": "무제한 톤 보정, 커스텀 레시피 저장, 3개 메모리 원탭 전환",
+    "de": "Unbegrenzte Tonung, eigene Rezepte & 3 Schnell-Speicher",
+    "fr": "Virages illimités, recettes perso et 3 mémoires instantanées",
+    "es": "Virados ilimitados, recetas propias y 3 bancos de memoria",
+    "it": "Viraggi illimitati, ricette personali e 3 banchi memoria"
+  },
+  "以下为 5 款 Ag47+ 展陈装裱及无落款展陈的真实成片效果": {
+    "zh-Hant": "以下為 5 款 Ag47+ 展陳裝裱及無落款展陳的真實成片效果",
+    "en": "Real exhibition previews of all 5 Ag47+ mounts & clean unbranded borders",
+    "ja": "全5種の Ag47+ 額装と無銘フレームの実際の書き出しイメージ",
+    "ko": "5종 Ag47+ 전시 액자와 무각인 테두리의 실제 출력 미리보기",
+    "de": "Echte Ausstellungs-Vorschau aller 5 Ag47+ Rahmen & ohne Logo",
+    "fr": "Aperçus réels des 5 cadres Ag47+ et des bordures sans logo",
+    "es": "Vista real de los 5 marcos Ag47+ y bordes sin firma",
+    "it": "Anteprima reale delle 5 cornici Ag47+ e bordi senza marchio"
+  },
+  "导出照片时可附带一张带二维码与 7 阶色卡的暗房配方海报": {
+    "zh-Hant": "匯出照片時可附帶一張帶二維碼與 7 階色卡的暗房配方海報",
+    "en": "Export a collectible QR recipe & tonal swatch poster alongside your photo",
+    "ja": "写真書き出し時にQRと7階調チャート付きレシピカードを同時出力",
+    "ko": "사진 내보내기 시 QR과 7단계 색표가 담긴 레시피 포스터 동시 생성",
+    "de": "Exportiere ein QR-Rezept- & Graukeil-Poster zusammen mit deinem Foto",
+    "fr": "Exportez un poster recette QR & nuancier avec votre photo",
+    "es": "Exporta un póster QR de receta y escala tonal con tu foto",
+    "it": "Esporta un poster QR ricetta e scala toni insieme alla tua foto"
+  },
+  "5 款 Ag47+ 专属黑白胶卷": {
+    "zh-Hant": "5 款 Ag47+ 專屬黑白底片",
+    "en": "5 Ag47+ Specialty B&W Films",
+    "ja": "5種の Ag47+ 専用白黒フィルム",
+    "ko": "5종 Ag47+ 전용 흑백 필름",
+    "de": "5 Ag47+ Spezial-S/W-Filme",
+    "fr": "5 films N&B spéciaux Ag47+",
+    "es": "5 películas B/N especiales Ag47+",
+    "it": "5 pellicole B/N speciali Ag47+"
+  },
+  "3 片 Ag47+ 特效光学滤镜": {
+    "zh-Hant": "3 片 Ag47+ 特效光學濾鏡",
+    "en": "3 Ag47+ Specialty Glass Filters",
+    "ja": "3種の Ag47+ 特殊光学フィルター",
+    "ko": "3종 Ag47+ 특수 광학 필터",
+    "de": "3 Ag47+ Spezial-Glasfilter",
+    "fr": "3 filtres verre spéciaux Ag47+",
+    "es": "3 filtros de vidrio especiales Ag47+",
+    "it": "3 filtri in vetro speciali Ag47+"
+  },
+  "蓝天压至暴风墨黑，建筑与云层反差极强": {
+    "zh-Hant": "藍天壓至暴風墨黑，建築與雲層反差極強",
+    "en": "Turns blue skies storm-black with dramatic architectural & cloud contrast",
+    "ja": "青空を嵐の漆黒へ落とし込み、建築と雲のコントラストを際立たせる",
+    "ko": "파란 하늘을 먹빛으로 눌러 건축물과 구름의 강한 대비 연출",
+    "de": "Färbt blauen Himmel sturmschwarz mit dramatischem Kontrast",
+    "fr": "Assombrit le ciel bleu en noir d'orage au contraste saisissant",
+    "es": "Oscurece el cielo azul a negro tormenta con contraste dramático",
+    "it": "Scurisce il cielo blu in nero tempesta con contrasto drammatico"
+  },
+  "柔化夜灯与高光晕染，保留暗部干净银盐质感": {
+    "zh-Hant": "柔化夜燈與高光暈染，保留暗部乾淨銀鹽質感",
+    "en": "Softens streetlamps & specular highlights while keeping crisp shadows",
+    "ja": "街灯やハイライトを柔らかく滲ませ、暗部の質感はクリアに維持",
+    "ko": "야간 조명과 하이라이트를 부드럽게 번지게 하며 암부 질감 유지",
+    "de": "Weicht Lichter filmisch auf bei klaren, sauberen Schatten",
+    "fr": "Adoucit les halos nocturnes tout en préservant des ombres nettes",
+    "es": "Suaviza farolas y altas luces manteniendo sombras limpias",
+    "it": "Ammorbidisce luci notturne e riflessi mantenendo ombre nitide"
+  },
+  "夜景路灯与金属反光自然生出四芒光学星辉": {
+    "zh-Hant": "夜景路燈與金屬反光自然生出四芒光學星輝",
+    "en": "Creates crisp 4-point optical starbursts on night lights & specular glints",
+    "ja": "夜景の光源や反射に繊細な4条クロス光芒を自然に生成",
+    "ko": "야경 가로등과 금속 반사광에 자연스러운 4갈래 광학 빛갈라짐",
+    "de": "Erzeugt feine 4-strahlige optische Lichtsterne an Nachtlichtern",
+    "fr": "Crée de fines étoiles optiques à 4 branches sur les lumières nocturnes",
+    "es": "Genera destellos ópticos de 4 puntas en luces nocturnas",
+    "it": "Crea stelle ottiche a 4 punte su luci notturne e riflessi"
+  },
+  "暗房相纸调色与无限精修对比": {
+    "zh-Hant": "暗房相紙調色與無限精修對比",
+    "en": "Darkroom Paper Toning Comparison",
+    "ja": "暗室印画紙トーニング比較",
+    "ko": "암실 인화지 조색 비교",
+    "de": "Dunkelkammer-Tonung im Vergleich",
+    "fr": "Comparaison des virages papier",
+    "es": "Comparación de virados de papel",
+    "it": "Confronto viraggi carta"
+  },
+  "纯银中性": {
+    "zh-Hant": "純銀中性",
+    "en": "Pure Silver",
+    "ja": "純銀ニュートラル",
+    "ko": "순은 뉴트럴",
+    "de": "Reinsilber",
+    "fr": "Argent pur",
+    "es": "Plata pura",
+    "it": "Argento puro"
+  },
+  "清澈纯净黑白层次": {
+    "zh-Hant": "清澈純淨黑白層次",
+    "en": "Crisp neutral tonal scale",
+    "ja": "クリアで純粋なモノクロ階調",
+    "ko": "맑고 깨끗한 흑백 계조",
+    "de": "Klare neutrale Graustufen",
+    "fr": "Gamme neutre et cristalline",
+    "es": "Escala tonal limpia y neutra",
+    "it": "Scala tonale nitida e neutra"
+  },
+  "硒调深黑": {
+    "zh-Hant": "硒調深黑",
+    "en": "Selenium",
+    "ja": "セレン深黒",
+    "ko": "셀레늄 딥블랙",
+    "de": "Selentonung",
+    "fr": "Sélénium",
+    "es": "Selenio",
+    "it": "Selenio"
+  },
+  "冷润黑位更具立体感": {
+    "zh-Hant": "冷潤黑位更具立體感",
+    "en": "Cooler D-max depth & punch",
+    "ja": "冷たく深い黒位で立体感を強調",
+    "ko": "깊고 차가운 블랙으로 입체감 강화",
+    "de": "Tiefe, kühle Schwärzen",
+    "fr": "Noirs profonds et sculptés",
+    "es": "Negros profundos y fríos",
+    "it": "Neri profondi e scolpiti"
+  },
+  "暖调相纸": {
+    "zh-Hant": "暖調相紙",
+    "en": "Warm Baryta",
+    "ja": "温調バライタ",
+    "ko": "웜톤 바라이타",
+    "de": "Warmton-Baryt",
+    "fr": "Baryté chaud",
+    "es": "Baritado cálido",
+    "it": "Baritata calda"
+  },
+  "温润奶油纸基与棕调": {
+    "zh-Hant": "溫潤奶油紙基與棕調",
+    "en": "Creamy warm base & sepia shadows",
+    "ja": "温かなクリーム紙基とブラウン調",
+    "ko": "따뜻한 크림 톤과 부드러운 브라운",
+    "de": "Cremige Basis & warme Schatten",
+    "fr": "Base crème & ombres chaudes",
+    "es": "Base crema y sombras cálidas",
+    "it": "Base crema e ombre calde"
+  },
+  "M1–M3 机身记忆档 · 一键切换整套拍摄参数": {
+    "zh-Hant": "M1–M3 機身記憶檔 · 一鍵切換整套拍攝參數",
+    "en": "M1–M3 Memory Banks · 1-Tap Full Setup Switch",
+    "ja": "M1–M3 ボディメモリー・設定一式をワンタップ切替",
+    "ko": "M1–M3 바디 메모리 · 촬영 세팅 원탭 전환",
+    "de": "M1–M3 Kameraspeicher · 1-Tap Setup-Wechsel",
+    "fr": "Mémoires M1–M3 · Changement complet en 1 clic",
+    "es": "Bancos M1–M3 · Cambio completo en 1 toque",
+    "it": "Memorie M1–M3 · Cambio completo in 1 tocco"
+  },
+  "免费": {
+    "zh-Hant": "免費",
+    "en": "Free",
+    "ja": "無料",
+    "ko": "무료",
+    "de": "Gratis",
+    "fr": "Gratuit",
+    "es": "Gratis",
+    "it": "Gratis"
+  },
+  "无限自定义配方回流相机": {
+    "zh-Hant": "無限自訂配方回流相機",
+    "en": "Unlimited Custom Recipes on Camera Dial",
+    "ja": "無制限カスタムレシピをカメラへ同期",
+    "ko": "무제한 커스텀 레시피 카메라 동기화",
+    "de": "Unbegrenzte eigene Rezepte im Wahlrad",
+    "fr": "Recettes perso illimitées dans l'appareil",
+    "es": "Recetas propias ilimitadas en cámara",
+    "it": "Ricette personali illimitate in fotocamera"
+  },
+  "在暗房微调高光、暗部、反差、颗粒与调色后，可直接存为个人专属配方，立即出现在相机主取景器的胶卷滚轮中实时拍摄。": {
+    "zh-Hant": "在暗房微調高光、暗部、反差、顆粒與調色後，可直接存為個人專屬配方，立即出現在相機主取景器的底片滾輪中即時拍攝。",
+    "en": "Save your darkroom highlights, shadows, grade, grain & toning as personal recipes that appear right on your camera film dial for live shooting.",
+    "ja": "暗室で調整したハイライト・シャドウ・号数・粒子・トーニングを個人レシピとして保存し、カメラのフィルムダイヤルから即座に撮影可能。",
+    "ko": "암실에서 조절한 하이라이트·암부·계조·입자·조색을 나만의 레시피로 저장해 카메라 필름 다이얼에서 즉시 촬영할 수 있습니다.",
+    "de": "Speichere deine Dunkelkammer-Einstellungen als eigene Rezepte direkt im Kamera-Filmwahlrad für Live-Aufnahmen.",
+    "fr": "Enregistrez vos réglages de chambre noire comme recettes personnelles directement sur la molette film de l'appareil.",
+    "es": "Guarda tus ajustes de cuarto oscuro como recetas personales directamente en el dial de película de la cámara.",
+    "it": "Salva le regolazioni della camera oscura come ricette personali direttamente sulla ghiera pellicole della fotocamera."
+  },
+  "5 款 Ag47+ 博物馆展陈装裱": {
+    "zh-Hant": "5 款 Ag47+ 博物館展陳裝裱",
+    "en": "5 Ag47+ Exhibition Gallery Mounts",
+    "ja": "5種の Ag47+ 美術館展示額装",
+    "ko": "5종 Ag47+ 미술관 전시 액자",
+    "de": "5 Ag47+ Ausstellungsrahmen",
+    "fr": "5 cadres d'exposition Ag47+",
+    "es": "5 marcos de exposición Ag47+",
+    "it": "5 cornici espositive Ag47+"
+  },
+  "边框 • Ag47 署名显示对比（满幅原图始终无水印）": {
+    "zh-Hant": "邊框 • Ag47 署名顯示對比（滿幅原圖始終無浮水印）",
+    "en": "Border • Ag47 Plaque Comparison (Full-Bleed Always Watermark-Free)",
+    "ja": "枠内 • Ag47 ロゴ比較（フルブリードは常に無透かし）",
+    "ko": "테두리 • Ag47 각인 비교 (풀블리드는 항상 무워터마크)",
+    "de": "Rahmen-Zeichen Vergleich (Randlos immer ohne Wasserzeichen)",
+    "fr": "Comparaison marque • Ag47 (Plein cadre toujours sans filigrane)",
+    "es": "Comparación marca • Ag47 (Sin bordes siempre sin marca)",
+    "it": "Confronto marchio • Ag47 (Pieno formato sempre senza filigrana)"
+  },
+  "免费版 · 保留 • Ag47 署名": {
+    "zh-Hant": "免費版 · 保留 • Ag47 署名",
+    "en": "Free · Keeps • Ag47 Mark",
+    "ja": "無料版・• Ag47 署名あり",
+    "ko": "무료판 · • Ag47 각인 유지",
+    "de": "Gratis · Mit • Ag47 Zeichen",
+    "fr": "Gratuit · Avec marque • Ag47",
+    "es": "Gratis · Con firma • Ag47",
+    "it": "Gratis · Con marchio • Ag47"
+  },
+  "Ag47+ · 纯净无署名 / 自定义留言": {
+    "zh-Hant": "Ag47+ · 純淨無署名 / 自訂留言",
+    "en": "Ag47+ · Clean / Custom Note",
+    "ja": "Ag47+・無銘 / カスタム署名",
+    "ko": "Ag47+ · 무각인 / 작가 서명",
+    "de": "Ag47+ · Ohne Logo / Signatur",
+    "fr": "Ag47+ · Sans logo / Note perso",
+    "es": "Ag47+ · Sin firma / Nota propia",
+    "it": "Ag47+ · Senza logo / Nota"
+  },
+  "双图流一键输出：洁净成片 + 可扫码配方分享卡": {
+    "zh-Hant": "雙圖流一鍵輸出：潔淨成片 + 可掃碼配方分享卡",
+    "en": "Dual-Slide Export: Clean Print + Scannable Recipe Card",
+    "ja": "2枚同時書き出し：無透かし本写真 + QRレシピカード",
+    "ko": "듀얼 출력: 깔끔한 원본 사진 + QR 레시피 공유 카드",
+    "de": "Doppel-Export: Reiner Abzug + scanbare Rezeptkarte",
+    "fr": "Double export : Tirage pur + Carte recette QR",
+    "es": "Exportación dual: Foto limpia + Tarjeta QR de receta",
+    "it": "Doppio export: Stampa pulita + Scheda QR ricetta"
+  },
+  "图 1 · 洁净银盐成片": {
+    "zh-Hant": "圖 1 · 潔淨銀鹽成片",
+    "en": "Slide 1 · Clean Silver Print",
+    "ja": "1枚目・潔浄モノクロ写真",
+    "ko": "1번 · 깔끔한 흑백 사진",
+    "de": "Bild 1 · Reiner Silberabzug",
+    "fr": "Vue 1 · Tirage argentique pur",
+    "es": "Foto 1 · Copia limpia",
+    "it": "Foto 1 · Stampa pulita"
+  },
+  "图 2 · 可扫码配方分享卡": {
+    "zh-Hant": "圖 2 · 可掃碼配方分享卡",
+    "en": "Slide 2 · QR Recipe Card",
+    "ja": "2枚目・QRレシピ共有カード",
+    "ko": "2번 · QR 레시피 공유 카드",
+    "de": "Bild 2 · QR-Rezeptkarte",
+    "fr": "Vue 2 · Carte recette QR",
+    "es": "Foto 2 · Tarjeta QR receta",
+    "it": "Foto 2 · Scheda QR ricetta"
+  },
+  "发小红书 / Instagram 划两张图时，首图保持干净无字，第二张附带您本张照片的胶卷、滤镜、暗房参数与二维码；好友打开 Ag47 扫码即可一键复刻同款影调（扫码导入始终免费）。": {
+    "zh-Hant": "發小紅書 / Instagram 滑兩張圖時，首圖保持乾淨無字，第二張附帶您本張照片的底片、濾鏡、暗房參數與二維碼；好友打開 Ag47 掃碼即可一鍵復刻同款影調（掃碼匯入始終免費）。",
+    "en": "Post clean photography on slide 1 and attach your film, filter, darkroom settings & QR code on slide 2. Friends can scan in Ag47 to recreate your look in 1 tap (importing is always free).",
+    "ja": "SNS の2枚投稿に最適。1枚目は文字なしの本写真、2枚目にフィルム・フィルター・暗室設定とQRコードを収録。友人は Ag47 でスキャンするだけで同じ階調を再現できます（読み込みは常に無料）。",
+    "ko": "SNS 2장 게시물에 최적화: 첫 장은 깨끗한 사진, 둘째 장은 필름·필터·암실 파라미터와 QR 카드로 공유하세요. 친구가 Ag47에서 스캔하면 1초 만에 복제됩니다(가져오기 무료).",
+    "de": "Perfekt für 2-Slide-Posts: Slide 1 bleibt pur, Slide 2 zeigt Film, Filter, Dunkelkammer-Werte & QR-Code zum 1-Tap-Import für Freunde (Import immer kostenlos).",
+    "fr": "Idéal en carrousel 2 vues : vue 1 sans texte, vue 2 avec film, filtre, réglages et QR code scannable dans Ag47 en 1 clic (importation toujours gratuite).",
+    "es": "Ideal para carrusel de 2 fotos: la primera limpia y la segunda con película, filtro, ajustes y código QR escaneable en Ag47 (importar siempre es gratis).",
+    "it": "Perfetto per post a 2 foto: la prima pulita e la seconda con pellicola, filtro, parametri e QR code scansionabile in Ag47 (importazione sempre gratis)."
   }
 }
