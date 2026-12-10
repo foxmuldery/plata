@@ -259,8 +259,8 @@ struct DarkroomPaywallSheet: View {
                         tappableFeatureRow(
                             kind: .galleryMounts,
                             icon: "photo.artframe",
-                            title: l10n.tr("解锁全部 7 款画廊装裱 · 自由隐藏边框署名"),
-                            detail: l10n.tr("在满幅与画廊白卡之外，新增 5 款展陈边框（手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片），支持隐藏边框 • Ag47 署名（满幅原图始终无水印）")
+                            title: l10n.tr("解锁全部 7 款画廊装裱 · 自定义个人署名"),
+                            detail: l10n.tr("在满幅与画廊白卡之外，新增 5 款展陈边框（手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片）；可在展签区添加个人署名与作品留言，也可一键隐藏边框 • Ag47 落款（满幅原图始终无水印）")
                         )
                         dividerLine.padding(.horizontal, 14)
                         tappableFeatureRow(
@@ -458,7 +458,7 @@ struct Ag47FeatureShowcaseSheet: View {
         switch kind {
         case .filmsAndFilters:   return l10n.tr("5 款高阶胶卷 + 3 片特效滤镜")
         case .darkroomAndMemory: return l10n.tr("无限暗房精修与 M1–M3 记忆档")
-        case .galleryMounts:     return l10n.tr("5 款画廊装裱与自由隐藏署名")
+        case .galleryMounts:     return l10n.tr("5 款画廊装裱与自定义个人署名")
         case .recipeCard:        return l10n.tr("暗房配方分享卡与 7 阶色卡")
         }
     }
@@ -772,11 +772,11 @@ struct Ag47FeatureShowcaseSheet: View {
                 }
             }
 
-            sectionHeader(l10n.tr("边框 • Ag47 署名显示对比（满幅原图始终无水印）"))
+            sectionHeader(l10n.tr("边框个人署名与隐藏落款对比（满幅原图始终无水印）"))
 
             HStack(spacing: 10) {
-                plaqueCompareCard(image: renderedPlaqueCompare?.withBrand, title: l10n.tr("免费版 · 保留 • Ag47 署名"))
-                plaqueCompareCard(image: renderedPlaqueCompare?.clean, title: l10n.tr("Ag47+ · 纯净无署名 / 自定义留言"))
+                plaqueCompareCard(image: renderedPlaqueCompare?.withBrand, title: l10n.tr("免费版 · 保留 • Ag47 落款"))
+                plaqueCompareCard(image: renderedPlaqueCompare?.clean, title: l10n.tr("Ag47+ · 添加个人署名 / 隐藏落款"))
             }
         }
     }

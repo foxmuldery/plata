@@ -7285,5 +7285,65 @@
     "fr": "Inclus dans la version complète",
     "es": "Incluido en la versión completa",
     "it": "Incluso nella versione completa"
+  },
+  "解锁全部 7 款画廊装裱 · 自定义个人署名": {
+    "zh-Hant": "解鎖全部 7 款畫廊裝裱 · 自訂個人署名",
+    "en": "All 7 Gallery Mounts · Custom Signature",
+    "ja": "全7種のギャラリー額装・個人署名＆無銘対応",
+    "ko": "전체 7종 갤러리 액자 · 개인 서명 추가",
+    "de": "Alle 7 Galerierahmen · Eigene Signatur",
+    "fr": "Les 7 cadres galerie · Signature personnelle",
+    "es": "Los 7 marcos de galería · Firma personal",
+    "it": "Tutte le 7 cornici · Firma personale"
+  },
+  "在满幅与画廊白卡之外，新增 5 款展陈边框（手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片）；可在展签区添加个人署名与作品留言，也可一键隐藏边框 • Ag47 落款（满幅原图始终无水印）": {
+    "zh-Hant": "在滿幅與畫廊白卡之外，新增 5 款展陳邊框（手工銼邊、135 齒孔、暗房黑卡、典藏雙線、即影展片）；可在展簽區添加個人署名與作品留言，也可一鍵隱藏邊框 • Ag47 落款（滿幅原圖始終無浮水印）",
+    "en": "Adds 5 exhibition mounts beyond Full Bleed & White Mat (Filed Negative, 135 Sprocket, Dark Mat, Double Rule, Instant Plate); add your own artist signature & note on the plaque, or hide the border • Ag47 mark (full-bleed is always watermark-free)",
+    "ja": "フルブリードと白台紙に加え5種の展覧会額装を追加。展示プレートに自分の署名や作品メモを入れたり、枠内の • Ag47 ロゴを非表示にできます（フルブリードは常に無透かし）",
+    "ko": "풀블리드·화이트 매트 외 5종 전시 액자 추가; 전시 라벨에 나만의 작가 서명과 메모를 넣거나 테두리 • Ag47 각인을 숨길 수 있습니다 (풀블리드는 항상 무워터마크)",
+    "de": "Ergänzt 5 Ausstellungsrahmen zusätzlich zu Randlos & Weiß-Passepartout; füge deine eigene Signatur & Notiz hinzu oder blende das • Ag47 Zeichen aus (randlos immer ohne Wasserzeichen)",
+    "fr": "Ajoute 5 cadres d'exposition ; ajoutez votre signature d'artiste et votre note sur le cartel, ou masquez la marque • Ag47 (plein cadre toujours sans filigrane)",
+    "es": "Añade 5 marcos de exposición; añade tu firma personal y nota de obra en la placa, u oculta la marca • Ag47 del borde (sin bordes siempre sin marca de agua)",
+    "it": "Aggiunge 5 cornici espositive; inserisci la tua firma personale e nota d'opera, oppure nascondi il marchio • Ag47 sul bordo (pieno formato sempre senza filigrana)"
+  },
+  "5 款画廊装裱与自定义个人署名": {
+    "zh-Hant": "5 款畫廊裝裱與自訂個人署名",
+    "en": "5 Gallery Mounts & Artist Signature",
+    "ja": "5種のギャラリー額装＆個人署名",
+    "ko": "5종 갤러리 액자 및 작가 서명",
+    "de": "5 Galerierahmen & Künstlersignatur",
+    "fr": "5 cadres galerie & signature d'artiste",
+    "es": "5 marcos de galería y firma de autor",
+    "it": "5 cornici da galleria e firma d'autore"
+  },
+  "边框个人署名与隐藏落款对比（满幅原图始终无水印）": {
+    "zh-Hant": "邊框個人署名與隱藏落款對比（滿幅原圖始終無浮水印）",
+    "en": "Custom Signature & Clean Border Comparison (Full-Bleed Always Watermark-Free)",
+    "ja": "個人署名・無銘フレーム比較（フルブリードは常に無透かし）",
+    "ko": "작가 서명 및 각인 숨김 비교 (풀블리드는 항상 무워터마크)",
+    "de": "Signatur & reiner Rahmen im Vergleich (Randlos immer ohne Wasserzeichen)",
+    "fr": "Signature personnelle & cadre sans logo (Plein cadre toujours sans filigrane)",
+    "es": "Firma personal y borde limpio (Sin bordes siempre sin marca de agua)",
+    "it": "Firma personale e bordo pulito (Pieno formato sempre senza filigrana)"
+  },
+  "免费版 · 保留 • Ag47 落款": {
+    "zh-Hant": "免費版 · 保留 • Ag47 落款",
+    "en": "Free · Keeps • Ag47 Mark",
+    "ja": "無料版・• Ag47 ロゴあり",
+    "ko": "무료판 · • Ag47 각인 유지",
+    "de": "Gratis · Mit • Ag47 Zeichen",
+    "fr": "Gratuit · Marque • Ag47",
+    "es": "Gratis · Con firma • Ag47",
+    "it": "Gratis · Con marchio • Ag47"
+  },
+  "Ag47+ · 添加个人署名 / 隐藏落款": {
+    "zh-Hant": "Ag47+ · 添加個人署名 / 隱藏落款",
+    "en": "Ag47+ · Custom Signature / Clean",
+    "ja": "Ag47+・個人署名追加 / ロゴ非表示",
+    "ko": "Ag47+ · 작가 서명 추가 / 각인 숨김",
+    "de": "Ag47+ · Eigene Signatur / Ohne Logo",
+    "fr": "Ag47+ · Signature perso / Sans logo",
+    "es": "Ag47+ · Firma personal / Sin marca",
+    "it": "Ag47+ · Firma personale / Senza logo"
   }
 }
