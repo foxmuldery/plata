@@ -1,5 +1,6 @@
 package com.plata.darkroom.updater
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,10 +8,17 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
 import java.security.Signature
@@ -634,6 +642,146 @@ class PlataUpdaterDeltaTest {
         ) { url, _ -> recoveryResponses[url] }
         assertNotNull("Must recover valid b50 from GitHub immutable endpoint after rejecting misconfigured proxy b48", recoveredPick)
         assertEquals(50, recoveredPick!!.versionCode)
+    }
+
+    @Test
+    fun parseContentRangeValidatesBoundsAndRejectsMalformed() {
+        val valid = PlataAppUpdater.parseContentRange("bytes 1024-4095/4096")
+        assertNotNull(valid)
+        assertEquals(1024L, valid!!.start)
+        assertEquals(4095L, valid.end)
+        assertEquals(4096L, valid.total)
+
+        assertNull(PlataAppUpdater.parseContentRange(null))
+        assertNull(PlataAppUpdater.parseContentRange("bytes 500-400/1000"))
+        assertNull(PlataAppUpdater.parseContentRange("bytes 0-1000/1000"))
+        assertNull(PlataAppUpdater.parseContentRange("bytes */1000"))
+        assertNull(PlataAppUpdater.parseContentRange("items 0-9/10"))
+    }
+
+    private fun startMiniHttpServer(
+        handler: (attempt: Int, rangeHeader: String?, out: java.io.OutputStream) -> Unit
+    ): Pair<ServerSocket, () -> Unit> {
+        val ss = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val alive = AtomicBoolean(true)
+        val count = AtomicInteger(0)
+        val worker = thread(isDaemon = true) {
+            while (alive.get()) {
+                val sock = runCatching { ss.accept() }.getOrNull() ?: break
+                runCatching {
+                    sock.use { s ->
+                        val reader = BufferedReader(InputStreamReader(s.getInputStream()))
+                        var range: String? = null
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.isEmpty()) break
+                            if (line.startsWith("Range:", ignoreCase = true)) {
+                                range = line.substringAfter(":").trim()
+                            }
+                        }
+                        val out = s.getOutputStream()
+                        handler(count.incrementAndGet(), range, out)
+                        out.flush()
+                    }
+                }
+            }
+        }
+        return ss to {
+            alive.set(false)
+            runCatching { ss.close() }
+            runCatching { worker.join(500) }
+        }
+    }
+
+    @Test
+    fun downloadFileResumableRecoversMidStreamDropViaHttp206() {
+        val payload = ByteArray(128 * 1024) { idx -> ((idx * 31 + 17) and 0xFF).toByte() }
+        val cutoff = 49_152
+        val requestsSeen = AtomicInteger(0)
+        val rangeHeaders = mutableListOf<String?>()
+
+        val (server, stopServer) = startMiniHttpServer { attempt, range, out ->
+            requestsSeen.set(attempt)
+            synchronized(rangeHeaders) { rangeHeaders.add(range) }
+            if (attempt == 1) {
+                // First attempt: promise full 200 Content-Length, drop TCP abruptly mid-stream!
+                val hdr = "HTTP/1.1 200 OK\r\nAccept-Ranges: bytes\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+                out.write(hdr.toByteArray(Charsets.US_ASCII))
+                out.write(payload, 0, cutoff)
+            } else {
+                val start = range?.removePrefix("bytes=")?.substringBefore("-")?.toIntOrNull() ?: 0
+                val sliceLen = payload.size - start
+                val hdr = "HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\nContent-Range: bytes $start-${payload.size - 1}/${payload.size}\r\nContent-Length: $sliceLen\r\nConnection: close\r\n\r\n"
+                out.write(hdr.toByteArray(Charsets.US_ASCII))
+                out.write(payload, start, sliceLen)
+            }
+        }
+        val dest = File.createTempFile("ag47_resume_test_", ".part")
+        dest.delete()
+        try {
+            val url = "http://127.0.0.1:${server.localPort}/ota.agdelta"
+            val progressMarks = mutableListOf<Float>()
+            runBlocking {
+                PlataAppUpdater.downloadFileResumable(
+                    urlStr = url,
+                    dest = dest,
+                    fallbackLength = payload.size.toLong(),
+                    deadlineMs = System.currentTimeMillis() + 30_000L,
+                    onProgress = { progressMarks.add(it) },
+                    enforceTrustedUrl = false
+                )
+            }
+            assertEquals(2, requestsSeen.get())
+            assertNull("First request starts at 0 without Range header", rangeHeaders[0])
+            assertEquals("Second request must resume at exact cutoff offset", "bytes=$cutoff-", rangeHeaders[1])
+            assertArrayEquals("Resumed file bytes must match payload exactly", payload, dest.readBytes())
+            assertTrue("Final progress must reach 1.0", (progressMarks.lastOrNull() ?: 0f) >= 0.999f)
+
+            // Calling again when file is already complete must be a zero-request cache hit
+            runBlocking {
+                PlataAppUpdater.downloadFileResumable(
+                    urlStr = url,
+                    dest = dest,
+                    fallbackLength = payload.size.toLong(),
+                    deadlineMs = System.currentTimeMillis() + 30_000L,
+                    onProgress = {},
+                    enforceTrustedUrl = false
+                )
+            }
+            assertEquals("Completed partial file must short-circuit with zero extra HTTP calls", 2, requestsSeen.get())
+        } finally {
+            stopServer()
+            dest.delete()
+        }
+    }
+
+    @Test
+    fun downloadFileResumableHandlesServer200FallbackCleanly() {
+        val payload = ByteArray(32 * 1024) { idx -> ((idx * 13 + 7) and 0xFF).toByte() }
+        val (server, stopServer) = startMiniHttpServer { _, _, out ->
+            val hdr = "HTTP/1.1 200 OK\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+            out.write(hdr.toByteArray(Charsets.US_ASCII))
+            out.write(payload)
+        }
+        val dest = File.createTempFile("ag47_fallback200_", ".part")
+        dest.writeBytes(payload.copyOfRange(0, 8192))
+        try {
+            val url = "http://127.0.0.1:${server.localPort}/no_range.apk"
+            runBlocking {
+                PlataAppUpdater.downloadFileResumable(
+                    urlStr = url,
+                    dest = dest,
+                    fallbackLength = payload.size.toLong(),
+                    deadlineMs = System.currentTimeMillis() + 30_000L,
+                    onProgress = {},
+                    enforceTrustedUrl = false
+                )
+            }
+            assertArrayEquals("200 OK fallback must overwrite cleanly without duplicating bytes", payload, dest.readBytes())
+        } finally {
+            stopServer()
+            dest.delete()
+        }
     }
 
     private fun assertThrowsAndCleansUp(outFile: File, block: () -> Unit) {

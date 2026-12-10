@@ -452,7 +452,7 @@ export default {
       }
     }
 
-    // China-direct Android OTA APK & Delta Patch streaming proxy (strictly whitelisted tag + .apk/.agdelta + runtime 64 MiB byte cap)
+    // China-direct Android OTA APK & Delta Patch streaming proxy (strictly whitelisted tag + .apk/.agdelta + HTTP Range 206 resume + runtime 64 MiB byte cap)
     if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/ota/android/apk/")) {
       const rest = url.pathname.slice("/ota/android/apk/".length);
       const parts = rest.split("/");
@@ -461,14 +461,27 @@ export default {
       }
       const [tag, file] = parts;
       const upstreamUrl = `${GITHUB_RELEASE_DOWNLOAD_PREFIX}${tag}/${file}`;
+      const incomingRange = request.headers.get("range")?.trim() ?? "";
+      const validRange = /^bytes=\d+-\d*$/.test(incomingRange) ? incomingRange : "";
+      const upstreamHeaders: Record<string, string> = {
+        "user-agent": "AG47-OTA-Proxy/2.3",
+      };
+      if (validRange) {
+        upstreamHeaders["range"] = validRange;
+      }
       try {
         const upstream = await fetchWithValidatedRedirects(upstreamUrl, {
           method: request.method,
-          headers: {
-            "user-agent": "AG47-OTA-Proxy/2.2",
-          },
+          headers: upstreamHeaders,
         });
-        if (!upstream.ok) {
+        if (upstream.status === 416) {
+          const headers416 = new Headers();
+          headers416.set("accept-ranges", "bytes");
+          const cr = upstream.headers.get("content-range");
+          if (cr) headers416.set("content-range", cr);
+          return new Response(null, { status: 416, headers: headers416 });
+        }
+        if (upstream.status !== 200 && upstream.status !== 206) {
           return jsonResponse({ ok: false, error: "upstream_apk_unavailable", status: upstream.status }, 502);
         }
         const contentLenRaw = upstream.headers.get("content-length");
@@ -483,9 +496,16 @@ export default {
         );
         headers.set("content-disposition", `attachment; filename="${file}"`);
         headers.set("cache-control", "public, max-age=3600, immutable");
+        headers.set("accept-ranges", "bytes");
         headers.set("content-length", String(Math.floor(contentLen)));
+        if (upstream.status === 206) {
+          const contentRange = upstream.headers.get("content-range");
+          if (contentRange) {
+            headers.set("content-range", contentRange);
+          }
+        }
         if (request.method === "HEAD") {
-          return new Response(null, { status: 200, headers });
+          return new Response(null, { status: upstream.status, headers });
         }
         if (!upstream.body) {
           return jsonResponse({ ok: false, error: "upstream_empty_body" }, 502);
@@ -493,7 +513,7 @@ export default {
         // Enforce runtime byte ceiling even if upstream misreports Content-Length
         const boundedBody = createBoundedAssetStream(upstream.body, MAX_OTA_ASSET_BYTES);
         return new Response(boundedBody, {
-          status: 200,
+          status: upstream.status,
           headers,
         });
       } catch {

@@ -845,8 +845,8 @@ final class PlataEngineTests: XCTestCase {
     @MainActor
     func testPaperBox24AndSelfTimerCycle() {
         XCTAssertEqual(StoreManager.freeDarkroomTrialLimit, 5, "Commercial launch trial test strip is 5 free darkroom prints")
-        XCTAssertEqual(StoreManager.freeBuiltInStockIds, Set(["mono_m", "street_400", "street_hc"]), "3 curated master emulsions free forever; 4 specialty stocks in Ag47 PRO")
-        XCTAssertFalse(StoreManager.paywallEnabled, "Beta builds stay 100% unlocked until public store launch")
+        XCTAssertEqual(StoreManager.freeBuiltInStockIds, Set(["mono_m", "street_400", "street_hc"]), "3 curated master emulsions free forever; 5 specialty stocks in Ag47+")
+        XCTAssertTrue(StoreManager.paywallEnabled, "App Store 1.0 submission build must enforce Ag47+ one-time buyout")
         XCTAssertEqual(SelfTimerMode.off.next(), .sec3)
         XCTAssertEqual(SelfTimerMode.sec3.next(), .sec10)
         XCTAssertEqual(SelfTimerMode.sec10.next(), .sec30)
@@ -859,35 +859,25 @@ final class PlataEngineTests: XCTestCase {
         let prevSim = store.simulateFreeTierPreview
         defer { store.simulateFreeTierPreview = prevSim }
 
-        // Default beta stays 100% unlocked
+        // Production unpurchased state enforces the exact 7-point Ag47+ matrix
         store.simulateFreeTierPreview = false
-        XCTAssertTrue(store.hasProAccess)
-        XCTAssertTrue(store.isStockUnlocked("infra_400"))
-        XCTAssertTrue(store.isFilterUnlocked(.r25))
-        XCTAssertTrue(store.isMatStyleUnlocked(.instantPlate))
-        XCTAssertTrue(store.isMemorySlotUnlocked(2))
-        XCTAssertTrue(store.canExportRecipeCard)
-        XCTAssertTrue(store.canHideBrandStamp)
-        XCTAssertTrue(store.canSaveCustomRecipe)
-
-        // Simulated Free Tier enforces the exact 7-point Ag47 PRO matrix
-        store.simulateFreeTierPreview = true
+        XCTAssertTrue(store.isPaywallEnforced)
         XCTAssertFalse(store.hasProAccess)
 
-        // 1. 3 free films, 5 PRO films
+        // 1. 3 free films, 5 Ag47+ films
         XCTAssertTrue(store.isStockUnlocked("mono_m"))
         XCTAssertTrue(store.isStockUnlocked("street_400"))
         XCTAssertTrue(store.isStockUnlocked("street_hc"))
         for proId in ["instant_640", "pan_50", "cine_250", "grit_3200", "infra_400"] {
-            XCTAssertFalse(store.isStockUnlocked(proId), "\(proId) must be PRO-locked in Free Tier")
+            XCTAssertFalse(store.isStockUnlocked(proId), "\(proId) must be Ag47+-locked in Free Tier")
         }
 
-        // 2. UV + 3 classic filters free; R25 / BM / ST PRO
+        // 2. UV + 3 classic filters free; R25 / BM / ST Ag47+
         for freeF in [OpticalColorFilter.off, .y2, .o2, .g11] {
             XCTAssertTrue(store.isFilterUnlocked(freeF), "\(freeF.rawValue) must be free")
         }
         for proF in [OpticalColorFilter.r25, .bm, .st] {
-            XCTAssertFalse(store.isFilterUnlocked(proF), "\(proF.rawValue) must be PRO-locked")
+            XCTAssertFalse(store.isFilterUnlocked(proF), "\(proF.rawValue) must be Ag47+-locked")
         }
 
         // 3. Full-bleed & Gallery White Mat free; 5 museum mounts PRO
@@ -1220,7 +1210,12 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertTrue([HardwarePipelineTier.highSpeedOptical, .flagshipAdaptive].contains(HardwarePipelineTier.current))
     }
 
+    @MainActor
     func testV280GalleryMountingStylesCropTransformAndPurePlaque() throws {
+        let prevLang = PlataL10n.shared.language
+        PlataL10n.shared.language = .zhHans
+        defer { PlataL10n.shared.language = prevLang }
+
         // 1) All 7 curated mounting styles + Codable migration from legacy "卡纸"/"黑框"
         XCTAssertEqual(PrintMatStyle.allCases.count, 7)
         XCTAssertTrue(PrintMatStyle.obsidianMat.isDarkMount)

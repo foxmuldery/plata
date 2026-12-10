@@ -88,9 +88,8 @@ enum Ag47PaywallContext: Identifiable, Equatable {
 /// 7. Mechanical Silver-Gelatin Darkroom & Custom Recipes: 5 complimentary full-feature trial prints Free + unlimited darkroom printing & unlimited Custom Recipes saved to camera wheel PRO.
 @MainActor
 final class StoreManager: ObservableObject {
-    /// Kept `false` during active TestFlight beta so testers enjoy 100% of features unlocked.
-    /// Flip to `true` before App Store launch to activate the 7-point one-time buyout funnel.
-    static let paywallEnabled = false
+    /// Production App Store 1.0 release switch (`true` enforces the 7-point Ag47+ one-time buyout via StoreKit 2).
+    static let paywallEnabled = true
     static let darkroomProProductId = "com.plata.darkroom.pro"
     static let freeDarkroomTrialLimit = 5
     static let freeBuiltInStockIds: Set<String> = ["mono_m", "street_400", "street_hc"]

@@ -13,6 +13,7 @@ import com.plata.darkroom.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -97,7 +98,26 @@ object PlataAppUpdater {
     private const val MAX_MANIFEST_BYTES: Int = 256 * 1024
     private const val MAX_SIG_BYTES: Int = 4 * 1024
     private const val MAX_REDIRECT_HOPS: Int = 5
-    private const val MAX_TOTAL_OPERATION_MS: Long = 180_000L
+    private const val MAX_TOTAL_OPERATION_MS: Long = 300_000L
+    private const val MAX_RESUME_ATTEMPTS_PER_URL: Int = 4
+    private const val PARTIAL_RETENTION_MS: Long = 24L * 60L * 60L * 1000L
+    private val CONTENT_RANGE_REGEX = Regex("^bytes\\s+(\\d+)-(\\d+)/(\\d+)$", RegexOption.IGNORE_CASE)
+
+    internal data class ContentRangeInfo(
+        val start: Long,
+        val end: Long,
+        val total: Long
+    )
+
+    internal fun parseContentRange(header: String?): ContentRangeInfo? {
+        if (header.isNullOrBlank()) return null
+        val m = CONTENT_RANGE_REGEX.matchEntire(header.trim()) ?: return null
+        val start = m.groupValues[1].toLongOrNull() ?: return null
+        val end = m.groupValues[2].toLongOrNull() ?: return null
+        val total = m.groupValues[3].toLongOrNull() ?: return null
+        if (start < 0L || end < start || total <= end || total > MAX_DOWNLOAD_BYTES) return null
+        return ContentRangeInfo(start = start, end = end, total = total)
+    }
 
     private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
     private val CHINA_DIRECT_ASSET_PATH_RE =
@@ -273,21 +293,33 @@ object PlataAppUpdater {
 
         val deadlineMs = System.currentTimeMillis() + MAX_TOTAL_OPERATION_MS
         val updatesRoot = File(context.cacheDir, "updates").apply { if (!exists()) mkdirs() }
-        cleanupStaleUpdateDirs(updatesRoot)
+        val targetShaPrefix = release.sha256.trim().lowercase().take(16)
+        val partialDir = File(updatesRoot, "part-$targetShaPrefix").apply { mkdirs() }
+        cleanupStaleUpdateDirs(updatesRoot, preserveDirName = partialDir.name)
 
         val sessionDir = File(updatesRoot, "session-${UUID.randomUUID()}").apply { mkdirs() }
         val targetFile = File(sessionDir, "update.apk")
-        val tempFile = File(sessionDir, "download.tmp")
-        val patchTempFile = File(sessionDir, "delta.agdelta.tmp")
+        val rebuiltTempFile = File(sessionDir, "rebuilt.apk.tmp")
+        val fullPartFile = File(partialDir, "full-$targetShaPrefix.apk.part")
 
         try {
-            // 1) Fast Path: Incremental Binary Delta Patch (~1-2 MB)
+            // 1) Fast Path: Incremental Binary Delta Patch (~1-4 MB) with HTTP Range Resume
             val delta = runCatching { findEligibleDelta(context, release, currentVersionCode) }.getOrNull()
             if (delta != null) {
                 val baseFile = File(context.applicationInfo.sourceDir)
+                val patchPartFile = File(
+                    partialDir,
+                    "delta-${delta.patchSha256.trim().lowercase().take(16)}.agdelta.part"
+                )
                 val deltaOutcome = try {
                     val mb = String.format(java.util.Locale.US, "%.1f", delta.patchSizeBytes / (1024.0 * 1024.0))
-                    onStageText?.invoke("正在下载增量补丁 ($mb MB)...")
+                    val existingPatchBytes = if (patchPartFile.exists()) patchPartFile.length() else 0L
+                    if (existingPatchBytes in 1L until delta.patchSizeBytes) {
+                        val doneMb = String.format(java.util.Locale.US, "%.1f", existingPatchBytes / (1024.0 * 1024.0))
+                        onStageText?.invoke("断点续传增量补丁 ($doneMb / $mb MB)...")
+                    } else {
+                        onStageText?.invoke("正在下载增量补丁 ($mb MB)...")
+                    }
                     var downloaded = false
                     var lastDeltaErr: Throwable? = null
                     val patchCandidates = buildDownloadCandidates(delta.patchUrl)
@@ -296,12 +328,19 @@ object PlataAppUpdater {
                     for (candidateUrl in patchCandidates) {
                         currentCoroutineContext().ensureActive()
                         try {
-                            downloadFile(candidateUrl, patchTempFile, delta.patchSizeBytes, deadlineMs) { p ->
-                                onProgress((p * 0.78f).coerceIn(0f, 0.78f))
-                            }
-                            val actualPatchSha = sha256Hex(patchTempFile)
+                            downloadFileResumable(
+                                urlStr = candidateUrl,
+                                dest = patchPartFile,
+                                fallbackLength = delta.patchSizeBytes,
+                                deadlineMs = deadlineMs,
+                                onProgress = { p -> onProgress((p * 0.78f).coerceIn(0f, 0.78f)) },
+                                onStageText = onStageText,
+                                stageLabel = "增量补丁"
+                            )
+                            val actualPatchSha = sha256Hex(patchPartFile)
                             if (!actualPatchSha.equals(delta.patchSha256.trim(), ignoreCase = true)) {
-                                patchTempFile.delete()
+                                // Only delete partial on proven SHA-256 corruption, never on network drop
+                                patchPartFile.delete()
                                 error("增量补丁 SHA-256 校验失败")
                             }
                             downloaded = true
@@ -309,7 +348,7 @@ object PlataAppUpdater {
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (t: Throwable) {
-                            patchTempFile.delete()
+                            // Keep patchPartFile intact so the next mirror/retry resumes from received bytes!
                             lastDeltaErr = t
                         }
                     }
@@ -321,28 +360,29 @@ object PlataAppUpdater {
                     onStageText?.invoke("正在本地合成并校验完整签名安装包...")
                     ApkDeltaPatcher.applyPatch(
                         baseApk = baseFile,
-                        patchFile = patchTempFile,
-                        outApk = tempFile,
+                        patchFile = patchPartFile,
+                        outApk = rebuiltTempFile,
                         expectedTargetSha256 = release.sha256,
                         maxOutputBytes = MAX_DOWNLOAD_BYTES
                     ) { patchProg ->
                         onProgress((0.78f + patchProg * 0.22f).coerceIn(0.78f, 1f))
                     }
-                    patchTempFile.delete()
+                    patchPartFile.delete()
 
-                    val rebuiltSha = sha256Hex(tempFile)
+                    val rebuiltSha = sha256Hex(rebuiltTempFile)
                     if (!rebuiltSha.equals(release.sha256.trim(), ignoreCase = true)) {
-                        tempFile.delete()
+                        rebuiltTempFile.delete()
                         error("合成安装包 SHA-256 校验失败")
                     }
                     verifyApkArchive(
                         context = context,
-                        apkFile = tempFile,
+                        apkFile = rebuiltTempFile,
                         expectedVersionCode = release.versionCode.toLong(),
                         expectedSignerCertSha256 = release.signerCertSha256.takeIf { isValidSha256(it) }
                     ).getOrThrow()
 
-                    moveAtomically(tempFile, targetFile)
+                    moveAtomically(rebuiltTempFile, targetFile)
+                    partialDir.deleteRecursively()
                     UpdateDownloadOutcome(
                         apkFile = targetFile,
                         usedDelta = true,
@@ -350,21 +390,22 @@ object PlataAppUpdater {
                         fullApkBytes = release.sizeBytes.takeIf { it > 0L } ?: targetFile.length()
                     )
                 } catch (ce: CancellationException) {
+                    // Preserve partialDir for future resume; only remove ephemeral sessionDir
                     sessionDir.deleteRecursively()
                     throw ce
                 } catch (_: Throwable) {
-                    patchTempFile.delete()
-                    tempFile.delete()
+                    // Preserve patchPartFile for resume; only remove temporary rebuilt output
+                    rebuiltTempFile.delete()
                     null
                 }
 
                 if (deltaOutcome != null) {
                     return@withContext Result.success(deltaOutcome)
                 }
-                onStageText?.invoke("增量通道未命中，自动切换全量安装包...")
+                onStageText?.invoke("增量通道暂未完成，自动切换全量包（支持断点续传）...")
             }
 
-            // 2) Guaranteed Fallback: Full Signed APK Download + Mandatory SHA-256 + Exact Version + Active Signer Check
+            // 2) Guaranteed Fallback: Full Signed APK Download with Persistent HTTP Range Resume
             var lastError: Throwable? = null
             val candidates = buildDownloadCandidates(release.apkUrl)
             if (candidates.isEmpty()) {
@@ -375,20 +416,29 @@ object PlataAppUpdater {
             for (candidateUrl in candidates) {
                 currentCoroutineContext().ensureActive()
                 try {
-                    downloadFile(candidateUrl, tempFile, release.sizeBytes, deadlineMs, onProgress)
-                    val actualHash = sha256Hex(tempFile)
+                    downloadFileResumable(
+                        urlStr = candidateUrl,
+                        dest = fullPartFile,
+                        fallbackLength = release.sizeBytes,
+                        deadlineMs = deadlineMs,
+                        onProgress = onProgress,
+                        onStageText = onStageText,
+                        stageLabel = "安装包"
+                    )
+                    val actualHash = sha256Hex(fullPartFile)
                     if (!actualHash.equals(release.sha256.trim(), ignoreCase = true)) {
-                        tempFile.delete()
+                        fullPartFile.delete()
                         error("安装包 SHA-256 校验失败，已拒绝安装")
                     }
                     verifyApkArchive(
                         context = context,
-                        apkFile = tempFile,
+                        apkFile = fullPartFile,
                         expectedVersionCode = release.versionCode.toLong(),
                         expectedSignerCertSha256 = release.signerCertSha256.takeIf { isValidSha256(it) }
                     ).getOrThrow()
 
-                    moveAtomically(tempFile, targetFile)
+                    moveAtomically(fullPartFile, targetFile)
+                    partialDir.deleteRecursively()
                     return@withContext Result.success(
                         UpdateDownloadOutcome(
                             apkFile = targetFile,
@@ -401,12 +451,12 @@ object PlataAppUpdater {
                     sessionDir.deleteRecursively()
                     throw ce
                 } catch (t: Throwable) {
-                    tempFile.delete()
+                    // Keep fullPartFile intact so fallback mirror or user retry resumes seamlessly!
                     lastError = t
                 }
             }
             sessionDir.deleteRecursively()
-            Result.failure(lastError ?: IllegalStateException("APK 下载失败"))
+            Result.failure(lastError ?: IllegalStateException("APK 下载失败（已保留断点进度，重试可续传）"))
         } catch (ce: CancellationException) {
             sessionDir.deleteRecursively()
             throw ce
@@ -784,63 +834,160 @@ object PlataAppUpdater {
         }
     }.getOrNull()
 
-    private suspend fun downloadFile(
+    internal suspend fun downloadFileResumable(
         urlStr: String,
         dest: File,
         fallbackLength: Long,
         deadlineMs: Long,
-        onProgress: (Float) -> Unit
+        onProgress: (Float) -> Unit,
+        onStageText: ((String) -> Unit)? = null,
+        stageLabel: String = "安装包",
+        maxAttempts: Int = MAX_RESUME_ATTEMPTS_PER_URL,
+        enforceTrustedUrl: Boolean = true
     ) {
-        val conn = openFollowedConnection(urlStr, deadlineMs)
-        val remainingBudget = (deadlineMs - System.currentTimeMillis()).coerceAtLeast(1L)
-        withTimeout(remainingBudget) {
-            try {
-                val code = conn.responseCode
-                if (code !in 200..299) error("HTTP $code")
-                val headerLen = conn.contentLengthLong
-                if (headerLen > MAX_DOWNLOAD_BYTES) {
-                    error("远端文件大小 ($headerLen B) 超出安全上限 ($MAX_DOWNLOAD_BYTES B)")
-                }
-                val total = headerLen.takeIf { it > 0 } ?: fallbackLength
-                var copied = 0L
-                val buf = ByteArray(16 * 1024)
-                conn.inputStream.use { input ->
-                    FileOutputStream(dest).use { output ->
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val remMs = deadlineMs - System.currentTimeMillis()
-                            if (remMs <= 0L) {
-                                error("下载总耗时超出安全上限，请重试")
-                            }
-                            conn.readTimeout = minOf(15_000, remMs.toInt()).coerceAtLeast(1_000)
-                            val read = input.read(buf)
-                            if (read <= 0) break
-                            copied += read
-                            if (copied > MAX_DOWNLOAD_BYTES) {
-                                error("下载体积超出安全上限 ($MAX_DOWNLOAD_BYTES B)")
-                            }
-                            output.write(buf, 0, read)
-                            if (total > 0) {
-                                onProgress((copied.toFloat() / total.toFloat()).coerceIn(0f, 1f))
-                            }
-                        }
-                        output.flush()
-                    }
-                }
-                if (copied <= 0L) error("下载内容为空")
+        var lastError: Throwable? = null
+        var attempt = 0
+        while (attempt < maxAttempts) {
+            currentCoroutineContext().ensureActive()
+            attempt++
+            val remainingBudget = deadlineMs - System.currentTimeMillis()
+            if (remainingBudget <= 0L) {
+                error("下载总耗时超出安全上限（已保留断点，请重试续传）")
+            }
+
+            var existingBytes = if (dest.exists()) dest.length() else 0L
+            if (fallbackLength > 0L && existingBytes == fallbackLength) {
                 onProgress(1f)
+                return
+            }
+            if (fallbackLength > 0L && existingBytes > fallbackLength) {
+                dest.delete()
+                existingBytes = 0L
+            }
+            if (existingBytes > MAX_DOWNLOAD_BYTES) {
+                dest.delete()
+                existingBytes = 0L
+            }
+
+            if (existingBytes > 0L && fallbackLength > 0L) {
+                onProgress((existingBytes.toFloat() / fallbackLength.toFloat()).coerceIn(0f, 0.99f))
+            }
+
+            var conn: HttpURLConnection? = null
+            try {
+                conn = openFollowedConnection(
+                    urlStr = urlStr,
+                    deadlineMs = deadlineMs,
+                    rangeStartBytes = existingBytes,
+                    enforceTrustedUrl = enforceTrustedUrl
+                )
+                withTimeout(remainingBudget) {
+                    val code = conn.responseCode
+                    if (code == 416) {
+                        // Local partial offset is past remote EOF — reset and retry cleanly from 0
+                        dest.delete()
+                        error("HTTP 416 Range Not Satisfiable (resetting partial)")
+                    }
+                    if (code != 200 && code != 206) error("HTTP $code")
+
+                    val appendMode: Boolean
+                    val startOffset: Long
+                    val expectedTotal: Long
+
+                    if (code == 206) {
+                        val cr = parseContentRange(conn.getHeaderField("Content-Range"))
+                            ?: error("服务端返回 206 但缺少有效 Content-Range")
+                        if (existingBytes <= 0L || cr.start != existingBytes) {
+                            dest.delete()
+                            error("断点偏移不一致 (${cr.start} != $existingBytes)")
+                        }
+                        if (fallbackLength > 0L && cr.total != fallbackLength) {
+                            dest.delete()
+                            error("远端文件总长与清单不符 (${cr.total} != $fallbackLength)")
+                        }
+                        appendMode = true
+                        startOffset = existingBytes
+                        expectedTotal = cr.total
+                        val doneMb = String.format(java.util.Locale.US, "%.1f", startOffset / (1024.0 * 1024.0))
+                        val totalMb = String.format(java.util.Locale.US, "%.1f", expectedTotal / (1024.0 * 1024.0))
+                        onStageText?.invoke("断点续传${stageLabel} ($doneMb / $totalMb MB)...")
+                    } else {
+                        // 200 OK: full stream from byte 0
+                        val headerLen = conn.contentLengthLong
+                        if (headerLen > MAX_DOWNLOAD_BYTES) {
+                            error("远端文件大小 ($headerLen B) 超出安全上限 ($MAX_DOWNLOAD_BYTES B)")
+                        }
+                        appendMode = false
+                        startOffset = 0L
+                        expectedTotal = headerLen.takeIf { it > 0L } ?: fallbackLength
+                    }
+
+                    var copied = startOffset
+                    val buf = ByteArray(16 * 1024)
+                    conn.inputStream.use { input ->
+                        FileOutputStream(dest, appendMode).use { output ->
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val remMs = deadlineMs - System.currentTimeMillis()
+                                if (remMs <= 0L) {
+                                    output.flush()
+                                    error("下载总耗时超出安全上限（已保留断点，请重试续传）")
+                                }
+                                conn.readTimeout = minOf(15_000, remMs.toInt()).coerceAtLeast(1_000)
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                copied += read
+                                if (copied > MAX_DOWNLOAD_BYTES) {
+                                    output.flush()
+                                    dest.delete()
+                                    error("下载体积超出安全上限 ($MAX_DOWNLOAD_BYTES B)")
+                                }
+                                output.write(buf, 0, read)
+                                if (expectedTotal > 0L) {
+                                    onProgress((copied.toFloat() / expectedTotal.toFloat()).coerceIn(0f, 1f))
+                                }
+                            }
+                            output.flush()
+                        }
+                    }
+
+                    if (copied <= 0L) error("下载内容为空")
+                    if (expectedTotal > 0L && copied < expectedTotal) {
+                        // Connection dropped prematurely (short read) — keep received bytes and auto-resume!
+                        error("连接中断（已下载 $copied / $expectedTotal B，自动断点续传）")
+                    }
+                    onProgress(1f)
+                }
+                return
+            } catch (ce: CancellationException) {
+                // Keep partial file on disk so next tap resumes from saved offset
+                throw ce
             } catch (t: Throwable) {
-                if (dest.exists()) dest.delete()
-                throw t
+                lastError = t
+                if (attempt < maxAttempts && (deadlineMs - System.currentTimeMillis()) > 2_000L) {
+                    val savedNow = if (dest.exists()) dest.length() else 0L
+                    if (savedNow > 0L && fallbackLength > 0L) {
+                        val doneMb = String.format(java.util.Locale.US, "%.1f", savedNow / (1024.0 * 1024.0))
+                        val totalMb = String.format(java.util.Locale.US, "%.1f", fallbackLength / (1024.0 * 1024.0))
+                        onStageText?.invoke("网络波动，自动断点续传中 ($doneMb / $totalMb MB)...")
+                    }
+                    delay(minOf(400L * attempt, 1_200L))
+                }
             } finally {
-                conn.disconnect()
+                conn?.disconnect()
             }
         }
+        throw (lastError ?: IllegalStateException("下载失败（已保留断点进度，请重试）"))
     }
 
-    internal fun openFollowedConnection(urlStr: String, deadlineMs: Long): HttpURLConnection {
+    internal fun openFollowedConnection(
+        urlStr: String,
+        deadlineMs: Long,
+        rangeStartBytes: Long = 0L,
+        enforceTrustedUrl: Boolean = true
+    ): HttpURLConnection {
         var currentUrl = urlStr
-        if (!isTrustedUpdateUrl(currentUrl)) {
+        if (enforceTrustedUrl && !isTrustedUpdateUrl(currentUrl)) {
             error("Untrusted update URL rejected: $currentUrl")
         }
         repeat(MAX_REDIRECT_HOPS + 1) { hop ->
@@ -851,8 +998,11 @@ object PlataAppUpdater {
                 connectTimeout = perHopTimeout
                 readTimeout = perHopTimeout
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "Ag47-Android-Updater/2.1")
+                setRequestProperty("User-Agent", "Ag47-Android-Updater/2.3")
                 setRequestProperty("Accept", "application/json, application/octet-stream, */*")
+                if (rangeStartBytes > 0L) {
+                    setRequestProperty("Range", "bytes=$rangeStartBytes-")
+                }
             }
             val code = conn.responseCode
             if (code in 300..399) {
@@ -861,7 +1011,7 @@ object PlataAppUpdater {
                 if (hop >= MAX_REDIRECT_HOPS) error("Too many redirects (>$MAX_REDIRECT_HOPS)")
                 if (loc.isNullOrBlank()) error("Empty redirect location")
                 val resolved = URL(URL(currentUrl), loc).toString()
-                if (!isTrustedUpdateUrl(resolved)) {
+                if (enforceTrustedUrl && !isTrustedUpdateUrl(resolved)) {
                     error("Untrusted redirect target rejected")
                 }
                 currentUrl = resolved
@@ -872,11 +1022,17 @@ object PlataAppUpdater {
         error("Too many redirects")
     }
 
-    private fun cleanupStaleUpdateDirs(updatesRoot: File) {
+    private fun cleanupStaleUpdateDirs(updatesRoot: File, preserveDirName: String? = null) {
         val now = System.currentTimeMillis()
         updatesRoot.listFiles()?.forEach { child ->
+            if (preserveDirName != null && child.name == preserveDirName) return@forEach
             val ageMs = now - child.lastModified()
-            if (child.isFile || ageMs > 10 * 60 * 1000L) {
+            val maxAge = if (child.isDirectory && child.name.startsWith("part-")) {
+                PARTIAL_RETENTION_MS
+            } else {
+                10 * 60 * 1000L
+            }
+            if (child.isFile || ageMs > maxAge) {
                 child.deleteRecursively()
             }
         }
