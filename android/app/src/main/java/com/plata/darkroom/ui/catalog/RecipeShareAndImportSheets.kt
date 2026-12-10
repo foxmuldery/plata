@@ -187,7 +187,7 @@ fun RecipeShareSheet(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Text(tr("存为相机默认胶卷并启用"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(tr("存入暗房调色卡"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
 
             Row(

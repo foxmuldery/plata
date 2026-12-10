@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,11 +48,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.gl.PrintExportResult
+import com.plata.darkroom.model.BuiltInFilms
 import com.plata.darkroom.model.DarkroomMemorySlot
 import com.plata.darkroom.model.DarkroomParameter
 import com.plata.darkroom.model.DarkroomParams
@@ -66,6 +70,7 @@ import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.tr
 import com.plata.darkroom.model.trf
+import com.plata.darkroom.ui.components.Ag47ProMicroBadge
 import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.EnlargerHeadAssembly
 import com.plata.darkroom.ui.components.ExposeShutterButton
@@ -135,21 +140,31 @@ fun DarkroomScreen(
     recipes: List<FilmRecipe> = emptyList(),
     activeNegativeIndex: Int = 0,
     negativeCount: Int = 0,
-    onStepNegative: (Int) -> Unit = {}
+    onStepNegative: (Int) -> Unit = {},
+    hasProAccess: Boolean = false,
+    activeToningCardId: String? = null,
+    onApplyToningCard: (FilmRecipe) -> Unit = {},
+    onDeleteCustomRecipe: (String) -> Unit = {},
+    onResetDarkroomSliders: () -> Unit = {},
+    onOpenRecipeImportSheet: () -> Unit = {},
+    onRequireCustomRecipePro: () -> Unit = {}
 ) {
     BackHandler { onBackToCamera() }
 
     @Composable
     fun resolvedStockTitle(recipeId: String, fallbackName: String): String {
         val matched = recipes.firstOrNull { it.id == recipeId }
-            ?: com.plata.darkroom.model.BuiltInFilms.findByIdIncludingLegacy(recipeId)
+            ?: BuiltInFilms.findByIdIncludingLegacy(recipeId)
         return matched?.let { tr(it.displayNameZh) } ?: fallbackName
     }
 
     var showSaveRecipeDialog by remember { mutableStateOf(false) }
     var showRecipeSlotsConfigurator by remember { mutableStateOf(false) }
+    var showInlineSaveToningCard by remember { mutableStateOf(false) }
     var recipeNameInput by remember { mutableStateOf("") }
     var inspectingMemorySlot by remember { mutableStateOf<Int?>(null) }
+    val physicalFilms = remember(recipes) { recipes.filter { !it.isCustom } }
+    val darkroomToningCards = remember(recipes) { recipes.filter { it.isCustom } }
 
     // APCA zero-hue #111111 neutral darkroom surround prevents simultaneous-contrast perception drift
     BoxWithConstraints(
@@ -403,8 +418,8 @@ fun DarkroomScreen(
                 }
             }
 
-            // Row 0.5 (#870): Inline Quick Film Emulsion Strip (zero page leave — live preview on active Darkroom negative!)
-            if (showInlineFilmStrip && recipes.isNotEmpty() && onSelectQuickRecipe != null) {
+            // Row 0.5 (#870): Inline Quick Film Emulsion Strip (strictly the 8 physical silver-gelatin films — zero toning cards)
+            if (showInlineFilmStrip && physicalFilms.isNotEmpty() && onSelectQuickRecipe != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -412,7 +427,7 @@ fun DarkroomScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    recipes.forEach { stock ->
+                    physicalFilms.forEach { stock ->
                         val isCurrent = stock.id == params.baseRecipeId
                         Row(
                             modifier = Modifier
@@ -566,9 +581,9 @@ fun DarkroomScreen(
                     onSelect = onSelectPaperTone
                 )
 
-                // Sculpted Darkroom Recipe Slot Key (short tap cycles R -> R1 -> R2 -> R3 -> R; long press opens 3-slot configurator)
-                val isSlotActive = activeMemorySlot != null
-                val slotLabel = activeMemorySlot?.let { "R$it" } ?: "R"
+                // Sculpted Darkroom Toning Card Index Box Key (single tap or long press opens 2-column Toning Card Box)
+                val isCardActive = activeToningCardId != null || activeMemorySlot != null
+                val cardCount = darkroomToningCards.size
                 val recipeKeyInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
@@ -580,16 +595,21 @@ fun DarkroomScreen(
                             .size(width = 56.dp, height = 46.dp)
                             .sculptedKeyBackground(
                                 cornerRadius = 10.dp,
-                                isDepressed = isSlotActive,
-                                isCrimsonAccented = isSlotActive
+                                isDepressed = isCardActive,
+                                isCrimsonAccented = isCardActive
                             )
                             .clip(RoundedCornerShape(10.dp))
                             .combinedClickable(
                                 interactionSource = recipeKeyInteraction,
                                 indication = null,
-                                onClick = { onCycleRecipeSlot() },
+                                onClick = {
+                                    audio.playSwitchSnap()
+                                    showInlineSaveToningCard = false
+                                    showRecipeSlotsConfigurator = true
+                                },
                                 onLongClick = {
                                     audio.playSwitchSnap()
+                                    showInlineSaveToningCard = false
                                     showRecipeSlotsConfigurator = true
                                 }
                             )
@@ -600,29 +620,46 @@ fun DarkroomScreen(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = slotLabel,
-                                color = if (isSlotActive) Color.White else PlataMaterialColors.SatinSilverLight.copy(alpha = 0.78f),
+                                text = "R",
+                                color = if (isCardActive) Color.White else PlataMaterialColors.SatinSilverLight.copy(alpha = 0.84f),
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFamily = FontFamily.Monospace,
                                 lineHeight = 14.sp
                             )
                             Text(
-                                text = tr("配方"),
-                                color = if (isSlotActive) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving,
+                                text = tr("调色卡"),
+                                color = if (isCardActive) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving,
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.6.sp,
+                                letterSpacing = 0.3.sp,
                                 lineHeight = 10.sp
                             )
                         }
-                        if (isSlotActive) {
+                        if (isCardActive) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(top = 5.dp, end = 5.dp)
                             ) {
                                 CrimsonPilotDot(size = 5.5.dp)
+                            }
+                        } else if (cardCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 3.5.dp, end = 3.5.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(Color.White.copy(alpha = 0.10f))
+                                    .padding(horizontal = 3.5.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = "$cardCount",
+                                    color = PlataMaterialColors.SatinSilverLight.copy(alpha = 0.85f),
+                                    fontSize = 7.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
                             }
                         }
                     }
@@ -972,43 +1009,92 @@ fun DarkroomScreen(
     }
 
     if (showRecipeSlotsConfigurator) {
+        val cardRows = darkroomToningCards.chunked(2)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.74f))
+                .background(Color.Black.copy(alpha = 0.78f))
                 .clickable { showRecipeSlotsConfigurator = false },
             contentAlignment = Alignment.BottomCenter
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .fillMaxHeight(0.86f)
                     .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                     .background(Color(0xFF111111))
                     .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                    .clickable(enabled = false) {},
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .clickable(enabled = false) {}
             ) {
-                // Anodized Darkroom Header Bar with slotted screws
+                // Anodized Darkroom Header Bar with slotted screws + Save Current Toning CTA
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(52.dp)
                         .anodizedDeckBackground(topHairline = false)
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     MachinedSlottedScrew(diameter = 9.dp, angleDegrees = -28f)
-                    CrimsonPilotDot(size = 7.dp, glow = activeMemorySlot != null)
+                    CrimsonPilotDot(size = 6.5.dp, glow = activeToningCardId != null)
                     Text(
-                        text = "Ag47 · ${tr("暗房配方槽")}",
+                        text = "Ag47 · ${tr("暗房调色卡")}",
                         color = Color.White,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.SansSerif,
-                        letterSpacing = (-0.35).sp
+                        letterSpacing = (-0.3).sp,
+                        maxLines = 1
                     )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(Color.White.copy(alpha = 0.09f))
+                            .padding(horizontal = 6.5.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = trf("%d 张", darkroomToningCards.size),
+                            color = PlataMaterialColors.SatinSilverLight,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                     Spacer(modifier = Modifier.weight(1f))
+                    Row(
+                        modifier = Modifier
+                            .height(29.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(if (hasProAccess) PlataColors.MechanicalRed else Color(0xFF2E2F34))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(7.dp))
+                            .clickable {
+                                audio.playFilterClick()
+                                if (hasProAccess) {
+                                    if (!showInlineSaveToningCard) {
+                                        recipeNameInput = "${params.baseRecipeName} LAB"
+                                    }
+                                    showInlineSaveToningCard = !showInlineSaveToningCard
+                                } else {
+                                    showRecipeSlotsConfigurator = false
+                                    onRequireCustomRecipePro()
+                                }
+                            }
+                            .padding(horizontal = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "+ ${tr("存当前调色")}",
+                            color = Color.White,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        if (!hasProAccess) {
+                            Ag47ProMicroBadge(compact = true)
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .size(28.dp)
@@ -1022,136 +1108,305 @@ fun DarkroomScreen(
                     MachinedSlottedScrew(diameter = 9.dp, angleDegrees = 40f)
                 }
 
-                // 3 Configurable Darkroom Recipe Slots (R1 / R2 / R3)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    (1..3).forEach { idx ->
-                        val saved = memorySlots[idx]
-                        val isActive = activeMemorySlot == idx
-                        Column(
+                // Inline Save Current Toning Card tray
+                if (showInlineSaveToningCard) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF16171B))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = recipeNameInput,
+                            onValueChange = { if (it.length <= 16) recipeNameInput = it },
+                            singleLine = true,
+                            placeholder = { Text(tr("输入调色卡名称..."), color = PlataMaterialColors.DimEngraving, fontSize = 12.sp) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PlataColors.BrushedSilver,
+                                unfocusedBorderColor = PlataColors.EtchedLine,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .cncRecessedWell(cornerRadius = 11.dp)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(PlataColors.MechanicalRed)
+                                .clickable {
+                                    audio.playFilmLoad()
+                                    onSaveCustomRecipe(recipeNameInput)
+                                    showInlineSaveToningCard = false
+                                }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (isActive) {
-                                        CrimsonPilotDot(size = 6.dp)
-                                    }
-                                    Text(
-                                        text = "R$idx",
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Black,
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                    if (saved != null) {
-                                        Text(
-                                            text = "${resolvedStockTitle(saved.recipeId, saved.recipeName)} · ${tr(saved.params.colorFilter.labelZh)} · ${tr(saved.params.paperTone.labelZh)}",
-                                            color = PlataMaterialColors.SatinSilverLight,
-                                            fontSize = 10.8.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                    } else {
-                                        Text(
-                                            text = tr("空槽"),
-                                            color = PlataMaterialColors.DimEngraving,
-                                            fontSize = 11.sp,
-                                            fontFamily = FontFamily.Monospace
-                                        )
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .height(30.dp)
-                                        .sculptedKeyBackground(
-                                            cornerRadius = 7.dp,
-                                            isDepressed = isActive,
-                                            isCrimsonAccented = isActive
-                                        )
-                                        .clip(RoundedCornerShape(7.dp))
-                                        .clickable {
-                                            onMemorySlotTap(idx)
-                                            showRecipeSlotsConfigurator = false
-                                        }
-                                        .padding(horizontal = 11.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(tr("调用"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .height(30.dp)
-                                        .sculptedKeyBackground(cornerRadius = 7.dp)
-                                        .clip(RoundedCornerShape(7.dp))
-                                        .clickable {
-                                            onMemorySlotOverwrite(idx)
-                                        }
-                                        .padding(horizontal = 9.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(tr("存入当前"), color = PlataMaterialColors.SatinSilverLight, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-
-                            if (saved != null) {
-                                Text(
-                                    text = trf(
-                                        "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f",
-                                        saved.params.highlights,
-                                        saved.params.shadows,
-                                        saved.params.grade,
-                                        saved.params.grain
-                                    ),
-                                    color = PlataMaterialColors.DimEngraving,
-                                    fontSize = 9.8.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    maxLines = 1
-                                )
-                                TonalZoneStrip(params = saved.params, modifier = Modifier.fillMaxWidth())
-                            }
+                            Text(tr("存入"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
 
-                // Bottom Reset to Free Editing Mode (R)
-                Box(
+                // Clarification subtitle
+                Text(
+                    text = tr("仅存暗房 · 一键复用反差、颗粒与相纸调色，不混入胶卷柜台"),
+                    color = PlataMaterialColors.DimEngraving,
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+
+                // 2-Column Tactile Darkroom Toning Index Cards Grid
+                if (darkroomToningCards.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(148.dp)
+                                .height(84.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF1A1B1F))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                .padding(12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TonalZoneStrip(params = params, modifier = Modifier.fillMaxWidth())
+                                Text(
+                                    text = "Ag47 · TONING INDEX",
+                                    color = PlataMaterialColors.DimEngraving,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(tr("暂无已存暗房调色卡"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = tr("在暗房调好参数后点右上角「+ 存当前调色」即可收藏，或扫码导入好友分享卡"),
+                            color = PlataMaterialColors.DimEngraving,
+                            fontSize = 11.5.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        cardRows.forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                pair.forEach { card ->
+                                    val isActive = activeToningCardId == card.id
+                                    val cardParams = DarkroomParams.fromRecipe(card, activeFilter = card.defaultFilter)
+                                    val (toneBg, toneFg, toneBorder) = when (card.paperTone) {
+                                        PaperTone.SILVER -> Triple(Color.White.copy(alpha = 0.08f), Color(0xFFDBDBDB), Color.White.copy(alpha = 0.16f))
+                                        PaperTone.SELENIUM -> Triple(Color(0x387A8FB8), Color(0xFFCCDCFA), Color(0x6B94ABDB))
+                                        PaperTone.WARM -> Triple(Color(0x38C7A370), Color(0xFFF5DEB2), Color(0x6BDBA880))
+                                    }
+                                    val inferredId = com.plata.darkroom.data.PlataRecipePayload.inferBaseStockId(cardParams)
+                                    val baseCode = BuiltInFilms.ALL.firstOrNull { it.id == inferredId }?.name ?: "ISO ${card.iso}"
+                                    val filterTag = if (card.defaultFilter == OpticalColorFilter.OFF) "UV" else card.defaultFilter.code
+                                    val readout = String.format(
+                                        Locale.US,
+                                        "H%+.1f S%+.1f G%+.1f GR%+.1f",
+                                        card.highlights,
+                                        card.shadows,
+                                        card.grade,
+                                        card.grain
+                                    )
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        Color(if (isActive) 0xFF25262B else 0xFF1D1E22),
+                                                        Color(if (isActive) 0xFF1B1C20 else 0xFF16171A)
+                                                    )
+                                                )
+                                            )
+                                            .border(
+                                                width = if (isActive) 1.15.dp else 0.7.dp,
+                                                color = if (isActive) PlataColors.MechanicalRed.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.11f),
+                                                shape = RoundedCornerShape(11.dp)
+                                            )
+                                            .clickable {
+                                                audio.playFilmLoad()
+                                                onApplyToningCard(card)
+                                                showRecipeSlotsConfigurator = false
+                                            }
+                                            .padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            if (isActive) {
+                                                CrimsonPilotDot(size = 5.5.dp)
+                                            }
+                                            Text(
+                                                text = card.displayNameZh,
+                                                color = Color.White,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = FontFamily.Monospace,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.White.copy(alpha = 0.06f))
+                                                    .clickable {
+                                                        audio.playFilterClick()
+                                                        onDeleteCustomRecipe(card.id)
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text("✕", color = PlataMaterialColors.DimEngraving, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+
+                                        TonalZoneStrip(params = cardParams, modifier = Modifier.fillMaxWidth().height(12.dp))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(99.dp))
+                                                    .background(toneBg)
+                                                    .border(0.6.dp, toneBorder, RoundedCornerShape(99.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = tr(card.paperTone.labelZh),
+                                                    color = toneFg,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                            Text(
+                                                text = "$baseCode · $filterTag",
+                                                color = PlataMaterialColors.DimEngraving,
+                                                fontSize = 8.5.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+
+                                        Text(
+                                            text = readout,
+                                            color = if (isActive) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving,
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = FontFamily.Monospace,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                }
+
+                // Bottom Pinned Utility Bar: Reset | Scan Import (FREE) | Share Card (Ag+)
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, bottom = 18.dp)
-                        .height(40.dp)
-                        .sculptedKeyBackground(cornerRadius = 9.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable {
-                            onResetRecipeFreeMode()
-                            showRecipeSlotsConfigurator = false
-                        },
-                    contentAlignment = Alignment.Center
+                        .anodizedDeckBackground(topHairline = true)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = tr("复位自由修图 · R"),
-                        color = if (activeMemorySlot == null) PlataMaterialColors.DimEngraving else Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .sculptedKeyBackground(cornerRadius = 9.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onResetDarkroomSliders()
+                                showRecipeSlotsConfigurator = false
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(tr("复位参数"), color = PlataMaterialColors.SatinSilverLight, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .sculptedKeyBackground(cornerRadius = 9.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable {
+                                audio.playFilterClick()
+                                showRecipeSlotsConfigurator = false
+                                onOpenRecipeImportSheet()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(tr("扫码导入"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .sculptedKeyBackground(cornerRadius = 9.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable {
+                                audio.playFilterClick()
+                                showRecipeSlotsConfigurator = false
+                                onOpenRecipeShareSheet()
+                            }
+                            .padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(tr("分享卡"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (!hasProAccess) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Ag47ProMicroBadge(compact = true)
+                        }
+                    }
                 }
             }
         }
@@ -1161,11 +1416,11 @@ fun DarkroomScreen(
         AlertDialog(
             onDismissRequest = { showSaveRecipeDialog = false },
             containerColor = PlataColors.ChassisPanel,
-            title = { Text(tr("保存为默认胶卷配方"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(tr("存入暗房调色卡"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = tr("保存后将直接出现在主相机胶卷抽屉与胶卷清单中，出门即可一键快拍。"),
+                        text = tr("仅存暗房 · 一键复用反差、颗粒与相纸调色，不混入胶卷柜台"),
                         color = PlataColors.TextSecondary,
                         fontSize = 12.sp
                     )
@@ -1191,7 +1446,7 @@ fun DarkroomScreen(
                         onSaveCustomRecipe(recipeNameInput)
                     }
                 ) {
-                    Text(tr("保存并同步至相机"), color = PlataColors.MechanicalRedGlow, fontWeight = FontWeight.Bold)
+                    Text(tr("存入暗房调色卡"), color = PlataColors.MechanicalRedGlow, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

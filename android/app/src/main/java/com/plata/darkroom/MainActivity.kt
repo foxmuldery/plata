@@ -349,6 +349,7 @@ private fun PlataAppRoot(
     var showRecipeShareSheet by remember { mutableStateOf(false) }
     var showRecipeImportSheet by remember { mutableStateOf(false) }
     var pendingImportPayload by remember { mutableStateOf<PlataRecipePayload?>(null) }
+    var activeToningCardId by remember { mutableStateOf<String?>(null) }
 
     // Ag47 PRO 7-point entitlement & Free-Tier QA simulation state
     var simulateFreeTier by remember { mutableStateOf(recipeRepo.isSimulateFreeTierEnabled()) }
@@ -380,7 +381,8 @@ private fun PlataAppRoot(
         if (!recipeRepo.isMatStyleUnlocked(activeMat)) {
             return Ag47PaywallContext.ProMount(PlataL10n.tr(activeMat.labelZh, appLanguage))
         }
-        if (activeMat != PrintMatStyle.FULL_BLEED && !showBrandOnPrint && !recipeRepo.canHideBrandStamp()) {
+        val hasCustomNote = artistExhibitionNote.trim().isNotEmpty()
+        if (activeMat != PrintMatStyle.FULL_BLEED && (!showBrandOnPrint || hasCustomNote) && !recipeRepo.canHideBrandStamp()) {
             return Ag47PaywallContext.BrandStamp
         }
         if (dualCardExportEnabled && !recipeRepo.canExportRecipeCard()) {
@@ -1127,7 +1129,8 @@ private fun PlataAppRoot(
                     onConfirmImport = { payload ->
                         val imported = recipeRepo.importSharedRecipe(payload)
                         recipes = recipeRepo.loadAllRecipes()
-                        selectedRecipe = imported
+                        activeToningCardId = imported.id
+                        val inferredBase = payload.resolvedBaseStock()
                         params = DarkroomParams.fromRecipe(
                             recipe = imported,
                             activeFilter = imported.defaultFilter,
@@ -1137,14 +1140,16 @@ private fun PlataAppRoot(
                             maxAutoGain = maxAutoGain,
                             useSpectralLUT = spectralEngineEnabled
                         ).copy(
+                            baseRecipeId = inferredBase.id,
+                            baseRecipeName = inferredBase.name,
                             // Preserve imported recipe's chemistry mode in Darkroom (Print Room normalizes explicitly)
                             chemistryMode = payload.resolvedChemistry(),
                             matStyle = payload.resolvedMatStyle(),
                             paperBorder = (payload.resolvedMatStyle() != PrintMatStyle.FULL_BLEED)
                         )
                         pendingImportPayload = null
-                        diagnostics.log("Recipe", "Imported shared recipe ${imported.name} (base=${payload.b})")
-                        postBanner(PlataL10n.trf("已导入并装卷 · %@", appLanguage, imported.name))
+                        diagnostics.log("Recipe", "Imported shared darkroom toning card ${imported.name} (base=${payload.b})")
+                        postBanner(PlataL10n.trf("已导入暗房调色卡 · %@", appLanguage, imported.displayNameZh))
                     },
                     onDismiss = {
                         pendingImportPayload = null
@@ -1160,17 +1165,16 @@ private fun PlataAppRoot(
                     previewPrint = currentNegative,
                     audio = audio,
                     onSaveToCamera = { customName ->
-                        if (!recipeRepo.canSaveCustomRecipe()) {
+                        if (!hasProAccess && !recipeRepo.canSaveCustomRecipe()) {
                             showRecipeShareSheet = false
                             paywallContext = Ag47PaywallContext.CustomRecipe
                             return@RecipeShareSheet
                         }
                         val saved = recipeRepo.saveCustomRecipe(customName, selectedRecipe.iso, params)
                         recipes = recipeRepo.loadAllRecipes()
-                        selectedRecipe = saved
-                        params = params.copy(baseRecipeId = saved.id, baseRecipeName = saved.name)
-                        diagnostics.log("Darkroom", "Saved custom recipe ${saved.name}")
-                        postBanner(PlataL10n.trf("已存为默认配方「%@」", appLanguage, saved.name))
+                        activeToningCardId = saved.id
+                        diagnostics.log("Darkroom", "Saved custom darkroom toning card ${saved.name}")
+                        postBanner(PlataL10n.trf("已存入暗房调色卡「%@」", appLanguage, saved.displayNameZh))
                     },
                     onSaveCardToGallery = { payload, onComplete ->
                         scope.launch {
@@ -2516,10 +2520,9 @@ private fun PlataAppRoot(
                         }
                         val saved = recipeRepo.saveCustomRecipe(customName, selectedRecipe.iso, params)
                         recipes = recipeRepo.loadAllRecipes()
-                        selectedRecipe = saved
-                        params = params.copy(baseRecipeId = saved.id, baseRecipeName = saved.name)
-                        diagnostics.log("Darkroom", "Saved custom recipe ${saved.name}")
-                        postBanner(PlataL10n.trf("已存为默认配方「%@」", appLanguage, saved.name))
+                        activeToningCardId = saved.id
+                        diagnostics.log("Darkroom", "Saved custom darkroom toning card ${saved.name}")
+                        postBanner(PlataL10n.trf("已存入暗房调色卡「%@」", appLanguage, saved.displayNameZh))
                     },
                     onOpenPrintRoom = {
                         if (!hasOpenedPrintRoomOnce && params.effectiveMatStyle == PrintMatStyle.FULL_BLEED) {
@@ -2563,7 +2566,68 @@ private fun PlataAppRoot(
                     recipes = recipes,
                     activeNegativeIndex = activeNegativeIndex,
                     negativeCount = negativeFiles.size,
-                    onStepNegative = { delta -> stepNegative(delta) }
+                    onStepNegative = { delta -> stepNegative(delta) },
+                    hasProAccess = hasProAccess,
+                    activeToningCardId = activeToningCardId,
+                    onApplyToningCard = { card ->
+                        val cardParams = DarkroomParams.fromRecipe(
+                            recipe = card,
+                            activeFilter = card.defaultFilter,
+                            aspectRatio = params.aspectRatio,
+                            paperBorder = params.paperBorder,
+                            grainSeed = params.grainSeed,
+                            maxAutoGain = maxAutoGain,
+                            useSpectralLUT = spectralEngineEnabled
+                        ).copy(
+                            matStyle = params.effectiveMatStyle,
+                            zoom = params.zoom,
+                            panX = params.panX,
+                            panY = params.panY,
+                            showHighlightZebra = params.showHighlightZebra
+                        )
+                        val inferredBaseId = PlataRecipePayload.inferBaseStockId(cardParams)
+                        val physicalBase = recipes.firstOrNull { it.id == inferredBaseId && !it.isCustom } ?: selectedRecipe
+                        params = cardParams.copy(
+                            baseRecipeId = physicalBase.id,
+                            baseRecipeName = physicalBase.name
+                        )
+                        activeMemorySlot = null
+                        activeToningCardId = card.id
+                        diagnostics.log("Darkroom", "Applied darkroom toning card ${card.displayNameZh}")
+                        postBanner(PlataL10n.trf("已套用暗房调色卡 · %@", appLanguage, card.displayNameZh))
+                    },
+                    onDeleteCustomRecipe = { id ->
+                        recipeRepo.deleteCustomRecipe(id)
+                        recipes = recipeRepo.loadAllRecipes()
+                        if (activeToningCardId == id) activeToningCardId = null
+                    },
+                    onResetDarkroomSliders = {
+                        val physicalBase = recipes.firstOrNull { it.id == params.baseRecipeId && !it.isCustom } ?: selectedRecipe
+                        params = DarkroomParams.fromRecipe(
+                            recipe = physicalBase,
+                            activeFilter = params.colorFilter,
+                            aspectRatio = params.aspectRatio,
+                            paperBorder = params.paperBorder,
+                            grainSeed = params.grainSeed,
+                            maxAutoGain = maxAutoGain,
+                            useSpectralLUT = spectralEngineEnabled
+                        ).copy(
+                            matStyle = params.effectiveMatStyle,
+                            zoom = params.zoom,
+                            panX = params.panX,
+                            panY = params.panY,
+                            showHighlightZebra = params.showHighlightZebra
+                        )
+                        activeMemorySlot = null
+                        activeToningCardId = null
+                        postBanner(PlataL10n.trf("已复位暗房参数 · %@", appLanguage, physicalBase.name))
+                    },
+                    onOpenRecipeImportSheet = {
+                        showRecipeImportSheet = true
+                    },
+                    onRequireCustomRecipePro = {
+                        paywallContext = Ag47PaywallContext.CustomRecipe
+                    }
                 )
             }
 

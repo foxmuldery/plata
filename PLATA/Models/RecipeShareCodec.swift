@@ -55,11 +55,34 @@ struct PlataRecipePayload: Codable, Equatable, Sendable, Identifiable {
     }
 
     static func inferBaseStockId(from params: DarkroomRecipeParams) -> String {
+        if params.spectralProfileIndex == -2 {
+            return "infra_400"
+        }
+        // Match against current 8 physical stocks by optical/grain fingerprint (exact match = 0.0)
+        var bestId = "street_400"
+        var bestScore: Float = .greatestFiniteMagnitude
+        for stock in FilmStock.builtInStocks {
+            let p = stock.params
+            let score = abs(p.filmWeightR - params.filmWeightR) * 2.0
+                + abs(p.filmWeightG - params.filmWeightG) * 2.0
+                + abs(p.filmWeightB - params.filmWeightB) * 2.0
+                + abs(p.grainStrength - params.grainStrength) * 8.0
+                + abs(p.grainMorphology - params.grainMorphology)
+                + abs(p.baseContrast - params.baseContrast) * 0.6
+                + abs(p.halationGlow - params.halationGlow) * 1.2
+            if score < bestScore {
+                bestScore = score
+                bestId = stock.id
+            }
+        }
+        if bestScore < 0.35 {
+            return bestId
+        }
         let idx = params.spectralProfileIndex
         if idx >= 0, idx < SpectralAtlasLookup.stockIds.count {
             return SpectralAtlasLookup.stockIds[idx]
         }
-        return "street_400"
+        return bestId
     }
 
     var resolvedBaseStock: FilmStock {

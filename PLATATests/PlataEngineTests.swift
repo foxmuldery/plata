@@ -162,16 +162,19 @@ final class PlataEngineTests: XCTestCase {
     }
 
     @MainActor
-    func testSaveCustomRecipeAppearsInCameraWheel() {
+    func testSaveCustomRecipeStaysDecoupledFromCameraFilm() {
         let store = RecipeStore()
+        store.selectStock("street_400")
         let base = FilmStock.builtInStocks[2]
         var customParams = base.params
         customParams.shadows = -2.0
         customParams.toning = .selenium
 
         let created = store.saveCustomRecipe(name: "TOKYO NIGHT", basedOn: base, params: customParams)
-        XCTAssertTrue(store.stocks.contains(where: { $0.id == created.id }))
-        XCTAssertEqual(store.selectedStockId, created.id)
+        XCTAssertTrue(store.stocks.contains(where: { $0.id == created.id && $0.isCustom }))
+        // Saving a darkroom toning card must NEVER hijack the Camera's physical film selection
+        XCTAssertEqual(store.selectedStockId, "street_400")
+        XCTAssertEqual(store.stocks.filter { !$0.isCustom }.count, 8)
         store.deleteCustomRecipe(id: created.id)
     }
 
@@ -1823,5 +1826,30 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertLessThan(DevicePerformanceTier.balanced.darkroomPreviewMaxEdge, DevicePerformanceTier.flagship.darkroomPreviewMaxEdge)
         XCTAssertLessThan(DevicePerformanceTier.classic.liveHalationMaxCascades, DevicePerformanceTier.flagship.liveHalationMaxCascades)
         XCTAssertLessThan(DevicePerformanceTier.classic.maxConcurrentCaptures, DevicePerformanceTier.flagship.maxConcurrentCaptures)
+    }
+
+    @MainActor
+    func testAg47PlusPersonalSignatureGating() {
+        let sm = StoreManager()
+        let prevSim = sm.simulateFreeTierPreview
+        sm.simulateFreeTierPreview = true
+        defer { sm.simulateFreeTierPreview = prevSim }
+
+        // Free Gallery White Mount + visible brand stamp + empty signature -> unlocked!
+        XCTAssertNil(sm.lockedPrintExportContext(
+            matStyle: .museumMat,
+            showBrandStamp: true,
+            dualCardExport: false,
+            artistNote: ""
+        ))
+
+        // Non-empty personal signature on mounted border -> requires Ag47+!
+        let ctx = sm.lockedPrintExportContext(
+            matStyle: .museumMat,
+            showBrandStamp: true,
+            dualCardExport: false,
+            artistNote: "— Tokyo, 2026"
+        )
+        XCTAssertEqual(ctx, Ag47PaywallContext.brandStamp)
     }
 }

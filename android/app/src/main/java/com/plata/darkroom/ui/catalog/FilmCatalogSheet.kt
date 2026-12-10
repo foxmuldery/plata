@@ -117,15 +117,13 @@ private enum class CabinetFilter(val labelKey: String) {
     ALL("全部"),
     FINE("低感细粒"),
     STREET("经典街拍"),
-    HIGH_ISO("暗光电影"),
-    CUSTOM("我的配方");
+    HIGH_ISO("暗光电影");
 
     fun matches(recipe: FilmRecipe): Boolean = when (this) {
-        ALL -> true
+        ALL -> !recipe.isCustom
         FINE -> !recipe.isCustom && recipe.iso <= 125
         STREET -> !recipe.isCustom && recipe.iso in 126..400
         HIGH_ISO -> !recipe.isCustom && recipe.iso > 400
-        CUSTOM -> recipe.isCustom
     }
 }
 
@@ -255,9 +253,10 @@ fun FilmCatalogSheet(
     var dropBayBounds by remember { mutableStateOf(Rect.Zero) }
     var isHoveringDropBay by remember { mutableStateOf(false) }
 
-    val filteredRecipes = remember(recipes, activeCategory, activeSort, defaultToUserPhoto) {
-        // Custom darkroom recipes stay strictly inside Darkroom; Camera film cabinet shows only the 8 physical films.
-        val pool = if (defaultToUserPhoto) recipes else recipes.filter { !it.isCustom }
+    val filteredRecipes = remember(recipes, activeCategory, activeSort) {
+        // Film Cabinet strictly showcases the 8 physical silver-gelatin films.
+        // Darkroom toning cards live exclusively inside the Darkroom [ R 配方 ] index card box.
+        val pool = recipes.filter { !it.isCustom }
         val base = pool.filter { activeCategory.matches(it) }
         when (activeSort) {
             CabinetSort.DEFAULT -> base

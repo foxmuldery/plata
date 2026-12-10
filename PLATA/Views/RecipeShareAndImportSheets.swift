@@ -85,7 +85,7 @@ struct RecipeShareSheet: View {
                             .accessibilityLabel("暗房配方卡预览，含 H&D 特性曲线与离线二维码")
                     }
 
-                    // Primary action: Save to Camera Roll Drawer
+                    // Primary action: Save to Darkroom Toning Card Box (strictly decoupled from Camera film rolls)
                     Button {
                         var savedParams = params
                         savedParams.defaultFilter = activeFilter
@@ -100,8 +100,8 @@ struct RecipeShareSheet: View {
                         dismiss()
                     } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: "film.stack")
-                            Text(l10n.tr("存为相机默认胶卷并启用"))
+                            Image(systemName: "rectangle.stack.badge.plus")
+                            Text(l10n.tr("存入暗房调色卡"))
                                 .font(.system(size: 14.5, weight: .semibold))
                         }
                         .foregroundStyle(.white)

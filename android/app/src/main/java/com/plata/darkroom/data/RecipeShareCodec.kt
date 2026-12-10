@@ -97,11 +97,31 @@ data class PlataRecipePayload(
         const val CODE_PREFIX = "Ag47-R1:"
         const val URL_PREFIX = "plata://recipe?d="
 
+        fun inferBaseStockId(params: DarkroomParams): String {
+            if (params.spectralProfileIndex == -2) return BuiltInFilms.INFRA_400.id
+            var bestId = BuiltInFilms.STREET_400.id
+            var bestScore = Float.MAX_VALUE
+            for (stock in BuiltInFilms.ALL) {
+                val score = kotlin.math.abs(stock.filmWeightR - params.filmWeightR) * 2.0f +
+                    kotlin.math.abs(stock.filmWeightG - params.filmWeightG) * 2.0f +
+                    kotlin.math.abs(stock.filmWeightB - params.filmWeightB) * 2.0f +
+                    kotlin.math.abs(stock.grainStrength - params.grainStrength) * 8.0f +
+                    kotlin.math.abs(stock.grainMorphology - params.grainMorphology) +
+                    kotlin.math.abs(stock.baseContrast - params.baseContrast) * 0.6f +
+                    kotlin.math.abs(stock.halationGlow - params.halationGlow) * 1.2f
+                if (score < bestScore) {
+                    bestScore = score
+                    bestId = stock.id
+                }
+            }
+            return bestId
+        }
+
         fun fromParams(name: String, baseStockId: String, params: DarkroomParams): PlataRecipePayload {
             val validBase = if (BuiltInFilms.ALL.any { it.id == baseStockId }) {
                 baseStockId
             } else {
-                BuiltInFilms.ALL.getOrNull(params.spectralProfileIndex)?.id ?: BuiltInFilms.STREET_400.id
+                inferBaseStockId(params)
             }
             fun round1(v: Float): Float = (v.coerceIn(-5f, 5f) * 10f).roundToInt() / 10f
             val matCode = when (params.effectiveMatStyle) {

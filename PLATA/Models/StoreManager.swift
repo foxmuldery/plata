@@ -188,16 +188,18 @@ final class StoreManager: ObservableObject {
         return nil
     }
 
-    /// Returns the appropriate Paywall context if Print Room export uses a PRO mount, hidden `• Ag47` plaque, dual recipe card, or exhausted paper box.
+    /// Returns the appropriate Paywall context if Print Room export uses an Ag47+ mount, hidden `• Ag47` plaque, custom artist signature, dual recipe card, or exhausted paper box.
     func lockedPrintExportContext(
         matStyle: PrintMatStyle,
         showBrandStamp: Bool,
-        dualCardExport: Bool
+        dualCardExport: Bool,
+        artistNote: String = ""
     ) -> Ag47PaywallContext? {
         if !isMatStyleUnlocked(matStyle) {
             return .proMount(name: matStyle.shortZh)
         }
-        if matStyle.supportsExhibitionPlaque && !showBrandStamp && !canHideBrandStamp {
+        let hasCustomSignature = !artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if matStyle.supportsExhibitionPlaque && (!showBrandStamp || hasCustomSignature) && !canHideBrandStamp {
             return .brandStamp
         }
         if dualCardExport && !canExportRecipeCard {

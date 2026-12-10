@@ -1863,9 +1863,19 @@ fun PrintRoomScreen(
                             }
                         }
                         val hasNote = artistNote.trim().isNotEmpty()
-                        SpecChip(tr("作者留言"), (showNoteEditor || hasNote) && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
-                            ensureMattedForPlaque()
-                            showNoteEditor = !showNoteEditor
+                        Box(modifier = Modifier.weight(1f)) {
+                            SpecChip(tr("个人署名"), (showNoteEditor || hasNote) && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.fillMaxWidth()) {
+                                ensureMattedForPlaque()
+                                showNoteEditor = !showNoteEditor
+                            }
+                            if (!hasProAccess) {
+                                Ag47ProMicroBadge(
+                                    compact = true,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 1.dp, end = 2.dp)
+                                )
+                            }
                         }
                     }
 

@@ -7405,5 +7405,185 @@
     "fr": "Enregistrez vos réglages en recettes dédiées à la chambre noire pour les réappliquer en 1 clic ou les partager par QR — sans jamais encombrer les 8 films physiques de l'appareil.",
     "es": "Guarda tus ajustes como recetas exclusivas del cuarto oscuro para reaplicarlas en 1 toque o compartirlas por QR, manteniendo puras las 8 películas físicas de la cámara.",
     "it": "Salva le regolazioni come ricette dedicate alla camera oscura da riapplicare in 1 tocco o condividere via QR, mantenendo pure le 8 pellicole fisiche della fotocamera."
+  },
+  "个人署名": {
+    "zh-Hant": "個人署名",
+    "en": "Signature",
+    "ja": "個人署名",
+    "ko": "개인 서명",
+    "de": "Signatur",
+    "fr": "Signature",
+    "es": "Firma",
+    "it": "Firma"
+  },
+  "调色卡": {
+    "zh-Hant": "調色卡",
+    "en": "CARDS",
+    "ja": "調色",
+    "ko": "토닝",
+    "de": "KARTEN",
+    "fr": "CARTES",
+    "es": "CARTAS",
+    "it": "SCHEDE"
+  },
+  "暗房调色卡": {
+    "zh-Hant": "暗房調色卡",
+    "en": "Darkroom Toning Cards",
+    "ja": "暗室調色カード",
+    "ko": "암실 토닝 카드",
+    "de": "Dunkelkammer-Tonungskarten",
+    "fr": "Cartes de virage labo",
+    "es": "Tarjetas de virado",
+    "it": "Schede viraggio camera oscura"
+  },
+  "%d 张": {
+    "zh-Hant": "%d 張",
+    "en": "%d cards",
+    "ja": "%d 枚",
+    "ko": "%d장",
+    "de": "%d Karten",
+    "fr": "%d cartes",
+    "es": "%d tarjetas",
+    "it": "%d schede"
+  },
+  "存当前调色": {
+    "zh-Hant": "存目前調色",
+    "en": "Save Look",
+    "ja": "現在の調色を保存",
+    "ko": "현재 톤 저장",
+    "de": "Look sichern",
+    "fr": "Enregistrer",
+    "es": "Guardar tono",
+    "it": "Salva viraggio"
+  },
+  "输入调色卡名称...": {
+    "zh-Hant": "輸入調色卡名稱...",
+    "en": "Toning card name...",
+    "ja": "調色カード名を入力...",
+    "ko": "토닝 카드 이름 입력...",
+    "de": "Name der Tonungskarte...",
+    "fr": "Nom de la carte...",
+    "es": "Nombre de tarjeta...",
+    "it": "Nome scheda viraggio..."
+  },
+  "存入": {
+    "zh-Hant": "存入",
+    "en": "Save",
+    "ja": "保存",
+    "ko": "저장",
+    "de": "Sichern",
+    "fr": "Enregistrer",
+    "es": "Guardar",
+    "it": "Salva"
+  },
+  "存入暗房调色卡": {
+    "zh-Hant": "存入暗房調色卡",
+    "en": "Save to Toning Cards",
+    "ja": "暗室調色カードに保存",
+    "ko": "암실 토닝 카드에 저장",
+    "de": "In Tonungskarten sichern",
+    "fr": "Enregistrer en carte labo",
+    "es": "Guardar en tarjetas",
+    "it": "Salva in schede viraggio"
+  },
+  "已存入暗房调色卡「%@」": {
+    "zh-Hant": "已存入暗房調色卡「%@」",
+    "en": "Saved toning card \"%@\"",
+    "ja": "調色カード「%@」を保存しました",
+    "ko": "토닝 카드 '%@' 저장됨",
+    "de": "Tonungskarte „%@“ gespeichert",
+    "fr": "Carte « %@ » enregistrée",
+    "es": "Tarjeta «%@» guardada",
+    "it": "Scheda «%@» salvata"
+  },
+  "已套用暗房调色卡 · %@": {
+    "zh-Hant": "已套用暗房調色卡 · %@",
+    "en": "Applied toning card · %@",
+    "ja": "調色カードを適用 · %@",
+    "ko": "토닝 카드 적용 · %@",
+    "de": "Tonungskarte aktiv · %@",
+    "fr": "Carte appliquée · %@",
+    "es": "Tarjeta aplicada · %@",
+    "it": "Scheda applicata · %@"
+  },
+  "已导入暗房调色卡 · %@": {
+    "zh-Hant": "已匯入暗房調色卡 · %@",
+    "en": "Imported toning card · %@",
+    "ja": "調色カードを取り込み · %@",
+    "ko": "토닝 카드 불러옴 · %@",
+    "de": "Tonungskarte importiert · %@",
+    "fr": "Carte importée · %@",
+    "es": "Tarjeta importada · %@",
+    "it": "Scheda importata · %@"
+  },
+  "已复位暗房参数 · %@": {
+    "zh-Hant": "已復位暗房參數 · %@",
+    "en": "Reset darkroom sliders · %@",
+    "ja": "暗室パラメータをリセット · %@",
+    "ko": "암실 파라미터 초기화 · %@",
+    "de": "Dunkelkammer zurückgesetzt · %@",
+    "fr": "Paramètres réinitialisés · %@",
+    "es": "Parámetros restablecidos · %@",
+    "it": "Parametri ripristinati · %@"
+  },
+  "仅存暗房 · 一键复用反差、颗粒与相纸调色，不混入胶卷柜台": {
+    "zh-Hant": "僅存暗房 · 一鍵復用反差、顆粒與相紙調色，不混入膠卷櫃檯",
+    "en": "Darkroom only · 1-tap contrast, grain & toning recall, kept separate from film rolls",
+    "ja": "暗室専用・コントラスト・粒子・調色をワンタップ適用（フィルム棚には混在しません）",
+    "ko": "암실 전용 · 대비·그레인·토닝 원탭 적용 (필름 캐비닛과 분리 보관)",
+    "de": "Nur Dunkelkammer · 1-Tippen für Kontrast, Korn & Tonung, getrennt von Filmrollen",
+    "fr": "Labo uniquement · Rappel 1 tap de contraste, grain et virage, séparé des pellicules",
+    "es": "Solo laboratorio · Contraste, grano y virado en 1 toque, separado de los carretes",
+    "it": "Solo camera oscura · Richiamo 1 tocco di contrasto, grana e viraggio, separato dalle pellicole"
+  },
+  "暂无已存暗房调色卡": {
+    "zh-Hant": "暫無已存暗房調色卡",
+    "en": "No Darkroom Toning Cards Yet",
+    "ja": "保存済みの調色カードはありません",
+    "ko": "저장된 암실 토닝 카드가 없습니다",
+    "de": "Noch keine Tonungskarten",
+    "fr": "Aucune carte de virage",
+    "es": "Sin tarjetas de virado",
+    "it": "Nessuna scheda di viraggio"
+  },
+  "在暗房调好参数后点右上角「+ 存当前调色」即可收藏，或扫码导入好友分享卡": {
+    "zh-Hant": "在暗房調好參數後點右上角「+ 存目前調色」即可收藏，或掃碼匯入好友分享卡",
+    "en": "Dial in your print look, then tap \"+ Save Look\" above or scan a shared QR card.",
+    "ja": "暗室で調色後、右上の「+ 現在の調色を保存」で登録、またはQRカードを読み込めます。",
+    "ko": "암실에서 톤을 맞춘 뒤 우측 상단 '+ 현재 톤 저장'을 누르거나 공유 QR 카드를 스캔하세요.",
+    "de": "Stelle deinen Look ein und tippe oben auf „+ Look sichern“ oder scanne eine QR-Karte.",
+    "fr": "Réglez votre tirage puis touchez « + Enregistrer » ou scannez une carte QR.",
+    "es": "Ajusta tu copia y pulsa «+ Guardar tono» arriba o escanea una tarjeta QR.",
+    "it": "Regola la stampa e tocca «+ Salva viraggio» in alto o scansiona una scheda QR."
+  },
+  "复位参数": {
+    "zh-Hant": "復位參數",
+    "en": "Reset",
+    "ja": "リセット",
+    "ko": "초기화",
+    "de": "Zurücksetzen",
+    "fr": "Réinitialiser",
+    "es": "Restablecer",
+    "it": "Ripristina"
+  },
+  "扫码导入": {
+    "zh-Hant": "掃碼匯入",
+    "en": "Scan Import",
+    "ja": "QR読込",
+    "ko": "QR 불러오기",
+    "de": "QR-Import",
+    "fr": "Importer QR",
+    "es": "Importar QR",
+    "it": "Importa QR"
+  },
+  "分享卡": {
+    "zh-Hant": "分享卡",
+    "en": "Share Card",
+    "ja": "共有カード",
+    "ko": "공유 카드",
+    "de": "Teilen",
+    "fr": "Partager",
+    "es": "Tarjeta QR",
+    "it": "Condividi"
   }
 }

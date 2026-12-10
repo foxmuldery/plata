@@ -194,6 +194,37 @@ struct PLATAApp: App {
                         _ = negativeVault.saveNegative(image: seedImg, stockId: recipeStore.selectedStock.id, filter: .off, format: .threeFour)
                     }
                 }
+                if ProcessInfo.processInfo.environment["PLATA_SEED_10_DARKROOM_RECIPES"] == "1" {
+                    let existingCustom = recipeStore.stocks.filter { $0.isCustom }
+                    if existingCustom.count < 10 || ProcessInfo.processInfo.environment["PLATA_RESEED_DARKROOM_RECIPES"] == "1" {
+                        for old in existingCustom {
+                            recipeStore.deleteCustomRecipe(id: old.id)
+                        }
+                        let baseStreet = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) ?? FilmStock.builtInStocks[0]
+                        let baseMono   = FilmStock.builtInStocks.first(where: { $0.id == "mono_m" }) ?? baseStreet
+                        let baseHiCon  = FilmStock.builtInStocks.first(where: { $0.id == "hicon_400" }) ?? baseStreet
+                        let baseCine   = FilmStock.builtInStocks.first(where: { $0.id == "cine_250" }) ?? baseStreet
+                        let baseInfra  = FilmStock.builtInStocks.first(where: { $0.id == "infra_400" }) ?? baseStreet
+                        let baseGrit   = FilmStock.builtInStocks.first(where: { $0.id == "grit_3200" }) ?? baseStreet
+                        let seeds: [(String, FilmStock, OpticalColorFilter, Float, Float, Float, Float, PaperToning)] = [
+                            ("TOKYO RAIN",    baseStreet, .off,  0.8, -1.6,  1.8,  0.6, .selenium),
+                            ("WARM PORTRAIT", baseMono,   .o2,   1.2,  1.0, -0.6, -0.8, .warm),
+                            ("SELENIUM NOIR", baseHiCon,  .r25, -0.4, -2.4,  2.5,  1.4, .selenium),
+                            ("SNOW HIGH-KEY", baseInfra,  .r25,  2.2,  1.8, -1.0, -1.2, .silver),
+                            ("SUBWAY 3200",   baseGrit,   .off,  0.5, -1.8,  2.0,  2.2, .silver),
+                            ("KYOTO TEMPLE",  baseMono,   .y2,   0.4, -0.8,  1.0,  0.2, .warm),
+                            ("HARBOR FOG",    baseCine,   .g11, -0.6,  1.4, -1.4,  0.4, .silver),
+                            ("MIDNIGHT JAZZ", baseGrit,   .bm,   1.0, -2.2,  2.2,  1.8, .selenium),
+                            ("SILVER MIST",   baseCine,   .off,  1.6,  0.8, -0.8, -0.5, .silver),
+                            ("GALLERY ARCH",  baseStreet, .y2,   0.6, -1.2,  1.5, -0.4, .warm),
+                        ]
+                        for (name, base, flt, h, s, g, gr, tone) in seeds {
+                            var p = base.params
+                            p.highlights = h; p.shadows = s; p.grade = g; p.grain = gr; p.toning = tone; p.defaultFilter = flt
+                            _ = recipeStore.saveCustomRecipe(name: name, basedOn: base, params: p)
+                        }
+                    }
+                }
                 if ProcessInfo.processInfo.environment["PLATA_LAUNCH_DARKROOM"] == "1", activeDarkroomSession == nil {
                     let darkFormat: EaselFormat = (ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1") ? .threeTwo : .threeFour
                     let requestedStock = ProcessInfo.processInfo.environment["PLATA_LAUNCH_STOCK_ID"].flatMap { sid in

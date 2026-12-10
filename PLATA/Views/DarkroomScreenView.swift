@@ -209,8 +209,12 @@ struct DarkroomScreenView: View {
 
     @State private var activeKey: DarkroomDialKey = .shadows
     @State private var activeMemorySlot: Int? = nil
+    @State private var activeToningCardId: String? = nil
     @State private var inspectingMemorySlot: Int? = nil
     @State private var showRecipeSlotsConfigurator: Bool = false
+    @State private var showInlineSaveToningCard: Bool = false
+    @State private var inlineToningCardName: String = ""
+    @State private var showRecipeImportSheet: Bool = false
     @State private var savedFreeDarkroomSnapshot: (stock: FilmStock, filter: OpticalColorFilter, params: DarkroomRecipeParams)? = nil
     @State private var savedLookBeforePure: (stock: FilmStock, filter: OpticalColorFilter, params: DarkroomRecipeParams)? = nil
     @State private var negativeGrainSeed: Float = Float.random(in: 1.0...999.0)
@@ -285,6 +289,17 @@ struct DarkroomScreenView: View {
         _format = State(initialValue: format)
         _params = State(initialValue: cleanParams)
         _isPrintRoomActive = State(initialValue: openPrint)
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PLATA_DARKROOM_INLINE_STRIP"] == "1" {
+            _showInlineFilmStrip = State(initialValue: true)
+        }
+        if ProcessInfo.processInfo.environment["PLATA_DARKROOM_OPEN_CATALOG"] == "1" {
+            _showFilmCatalog = State(initialValue: true)
+        }
+        if ProcessInfo.processInfo.environment["PLATA_DARKROOM_OPEN_RECIPE_BOX"] == "1" {
+            _showRecipeSlotsConfigurator = State(initialValue: true)
+        }
+        #endif
         self.onBackToCamera = onBackToCamera
     }
 
@@ -504,8 +519,9 @@ struct DarkroomScreenView: View {
                 params: params,
                 previewPrint: recipeCardPreviewImage,
                 onRecipeSaved: { created in
-                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Saved custom darkroom recipe: \(created.code)")
-                    showStatus(l10n.trf("已存为默认配方「%@」", created.code))
+                    activeToningCardId = created.id
+                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Saved custom darkroom toning card: \(created.code)")
+                    showStatus(l10n.trf("已存入暗房调色卡「%@」", created.code))
                     if storeManager.shouldRequestGentleReview(isCustomRecipeSave: true) {
                         storeManager.markGentleReviewRequested()
                         requestReview()
@@ -514,13 +530,19 @@ struct DarkroomScreenView: View {
             )
             .environmentObject(recipeStore)
         }
+        .sheet(isPresented: $showRecipeImportSheet) {
+            RecipeImportSheet(initialPayload: nil) { imported in
+                applyDarkroomToningCard(imported)
+            }
+            .environmentObject(recipeStore)
+        }
         .sheet(item: $paywallContext) { ctx in
             DarkroomPaywallSheet(context: ctx)
                 .environmentObject(storeManager)
         }
         .sheet(isPresented: $showRecipeSlotsConfigurator) {
             darkroomRecipeSlotsConfiguratorSheet
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
         .fullScreenCover(isPresented: $showFilmCatalog) {
@@ -1365,11 +1387,11 @@ struct DarkroomScreenView: View {
             .padding(.horizontal, hPad)
             .padding(.top, 10)
 
-            // Row 0.5 (#870): Inline Quick Film Emulsion Strip (zero page leave — live preview directly on active Darkroom negative!)
+            // Row 0.5 (#870): Inline Quick Film Emulsion Strip (strictly the 8 physical silver-gelatin films — zero toning cards)
             if showInlineFilmStrip {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        ForEach(recipeStore.stocks) { stock in
+                        ForEach(recipeStore.stocks.filter { !$0.isCustom }) { stock in
                             let isCurrent = stock.id == baseStock.id
                             Button {
                                 HapticEngine.shared.dialTick()
@@ -1386,6 +1408,7 @@ struct DarkroomScreenView: View {
                                 nextParams.addDarkroomBorder = keepBorder
                                 params = nextParams
                                 activeMemorySlot = nil
+                                activeToningCardId = nil
                                 showStatus(l10n.trf("已换卷重洗 · %@", stock.code))
                             } label: {
                                 HStack(spacing: 4.5) {
@@ -1808,33 +1831,47 @@ struct DarkroomScreenView: View {
         }
     }
 
+    private var darkroomToningCards: [FilmStock] {
+        recipeStore.stocks.filter { $0.isCustom }
+    }
+
     private var darkroomRecipeSlotKey: some View {
-        let isSlotActive = activeMemorySlot != nil
-        let slotLabel = activeMemorySlot.map { "R\($0)" } ?? "R"
+        let isCardActive = activeToningCardId != nil || activeMemorySlot != nil
+        let cardCount = darkroomToningCards.count
         return VStack(spacing: 3) {
             ZStack {
                 VStack(spacing: 1) {
-                    Text(slotLabel)
+                    Text("R")
                         .font(.system(size: 13.5, weight: .black, design: .monospaced))
-                        .foregroundStyle(isSlotActive ? Color.white : PlataColors.satinSilverLight.opacity(0.76))
-                    Text(l10n.tr("配方"))
+                        .foregroundStyle(isCardActive ? Color.white : PlataColors.satinSilverLight.opacity(0.84))
+                    Text(l10n.tr("调色卡"))
                         .font(.system(size: 8.5, weight: .semibold))
-                        .tracking(0.6)
-                        .foregroundStyle(isSlotActive ? PlataColors.satinSilverLight : PlataColors.dimEngraving)
+                        .tracking(0.3)
+                        .foregroundStyle(isCardActive ? PlataColors.satinSilverLight : PlataColors.dimEngraving)
                 }
-                if isSlotActive {
+                if isCardActive {
                     CrimsonPilotDot(size: 5.5)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .padding(.top, 5)
                         .padding(.trailing, 5)
+                } else if cardCount > 0 {
+                    Text("\(cardCount)")
+                        .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(PlataColors.satinSilverLight.opacity(0.82))
+                        .padding(.horizontal, 3.5)
+                        .padding(.vertical, 1)
+                        .background(Color.white.opacity(0.10), in: Capsule())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.top, 3.5)
+                        .padding(.trailing, 3.5)
                 }
             }
             .frame(width: 56, height: 46)
             .background(
                 SculptedKeyBackground(
                     cornerRadius: 10,
-                    isDepressed: isSlotActive,
-                    isCrimsonAccented: isSlotActive
+                    isDepressed: isCardActive,
+                    isCrimsonAccented: isCardActive
                 )
             )
             .padding(3)
@@ -1842,83 +1879,153 @@ struct DarkroomScreenView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            cycleDarkroomRecipeSlot()
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playSwitchSnap()
+            showInlineSaveToningCard = false
+            showRecipeSlotsConfigurator = true
         }
         .onLongPressGesture(minimumDuration: 0.36) {
             HapticEngine.shared.switchSnap()
             SoundEngine.shared.playSwitchSnap()
+            showInlineSaveToningCard = false
             showRecipeSlotsConfigurator = true
         }
-        .accessibilityLabel(l10n.tr("暗房配方槽") + " \(slotLabel)")
+        .accessibilityLabel(l10n.tr("暗房调色卡"))
     }
 
-    private func cycleDarkroomRecipeSlot() {
-        switch activeMemorySlot {
-        case nil:
+    private func applyDarkroomToningCard(_ card: FilmStock) {
+        HapticEngine.shared.filmLoadConfirm()
+        SoundEngine.shared.playFilmLoad()
+        if activeToningCardId == nil && savedFreeDarkroomSnapshot == nil {
             savedFreeDarkroomSnapshot = (baseStock, filter, params)
-            applyDarkroomRecipeSlot(1)
-        case 1:
-            applyDarkroomRecipeSlot(2)
-        case 2:
-            applyDarkroomRecipeSlot(3)
-        default:
-            resetDarkroomRecipeToFreeMode()
         }
+        let inferredBaseId = PlataRecipePayload.inferBaseStockId(from: card.params)
+        if let physicalBase = recipeStore.stocks.first(where: { $0.id == inferredBaseId && !$0.isCustom }) {
+            baseStock = physicalBase
+        }
+        let keepBorder = params.addDarkroomBorder
+        let keepMat = params.effectiveMatStyle
+        var nextParams = card.params
+        nextParams.chemistryMode = .standard
+        nextParams.addDarkroomBorder = keepBorder
+        nextParams.matStyle = keepMat
+        filter = card.params.defaultFilter
+        params = nextParams
+        activeMemorySlot = nil
+        activeToningCardId = card.id
+        LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Applied darkroom toning card '\(card.code)' (base=\(baseStock.code), filter=\(filter.rawValue))")
+        showStatus(l10n.trf("已套用暗房调色卡 · %@", card.displayName))
     }
 
-    private func applyDarkroomRecipeSlot(_ slotIdx: Int) {
-        if let saved = memoryStore.slot(slotIdx) {
-            HapticEngine.shared.switchSnap()
-            SoundEngine.shared.playFilmLoad()
-            if activeMemorySlot == nil && savedFreeDarkroomSnapshot == nil {
-                savedFreeDarkroomSnapshot = (baseStock, filter, params)
-            }
-            if let matchedStock = recipeStore.stocks.first(where: { $0.id == saved.stockId }) {
-                baseStock = matchedStock
-            }
-            let keepBorder = params.addDarkroomBorder
-            let keepMat = params.effectiveMatStyle
-            var nextParams = saved.params
-            nextParams.addDarkroomBorder = keepBorder
-            nextParams.matStyle = keepMat
-            filter = saved.filter
-            params = nextParams
-            activeMemorySlot = slotIdx
-            let stockName = resolvedStockName(for: saved)
-            LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Recalled darkroom recipe R\(slotIdx) (\(saved.stockCode), \(saved.filter.rawValue))")
-            showStatus("R\(slotIdx) · \(stockName) · \(saved.filter.localizedTitle) · \(l10n.tr("长按R设定"))")
-        } else {
-            handleMemorySlotOverwrite(slotIdx)
-        }
-    }
-
-    private func resetDarkroomRecipeToFreeMode() {
+    private func resetDarkroomSlidersToBaseFilm() {
         HapticEngine.shared.switchSnap()
         SoundEngine.shared.playSwitchSnap()
-        if let snap = savedFreeDarkroomSnapshot {
-            baseStock = snap.stock
-            filter = snap.filter
-            params = snap.params
-            savedFreeDarkroomSnapshot = nil
-        }
+        let keepBorder = params.addDarkroomBorder
+        let keepMat = params.effectiveMatStyle
+        var clean = baseStock.params
+        clean.chemistryMode = .standard
+        clean.addDarkroomBorder = keepBorder
+        clean.matStyle = keepMat
+        params = clean
         activeMemorySlot = nil
-        showStatus(l10n.tr("自由修图 · R"))
+        activeToningCardId = nil
+        savedFreeDarkroomSnapshot = nil
+        showStatus(l10n.trf("已复位暗房参数 · %@", baseStock.code))
+    }
+
+    private func toningBadgeTint(for toning: PaperToning) -> (bg: Color, fg: Color, stroke: Color) {
+        switch toning {
+        case .silver:
+            return (
+                Color.white.opacity(0.08),
+                Color(white: 0.86),
+                Color.white.opacity(0.16)
+            )
+        case .selenium:
+            return (
+                Color(red: 0.48, green: 0.56, blue: 0.72).opacity(0.22),
+                Color(red: 0.80, green: 0.86, blue: 0.98),
+                Color(red: 0.58, green: 0.67, blue: 0.86).opacity(0.42)
+            )
+        case .warm:
+            return (
+                Color(red: 0.78, green: 0.64, blue: 0.44).opacity(0.22),
+                Color(red: 0.96, green: 0.87, blue: 0.70),
+                Color(red: 0.86, green: 0.72, blue: 0.50).opacity(0.42)
+            )
+        }
     }
 
     private var darkroomRecipeSlotsConfiguratorSheet: some View {
-        ZStack {
+        let cards = darkroomToningCards
+        let gridCols = [
+            GridItem(.flexible(), spacing: 10),
+            GridItem(.flexible(), spacing: 10)
+        ]
+
+        return ZStack {
             Color(white: 0.067).ignoresSafeArea()
 
-            VStack(spacing: 12) {
-                // Anodized Darkroom Header Bar with slotted screws
+            VStack(spacing: 0) {
+                // Anodized Darkroom Header Bar with slotted screws + Save Current Toning CTA
                 HStack(spacing: 8) {
                     MachinedSlottedScrew(diameter: 9, angleDegrees: -28)
-                    CrimsonPilotDot(size: 7, glow: activeMemorySlot != nil)
-                    Text("Ag47 · \(l10n.tr("暗房配方槽"))")
+                    CrimsonPilotDot(size: 6.5, glow: activeToningCardId != nil)
+                    Text("Ag47 · \(l10n.tr("暗房调色卡"))")
                         .font(.system(size: 13.5, weight: .bold))
-                        .tracking(-0.35)
+                        .tracking(-0.3)
                         .foregroundStyle(.white)
-                    Spacer()
+                        .lineLimit(1)
+                    Text(l10n.trf("%d 张", cards.count))
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(PlataColors.satinSilverLight)
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 2.5)
+                        .background(Color.white.opacity(0.09), in: Capsule())
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        if storeManager.canSaveCustomRecipe {
+                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                if !showInlineSaveToningCard {
+                                    inlineToningCardName = "\(baseStock.code) LAB"
+                                }
+                                showInlineSaveToningCard.toggle()
+                            }
+                        } else {
+                            showRecipeSlotsConfigurator = false
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                paywallContext = .customRecipe
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(l10n.tr("存当前调色"))
+                                .font(.system(size: 10.5, weight: .bold))
+                                .lineLimit(1)
+                            if !storeManager.hasProAccess {
+                                Ag47ProMicroBadge(compact: true)
+                            }
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9.5)
+                        .frame(height: 29)
+                        .background(
+                            storeManager.hasProAccess ? PlataColors.crimsonAccent : Color(white: 0.18),
+                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .stroke(Color.white.opacity(storeManager.hasProAccess ? 0.22 : 0.18), lineWidth: 0.7)
+                        }
+                    }
+                    .buttonStyle(MachinedButtonStyle())
+
                     Button {
                         showRecipeSlotsConfigurator = false
                     } label: {
@@ -1931,106 +2038,337 @@ struct DarkroomScreenView: View {
                     .buttonStyle(.plain)
                     MachinedSlottedScrew(diameter: 9, angleDegrees: 40)
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 48)
+                .padding(.horizontal, 12)
+                .frame(height: 52)
                 .background(AnodizedDeckBackground(topHairline: false))
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.8)
                 }
 
-                // 3 Configurable Darkroom Recipe Slots (R1 / R2 / R3)
-                VStack(spacing: 9) {
-                    ForEach(1...3, id: \.self) { idx in
-                        let saved = memoryStore.slot(idx)
-                        let isActive = activeMemorySlot == idx
+                // Collapsible Inline Save Bar (saves directly into Darkroom Toning Card Box — never becomes a film roll)
+                if showInlineSaveToningCard {
+                    HStack(spacing: 8) {
+                        TextField(l10n.tr("输入调色卡名称..."), text: $inlineToningCardName)
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 11)
+                            .frame(height: 36)
+                            .cncRecessedWell(cornerRadius: 8)
 
-                        VStack(alignment: .leading, spacing: 7) {
-                            HStack(spacing: 8) {
-                                HStack(spacing: 6) {
-                                    if isActive {
-                                        CrimsonPilotDot(size: 6)
-                                    }
-                                    Text("R\(idx)")
-                                        .font(.system(size: 13, weight: .black, design: .monospaced))
-                                        .foregroundStyle(.white)
-                                    if let saved {
-                                        Text("\(resolvedStockName(for: saved)) · \(saved.filter.localizedTitle) · \(saved.params.toning.localizedTitle)")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(PlataColors.satinSilverLight)
-                                            .lineLimit(1)
-                                    } else {
-                                        Text(l10n.tr("空槽"))
-                                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                            .foregroundStyle(PlataColors.dimEngraving)
-                                    }
-                                }
-                                Spacer(minLength: 4)
-
-                                Button {
-                                    applyDarkroomRecipeSlot(idx)
-                                    showRecipeSlotsConfigurator = false
-                                } label: {
-                                    Text(l10n.tr("调用"))
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 11)
-                                        .frame(height: 30)
-                                        .background(SculptedKeyBackground(cornerRadius: 7, isDepressed: isActive, isCrimsonAccented: isActive))
-                                }
-                                .buttonStyle(MachinedButtonStyle())
-
-                                Button {
-                                    handleMemorySlotOverwrite(idx)
-                                } label: {
-                                    Text(l10n.tr("存入当前"))
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .foregroundStyle(PlataColors.satinSilverLight)
-                                        .padding(.horizontal, 9)
-                                        .frame(height: 30)
-                                        .background(SculptedKeyBackground(cornerRadius: 7))
-                                }
-                                .buttonStyle(MachinedButtonStyle())
+                        Button {
+                            var savedParams = params
+                            savedParams.defaultFilter = filter
+                            let created = recipeStore.saveCustomRecipe(
+                                name: inlineToningCardName,
+                                basedOn: baseStock,
+                                params: savedParams
+                            )
+                            HapticEngine.shared.filmLoadConfirm()
+                            SoundEngine.shared.playFilmLoad()
+                            activeToningCardId = created.id
+                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                showInlineSaveToningCard = false
                             }
+                            showStatus(l10n.trf("已存入暗房调色卡「%@」", created.displayName))
+                        } label: {
+                            Text(l10n.tr("存入"))
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(PlataColors.crimsonAccent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(MachinedButtonStyle())
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Color(white: 0.085))
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.7)
+                    }
+                }
 
-                            if let saved {
-                                Text(l10n.trf("高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f", Double(saved.params.highlights), Double(saved.params.shadows), Double(saved.params.grade), Double(saved.params.grain)))
-                                    .font(.system(size: 9.8, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(PlataColors.dimEngraving)
-                                    .lineLimit(1)
-                                TonalZoneStrip(params: saved.params)
+                // Subtitle strip clarifying 4-layer separation (strictly Darkroom Toning Index Cards, never film rolls)
+                HStack(spacing: 6) {
+                    Text(l10n.tr("仅存暗房 · 一键复用反差、颗粒与相纸调色，不混入胶卷柜台"))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
+
+                // 2-Column Tactile Darkroom Toning Index Cards Grid
+                if cards.isEmpty {
+                    VStack(spacing: 12) {
+                        Spacer(minLength: 24)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(white: 0.105))
+                            .frame(width: 148, height: 84)
+                            .overlay {
+                                VStack(spacing: 8) {
+                                    TonalZoneStrip(params: params)
+                                        .padding(.horizontal, 14)
+                                    Text("Ag47 · TONING INDEX")
+                                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                        .tracking(1.0)
+                                        .foregroundStyle(PlataColors.dimEngraving)
+                                }
+                            }
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(Color.white.opacity(0.12), lineWidth: 0.8)
+                            }
+                        Text(l10n.tr("暂无已存暗房调色卡"))
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                        Text(l10n.tr("在暗房调好参数后点右上角「+ 存当前调色」即可收藏，或扫码导入好友分享卡"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(PlataColors.dimEngraving)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 36)
+                        Spacer(minLength: 24)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVGrid(columns: gridCols, spacing: 10) {
+                            ForEach(cards) { card in
+                                darkroomToningIndexCardView(card)
                             }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .cncRecessedWell(cornerRadius: 11)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 2)
+                        .padding(.bottom, 16)
                     }
                 }
-                .padding(.horizontal, 14)
 
-                // Reset to Free Editing Mode (R)
-                Button {
-                    resetDarkroomRecipeToFreeMode()
-                    showRecipeSlotsConfigurator = false
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(l10n.tr("复位自由修图 · R"))
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                            .foregroundStyle(activeMemorySlot == nil ? PlataColors.dimEngraving : .white)
+                // Bottom Pinned Utility Bar: Reset | Scan Import (FREE) | Export Share Card (Ag+)
+                HStack(spacing: 8) {
+                    Button {
+                        resetDarkroomSlidersToBaseFilm()
+                        showRecipeSlotsConfigurator = false
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.system(size: 10.5, weight: .bold))
+                            Text(l10n.tr("复位参数"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(PlataColors.satinSilverLight)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(SculptedKeyBackground(cornerRadius: 9))
                     }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .background(SculptedKeyBackground(cornerRadius: 9))
-                }
-                .buttonStyle(MachinedButtonStyle())
-                .padding(.horizontal, 14)
+                    .buttonStyle(MachinedButtonStyle())
 
-                Spacer(minLength: 0)
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        showRecipeSlotsConfigurator = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            showRecipeImportSheet = true
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "qrcode.viewfinder")
+                                .font(.system(size: 11, weight: .bold))
+                            Text(l10n.tr("扫码导入"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(SculptedKeyBackground(cornerRadius: 9))
+                    }
+                    .buttonStyle(MachinedButtonStyle())
+
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        showRecipeSlotsConfigurator = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            if storeManager.canExportRecipeCard {
+                                let previewCfg = MonochromeRenderConfig(
+                                    params: params,
+                                    filter: filter,
+                                    bypassRaw: false,
+                                    zoom: zoom,
+                                    pan: pan,
+                                    grainSeed: negativeGrainSeed,
+                                    maxAutoGain: opticalPrefs.activeMaxAutoGain,
+                                    useSpectralLUT: opticalPrefs.spectralEngineEnabled,
+                                    dodgeBurnPrimitives: []
+                                )
+                                recipeCardPreviewImage = MonochromeEngine.shared.renderFinalPrint(
+                                    source: sourceImage,
+                                    format: format,
+                                    config: previewCfg,
+                                    longEdge: 640
+                                )
+                                showRecipeShareSheet = true
+                            } else {
+                                paywallContext = .recipeCard
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 10.5, weight: .bold))
+                            Text(l10n.tr("分享卡"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .lineLimit(1)
+                            if !storeManager.hasProAccess {
+                                Ag47ProMicroBadge(compact: true)
+                            }
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(SculptedKeyBackground(cornerRadius: 9))
+                    }
+                    .buttonStyle(MachinedButtonStyle())
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 14)
+                .background(AnodizedDeckBackground(topHairline: true))
             }
         }
     }
 
+    private func darkroomToningIndexCardView(_ card: FilmStock) -> some View {
+        let isActive = activeToningCardId == card.id
+        let toneStyle = toningBadgeTint(for: card.params.toning)
+        let baseId = PlataRecipePayload.inferBaseStockId(from: card.params)
+        let baseCode = FilmStock.builtInStocks.first(where: { $0.id == baseId })?.code ?? "ISO \(card.iso)"
+        let filterTag = card.params.defaultFilter == .off ? "UV" : card.params.defaultFilter.rawValue
+        let readout = String(
+            format: "H%+.1f S%+.1f G%+.1f GR%+.1f",
+            Double(card.params.highlights),
+            Double(card.params.shadows),
+            Double(card.params.grade),
+            Double(card.params.grain)
+        )
+
+        return VStack(alignment: .leading, spacing: 8) {
+            // Card Header: Active pilot dot + Card Title + Delete x
+            HStack(spacing: 5) {
+                if isActive {
+                    CrimsonPilotDot(size: 5.5)
+                }
+                Text(card.displayName)
+                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                Spacer(minLength: 2)
+                Button {
+                    HapticEngine.shared.switchSnap()
+                    SoundEngine.shared.playFilterClick()
+                    if activeToningCardId == card.id {
+                        activeToningCardId = nil
+                    }
+                    recipeStore.deleteCustomRecipe(id: card.id)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                        .frame(width: 20, height: 20)
+                        .background(Color.white.opacity(0.06), in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            // 9-Step Silver-Gelatin Sensitometric Tonal Zone Swatch Bar
+            TonalZoneStrip(params: card.params)
+                .scaleEffect(x: 1.0, y: 1.35, anchor: .center)
+                .padding(.vertical, 2)
+
+            // Toning Pill + Inferred Base Film & Optical Filter
+            HStack(spacing: 5) {
+                Text(card.params.toning.localizedTitle)
+                    .font(.system(size: 9.0, weight: .bold))
+                    .foregroundStyle(toneStyle.fg)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(toneStyle.bg, in: Capsule())
+                    .overlay {
+                        Capsule().stroke(toneStyle.stroke, lineWidth: 0.6)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+
+                Spacer(minLength: 2)
+
+                Text("\(baseCode) · \(filterTag)")
+                    .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(PlataColors.dimEngraving)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+
+            // Bottom Engraved Parameter Readout
+            Text(readout)
+                .font(.system(size: 8.6, weight: .semibold, design: .monospaced))
+                .foregroundStyle(isActive ? PlataColors.satinSilverLight : PlataColors.dimEngraving.opacity(0.92))
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(white: isActive ? 0.145 : 0.115),
+                            Color(white: isActive ? 0.105 : 0.088)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .stroke(
+                    isActive ? PlataColors.crimsonAccent.opacity(0.85) : Color.white.opacity(0.11),
+                    lineWidth: isActive ? 1.15 : 0.7
+                )
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .onTapGesture {
+            applyDarkroomToningCard(card)
+            showRecipeSlotsConfigurator = false
+        }
+    }
+
     private func handleMemorySlotTap(_ slotIdx: Int) {
-        applyDarkroomRecipeSlot(slotIdx)
+        if let saved = memoryStore.slot(slotIdx) {
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playFilmLoad()
+            if let matchedStock = recipeStore.stocks.first(where: { $0.id == saved.stockId && !$0.isCustom }) {
+                baseStock = matchedStock
+            }
+            let keepBorder = params.addDarkroomBorder
+            let keepMat = params.effectiveMatStyle
+            var nextParams = saved.params
+            nextParams.addDarkroomBorder = keepBorder
+            nextParams.matStyle = keepMat
+            filter = saved.filter
+            params = nextParams
+            activeMemorySlot = slotIdx
+            activeToningCardId = nil
+            showStatus("R\(slotIdx) · \(resolvedStockName(for: saved))")
+        } else {
+            handleMemorySlotOverwrite(slotIdx)
+        }
     }
 
     private func resolvedStockName(for saved: DarkroomMemorySlot) -> String {
@@ -2269,7 +2607,8 @@ struct DarkroomScreenView: View {
         return storeManager.lockedPrintExportContext(
             matStyle: params.effectiveMatStyle,
             showBrandStamp: showBrandOnPrint,
-            dualCardExport: opticalPrefs.dualCardExportEnabled
+            dualCardExport: opticalPrefs.dualCardExportEnabled,
+            artistNote: artistExhibitionNote
         )
     }
 
@@ -4237,7 +4576,8 @@ private struct PrintRoomScreenView: View {
             ?? storeManager.lockedPrintExportContext(
                 matStyle: activeMat,
                 showBrandStamp: showBrandStamp,
-                dualCardExport: opticalPrefs.dualCardExportEnabled
+                dualCardExport: opticalPrefs.dualCardExportEnabled,
+                artistNote: artistNote
             )
         let lockedParts: [String] = {
             var parts: [String] = []
@@ -4820,10 +5160,18 @@ private struct PrintRoomScreenView: View {
                     }
                 }
                 let hasNote = !artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                specToggleChip(label: l10n.tr("作者留言"), isOn: (showNoteEditor || hasNote) && activeMat.supportsExhibitionPlaque) {
-                    ensureMattedForPlaque()
-                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                        showNoteEditor.toggle()
+                ZStack(alignment: .topTrailing) {
+                    specToggleChip(label: l10n.tr("个人署名"), isOn: (showNoteEditor || hasNote) && activeMat.supportsExhibitionPlaque) {
+                        ensureMattedForPlaque()
+                        withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                            showNoteEditor.toggle()
+                        }
+                    }
+                    if !storeManager.canHideBrandStamp {
+                        Ag47ProMicroBadge(compact: true)
+                            .scaleEffect(0.70, anchor: .topTrailing)
+                            .offset(x: 2, y: -5)
+                            .allowsHitTesting(false)
                     }
                 }
             }

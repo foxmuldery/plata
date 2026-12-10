@@ -42,7 +42,6 @@ enum FilmCabinetFilter: String, CaseIterable, Identifiable {
     case fine     = "低感细粒"
     case classic  = "经典街拍"
     case cinema   = "暗光电影"
-    case custom   = "我的配方"
 
     var id: String { rawValue }
 
@@ -52,11 +51,10 @@ enum FilmCabinetFilter: String, CaseIterable, Identifiable {
 
     func matches(_ stock: FilmStock) -> Bool {
         switch self {
-        case .all:     return true
+        case .all:     return !stock.isCustom
         case .fine:    return !stock.isCustom && stock.iso <= 125
         case .classic: return !stock.isCustom && stock.iso > 125 && stock.iso <= 400
         case .cinema:  return !stock.isCustom && stock.iso > 400
-        case .custom:  return stock.isCustom
         }
     }
 }
@@ -252,8 +250,9 @@ struct FilmCatalogSheet: View {
     }
 
     private var filteredSortedStocks: [FilmStock] {
-        // Custom darkroom recipes stay strictly inside Darkroom; Camera film cabinet shows only the 8 physical films.
-        let pool = defaultToUserPhoto ? recipeStore.stocks : recipeStore.stocks.filter { !$0.isCustom }
+        // Film Cabinet strictly showcases the 8 physical silver-gelatin films.
+        // Darkroom toning cards live exclusively inside the Darkroom [ R 配方 ] index card box.
+        let pool = recipeStore.stocks.filter { !$0.isCustom }
         let filtered = pool.filter { activeCabinetFilter.matches($0) }
         switch activeSort {
         case .preset:

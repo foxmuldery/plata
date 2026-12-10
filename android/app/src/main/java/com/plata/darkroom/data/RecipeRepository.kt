@@ -172,7 +172,7 @@ class RecipeRepository(context: Context) {
 
     fun loadSelectedRecipeId(): String {
         val raw = prefs.getString(KEY_SELECTED_RECIPE, BuiltInFilms.STREET_400.id) ?: BuiltInFilms.STREET_400.id
-        if (raw.startsWith("custom_")) return raw
+        if (raw.startsWith("custom_")) return BuiltInFilms.STREET_400.id
         return BuiltInFilms.migratedActiveStockId(raw)
     }
 
@@ -304,7 +304,6 @@ class RecipeRepository(context: Context) {
         val existing = loadCustomRecipes().toMutableList()
         existing.add(0, recipe)
         persistCustomRecipes(existing)
-        saveSelectedRecipeId(recipe.id)
         return recipe
     }
 
@@ -322,7 +321,7 @@ class RecipeRepository(context: Context) {
             displayNameZh = trimmed.ifEmpty { "自定义配方 ${loadCustomRecipes().size + 1}" },
             iso = baseIso,
             isoLabel = "CUSTOM · ISO $baseIso",
-            subtitle = "保存自独立银盐暗房的个人默认配方。",
+            subtitle = "保存自 Ag47 独立银盐暗房的个人调色卡。",
             isCustom = true,
             filmWeightR = params.filmWeightR,
             filmWeightG = params.filmWeightG,
@@ -357,7 +356,6 @@ class RecipeRepository(context: Context) {
         val existing = loadCustomRecipes().toMutableList()
         existing.add(0, recipe)
         persistCustomRecipes(existing)
-        saveSelectedRecipeId(recipe.id)
         return recipe
     }
 

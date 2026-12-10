@@ -2098,7 +2098,10 @@ final class RecipeStore: ObservableObject {
     }
 
     var selectedStock: FilmStock {
-        stocks.first(where: { $0.id == selectedStockId }) ?? stocks.first ?? FilmStock.builtInStocks[2]
+        stocks.first(where: { $0.id == selectedStockId && !$0.isCustom })
+            ?? stocks.first(where: { $0.id == "street_400" })
+            ?? stocks.first(where: { !$0.isCustom })
+            ?? FilmStock.builtInStocks[2]
     }
 
     func selectStock(_ id: String) {
@@ -2178,7 +2181,7 @@ final class RecipeStore: ObservableObject {
             code: code,
             displayName: trimmed.isEmpty ? "自定义配方 \(customRecipes().count + 1)" : trimmed,
             iso: stock.iso,
-            summary: "保存自独立银盐暗房的个人默认配方。",
+            summary: "保存自 Ag47 独立银盐暗房的个人调色卡。",
             isCustom: true,
             params: params
         )
@@ -2186,7 +2189,6 @@ final class RecipeStore: ObservableObject {
         customs.insert(newStock, at: 0)
         persistCustomRecipes(customs)
         load()
-        selectStock(newStock.id)
         return newStock
     }
 
@@ -2208,7 +2210,6 @@ final class RecipeStore: ObservableObject {
         customs.insert(newStock, at: 0)
         persistCustomRecipes(customs)
         load()
-        selectStock(newStock.id)
         return newStock
     }
 
