@@ -211,6 +211,13 @@ struct DarkroomScreenView: View {
     @State private var activeMemorySlot: Int? = nil
     @State private var activeToningCardId: String? = nil
     @State private var assigningQuickSlot: Int? = nil
+    @State private var draggingToningCard: FilmStock? = nil
+    @State private var dragToningPoint: CGPoint = .zero
+    @State private var hoveredQuickSlot: Int? = nil
+    @State private var toningSheetRootFrame: CGRect = .zero
+    @State private var quickSlotFrames: [Int: CGRect] = [:]
+    @State private var renamingToningCardId: String? = nil
+    @State private var renameToningCardInput: String = ""
     @State private var inspectingMemorySlot: Int? = nil
     @State private var showRecipeSlotsConfigurator: Bool = false
     @State private var showInlineSaveToningCard: Bool = false
@@ -2077,6 +2084,7 @@ struct DarkroomScreenView: View {
                         SoundEngine.shared.playFilterClick()
                         if storeManager.canSaveCustomRecipe {
                             withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                renamingToningCardId = nil
                                 if !showInlineSaveToningCard {
                                     inlineToningCardName = "\(baseStock.code) LAB"
                                 }
@@ -2175,19 +2183,79 @@ struct DarkroomScreenView: View {
                     }
                 }
 
-                // Pinned Quick Slots Bar (R1 / R2 / R3 — tap a slot to assign any card below, mirrors Camera M1/M2/M3)
+                // Collapsible Inline Rename Bar for any existing toning card
+                if let targetRenameId = renamingToningCardId {
+                    HStack(spacing: 8) {
+                        TextField(l10n.tr("输入新名称..."), text: $renameToningCardInput)
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 11)
+                            .frame(height: 36)
+                            .cncRecessedWell(cornerRadius: 8)
+
+                        Button {
+                            if let updated = recipeStore.renameCustomRecipe(id: targetRenameId, newName: renameToningCardInput) {
+                                HapticEngine.shared.filmLoadConfirm()
+                                SoundEngine.shared.playDetentTick()
+                                showStatus(l10n.trf("已重命名为「%@」", updated.displayName))
+                            }
+                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                renamingToningCardId = nil
+                            }
+                        } label: {
+                            Text(l10n.tr("改名"))
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .frame(height: 36)
+                                .background(PlataColors.crimsonAccent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(MachinedButtonStyle())
+
+                        Button {
+                            withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                                renamingToningCardId = nil
+                            }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(PlataColors.satinSilverLight)
+                                .frame(width: 30, height: 30)
+                                .background(Color.white.opacity(0.08), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Color(white: 0.085))
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.7)
+                    }
+                }
+
+                // Pinned Quick Slots Bar (R1 / R2 / R3 — drag any card onto these 3 drop windows, OR tap a slot to assign!)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text(l10n.tr("暗房快捷位"))
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(PlataColors.satinSilverLight)
-                        if let targetSlot = assigningQuickSlot {
+                        if let hovered = hoveredQuickSlot {
+                            Text(l10n.trf("· 松手即放入快捷位 R%d", hovered))
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(PlataColors.crimsonReadout)
+                                .lineLimit(1)
+                        } else if draggingToningCard != nil {
+                            Text(l10n.tr("· 拖入上方 R1–R3 任意窗口松手"))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0))
+                                .lineLimit(1)
+                        } else if let targetSlot = assigningQuickSlot {
                             Text(l10n.trf("· 点下方卡片指定到 R%d", targetSlot))
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(PlataColors.crimsonReadout)
                                 .lineLimit(1)
                         } else {
-                            Text(l10n.tr("· 点 R1–R3 可替换，常驻暗房台面一键切换"))
+                            Text(l10n.tr("· 长按卡片拖入 R1–R3 窗口，或点槽位替换"))
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(PlataColors.dimEngraving)
                                 .lineLimit(1)
@@ -2200,6 +2268,8 @@ struct DarkroomScreenView: View {
                         ForEach(1...3, id: \.self) { slot in
                             let pinned = recipeStore.pinnedToningCard(slot: slot)
                             let isAssigning = assigningQuickSlot == slot
+                            let isHovered = hoveredQuickSlot == slot
+                            let isDragTargetReady = draggingToningCard != nil
                             Button {
                                 HapticEngine.shared.keyClick()
                                 SoundEngine.shared.playDetentTick()
@@ -2208,12 +2278,12 @@ struct DarkroomScreenView: View {
                                 }
                             } label: {
                                 HStack(spacing: 4) {
-                                    if isAssigning {
-                                        CrimsonPilotDot(size: 5, glow: false)
+                                    if isAssigning || isHovered {
+                                        CrimsonPilotDot(size: 5, glow: isHovered)
                                     }
                                     Text("R\(slot)")
                                         .font(.system(size: 10, weight: .black, design: .monospaced))
-                                        .foregroundStyle(isAssigning ? .white : PlataColors.crimsonReadout)
+                                        .foregroundStyle((isAssigning || isHovered) ? .white : PlataColors.crimsonReadout)
                                         .fixedSize(horizontal: true, vertical: false)
                                     Text(pinned?.displayName ?? l10n.tr("空位"))
                                         .font(.system(size: 9.5, weight: pinned != nil ? .semibold : .regular))
@@ -2223,18 +2293,38 @@ struct DarkroomScreenView: View {
                                 }
                                 .padding(.horizontal, 8)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 30)
+                                .frame(height: 34)
                                 .background(
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(isAssigning ? PlataColors.crimsonAccent.opacity(0.24) : Color(white: 0.115))
+                                        .fill(
+                                            isHovered
+                                                ? PlataColors.crimsonAccent.opacity(0.42)
+                                                : (isAssigning ? PlataColors.crimsonAccent.opacity(0.24) : Color(white: 0.115))
+                                        )
                                 )
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         .stroke(
-                                            isAssigning ? PlataColors.crimsonAccent : Color.white.opacity(pinned != nil ? 0.14 : 0.07),
-                                            lineWidth: isAssigning ? 1.1 : 0.7
+                                            isHovered
+                                                ? PlataColors.crimsonAccent
+                                                : (isAssigning
+                                                   ? PlataColors.crimsonAccent
+                                                   : (isDragTargetReady ? Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0).opacity(0.55) : Color.white.opacity(pinned != nil ? 0.14 : 0.07))),
+                                            lineWidth: (isHovered || isAssigning) ? 1.35 : (isDragTargetReady ? 1.0 : 0.7)
                                         )
                                 }
+                                .scaleEffect(isHovered ? 1.04 : 1.0)
+                                .background(
+                                    GeometryReader { slotGeo in
+                                        Color.clear
+                                            .onAppear {
+                                                quickSlotFrames[slot] = slotGeo.frame(in: .global)
+                                            }
+                                            .onChange(of: slotGeo.frame(in: .global)) { _, newFrame in
+                                                quickSlotFrames[slot] = newFrame
+                                            }
+                                    }
+                                )
                             }
                             .buttonStyle(.plain)
                         }
@@ -2386,11 +2476,49 @@ struct DarkroomScreenView: View {
                 .padding(.bottom, 14)
                 .background(AnodizedDeckBackground(topHairline: true))
             }
+
+            // Floating Ghost Card while dragging a toning card into R1 / R2 / R3 windows
+            if let dragged = draggingToningCard {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 5) {
+                        CrimsonPilotDot(size: 5.5, glow: hoveredQuickSlot != nil)
+                        Text(dragged.displayName)
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
+                    TonalZoneStrip(params: dragged.params)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(width: 158)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color(white: 0.15).opacity(0.95))
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(hoveredQuickSlot != nil ? PlataColors.crimsonAccent : Color.white.opacity(0.32), lineWidth: 1.2)
+                }
+                .shadow(color: .black.opacity(0.75), radius: 14, y: 8)
+                .scaleEffect(hoveredQuickSlot != nil ? 1.05 : 1.0)
+                .position(x: dragToningPoint.x, y: dragToningPoint.y - 26)
+                .allowsHitTesting(false)
+                .zIndex(99)
+            }
         }
+        .background(
+            GeometryReader { rootGeo in
+                Color.clear
+                    .onAppear { toningSheetRootFrame = rootGeo.frame(in: .global) }
+                    .onChange(of: rootGeo.frame(in: .global)) { _, f in toningSheetRootFrame = f }
+            }
+        )
     }
 
     private func darkroomToningIndexCardView(_ card: FilmStock) -> some View {
         let isActive = activeToningCardId == card.id
+        let isDraggingThis = draggingToningCard?.id == card.id
         let pinnedSlotNum = recipeStore.pinnedSlot(for: card.id)
         let isAssignMode = assigningQuickSlot != nil
         let toneStyle = toningBadgeTint(for: card.params.toning)
@@ -2405,8 +2533,55 @@ struct DarkroomScreenView: View {
             Double(card.params.grain)
         )
 
+        let dragToQuickSlotGesture = LongPressGesture(minimumDuration: 0.22)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .onChanged { value in
+                switch value {
+                case .first(true):
+                    break
+                case .second(true, let drag):
+                    if draggingToningCard == nil {
+                        HapticEngine.shared.longPressEngage()
+                        SoundEngine.shared.playDetentTick()
+                        draggingToningCard = card
+                    }
+                    if let globalLoc = drag?.location {
+                        dragToningPoint = CGPoint(
+                            x: globalLoc.x - toningSheetRootFrame.minX,
+                            y: globalLoc.y - toningSheetRootFrame.minY
+                        )
+                        let hit = (1...3).first { slot in
+                            guard let rect = quickSlotFrames[slot] else { return false }
+                            return rect.insetBy(dx: -6, dy: -18).contains(globalLoc)
+                        }
+                        if hit != hoveredQuickSlot {
+                            hoveredQuickSlot = hit
+                            if hit != nil {
+                                HapticEngine.shared.dialTick()
+                                SoundEngine.shared.playDetentTick()
+                            }
+                        }
+                    }
+                default:
+                    break
+                }
+            }
+            .onEnded { _ in
+                let droppedCard = draggingToningCard
+                let droppedSlot = hoveredQuickSlot
+                draggingToningCard = nil
+                hoveredQuickSlot = nil
+                if let cardToPin = droppedCard, let slot = droppedSlot {
+                    HapticEngine.shared.filmLoadConfirm()
+                    SoundEngine.shared.playFilmLoad()
+                    recipeStore.pinToningCard(cardToPin.id, toSlot: slot)
+                    assigningQuickSlot = nil
+                    showStatus(l10n.trf("已设为快捷位 R%d · %@", slot, cardToPin.displayName))
+                }
+            }
+
         return VStack(alignment: .leading, spacing: 8) {
-            // Card Header: Active pilot dot + Card Title + Quick Pin Badge (R1/R2/R3 or 快捷) + Delete x
+            // Card Header: Active pilot dot + Card Title + Pinned R1/R2/R3 badge (if pinned) + Rename Pencil + Delete x
             HStack(spacing: 4) {
                 if isActive {
                     CrimsonPilotDot(size: 5.5)
@@ -2415,41 +2590,54 @@ struct DarkroomScreenView: View {
                     .font(.system(size: 11.2, weight: .bold, design: .monospaced))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.78)
+                    .minimumScaleFactor(0.76)
                 Spacer(minLength: 2)
 
+                if let slotNum = pinnedSlotNum {
+                    Button {
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playDetentTick()
+                        recipeStore.unpinToningCard(slot: slotNum)
+                    } label: {
+                        Text("R\(slotNum)")
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5.5)
+                            .frame(height: 19)
+                            .background(PlataColors.crimsonAccent.opacity(0.88), in: Capsule())
+                            .overlay {
+                                Capsule().stroke(Color.white.opacity(0.24), lineWidth: 0.6)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 Button {
-                    HapticEngine.shared.switchSnap()
+                    HapticEngine.shared.keyClick()
                     SoundEngine.shared.playDetentTick()
-                    let assigned = recipeStore.toggleQuickPin(for: card.id, preferredSlot: assigningQuickSlot)
-                    assigningQuickSlot = nil
-                    if let slot = assigned {
-                        showStatus(l10n.trf("已设为快捷位 R%d · %@", slot, card.displayName))
+                    withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                        showInlineSaveToningCard = false
+                        renamingToningCardId = card.id
+                        renameToningCardInput = card.displayName
                     }
                 } label: {
-                    Text(pinnedSlotNum.map { "R\($0)" } ?? l10n.tr("快捷"))
-                        .font(.system(size: 8.5, weight: .bold, design: pinnedSlotNum != nil ? .monospaced : .default))
-                        .foregroundStyle(pinnedSlotNum != nil ? .white : PlataColors.satinSilverLight.opacity(0.82))
-                        .padding(.horizontal, pinnedSlotNum != nil ? 5.5 : 5)
-                        .frame(height: 19)
-                        .background(
-                            pinnedSlotNum != nil ? PlataColors.crimsonAccent.opacity(0.85) : Color.white.opacity(0.08),
-                            in: Capsule()
-                        )
-                        .overlay {
-                            Capsule().stroke(
-                                pinnedSlotNum != nil ? Color.white.opacity(0.24) : Color.white.opacity(0.14),
-                                lineWidth: 0.6
-                            )
-                        }
+                    Image(systemName: "pencil")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(PlataColors.satinSilverLight.opacity(0.75))
+                        .frame(width: 19, height: 19)
+                        .background(Color.white.opacity(0.06), in: Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(l10n.tr("重命名"))
 
                 Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playFilterClick()
                     if activeToningCardId == card.id {
                         activeToningCardId = nil
+                    }
+                    if renamingToningCardId == card.id {
+                        renamingToningCardId = nil
                     }
                     recipeStore.deleteCustomRecipe(id: card.id)
                 } label: {
@@ -2521,6 +2709,7 @@ struct DarkroomScreenView: View {
                     lineWidth: isActive ? 1.15 : 0.7
                 )
         }
+        .opacity(isDraggingThis ? 0.30 : 1.0)
         .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
         .onTapGesture {
             if let targetSlot = assigningQuickSlot {
@@ -2536,6 +2725,7 @@ struct DarkroomScreenView: View {
                 showRecipeSlotsConfigurator = false
             }
         }
+        .simultaneousGesture(dragToQuickSlotGesture)
     }
 
     private func handleMemorySlotTap(_ slotIdx: Int) {

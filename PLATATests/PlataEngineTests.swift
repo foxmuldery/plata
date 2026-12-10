@@ -182,6 +182,9 @@ final class PlataEngineTests: XCTestCase {
         store.pinToningCard(created.id, toSlot: 2)
         XCTAssertNil(store.pinnedToningCard(slot: 1))
         XCTAssertEqual(store.pinnedToningCard(slot: 2)?.id, created.id)
+        let renamed = store.renameCustomRecipe(id: created.id, newName: "雨夜东京")
+        XCTAssertEqual(renamed?.displayName, "雨夜东京")
+        XCTAssertEqual(store.pinnedToningCard(slot: 2)?.displayName, "雨夜东京")
         store.deleteCustomRecipe(id: created.id)
         XCTAssertNil(store.pinnedToningCard(slot: 2))
     }

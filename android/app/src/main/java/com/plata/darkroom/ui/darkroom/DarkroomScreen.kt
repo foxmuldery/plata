@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -38,20 +39,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.gl.PrintExportResult
@@ -147,6 +159,7 @@ fun DarkroomScreen(
     onApplyToningCard: (FilmRecipe) -> Unit = {},
     onToggleQuickPinToningCard: (String, Int?) -> Unit = { _, _ -> },
     onPinToningCardToSlot: (String, Int) -> Unit = { _, _ -> },
+    onRenameCustomRecipe: (String, String) -> Unit = { _, _ -> },
     onDeleteCustomRecipe: (String) -> Unit = {},
     onResetDarkroomSliders: () -> Unit = {},
     onOpenRecipeImportSheet: () -> Unit = {},
@@ -165,6 +178,13 @@ fun DarkroomScreen(
     var showRecipeSlotsConfigurator by remember { mutableStateOf(false) }
     var showInlineSaveToningCard by remember { mutableStateOf(false) }
     var assigningQuickSlot by remember { mutableStateOf<Int?>(null) }
+    var renamingToningCardId by remember { mutableStateOf<String?>(null) }
+    var renameToningInput by remember { mutableStateOf("") }
+    var draggingToningCard by remember { mutableStateOf<FilmRecipe?>(null) }
+    var dragToningRoot by remember { mutableStateOf(Offset.Zero) }
+    var hoveredQuickSlot by remember { mutableStateOf<Int?>(null) }
+    var sheetRootOrigin by remember { mutableStateOf(Offset.Zero) }
+    val quickSlotBounds = remember { mutableStateMapOf<Int, Rect>() }
     var recipeNameInput by remember { mutableStateOf("") }
     var inspectingMemorySlot by remember { mutableStateOf<Int?>(null) }
     val physicalFilms = remember(recipes) { recipes.filter { !it.isCustom } }
@@ -1107,9 +1127,13 @@ fun DarkroomScreen(
 
     if (showRecipeSlotsConfigurator) {
         val cardRows = darkroomToningCards.chunked(2)
+        val density = LocalDensity.current
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    sheetRootOrigin = coords.boundsInRoot().topLeft
+                }
                 .background(Color.Black.copy(alpha = 0.78f))
                 .clickable { showRecipeSlotsConfigurator = false },
             contentAlignment = Alignment.BottomCenter
@@ -1168,6 +1192,7 @@ fun DarkroomScreen(
                             .clickable {
                                 audio.playFilterClick()
                                 if (hasProAccess) {
+                                    renamingToningCardId = null
                                     if (!showInlineSaveToningCard) {
                                         recipeNameInput = "${params.baseRecipeName} LAB"
                                     }
@@ -1246,7 +1271,59 @@ fun DarkroomScreen(
                     }
                 }
 
-                // Pinned Quick Slots Bar (R1 / R2 / R3 — tap a slot to assign any card below)
+                // Inline Rename Bar for any existing toning card
+                val targetRenameId = renamingToningCardId
+                if (targetRenameId != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF16171B))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = renameToningInput,
+                            onValueChange = { if (it.length <= 16) renameToningInput = it },
+                            singleLine = true,
+                            placeholder = { Text(tr("输入新名称..."), color = PlataMaterialColors.DimEngraving, fontSize = 12.sp) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PlataColors.BrushedSilver,
+                                unfocusedBorderColor = PlataColors.EtchedLine,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(PlataColors.MechanicalRed)
+                                .clickable {
+                                    audio.playDetentTick()
+                                    onRenameCustomRecipe(targetRenameId, renameToningInput)
+                                    renamingToningCardId = null
+                                }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(tr("改名"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .clickable { renamingToningCardId = null },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("✕", color = PlataMaterialColors.SatinSilverLight, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                // Pinned Quick Slots Bar (R1 / R2 / R3 — drag any card onto these 3 drop windows, OR tap to assign)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1265,13 +1342,21 @@ fun DarkroomScreen(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        val hintText = assigningQuickSlot?.let { trf("· 点下方卡片指定到 R%d", it) }
-                            ?: tr("· 点 R1–R3 可替换，常驻暗房台面一键切换")
+                        val hintText = when {
+                            hoveredQuickSlot != null -> trf("· 松手即放入快捷位 R%d", hoveredQuickSlot!!)
+                            draggingToningCard != null -> tr("· 拖入上方 R1–R3 任意窗口松手")
+                            assigningQuickSlot != null -> trf("· 点下方卡片指定到 R%d", assigningQuickSlot!!)
+                            else -> tr("· 长按卡片拖入 R1–R3 窗口，或点槽位替换")
+                        }
                         Text(
                             text = hintText,
-                            color = if (assigningQuickSlot != null) PlataColors.MechanicalRedGlow else PlataMaterialColors.DimEngraving,
+                            color = when {
+                                hoveredQuickSlot != null || assigningQuickSlot != null -> PlataColors.MechanicalRedGlow
+                                draggingToningCard != null -> Color(0xFFE2C894)
+                                else -> PlataMaterialColors.DimEngraving
+                            },
                             fontSize = 10.sp,
-                            fontWeight = if (assigningQuickSlot != null) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = if (hoveredQuickSlot != null || assigningQuickSlot != null) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1283,15 +1368,30 @@ fun DarkroomScreen(
                         (1..3).forEach { slot ->
                             val pinned = pinnedCardForSlot(slot)
                             val isAssigning = assigningQuickSlot == slot
+                            val isHovered = hoveredQuickSlot == slot
+                            val isDragReady = draggingToningCard != null
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(30.dp)
+                                    .height(34.dp)
+                                    .onGloballyPositioned { coords ->
+                                        quickSlotBounds[slot] = coords.boundsInRoot()
+                                    }
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isAssigning) PlataColors.MechanicalRed.copy(alpha = 0.24f) else Color(0xFF1D1E22))
+                                    .background(
+                                        when {
+                                            isHovered -> PlataColors.MechanicalRed.copy(alpha = 0.42f)
+                                            isAssigning -> PlataColors.MechanicalRed.copy(alpha = 0.24f)
+                                            else -> Color(0xFF1D1E22)
+                                        }
+                                    )
                                     .border(
-                                        width = if (isAssigning) 1.1.dp else 0.7.dp,
-                                        color = if (isAssigning) PlataColors.MechanicalRed else Color.White.copy(alpha = if (pinned != null) 0.14f else 0.07f),
+                                        width = if (isHovered || isAssigning) 1.35.dp else if (isDragReady) 1.0.dp else 0.7.dp,
+                                        color = when {
+                                            isHovered || isAssigning -> PlataColors.MechanicalRed
+                                            isDragReady -> Color(0xFFE2C894).copy(alpha = 0.55f)
+                                            else -> Color.White.copy(alpha = if (pinned != null) 0.14f else 0.07f)
+                                        },
                                         shape = RoundedCornerShape(8.dp)
                                     )
                                     .clickable {
@@ -1302,12 +1402,12 @@ fun DarkroomScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                if (isAssigning) {
-                                    CrimsonPilotDot(size = 5.dp, glow = false)
+                                if (isAssigning || isHovered) {
+                                    CrimsonPilotDot(size = 5.dp, glow = isHovered)
                                 }
                                 Text(
                                     text = "R$slot",
-                                    color = if (isAssigning) Color.White else PlataColors.MechanicalRedGlow,
+                                    color = if (isAssigning || isHovered) Color.White else PlataColors.MechanicalRedGlow,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Black,
                                     fontFamily = FontFamily.Monospace
@@ -1387,9 +1487,12 @@ fun DarkroomScreen(
                             ) {
                                 pair.forEach { card ->
                                     val isActive = activeToningCardId == card.id
+                                    val isDraggingThis = draggingToningCard?.id == card.id
                                     val pinnedSlotNum = pinnedSlotForCard(card.id)
                                     val isAssignMode = assigningQuickSlot != null
                                     val cardParams = DarkroomParams.fromRecipe(card, activeFilter = card.defaultFilter)
+                                    var cardOriginRoot by remember(card.id) { mutableStateOf(Offset.Zero) }
+                                    var localDragRoot by remember(card.id) { mutableStateOf(Offset.Zero) }
                                     val (toneBg, toneFg, toneBorder) = when (card.paperTone) {
                                         PaperTone.SILVER -> Triple(Color.White.copy(alpha = 0.08f), Color(0xFFDBDBDB), Color.White.copy(alpha = 0.16f))
                                         PaperTone.SELENIUM -> Triple(Color(0x387A8FB8), Color(0xFFCCDCFA), Color(0x6B94ABDB))
@@ -1410,6 +1513,10 @@ fun DarkroomScreen(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
+                                            .onGloballyPositioned { coords ->
+                                                cardOriginRoot = coords.boundsInRoot().topLeft
+                                            }
+                                            .alpha(if (isDraggingThis) 0.30f else 1f)
                                             .clip(RoundedCornerShape(11.dp))
                                             .background(
                                                 Brush.verticalGradient(
@@ -1424,6 +1531,47 @@ fun DarkroomScreen(
                                                 color = if (isActive) PlataColors.MechanicalRed.copy(alpha = 0.85f) else Color.White.copy(alpha = if (isAssignMode) 0.24f else 0.11f),
                                                 shape = RoundedCornerShape(11.dp)
                                             )
+                                            .pointerInput(card.id) {
+                                                detectDragGesturesAfterLongPress(
+                                                    onDragStart = { localOffset ->
+                                                        val rootPos = cardOriginRoot + localOffset
+                                                        localDragRoot = rootPos
+                                                        audio.playSwitchSnap()
+                                                        draggingToningCard = card
+                                                        dragToningRoot = rootPos
+                                                        hoveredQuickSlot = (1..3).firstOrNull { slot ->
+                                                            quickSlotBounds[slot]?.inflate(24f)?.contains(rootPos) == true
+                                                        }
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        localDragRoot += dragAmount
+                                                        dragToningRoot = localDragRoot
+                                                        val hit = (1..3).firstOrNull { slot ->
+                                                            quickSlotBounds[slot]?.inflate(24f)?.contains(localDragRoot) == true
+                                                        }
+                                                        if (hit != hoveredQuickSlot) {
+                                                            hoveredQuickSlot = hit
+                                                            if (hit != null) audio.playDetentTick()
+                                                        }
+                                                    },
+                                                    onDragEnd = {
+                                                        val dropped = draggingToningCard
+                                                        val slot = hoveredQuickSlot
+                                                        draggingToningCard = null
+                                                        hoveredQuickSlot = null
+                                                        if (dropped != null && slot != null) {
+                                                            audio.playFilmLoad()
+                                                            onPinToningCardToSlot(dropped.id, slot)
+                                                            assigningQuickSlot = null
+                                                        }
+                                                    },
+                                                    onDragCancel = {
+                                                        draggingToningCard = null
+                                                        hoveredQuickSlot = null
+                                                    }
+                                                )
+                                            }
                                             .clickable {
                                                 val targetSlot = assigningQuickSlot
                                                 if (targetSlot != null) {
@@ -1457,27 +1605,43 @@ fun DarkroomScreen(
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f)
                                             )
+                                            if (pinnedSlotNum != null) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .height(19.dp)
+                                                        .clip(RoundedCornerShape(99.dp))
+                                                        .background(PlataColors.MechanicalRed.copy(alpha = 0.88f))
+                                                        .border(0.6.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(99.dp))
+                                                        .clickable {
+                                                            audio.playDetentTick()
+                                                            onToggleQuickPinToningCard(card.id, pinnedSlotNum)
+                                                        }
+                                                        .padding(horizontal = 5.5.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = "R$pinnedSlotNum",
+                                                        color = Color.White,
+                                                        fontSize = 8.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFamily = FontFamily.Monospace
+                                                    )
+                                                }
+                                            }
                                             Box(
                                                 modifier = Modifier
-                                                    .height(19.dp)
-                                                    .clip(RoundedCornerShape(99.dp))
-                                                    .background(if (pinnedSlotNum != null) PlataColors.MechanicalRed.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.08f))
-                                                    .border(0.6.dp, Color.White.copy(alpha = if (pinnedSlotNum != null) 0.24f else 0.14f), RoundedCornerShape(99.dp))
+                                                    .size(19.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.White.copy(alpha = 0.06f))
                                                     .clickable {
                                                         audio.playDetentTick()
-                                                        onToggleQuickPinToningCard(card.id, assigningQuickSlot)
-                                                        assigningQuickSlot = null
-                                                    }
-                                                    .padding(horizontal = 5.5.dp),
+                                                        showInlineSaveToningCard = false
+                                                        renamingToningCardId = card.id
+                                                        renameToningInput = card.displayNameZh
+                                                    },
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Text(
-                                                    text = pinnedSlotNum?.let { "R$it" } ?: tr("快捷"),
-                                                    color = if (pinnedSlotNum != null) Color.White else PlataMaterialColors.SatinSilverLight.copy(alpha = 0.84f),
-                                                    fontSize = 8.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontFamily = if (pinnedSlotNum != null) FontFamily.Monospace else FontFamily.SansSerif
-                                                )
+                                                Text("✎", color = PlataMaterialColors.SatinSilverLight.copy(alpha = 0.80f), fontSize = 9.sp)
                                             }
                                             Box(
                                                 modifier = Modifier
@@ -1486,6 +1650,7 @@ fun DarkroomScreen(
                                                     .background(Color.White.copy(alpha = 0.06f))
                                                     .clickable {
                                                         audio.playFilterClick()
+                                                        if (renamingToningCardId == card.id) renamingToningCardId = null
                                                         onDeleteCustomRecipe(card.id)
                                                     },
                                                 contentAlignment = Alignment.Center
@@ -1606,6 +1771,46 @@ fun DarkroomScreen(
                             Ag47ProMicroBadge(compact = true)
                         }
                     }
+                }
+            }
+
+            // Floating Ghost Card while dragging into R1 / R2 / R3 drop windows
+            val dragged = draggingToningCard
+            if (dragged != null) {
+                val ghostHalfW = with(density) { 78.dp.toPx() }
+                val ghostOffsetY = with(density) { 54.dp.toPx() }
+                val relX = (dragToningRoot.x - sheetRootOrigin.x - ghostHalfW).roundToInt()
+                val relY = (dragToningRoot.y - sheetRootOrigin.y - ghostOffsetY).roundToInt()
+                val draggedParams = DarkroomParams.fromRecipe(dragged, activeFilter = dragged.defaultFilter)
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset { IntOffset(relX, relY) }
+                        .zIndex(99f)
+                        .width(156.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xF226272B))
+                        .border(
+                            width = 1.2.dp,
+                            color = if (hoveredQuickSlot != null) PlataColors.MechanicalRed else Color.White.copy(alpha = 0.34f),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        CrimsonPilotDot(size = 5.5.dp, glow = hoveredQuickSlot != null)
+                        Text(
+                            text = dragged.displayNameZh,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TonalZoneStrip(params = draggedParams, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

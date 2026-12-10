@@ -372,6 +372,22 @@ class RecipeRepository(context: Context) {
         }
     }
 
+    fun renameCustomRecipe(recipeId: String, newName: String): FilmRecipe? {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return null
+        val list = loadCustomRecipes().toMutableList()
+        val idx = list.indexOfFirst { it.id == recipeId }
+        if (idx < 0) return null
+        val safeTitle = trimmed.take(16)
+        val updated = list[idx].copy(
+            displayNameZh = safeTitle,
+            name = safeTitle.take(12).uppercase()
+        )
+        list[idx] = updated
+        persistCustomRecipes(list)
+        return updated
+    }
+
     // MARK: - Darkroom Quick Toning Card Shortcuts (R1 / R2 / R3)
 
     fun loadPinnedToningCardSlots(): Map<Int, String> {

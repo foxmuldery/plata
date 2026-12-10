@@ -2235,6 +2235,21 @@ final class RecipeStore: ObservableObject {
         }
     }
 
+    @discardableResult
+    func renameCustomRecipe(id: String, newName: String) -> FilmStock? {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        var customs = customRecipes()
+        guard let idx = customs.firstIndex(where: { $0.id == id }) else { return nil }
+        let safeTitle = String(trimmed.prefix(16))
+        customs[idx].displayName = safeTitle
+        customs[idx].code = String(safeTitle.prefix(12)).uppercased()
+        let updated = customs[idx]
+        persistCustomRecipes(customs)
+        load()
+        return updated
+    }
+
     // MARK: - Darkroom Quick Toning Card Shortcuts (R1 / R2 / R3)
 
     func pinnedToningCard(slot: Int) -> FilmStock? {

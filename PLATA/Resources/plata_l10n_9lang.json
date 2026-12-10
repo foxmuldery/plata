@@ -7645,5 +7645,75 @@
     "fr": "Épinglé sur R%d · %@",
     "es": "Fijado en R%d · %@",
     "it": "Fissato su R%d · %@"
+  },
+  "输入新名称...": {
+    "zh-Hant": "輸入新名稱...",
+    "en": "New card name...",
+    "ja": "新しい名前を入力...",
+    "ko": "새 카드 이름 입력...",
+    "de": "Neuer Kartenname...",
+    "fr": "Nouveau nom...",
+    "es": "Nuevo nombre...",
+    "it": "Nuovo nome scheda..."
+  },
+  "改名": {
+    "zh-Hant": "改名",
+    "en": "Rename",
+    "ja": "変更",
+    "ko": "변경",
+    "de": "Umbenennen",
+    "fr": "Renommer",
+    "es": "Renombrar",
+    "it": "Rinomina"
+  },
+  "重命名": {
+    "zh-Hant": "重新命名",
+    "en": "Rename",
+    "ja": "名前を変更",
+    "ko": "이름 변경",
+    "de": "Umbenennen",
+    "fr": "Renommer",
+    "es": "Renombrar",
+    "it": "Rinomina"
+  },
+  "已重命名为「%@」": {
+    "zh-Hant": "已重新命名為「%@」",
+    "en": "Renamed to \"%@\"",
+    "ja": "「%@」に変更しました",
+    "ko": "'%@'(으)로 이름 변경됨",
+    "de": "Umbenannt in „%@“",
+    "fr": "Renommée en « %@ »",
+    "es": "Renombrada a «%@»",
+    "it": "Rinominata in «%@»"
+  },
+  "· 松手即放入快捷位 R%d": {
+    "zh-Hant": "· 鬆手即放入快捷位 R%d",
+    "en": "· Release to drop into R%d",
+    "ja": "・指を離して R%d に登録",
+    "ko": "· 손을 놓아 R%d에 고정",
+    "de": "· Loslassen für Platz R%d",
+    "fr": "· Relâcher pour placer en R%d",
+    "es": "· Suelta para fijar en R%d",
+    "it": "· Rilascia per inserire in R%d"
+  },
+  "· 拖入上方 R1–R3 任意窗口松手": {
+    "zh-Hant": "· 拖入上方 R1–R3 任意視窗鬆手",
+    "en": "· Drag into R1–R3 above and release",
+    "ja": "・上の R1〜R3 枠へドラッグして離す",
+    "ko": "· 위 R1–R3 슬롯으로 드래그하세요",
+    "de": "· Oben auf R1–R3 ziehen & loslassen",
+    "fr": "· Glisser vers R1–R3 ci-dessus",
+    "es": "· Arrastra a R1–R3 arriba y suelta",
+    "it": "· Trascina in R1–R3 sopra e rilascia"
+  },
+  "· 长按卡片拖入 R1–R3 窗口，或点槽位替换": {
+    "zh-Hant": "· 長按卡片拖入 R1–R3 視窗，或點槽位替換",
+    "en": "· Drag card into R1–R3 above, or tap a slot",
+    "ja": "・長押しで R1〜R3 枠へドラッグ、またはタップで入替",
+    "ko": "· 카드를 길게 눌러 R1–R3로 드래그 또는 슬롯 탭",
+    "de": "· Karte auf R1–R3 ziehen oder Platz antippen",
+    "fr": "· Glisser une carte vers R1–R3 ou toucher un emplacement",
+    "es": "· Mantén y arrastra a R1–R3, o pulsa un hueco",
+    "it": "· Trascina una scheda su R1–R3 o tocca uno slot"
   }
 }

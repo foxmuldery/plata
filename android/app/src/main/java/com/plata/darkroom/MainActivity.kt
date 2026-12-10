@@ -2620,6 +2620,13 @@ private fun PlataAppRoot(
                         val title = recipes.firstOrNull { it.id == cardId }?.displayNameZh ?: cardId
                         postBanner(PlataL10n.trf("已设为快捷位 R%d · %@", appLanguage, slot, title))
                     },
+                    onRenameCustomRecipe = { cardId, newName ->
+                        val updated = recipeRepo.renameCustomRecipe(cardId, newName)
+                        if (updated != null) {
+                            recipes = recipeRepo.loadAllRecipes()
+                            postBanner(PlataL10n.trf("已重命名为「%@」", appLanguage, updated.displayNameZh))
+                        }
+                    },
                     onResetDarkroomSliders = {
                         val physicalBase = recipes.firstOrNull { it.id == params.baseRecipeId && !it.isCustom } ?: selectedRecipe
                         params = DarkroomParams.fromRecipe(
