@@ -83,7 +83,7 @@ struct OpenAg47DarkroomIntent: AppIntent {
     }
 }
 
-// MARK: - Lightweight Interactive Widget-Only Intents (Never LiveActivityIntent -> Zero 3s Lag)
+// MARK: - Lightweight Interactive Gallery Browse Intent (Desktop ‹ / › Print Stepper)
 
 struct Ag47GalleryStepIntent: AppIntent {
     static let title: LocalizedStringResource = "Browse Gallery Print"
@@ -106,23 +106,6 @@ struct Ag47GalleryStepIntent: AppIntent {
         var state = Ag47SharedStore.loadWidgetState()
         let next = ((state.currentPhotoIndex + delta) % count + count) % count
         state.currentPhotoIndex = next
-        state.faceMode = .print
-        state.updatedAt = Date()
-        Ag47SharedStore.saveWidgetState(state)
-        WidgetCenter.shared.reloadTimelines(ofKind: Ag47AppGroup.galleryWidgetKind)
-        return .result()
-    }
-}
-
-struct Ag47GalleryCycleFaceIntent: AppIntent {
-    static let title: LocalizedStringResource = "Flip Gallery Card Face"
-    static let openAppWhenRun: Bool = false
-
-    init() {}
-
-    func perform() async throws -> some IntentResult {
-        var state = Ag47SharedStore.loadWidgetState()
-        state.faceMode = state.faceMode.next
         state.updatedAt = Date()
         Ag47SharedStore.saveWidgetState(state)
         WidgetCenter.shared.reloadTimelines(ofKind: Ag47AppGroup.galleryWidgetKind)

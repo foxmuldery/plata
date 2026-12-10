@@ -30,7 +30,6 @@
 		443EF61626EB565ABC8367A4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0235BF3E5C30B0F4ADA8D18C /* PrivacyInfo.xcprivacy */; };
 		46281B4F9BA5B7F3ED857726 /* RawPipelineGuideSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C6102B27CD04A75763887E3 /* RawPipelineGuideSheet.swift */; };
 		5567BD201F4C27E984DE9D7A /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DA9FB72FB30807BAB67DF412 /* WidgetKit.framework */; };
-		5ADC700A0A983F5E65A1FB4F /* Ag47CameraDeckWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5546F52A45E6A6786617480 /* Ag47CameraDeckWidget.swift */; };
 		5D77B7CF54F8114A8276BF9D /* Ag47GalleryFrameWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CDCC49A48E76242DDBFA1F7 /* Ag47GalleryFrameWidget.swift */; };
 		602283D037171D54336B6E75 /* Ag47EcosystemModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BBBB6089100469729250176 /* Ag47EcosystemModels.swift */; };
 		67EC490CF0B2CA962348B24C /* Ag47WidgetL10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 480CB2C8796744364069F239 /* Ag47WidgetL10n.swift */; };
@@ -46,7 +45,6 @@
 		9F39A07C4F8F4F1431C3D26B /* PLATAApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 405CC6CC9BE3605818F9BCFF /* PLATAApp.swift */; };
 		A293486B68F230CB24E76CCB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1F15810032FF7D1461BE7C65 /* Assets.xcassets */; };
 		A3035E145D969024E5CA5F16 /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BE28BC75880E7D4362203CE1 /* StoreKit.framework */; };
-		A7BAEF227D93A7B402A2874A /* Ag47CameraDeckWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5546F52A45E6A6786617480 /* Ag47CameraDeckWidget.swift */; };
 		AA19334097B353075C2DA1A5 /* PlataEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */; };
 		AA60A88BF6BE4C9547D3496F /* Ag47WidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EB5E5E2689E4F2709CA30630 /* Ag47WidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AC4349121B3CFE17167F9135 /* DarkroomPaywallSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 700C0072F451BFC6389E0613 /* DarkroomPaywallSheet.swift */; };
@@ -181,7 +179,6 @@
 		F02BD110AE3D7D6AE55F9EA3 /* HapticEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticEngine.swift; sourceTree = "<group>"; };
 		F2575FB0E1464665CC2BBB3E /* Ag47EcosystemBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47EcosystemBridge.swift; sourceTree = "<group>"; };
 		F2A60EE4A7379A25029A7E1B /* StoreManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreManager.swift; sourceTree = "<group>"; };
-		F5546F52A45E6A6786617480 /* Ag47CameraDeckWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47CameraDeckWidget.swift; sourceTree = "<group>"; };
 		F69D9864262B53D3D7EDDB4B /* CameraScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraScreenView.swift; sourceTree = "<group>"; };
 		F7843FEDD108E66DCD8D4353 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		F9E7BDB91171DE58260DDB41 /* PhotosUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = PhotosUI.framework; path = System/Library/Frameworks/PhotosUI.framework; sourceTree = SDKROOT; };
@@ -253,7 +250,6 @@
 			isa = PBXGroup;
 			children = (
 				7F93866DBEADA00765A82CBB /* Ag47AppIntents.swift */,
-				F5546F52A45E6A6786617480 /* Ag47CameraDeckWidget.swift */,
 				1BBBB6089100469729250176 /* Ag47EcosystemModels.swift */,
 				6CDCC49A48E76242DDBFA1F7 /* Ag47GalleryFrameWidget.swift */,
 				480CB2C8796744364069F239 /* Ag47WidgetL10n.swift */,
@@ -549,7 +545,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				E53388EB0C61222DA0B67641 /* Ag47AppIntents.swift in Sources */,
-				5ADC700A0A983F5E65A1FB4F /* Ag47CameraDeckWidget.swift in Sources */,
 				CB1CFC03590CC5788E6C5060 /* Ag47ControlWidgets.swift in Sources */,
 				F4EF1A12FACF5B4C5651B8BB /* Ag47EcosystemModels.swift in Sources */,
 				5D77B7CF54F8114A8276BF9D /* Ag47GalleryFrameWidget.swift in Sources */,
@@ -563,7 +558,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				71D7BDF88DCB4F44ACC5E1CC /* Ag47AppIntents.swift in Sources */,
-				A7BAEF227D93A7B402A2874A /* Ag47CameraDeckWidget.swift in Sources */,
 				90ED511BF2BC97767F176E73 /* Ag47EcosystemBridge.swift in Sources */,
 				602283D037171D54336B6E75 /* Ag47EcosystemModels.swift in Sources */,
 				C0E39A3E3DB3AF9814709BE3 /* Ag47GalleryFrameWidget.swift in Sources */,

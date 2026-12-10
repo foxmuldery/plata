@@ -9,15 +9,13 @@ enum Ag47WidgetPalette {
     static let barytaPaper      = Color(red: 0.957, green: 0.953, blue: 0.933) // #F4F3EE warm archival baryta
     static let barytaInkPrimary = Color(red: 0.110, green: 0.118, blue: 0.133) // #1C1E22
     static let barytaInkMuted   = Color(red: 0.369, green: 0.380, blue: 0.400) // #5E6166
-    static let obsidianTop      = Color(red: 0.137, green: 0.145, blue: 0.165) // #23252A
     static let obsidianMid      = Color(red: 0.078, green: 0.082, blue: 0.094) // #141518
-    static let obsidianDeep     = Color(red: 0.047, green: 0.051, blue: 0.059) // #0C0D0F
     static let satinTitanium    = Color(red: 0.918, green: 0.929, blue: 0.949) // #EAEDF2
     static let titaniumMuted    = Color(red: 0.549, green: 0.573, blue: 0.616) // #8C929D
     static let pilotCrimson     = Color(red: 0.784, green: 0.137, blue: 0.173) // #C8232C
     static let safelightRed     = Color(red: 0.851, green: 0.220, blue: 0.259) // #D93842
-    static let safelightMuted   = Color(red: 0.620, green: 0.240, blue: 0.270)
     static let safelightBg      = Color(red: 0.031, green: 0.016, blue: 0.020) // #080405
+    static let filmAmber        = Color(red: 0.850, green: 0.730, blue: 0.450)
 }
 
 // MARK: - Timeline Entry & Provider
@@ -28,7 +26,6 @@ struct Ag47GalleryEntry: TimelineEntry {
     let manifest: Ag47GalleryManifest
     let interactiveState: Ag47WidgetInteractiveState
     let config: Ag47GalleryWidgetConfigIntent
-    let solar: Ag47SolarReading
 
     var effectiveMount: Ag47WidgetMountStyle {
         let requested = config.mountStyle.mountStyle
@@ -70,30 +67,21 @@ struct Ag47GalleryTimelineProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: Ag47GalleryWidgetConfigIntent, in context: Context) async -> Timeline<Ag47GalleryEntry> {
         let now = Date()
-        // Pre-bake 4 solar-compass & gallery checkpoints across the next 12 hours (respects 40–70/day budget).
-        var entries: [Ag47GalleryEntry] = []
-        for hourOffset in [0, 3, 6, 12] {
-            let entryDate = Calendar.current.date(byAdding: .hour, value: hourOffset, to: now) ?? now
-            entries.append(makeEntry(date: entryDate, config: configuration))
-        }
-        return Timeline(entries: entries, policy: .atEnd)
+        let entry = makeEntry(date: now, config: configuration)
+        let next = Calendar.current.date(byAdding: .hour, value: 6, to: now) ?? now.addingTimeInterval(21600)
+        return Timeline(entries: [entry], policy: .after(next))
     }
 
     private func makeEntry(date: Date, config: Ag47GalleryWidgetConfigIntent) -> Ag47GalleryEntry {
         let snapshot = Ag47SharedStore.loadSnapshot()
         let manifest = Ag47SharedStore.loadGalleryManifest()
         let state = Ag47SharedStore.loadWidgetState()
-        let solar = Ag47SolarLightCompass.evaluate(
-            date: date,
-            latitudeDeg: snapshot.approximateLatitude ?? 35.0
-        )
         return Ag47GalleryEntry(
             date: date,
             snapshot: snapshot,
             manifest: manifest,
             interactiveState: state,
-            config: config,
-            solar: solar
+            config: config
         )
     }
 }
@@ -109,7 +97,7 @@ enum Ag47WidgetThumbLoader {
     }
 }
 
-// MARK: - Main Widget View
+// MARK: - Pure Museum Gallery Print Frame Widget View (01 Small / 02 Medium / 05 135 Sprocket & 7 Mounts / 06 StandBy Safelight)
 
 struct Ag47GalleryFrameWidgetView: View {
     let entry: Ag47GalleryEntry
@@ -126,6 +114,7 @@ struct Ag47GalleryFrameWidgetView: View {
     private var family: WidgetFamily { previewFamily ?? envFamily }
     private var showsBackground: Bool { previewShowsBackground ?? envShowsBackground }
     private var isFullColor: Bool { !previewAccentedGlass && renderingMode == .fullColor }
+
     private var isDarkMount: Bool {
         switch entry.effectiveMount {
         case .darkroomBlack, .fullBleed, .perforated135:
@@ -135,16 +124,8 @@ struct Ag47GalleryFrameWidgetView: View {
         }
     }
 
-    private var activeFace: Ag47GalleryFaceMode {
-        // Small widget stays single-focus & zero-misclick per Calm Technology / Things 3 philosophy.
-        family == .systemSmall ? .print : entry.interactiveState.faceMode
-    }
-
     private var rootDeepLink: URL {
-        if activeFace == .compass {
-            return Ag47DeepLink.shoot(memorySlot: nil).url
-        }
-        return Ag47DeepLink.printRoom(negativeId: entry.activeItem?.id).url
+        Ag47DeepLink.printRoom(negativeId: entry.activeItem?.id).url
     }
 
     var body: some View {
@@ -152,14 +133,7 @@ struct Ag47GalleryFrameWidgetView: View {
             if !showsBackground {
                 standBySafelightView
             } else {
-                switch activeFace {
-                case .print:
-                    frontPrintView
-                case .notes:
-                    backDarkroomNotesView
-                case .compass:
-                    offlineSolarCompassView
-                }
+                frontPrintView
             }
         }
         // iOS 26 safeguard: always attach widgetURL at root rather than wrapping accented Images inside Link.
@@ -174,21 +148,14 @@ struct Ag47GalleryFrameWidgetView: View {
         }
     }
 
-    // MARK: - Background Surface (4-Mode Safe: Default / Dark / Tinted / iOS 26 Clear)
+    // MARK: - Background Surface (4-Mode Safe: Default / Dark / Tinted / iOS 26 Liquid Glass Clear)
 
     @ViewBuilder
     private var widgetBackground: some View {
         if !showsBackground {
             Ag47WidgetPalette.safelightBg
         } else if !isFullColor {
-            // In iOS 18 Tinted & iOS 26 Liquid Glass Clear, let the system glass carry the surface.
             Color.clear
-        } else if activeFace == .notes || activeFace == .compass {
-            LinearGradient(
-                colors: [Ag47WidgetPalette.obsidianTop, Ag47WidgetPalette.obsidianMid, Ag47WidgetPalette.obsidianDeep],
-                startPoint: .top,
-                endPoint: .bottom
-            )
         } else if isDarkMount {
             Ag47WidgetPalette.obsidianMid
         } else {
@@ -196,7 +163,7 @@ struct Ag47GalleryFrameWidgetView: View {
         }
     }
 
-    // MARK: - Face 1: Museum Exhibition Front Print
+    // MARK: - Exhibition Print Layouts
 
     @ViewBuilder
     private var frontPrintView: some View {
@@ -268,15 +235,15 @@ struct Ag47GalleryFrameWidgetView: View {
         let mount = entry.effectiveMount
         let pad: CGFloat = mount == .fullBleed ? 0 : 12
         let photoCorner: CGFloat = (mount == .fullBleed) ? 0 : ((mount == .handFiled || mount == .doubleRule || mount == .perforated135) ? 3 : 11)
-        return HStack(spacing: mount == .fullBleed ? 0 : 13) {
+        return HStack(spacing: mount == .fullBleed ? 0 : 14) {
             framedPhoto(thumb: thumb, mount: mount, cornerRadius: photoCorner)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .layoutPriority(1.35)
+                .layoutPriority(1.38)
 
             if mount != .fullBleed {
                 VStack(alignment: .leading, spacing: 0) {
-                    // Archive Index Counter
-                    HStack(spacing: 4) {
+                    // Calm Museum Archive Index Header
+                    HStack(spacing: 4.5) {
                         Circle()
                             .fill(Ag47WidgetPalette.pilotCrimson)
                             .frame(width: 5, height: 5)
@@ -289,26 +256,29 @@ struct Ag47GalleryFrameWidgetView: View {
                     }
 
                     Text(entry.activeItem?.stockCode ?? entry.snapshot.activeStockCode)
-                        .font(.system(size: 13.5, weight: .bold, design: .monospaced))
+                        .font(.system(size: 14, weight: .bold, design: .monospaced))
                         .foregroundStyle(inkPrimary)
                         .lineLimit(1)
-                        .padding(.top, 5)
+                        .padding(.top, 6)
 
                     Text(mediumSpecSubtitle)
                         .font(.system(size: 9.5, weight: .regular, design: .monospaced))
+                        .lineSpacing(2)
                         .foregroundStyle(inkSecondary)
                         .lineLimit(2)
                         .padding(.top, 3)
 
-                    // 5-Step Silver-Gelatin Tonal Swatch Bar
+                    // 5-Step Silver-Gelatin Tonal Swatch Strip
                     tonalSwatchStrip(steps: 5, toning: entry.activeItem?.toningCode ?? "SILVER")
                         .frame(height: 5)
-                        .padding(.top, 8)
+                        .padding(.top, 9)
 
-                    Spacer(minLength: 6)
+                    Spacer(minLength: 8)
 
-                    // Interactive Print Locket Stepper + Flip to Pencil Notes / Light Compass
-                    locketControlBar(compact: true)
+                    // Pure ‹ / › Exhibition Print Stepper (zero extra button clutter)
+                    if entry.visibleItems.count > 1 {
+                        printStepperBar(compact: true)
+                    }
 
                     HStack {
                         Text(Ag47WidgetL10n.tr("mount.\(mount.rawValue)", langRaw: entry.langRaw))
@@ -320,9 +290,9 @@ struct Ag47GalleryFrameWidgetView: View {
                             brandPlaque(isDark: isDarkMount)
                         }
                     }
-                    .padding(.top, 6)
+                    .padding(.top, 7)
                 }
-                .frame(width: 118)
+                .frame(width: 116)
                 .padding(.vertical, 2)
             }
         }
@@ -334,8 +304,9 @@ struct Ag47GalleryFrameWidgetView: View {
         let sidePad: CGFloat = mount == .fullBleed ? 0 : 18
         let topPad: CGFloat = mount == .fullBleed ? 0 : 18
         let bottomPad: CGFloat = mount == .fullBleed ? 0 : 16
+        let photoCorner: CGFloat = (mount == .fullBleed) ? 0 : ((mount == .handFiled || mount == .doubleRule || mount == .perforated135) ? 3 : 11)
         return VStack(spacing: 12) {
-            framedPhoto(thumb: thumb, mount: mount, cornerRadius: mount == .fullBleed ? 0 : 5)
+            framedPhoto(thumb: thumb, mount: mount, cornerRadius: photoCorner)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if mount != .fullBleed {
@@ -365,7 +336,9 @@ struct Ag47GalleryFrameWidgetView: View {
                         }
                     }
                     Spacer(minLength: 6)
-                    locketControlBar(compact: false)
+                    if entry.visibleItems.count > 1 {
+                        printStepperBar(compact: false)
+                    }
                 }
             }
         }
@@ -374,222 +347,27 @@ struct Ag47GalleryFrameWidgetView: View {
         .padding(.bottom, bottomPad)
     }
 
-    // MARK: - Face 2: Back-of-Print Archival Darkroom Pencil Notes
-
-    private var backDarkroomNotesView: some View {
-        let item = entry.activeItem
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(Ag47WidgetPalette.pilotCrimson)
-                        .frame(width: 5.5, height: 5.5)
-                        .widgetAccentable(true)
-                    Text(Ag47WidgetL10n.tr("widget.notes_header", langRaw: entry.langRaw))
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .tracking(0.8)
-                        .foregroundStyle(isFullColor ? Ag47WidgetPalette.titaniumMuted : .secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                Text(item?.toningCode ?? "SILVER")
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Ag47WidgetPalette.pilotCrimson)
-                    .widgetAccentable(true)
-            }
-
-            // 2×2 Darkroom Vernier Telemetry Grid
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(item?.stockCode ?? entry.snapshot.activeStockCode)
-                        .font(.system(size: 15, weight: .bold, design: .monospaced))
-                        .foregroundStyle(isFullColor ? Ag47WidgetPalette.satinTitanium : .primary)
-                    Text("\(item?.filterCode ?? "UV") · \(item?.formatLabel ?? "3:4") · \(formattedDate(item?.capturedAt ?? entry.date))")
-                        .font(.system(size: 10, weight: .regular, design: .monospaced))
-                        .foregroundStyle(isFullColor ? Ag47WidgetPalette.titaniumMuted : .secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                    tonalSwatchStrip(steps: 7, toning: item?.toningCode ?? "SILVER")
-                        .frame(height: 6)
-                        .padding(.top, 2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                VStack(spacing: 5) {
-                    HStack(spacing: 6) {
-                        telemetryPill("HL", value: item?.highlights ?? 0)
-                        telemetryPill("SH", value: item?.shadows ?? 0)
-                    }
-                    HStack(spacing: 6) {
-                        telemetryPill("GR", value: item?.grade ?? 0)
-                        telemetryPill("GN", value: item?.grain ?? 0)
-                    }
-                }
-                .frame(width: 126)
-            }
-
-            Spacer(minLength: 2)
-
-            HStack {
-                Text(Ag47WidgetL10n.tr("widget.reprint", langRaw: entry.langRaw))
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(isFullColor ? Ag47WidgetPalette.satinTitanium.opacity(0.85) : .primary)
-                Spacer()
-                faceCycleButton(onDark: true)
-            }
-        }
-        .padding(14)
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(
-                    style: StrokeStyle(lineWidth: 0.8, dash: [4, 3])
-                )
-                .foregroundStyle(Color.white.opacity(isFullColor ? 0.14 : 0.25))
-                .padding(5)
-        )
-    }
-
-    // MARK: - Face 3: Offline B&W Solar Light Ratio & Shadow-Length Compass (Zero Network)
-
-    private var offlineSolarCompassView: some View {
-        let s = entry.solar
-        let windowKey: String = switch s.windowKind {
-        case .hardLongShadow: "widget.compass_hard"
-        case .softDirectional: "widget.compass_soft"
-        case .highOverhead: "widget.compass_noon"
-        case .blueHourNight: "widget.compass_night"
-        }
-        let shadowLabel: String = if let ratio = s.shadowRatio {
-            String(format: "%@ %.1f×", Ag47WidgetL10n.tr("widget.shadow_ratio", langRaw: entry.langRaw), ratio)
-        } else {
-            "ISO 3200+"
-        }
-
-        return VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(Ag47WidgetPalette.pilotCrimson)
-                        .frame(width: 5.5, height: 5.5)
-                        .widgetAccentable(true)
-                    Text(Ag47WidgetL10n.tr("widget.compass_title", langRaw: entry.langRaw))
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .tracking(0.8)
-                        .foregroundStyle(isFullColor ? Ag47WidgetPalette.titaniumMuted : .secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Text(String(format: "%.0f° · %@", max(0, s.solarAltitudeDeg), shadowLabel))
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(s.windowKind == .hardLongShadow ? Ag47WidgetPalette.pilotCrimson : (isFullColor ? Ag47WidgetPalette.satinTitanium : .primary))
-                    .monospacedDigit()
-                    .widgetAccentable(s.windowKind == .hardLongShadow)
-            }
-
-            // Minimalist Astronomical Solar Altitude Arc
-            GeometryReader { geo in
-                let w = geo.size.width
-                let h = geo.size.height
-                let baseline = h - 6
-                let amp = max(12, h - 14)
-
-                ZStack {
-                    // Horizon dotted rule
-                    Path { p in
-                        p.move(to: CGPoint(x: 0, y: baseline))
-                        p.addLine(to: CGPoint(x: w, y: baseline))
-                    }
-                    .stroke(style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
-                    .foregroundStyle(Color.white.opacity(0.18))
-
-                    // Daylight sun altitude path
-                    Path { p in
-                        for (idx, norm) in s.arcPoints.enumerated() {
-                            let x = w * CGFloat(idx) / CGFloat(max(1, s.arcPoints.count - 1))
-                            let y = baseline - CGFloat(norm) * amp
-                            if idx == 0 { p.move(to: CGPoint(x: x, y: y)) }
-                            else { p.addLine(to: CGPoint(x: x, y: y)) }
-                        }
-                    }
-                    .stroke(Color.white.opacity(0.28), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-
-                    // Highlight morning & afternoon hard-light long-shadow bands on the arc (0.08..0.38 height)
-                    Path { p in
-                        var penDown = false
-                        for (idx, norm) in s.arcPoints.enumerated() {
-                            let x = w * CGFloat(idx) / CGFloat(max(1, s.arcPoints.count - 1))
-                            let y = baseline - CGFloat(norm) * amp
-                            if norm >= 0.08 && norm <= 0.40 {
-                                if !penDown { p.move(to: CGPoint(x: x, y: y)); penDown = true }
-                                else { p.addLine(to: CGPoint(x: x, y: y)) }
-                            } else {
-                                penDown = false
-                            }
-                        }
-                    }
-                    .stroke(Ag47WidgetPalette.pilotCrimson.opacity(0.75), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-                    .widgetAccentable(true)
-
-                    // Current sun indicator dot
-                    let idxF = s.normalizedDayProgress * Double(max(1, s.arcPoints.count - 1))
-                    let idx0 = min(s.arcPoints.count - 1, max(0, Int(floor(idxF))))
-                    let idx1 = min(s.arcPoints.count - 1, idx0 + 1)
-                    let frac = idxF - Double(idx0)
-                    let normY = s.arcPoints[idx0] * (1.0 - frac) + s.arcPoints[idx1] * frac
-                    let sunX = w * CGFloat(s.normalizedDayProgress)
-                    let sunY = baseline - CGFloat(normY) * amp
-
-                    Circle()
-                        .fill(Ag47WidgetPalette.pilotCrimson.opacity(0.26))
-                        .frame(width: 14, height: 14)
-                        .position(x: sunX, y: sunY)
-                    Circle()
-                        .fill(Ag47WidgetPalette.pilotCrimson)
-                        .frame(width: 6.5, height: 6.5)
-                        .position(x: sunX, y: sunY)
-                        .widgetAccentable(true)
-                }
-            }
-            .frame(maxHeight: .infinity)
-
-            HStack(alignment: .center, spacing: 6) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Ag47WidgetL10n.tr(windowKey, langRaw: entry.langRaw))
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(isFullColor ? Ag47WidgetPalette.satinTitanium : .primary)
-                        .lineLimit(1)
-                    Text("\(Ag47WidgetL10n.tr("widget.recommended", langRaw: entry.langRaw)): \(s.recommendedStock) · \(s.recommendedFilter)")
-                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(isFullColor ? Ag47WidgetPalette.titaniumMuted : .secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                faceCycleButton(onDark: true)
-            }
-        }
-        .padding(14)
-    }
-
-    // MARK: - StandBy Mode: Darkroom Safelight Bedside Gallery + Monospaced Clock
+    // MARK: - StandBy Mode: Darkroom Safelight Bedside Gallery + Monospaced Clock (06)
 
     private var standBySafelightView: some View {
         let thumb = previewThumbOverride ?? Ag47WidgetThumbLoader.loadImage(for: entry.activeItem)
         return GeometryReader { geo in
             ZStack(alignment: .bottomLeading) {
-                if let thumb {
-                    Image(uiImage: thumb)
-                        .resizable()
-                        .ag47FullColorAccented()
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()
-                } else {
-                    Ag47WidgetPalette.safelightBg
+                Color.clear.overlay {
+                    if let thumb {
+                        Image(uiImage: thumb)
+                            .resizable()
+                            .ag47FullColorAccented()
+                            .scaledToFill()
+                    } else {
+                        Ag47WidgetPalette.safelightBg
+                    }
                 }
+                .clipped()
+                .frame(width: geo.size.width, height: geo.size.height)
 
-                // Subtle darkroom vignette for crisp legibility at night & in iOS StandBy Night Mode
                 LinearGradient(
-                    colors: [.black.opacity(0.15), .black.opacity(0.76)],
+                    colors: [.black.opacity(0.14), .black.opacity(0.78)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -627,11 +405,10 @@ struct Ag47GalleryFrameWidgetView: View {
         }
     }
 
-    // MARK: - 7 Authentic Museum Mount Frame Renderer
+    // MARK: - 7 Authentic Museum Mount Frame Renderer (Incl. 05 135 Sprocket Film Strip)
 
     @ViewBuilder
     private func framedPhoto(thumb: UIImage?, mount: Ag47WidgetMountStyle, cornerRadius: CGFloat) -> some View {
-        // Color.clear.overlay enforces strict layout bounds so scaledToFill NEVER pushes landscape images outside the widget frame.
         let basePhoto = Color.clear.overlay {
             if let thumb {
                 Image(uiImage: thumb)
@@ -715,7 +492,7 @@ struct Ag47GalleryFrameWidgetView: View {
                 if idx == 3 {
                     Text(frameLabel)
                         .font(.system(size: 6.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(Color(red: 0.85, green: 0.73, blue: 0.45).opacity(0.85))
+                        .foregroundStyle(Ag47WidgetPalette.filmAmber.opacity(0.88))
                 }
             }
         }
@@ -723,83 +500,34 @@ struct Ag47GalleryFrameWidgetView: View {
         .padding(.horizontal, 4)
     }
 
-    // MARK: - Interactive Print Locket Controls (Light AppIntent, Zero Lag)
+    // MARK: - Pure ‹ / › Exhibition Print Stepper
 
-    private func locketControlBar(compact: Bool) -> some View {
+    private func printStepperBar(compact: Bool) -> some View {
         let onDark = isDarkMount || !isFullColor
-        let bg = onDark ? Color.white.opacity(0.11) : Color.black.opacity(0.07)
+        let bg = onDark ? Color.white.opacity(0.10) : Color.black.opacity(0.065)
         let fg = onDark ? Ag47WidgetPalette.satinTitanium : Ag47WidgetPalette.barytaInkPrimary
-        return HStack(spacing: 5) {
-            if entry.visibleItems.count > 1 {
-                Button(intent: Ag47GalleryStepIntent(delta: -1)) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(fg)
-                        .frame(width: compact ? 22 : 26, height: 22)
-                        .background(bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                }
-                .buttonStyle(.plain)
-
-                Button(intent: Ag47GalleryStepIntent(delta: 1)) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(fg)
-                        .frame(width: compact ? 22 : 26, height: 22)
-                        .background(bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                }
-                .buttonStyle(.plain)
+        return HStack(spacing: 6) {
+            Button(intent: Ag47GalleryStepIntent(delta: -1)) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(fg)
+                    .frame(width: compact ? 26 : 30, height: 22)
+                    .background(bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
+            .buttonStyle(.plain)
 
-            faceCycleButton(onDark: onDark)
-        }
-    }
-
-    private func faceCycleButton(onDark: Bool) -> some View {
-        let pillBg = onDark ? Color.white.opacity(0.14) : Ag47WidgetPalette.obsidianMid
-        let pillFg = onDark ? Ag47WidgetPalette.satinTitanium : Ag47WidgetPalette.barytaPaper
-        return Button(intent: Ag47GalleryCycleFaceIntent()) {
-            HStack(spacing: 3) {
-                Image(systemName: activeFace == .compass ? "photo" : (activeFace == .notes ? "sun.horizon" : "doc.text"))
-                    .font(.system(size: 8.5, weight: .semibold))
-                Text(Ag47WidgetL10n.tr("widget.notes_back", langRaw: entry.langRaw))
-                    .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
-                    .lineLimit(1)
+            Button(intent: Ag47GalleryStepIntent(delta: 1)) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(fg)
+                    .frame(width: compact ? 26 : 30, height: 22)
+                    .background(bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
-            .foregroundStyle(isFullColor ? pillFg : .primary)
-            .padding(.horizontal, 7)
-            .frame(height: 22)
-            .background(
-                isFullColor ? pillBg : Color.white.opacity(0.14),
-                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-            )
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Sub-Components & Helpers
-
-    private func telemetryPill(_ label: String, value: Float) -> some View {
-        HStack(spacing: 4) {
-            Text(label)
-                .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
-                .foregroundStyle(isFullColor ? Ag47WidgetPalette.titaniumMuted : .secondary)
-            Spacer(minLength: 2)
-            Text(String(format: "%+.1f", value))
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(isFullColor ? Ag47WidgetPalette.satinTitanium : .primary)
-        }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 5)
-        .background(
-            Color.white.opacity(isFullColor ? 0.06 : 0.12),
-            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
-        )
-    }
 
     private func tonalSwatchStrip(steps: Int, toning: String) -> some View {
         HStack(spacing: 1) {

@@ -81,8 +81,7 @@ final class Ag47EcosystemBridge {
             superSnapShotCount: superRoll.frames.count,
             superSnapCapacity: superRoll.format.capacity ?? 36,
             superSnapFocusLabel: superRoll.frames.last?.focusDistanceLabel ?? SuperSnapFocusStop.defaultStop.rawValue,
-            superSnapStockCode: superRoll.stockCode,
-            approximateLatitude: nil
+            superSnapStockCode: superRoll.stockCode
         )
         Ag47SharedStore.write(snapshot, to: Ag47AppGroup.snapshotURL(baseURL: rootURL))
 
@@ -169,7 +168,6 @@ final class Ag47EcosystemBridge {
             await MainActor.run {
                 if baseURL == nil {
                     WidgetCenter.shared.reloadTimelines(ofKind: Ag47AppGroup.galleryWidgetKind)
-                    WidgetCenter.shared.reloadTimelines(ofKind: Ag47AppGroup.cameraDeckWidgetKind)
                 }
             }
         }

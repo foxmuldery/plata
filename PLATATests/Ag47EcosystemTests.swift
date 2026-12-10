@@ -48,37 +48,6 @@ final class Ag47EcosystemTests: XCTestCase {
         XCTAssertNil(second, "Pending deep link must be consumed exactly once")
     }
 
-    func testOfflineSolarLightCompassEvaluatesNoonHardLightAndNight() {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 0)!
-
-        func makeDate(month: Int, day: Int, hour: Int, minute: Int) -> Date {
-            var c = DateComponents()
-            c.year = 2026; c.month = month; c.day = day; c.hour = hour; c.minute = minute
-            return cal.date(from: c)!
-        }
-
-        // Summer noon at 35°N -> high overhead sun (> 70°), short shadow ratio < 0.4
-        let noon = Ag47SolarLightCompass.evaluate(date: makeDate(month: 6, day: 21, hour: 12, minute: 0), calendar: cal, latitudeDeg: 35.0)
-        XCTAssertEqual(noon.windowKind, .highOverhead)
-        XCTAssertGreaterThan(noon.solarAltitudeDeg, 65.0)
-        XCTAssertNotNil(noon.shadowRatio)
-        XCTAssertEqual(noon.arcPoints.count, 25)
-
-        // Late afternoon autumn sun (~16:30) -> hard long shadow window (6°..22°), HI-CON 400 + R25
-        let lateAfternoon = Ag47SolarLightCompass.evaluate(date: makeDate(month: 10, day: 15, hour: 16, minute: 20), calendar: cal, latitudeDeg: 35.0)
-        XCTAssertEqual(lateAfternoon.windowKind, .hardLongShadow)
-        XCTAssertEqual(lateAfternoon.recommendedStock, "HI-CON 400")
-        XCTAssertEqual(lateAfternoon.recommendedFilter, "R25")
-        XCTAssertGreaterThan(lateAfternoon.shadowRatio ?? 0, 2.0)
-
-        // Midnight -> blueHourNight, GRIT 3200, nil shadow ratio
-        let midnight = Ag47SolarLightCompass.evaluate(date: makeDate(month: 10, day: 15, hour: 23, minute: 30), calendar: cal, latitudeDeg: 35.0)
-        XCTAssertEqual(midnight.windowKind, .blueHourNight)
-        XCTAssertEqual(midnight.recommendedStock, "GRIT 3200")
-        XCTAssertNil(midnight.shadowRatio)
-    }
-
     func testMonochromeWidgetThumbnailEnforces600pxMemoryCeiling() {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1.0
@@ -129,7 +98,7 @@ final class Ag47EcosystemTests: XCTestCase {
     }
 
     @MainActor
-    func testRenderLiveSwiftUIWidgetVisualProofSheet() throws {
+    func testRenderFinalPureGallery4WidgetProofSheet() throws {
         guard ProcessInfo.processInfo.environment["AG47_RENDER_WIDGET_QA"] == "1" else { return }
 
         let stockStreet = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) ?? FilmStock.builtInStocks[0]
@@ -142,75 +111,60 @@ final class Ag47EcosystemTests: XCTestCase {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
         var dc = DateComponents(); dc.year = 2026; dc.month = 12; dc.day = 10; dc.hour = 16; dc.minute = 18
-        let goldenDate = cal.date(from: dc) ?? Date()
+        let refDate = cal.date(from: dc) ?? Date()
 
         let snapshot = Ag47EcosystemSnapshot(
-            updatedAt: goldenDate,
+            updatedAt: refDate,
             appLanguageRaw: "zh-Hans",
             hasAg47Plus: true,
             activeStockCode: "STREET 400",
             activeFilterCode: "Y2",
-            memorySlots: [
-                Ag47MemorySlotSnapshot(slotIndex: 0, stockId: "mono_m", stockCode: "MONO 125", filterCode: "UV", focalMM: 35, evBias: 0.0, formatLabel: "3:4"),
-                Ag47MemorySlotSnapshot(slotIndex: 1, stockId: "street_400", stockCode: "STREET 400", filterCode: "Y2", focalMM: 50, evBias: 0.0, formatLabel: "3:4"),
-                Ag47MemorySlotSnapshot(slotIndex: 2, stockId: "street_hc", stockCode: "HI-CON 400", filterCode: "R25", focalMM: 28, evBias: -0.3, formatLabel: "3:2"),
-            ],
+            memorySlots: Ag47EcosystemSnapshot.fallback.memorySlots,
             activeMemoryIndex: 0,
             superSnapShotCount: 14,
             superSnapCapacity: 36,
             superSnapFocusLabel: "2.5m",
-            superSnapStockCode: "STREET 400",
-            approximateLatitude: 31.2
+            superSnapStockCode: "STREET 400"
         )
 
         let items = [
-            Ag47GalleryPrintItem(id: "p1", thumbFilename: "p1.jpg", stockCode: "STREET 400", filterCode: "Y2", toningCode: "SELENIUM", formatLabel: "3:4", capturedAt: goldenDate, highlights: 0.8, shadows: -1.4, grade: 1.6, grain: 0.5, noteTitle: nil),
-            Ag47GalleryPrintItem(id: "p2", thumbFilename: "p2.jpg", stockCode: "GRIT 3200", filterCode: "UV", toningCode: "SILVER", formatLabel: "3:4", capturedAt: goldenDate, highlights: 0.4, shadows: -1.8, grade: 2.0, grain: 2.1, noteTitle: nil),
+            Ag47GalleryPrintItem(id: "p1", thumbFilename: "p1.jpg", stockCode: "STREET 400", filterCode: "Y2", toningCode: "SELENIUM", formatLabel: "3:4", capturedAt: refDate, highlights: 0.8, shadows: -1.4, grade: 1.6, grain: 0.5, noteTitle: nil),
+            Ag47GalleryPrintItem(id: "p2", thumbFilename: "p2.jpg", stockCode: "GRIT 3200", filterCode: "UV", toningCode: "SILVER", formatLabel: "3:4", capturedAt: refDate, highlights: 0.4, shadows: -1.8, grade: 2.0, grain: 2.1, noteTitle: nil),
         ]
-        let manifest = Ag47GalleryManifest(updatedAt: goldenDate, items: items)
-        let solar = Ag47SolarLightCompass.evaluate(date: goldenDate, calendar: cal, latitudeDeg: 31.2)
+        let manifest = Ag47GalleryManifest(updatedAt: refDate, items: items)
 
-        func makeCfg(_ mount: Ag47WidgetMountOption) -> Ag47GalleryWidgetConfigIntent {
+        func makeEntry(mount: Ag47WidgetMountOption, idx: Int) -> Ag47GalleryEntry {
             let c = Ag47GalleryWidgetConfigIntent()
             c.mountStyle = mount
             c.hideBrandMark = false
             c.showStandByClock = true
-            return c
-        }
-
-        func makeGalleryEntry(face: Ag47GalleryFaceMode, mount: Ag47WidgetMountOption, idx: Int = 0) -> Ag47GalleryEntry {
-            Ag47GalleryEntry(
-                date: goldenDate,
+            return Ag47GalleryEntry(
+                date: refDate,
                 snapshot: snapshot,
                 manifest: manifest,
-                interactiveState: Ag47WidgetInteractiveState(currentPhotoIndex: idx, faceMode: face, updatedAt: goldenDate),
-                config: makeCfg(mount),
-                solar: solar
+                interactiveState: Ag47WidgetInteractiveState(currentPhotoIndex: idx, updatedAt: refDate),
+                config: c
             )
         }
 
-        let deckEntry = Ag47CameraDeckEntry(date: goldenDate, snapshot: snapshot)
-
-        let proofBoard = VStack(alignment: .leading, spacing: 22) {
+        let proofBoard = VStack(alignment: .leading, spacing: 20) {
             HStack {
                 HStack(spacing: 8) {
-                    Circle().fill(Ag47WidgetPalette.pilotCrimson).frame(width: 9, height: 9)
-                    Text("Ag47 v1.1 · REAL SwiftUI WidgetKit Live Render QA (3× Retina)")
-                        .font(.system(size: 18, weight: .semibold, design: .monospaced))
+                    Circle().fill(Ag47WidgetPalette.pilotCrimson).frame(width: 8.5, height: 8.5)
+                    Text("Ag47 v1.1 定稿 · 纯净画廊展片小组件实装验收（01 / 02 / 05 / 06）")
+                        .font(.system(size: 16, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Ag47WidgetPalette.satinTitanium)
                 }
                 Spacer()
-                Text("Gallery Frame (3 Faces · 7 Mounts · StandBy) + Camera Deck (Obsidian & Liquid Glass Clear)")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                Text("Zero Clutter · 7 Mounts · StandBy Safelight · Control Center × 3")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundStyle(Ag47WidgetPalette.titaniumMuted)
             }
-            .padding(.bottom, 4)
 
-            // Row 1: Gallery Frame — Small White + Medium Front + Medium Pencil Notes
             HStack(alignment: .top, spacing: 20) {
-                qaTile("01 · 画廊白卡 Small") {
+                qaTile("01 · 画廊白卡 Small（免费）") {
                     Ag47GalleryFrameWidgetView(
-                        entry: makeGalleryEntry(face: .print, mount: .galleryWhite, idx: 1),
+                        entry: makeEntry(mount: .galleryWhite, idx: 1),
                         previewFamily: .systemSmall,
                         previewThumbOverride: bwNight,
                         previewApplyContainerBackground: true
@@ -219,20 +173,9 @@ final class Ag47EcosystemTests: XCTestCase {
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 }
 
-                qaTile("02 · 画廊展片 Medium · 正面翻页") {
+                qaTile("02 · 画廊展片 Medium · 纯净翻页（免费白卡）") {
                     Ag47GalleryFrameWidgetView(
-                        entry: makeGalleryEntry(face: .print, mount: .galleryWhite, idx: 0),
-                        previewFamily: .systemMedium,
-                        previewThumbOverride: bwPortrait,
-                        previewApplyContainerBackground: true
-                    )
-                    .frame(width: 364, height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                }
-
-                qaTile("03 · 翻面 1 · 相纸背面暗房铅笔手记") {
-                    Ag47GalleryFrameWidgetView(
-                        entry: makeGalleryEntry(face: .notes, mount: .galleryWhite, idx: 0),
+                        entry: makeEntry(mount: .galleryWhite, idx: 0),
                         previewFamily: .systemMedium,
                         previewThumbOverride: bwPortrait,
                         previewApplyContainerBackground: true
@@ -242,22 +185,10 @@ final class Ag47EcosystemTests: XCTestCase {
                 }
             }
 
-            // Row 2: Medium Solar Compass + 135 Sprocket Mount + StandBy Safelight Clock
             HStack(alignment: .top, spacing: 20) {
-                qaTile("04 · 翻面 2 · 离线黑白光比罗盘") {
+                qaTile("05 · Ag47+ 135 齿孔装裱 Medium（7 款装裱任选）") {
                     Ag47GalleryFrameWidgetView(
-                        entry: makeGalleryEntry(face: .compass, mount: .galleryWhite, idx: 0),
-                        previewFamily: .systemMedium,
-                        previewThumbOverride: bwPortrait,
-                        previewApplyContainerBackground: true
-                    )
-                    .frame(width: 364, height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                }
-
-                qaTile("05 · Ag47+ 135 齿孔装裱 Medium") {
-                    Ag47GalleryFrameWidgetView(
-                        entry: makeGalleryEntry(face: .print, mount: .perforated135, idx: 1),
+                        entry: makeEntry(mount: .perforated135, idx: 1),
                         previewFamily: .systemMedium,
                         previewThumbOverride: bwNight,
                         previewApplyContainerBackground: true
@@ -268,7 +199,7 @@ final class Ag47EcosystemTests: XCTestCase {
 
                 qaTile("06 · StandBy 暗房安全红灯时钟") {
                     Ag47GalleryFrameWidgetView(
-                        entry: makeGalleryEntry(face: .print, mount: .galleryWhite, idx: 1),
+                        entry: makeEntry(mount: .galleryWhite, idx: 1),
                         previewFamily: .systemSmall,
                         previewShowsBackground: false,
                         previewThumbOverride: bwNight,
@@ -278,66 +209,17 @@ final class Ag47EcosystemTests: XCTestCase {
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 }
             }
-
-            // Row 3: Camera Deck Small + Medium Obsidian + Medium iOS 26 Liquid Glass Clear
-            HStack(alignment: .top, spacing: 20) {
-                qaTile("07 · 机身快捷拨盘 Small") {
-                    Ag47CameraDeckWidgetView(
-                        entry: deckEntry,
-                        previewFamily: .systemSmall,
-                        previewApplyContainerBackground: true
-                    )
-                    .frame(width: 170, height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                }
-
-                qaTile("08 · 机身快捷拨盘 Medium（曜石黑阳极氧化）") {
-                    Ag47CameraDeckWidgetView(
-                        entry: deckEntry,
-                        previewFamily: .systemMedium,
-                        previewApplyContainerBackground: true
-                    )
-                    .frame(width: 364, height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                }
-
-                qaTile("09 · 机身快捷拨盘 Medium（iOS 26 Liquid Glass Clear 态）") {
-                    ZStack {
-                        // Simulated textured monochrome wallpaper behind frosted glass widget
-                        Image(uiImage: bwNight)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 364, height: 170)
-                            .blur(radius: 16)
-                            .overlay(Color.black.opacity(0.32))
-                        Ag47CameraDeckWidgetView(
-                            entry: deckEntry,
-                            previewFamily: .systemMedium,
-                            previewAccentedGlass: true,
-                            previewApplyContainerBackground: true
-                        )
-                        .environment(\.colorScheme, .dark)
-                        .frame(width: 364, height: 170)
-                    }
-                    .frame(width: 364, height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.9)
-                    )
-                }
-            }
         }
-        .padding(32)
+        .padding(30)
         .background(Color(red: 0.043, green: 0.047, blue: 0.055))
         .environment(\.colorScheme, .dark)
 
         let renderer = ImageRenderer(content: proofBoard)
         renderer.scale = 2.0
         guard let uiImage = renderer.uiImage, let pngData = uiImage.pngData() else {
-            return XCTFail("Failed to render live SwiftUI widget QA proof sheet")
+            return XCTFail("Failed to render final 4-widget QA proof sheet")
         }
-        let outURL = URL(fileURLWithPath: "/tmp/ag47_v11_live_widgets_qa.png")
+        let outURL = URL(fileURLWithPath: "/tmp/ag47_v11_final_4widgets_qa.png")
         try pngData.write(to: outURL, options: .atomic)
         XCTAssertGreaterThan(pngData.count, 50_000)
     }
