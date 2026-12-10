@@ -84,6 +84,8 @@ import com.plata.darkroom.ui.catalog.CatalogInitialFocus
 import com.plata.darkroom.ui.catalog.FilmCatalogSheet
 import com.plata.darkroom.ui.catalog.RecipeImportSheet
 import com.plata.darkroom.ui.catalog.RecipeShareSheet
+import com.plata.darkroom.license.Ag47AndroidLicenseManager
+import com.plata.darkroom.ui.components.Ag47LicenseActivationSheet
 import com.plata.darkroom.ui.components.Ag47PaywallContext
 import com.plata.darkroom.ui.components.Ag47PaywallSheet
 import com.plata.darkroom.ui.darkroom.DarkroomScreen
@@ -355,24 +357,29 @@ private fun PlataAppRoot(
     var activeToningCardId by remember { mutableStateOf<String?>(null) }
     var pinnedToningCardSlots by remember { mutableStateOf(recipeRepo.loadPinnedToningCardSlots()) }
 
-    // Ag47 PRO 7-point entitlement & Free-Tier QA simulation state
+    // Ag47 PRO 7-point entitlement, Ed25519 offline license verification & Free-Tier QA simulation state
+    val licenseManager = remember { Ag47AndroidLicenseManager(context) }
     var simulateFreeTier by remember { mutableStateOf(recipeRepo.isSimulateFreeTierEnabled()) }
     var proStateNonce by remember { mutableIntStateOf(0) }
     var paywallContext by remember { mutableStateOf<Ag47PaywallContext?>(null) }
+    var showLicenseActivationSheet by remember { mutableStateOf(false) }
 
-    val hasProAccess = remember(proStateNonce, simulateFreeTier) {
-        recipeRepo.isDarkroomProUnlocked()
+    val licenseSnapshot = remember(proStateNonce) {
+        licenseManager.evaluateOffline()
     }
-    val remainingFreePrints = remember(proStateNonce, simulateFreeTier) {
-        recipeRepo.getRemainingFreePrints()
+    val hasProAccess = remember(proStateNonce, simulateFreeTier, licenseSnapshot) {
+        recipeRepo.isDarkroomProUnlocked(licenseSnapshot.isLicensed)
+    }
+    val remainingFreePrints = remember(proStateNonce, simulateFreeTier, licenseSnapshot) {
+        recipeRepo.getRemainingFreePrints(licenseSnapshot.isLicensed)
     }
 
     fun resolveLockedCameraContext(): Ag47PaywallContext? {
         if (hasProAccess) return null
-        if (!selectedRecipe.isCustom && !recipeRepo.isStockUnlocked(selectedRecipe.id)) {
+        if (!selectedRecipe.isCustom && !recipeRepo.isStockUnlocked(selectedRecipe.id, licenseSnapshot.isLicensed)) {
             return Ag47PaywallContext.ProFilm(selectedRecipe.name)
         }
-        if (!recipeRepo.isFilterUnlocked(params.colorFilter.code)) {
+        if (!recipeRepo.isFilterUnlocked(params.colorFilter.code, licenseSnapshot.isLicensed)) {
             return Ag47PaywallContext.ProFilter(PlataL10n.tr(params.colorFilter.labelZh, appLanguage))
         }
         return null
@@ -382,17 +389,17 @@ private fun PlataAppRoot(
         if (hasProAccess) return null
         resolveLockedCameraContext()?.let { return it }
         val activeMat = params.effectiveMatStyle
-        if (!recipeRepo.isMatStyleUnlocked(activeMat)) {
+        if (!recipeRepo.isMatStyleUnlocked(activeMat, licenseSnapshot.isLicensed)) {
             return Ag47PaywallContext.ProMount(PlataL10n.tr(activeMat.labelZh, appLanguage))
         }
         val hasCustomNote = artistExhibitionNote.trim().isNotEmpty()
-        if (activeMat != PrintMatStyle.FULL_BLEED && (!showBrandOnPrint || hasCustomNote) && !recipeRepo.canHideBrandStamp()) {
+        if (activeMat != PrintMatStyle.FULL_BLEED && (!showBrandOnPrint || hasCustomNote) && !recipeRepo.canHideBrandStamp(licenseSnapshot.isLicensed)) {
             return Ag47PaywallContext.BrandStamp
         }
-        if (dualCardExportEnabled && !recipeRepo.canExportRecipeCard()) {
+        if (dualCardExportEnabled && !recipeRepo.canExportRecipeCard(licenseSnapshot.isLicensed)) {
             return Ag47PaywallContext.RecipeCard
         }
-        if (!recipeRepo.canExportFromDarkroom()) {
+        if (!recipeRepo.canExportFromDarkroom(licenseSnapshot.isLicensed)) {
             return Ag47PaywallContext.DarkroomPrints
         }
         return null
@@ -516,6 +523,25 @@ private fun PlataAppRoot(
         negativeCount = files.size
         activeNegativeIndex = 0
         diagnostics.log("Storage", "Reference & latest negative loaded (${latest.width}x${latest.height}, vault=${files.size})")
+
+        // Silent non-blocking startup license grace renewal (<3d remaining) + CST daily anonymous ping
+        scope.launch {
+            runCatching {
+                val prevLicensed = licenseManager.isLicensedOffline()
+                val renewed = licenseManager.silentRenewIfNeeded()
+                val afterLicensed = licenseManager.isLicensedOffline()
+                if (renewed || prevLicensed != afterLicensed) {
+                    proStateNonce += 1
+                    diagnostics.log("License", "Background renewal checked (renewed=$renewed, licensed=$afterLicensed)")
+                }
+            }
+            runCatching {
+                val pinged = licenseManager.sendDailyAnonymousPingIfNeeded()
+                if (pinged) {
+                    diagnostics.log("License", "Sent daily anonymous active/trial ping (CST deduped)")
+                }
+            }
+        }
 
         // Silent non-blocking startup OTA check against GitHub Releases feed (direct flavor only)
         if (BuildConfig.ENABLE_SELF_UPDATER) {
@@ -1101,6 +1127,25 @@ private fun PlataAppRoot(
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
         when {
+            showLicenseActivationSheet -> {
+                Ag47LicenseActivationSheet(
+                    licenseManager = licenseManager,
+                    initialSnapshot = licenseSnapshot,
+                    audio = audio,
+                    onLicenseChanged = { updated, bannerMsg ->
+                        proStateNonce += 1
+                        if (updated.isLicensed) {
+                            paywallContext = null
+                            showLicenseActivationSheet = false
+                        }
+                        if (!bannerMsg.isNullOrBlank()) {
+                            postBanner(bannerMsg)
+                        }
+                    },
+                    onDismiss = { showLicenseActivationSheet = false }
+                )
+            }
+
             paywallContext != null -> {
                 Ag47PaywallSheet(
                     context = paywallContext!!,
@@ -1108,18 +1153,18 @@ private fun PlataAppRoot(
                     isSimulatedFreeTier = simulateFreeTier,
                     audio = audio,
                     onPurchasePro = {
-                        recipeRepo.setDarkroomProUnlocked(true)
-                        simulateFreeTier = false
-                        proStateNonce += 1
-                        paywallContext = null
-                        postBanner(PlataL10n.tr("Ag47+ 已解锁 · 全功能永久生效", appLanguage))
+                        if (BuildConfig.ENABLE_LICENSE_CODE) {
+                            showLicenseActivationSheet = true
+                        } else {
+                            postBanner(PlataL10n.tr("Google Play 一次性买断将于商店上线后开放", appLanguage))
+                        }
                     },
                     onRestorePurchases = {
-                        recipeRepo.setDarkroomProUnlocked(true)
-                        simulateFreeTier = false
-                        proStateNonce += 1
-                        paywallContext = null
-                        postBanner(PlataL10n.tr("已恢复 Ag47+ 买断权益", appLanguage))
+                        if (BuildConfig.ENABLE_LICENSE_CODE) {
+                            showLicenseActivationSheet = true
+                        } else {
+                            postBanner(PlataL10n.tr("Google Play 恢复购买将于商店上线后开放", appLanguage))
+                        }
                     },
                     onDismiss = { paywallContext = null }
                 )
@@ -1781,6 +1826,7 @@ private fun PlataAppRoot(
                     hasProAccess = hasProAccess,
                     remainingFreePrints = remainingFreePrints,
                     simulateFreeTierEnabled = simulateFreeTier,
+                    licenseSnapshot = licenseSnapshot,
                     onToggleSimulateFreeTier = { enabled ->
                         recipeRepo.setSimulateFreeTierEnabled(enabled)
                         simulateFreeTier = enabled
@@ -1795,6 +1841,10 @@ private fun PlataAppRoot(
                     onOpenPaywallPreview = {
                         showDiagnostics = false
                         paywallContext = Ag47PaywallContext.General
+                    },
+                    onOpenLicenseActivation = {
+                        showDiagnostics = false
+                        showLicenseActivationSheet = true
                     },
                     onDismiss = { showDiagnostics = false }
                 )
@@ -2854,7 +2904,7 @@ private fun PlataAppRoot(
                             isExposing = false
                             if (result != null) {
                                 val (printRes, cardOk) = result
-                                recipeRepo.consumeFreePrintIfNeeded()
+                                recipeRepo.consumeFreePrintIfNeeded(licenseSnapshot.isLicensed)
                                 proStateNonce += 1
                                 audio.playDarkroomDone()
                                 diagnostics.log("PrintRoom", "Exposed gallery print ${printRes.fileName} (${printRes.width}x${printRes.height}, mat=${cleanParams.effectiveMatStyle.name}, aspect=${snapshotCrop.aspect.code}, plaque=${plaque.hasAnyContent}, dualCard=$dualCardExportEnabled, cardOk=$cardOk)")

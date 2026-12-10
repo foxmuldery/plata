@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.plata.darkroom.BuildConfig
 import com.plata.darkroom.R
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.data.DarkroomRecipeCardRenderer
@@ -210,7 +211,8 @@ fun Ag47PaywallSheet(
     audio: PlataAudioHaptics,
     onPurchasePro: () -> Unit,
     onRestorePurchases: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    useLicenseCodeFlow: Boolean = BuildConfig.ENABLE_LICENSE_CODE
 ) {
     var activeShowcase by remember { mutableStateOf<Ag47FeatureShowcaseKind?>(null) }
 
@@ -473,7 +475,11 @@ fun Ag47PaywallSheet(
 
             if (isSimulatedFreeTier && !RecipeRepository.PAYWALL_ENABLED) {
                 Text(
-                    text = tr("当前为测试版「模拟免费视角」预览，点下方按钮将直接切回完整解锁态"),
+                    text = if (useLicenseCodeFlow) {
+                        tr("当前为测试版「模拟免费视角」· 点下方按钮可输入真实激活码实测 Ed25519 离线验签与 409 换绑")
+                    } else {
+                        tr("当前为测试版「模拟免费视角」预览")
+                    },
                     color = WarmTitaniumGold.copy(alpha = 0.9f),
                     fontSize = 10.5.sp,
                     textAlign = TextAlign.Center
@@ -511,7 +517,11 @@ fun Ag47PaywallSheet(
                 CrimsonPilotDot(size = 6.dp, glow = false)
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(
-                    text = trf("一次永久买断 · %@", priceLabel),
+                    text = if (useLicenseCodeFlow) {
+                        tr("输入激活码 · 永久解锁 Ag47+")
+                    } else {
+                        trf("一次永久买断 · %@", priceLabel)
+                    },
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -523,7 +533,7 @@ fun Ag47PaywallSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = tr("恢复购买"),
+                    text = if (useLicenseCodeFlow) tr("已有激活码？验证 / 换绑") else tr("恢复购买"),
                     color = PlataColors.TextMuted,
                     fontSize = 12.sp,
                     modifier = Modifier.clickable {

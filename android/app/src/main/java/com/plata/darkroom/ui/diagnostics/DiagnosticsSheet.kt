@@ -47,7 +47,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.plata.darkroom.BuildConfig
 import com.plata.darkroom.audio.PlataAudioHaptics
+import com.plata.darkroom.license.Ag47LicenseCore
+import com.plata.darkroom.license.OfflineLicenseSnapshot
 import com.plata.darkroom.data.FirstLaunchSnapshot
 import com.plata.darkroom.data.LaunchSessionRecord
 import com.plata.darkroom.model.AppLanguage
@@ -130,8 +133,10 @@ fun DiagnosticsSheet(
     hasProAccess: Boolean = true,
     remainingFreePrints: Int = RecipeRepository.MAX_FREE_PRINTS,
     simulateFreeTierEnabled: Boolean = false,
+    licenseSnapshot: OfflineLicenseSnapshot = OfflineLicenseSnapshot(isLicensed = false),
     onToggleSimulateFreeTier: (Boolean) -> Unit = {},
     onOpenPaywallPreview: () -> Unit = {},
+    onOpenLicenseActivation: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
@@ -294,9 +299,9 @@ fun DiagnosticsSheet(
             ) {
                 item { Spacer(modifier = Modifier.height(2.dp)) }
 
-                // 0. Ag47+ Entitlement & Beta Free-Tier Preview Panel
-                // Strictly hidden from regular beta testers while PAYWALL_ENABLED == false unless unlocked via 5-tap on top-left Ag47 badge.
-                if (RecipeRepository.PAYWALL_ENABLED || founderProPanelUnlocked || simulateFreeTierEnabled) {
+                // 0. Ag47+ Entitlement & Commercial License Panel
+                // Strictly hidden from regular beta testers while PAYWALL_ENABLED == false unless unlocked via 5-tap on top-left Ag47 badge or an active cert exists.
+                if (RecipeRepository.PAYWALL_ENABLED || founderProPanelUnlocked || simulateFreeTierEnabled || licenseSnapshot.isLicensed) {
                 item {
                     Column(
                         modifier = Modifier
@@ -326,7 +331,11 @@ fun DiagnosticsSheet(
                                 ) {
                                     CrimsonPilotDot(size = 6.dp, glow = hasProAccess)
                                     Text(
-                                        text = if (hasProAccess) tr("Ag47+ · 已解锁") else tr("Ag47 免费体验版"),
+                                        text = when {
+                                            licenseSnapshot.isLicensed -> tr("Ag47+ · 离线证书已激活")
+                                            hasProAccess -> tr("Ag47+ · 已解锁")
+                                            else -> tr("Ag47 免费体验版")
+                                        },
                                         color = Color.White,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold
@@ -335,31 +344,58 @@ fun DiagnosticsSheet(
                                         Ag47ProMicroBadge(compact = true, showLock = true)
                                     }
                                 }
+                                val activeCert = licenseSnapshot.payload
                                 Text(
-                                    text = if (hasProAccess) tr("全系 8 卷胶卷 · 6 片光学镜 · 无限暗房与装裱已启用")
-                                    else trf("暗房试印剩余 %d/%d 张 · 可免费预览全部 Ag47+ 效果", remainingFreePrints, RecipeRepository.MAX_FREE_PRINTS),
+                                    text = when {
+                                        licenseSnapshot.isLicensed && activeCert != null ->
+                                            "${activeCert.licId} · ${tr("宽限期至")} ${Ag47LicenseCore.formatBeijingDate(activeCert.graceUntil)}"
+                                        hasProAccess -> tr("全系 8 卷胶卷 · 6 片光学镜 · 无限暗房与装裱已启用")
+                                        else -> trf("暗房试印剩余 %d/%d 张 · 可免费预览全部 Ag47+ 效果", remainingFreePrints, RecipeRepository.MAX_FREE_PRINTS)
+                                    },
                                     color = PlataColors.TextMuted,
                                     fontSize = 11.sp
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (hasProAccess) Color.White.copy(alpha = 0.10f) else PlataColors.MechanicalRed)
-                                    .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
-                                    .clickable {
-                                        audio.playFilterClick()
-                                        onOpenPaywallPreview()
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (BuildConfig.ENABLE_LICENSE_CODE) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (licenseSnapshot.isLicensed) Color.White.copy(alpha = 0.10f) else PlataColors.MechanicalRed)
+                                            .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                                            .clickable {
+                                                audio.playFilterClick()
+                                                onOpenLicenseActivation()
+                                            }
+                                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (licenseSnapshot.isLicensed) tr("授权管理") else tr("激活码"),
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
-                                    .padding(horizontal = 11.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = if (hasProAccess) tr("查看权益") else tr("解锁 Ag47+"),
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (hasProAccess || BuildConfig.ENABLE_LICENSE_CODE) Color.White.copy(alpha = 0.10f) else PlataColors.MechanicalRed)
+                                        .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                                        .clickable {
+                                            audio.playFilterClick()
+                                            onOpenPaywallPreview()
+                                        }
+                                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = if (hasProAccess) tr("查看权益") else tr("解锁 Ag47+"),
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
 

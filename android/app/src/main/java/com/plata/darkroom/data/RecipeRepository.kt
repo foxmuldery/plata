@@ -651,41 +651,44 @@ class RecipeRepository(context: Context) {
 
     fun isPaywallEnforced(): Boolean = PAYWALL_ENABLED || isSimulateFreeTierEnabled()
 
-    fun isDarkroomProUnlocked(): Boolean {
-        if (isSimulateFreeTierEnabled() && !PAYWALL_ENABLED) return false
-        return !PAYWALL_ENABLED || prefs.getBoolean(KEY_PRO_UNLOCKED, false)
+    /**
+     * Evaluates commercial Ag47+ entitlement.
+     * - When `PAYWALL_ENABLED == true`: strictly requires an offline-verified Ed25519 license certificate
+     *   (never trusts an unsigned SharedPreferences boolean).
+     * - When `PAYWALL_ENABLED == false` (stealth beta):
+     *   - If `simulateFreeTierEnabled` is ON, enforces the real offline-verified Ed25519 certificate so
+     *     QA/Founder can test full activation, 409 unbind, and offline verification end-to-end.
+     *   - Otherwise stays unlocked for beta testers.
+     */
+    fun isDarkroomProUnlocked(offlineLicenseValid: Boolean = false): Boolean {
+        if (PAYWALL_ENABLED) return offlineLicenseValid
+        if (isSimulateFreeTierEnabled()) return offlineLicenseValid
+        return true
     }
 
-    fun isStockUnlocked(stockId: String): Boolean =
-        isDarkroomProUnlocked() || FREE_BUILTIN_STOCK_IDS.contains(stockId)
+    fun isStockUnlocked(stockId: String, offlineLicenseValid: Boolean = false): Boolean =
+        isDarkroomProUnlocked(offlineLicenseValid) || FREE_BUILTIN_STOCK_IDS.contains(stockId)
 
-    fun isFilterUnlocked(filterCode: String): Boolean =
-        isDarkroomProUnlocked() || FREE_FILTER_CODES.contains(filterCode.uppercase())
+    fun isFilterUnlocked(filterCode: String, offlineLicenseValid: Boolean = false): Boolean =
+        isDarkroomProUnlocked(offlineLicenseValid) || FREE_FILTER_CODES.contains(filterCode.uppercase())
 
-    fun isMatStyleUnlocked(style: PrintMatStyle): Boolean =
-        isDarkroomProUnlocked() || FREE_MAT_STYLES.contains(style)
+    fun isMatStyleUnlocked(style: PrintMatStyle, offlineLicenseValid: Boolean = false): Boolean =
+        isDarkroomProUnlocked(offlineLicenseValid) || FREE_MAT_STYLES.contains(style)
 
-    fun isMemorySlotUnlocked(slotOneBased: Int): Boolean =
-        isDarkroomProUnlocked() || slotOneBased <= 1
+    fun isMemorySlotUnlocked(slotOneBased: Int, offlineLicenseValid: Boolean = false): Boolean =
+        isDarkroomProUnlocked(offlineLicenseValid) || slotOneBased <= 1
 
-    fun canExportRecipeCard(): Boolean = isDarkroomProUnlocked()
+    fun canExportRecipeCard(offlineLicenseValid: Boolean = false): Boolean = isDarkroomProUnlocked(offlineLicenseValid)
 
-    fun canHideBrandStamp(): Boolean = isDarkroomProUnlocked()
+    fun canHideBrandStamp(offlineLicenseValid: Boolean = false): Boolean = isDarkroomProUnlocked(offlineLicenseValid)
 
-    fun canSaveCustomRecipe(): Boolean = isDarkroomProUnlocked()
+    fun canSaveCustomRecipe(offlineLicenseValid: Boolean = false): Boolean = isDarkroomProUnlocked(offlineLicenseValid)
 
-    fun canExportFromDarkroom(): Boolean =
-        isDarkroomProUnlocked() || getRemainingFreePrints() > 0
+    fun canExportFromDarkroom(offlineLicenseValid: Boolean = false): Boolean =
+        isDarkroomProUnlocked(offlineLicenseValid) || getRemainingFreePrints(offlineLicenseValid) > 0
 
-    fun setDarkroomProUnlocked(unlocked: Boolean) {
-        prefs.edit()
-            .putBoolean(KEY_PRO_UNLOCKED, unlocked)
-            .apply { if (unlocked) putBoolean(KEY_SIMULATE_FREE_TIER, false) }
-            .apply()
-    }
-
-    fun getRemainingFreePrints(): Int {
-        if (isDarkroomProUnlocked()) return MAX_FREE_PRINTS
+    fun getRemainingFreePrints(offlineLicenseValid: Boolean = false): Int {
+        if (isDarkroomProUnlocked(offlineLicenseValid)) return MAX_FREE_PRINTS
         val used = prefs.getInt(KEY_FREE_PRINTS_USED, 0)
         return (MAX_FREE_PRINTS - used).coerceAtLeast(0)
     }
@@ -694,10 +697,10 @@ class RecipeRepository(context: Context) {
         prefs.edit().putInt(KEY_FREE_PRINTS_USED, 0).apply()
     }
 
-    fun consumeFreePrintIfNeeded() {
+    fun consumeFreePrintIfNeeded(offlineLicenseValid: Boolean = false) {
         val total = prefs.getInt(KEY_TOTAL_PRINTS, 0) + 1
         prefs.edit().putInt(KEY_TOTAL_PRINTS, total).apply()
-        if (!isPaywallEnforced() || isDarkroomProUnlocked()) return
+        if (!isPaywallEnforced() || isDarkroomProUnlocked(offlineLicenseValid)) return
         val used = prefs.getInt(KEY_FREE_PRINTS_USED, 0)
         prefs.edit().putInt(KEY_FREE_PRINTS_USED, used + 1).apply()
     }

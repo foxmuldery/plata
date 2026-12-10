@@ -1,0 +1,406 @@
+package com.plata.darkroom.license
+
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Abstract storage backend for persisted offline license certificates, clock guard watermark,
+ * and daily CST ping deduplication. Allows deterministic in-memory unit testing alongside
+ * atomic Android file storage.
+ */
+interface Ag47LicenseStore {
+    fun readCertEnvelope(): PersistedCertEnvelope?
+    fun writeCertEnvelope(envelope: PersistedCertEnvelope)
+    fun clearCertEnvelope()
+    fun readClockHighWaterUtc(): Long?
+    fun writeClockHighWaterUtc(utcSec: Long)
+    fun readLastPingDayCst(): String?
+    fun writeLastPingDayCst(dayCst: String)
+}
+
+/**
+ * Unified commercial license client for `https://license.foxlaoy.com` (`app_id = "ag47"`).
+ *
+ * Security invariants:
+ * - Activation code is locally pre-validated (18-char Crockford Base32 + 2-char CRC-10) before network call.
+ * - Certificates are ALWAYS verified offline using the compile-time pinned Ed25519 public key
+ *   (`Ag47LicenseCore.EMBEDDED_ED25519_PUBLIC_KEY_B64`), strict `app_id == "ag47"`, 3-choose-2 hardware
+ *   fingerprint matching, clock rollback guard, `now < grace_until`, and `expires_at`.
+ * - NEVER degrades or fakes licensed status if persistence or Ed25519 verification fails.
+ * - Background silent renewal triggers automatically when `< 3 days` remain before `grace_until`.
+ * - Daily anonymous active/trial ping deduplicates once per Beijing (UTC+8) calendar day.
+ */
+class Ag47LicenseClient(
+    private val store: Ag47LicenseStore,
+    private val fingerprintProvider: () -> DeviceFingerprint,
+    private val appVersion: String,
+    private val baseUrl: String = Ag47LicenseCore.LICENSE_API_BASE,
+    private val embeddedPublicKeyB64: String = Ag47LicenseCore.EMBEDDED_ED25519_PUBLIC_KEY_B64,
+    private val expectedAppId: String = Ag47LicenseCore.APP_ID,
+    private val connectTimeoutMs: Int = 8_000,
+    private val readTimeoutMs: Int = 10_000
+) {
+
+    /**
+     * Re-reads and offline-verifies the persisted certificate on disk.
+     * Always fails closed when missing, tampered, wrong app_id, wrong device, or expired.
+     */
+    fun evaluateOffline(nowEpochSec: Long = System.currentTimeMillis() / 1000L): OfflineLicenseSnapshot {
+        val envelope = store.readCertEnvelope() ?: return OfflineLicenseSnapshot(isLicensed = false)
+        val fp = fingerprintProvider()
+        val lastSeen = store.readClockHighWaterUtc()
+
+        return when (
+            val check = Ag47LicenseCore.verifySignedCertificate(
+                cert = envelope.cert,
+                localFpParts = fp.fpParts,
+                nowEpochSec = nowEpochSec,
+                embeddedPublicKeyB64 = embeddedPublicKeyB64,
+                expectedAppId = expectedAppId,
+                lastSeenClockUtc = lastSeen
+            )
+        ) {
+            is LicenseVerificationResult.Valid -> {
+                advanceClockWatermark(nowEpochSec, check.payload.issuedAt)
+                OfflineLicenseSnapshot(
+                    isLicensed = true,
+                    payload = check.payload,
+                    canonicalCode = envelope.canonicalCode,
+                    needsSilentRenewal = check.needsSilentRenewal
+                )
+            }
+            is LicenseVerificationResult.Invalid -> {
+                if (check.code != VerificationErrorCode.CLOCK_ROLLBACK) {
+                    advanceClockWatermark(nowEpochSec, null)
+                }
+                OfflineLicenseSnapshot(
+                    isLicensed = false,
+                    canonicalCode = envelope.canonicalCode,
+                    errorReason = check.reason,
+                    errorCode = check.code
+                )
+            }
+        }
+    }
+
+    /**
+     * Activates an activation code (supports pasting full WeChat/Taobao delivery text),
+     * verifies the returned Ed25519 certificate offline, and atomically persists it.
+     */
+    fun activate(
+        rawInput: String,
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L
+    ): ActivateResult {
+        val parsed = Ag47LicenseCore.extractAndValidateCode(rawInput)
+        val canonicalCode = when (parsed) {
+            is CodeParseResult.Valid -> parsed.canonicalCode
+            is CodeParseResult.Invalid -> return ActivateResult.Error(parsed.errorMessage, httpStatus = null)
+        }
+
+        val fp = fingerprintProvider()
+        val bodyJson = MinimalJson.buildObject(
+            listOf(
+                "app_id" to expectedAppId,
+                "rawCode" to canonicalCode,
+                "fp_parts" to fp.fpParts,
+                "fp_hash" to fp.fpHash,
+                "device_name" to fp.deviceName,
+                "platform" to fp.platform,
+                "app_version" to appVersion
+            )
+        )
+
+        val resp = postJson("/api/v1/activate", bodyJson)
+            ?: return ActivateResult.Error("无法连接授权服务器，请检查网络后重试。", httpStatus = null)
+
+        val obj = MinimalJson.parseObject(resp.body)
+        val serverError = obj?.string("error")?.takeIf { it.isNotBlank() }
+
+        return when (resp.statusCode) {
+            200 -> {
+                val certObj = obj?.obj("cert")
+                val payloadJson = certObj?.string("payload_json").orEmpty()
+                val signatureB64 = certObj?.string("signature_b64").orEmpty()
+                if (payloadJson.isEmpty() || signatureB64.isEmpty()) {
+                    return ActivateResult.Error("服务端返回的授权证书不完整，已拒绝解锁。", httpStatus = 200)
+                }
+                val cert = SignedLicenseCert(payloadJson = payloadJson, signatureB64 = signatureB64)
+                val check = Ag47LicenseCore.verifySignedCertificate(
+                    cert = cert,
+                    localFpParts = fp.fpParts,
+                    nowEpochSec = nowEpochSec,
+                    embeddedPublicKeyB64 = embeddedPublicKeyB64,
+                    expectedAppId = expectedAppId,
+                    lastSeenClockUtc = null // Fresh online cert calibrates clock relative to issued_at
+                )
+                when (check) {
+                    is LicenseVerificationResult.Valid -> {
+                        val envelope = PersistedCertEnvelope(cert = cert, canonicalCode = canonicalCode)
+                        try {
+                            store.writeCertEnvelope(envelope)
+                            advanceClockWatermark(nowEpochSec, check.payload.issuedAt)
+                        } catch (_: Exception) {
+                            return ActivateResult.Error("离线证书写入本机失败，请检查存储空间后重试。", httpStatus = 200)
+                        }
+                        // Strict read-back offline verification: only persisted + verified cert counts!
+                        val readBack = evaluateOffline(nowEpochSec)
+                        if (!readBack.isLicensed || readBack.payload == null) {
+                            return ActivateResult.Error(
+                                readBack.errorReason ?: "离线证书落盘后复检失败，已拒绝解锁。",
+                                httpStatus = 200
+                            )
+                        }
+                        val devices = parseDevices(obj)
+                        ActivateResult.Success(cert = cert, payload = readBack.payload, devices = devices)
+                    }
+                    is LicenseVerificationResult.Invalid -> {
+                        ActivateResult.Error(check.reason, httpStatus = 200)
+                    }
+                }
+            }
+            409 -> {
+                val devices = parseDevices(obj)
+                ActivateResult.DeviceFull(
+                    error = serverError ?: "该激活码绑定设备数已满，请先移出闲置旧设备后再激活。",
+                    devices = devices,
+                    canonicalCode = canonicalCode
+                )
+            }
+            403 -> {
+                val riskLocked = obj?.bool("risk_locked") == true
+                ActivateResult.Forbidden(
+                    error = serverError ?: "该激活码已被风控锁定或封禁，请联系客服处理。",
+                    riskLocked = riskLocked
+                )
+            }
+            429 -> {
+                ActivateResult.RateLimited(
+                    error = serverError ?: "操作过于频繁或已达自助换绑上限，请稍后再试或联系客服。"
+                )
+            }
+            else -> {
+                ActivateResult.Error(
+                    error = serverError ?: "激活失败（HTTP ${resp.statusCode}），请核对激活码或稍后重试。",
+                    httpStatus = resp.statusCode
+                )
+            }
+        }
+    }
+
+    /**
+     * Unbinds a target idle device from the given activation code (`POST /api/v1/unbind`).
+     */
+    fun unbindDevice(rawCode: String, targetFpHash: String): UnbindResult {
+        val parsed = Ag47LicenseCore.extractAndValidateCode(rawCode)
+        val canonicalCode = when (parsed) {
+            is CodeParseResult.Valid -> parsed.canonicalCode
+            is CodeParseResult.Invalid -> return UnbindResult.Error(parsed.errorMessage)
+        }
+        val cleanTarget = targetFpHash.trim()
+        if (cleanTarget.isEmpty()) {
+            return UnbindResult.Error("缺少要移出的目标设备指纹。")
+        }
+
+        val bodyJson = MinimalJson.buildObject(
+            listOf(
+                "rawCode" to canonicalCode,
+                "target_fp_hash" to cleanTarget
+            )
+        )
+        val resp = postJson("/api/v1/unbind", bodyJson)
+            ?: return UnbindResult.Error("无法连接授权服务器，请检查网络后重试。")
+
+        val obj = MinimalJson.parseObject(resp.body)
+        val serverError = obj?.string("error")?.takeIf { it.isNotBlank() }
+
+        return when (resp.statusCode) {
+            200 -> UnbindResult.Success(
+                revEpoch = obj?.long("rev_epoch")?.toInt() ?: 1,
+                remainingDevices = obj?.long("remaining_devices")?.toInt() ?: 0
+            )
+            429 -> UnbindResult.RateLimited(
+                serverError ?: "近 30 天自助换绑次数已达上限（4 次），请联系客服处理。"
+            )
+            403 -> UnbindResult.Forbidden(
+                serverError ?: "该激活码当前状态不支持自助换绑，请联系客服核验。"
+            )
+            else -> UnbindResult.Error(
+                error = serverError ?: "设备移出失败（HTTP ${resp.statusCode}），请稍后重试。",
+                httpStatus = resp.statusCode
+            )
+        }
+    }
+
+    /**
+     * Convenience one-step self-service rebind: unbinds target idle device, then automatically retries activation.
+     */
+    fun unbindAndReactivate(
+        rawCode: String,
+        targetFpHash: String,
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L
+    ): ActivateResult {
+        return when (val unbindRes = unbindDevice(rawCode, targetFpHash)) {
+            is UnbindResult.Success -> activate(rawCode, nowEpochSec)
+            is UnbindResult.RateLimited -> ActivateResult.RateLimited(unbindRes.error)
+            is UnbindResult.Forbidden -> ActivateResult.Forbidden(unbindRes.error, riskLocked = false)
+            is UnbindResult.Error -> ActivateResult.Error(unbindRes.error, unbindRes.httpStatus)
+        }
+    }
+
+    /**
+     * Silently renews the persisted certificate in background when `< 3 days` remain before `grace_until`
+     * (or when grace has already expired while a saved canonical code exists).
+     *
+     * If the server returns HTTP `403` (revoked / refunded / risk-locked / expired), immediately
+     * clears the persisted local certificate so revoked licenses lock cleanly.
+     *
+     * @return true if a fresh verified certificate was persisted during this call
+     */
+    fun silentRenewIfNeeded(
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L,
+        force: Boolean = false
+    ): Boolean {
+        val envelope = store.readCertEnvelope() ?: return false
+        val code = envelope.canonicalCode.trim()
+        if (code.isEmpty()) return false
+
+        val snap = evaluateOffline(nowEpochSec)
+        val shouldRenew = force ||
+            (snap.isLicensed && snap.needsSilentRenewal) ||
+            (!snap.isLicensed && snap.errorCode == VerificationErrorCode.GRACE_EXPIRED)
+        if (!shouldRenew) return false
+
+        return when (activate(code, nowEpochSec)) {
+            is ActivateResult.Success -> true
+            is ActivateResult.Forbidden -> {
+                store.clearCertEnvelope()
+                false
+            }
+            else -> false
+        }
+    }
+
+    /**
+     * Non-blocking anonymous daily active/trial ping (`POST /api/v1/ping`).
+     * Deduplicated locally by Beijing calendar day (`YYYY-MM-DD`, UTC+8) — at most once per CST day.
+     * Offline or transient errors are silently ignored; carries zero user business data or PII.
+     *
+     * @return true if a network ping was sent and acknowledged (HTTP 2xx)
+     */
+    fun sendDailyAnonymousPingIfNeeded(
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L
+    ): Boolean {
+        val todayCst = Ag47LicenseCore.formatBeijingDate(nowEpochSec)
+        if (store.readLastPingDayCst() == todayCst) {
+            return false
+        }
+
+        val fp = fingerprintProvider()
+        val snap = evaluateOffline(nowEpochSec)
+        val isLicensed = snap.isLicensed
+        val plan = if (isLicensed) {
+            snap.payload?.plan?.takeIf { it.isNotBlank() } ?: "lifetime_v2"
+        } else {
+            "free_tier"
+        }
+
+        val bodyJson = MinimalJson.buildObject(
+            listOf(
+                "app_id" to expectedAppId,
+                "fp_hash" to fp.fpHash,
+                "platform" to fp.platform,
+                "app_version" to appVersion,
+                "is_licensed" to isLicensed,
+                "plan" to plan
+            )
+        )
+
+        val resp = postJson("/api/v1/ping", bodyJson) ?: return false
+        if (resp.statusCode in 200..299) {
+            store.writeLastPingDayCst(todayCst)
+            return true
+        }
+        return false
+    }
+
+    private fun advanceClockWatermark(nowEpochSec: Long, certIssuedAt: Long?) {
+        val prev = store.readClockHighWaterUtc() ?: 0L
+        var next = maxOf(prev, nowEpochSec)
+        if (certIssuedAt != null) {
+            next = maxOf(next, certIssuedAt)
+        }
+        if (next > prev) {
+            store.writeClockHighWaterUtc(next)
+        }
+    }
+
+    private fun parseDevices(obj: MinimalJson.JsonObj?): List<BoundDeviceInfo> {
+        val rawList = obj?.objList("devices") ?: return emptyList()
+        return rawList.mapNotNull { item ->
+            val hash = item.string("fp_hash")?.trim().orEmpty()
+            if (hash.isEmpty()) return@mapNotNull null
+            BoundDeviceInfo(
+                fpHash = hash,
+                deviceName = item.string("device_name")?.trim().orEmpty().ifEmpty { "未命名设备" },
+                boundAt = item.long("bound_at") ?: 0L
+            )
+        }
+    }
+
+    private data class HttpResp(val statusCode: Int, val body: String)
+
+    private fun postJson(path: String, jsonBody: String): HttpResp? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val cleanBase = baseUrl.trimEnd('/')
+            val url = URL("$cleanBase$path")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                doOutput = true
+                useCaches = false
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Ag47-Android/$appVersion")
+            }
+            val bytes = jsonBody.toByteArray(Charsets.UTF_8)
+            conn.setFixedLengthStreamingMode(bytes.size)
+            conn.outputStream.use { out ->
+                out.write(bytes)
+                out.flush()
+            }
+            val code = conn.responseCode
+            val stream: InputStream? = if (code in 200..399) conn.inputStream else conn.errorStream
+            val body = stream?.use { readBoundedUtf8(it, MAX_RESPONSE_BYTES) }.orEmpty()
+            HttpResp(code, body)
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            val toWrite = minOf(n, maxBytes - total)
+            if (toWrite > 0) {
+                out.write(buf, 0, toWrite)
+                total += toWrite
+            }
+            if (total >= maxBytes) break
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    companion object {
+        private const val MAX_RESPONSE_BYTES = 128 * 1024
+    }
+}

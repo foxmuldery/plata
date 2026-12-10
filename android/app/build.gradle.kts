@@ -30,11 +30,13 @@ android {
         create("direct") {
             dimension = "distribution"
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")
+            buildConfigField("boolean", "ENABLE_LICENSE_CODE", "true")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"direct\"")
         }
         create("play") {
             dimension = "distribution"
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "false")
+            buildConfigField("boolean", "ENABLE_LICENSE_CODE", "false")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play\"")
         }
     }

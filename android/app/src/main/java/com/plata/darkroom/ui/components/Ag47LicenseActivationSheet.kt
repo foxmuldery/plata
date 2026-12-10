@@ -1,0 +1,728 @@
+package com.plata.darkroom.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.plata.darkroom.audio.PlataAudioHaptics
+import com.plata.darkroom.license.ActivateResult
+import com.plata.darkroom.license.Ag47AndroidLicenseManager
+import com.plata.darkroom.license.Ag47LicenseCore
+import com.plata.darkroom.license.BoundDeviceInfo
+import com.plata.darkroom.license.CodeParseResult
+import com.plata.darkroom.license.OfflineLicenseSnapshot
+import com.plata.darkroom.model.LocalAppLanguage
+import com.plata.darkroom.model.PlataL10n
+import com.plata.darkroom.model.tr
+import com.plata.darkroom.ui.theme.PlataColors
+import kotlinx.coroutines.launch
+
+private val LicenseGold = Color(0xFFE2C894)
+private val LicenseGreen = Color(0xFF5CC48B)
+private val LicenseAmber = Color(0xFFE5A44D)
+private const val SUPPORT_EMAIL = "ag47@foxlaoy.com"
+
+/**
+ * German-industrial Ag47+ Commercial License Activation & 409 Self-Service Unbind Sheet.
+ *
+ * - Local Crockford Base32 + CRC-10 pre-validation with full WeChat/Taobao/Xiaohongshu paste extraction
+ * - Online activation (`POST /api/v1/activate`) + strict offline Ed25519 verification via pinned public key
+ * - HTTP 409 bound-device list with one-tap self-service unbind (`POST /api/v1/unbind`) + auto-reactivate
+ * - Explicit HTTP 403 (risk lock / revoke) and HTTP 429 (30-day 4x unbind limit) server feedback
+ */
+@Composable
+fun Ag47LicenseActivationSheet(
+    licenseManager: Ag47AndroidLicenseManager,
+    initialSnapshot: OfflineLicenseSnapshot,
+    audio: PlataAudioHaptics,
+    onLicenseChanged: (OfflineLicenseSnapshot, String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    BackHandler { onDismiss() }
+
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    val appLanguage = LocalAppLanguage.current
+    val fp = remember(licenseManager) { licenseManager.fingerprint() }
+    fun t(key: String): String = PlataL10n.tr(key, appLanguage)
+
+    var snapshot by remember(initialSnapshot) { mutableStateOf(initialSnapshot) }
+    var rawInput by remember { mutableStateOf("") }
+    var isBusy by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showContactSupportHint by remember { mutableStateOf(false) }
+    var deviceFullState by remember { mutableStateOf<ActivateResult.DeviceFull?>(null) }
+    var unbindingFpHash by remember { mutableStateOf<String?>(null) }
+
+    val localParse: CodeParseResult? = remember(rawInput) {
+        if (rawInput.isBlank()) null else Ag47LicenseCore.extractAndValidateCode(rawInput)
+    }
+
+    fun handleActivateResult(result: ActivateResult) {
+        when (result) {
+            is ActivateResult.Success -> {
+                val updated = licenseManager.evaluateOffline()
+                snapshot = updated
+                deviceFullState = null
+                errorMessage = null
+                showContactSupportHint = false
+                statusMessage = t("Ag47+ 离线证书已通过 Ed25519 验签并生效")
+                audio.playFilmLoad()
+                onLicenseChanged(updated, t("Ag47+ 激活成功 · 离线证书已生效"))
+            }
+            is ActivateResult.DeviceFull -> {
+                deviceFullState = result
+                statusMessage = null
+                errorMessage = result.error
+                showContactSupportHint = false
+                audio.playSwitchSnap()
+            }
+            is ActivateResult.Forbidden -> {
+                deviceFullState = null
+                statusMessage = null
+                errorMessage = result.error
+                showContactSupportHint = true
+                audio.playSwitchSnap()
+            }
+            is ActivateResult.RateLimited -> {
+                statusMessage = null
+                errorMessage = result.error
+                showContactSupportHint = true
+                audio.playSwitchSnap()
+            }
+            is ActivateResult.Error -> {
+                statusMessage = null
+                errorMessage = result.error
+                showContactSupportHint = false
+                audio.playSwitchSnap()
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF141518))
+    ) {
+        // Top header bar matching Ag47 hardware deck
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                CrimsonPilotDot(size = 6.5.dp, glow = snapshot.isLicensed)
+                Text(
+                    text = tr("Ag47+ 激活码授权"),
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .sculptedKeyBackground(cornerRadius = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !isBusy) {
+                        audio.playFilterClick()
+                        onDismiss()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("✕", color = PlataColors.BrushedSilver, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(Color.White.copy(alpha = 0.08f)))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // 1. Active Offline License Plaque (if already verified)
+            val activePayload = snapshot.payload
+            if (snapshot.isLicensed && activePayload != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF0E1310))
+                        .border(0.9.dp, LicenseGreen.copy(alpha = 0.48f), RoundedCornerShape(12.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(LicenseGreen))
+                            Text(
+                                text = tr("Ag47+ 离线证书已生效"),
+                                color = LicenseGreen,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = planDisplayName(activePayload.plan),
+                            color = LicenseGold,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    Text(
+                        text = "ID: ${activePayload.licId} · " +
+                            tr("宽限期至") + " ${Ag47LicenseCore.formatBeijingDate(activePayload.graceUntil)}" +
+                            (activePayload.expiresAt?.let {
+                                " · " + tr("有效期至") + " ${Ag47LicenseCore.formatBeijingDate(it)}"
+                            } ?: (" · " + tr("永久有效"))),
+                        color = PlataColors.BrushedSilver,
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${tr("本机指纹")}: ${fp.fpHash.take(8).uppercase()} · ${fp.deviceName}",
+                            color = PlataColors.TextMuted,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                                .clickable(enabled = !isBusy) {
+                                    audio.playFilterClick()
+                                    isBusy = true
+                                    errorMessage = null
+                                    statusMessage = t("正在联网刷新离线证书…")
+                                    scope.launch {
+                                        val ok = licenseManager.silentRenewIfNeeded(force = true)
+                                        val updated = licenseManager.evaluateOffline()
+                                        snapshot = updated
+                                        isBusy = false
+                                        if (ok && updated.isLicensed) {
+                                            statusMessage = t("离线证书已刷新并延长宽限期")
+                                            onLicenseChanged(updated, t("离线证书已续租"))
+                                        } else if (!updated.isLicensed) {
+                                            statusMessage = null
+                                            errorMessage = updated.errorReason ?: t("授权已失效或被封禁，请重新激活")
+                                            onLicenseChanged(updated, null)
+                                        } else {
+                                            statusMessage = null
+                                            errorMessage = t("当前网络不可用，原有离线证书在宽限期内仍可正常使用")
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = tr("刷新证书"),
+                                color = Color.White,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            } else if (!snapshot.errorReason.isNullOrBlank()) {
+                // Existing persisted cert is invalid / grace expired / clock rolled back
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(Color(0xFF221614))
+                        .border(0.8.dp, LicenseAmber.copy(alpha = 0.5f), RoundedCornerShape(11.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = tr("当前离线证书状态提示"),
+                        color = LicenseAmber,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = snapshot.errorReason.orEmpty(),
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
+
+            // 2. Paste / Input Activation Code Box
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF0C0D10))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = tr("输入或整段粘贴发货激活码"),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (rawInput.isNotEmpty()) {
+                            Text(
+                                text = tr("清空"),
+                                color = PlataColors.TextMuted,
+                                fontSize = 11.sp,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(enabled = !isBusy) {
+                                        audio.playFilterClick()
+                                        rawInput = ""
+                                        errorMessage = null
+                                        deviceFullState = null
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            )
+                        }
+                        Text(
+                            text = tr("从剪贴板粘贴"),
+                            color = LicenseGold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(LicenseGold.copy(alpha = 0.12f))
+                                .border(0.6.dp, LicenseGold.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                .clickable(enabled = !isBusy) {
+                                    audio.playFilterClick()
+                                    val pasted = clipboard.getText()?.text.orEmpty()
+                                    if (pasted.isNotBlank()) {
+                                        rawInput = pasted
+                                        errorMessage = null
+                                        deviceFullState = null
+                                    } else {
+                                        errorMessage = t("剪贴板为空，请先复制微信/淘宝发货消息或 18 位激活码")
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = tr("支持直接整段粘贴微信/淘宝/小红书发货消息，自动提取 18 位激活码并纠错（O→0、I/L→1）。"),
+                    color = PlataColors.TextMuted,
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Color(0xFF17191E))
+                        .border(
+                            0.9.dp,
+                            when (localParse) {
+                                is CodeParseResult.Valid -> LicenseGreen.copy(alpha = 0.55f)
+                                is CodeParseResult.Invalid -> LicenseAmber.copy(alpha = 0.45f)
+                                null -> Color.White.copy(alpha = 0.14f)
+                            },
+                            RoundedCornerShape(9.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                ) {
+                    if (rawInput.isEmpty()) {
+                        Text(
+                            text = "XXXX-XXXX-XXXX-XXXX-XX",
+                            color = PlataColors.TextMuted.copy(alpha = 0.55f),
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    BasicTextField(
+                        value = rawInput,
+                        onValueChange = {
+                            rawInput = it
+                            if (deviceFullState != null) deviceFullState = null
+                        },
+                        enabled = !isBusy,
+                        textStyle = TextStyle(
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            lineHeight = 19.sp
+                        ),
+                        cursorBrush = SolidColor(PlataColors.MechanicalRed),
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                // Local real-time Crockford + CRC-10 check feedback
+                when (localParse) {
+                    is CodeParseResult.Valid -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(LicenseGreen.copy(alpha = 0.10f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(LicenseGreen))
+                            Text(
+                                text = "${tr("本地校验通过")}：${localParse.canonicalCode}",
+                                color = LicenseGreen,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                    is CodeParseResult.Invalid -> {
+                        Text(
+                            text = localParse.errorMessage,
+                            color = LicenseAmber,
+                            fontSize = 10.8.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    null -> Unit
+                }
+
+                // Primary Activate CTA
+                val canSubmit = !isBusy && localParse is CodeParseResult.Valid
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (canSubmit) {
+                                Brush.verticalGradient(listOf(PlataColors.MechanicalRed, Color(0xFF9E1820)))
+                            } else {
+                                Brush.verticalGradient(listOf(Color(0xFF2D2E33), Color(0xFF232428)))
+                            }
+                        )
+                        .border(
+                            0.7.dp,
+                            if (canSubmit) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable(enabled = canSubmit) {
+                            audio.playFilterClick()
+                            isBusy = true
+                            errorMessage = null
+                            statusMessage = t("正在联网验证并签发离线证书…")
+                            deviceFullState = null
+                            scope.launch {
+                                val res = licenseManager.activate(rawInput)
+                                isBusy = false
+                                handleActivateResult(res)
+                            }
+                        },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isBusy && unbindingFpHash == null) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = if (isBusy && unbindingFpHash == null) tr("验证中…") else tr("在线验证并激活 Ag47+"),
+                        color = if (canSubmit) Color.White else PlataColors.TextMuted,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // 3. Status / Error / 403 & 429 Support Banner
+            if (!statusMessage.isNullOrBlank()) {
+                Text(
+                    text = statusMessage.orEmpty(),
+                    color = LicenseGreen,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(LicenseGreen.copy(alpha = 0.10f))
+                        .border(0.6.dp, LicenseGreen.copy(alpha = 0.35f), RoundedCornerShape(9.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                )
+            }
+
+            if (!errorMessage.isNullOrBlank()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF271316))
+                        .border(0.8.dp, PlataColors.MechanicalRed.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = errorMessage.orEmpty(),
+                        color = Color(0xFFFFB5BA),
+                        fontSize = 11.8.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (showContactSupportHint) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${tr("客服邮箱")}：$SUPPORT_EMAIL · ${tr("指纹")} ${fp.fpHash.take(8).uppercase()}",
+                                color = PlataColors.BrushedSilver,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = tr("复制邮箱"),
+                                color = LicenseGold,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .clickable {
+                                        clipboard.setText(AnnotatedString(SUPPORT_EMAIL))
+                                        statusMessage = t("已复制客服邮箱：$SUPPORT_EMAIL")
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. HTTP 409 Bound-Device Self-Service Unbind Panel
+            val full = deviceFullState
+            if (full != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF1A1614))
+                        .border(0.9.dp, LicenseGold.copy(alpha = 0.48f), RoundedCornerShape(12.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CrimsonPilotDot(size = 6.dp, glow = true)
+                        Text(
+                            text = tr("已绑设备已满 · 选择闲置设备自助换绑"),
+                            color = LicenseGold,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = tr("点击下方任意旧设备右侧「移出并激活」，将释放该名额并自动为当前手机完成激活（30 天内最多自助换绑 4 次）。"),
+                        color = PlataColors.TextMuted,
+                        fontSize = 10.5.sp,
+                        lineHeight = 15.sp
+                    )
+
+                    if (full.devices.isEmpty()) {
+                        Text(
+                            text = tr("服务端未返回设备列表，请联系客服处理。"),
+                            color = PlataColors.TextMuted,
+                            fontSize = 11.sp
+                        )
+                    } else {
+                        full.devices.forEach { dev: BoundDeviceInfo ->
+                            val isRemovingThis = unbindingFpHash == dev.fpHash
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(9.dp))
+                                    .padding(horizontal = 11.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = dev.deviceName,
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val boundDate = if (dev.boundAt > 0L) {
+                                        Ag47LicenseCore.formatBeijingDate(dev.boundAt)
+                                    } else {
+                                        "-"
+                                    }
+                                    Text(
+                                        text = "${tr("绑定于")} $boundDate · ${dev.fpHash.take(8).uppercase()}",
+                                        color = PlataColors.TextMuted,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(PlataColors.MechanicalRed)
+                                        .clickable(enabled = !isBusy) {
+                                            audio.playFilterClick()
+                                            isBusy = true
+                                            unbindingFpHash = dev.fpHash
+                                            errorMessage = null
+                                            statusMessage = t("正在移出旧设备并重试激活…")
+                                            scope.launch {
+                                                val res = licenseManager.unbindAndReactivate(
+                                                    rawCode = full.canonicalCode,
+                                                    targetFpHash = dev.fpHash
+                                                )
+                                                isBusy = false
+                                                unbindingFpHash = null
+                                                handleActivateResult(res)
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = if (isRemovingThis) tr("处理中…") else tr("移出并激活"),
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Device & Offline Verification Footer Note
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.03f))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "${tr("本机设备")}：${fp.deviceName} (${fp.fpHash.take(8).uppercase()})",
+                    color = PlataColors.BrushedSilverMid,
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    text = tr("• 激活后证书经编译期内置 Ed25519 公钥纯本地离线验签落盘，断网拍照与暗房精修照常可用。"),
+                    color = PlataColors.TextMuted,
+                    fontSize = 10.2.sp,
+                    lineHeight = 15.sp
+                )
+                Text(
+                    text = tr("• 单码默认支持 2 台设备，离线宽限期剩余不足 3 天时将在联网启动后后台静默自动续租。"),
+                    color = PlataColors.TextMuted,
+                    fontSize = 10.2.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+    }
+}
+
+private fun planDisplayName(plan: String): String = when (plan.lowercase()) {
+    "lifetime_v2" -> "LIFETIME"
+    "annual" -> "ANNUAL"
+    "semester" -> "SEMESTER"
+    "team" -> "TEAM"
+    else -> plan.uppercase()
+}
