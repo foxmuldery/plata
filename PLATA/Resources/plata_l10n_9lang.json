@@ -6495,5 +6495,15 @@
     "fr": "Ag47+ Recettes perso · Molette caméra",
     "es": "Ag47+ Recetas propias · Dial de cámara",
     "it": "Ag47+ Ricette personali · Ghiera fotocamera"
+  },
+  "隐藏面板": {
+    "zh-Hant": "隱藏面板",
+    "en": "Hide Panel",
+    "ja": "パネルを隠す",
+    "ko": "패널 숨기기",
+    "de": "Panel ausblenden",
+    "fr": "Masquer le panneau",
+    "es": "Ocultar panel",
+    "it": "Nascondi pannello"
   }
 }

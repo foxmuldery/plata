@@ -11,6 +11,9 @@ struct DiagnosticsAboutSheet: View {
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var storeManager: StoreManager
     @State private var showPaywallPreview: Bool = false
+    @AppStorage("ag47_founder_pro_panel_unlocked") private var founderProPanelUnlocked: Bool = false
+    @State private var brandBadgeTapCount: Int = 0
+    @State private var lastBrandBadgeTapAt: Date = .distantPast
 
     @ObservedObject private var soundEngine = SoundEngine.shared
     @ObservedObject private var hapticEngine = HapticEngine.shared
@@ -44,7 +47,9 @@ struct DiagnosticsAboutSheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
                     recessedCameraNameplate
-                    proMembershipPanel
+                    if StoreManager.paywallEnabled || founderProPanelUnlocked || storeManager.simulateFreeTierPreview {
+                        proMembershipPanel
+                    }
                     hardwareControlsPanel
                     launchDiagnosticsPanel
                 }
@@ -137,6 +142,27 @@ struct DiagnosticsAboutSheet: View {
                         }
                     )
                 )
+                panelDivider
+                HStack {
+                    Spacer()
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            storeManager.simulateFreeTierPreview = false
+                            founderProPanelUnlocked = false
+                        }
+                    } label: {
+                        Text(l10n.tr("隐藏面板"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(PlataColors.dimEngraving)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
             }
         }
         .background(
@@ -166,6 +192,7 @@ struct DiagnosticsAboutSheet: View {
 
             HStack {
                 // Top-left red-dot + Ag47 badge strictly matching Camera top plate
+                // Silent 5-tap founder gate reveals/hides the Ag47+ beta preview panel without exposing it to regular testers.
                 HStack(spacing: 5.5) {
                     CrimsonPilotDot(size: 7.5, glow: false, concave: true)
                     Text("Ag47")
@@ -173,6 +200,27 @@ struct DiagnosticsAboutSheet: View {
                         .tracking(-0.4)
                         .foregroundStyle(darkEngraving)
                         .shadow(color: Color.white.opacity(0.45), radius: 0.3, y: 0.7)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    let now = Date()
+                    if now.timeIntervalSince(lastBrandBadgeTapAt) > 1.8 {
+                        brandBadgeTapCount = 0
+                    }
+                    lastBrandBadgeTapAt = now
+                    brandBadgeTapCount += 1
+                    if brandBadgeTapCount >= 5 {
+                        brandBadgeTapCount = 0
+                        HapticEngine.shared.filmLoadConfirm()
+                        SoundEngine.shared.playFilmLoad()
+                        withAnimation(.easeOut(duration: 0.22)) {
+                            let next = !founderProPanelUnlocked
+                            founderProPanelUnlocked = next
+                            if !next {
+                                storeManager.simulateFreeTierPreview = false
+                            }
+                        }
+                    }
                 }
 
                 Spacer(minLength: 8)

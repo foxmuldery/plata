@@ -23,3 +23,6 @@ scripts/testflight_distribute_internal.py
 .env.diagnostics.local
 cloudflare/*/node_modules/
 cloudflare/*/.wrangler/
+
+# Standalone App Store / launch marketing kit (keep separate from app source)
+launch-kit/

@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +40,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -130,6 +133,15 @@ fun DiagnosticsSheet(
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
+    val appContext = LocalContext.current.applicationContext
+    val founderPrefs = remember(appContext) {
+        appContext.getSharedPreferences("ag47_founder_gate_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var founderProPanelUnlocked by remember {
+        mutableStateOf(founderPrefs.getBoolean("ag47_founder_pro_panel_unlocked", false))
+    }
+    var brandBadgeTapCount by remember { mutableIntStateOf(0) }
+    var lastBrandBadgeTapMs by remember { mutableLongStateOf(0L) }
     var expandedSessionId by remember { mutableStateOf<String?>(null) }
     var versionTapCount by remember { mutableIntStateOf(0) }
 
@@ -177,8 +189,32 @@ fun DiagnosticsSheet(
                         .padding(start = 18.dp, end = 10.dp)
                 ) {
                     // Top-left red-dot + Ag47 brand badge strictly matching Camera top plate
+                    // Silent 5-tap founder gate reveals/hides the Ag47+ beta preview panel without exposing it to regular testers.
+                    val brandInteraction = remember { MutableInteractionSource() }
                     Row(
-                        modifier = Modifier.align(Alignment.CenterStart),
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .clickable(
+                                interactionSource = brandInteraction,
+                                indication = null
+                            ) {
+                                val now = System.currentTimeMillis()
+                                if (now - lastBrandBadgeTapMs > 1800L) {
+                                    brandBadgeTapCount = 0
+                                }
+                                lastBrandBadgeTapMs = now
+                                brandBadgeTapCount += 1
+                                if (brandBadgeTapCount >= 5) {
+                                    brandBadgeTapCount = 0
+                                    audio.playFilmLoad()
+                                    val next = !founderProPanelUnlocked
+                                    founderProPanelUnlocked = next
+                                    founderPrefs.edit().putBoolean("ag47_founder_pro_panel_unlocked", next).apply()
+                                    if (!next && simulateFreeTierEnabled) {
+                                        onToggleSimulateFreeTier(false)
+                                    }
+                                }
+                            },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.5.dp)
                     ) {
@@ -256,7 +292,9 @@ fun DiagnosticsSheet(
             ) {
                 item { Spacer(modifier = Modifier.height(2.dp)) }
 
-                // 0. Ag47 PRO Entitlement & Beta Free-Tier Preview Panel
+                // 0. Ag47+ Entitlement & Beta Free-Tier Preview Panel
+                // Strictly hidden from regular beta testers while PAYWALL_ENABLED == false unless unlocked via 5-tap on top-left Ag47 badge.
+                if (RecipeRepository.PAYWALL_ENABLED || founderProPanelUnlocked || simulateFreeTierEnabled) {
                 item {
                     Column(
                         modifier = Modifier
@@ -342,8 +380,31 @@ fun DiagnosticsSheet(
                                     }
                                 )
                             }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Text(
+                                    text = tr("隐藏面板"),
+                                    color = PlataColors.TextMuted,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            audio.playFilterClick()
+                                            if (simulateFreeTierEnabled) {
+                                                onToggleSimulateFreeTier(false)
+                                            }
+                                            founderProPanelUnlocked = false
+                                            founderPrefs.edit().putBoolean("ag47_founder_pro_panel_unlocked", false).apply()
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
+                }
                 }
 
                 // 1. Machined Version Nameplate & OTA Update Plate
