@@ -90,7 +90,7 @@ enum Ag47PaywallContext: Identifiable, Equatable {
 final class StoreManager: ObservableObject {
     /// Production App Store 1.0 release switch (`true` enforces the 7-point Ag47+ one-time buyout via StoreKit 2).
     static let paywallEnabled = true
-    static let darkroomProProductId = "com.plata.darkroom.pro"
+    static let darkroomProProductId = "com.plata.darkroom.ag47plus"
     static let freeDarkroomTrialLimit = 5
     static let freeBuiltInStockIds: Set<String> = ["mono_m", "street_400", "street_hc"]
     static let freeOpticalFilters: Set<OpticalColorFilter> = [.off, .y2, .o2, .g11]

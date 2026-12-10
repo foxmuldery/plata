@@ -3,7 +3,7 @@
   "nonRenewingSubscriptions": [],
   "products": [
     {
-      "displayPrice": "9.99",
+      "displayPrice": "14.99",
       "familyShareable": false,
       "internalID": "plata_darkroom_pro_001",
       "localizations": [
@@ -18,7 +18,7 @@
           "locale": "zh_CN"
         }
       ],
-      "productID": "com.plata.darkroom.pro",
+      "productID": "com.plata.darkroom.ag47plus",
       "referenceName": "Ag47+ One-Time Unlock",
       "type": "NonConsumable"
     }
