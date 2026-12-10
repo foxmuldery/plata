@@ -685,97 +685,116 @@
     }
 
     /* =====================================================================
-       ACT 01: AG47 DESIGN PHILOSOPHY (2x2 ARCHITECTURAL MANIFESTO)
+       ACT 01: FOUR BENCHES · REAL DEVICE SCREENSHOTS × DESIGN PHILOSOPHY
        ===================================================================== */
-    .philosophy-grid {
+    .benches-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .phil-card {
-      padding: clamp(44px, 5.6vw, 76px);
-      min-height: 296px;
+    .bench-plate {
+      padding: clamp(44px, 5.2vw, 72px) clamp(28px, 3.8vw, 56px);
       border-right: 1px solid var(--hairline);
       border-bottom: 1px solid var(--hairline);
       display: flex;
       flex-direction: column;
+      align-items: center;
       justify-content: space-between;
-      gap: 36px;
+      gap: clamp(28px, 3.6vh, 42px);
       background: var(--chassis);
+      text-align: center;
+      transition: background 220ms var(--ease-out-precision);
     }
-    .phil-card:nth-child(2n) { border-right: none; }
-    .phil-card:nth-last-child(-n+2) { border-bottom: none; }
+    .bench-plate:nth-child(2n) { border-right: none; }
+    .bench-plate:nth-last-child(-n+2) { border-bottom: none; }
+    .bench-plate:hover { background: #111317; }
 
-    .phil-head {
+    .bench-plate-head {
+      width: 100%;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      color: var(--silver-mid);
+      color: var(--ink-muted);
     }
 
-    .phil-title {
-      margin: 0 0 8px;
+    .real-device-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: zoom-in;
+      display: block;
+      width: 100%;
+      max-width: 264px;
+    }
+
+    .real-device-frame {
+      width: 100%;
+      padding: 8px;
+      border-radius: 34px;
+      background: linear-gradient(155deg, #2A2D35 0%, #15171C 45%, #0C0D10 100%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        0 28px 64px rgba(0, 0, 0, 0.62);
+      transition: transform 280ms var(--ease-out-precision), border-color 220ms;
+    }
+    .bench-plate:hover .real-device-frame {
+      transform: translateY(-5px);
+      border-color: rgba(238, 240, 244, 0.30);
+    }
+    .real-device-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 26px;
+      background: #0B0C0F;
+    }
+
+    .bench-plate-foot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .bench-plate-title {
+      margin: 0;
       font-size: 16.5px;
       font-weight: 500;
       letter-spacing: -0.015em;
       color: var(--silver-bright);
     }
-
-    .phil-desc {
+    .bench-plate-poem {
       margin: 0;
-      font-size: 13.2px;
+      font-family: var(--font-serif);
+      font-size: 15px;
       color: var(--ink-secondary);
       line-height: 1.7;
     }
 
-    .ratio-bar {
-      display: grid;
-      grid-template-columns: 4fr 1fr;
-      height: 22px;
-      border: 1px solid var(--hairline-strong);
-      overflow: hidden;
+    .screen-zoom-dialog {
+      position: relative;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .screen-zoom-dialog img {
+      max-height: 82vh;
+      width: auto;
+      max-width: 92vw;
+      border-radius: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 32px 84px rgba(0, 0, 0, 0.8);
+    }
+    .screen-zoom-cap {
+      display: flex;
+      align-items: center;
+      gap: 16px;
       font-family: var(--font-mono);
-      font-size: 9px;
-      letter-spacing: 0.08em;
-    }
-    .ratio-80 {
-      background: #0E0F12;
+      font-size: 11px;
       color: var(--silver-mid);
-      display: flex;
-      align-items: center;
-      padding-left: 10px;
-    }
-    .ratio-20 {
-      background: linear-gradient(135deg, #EEF0F4 0%, #9CA2AE 55%, #D4D8DF 100%);
-      color: #111214;
-      font-weight: 500;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .phil-swatches {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .swatch-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 4px 9px;
-      background: var(--surface-1);
-      border: 1px solid var(--hairline);
-      font-family: var(--font-mono);
-      font-size: 10px;
-      color: var(--silver-mid);
-    }
-    .swatch-dot {
-      width: 10px;
-      height: 10px;
-      border: 1px solid rgba(255,255,255,0.22);
     }
 
     /* =====================================================================
@@ -1883,7 +1902,7 @@
 
       .mobile-dock {
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 72;
-        display: grid; grid-template-columns: repeat(5, 1fr);
+        display: grid; grid-template-columns: repeat(4, 1fr);
         background: rgba(14, 15, 18, 0.94); border-top: 1px solid rgba(255, 255, 255, 0.11);
         backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
         padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -1919,9 +1938,10 @@
       .pledge-cell { border-right: none; border-bottom: 1px solid var(--hairline); }
       .pledge-cell:last-child { border-bottom: none; }
 
-      .philosophy-grid { grid-template-columns: 1fr; }
-      .phil-card { border-right: none; border-bottom: 1px solid var(--hairline); }
-      .phil-card:last-child { border-bottom: none; }
+      .benches-grid { grid-template-columns: 1fr; }
+      .bench-plate { border-right: none; border-bottom: 1px solid var(--hairline); padding: 40px 20px; }
+      .bench-plate:last-child { border-bottom: none; }
+      .real-device-btn { max-width: 248px; }
 
       .film-row { grid-template-columns: 68px 1fr auto; gap: 6px 12px; padding: 14px 16px; }
       .film-row-idx { display: none; }
@@ -1989,11 +2009,10 @@
       <span class="brand-tag engraved">OFFLINE SILVER HALIDE</span>
     </a>
     <nav class="nav-links" aria-label="主导航">
-      <a href="#philosophy" data-i18n="nav_01">01 理念</a>
+      <a href="#philosophy" data-i18n="nav_01">01 工作台</a>
       <a href="#emulsions" data-i18n="nav_02">02 胶卷</a>
       <a href="#workbench" data-i18n="nav_03">03 暗房</a>
-      <a href="#interface" data-i18n="nav_04">04 界面</a>
-      <a href="#gallery" data-i18n="nav_05">05 展厅</a>
+      <a href="#gallery" data-i18n="nav_04">04 展厅</a>
     </nav>
     <div class="nav-actions">
       <div id="langSwitch" class="lang-switch" role="group" aria-label="Language / 语言">
@@ -2089,89 +2108,82 @@
       </div>
     </section>
 
-    <!-- ACT 01: AG47 DESIGN PHILOSOPHY -->
+    <!-- ACT 01: FOUR BENCHES · REAL DEVICE SCREENSHOTS × DESIGN PHILOSOPHY -->
     <section id="philosophy" class="swiss-band">
       <div class="swiss-split">
         <aside class="swiss-rail">
           <div>
             <div class="rail-num mono">01</div>
-            <h2 class="rail-title" data-i18n="sec0_title">设计哲学</h2>
-            <p class="rail-desc" data-i18n="sec0_desc">退后一步，把舞台还给黑白。</p>
+            <h2 class="rail-title" data-i18n="sec0_title">四座工作台</h2>
+            <p class="rail-desc" data-i18n="sec0_desc">一机三面，以实机作答。</p>
           </div>
-          <div class="rail-meta engraved">DESIGN SYSTEM · V2.9.14</div>
+          <div class="rail-meta engraved">REAL DEVICE · V2.9.14</div>
         </aside>
 
-        <div class="philosophy-grid">
-          <div class="phil-card">
-            <div>
-              <div class="phil-head engraved">
-                <span>01</span>
-                <span>MATERIAL</span>
-              </div>
-              <h3 class="phil-title" style="margin-top:12px;" data-i18n="ph1_t">80 / 20 材质律</h3>
-              <p class="phil-desc" data-i18n="ph1_d">炭黑藏身，拉丝银落指。</p>
+        <div class="benches-grid">
+          <article class="bench-plate">
+            <div class="bench-plate-head engraved">
+              <span>01 / SIDE A</span>
+              <span>80 · 20 RATIO</span>
             </div>
-            <div style="display:flex;flex-direction:column;gap:12px;">
-              <div class="ratio-bar" aria-label="80% 哑光黑铝与 20% 精工金属比例示意">
-                <span class="ratio-80">80% #141518</span>
-                <span class="ratio-20">20% Ag</span>
+            <button class="real-device-btn" type="button" data-zoom-src="assets/screens/camera.jpg" data-zoom-cap="01 / SIDE A · A 面快拍相机">
+              <div class="real-device-frame">
+                <img src="assets/screens/camera.jpg" alt="Ag47 A 面黑白快拍相机实机截图" width="718" height="1560" fetchpriority="high" />
               </div>
-              <div class="phil-swatches">
-                <span class="swatch-chip"><span class="swatch-dot" style="background:#C8232C;border-radius:50%;"></span>#C8232C</span>
-                <span class="swatch-chip"><span class="swatch-dot" style="background:#E2C894;border-radius:50%;"></span>[• Ag+]</span>
-              </div>
+            </button>
+            <div class="bench-plate-foot">
+              <h3 class="bench-plate-title" data-i18n="ph1_t">A 面 · 快拍相机</h3>
+              <p class="bench-plate-poem" data-i18n="ph1_d">80/20 炭黑藏身，拉丝银落指。</p>
             </div>
-          </div>
+          </article>
 
-          <div class="phil-card">
-            <div>
-              <div class="phil-head engraved">
-                <span>02</span>
-                <span>ORTHOGONAL</span>
+          <article class="bench-plate">
+            <div class="bench-plate-head engraved">
+              <span>02 / VAULT</span>
+              <span>ORTHOGONAL</span>
+            </div>
+            <button class="real-device-btn" type="button" data-zoom-src="assets/screens/cabinet.jpg" data-zoom-cap="02 / VAULT · 胡桃木陈列柜">
+              <div class="real-device-frame">
+                <img src="assets/screens/cabinet.jpg" alt="Ag47 胡桃木胶卷与滤镜陈列柜实机截图" width="718" height="1560" fetchpriority="high" />
               </div>
-              <h3 class="phil-title" style="margin-top:12px;" data-i18n="ph2_t">正交四层</h3>
-              <p class="phil-desc" data-i18n="ph2_d">胶卷、滤镜、调色卡，各安其位。</p>
+            </button>
+            <div class="bench-plate-foot">
+              <h3 class="bench-plate-title" data-i18n="ph2_t">胡桃木陈列柜</h3>
+              <p class="bench-plate-poem" data-i18n="ph2_d">胶卷、滤镜、调色卡，正交解耦。</p>
             </div>
-            <div class="phil-swatches">
-              <span class="swatch-chip">FILM ×8</span>
-              <span class="swatch-chip">FILTER ×7</span>
-              <span class="swatch-chip">R1–R3</span>
-              <span class="swatch-chip">M1–M3</span>
-            </div>
-          </div>
+          </article>
 
-          <div class="phil-card">
-            <div>
-              <div class="phil-head engraved">
-                <span>03</span>
-                <span>INSTRUMENT</span>
+          <article class="bench-plate">
+            <div class="bench-plate-head engraved">
+              <span>03 / SIDE B</span>
+              <span>#111111 DARKROOM</span>
+            </div>
+            <button class="real-device-btn" type="button" data-zoom-src="assets/screens/darkroom.jpg" data-zoom-cap="03 / SIDE B · B 面机械暗房">
+              <div class="real-device-frame">
+                <img src="assets/screens/darkroom.jpg" alt="Ag47 B 面机械银盐暗房与 R1–R3 快捷调色卡实机截图" width="718" height="1560" fetchpriority="high" />
               </div>
-              <h3 class="phil-title" style="margin-top:12px;" data-i18n="ph3_t">一机三面</h3>
-              <p class="phil-desc" data-i18n="ph3_d">快拍、暗房、装裱，浑然一体。</p>
+            </button>
+            <div class="bench-plate-foot">
+              <h3 class="bench-plate-title" data-i18n="ph3_t">B 面 · 机械暗房</h3>
+              <p class="bench-plate-poem" data-i18n="ph3_d">#111111 零色偏，R1–R3 指尖即得。</p>
             </div>
-            <div class="phil-swatches">
-              <span class="swatch-chip"><img src="assets/ag47-logo.png" alt="Ag47" style="width:14px;height:14px;border-radius:3px;" />Ag47</span>
-              <span class="swatch-chip">SIDE A · B · C</span>
-              <span class="swatch-chip">19 LANG</span>
-            </div>
-          </div>
+          </article>
 
-          <div class="phil-card">
-            <div>
-              <div class="phil-head engraved">
-                <span>04</span>
-                <span>DARKROOM</span>
+          <article class="bench-plate">
+            <div class="bench-plate-head engraved">
+              <span>04 / SIDE C</span>
+              <span>ZERO WATERMARK</span>
+            </div>
+            <button class="real-device-btn" type="button" data-zoom-src="assets/screens/printroom.jpg" data-zoom-cap="04 / SIDE C · C 面装裱打印室">
+              <div class="real-device-frame">
+                <img src="assets/screens/printroom.jpg" alt="Ag47 C 面博物馆画廊装裱打印室实机截图" width="718" height="1560" fetchpriority="high" />
               </div>
-              <h3 class="phil-title" style="margin-top:12px;" data-i18n="ph4_t">中性暗房</h3>
-              <p class="phil-desc" data-i18n="ph4_d">#111111 零色偏，满幅永零水印。</p>
+            </button>
+            <div class="bench-plate-foot">
+              <h3 class="bench-plate-title" data-i18n="ph4_t">C 面 · 装裱打印室</h3>
+              <p class="bench-plate-poem" data-i18n="ph4_d">七款博物馆画卡，满幅永零水印。</p>
             </div>
-            <div class="phil-swatches">
-              <span class="swatch-chip"><span class="swatch-dot" style="background:#111111;"></span>#111111</span>
-              <span class="swatch-chip"><span class="swatch-dot" style="background:#DBDBDB;border-radius:50%;"></span>SILVER</span>
-              <span class="swatch-chip"><span class="swatch-dot" style="background:#8FA8D8;border-radius:50%;"></span>SELENIUM</span>
-              <span class="swatch-chip"><span class="swatch-dot" style="background:#D9B67F;border-radius:50%;"></span>WARM</span>
-            </div>
-          </div>
+          </article>
         </div>
       </div>
     </section>
@@ -2364,201 +2376,12 @@
       </div>
     </section>
 
-    <!-- ACT 04: AUTHENTIC APP OPERATING INTERFACE SHOWCASE -->
-    <section id="interface" class="swiss-band">
-      <div class="swiss-split">
-        <aside class="swiss-rail">
-          <div>
-            <div class="rail-num mono">04</div>
-            <h2 class="rail-title" data-i18n="sec3_title">四座工作台</h2>
-            <p class="rail-desc" data-i18n="sec3_desc">零迷宫，指尖直达。</p>
-          </div>
-          <div class="rail-meta engraved">IOS 17+ SWIFTUI · ANDROID COMPOSE</div>
-        </aside>
 
-        <div class="ui-showcase-body">
-          <div class="ui-device-stage">
-            <div id="uiModeTabs" class="ui-mode-tabs" role="tablist" aria-label="切换 App 界面展示">
-              <button class="ui-mode-btn active" type="button" data-uimode="camera" data-i18n="ui_tab_cam">A 面相机</button>
-              <button class="ui-mode-btn" type="button" data-uimode="cabinet" data-i18n="ui_tab_cab">胶卷柜</button>
-              <button class="ui-mode-btn" type="button" data-uimode="darkroom" data-i18n="ui_tab_dr">B 面暗房</button>
-              <button class="ui-mode-btn" type="button" data-uimode="printroom" data-i18n="ui_tab_pr">装裱室</button>
-            </div>
-
-            <!-- Machined Phone Mockup -->
-            <div class="phone-chassis" aria-label="Ag47 实机界面交互预览">
-              <div class="phone-screen">
-                <div class="phone-notch" aria-hidden="true"></div>
-                <div class="phone-statusbar">
-                  <span>09:47</span>
-                  <span>OFFLINE · 100%</span>
-                </div>
-
-                <!-- VIEW 1: SIDE A CAMERA -->
-                <div id="phoneView_camera" class="phone-view active">
-                  <div>
-                    <div class="cam-top-bar">
-                      <span class="cam-pill">28mm</span>
-                      <span id="phoneCamReadout">MONO 125 · R25</span>
-                      <span class="cam-pill">EV 0.0</span>
-                    </div>
-                    <div class="cam-vf">
-                      <img id="phoneVfImg" src="assets/arch.jpg" alt="Ag47 A面相机实时取景器" />
-                      <div class="cam-vf-grid"></div>
-                      <span id="phoneVfTag" class="cam-vf-tag">R25 RED · 14-BIT NEG</span>
-                    </div>
-                    <div id="phoneFilterBarrel" class="phone-filter-barrel" aria-label="模拟 7 枚光学滤镜滚轮">
-                      <button class="p-filt-btn" type="button" data-pf="ST"><span class="p-filt-dot" style="background:linear-gradient(45deg,#fff,#777);"></span>ST</button>
-                      <button class="p-filt-btn" type="button" data-pf="BM"><span class="p-filt-dot" style="background:radial-gradient(#ddd,#444);"></span>BM</button>
-                      <button class="p-filt-btn" type="button" data-pf="G11"><span class="p-filt-dot" style="background:#4D9B5A;"></span>G11</button>
-                      <button class="p-filt-btn" type="button" data-pf="UV"><span class="p-filt-dot" style="background:rgba(212,216,223,0.3);"></span>UV</button>
-                      <button class="p-filt-btn" type="button" data-pf="Y2"><span class="p-filt-dot" style="background:#E6C94E;"></span>Y2</button>
-                      <button class="p-filt-btn" type="button" data-pf="O2"><span class="p-filt-dot" style="background:#DF7F2B;"></span>O2</button>
-                      <button class="p-filt-btn active" type="button" data-pf="R25"><span class="p-filt-dot" style="background:#C6312C;"></span>R25</button>
-                    </div>
-                  </div>
-                  <div class="cam-bottom-deck">
-                    <div class="film-memo-win">
-                      <span style="font-size:7.5px;color:var(--safelight);">DX 125</span>
-                      <span style="font-size:9px;color:var(--silver-bright);font-weight:500;">MONO 125</span>
-                    </div>
-                    <button id="phoneShutterBtn" class="phone-shutter" type="button" aria-label="点击体验模拟快门">
-                      <span class="phone-shutter-in"><span class="totem-5050" style="width:16px;height:16px;"></span></span>
-                    </button>
-                    <div class="phone-thumb-box"><img src="assets/craftsman.jpg" alt="最新底片缩略图" /></div>
-                  </div>
-                </div>
-
-                <!-- VIEW 2: WALNUT FILM & FILTER CABINET -->
-                <div id="phoneView_cabinet" class="phone-view">
-                  <div class="walnut-cabinet">
-                    <div class="cab-drawer-hdr">
-                      <span>FILM VAULT · 8 STOCKS</span>
-                      <span>3 FREE / 5 Ag+</span>
-                    </div>
-                    <div class="canister-grid">
-                      <div class="canister-item selected"><span>MONO</span><span class="canister-iso">125</span></div>
-                      <div class="canister-item"><span>HI-CON</span><span class="canister-iso">400</span></div>
-                      <div class="canister-item"><span>STREET</span><span class="canister-iso">400</span></div>
-                      <div class="canister-item"><span>INSTANT</span><span class="canister-iso">640</span></div>
-                      <div class="canister-item"><span>FROST</span><span class="canister-iso">100</span></div>
-                      <div class="canister-item"><span>CINE</span><span class="canister-iso">250</span></div>
-                      <div class="canister-item"><span>GRIT</span><span class="canister-iso">3200</span></div>
-                      <div class="canister-item"><span>INFRA</span><span class="canister-iso">IR-720</span></div>
-                    </div>
-                    <div class="cab-drawer-hdr" style="margin-top:6px;">
-                      <span>OPTICAL FILTERS · 7 DISCS</span>
-                      <span>CNC 3/4 VIEW</span>
-                    </div>
-                    <div class="disc-shelf">
-                      <div class="cnc-disc"><span class="cnc-disc-ring" style="background:linear-gradient(45deg,#eee,#555);"></span>ST</div>
-                      <div class="cnc-disc"><span class="cnc-disc-ring" style="background:radial-gradient(#ccc,#333);"></span>BM</div>
-                      <div class="cnc-disc"><span class="cnc-disc-ring" style="background:#4D9B5A;"></span>G11</div>
-                      <div class="cnc-disc"><span class="cnc-disc-ring" style="background:rgba(220,225,235,0.22);border-color:#EEF0F4;"></span>UV</div>
-                      <div class="cnc-disc"><span class="cnc-disc-ring" style="background:#E6C94E;"></span>Y2</div>
-                      <div class="cnc-disc"><span class="cnc-disc-ring" style="background:#DF7F2B;"></span>O2</div>
-                      <div class="cnc-disc"><span class="cnc-disc-ring" style="background:#C6312C;"></span>R25</div>
-                    </div>
-                    <div style="margin-top:auto;padding:8px;background:rgba(14,15,18,0.72);border:1px solid rgba(255,255,255,0.08);font-family:var(--font-mono);font-size:8.5px;color:var(--silver-mid);line-height:1.5;">
-                      WALNUT VAULT · 8 卷暗盒 · 7 片光学玻璃
-                    </div>
-                  </div>
-                </div>
-
-                <!-- VIEW 3: SIDE B MECHANICAL DARKROOM -->
-                <div id="phoneView_darkroom" class="phone-view">
-                  <div class="cam-top-bar">
-                    <span class="cam-pill">ISO 3664</span>
-                    <span>AG47-R1-M125-R25</span>
-                    <span style="color:var(--safelight);">SAFE</span>
-                  </div>
-                  <div class="dr-preview">
-                    <img src="assets/craftsman.jpg" alt="B面暗房实时审片画布" />
-                  </div>
-                  <div class="dr-piano-mini">
-                    <div class="dr-key-mini lit">HI<br><strong style="color:var(--silver-bright);">-0.5</strong></div>
-                    <div class="dr-key-mini">SH<br><strong>+0.0</strong></div>
-                    <div class="dr-key-mini active lit">GRD<br><strong style="color:var(--silver-bright);">+1.5</strong></div>
-                    <div class="dr-key-mini lit">GRN<br><strong style="color:var(--silver-bright);">+0.5</strong></div>
-                  </div>
-                  <div>
-                    <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:8px;color:var(--ink-muted);margin-bottom:4px;">
-                      <span>VERNIER · GRADE</span><span style="color:var(--safelight);">0.0 DETENT</span>
-                    </div>
-                    <div class="dr-vernier-mini"></div>
-                  </div>
-                  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;font-family:var(--font-mono);font-size:8px;text-align:center;">
-                    <div style="padding:6px 0;background:#16181D;color:var(--silver-mid);border:1px solid rgba(255,255,255,0.08);">SILVER</div>
-                    <div style="padding:6px 0;background:#E2E5EB;color:#111214;font-weight:500;">SELENIUM</div>
-                    <div style="padding:6px 0;background:#16181D;color:var(--silver-mid);border:1px solid rgba(255,255,255,0.08);">WARM</div>
-                  </div>
-                </div>
-
-                <!-- VIEW 4: EXHIBITION PRINT ROOM -->
-                <div id="phoneView_printroom" class="phone-view">
-                  <div class="cam-top-bar">
-                    <span class="cam-pill">PRINT ROOM</span>
-                    <span>1.35× RATIO</span>
-                    <span style="color:var(--safelight);">PNG / EXIF</span>
-                  </div>
-                  <div class="pr-stage">
-                    <div id="phonePrMat" class="pr-mat">
-                      <img src="assets/botanical.jpg" alt="展览装裱室成片预览" />
-                      <div class="pr-mat-cap">
-                        <span>INFRA 400 · UV</span>
-                        <span>Ag47 · 35mm f/2.8</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div id="phonePrStyles" class="pr-style-row">
-                    <button class="pr-style-btn active" type="button" data-mat="baryta">1.35× 钡地白</button>
-                    <button class="pr-style-btn" type="button" data-mat="dark">黑曜石暗卡</button>
-                    <button class="pr-style-btn" type="button" data-mat="instant">INSTANT 相纸</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="spec-ledger" id="uiSpecLedger">
-            <div class="spec-item active-ui" data-uimode="camera">
-              <span class="engraved" style="color:var(--silver-mid);">SIDE A</span>
-              <div>
-                <h3 class="spec-item-title" data-i18n="ui1_t">A 面 · 快拍相机</h3>
-                <p class="spec-item-desc" data-i18n="ui1_d">抬手取景，静默留存全彩底片。</p>
-              </div>
-            </div>
-            <div class="spec-item" data-uimode="cabinet">
-              <span class="engraved" style="color:var(--silver-mid);">VAULT</span>
-              <div>
-                <h3 class="spec-item-title" data-i18n="ui2_t">胡桃木陈列柜</h3>
-                <p class="spec-item-desc" data-i18n="ui2_d">8 卷暗盒与 7 片滤镜，如抚实体。</p>
-              </div>
-            </div>
-            <div class="spec-item" data-uimode="darkroom">
-              <span class="engraved" style="color:var(--silver-mid);">SIDE B</span>
-              <div>
-                <h3 class="spec-item-title" data-i18n="ui3_t">B 面 · 机械暗房</h3>
-                <p class="spec-item-desc" data-i18n="ui3_d">四琴键、滚花尺与 R1–R3 调色卡。</p>
-              </div>
-            </div>
-            <div class="spec-item" data-uimode="printroom">
-              <span class="engraved" style="color:var(--silver-mid);">SIDE C</span>
-              <div>
-                <h3 class="spec-item-title" data-i18n="ui4_t">C 面 · 装裱打印室</h3>
-                <p class="spec-item-desc" data-i18n="ui4_d">7 款博物馆画卡，满幅永零水印。</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ACT 05: MUSEUM BARYTA GALLERY WORLD (#F2F2F4 / #F3EFE8) -->
+    <!-- ACT 04: MUSEUM BARYTA GALLERY WORLD (#F2F2F4 / #F3EFE8) -->
     <div id="gallery" class="museum-world">
       <div id="galleryTransition" class="transition-bridge">
         <p class="epigraph" data-i18n="epigraph">「在暗房里克制雕琢，只为在日光下经得起凝视。」</p>
-        <p class="engraved" style="color:var(--gallery-ink-2);margin:0;">05 / ARCHIVAL SILVER PRINTS · 1.35× MUSEUM MOUNT</p>
+        <p class="engraved" style="color:var(--gallery-ink-2);margin:0;">04 / ARCHIVAL SILVER PRINTS · 1.35× MUSEUM MOUNT</p>
       </div>
 
       <div class="gallery-toolbar">
@@ -2659,11 +2482,10 @@
         <p style="font-family:var(--font-serif);font-size:17px;color:var(--ink-secondary);margin:18px 0 0;" data-i18n="footer_tag">为安静的黑白而生。</p>
       </div>
       <div class="footer-links">
-        <a href="#philosophy" data-i18n="nav_01">01 理念</a>
+        <a href="#philosophy" data-i18n="nav_01">01 工作台</a>
         <a href="#emulsions" data-i18n="nav_02">02 胶卷</a>
         <a href="#workbench" data-i18n="nav_03">03 暗房</a>
-        <a href="#interface" data-i18n="nav_04">04 界面</a>
-        <a href="#gallery" data-i18n="nav_05">05 展厅</a>
+        <a href="#gallery" data-i18n="nav_04">04 展厅</a>
         <button id="footerDownloadBtn" type="button" data-i18n="footer_dl">下载说明</button>
         <a href="privacy.html">PRIVACY</a>
         <a href="support.html">SUPPORT</a>
@@ -2745,13 +2567,23 @@
     </div>
   </div>
 
+  <!-- REAL SCREENSHOT ZOOM MODAL -->
+  <div id="screenZoomModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="实机界面放大检视">
+    <div class="screen-zoom-dialog">
+      <img id="screenZoomImg" src="assets/screens/camera.jpg" alt="Ag47 实机界面大图" />
+      <div class="screen-zoom-cap">
+        <span id="screenZoomCap">01 / SIDE A</span>
+        <button id="screenZoomCloseBtn" class="wb-icon-btn" type="button" data-i18n="close_btn">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MOBILE BOTTOM THUMB NAVIGATION DOCK -->
   <nav id="mobileDock" class="mobile-dock" aria-label="移动端快捷导航">
-    <a href="#philosophy"><span class="dock-num">01</span><span data-i18n="dock_01">理念</span></a>
+    <a href="#philosophy"><span class="dock-num">01</span><span data-i18n="dock_01">工作台</span></a>
     <a href="#emulsions"><span class="dock-num">02</span><span data-i18n="dock_02">胶卷</span></a>
     <a href="#workbench"><span class="dock-num">03</span><span data-i18n="dock_03">暗房</span></a>
-    <a href="#interface"><span class="dock-num">04</span><span data-i18n="dock_04">界面</span></a>
-    <a href="#gallery"><span class="dock-num">05</span><span data-i18n="dock_05">展厅</span></a>
+    <a href="#gallery"><span class="dock-num">04</span><span data-i18n="dock_04">展厅</span></a>
   </nav>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -2764,8 +2596,8 @@
     const I18N = {
       zh: {
         doc_title: "Ag47 — 纯离线黑白相机与银盐暗房",
-        nav_01: "01 理念", nav_02: "02 胶卷", nav_03: "03 暗房", nav_04: "04 界面", nav_05: "05 展厅", nav_cta: "获取 Ag47",
-        dock_01: "理念", dock_02: "胶卷", dock_03: "暗房", dock_04: "界面", dock_05: "展厅",
+        nav_01: "01 工作台", nav_02: "02 胶卷", nav_03: "03 暗房", nav_04: "04 展厅", nav_cta: "获取 Ag47",
+        dock_01: "工作台", dock_02: "胶卷", dock_03: "暗房", dock_04: "展厅",
         hero_kicker: "光影落纸，只留银盐。",
         hero_sub: "纯离线黑白相机与独立机械暗房。",
         hero_hold: "[HOLD] 检视彩底", hero_enter_wb: "进入暗房 ↓", hero_dl: "免费下载",
@@ -2774,12 +2606,12 @@
         pl2_t: "安静无扰", pl2_d: "零广告，零追踪，零账号。",
         pl3_t: "坦荡买断", pl3_d: "先试再留，一次买断零订阅。",
         pl4_t: "彻底离线", pl4_d: "断网荒野，照常快门。",
-        sec0_title: "设计哲学",
-        sec0_desc: "退后一步，把舞台还给黑白。",
-        ph1_t: "80 / 20 材质律", ph1_d: "炭黑藏身，拉丝银落指。",
-        ph2_t: "正交四层", ph2_d: "胶卷、滤镜、调色卡，各安其位。",
-        ph3_t: "一机三面", ph3_d: "快拍、暗房、装裱，浑然一体。",
-        ph4_t: "中性暗房", ph4_d: "#111111 零色偏，满幅永零水印。",
+        sec0_title: "四座工作台",
+        sec0_desc: "一机三面，以实机作答。",
+        ph1_t: "A 面 · 快拍相机", ph1_d: "80/20 炭黑藏身，拉丝银落指。",
+        ph2_t: "胡桃木陈列柜", ph2_d: "胶卷、滤镜、调色卡，正交解耦。",
+        ph3_t: "B 面 · 机械暗房", ph3_d: "#111111 零色偏，R1–R3 指尖即得。",
+        ph4_t: "C 面 · 装裱打印室", ph4_d: "七款博物馆画卡，满幅永零水印。",
         sec1_title: "八卷胶片 · 七片滤镜",
         sec1_desc: "轻点即装入暗房。",
         filt_atlas_t: "七枚光学玻璃 · ST · BM · G11 | UV | Y2 · O2 · R25",
@@ -2845,8 +2677,8 @@
       },
       en: {
         doc_title: "Ag47 — Offline Monochrome Camera & Silver-Halide Darkroom",
-        nav_01: "01 DESIGN", nav_02: "02 FILMS", nav_03: "03 DARKROOM", nav_04: "04 UI", nav_05: "05 GALLERY", nav_cta: "Get Ag47",
-        dock_01: "Design", dock_02: "Films", dock_03: "Darkroom", dock_04: "UI", dock_05: "Gallery",
+        nav_01: "01 BENCHES", nav_02: "02 FILMS", nav_03: "03 DARKROOM", nav_04: "04 GALLERY", nav_cta: "Get Ag47",
+        dock_01: "Benches", dock_02: "Films", dock_03: "Darkroom", dock_04: "Gallery",
         hero_kicker: "Light, silver, silence.",
         hero_sub: "Pure offline monochrome camera & darkroom.",
         hero_hold: "[HOLD] NEGATIVE", hero_enter_wb: "Darkroom ↓", hero_dl: "Download",
@@ -2855,12 +2687,12 @@
         pl2_t: "Quiet", pl2_d: "Zero ads. Zero tracking. No login.",
         pl3_t: "One-Time", pl3_d: "Preview free. Own forever.",
         pl4_t: "Offline", pl4_d: "Airplane mode, full craft.",
-        sec0_title: "Philosophy",
-        sec0_desc: "Step back. Let silver speak.",
-        ph1_t: "80 / 20 Ratio", ph1_d: "Charcoal recedes. Silver meets touch.",
-        ph2_t: "Four Layers", ph2_d: "Film, glass, toning, memory—decoupled.",
-        ph3_t: "Three Surfaces", ph3_d: "Shoot. Print. Frame. Nothing extra.",
-        ph4_t: "Neutral Room", ph4_d: "#111111 true gray. Forever watermark-free.",
+        sec0_title: "Four Benches",
+        sec0_desc: "Real craft, zero excess.",
+        ph1_t: "Side A · Camera", ph1_d: "80/20 charcoal recedes, silver meets touch.",
+        ph2_t: "Walnut Vault", ph2_d: "Film, glass, toning cards—strictly decoupled.",
+        ph3_t: "Side B · Darkroom", ph3_d: "#111111 true gray, R1–R3 at thumb reach.",
+        ph4_t: "Side C · Print Room", ph4_d: "7 museum mounts. Forever watermark-free.",
         sec1_title: "8 Stocks · 7 Filters",
         sec1_desc: "Tap any to load.",
         filt_atlas_t: "7 OPTICAL FILTERS · ST · BM · G11 | UV | Y2 · O2 · R25",
@@ -2926,8 +2758,8 @@
       },
       ja: {
         doc_title: "Ag47 — 完全オフライン・モノクロカメラと銀塩暗室",
-        nav_01: "01 理念", nav_02: "02 フィルム", nav_03: "03 暗室", nav_04: "04 UI", nav_05: "05 展示室", nav_cta: "入手",
-        dock_01: "理念", dock_02: "フィルム", dock_03: "暗室", dock_04: "UI", dock_05: "展示室",
+        nav_01: "01 作業台", nav_02: "02 フィルム", nav_03: "03 暗室", nav_04: "04 展示室", nav_cta: "入手",
+        dock_01: "作業台", dock_02: "フィルム", dock_03: "暗室", dock_04: "展示室",
         hero_kicker: "光と銀塩、それだけ。",
         hero_sub: "完全オフラインの白黒カメラと機械式暗室。",
         hero_hold: "[長押し] 原板", hero_enter_wb: "暗室へ ↓", hero_dl: "ダウンロード",
@@ -2936,12 +2768,12 @@
         pl2_t: "静寂", pl2_d: "広告ゼロ。追跡ゼロ。登録不要。",
         pl3_t: "買い切り", pl3_d: "試して所有、サブスクなし。",
         pl4_t: "完全オフライン", pl4_d: "圏外でも、そのまま撮れる。",
-        sec0_title: "設計哲学",
-        sec0_desc: "一歩退き、白黒へ譲る。",
-        ph1_t: "80 / 20 比率", ph1_d: "炭黒に沈め、銀に触れる。",
-        ph2_t: "直交四層", ph2_d: "フィルム・濾鏡・調色、各々の座へ。",
-        ph3_t: "三面の器", ph3_d: "撮る、焼く、飾る。それだけ。",
-        ph4_t: "無彩色暗室", ph4_d: "#111111 の静寂。全面ロゴなし。",
+        sec0_title: "四つの作業台",
+        sec0_desc: "実機で語り、白黒へ還す。",
+        ph1_t: "A面 · カメラ", ph1_d: "80/20 炭黒に沈め、銀に触れる。",
+        ph2_t: "胡桃木の棚", ph2_d: "フィルム・濾鏡・調色、直交分離。",
+        ph3_t: "B面 · 機械暗室", ph3_d: "#111111 の静寂、R1–R3 を指先に。",
+        ph4_t: "C面 · 額装室", ph4_d: "7種の額装、全面ロゴなし。",
         sec1_title: "8本のフィルム · 7枚の濾鏡",
         sec1_desc: "触れて、そのまま装填。",
         filt_atlas_t: "7枚の光学フィルター · ST · BM · G11 | UV | Y2 · O2 · R25",
@@ -3732,59 +3564,25 @@
       document.getElementById("tabSideA").addEventListener("click", () => setSide("A"));
       document.getElementById("tabSideB").addEventListener("click", () => setSide("B"));
 
-      // App UI Showcase Switcher + Interactive Phone Mockup Controls
-      const setUiMode = (mode) => {
-        document.querySelectorAll("#uiModeTabs .ui-mode-btn").forEach((b) => b.classList.toggle("active", b.dataset.uimode === mode));
-        document.querySelectorAll(".phone-view").forEach((v) => v.classList.toggle("active", v.id === "phoneView_" + mode));
-        document.querySelectorAll("#uiSpecLedger .spec-item").forEach((it) => it.classList.toggle("active-ui", it.dataset.uimode === mode));
-        AudioEngine.playClick(2300, 0.011, 0.06);
-      };
-      document.getElementById("uiModeTabs").addEventListener("click", (e) => {
-        const btn = e.target.closest(".ui-mode-btn");
-        if (btn) setUiMode(btn.dataset.uimode);
+      // Real Device Screenshot Lightbox Zoom (Act 01)
+      const zoomModal = document.getElementById("screenZoomModal");
+      const zoomImg = document.getElementById("screenZoomImg");
+      const zoomCap = document.getElementById("screenZoomCap");
+      const closeZoom = () => zoomModal && zoomModal.classList.remove("open");
+      document.querySelectorAll(".real-device-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (!zoomModal) return;
+          zoomImg.src = btn.dataset.zoomSrc;
+          zoomCap.textContent = btn.dataset.zoomCap || "";
+          zoomModal.classList.add("open");
+          AudioEngine.playClick(2400, 0.011, 0.06);
+        });
       });
-      document.getElementById("uiSpecLedger").addEventListener("click", (e) => {
-        const item = e.target.closest(".spec-item");
-        if (item && item.dataset.uimode) setUiMode(item.dataset.uimode);
-      });
-
-      // Live filter barrel inside Side A phone mockup
-      const pfFiltersCss = {
-        ST: "grayscale(100%) contrast(1.26) brightness(1.06)",
-        BM: "grayscale(100%) contrast(1.05) brightness(1.08) blur(0.35px)",
-        G11: "grayscale(100%) contrast(1.12) brightness(1.02)",
-        UV: "grayscale(100%) contrast(1.08)",
-        Y2: "grayscale(100%) contrast(1.16)",
-        O2: "grayscale(100%) contrast(1.26)",
-        R25: "grayscale(100%) contrast(1.42) brightness(0.95)"
-      };
-      document.getElementById("phoneFilterBarrel").addEventListener("click", (e) => {
-        const btn = e.target.closest(".p-filt-btn");
-        if (!btn) return;
-        const pf = btn.dataset.pf;
-        document.querySelectorAll("#phoneFilterBarrel .p-filt-btn").forEach((b) => b.classList.toggle("active", b === btn));
-        document.getElementById("phoneCamReadout").textContent = `MONO 125 · ${pf}`;
-        document.getElementById("phoneVfTag").textContent = `${pf} · 14-BIT NEG`;
-        document.getElementById("phoneVfImg").style.filter = pfFiltersCss[pf] || pfFiltersCss.UV;
-        AudioEngine.playClick(2800, 0.011, 0.06);
-      });
-      document.getElementById("phoneShutterBtn").addEventListener("click", () => {
-        AudioEngine.playShutter();
-        const vf = document.getElementById("phoneVfImg");
-        vf.style.opacity = "0.08";
-        setTimeout(() => { vf.style.opacity = "1"; }, 65);
-        showToast("已拍摄成片 · 静默留存本地全彩底片");
-      });
-      document.getElementById("phonePrStyles").addEventListener("click", (e) => {
-        const btn = e.target.closest(".pr-style-btn");
-        if (!btn) return;
-        document.querySelectorAll("#phonePrStyles .pr-style-btn").forEach((b) => b.classList.toggle("active", b === btn));
-        const mat = document.getElementById("phonePrMat");
-        mat.classList.remove("dark-mat", "instant-mat");
-        if (btn.dataset.mat === "dark") mat.classList.add("dark-mat");
-        if (btn.dataset.mat === "instant") mat.classList.add("instant-mat");
-        AudioEngine.playClick(2100, 0.011, 0.06);
-      });
+      if (zoomModal) {
+        document.getElementById("screenZoomCloseBtn").addEventListener("click", closeZoom);
+        zoomModal.addEventListener("click", (e) => { if (e.target === zoomModal) closeZoom(); });
+        window.addEventListener("keydown", (e) => { if (e.key === "Escape" && zoomModal.classList.contains("open")) closeZoom(); });
+      }
 
       const easel = document.getElementById("steelEasel");
       const splitLine = document.getElementById("splitLine");
@@ -4012,7 +3810,7 @@
       });
 
       if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        const targets = document.querySelectorAll(".museum-mount, .etched-plaque, .phil-card");
+        const targets = document.querySelectorAll(".museum-mount, .etched-plaque");
         const revIO = new IntersectionObserver((entries) => {
           entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add("revealed"); revIO.unobserve(en.target); } });
         }, { threshold: 0.08 });
@@ -4039,7 +3837,7 @@
       updateScrollProgress();
 
       if ("IntersectionObserver" in window) {
-        const sections = ["philosophy", "emulsions", "workbench", "interface", "gallery"]
+        const sections = ["philosophy", "emulsions", "workbench", "gallery"]
           .map((id) => document.getElementById(id)).filter(Boolean);
         const io = new IntersectionObserver((entries) => {
           entries.forEach((entry) => {
