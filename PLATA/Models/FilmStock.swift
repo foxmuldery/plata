@@ -708,7 +708,7 @@ enum PrintMatStyle: String, CaseIterable, Identifiable, Codable, Sendable {
     case filmStrip    = "135 齿孔"
     case obsidianMat  = "暗房黑卡"
     case doubleRule   = "典藏双线"
-    case instantPlate = "拍立得"
+    case instantPlate = "即影展片"
 
     var id: String { rawValue }
 
@@ -732,7 +732,7 @@ enum PrintMatStyle: String, CaseIterable, Identifiable, Codable, Sendable {
         case .filmStrip:    return PlataL10n.translate("135 胶片齿孔片边（Ag47 片号暗刻）")
         case .obsidianMat:  return PlataL10n.translate("暗房黑卡（深炭哑光博物馆黑卡纸）")
         case .doubleRule:   return PlataL10n.translate("典藏双线（温润巴莱塔画册双细线框）")
-        case .instantPlate: return PlataL10n.translate("拍立得展片（经典厚底留白手写卡）")
+        case .instantPlate: return PlataL10n.translate("即影展片（经典厚底留白手写卡）")
         }
     }
 
@@ -745,7 +745,7 @@ enum PrintMatStyle: String, CaseIterable, Identifiable, Codable, Sendable {
         case "135 齿孔": self = .filmStrip
         case "暗房黑卡": self = .obsidianMat
         case "典藏双线": self = .doubleRule
-        case "拍立得": self = .instantPlate
+        case "即影展片", "拍立得": self = .instantPlate
         default: self = PrintMatStyle(rawValue: raw) ?? .museumMat
         }
     }

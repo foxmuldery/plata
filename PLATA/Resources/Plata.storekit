@@ -3,23 +3,23 @@
   "nonRenewingSubscriptions": [],
   "products": [
     {
-      "displayPrice": "19.99",
-      "familyShareable": true,
+      "displayPrice": "9.99",
+      "familyShareable": false,
       "internalID": "plata_darkroom_pro_001",
       "localizations": [
         {
-          "description": "One-time permanent unlock for unlimited darkroom silver-gelatin printing beyond the complimentary 24-sheet trial paper box, custom film recipes, and recipe cards. Zero subscription.",
-          "displayName": "Ag47 Darkroom Permanent Unlock",
+          "description": "One-time permanent unlock for all 5 PRO silver-gelatin emulsions (including 720nm INFRA 400), 3 specialty optical glass filters (R25/BM/ST), unlimited mechanical darkroom printing beyond 5 complimentary trial prints, 7 gallery mounts, and unlimited custom recipes with scannable Ag47-R1 cards. Strictly zero subscription.",
+          "displayName": "Ag47 PRO Permanent Unlock",
           "locale": "en_US"
         },
         {
-          "description": "在随箱附赠 24 张免费暗房试印相纸之外，一次性永久解锁无限量银盐暗房冲印、自定义默认配方与离线配方卡。绝无订阅。",
-          "displayName": "Ag47 · 独立暗房永久买断",
+          "description": "在随箱附赠 5 张免费暗房试印相纸之外，一次性永久解锁全部 5 款专业银盐胶卷（含 720nm 红外）、3 片高阶特种光学滤镜（R25/BM/ST）、无限量机械暗房冲印、7 款博物馆装裱与无限自定义配方及离线配方卡。彻底零订阅。",
+          "displayName": "Ag47 PRO · 一次性永久买断",
           "locale": "zh_CN"
         }
       ],
       "productID": "com.plata.darkroom.pro",
-      "referenceName": "Ag47 Darkroom One-Time Unlock",
+      "referenceName": "Ag47 PRO One-Time Unlock",
       "type": "NonConsumable"
     }
   ],

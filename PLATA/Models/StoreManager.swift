@@ -3,20 +3,21 @@ import StoreKit
 
 /// Manages the clean, subscription-free one-time Ag47 PRO unlock via StoreKit 2.
 /// Commercial release tier (when `paywallEnabled = true`):
-/// - Free forever: 3 classic B&W emulsions (PAN 50, STREET 400, NOIR 1600), OFF/Y2 filter,
-///   unlimited watermark-free camera shooting, A/B live preview of all 10 stocks, and 5 darkroom test prints.
-/// - Ag47 PRO (one-time buyout, zero subscription): unlocks the remaining 7 collectible stocks
-///   (ORTHO 100, CINE 250, GRIT 3200, SKY R25, SELENIUM, BARYTA, AIR 100), O2/R25/G11 filters,
-///   unlimited darkroom & Print Room gallery mounting, and custom recipe save/import.
+/// - Free forever: 3 core silver-gelatin emulsions (MONO 125, HI-CON 400, STREET 400),
+///   UV baseline + 3 classic optical filters (Y2, O2, G11), unlimited watermark-free camera shooting,
+///   live viewfinder preview of all 8 emulsions & 6 filters, and 5 complimentary darkroom trial prints.
+/// - Ag47 PRO (one-time buyout, zero subscription, Family Sharing OFF): unlocks the 5 PRO silver-gelatin
+///   emulsions (INSTANT 640, FROST 100, CINE 250, GRIT 3200, INFRA 400), 3 specialty optical glass filters
+///   (R25, BM, ST), unlimited darkroom & gallery Print Room mounting, and unlimited custom recipes + QR cards.
 @MainActor
 final class StoreManager: ObservableObject {
     /// Kept `false` during active TestFlight beta so testers enjoy 100% of features unlocked.
-    /// Flip to `true` before App Store launch to activate the 3-Free / 7-PRO / 5-Test-Prints buyout funnel.
+    /// Flip to `true` before App Store launch to activate the 3-Free / 5-PRO / UV+3-Free-Filters / 5-Trial-Prints buyout funnel.
     static let paywallEnabled = false
     static let darkroomProProductId = "com.plata.darkroom.pro"
     static let freeDarkroomTrialLimit = 5
     static let freeBuiltInStockIds: Set<String> = ["mono_m", "street_400", "street_hc"]
-    static let freeOpticalFilters: Set<OpticalColorFilter> = Set(OpticalColorFilter.allCases)
+    static let freeOpticalFilters: Set<OpticalColorFilter> = [.off, .y2, .o2, .g11]
 
     @Published private(set) var isDarkroomUnlocked: Bool = !StoreManager.paywallEnabled
     @Published private(set) var product: Product?

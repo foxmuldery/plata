@@ -5195,5 +5195,545 @@
     "fr": "Plaque",
     "es": "Ficha",
     "it": "Scheda"
+  },
+  "胶卷与滤镜": {
+    "zh-Hant": "底片與濾鏡",
+    "en": "Films & Filters",
+    "ja": "フィルムとフィルター",
+    "ko": "필름 및 필터",
+    "de": "Filme & Filter",
+    "fr": "Films & Filtres",
+    "es": "Películas y Filtros",
+    "it": "Pellicole e Filtri"
+  },
+  "光学滤镜": {
+    "zh-Hant": "光學濾鏡",
+    "en": "Optical Filters",
+    "ja": "光学フィルター",
+    "ko": "광학 필터",
+    "de": "Optische Filter",
+    "fr": "Filtres optiques",
+    "es": "Filtros ópticos",
+    "it": "Filtri ottici"
+  },
+  "展开": {
+    "zh-Hant": "展開",
+    "en": "Expand",
+    "ja": "開く",
+    "ko": "펼치기",
+    "de": "Öffnen",
+    "fr": "Ouvrir",
+    "es": "Abrir",
+    "it": "Apri"
+  },
+  "收起": {
+    "zh-Hant": "收起",
+    "en": "Collapse",
+    "ja": "閉じる",
+    "ko": "접기",
+    "de": "Schließen",
+    "fr": "Réduire",
+    "es": "Cerrar",
+    "it": "Chiudi"
+  },
+  "展开光学滤镜": {
+    "zh-Hant": "展開光學濾鏡",
+    "en": "Expand optical filters",
+    "ja": "光学フィルターを開く",
+    "ko": "광학 필터 펼치기",
+    "de": "Optische Filter öffnen",
+    "fr": "Ouvrir filtres optiques",
+    "es": "Abrir filtros ópticos",
+    "it": "Apri filtri ottici"
+  },
+  "收起光学滤镜": {
+    "zh-Hant": "收起光學濾鏡",
+    "en": "Collapse optical filters",
+    "ja": "光学フィルターを閉じる",
+    "ko": "광학 필터 접기",
+    "de": "Optische Filter schließen",
+    "fr": "Réduire filtres optiques",
+    "es": "Cerrar filtros ópticos",
+    "it": "Chiudi filtri ottici"
+  },
+  "展开胶卷陈列柜": {
+    "zh-Hant": "展開底片陳列櫃",
+    "en": "Expand film cabinet",
+    "ja": "フィルム棚を開く",
+    "ko": "필름 캐비닛 펼치기",
+    "de": "Filmregal öffnen",
+    "fr": "Ouvrir cabinet à films",
+    "es": "Abrir gabinete de películas",
+    "it": "Apri vetrina pellicole"
+  },
+  "收起胶卷陈列柜": {
+    "zh-Hant": "收起底片陳列櫃",
+    "en": "Collapse film cabinet",
+    "ja": "フィルム棚を閉じる",
+    "ko": "필름 캐비닛 접기",
+    "de": "Filmregal schließen",
+    "fr": "Réduire cabinet à films",
+    "es": "Cerrar gabinete de películas",
+    "it": "Chiudi vetrina pellicole"
+  },
+  "未装": {
+    "zh-Hant": "未裝",
+    "en": "Preview",
+    "ja": "試着",
+    "ko": "미장착",
+    "de": "Vorschau",
+    "fr": "Aperçu",
+    "es": "Vista",
+    "it": "Anteprima"
+  },
+  "装上": {
+    "zh-Hant": "裝上",
+    "en": "Mount",
+    "ja": "装着",
+    "ko": "장착",
+    "de": "Ansetzen",
+    "fr": "Monter",
+    "es": "Montar",
+    "it": "Monta"
+  },
+  "已装": {
+    "zh-Hant": "已裝",
+    "en": "Mounted",
+    "ja": "装着済",
+    "ko": "장착됨",
+    "de": "Montiert",
+    "fr": "Monté",
+    "es": "Montado",
+    "it": "Montato"
+  },
+  "✓ 已装": {
+    "zh-Hant": "✓ 已裝",
+    "en": "✓ Mounted",
+    "ja": "✓ 装着済",
+    "ko": "✓ 장착됨",
+    "de": "✓ Montiert",
+    "fr": "✓ Monté",
+    "es": "✓ Montado",
+    "it": "✓ Montato"
+  },
+  "日景": {
+    "zh-Hant": "日景",
+    "en": "Daylight",
+    "ja": "昼景",
+    "ko": "주간",
+    "de": "Tageslicht",
+    "fr": "Jour",
+    "es": "Día",
+    "it": "Giorno"
+  },
+  "夜景": {
+    "zh-Hant": "夜景",
+    "en": "Night",
+    "ja": "夜景",
+    "ko": "야간",
+    "de": "Nacht",
+    "fr": "Nuit",
+    "es": "Noche",
+    "it": "Notte"
+  },
+  "底片": {
+    "zh-Hant": "底片",
+    "en": "My Shot",
+    "ja": "撮影済",
+    "ko": "내 사진",
+    "de": "Mein Foto",
+    "fr": "Ma photo",
+    "es": "Mi foto",
+    "it": "Mia foto"
+  },
+  "卸下滤镜": {
+    "zh-Hant": "卸下濾鏡",
+    "en": "Remove Filter",
+    "ja": "外す",
+    "ko": "필터 제거",
+    "de": "Abnehmen",
+    "fr": "Retirer",
+    "es": "Quitar",
+    "it": "Rimuovi"
+  },
+  "使用无滤镜": {
+    "zh-Hant": "使用無濾鏡",
+    "en": "Use Bare Lens",
+    "ja": "フィルターなしで使用",
+    "ko": "필터 없이 사용",
+    "de": "Ohne Filter nutzen",
+    "fr": "Sans filtre",
+    "es": "Usar sin filtro",
+    "it": "Usa senza filtro"
+  },
+  "旋入 %@": {
+    "zh-Hant": "旋入 %@",
+    "en": "Mount %@",
+    "ja": "%@ を装着",
+    "ko": "%@ 장착",
+    "de": "%@ ansetzen",
+    "fr": "Monter %@",
+    "es": "Montar %@",
+    "it": "Monta %@"
+  },
+  "黄镜": {
+    "zh-Hant": "黃鏡",
+    "en": "Yellow",
+    "ja": "黄",
+    "ko": "황색",
+    "de": "Gelb",
+    "fr": "Jaune",
+    "es": "Amarillo",
+    "it": "Giallo"
+  },
+  "橙镜": {
+    "zh-Hant": "橙鏡",
+    "en": "Orange",
+    "ja": "橙",
+    "ko": "주황",
+    "de": "Orange",
+    "fr": "Orange",
+    "es": "Naranja",
+    "it": "Arancio"
+  },
+  "红镜": {
+    "zh-Hant": "紅鏡",
+    "en": "Red",
+    "ja": "赤",
+    "ko": "적색",
+    "de": "Rot",
+    "fr": "Rouge",
+    "es": "Rojo",
+    "it": "Rosso"
+  },
+  "绿镜": {
+    "zh-Hant": "綠鏡",
+    "en": "Green",
+    "ja": "緑",
+    "ko": "녹색",
+    "de": "Grün",
+    "fr": "Vert",
+    "es": "Verde",
+    "it": "Verde"
+  },
+  "黑柔": {
+    "zh-Hant": "黑柔",
+    "en": "Mist",
+    "ja": "ミスト",
+    "ko": "미스트",
+    "de": "Mist",
+    "fr": "Brume",
+    "es": "Bruma",
+    "it": "Diffus."
+  },
+  "星芒": {
+    "zh-Hant": "星芒",
+    "en": "Star",
+    "ja": "クロス",
+    "ko": "스타",
+    "de": "Stern",
+    "fr": "Étoile",
+    "es": "Estrella",
+    "it": "Stella"
+  },
+  "492nm 长通": {
+    "zh-Hant": "492nm 長通",
+    "en": "492nm Longpass",
+    "ja": "492nm 長波長透過",
+    "ko": "492nm 롱패스",
+    "de": "492nm Langpass",
+    "fr": "492nm Passe-haut",
+    "es": "492nm Paso largo",
+    "it": "492nm Passa-lungo"
+  },
+  "555nm 长通": {
+    "zh-Hant": "555nm 長通",
+    "en": "555nm Longpass",
+    "ja": "555nm 長波長透過",
+    "ko": "555nm 롱패스",
+    "de": "555nm Langpass",
+    "fr": "555nm Passe-haut",
+    "es": "555nm Paso largo",
+    "it": "555nm Passa-lungo"
+  },
+  "600nm 长通": {
+    "zh-Hant": "600nm 長通",
+    "en": "600nm Longpass",
+    "ja": "600nm 長波長透過",
+    "ko": "600nm 롱패스",
+    "de": "600nm Langpass",
+    "fr": "600nm Passe-haut",
+    "es": "600nm Paso largo",
+    "it": "600nm Passa-lungo"
+  },
+  "532nm 带通": {
+    "zh-Hant": "532nm 帶通",
+    "en": "532nm Bandpass",
+    "ja": "532nm バンドパス",
+    "ko": "532nm 밴드패스",
+    "de": "532nm Bandpass",
+    "fr": "532nm Passe-bande",
+    "es": "532nm Paso banda",
+    "it": "532nm Passa-banda"
+  },
+  "1/4 黑柔漫射": {
+    "zh-Hant": "1/4 黑柔漫射",
+    "en": "1/4 Optical Mist",
+    "ja": "1/4 光学ミスト",
+    "ko": "1/4 광학 미스트",
+    "de": "1/4 Optik-Mist",
+    "fr": "1/4 Brume optique",
+    "es": "1/4 Bruma óptica",
+    "it": "1/4 Diffusione ottica"
+  },
+  "4线十字衍射": {
+    "zh-Hant": "4線十字繞射",
+    "en": "4-Pt Cross Star",
+    "ja": "4本クロス星芒",
+    "ko": "4선 크로스 스타",
+    "de": "4-Strahl-Stern",
+    "fr": "Étoile 4 branches",
+    "es": "Estrella 4 puntas",
+    "it": "Stella a 4 punte"
+  },
+  "蓝天": {
+    "zh-Hant": "藍天",
+    "en": "Blue Sky",
+    "ja": "青空",
+    "ko": "푸른 하늘",
+    "de": "Blauer Himmel",
+    "fr": "Ciel bleu",
+    "es": "Cielo azul",
+    "it": "Cielo blu"
+  },
+  "肤色": {
+    "zh-Hant": "膚色",
+    "en": "Skin Tone",
+    "ja": "肌調",
+    "ko": "피부톤",
+    "de": "Hautton",
+    "fr": "Carnation",
+    "es": "Tono de piel",
+    "it": "Incarnato"
+  },
+  "绿叶": {
+    "zh-Hant": "綠葉",
+    "en": "Foliage",
+    "ja": "緑葉",
+    "ko": "녹엽",
+    "de": "Laub",
+    "fr": "Feuillage",
+    "es": "Follaje",
+    "it": "Fogliame"
+  },
+  "暖肤": {
+    "zh-Hant": "暖膚",
+    "en": "Warm Skin",
+    "ja": "暖肌",
+    "ko": "따뜻한 피부",
+    "de": "Warme Haut",
+    "fr": "Peau chaude",
+    "es": "Piel cálida",
+    "it": "Pelle calda"
+  },
+  "薄雾": {
+    "zh-Hant": "薄霧",
+    "en": "Haze",
+    "ja": "霞み",
+    "ko": "연무",
+    "de": "Dunst",
+    "fr": "Brume",
+    "es": "Bruma",
+    "it": "Foschia"
+  },
+  "砖石/云层": {
+    "zh-Hant": "磚石/雲層",
+    "en": "Brick / Clouds",
+    "ja": "煉瓦・雲",
+    "ko": "벽돌/구름",
+    "de": "Ziegel / Wolken",
+    "fr": "Brique / Nuages",
+    "es": "Ladrillo / Nubes",
+    "it": "Mattoni / Nuvole"
+  },
+  "红唇/暖肤": {
+    "zh-Hant": "紅唇/暖膚",
+    "en": "Lips / Warm Skin",
+    "ja": "唇・暖肌",
+    "ko": "입술/피부",
+    "de": "Lippen / Haut",
+    "fr": "Lèvres / Peau",
+    "es": "Labios / Piel",
+    "it": "Labbra / Pelle"
+  },
+  "人像立体": {
+    "zh-Hant": "人像立體",
+    "en": "Portrait Depth",
+    "ja": "人物立体感",
+    "ko": "인물 입체감",
+    "de": "Porträt-Tiefe",
+    "fr": "Relief portrait",
+    "es": "Relieve retrato",
+    "it": "Profondità ritratto"
+  },
+  "红唇": {
+    "zh-Hant": "紅唇",
+    "en": "Red Lips",
+    "ja": "唇色",
+    "ko": "입술색",
+    "de": "Lippen",
+    "fr": "Lèvres",
+    "es": "Labios",
+    "it": "Labbra"
+  },
+  "高光辉光": {
+    "zh-Hant": "高光輝光",
+    "en": "Highlight Bloom",
+    "ja": "ハイライト滲み",
+    "ko": "하이라이트 글로우",
+    "de": "Spitzlicht-Halo",
+    "fr": "Halo hautes lumières",
+    "es": "Halo de altas luces",
+    "it": "Alone alte luci"
+  },
+  "肤质柔化": {
+    "zh-Hant": "膚質柔化",
+    "en": "Soft Skin",
+    "ja": "肌質柔化",
+    "ko": "피부 결 보정",
+    "de": "Weiche Haut",
+    "fr": "Peau adoucie",
+    "es": "Piel suave",
+    "it": "Pelle morbida"
+  },
+  "暗部黑位": {
+    "zh-Hant": "暗部黑位",
+    "en": "Deep Blacks",
+    "ja": "黒の締まり",
+    "ko": "암부 블랙",
+    "de": "Tiefe Schwärzen",
+    "fr": "Noirs profonds",
+    "es": "Negros profundos",
+    "it": "Neri profondi"
+  },
+  "点光源星芒": {
+    "zh-Hant": "點光源星芒",
+    "en": "4-Pt Starbursts",
+    "ja": "点光源クロス",
+    "ko": "점광원 스타버스트",
+    "de": "Punktlicht-Sterne",
+    "fr": "Étoiles ponctuelles",
+    "es": "Estrellas puntuales",
+    "it": "Stelle puntiformi"
+  },
+  "夜景氛围": {
+    "zh-Hant": "夜景氛圍",
+    "en": "Night Glow",
+    "ja": "夜景ムード",
+    "ko": "야경 분위기",
+    "de": "Nachtstimmung",
+    "fr": "Ambiance nuit",
+    "es": "Ambiente nocturno",
+    "it": "Atmosfera notturna"
+  },
+  "影调反差": {
+    "zh-Hant": "影調反差",
+    "en": "Tonal Contrast",
+    "ja": "階調コントラスト",
+    "ko": "계조 대비",
+    "de": "Tonwertkontrast",
+    "fr": "Contraste tonal",
+    "es": "Contraste tonal",
+    "it": "Contrasto tonale"
+  },
+  "全可见光谱直通，忠实呈现当前胶卷原始影调与银盐颗粒": {
+    "zh-Hant": "全可見光譜直通，忠實呈現當前底片原始影調與銀鹽顆粒",
+    "en": "Full visible spectrum pass-through preserving the native silver-gelatin curve and grain.",
+    "ja": "全可視光を透過し、選択中フィルム本来の階調と銀塩粒状を忠実に描写します。",
+    "ko": "가시광선 전 대역을 통과시켜 선택한 필름 본연의 계조와 은염 입자를 그대로 보존합니다.",
+    "de": "Volles sichtbares Spektrum für den unverfälschten Charakter der gewählten Emulsion.",
+    "fr": "Spectre visible intégral préservant fidèlement la courbe et le grain du film.",
+    "es": "Espectro visible completo que conserva fielmente la curva y el grano originales.",
+    "it": "Spettro visibile integrale per preservare la curva e la grana originali."
+  },
+  "轻压蓝天凸显白云、轻微削减远景薄雾，日常街拍最百搭的常挂滤镜": {
+    "zh-Hant": "輕壓藍天凸顯白雲、輕微削減遠景薄霧，日常街拍最百搭的常掛濾鏡",
+    "en": "Gently darkens blue skies, separates clouds, and cuts distant haze—the classic everyday street glass.",
+    "ja": "青空を程よく落とし白雲を際立たせ、遠景の霞みを抑える定番スナップ用フィルター。",
+    "ko": "푸른 하늘을 부드럽게 눌러 구름을 살리고 원경 연무를 줄여주는 일상 스트리트 기본 필터.",
+    "de": "Dunkelt blauen Himmel sanft ab, hebt Wolken hervor und mindert Dunst im Alltag.",
+    "fr": "Assombrit doucement le ciel bleu, détache les nuages et réduit la brume au quotidien.",
+    "es": "Oscurece suavemente el cielo azul, separa nubes y reduce la bruma en calle diaria.",
+    "it": "Scurisce leggermente il cielo blu, stacca le nuvole e riduce la foschia quotidiana."
+  },
+  "显著压暗蓝天并强化云层与砖石肌理，同时柔化人像肤色瑕疵": {
+    "zh-Hant": "顯著壓暗藍天並強化雲層與磚石肌理，同時柔化人像膚色瑕疵",
+    "en": "Deepens skies and sculpts architectural brick & cloud relief while smoothing warm skin tones.",
+    "ja": "青空を深く落とし雲と建築の質感を強調しつつ、肌の細かなムラも滑らかに整えます。",
+    "ko": "하늘을 깊게 눌러 구름과 건축 질감을 강조하고 따뜻한 피부 톤을 매끄럽게 정리합니다.",
+    "de": "Vertieft den Himmel, betont Mauerwerk und Wolken und glättet warme Hauttöne.",
+    "fr": "Assombrit nettement le ciel, sculpte briques et nuages tout en adoucissant la peau.",
+    "es": "Oscurece el cielo y esculpe ladrillo y nubes mientras suaviza la piel cálida.",
+    "it": "Scurisce il cielo ed esalta mattoni e nuvole ammorbidendo gli incarnati caldi."
+  },
+  "强力滤除蓝绿光：天空压至暴风墨黑、建筑反差凌厉，暖肤红唇亮如瓷白": {
+    "zh-Hant": "強力濾除藍綠光：天空壓至暴風墨黑、建築反差凌厲，暖膚紅唇亮如瓷白",
+    "en": "Cuts blue-green light aggressively: storm-black skies, razor architectural contrast, luminous porcelain skin.",
+    "ja": "青・緑光を強く遮断し、空を漆黒に落として建築の陰影と磁器のような肌を際立たせます。",
+    "ko": "청록광을 강력히 차단해 하늘을 폭풍처럼 어둡게 누르고 건축 대비와 도자기 같은 피부를 강조합니다.",
+    "de": "Sperrt Blau-Grün stark ab: sturmschwarzer Himmel, harter Kontrast, leuchtende Haut.",
+    "fr": "Coupe fortement bleu et vert : ciels noirs d'orage, contrastes vifs et peau lumineuse.",
+    "es": "Filtra azul y verde con fuerza: cielos negros de tormenta, alto contraste y piel luminosa.",
+    "it": "Blocca luce blu-verde: cieli neri da tempesta, contrasto netto e pelle luminosa."
+  },
+  "532nm 绿带通：提亮绿叶草地层次，同时压深唇色、雕琢细腻人像立体感": {
+    "zh-Hant": "532nm 綠帶通：提亮綠葉草地層次，同時壓深唇色、雕琢細膩人像立體感",
+    "en": "532nm green bandpass: opens lush foliage tones while darkening lips for sculpted natural portraits.",
+    "ja": "532nm緑帯域を透過し、木々の階調を明るく引き出しながら唇と肌の立体感を自然に描写。",
+    "ko": "532nm 녹색 대역 통과로 잎사귀 계조를 살리고 입술과 인물의 자연스러운 입체감을 조각합니다.",
+    "de": "532nm-Grünbandpass: hebt Laubzeichnung hervor und modelliert natürliche Porträttiefe.",
+    "fr": "Passe-bande vert 532nm : illumine le feuillage et sculpte des portraits naturels.",
+    "es": "Paso banda verde 532nm: ilumina el follaje y esculpe retratos naturales.",
+    "it": "Passa-banda verde 532nm: apre i toni del fogliame e scolpisce ritratti naturali."
+  },
+  "微粒光学漫射：在高光与灯源边缘柔化出电影感辉光，暗部黑位依然扎实": {
+    "zh-Hant": "微粒光學漫射：在高光與燈源邊緣柔化出電影感輝光，暗部黑位依然紮實",
+    "en": "Micro-particulate optical diffusion blooms highlights and night lamps while keeping deep blacks intact.",
+    "ja": "微粒子光学拡散でハイライトと街灯にシネマティックな滲みを生みつつ黒の締まりを保持。",
+    "ko": "미세 광학 확산으로 하이라이트와 야간 조명에 영화적 글로우를 더하면서 암부 블랙을 유지합니다.",
+    "de": "Optische Mikrodiffusion erzeugt filmischen Lichthof um Spitzlichter bei tiefen Schwärzen.",
+    "fr": "Diffusion optique créant un halo cinématographique sur les hautes lumières tout en gardant des noirs denses.",
+    "es": "Difusión óptica que crea halos cinematográficos en luces altas manteniendo negros profundos.",
+    "it": "Diffusione ottica che avvolge le alte luci in un alone cinematografico preservando i neri."
+  },
+  "精密十字刻槽光学玻璃：夜景路灯、霓虹与水面反光点自然绽放四芒星光": {
+    "zh-Hant": "精密十字刻槽光學玻璃：夜景路燈、霓虹與水面反光點自然綻放四芒星光",
+    "en": "Precision cross-etched optical glass turns night lamps, neon, and water glints into crisp 4-point stars.",
+    "ja": "精密クロス刻線ガラスが街灯・ネオン・水面の反射にシャープな4本星芒を描きます。",
+    "ko": "정밀 크로스 각인 광학 유리가 가로등·네온·수면 반사에 선명한 4선 별빛을 피워냅니다.",
+    "de": "Präzisions-Kreuzschliffglas verwandelt Straßenlampen und Reflexe in klare 4-Strahl-Sterne.",
+    "fr": "Verre gravé en croix transformant lampadaires, néons et reflets en étoiles nettes à 4 branches.",
+    "es": "Vidrio óptico grabado en cruz que convierte farolas, neones y reflejos en estrellas de 4 puntas.",
+    "it": "Vetro ottico inciso a croce che trasforma lampioni, neon e riflessi in stelle nitide a 4 punte."
+  },
+  "即影展片": {
+    "zh-Hant": "即影展片",
+    "en": "Instant Plate",
+    "ja": "インスタント",
+    "ko": "인스턴트",
+    "de": "Sofortbild",
+    "fr": "Instantané",
+    "es": "Instantánea",
+    "it": "Istantanea"
+  },
+  "即影展片（经典厚底留白手写卡）": {
+    "zh-Hant": "即影展片（經典厚底留白手寫卡）",
+    "en": "Instant Plate (Classic Weighted Bottom Margin Card)",
+    "ja": "インスタント台紙（クラシック下余白カード）",
+    "ko": "인스턴트 플레이트 (클래식 하단 여백 카드)",
+    "de": "Sofortbild-Karte (Klassischer breiter Unterrand)",
+    "fr": "Plaque Instantanée (Marge inférieure classique)",
+    "es": "Placa Instantánea (Tarjeta de margen inferior clásico)",
+    "it": "Lastra Istantanea (Margine inferiore classico)"
   }
 }

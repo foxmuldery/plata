@@ -465,7 +465,7 @@ enum class PrintMatStyle(
     FILM_STRIP("135 齿孔", "135 胶片齿孔片边（Ag47 片号暗刻）", isDarkMount = true, supportsExhibitionPlaque = false),
     OBSIDIAN_MAT("暗房黑卡", "暗房黑卡（深炭哑光博物馆黑卡纸）", isDarkMount = true, supportsExhibitionPlaque = true),
     DOUBLE_RULE("典藏双线", "典藏双线（温润巴莱塔画册双细线框）"),
-    INSTANT_PLATE("拍立得", "拍立得展片（经典厚底留白手写卡）");
+    INSTANT_PLATE("即影展片", "即影展片（经典厚底留白手写卡）");
 
     fun next(): PrintMatStyle {
         val all = entries
