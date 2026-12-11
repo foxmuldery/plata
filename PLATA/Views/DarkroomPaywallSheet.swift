@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 
 /// Refined German-industrial micro-plaque badge indicating an Ag47+ locked item that remains 100% live-previewable.
@@ -93,6 +94,7 @@ struct DarkroomPaywallSheet: View {
     @EnvironmentObject private var storeManager: StoreManager
     @ObservedObject private var l10n = PlataL10n.shared
     @State private var activeShowcase: Ag47FeatureShowcaseKind? = nil
+    @State private var showOfferCodeRedemption = false
 
     private let warmTitanium = Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0)
 
@@ -107,6 +109,20 @@ struct DarkroomPaywallSheet: View {
     private var localizedRegularPriceLabel: String {
         let isZh = l10n.activeLocale == .zhHans || l10n.activeLocale == .zhHant
         return isZh ? "¥68" : "$14.99"
+    }
+
+    private var redeemOfferLabel: String {
+        switch l10n.activeLocale {
+        case .zhHans: return "兑换优惠码"
+        case .zhHant: return "兌換優惠碼"
+        case .ja:     return "コード引き換え"
+        case .ko:     return "코드 교환"
+        case .de:     return "Code einlösen"
+        case .fr:     return "Utiliser un code"
+        case .es:     return "Canjear código"
+        case .it:     return "Riscatta codice"
+        default:      return "Redeem Code"
+        }
     }
 
     var body: some View {
@@ -335,13 +351,17 @@ struct DarkroomPaywallSheet: View {
                 .buttonStyle(MachinedButtonStyle())
                 .disabled(storeManager.isPurchasing)
 
-                HStack(spacing: 26) {
+                HStack(spacing: 18) {
                     Button(l10n.tr("恢复购买")) {
                         HapticEngine.shared.keyClick()
                         Task {
                             await storeManager.restorePurchases()
                             if storeManager.hasProAccess { dismiss() }
                         }
+                    }
+                    Button(redeemOfferLabel) {
+                        HapticEngine.shared.keyClick()
+                        showOfferCodeRedemption = true
                     }
                     Button(l10n.tr("继续免费试看")) {
                         HapticEngine.shared.keyClick()
@@ -364,6 +384,12 @@ struct DarkroomPaywallSheet: View {
         .presentationDetents([.large])
         .sheet(item: $activeShowcase) { kind in
             Ag47FeatureShowcaseSheet(kind: kind)
+        }
+        .offerCodeRedemption(isPresented: $showOfferCodeRedemption) { _ in
+            Task {
+                await storeManager.refreshEntitlements()
+                if storeManager.hasProAccess { dismiss() }
+            }
         }
         #if DEBUG
         .onAppear {
