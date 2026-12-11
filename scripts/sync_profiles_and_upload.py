@@ -8,6 +8,7 @@ install profiles locally, archive Release, export signed IPA, and upload to Appl
 import base64
 import json
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -65,13 +66,7 @@ def api(token: str, method: str, path: str, payload=None):
 
 def decode_profile_info(raw_bytes: bytes) -> dict:
     cms = subprocess.run(["security", "cms", "-D"], input=raw_bytes, capture_output=True, check=True)
-    plist_json = subprocess.run(
-        ["plutil", "-convert", "json", "-o", "-", "-"],
-        input=cms.stdout,
-        capture_output=True,
-        check=True,
-    )
-    return json.loads(plist_json.stdout.decode("utf-8"))
+    return plistlib.loads(cms.stdout)
 
 
 def recreate_profile(token: str, target: dict) -> dict:
@@ -152,16 +147,16 @@ def main():
     # Inject Release-only manual signing into a temporary copy? No, let's inject Release config cleanly into project.yml
     # only if not already present, or restore after upload so repo stays clean!
     patched = orig_yml.replace(
-        "        PRODUCT_BUNDLE_IDENTIFIER: com.plata.darkroom\n",
-        "        PRODUCT_BUNDLE_IDENTIFIER: com.plata.darkroom\n"
+        "        INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance: NO\n",
+        "        INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance: NO\n"
         "      configs:\n"
         "        Release:\n"
         "          CODE_SIGN_STYLE: Manual\n"
         f"          CODE_SIGN_IDENTITY: \"{DIST_CERT_SHA1}\"\n"
         f"          PROVISIONING_PROFILE_SPECIFIER: \"{app_prof}\"\n",
     ).replace(
-        "        PRODUCT_BUNDLE_IDENTIFIER: com.plata.darkroom.widgets\n",
-        "        PRODUCT_BUNDLE_IDENTIFIER: com.plata.darkroom.widgets\n"
+        "        LD_RUNPATH_SEARCH_PATHS: \"$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks\"\n",
+        "        LD_RUNPATH_SEARCH_PATHS: \"$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks\"\n"
         "      configs:\n"
         "        Release:\n"
         "          CODE_SIGN_STYLE: Manual\n"

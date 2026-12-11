@@ -27,6 +27,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.plata.darkroom
+        TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: PLATA/Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: PLATA/Resources/PLATA.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -66,6 +67,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.plata.darkroom.widgets
+        TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: Ag47WidgetsExtension/Info.plist
         CODE_SIGN_ENTITLEMENTS: Ag47WidgetsExtension/Ag47WidgetsExtension.entitlements
         GENERATE_INFOPLIST_FILE: NO
