@@ -888,7 +888,7 @@ class Camera2Controller(
         val rSurface = lifecycle.currentImageReader()?.surface ?: return false
         if (!isCapturing.compareAndSet(false, true)) return false
         val rawAllowed = shouldUseRawForCurrentShot()
-        val captureRaw = rawAllowed && (captureSourceMode == CaptureSourceMode.FORCE_RAW || saveRawDngToGallery)
+        val captureRaw = rawAllowed && saveRawDngToGallery
         val rawSurface = if (captureRaw) lifecycle.currentRawImageReader()?.surface else null
         val shotSessionGen = lifecycle.currentSessionGeneration()
         val shotGeneration = lifecycle.currentCaptureGeneration()
@@ -1070,6 +1070,10 @@ class Camera2Controller(
     }
 
     private fun writeDngAndCloseImage(rawImage: Image, captureResult: TotalCaptureResult, snapshot: RawWriteSnapshot) {
+        if (!saveRawDngToGallery) {
+            runCatching { rawImage.close() }
+            return
+        }
         if (snapshot.generation != lifecycle.currentCaptureGeneration()) {
             runCatching { rawImage.close() }
             return

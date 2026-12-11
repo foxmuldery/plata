@@ -2619,7 +2619,8 @@ struct CameraScreenView: View {
         let maxAutoGain = opticalPrefs.activeMaxAutoGain
         let useSpectral = opticalPrefs.spectralEngineEnabled
         let captureMode = opticalPrefs.captureSourceMode
-        let saveDNG = (camera.hardwareTier == .flagshipAdaptive) && opticalPrefs.saveRawDNGToPhotos
+        let keepColorOriginal = opticalPrefs.saveRawDNGToPhotos
+        let saveDNG = (camera.hardwareTier == .flagshipAdaptive) && keepColorOriginal
         let activeFocusPt = opticalFocusPoint
 
         // Advance classic 36-frame mechanical counter
@@ -2673,10 +2674,13 @@ struct CameraScreenView: View {
                         toningCode: stock.params.toning.rawValue,
                         preset: .archiveFull
                     )
+                    let rawDNGToSave = saveDNG ? bundle.rawDNGData : nil
+                    let colorOriginalToSave: UIImage? = (keepColorOriginal && rawDNGToSave == nil) ? rawNegative : nil
                     try await MonochromeEngine.shared.saveToPhotoLibrary(
                         printImage,
                         metadata: meta,
-                        pairedRawDNG: saveDNG ? bundle.rawDNGData : nil
+                        pairedRawDNG: rawDNGToSave,
+                        pairedColorOriginal: colorOriginalToSave
                     )
                     let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
                     LaunchDiagnosticsLogger.shared.log(category: "Capture", "Saved monochrome print \(stock.code) [\(bundle.pipelineTag)] (\(filter.rawValue), \(format.rawValue)) in \(ms)ms")

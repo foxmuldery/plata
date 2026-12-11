@@ -3200,7 +3200,28 @@ struct DarkroomScreenView: View {
         }.value
         if let rendered {
             lastExportedPrintImage = rendered
-            LaunchDiagnosticsLogger.shared.log(category: "PrintRoom", "Rendered share print (\(snapshotPreset.rawValue), mat=\(snapshotParams.effectiveMatStyle.rawValue), aspect=\(snapshotCrop.aspect.rawValue))")
+            let shareMeta = PrintExportMetadata(
+                stockCode: baseStock.code,
+                filterCode: snapshotFilter.rawValue,
+                toningCode: snapshotParams.toning.rawValue,
+                preset: snapshotPreset
+            )
+            do {
+                try await MonochromeEngine.shared.saveToPhotoLibrary(rendered, metadata: shareMeta)
+                LaunchDiagnosticsLogger.shared.log(
+                    category: "PrintRoom",
+                    "Rendered & saved share print to Photos (\(snapshotPreset.rawValue), mat=\(snapshotParams.effectiveMatStyle.rawValue), aspect=\(snapshotCrop.aspect.rawValue))"
+                )
+                await MainActor.run {
+                    showStatus(l10n.tr("成片已同步保存至相册"))
+                }
+            } catch {
+                LaunchDiagnosticsLogger.shared.log(
+                    category: "PrintRoom",
+                    level: .warning,
+                    "Share print local photo save skipped: \(error.localizedDescription)"
+                )
+            }
         }
         return rendered
     }

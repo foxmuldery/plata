@@ -156,6 +156,26 @@ struct RecipeShareSheet: View {
                         )
                         HapticEngine.shared.keyClick()
                         shareItem = ShareableImage(image: card)
+                        let meta = PrintExportMetadata(
+                            stockCode: currentPayload.displayTitle,
+                            filterCode: activeFilter.rawValue,
+                            toningCode: params.toning.rawValue,
+                            preset: .social1440
+                        )
+                        Task {
+                            do {
+                                try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
+                                await MainActor.run {
+                                    showToast(l10n.tr("成片已同步保存至相册"))
+                                }
+                            } catch {
+                                LaunchDiagnosticsLogger.shared.log(
+                                    category: "RecipeShare",
+                                    level: .warning,
+                                    "Shared recipe card local save skipped: \(error.localizedDescription)"
+                                )
+                            }
+                        }
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "square.and.arrow.up")

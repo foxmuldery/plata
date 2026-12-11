@@ -376,6 +376,23 @@ struct DiagnosticsAboutSheet: View {
 
             panelDivider
 
+            knurledToggleRow(
+                title: l10n.tr("保留彩色原片"),
+                subtitle: l10n.tr("拍摄时同步保存彩色原片至相册（关闭仅存黑白，暗房底片库不受影响）"),
+                isOn: Binding(
+                    get: { opticalPrefs.saveRawDNGToPhotos },
+                    set: { newValue in
+                        opticalPrefs.saveRawDNGToPhotos = newValue
+                        HapticEngine.shared.switchSnap()
+                        SoundEngine.shared.playSwitchSnap()
+                        LaunchDiagnosticsLogger.shared.log(category: "Settings", "Keep color original toggled: \(newValue ? "ON" : "OFF")")
+                        reloadSessions()
+                    }
+                )
+            )
+
+            panelDivider
+
             // Retained #2: Orientation detent selector (自动 / 竖屏 / 横屏)
             HStack(spacing: 10) {
                 Text(l10n.tr("拍摄方向"))

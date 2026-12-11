@@ -638,13 +638,28 @@ private fun PlataAppRoot(
                         negativeCount = updatedFiles.size
                         activeNegativeIndex = 0
                         val exportParams = params.copy(grainSeed = capturedSeed, showOriginal = false)
+                        val shouldSaveColorJpegFallback = saveRawDngEnabled &&
+                            (!isRawSensorSupported || captureSourceMode == CaptureSourceMode.PROCESSED)
                         val exportRes = withContext(Dispatchers.IO) {
                             runCatching {
-                                PlataOffscreenExporter.renderAndExportPrint(
+                                val res = PlataOffscreenExporter.renderAndExportPrint(
                                     context = context,
                                     sourceBitmap = savedBmp,
                                     params = exportParams
                                 )
+                                if (shouldSaveColorJpegFallback) {
+                                    runCatching {
+                                        PlataOffscreenExporter.saveStandaloneBitmapToGallery(
+                                            context = context,
+                                            bitmap = savedBmp,
+                                            fileNamePrefix = "Ag47_COLOR_${exportParams.baseRecipeName}",
+                                            saveToGallery = true
+                                        )
+                                    }.onFailure { err ->
+                                        diagnostics.log("Capture", "Standalone color original archive skipped: ${err.message}", level = "WARN")
+                                    }
+                                }
+                                res
                             }
                         }
                         if (exportRes.isSuccess) {
@@ -1276,7 +1291,7 @@ private fun PlataAppRoot(
                                         context = context,
                                         bitmap = card,
                                         fileNamePrefix = "Ag47_CARD_${payload.displayTitle()}",
-                                        saveToGallery = false
+                                        saveToGallery = true
                                     )
                                 } catch (t: Throwable) {
                                     diagnostics.log("Export", "Recipe card share staging failed: ${t.message}", level = "ERROR")
@@ -2931,13 +2946,14 @@ private fun PlataAppRoot(
                                         exportPreset = exportPreset,
                                         plaque = plaque,
                                         cropTransform = snapshotCrop,
-                                        saveToGallery = false
+                                        saveToGallery = true
                                     )
                                 }.getOrNull()
                             }
                             isPreparingShare = false
                             if (result != null) {
-                                diagnostics.log("PrintRoom", "Rendered share print ${result.fileName} (${result.width}x${result.height}, mat=${cleanParams.effectiveMatStyle.name})")
+                                diagnostics.log("PrintRoom", "Rendered & saved share print ${result.fileName} (${result.width}x${result.height}, mat=${cleanParams.effectiveMatStyle.name})")
+                                postBanner(PlataL10n.tr("成片已同步保存至相册", appLanguage))
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "image/jpeg"
                                     putExtra(Intent.EXTRA_STREAM, result.shareUri)

@@ -728,6 +728,13 @@ fun DiagnosticsSheet(
                             onCheckedChange = onToggleHorizonLevel
                         )
                         PanelHairline()
+                        SkeuomorphicToggleRow(
+                            title = tr("保留彩色原片"),
+                            subtitle = tr("拍摄时同步保存彩色原片至相册（关闭仅存黑白，暗房底片库不受影响）"),
+                            checked = saveRawDngEnabled,
+                            onCheckedChange = onToggleSaveRawDng
+                        )
+                        PanelHairline()
 
                         // Shooting Orientation 3-Way CNC Selector
                         Column(

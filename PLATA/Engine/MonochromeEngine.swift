@@ -1101,7 +1101,8 @@ final class MonochromeEngine: @unchecked Sendable {
     func saveToPhotoLibrary(
         _ image: UIImage,
         metadata: PrintExportMetadata = PrintExportMetadata(),
-        pairedRawDNG: Data? = nil
+        pairedRawDNG: Data? = nil,
+        pairedColorOriginal: UIImage? = nil
     ) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
@@ -1121,8 +1122,8 @@ final class MonochromeEngine: @unchecked Sendable {
                 photoOpts.uniformTypeIdentifier = UTType.jpeg.identifier
                 req.addResource(with: .photo, data: jpegData, options: photoOpts)
             }
-            // If user opted in to archive the untouched DNG negative, persist it cleanly in background
-            // as an independent RAW asset so Photos never rejects mismatched dimensions with error 3300.
+            // If user opted in to keep the color original, persist untouched DNG (preferred) or
+            // full-color sRGB JPEG cleanly in background as an independent Photos asset.
             if let dngData = pairedRawDNG, !dngData.isEmpty {
                 let rawFilename = "Ag47_RAW_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).dng"
                 Task.detached(priority: .background) {
@@ -1139,6 +1140,29 @@ final class MonochromeEngine: @unchecked Sendable {
                             category: "Photos",
                             level: .warning,
                             "Standalone DNG archive skipped: \(error.localizedDescription)"
+                        )
+                    }
+                }
+            } else if let colorOriginal = pairedColorOriginal {
+                let colorFilename = "Ag47_COLOR_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).jpg"
+                Task.detached(priority: .background) { [self] in
+                    let colorData: Data? = autoreleasepool {
+                        self.encodeColorManagedSRGBJPEG(colorOriginal, quality: 0.94, metadata: metadata)
+                    }
+                    guard let colorData else { return }
+                    do {
+                        try await PHPhotoLibrary.shared().performChanges {
+                            let colorReq = PHAssetCreationRequest.forAsset()
+                            let colorOpts = PHAssetResourceCreationOptions()
+                            colorOpts.uniformTypeIdentifier = UTType.jpeg.identifier
+                            colorOpts.originalFilename = colorFilename
+                            colorReq.addResource(with: .photo, data: colorData, options: colorOpts)
+                        }
+                    } catch {
+                        LaunchDiagnosticsLogger.shared.log(
+                            category: "Photos",
+                            level: .warning,
+                            "Standalone color original archive skipped: \(error.localizedDescription)"
                         )
                     }
                 }
