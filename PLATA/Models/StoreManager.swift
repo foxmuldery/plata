@@ -116,6 +116,7 @@ final class StoreManager: ObservableObject {
     private let lastReviewVersionKey = "plata_last_review_prompt_version_v1"
     private let simulateFreeTierKey = "ag47_simulate_free_tier_preview_v1"
     private var updatesTask: Task<Void, Never>?
+    private var promotedIntentsTask: Task<Void, Never>?
 
     /// True when commercial gates are actively enforced (either production `paywallEnabled` OR QA simulation mode).
     var isPaywallEnforced: Bool {
@@ -224,6 +225,7 @@ final class StoreManager: ObservableObject {
             return
         }
         updatesTask = listenForTransactions()
+        promotedIntentsTask = listenForPromotedPurchaseIntents()
         Task {
             await loadProducts()
             await refreshEntitlements()
@@ -232,6 +234,7 @@ final class StoreManager: ObservableObject {
 
     deinit {
         updatesTask?.cancel()
+        promotedIntentsTask?.cancel()
     }
 
     func recordDarkroomPrintUsed() {
@@ -341,6 +344,22 @@ final class StoreManager: ObservableObject {
                 if let tx = try? result.payloadValue {
                     await tx.finish()
                     await self?.refreshEntitlements()
+                }
+            }
+        }
+    }
+
+    /// Handles App Store Promoted In-App Purchase intents (StoreKit 2, iOS 16.4+)
+    /// so tapping `Ag47+` directly on the App Store product page completes smoothly in-app.
+    private func listenForPromotedPurchaseIntents() -> Task<Void, Never> {
+        Task { @MainActor [weak self] in
+            for await intent in PurchaseIntent.intents {
+                guard let self else { break }
+                guard intent.product.id == Self.darkroomProProductId else { continue }
+                self.product = intent.product
+                await self.refreshEntitlements()
+                if !self.isDarkroomUnlocked {
+                    _ = await self.purchaseDarkroomPro()
                 }
             }
         }
