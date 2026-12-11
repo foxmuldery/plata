@@ -96,6 +96,7 @@ struct PLATAApp: App {
             metalDeviceName: MonochromeEngine.shared.device?.name
         )
         LaunchDiagnosticsLogger.shared.log(category: "App", "PLATAApp initialized (orientation=\(OpticalPreferences.shared.screenOrientationMode.rawValue))")
+        AppReviewPrompter.shared.recordActiveDay()
     }
 
     var body: some Scene {
@@ -174,6 +175,7 @@ struct PLATAApp: App {
                     if let pending = Ag47PendingActionStore.consume() {
                         handleDeepLink(pending)
                     }
+                    AppReviewPrompter.shared.recordActiveDay()
                     syncEcosystemBridge(immediate: false)
                     LaunchDiagnosticsLogger.shared.log(category: "Lifecycle", "Scene became active")
                 case .inactive:

@@ -113,7 +113,6 @@ final class StoreManager: ObservableObject {
 
     private let printsUsedKey = "plata_free_darkroom_prints_used_v1"
     private let totalPrintsKey = "plata_total_darkroom_prints_v1"
-    private let lastReviewVersionKey = "plata_last_review_prompt_version_v1"
     private let simulateFreeTierKey = "ag47_simulate_free_tier_preview_v1"
     private var updatesTask: Task<Void, Never>?
     private var promotedIntentsTask: Task<Void, Never>?
@@ -249,24 +248,6 @@ final class StoreManager: ObservableObject {
     func resetSimulatedTrialPrints() {
         freePrintsUsed = 0
         UserDefaults.standard.set(0, forKey: printsUsedKey)
-    }
-
-    /// Pure gentle review gate: only fires once per version after the user has completed
-    /// at least 3 darkroom prints (or saved a custom recipe after at least 1 print).
-    /// Never fires on launch, camera cold start, or paywall sheets.
-    func shouldRequestGentleReview(isCustomRecipeSave: Bool = false) -> Bool {
-        let currentVersion = LaunchDiagnosticsLogger.appVersion
-        if UserDefaults.standard.string(forKey: lastReviewVersionKey) == currentVersion {
-            return false
-        }
-        if isCustomRecipeSave {
-            return totalSuccessfulPrints >= 1
-        }
-        return totalSuccessfulPrints >= 3
-    }
-
-    func markGentleReviewRequested() {
-        UserDefaults.standard.set(LaunchDiagnosticsLogger.appVersion, forKey: lastReviewVersionKey)
     }
 
     func loadProducts() async {

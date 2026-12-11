@@ -52,6 +52,7 @@ struct DiagnosticsAboutSheet: View {
                     }
                     hardwareControlsPanel
                     launchDiagnosticsPanel
+                    appStoreReviewPanel
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
@@ -811,6 +812,61 @@ struct DiagnosticsAboutSheet: View {
         .padding(.top, 10)
         .padding(.bottom, 14)
         .background(AnodizedDeckBackground(topHairline: true))
+    }
+
+    private var appStoreReviewPanel: some View {
+        Button {
+            HapticEngine.shared.keyClick()
+            SoundEngine.shared.playFilterClick()
+            AppReviewPrompter.shared.openAppStoreWriteReview()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "star")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(manualReviewButtonTitle)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(PlataColors.engravedLabel)
+                    Text("App Store · Ag47")
+                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(PlataColors.dimEngraving)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(
+                LinearGradient(
+                    colors: [Color(white: 0.14), Color(white: 0.095)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(Color.white.opacity(0.11), lineWidth: 0.7)
+            )
+        }
+        .buttonStyle(MachinedButtonStyle())
+    }
+
+    private var manualReviewButtonTitle: String {
+        switch l10n.activeLocale {
+        case .zhHans: return "去 App Store 评个分"
+        case .zhHant: return "去 App Store 評個分"
+        case .ja:     return "App Store で評価する"
+        case .ko:     return "App Store에서 평가하기"
+        case .de:     return "Im App Store bewerten"
+        case .fr:     return "Noter sur l’App Store"
+        case .es:     return "Valorar en el App Store"
+        case .it:     return "Valuta su App Store"
+        default:      return "Rate Ag47 on the App Store"
+        }
     }
 
     private var panelDivider: some View {

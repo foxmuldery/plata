@@ -191,7 +191,6 @@ final class DarkroomMemoryStore: ObservableObject {
 ///   * 3-position physical sliding silver toning toggle (SILVER / SELENIUM / WARM), recessed SAVE RECIPE pill, and glowing crimson-ringed silver EXPOSE plunger.
 struct DarkroomScreenView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.requestReview) private var requestReview
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var storeManager: StoreManager
     @EnvironmentObject private var negativeVault: NegativeVault
@@ -517,6 +516,7 @@ struct DarkroomScreenView: View {
             }
         }
         .onDisappear {
+            AppReviewPrompter.shared.cancelPendingPrompt()
             importTask?.cancel()
             importTask = nil
         }
@@ -530,9 +530,8 @@ struct DarkroomScreenView: View {
                     activeToningCardId = created.id
                     LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Saved custom darkroom toning card: \(created.code)")
                     showStatus(l10n.trf("已存入暗房调色卡「%@」", created.code))
-                    if storeManager.shouldRequestGentleReview(isCustomRecipeSave: true) {
-                        storeManager.markGentleReviewRequested()
-                        requestReview()
+                    AppReviewPrompter.shared.recordCustomRecipeSavedAndMaybePrompt {
+                        isExposing || showRecipeShareSheet || paywallContext != nil
                     }
                 }
             )
@@ -3120,10 +3119,9 @@ struct DarkroomScreenView: View {
                         : "\(baseMsg) · PAPER BOX \(storeManager.remainingFreePrints)/\(StoreManager.freeDarkroomTrialLimit)"
                     printSavedBanner = suffix
                     showStatus(suffix)
-                    if storeManager.shouldRequestGentleReview(isCustomRecipeSave: false) {
-                        storeManager.markGentleReviewRequested()
-                        try? await Task.sleep(nanoseconds: 900_000_000)
-                        requestReview()
+                    isExposing = false
+                    AppReviewPrompter.shared.recordPrintExportedAndMaybePrompt {
+                        isExposing || showRecipeShareSheet || showRecipeImportSheet || paywallContext != nil
                     }
                 } catch {
                     LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom photo library save failed: \(error.localizedDescription)")

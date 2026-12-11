@@ -83,6 +83,7 @@ struct SuperSnapScreenView: View {
             LaunchDiagnosticsLogger.shared.log(category: "SuperSnap", "Entered Super-Snap Dark-Field Console (focus=\(focusStop.rawValue), ev=-0.5)")
         }
         .onDisappear {
+            AppReviewPrompter.shared.cancelPendingPrompt()
             camera.setExposureBias(savedEVBeforeSnap)
             camera.setSnapFocus(.af)
         }
@@ -569,6 +570,11 @@ struct SuperSnapScreenView: View {
         SoundEngine.shared.playFilmLoad()
         if let developed = rollStore.developActiveRoll(nextStock: recipeStore.selectedStock, nextFilter: activeFilter) {
             onOpenContactSheet(developed)
+            AppReviewPrompter.shared.recordSuperSnapRollDevelopedAndMaybePrompt(
+                frameCount: developed.frames.count
+            ) {
+                isPocketLocked
+            }
         }
     }
 
