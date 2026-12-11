@@ -4,6 +4,28 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>zh-Hans</string>
+        <string>zh-Hant</string>
+        <string>ja</string>
+        <string>ko</string>
+        <string>de</string>
+        <string>fr</string>
+        <string>es</string>
+        <string>it</string>
+        <string>pt-BR</string>
+        <string>ru</string>
+        <string>tr</string>
+        <string>th</string>
+        <string>id</string>
+        <string>vi</string>
+        <string>nl</string>
+        <string>pl</string>
+        <string>sv</string>
+        <string>ar</string>
+    </array>
     <key>CFBundleDisplayName</key>
     <string>Ag47</string>
     <key>CFBundleExecutable</key>
