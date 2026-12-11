@@ -164,6 +164,11 @@ def upsert_app_info_loc(token: str, existing: dict, loc: str, name: str, subtitl
 
 
 def upsert_version_loc(token: str, existing: dict, loc: str, attrs: dict) -> str:
+    if loc not in existing:
+        # Creating an appInfoLocalization often auto-creates a matching appStoreVersionLocalization in ASC
+        _, v_res = api(token, "GET", f"/v1/appStoreVersions/{VERSION_ID}/appStoreVersionLocalizations?limit=50")
+        for d in v_res.get("data", []):
+            existing[d["attributes"]["locale"]] = d["id"]
     if loc in existing:
         lid = existing[loc]
         api(
@@ -365,6 +370,8 @@ def submit_version_and_iap(token: str, build_id: str) -> str:
             }
         },
     )
+    _, iap_vers = api(token, "GET", f"/v2/inAppPurchases/{IAP_ID}/versions")
+    iap_ver_id = iap_vers["data"][0]["id"]
     api(
         token,
         "POST",
@@ -374,7 +381,7 @@ def submit_version_and_iap(token: str, build_id: str) -> str:
                 "type": "reviewSubmissionItems",
                 "relationships": {
                     "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sub_id}},
-                    "inAppPurchase": {"data": {"type": "inAppPurchases", "id": IAP_ID}},
+                    "inAppPurchaseVersion": {"data": {"type": "inAppPurchaseVersions", "id": iap_ver_id}},
                 },
             }
         },
@@ -412,7 +419,7 @@ def submit_featuring_nomination(token: str):
                 "type": "nominations",
                 "id": NOMINATION_ID,
                 "attributes": {
-                    "name": "Ag47 1.0 Global Launch — 81λ Silver-Gelatin Camera, Darkroom & Gallery Widgets",
+                    "name": "Ag47 1.0 Launch: 81λ Silver Camera, Darkroom & Widgets",
                     "description": desc,
                     "submitted": True,
                 },
