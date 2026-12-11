@@ -70,51 +70,58 @@ def decode_profile_info(raw_bytes: bytes) -> dict:
 
 
 def recreate_profile(token: str, target: dict) -> dict:
-    # Delete any stale profile with the same name so Apple regenerates with latest App Group bindings
     _, existing = api(token, "GET", f"/v1/profiles?filter[name]={urllib.request.quote(target['profile_name'])}")
+    raw = None
+    info = None
     for p in existing.get("data", []):
-        if p["attributes"]["name"] == target["profile_name"]:
-            print(f"Deleting previous profile {p['id']} ({target['profile_name']})...")
-            api(token, "DELETE", f"/v1/profiles/{p['id']}")
+        if p["attributes"]["name"] == target["profile_name"] and p["attributes"].get("profileState") == "ACTIVE":
+            cand = base64.b64decode(p["attributes"]["profileContent"])
+            cinfo = decode_profile_info(cand)
+            if APP_GROUP in cinfo.get("Entitlements", {}).get("com.apple.security.application-groups", []):
+                raw, info = cand, cinfo
+                print(f"Reusing active profile {p['id']} ({target['profile_name']}, UUID={info['UUID']})")
+                break
+            else:
+                print(f"Deleting outdated profile {p['id']} ({target['profile_name']})...")
+                api(token, "DELETE", f"/v1/profiles/{p['id']}")
 
-    print(f"Creating IOS_APP_STORE profile '{target['profile_name']}' for {target['bundle_id']}...")
-    _, created = api(
-        token,
-        "POST",
-        "/v1/profiles",
-        {
-            "data": {
-                "type": "profiles",
-                "attributes": {
-                    "name": target["profile_name"],
-                    "profileType": "IOS_APP_STORE",
-                },
-                "relationships": {
-                    "bundleId": {"data": {"type": "bundleIds", "id": target["bundle_id_res"]}},
-                    "certificates": {"data": [{"type": "certificates", "id": DIST_CERT_ID}]},
-                },
-            }
-        },
-    )
-    raw = base64.b64decode(created["data"]["attributes"]["profileContent"])
-    info = decode_profile_info(raw)
+    if raw is None:
+        print(f"Creating IOS_APP_STORE profile '{target['profile_name']}' for {target['bundle_id']}...")
+        _, created = api(
+            token,
+            "POST",
+            "/v1/profiles",
+            {
+                "data": {
+                    "type": "profiles",
+                    "attributes": {
+                        "name": target["profile_name"],
+                        "profileType": "IOS_APP_STORE",
+                    },
+                    "relationships": {
+                        "bundleId": {"data": {"type": "bundleIds", "id": target["bundle_id_res"]}},
+                        "certificates": {"data": [{"type": "certificates", "id": DIST_CERT_ID}]},
+                    },
+                }
+            },
+        )
+        raw = base64.b64decode(created["data"]["attributes"]["profileContent"])
+        info = decode_profile_info(raw)
+
     uuid = info["UUID"]
     entitlements = info.get("Entitlements", {})
     groups = entitlements.get("com.apple.security.application-groups", [])
-    print(f"  Created UUID={uuid} | app-groups={groups}")
+    print(f"  Verified UUID={uuid} | app-groups={groups}")
     if APP_GROUP not in groups:
         raise RuntimeError(
             f"Profile '{target['profile_name']}' ({target['bundle_id']}) is MISSING App Group '{APP_GROUP}'! "
             f"Found groups={groups}. Please check Apple Developer Portal -> Bundle ID -> App Groups -> Configure."
         )
 
-    # Install into BOTH legacy and Xcode 16+ provisioning profile directories
-    for d in [
-        Path.home() / "Library/MobileDevice/Provisioning Profiles",
-        Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles",
-    ]:
-        d.mkdir(parents=True, exist_ok=True)
-        (d / f"{uuid}.mobileprovision").write_bytes(raw)
+    # Install into Xcode 16+ canonical provisioning profiles directory only (avoids migration race)
+    prof_dir = Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles"
+    prof_dir.mkdir(parents=True, exist_ok=True)
+    (prof_dir / f"{uuid}.mobileprovision").write_bytes(raw)
     return {"uuid": uuid, "name": target["profile_name"], "bundle_id": target["bundle_id"]}
 
 
