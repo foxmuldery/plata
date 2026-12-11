@@ -986,10 +986,12 @@
 
     .dl-card {
       width: 100%;
-      max-width: 480px;
+      max-width: 520px;
+      max-height: 88vh;
+      overflow-y: auto;
       background: var(--paper-card);
       border: 1px solid var(--line-strong);
-      padding: clamp(28px, 4vw, 40px);
+      padding: clamp(26px, 4vw, 38px);
       box-shadow: 0 28px 72px rgba(24, 24, 23, 0.10);
     }
 
@@ -1037,6 +1039,204 @@
       font-size: 11.5px;
       color: var(--ink-3);
       margin: 0;
+    }
+
+    .buy-box {
+      border-top: 1px solid var(--line);
+      padding-top: 18px;
+      margin-bottom: 18px;
+    }
+
+    .buy-title {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink);
+      margin: 0 0 6px;
+    }
+
+    .buy-hint {
+      font-size: 12px;
+      color: var(--ink-2);
+      line-height: 1.65;
+      margin: 0 0 14px;
+    }
+
+    .buy-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .buy-actions { grid-template-columns: 1fr; }
+    }
+
+    .buy-btn {
+      appearance: none;
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      font-family: inherit;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      border: 1px solid var(--ink);
+      background: transparent;
+      color: var(--ink);
+      transition: background 180ms var(--ease), color 180ms var(--ease);
+    }
+
+    .buy-btn:hover { background: var(--ink); color: var(--white); }
+
+    .buy-btn--ink {
+      background: var(--ink);
+      color: var(--white);
+    }
+
+    .buy-btn--ink:hover {
+      background: #2C2C2A;
+      border-color: #2C2C2A;
+    }
+
+    .buy-subrow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    .buy-text-btn {
+      appearance: none;
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      font-size: 12px;
+      color: var(--ink);
+      border-bottom: 1px solid var(--line-strong);
+      cursor: pointer;
+    }
+
+    .buy-text-btn:hover { border-bottom-color: var(--ink); }
+
+    .buy-policy {
+      font-size: 11.5px;
+      color: var(--ink-3);
+    }
+
+    .buy-policy a {
+      color: var(--ink-2);
+      border-bottom: 1px solid var(--line-strong);
+    }
+
+    .buy-note {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: var(--paper-soft);
+      border-left: 2px solid var(--seal);
+      font-size: 12px;
+      color: var(--ink-2);
+      line-height: 1.6;
+    }
+
+    .buy-note a { color: var(--ink); border-bottom: 1px solid var(--line-strong); }
+
+    .redeem-panel {
+      margin-top: 14px;
+      padding: 14px;
+      background: var(--paper-soft);
+      border: 1px solid var(--line);
+    }
+
+    .redeem-hint {
+      margin: 0 0 10px;
+      font-size: 12px;
+      color: var(--ink-2);
+      line-height: 1.6;
+    }
+
+    .redeem-form {
+      display: flex;
+      gap: 8px;
+    }
+
+    @media (max-width: 480px) {
+      .redeem-form { flex-direction: column; }
+    }
+
+    .redeem-input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 10px;
+      font-size: 12.5px;
+      font-family: inherit;
+      color: var(--ink);
+      background: var(--paper-card);
+      border: 1px solid var(--line-strong);
+    }
+
+    .redeem-submit {
+      appearance: none;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-family: inherit;
+      background: var(--ink);
+      color: var(--white);
+      border: 1px solid var(--ink);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .redeem-submit:disabled { opacity: 0.55; cursor: wait; }
+
+    .redeem-result {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--ink-2);
+      line-height: 1.65;
+      word-break: break-word;
+    }
+
+    .redeem-result a { color: var(--ink); border-bottom: 1px solid var(--line-strong); }
+
+    .redeem-codebar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .redeem-codebar code {
+      padding: 5px 8px;
+      background: var(--paper-card);
+      border: 1px solid var(--line-strong);
+      font-size: 12.5px;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+    }
+
+    .redeem-mini-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-family: inherit;
+      color: var(--ink);
+      background: transparent;
+      border: 1px solid var(--line-strong);
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .redeem-mini-btn--ink {
+      background: var(--ink);
+      color: var(--white) !important;
+      border-color: var(--ink);
     }
 
     /* =====================================================================
@@ -1389,7 +1589,8 @@
 
           <div class="pledge-actions">
             <button id="openDlBottom" class="btn-ink" type="button" data-i18n="cta">获取 Ag47</button>
-            <span class="pledge-meta tnum">Ag47 v2.9.14</span>
+            <button id="openRedeemBottom" class="link-quiet" type="button" style="background:none;border:none;border-bottom:1px solid var(--line-strong);padding:0 0 2px;font:inherit;cursor:pointer;" data-i18n="redeem_link">订单领码 / 找回激活码</button>
+            <span class="pledge-meta tnum">Ag47 v2.9.17</span>
           </div>
         </div>
       </div>
@@ -1408,6 +1609,8 @@
 
       <div class="footer-nav">
         <a href="privacy.html" data-i18n="foot_privacy">隐私政策</a>
+        <a href="terms.html" data-i18n="foot_terms">服务条款</a>
+        <a href="refund.html" data-i18n="foot_refund">退款政策</a>
         <a href="support.html" data-i18n="foot_support">技术支持</a>
         <a href="mailto:ag47@foxlaoy.com">ag47@foxlaoy.com</a>
       </div>
@@ -1447,11 +1650,39 @@
         <div class="dl-item">
           <div>
             <strong data-i18n="dl_and">Android 官方签名版</strong>
-            <span class="tnum">v2.9.14 Build 57 / 14.3 MB</span>
+            <span class="tnum">v2.9.17 Build 60 / 14.6 MB</span>
           </div>
           <a href="support.html" class="link-quiet" data-i18n="dl_verify">校验指纹</a>
         </div>
       </div>
+
+      <div id="androidBuyBox" class="buy-box">
+        <div id="buySectionLabel" class="buy-title">Android 直购版 Ag47+ 永久买断</div>
+        <p id="buySectionHint" class="buy-hint">一次付款，彻底零订阅。支持最多 2 台 Android 设备并可自助换绑；14 天无理由退款保障。</p>
+        <div class="buy-actions">
+          <button id="buyCnBtn" class="buy-btn buy-btn--ink tnum" type="button">中国大陆早鸟 · $6.99（约 ¥48）</button>
+          <button id="buyGlobalBtn" class="buy-btn tnum" type="button">全球早鸟 · $9.99</button>
+        </div>
+        <div class="buy-subrow">
+          <button id="buyRedeemToggle" class="buy-text-btn" type="button">已付款？订单号 / 邮箱领码</button>
+          <span class="buy-policy">
+            <span id="buyPolicyLead">购买即视为同意</span>
+            <a id="buyTermsLink" href="terms.html">服务条款</a> ·
+            <a id="buyRefundLink" href="refund.html">14 天退款政策</a>
+          </span>
+        </div>
+        <div id="buyInlineNote" class="buy-note" hidden></div>
+
+        <div id="redeemPanel" class="redeem-panel" hidden>
+          <p id="redeemHint" class="redeem-hint">输入 Creem 订单号（如 ord_...）或下单邮箱，即刻找回 18 位 Ed25519 永久激活码。</p>
+          <form id="redeemForm" class="redeem-form">
+            <input id="redeemQueryInput" class="redeem-input" type="text" autocomplete="email" placeholder="订单号 ord_... 或下单邮箱" />
+            <button id="redeemSubmitBtn" class="redeem-submit" type="submit">查询激活码</button>
+          </form>
+          <div id="redeemResult" class="redeem-result" hidden></div>
+        </div>
+      </div>
+
       <p class="dl-foot" data-i18n="dl_foot">联系与反馈：ag47@foxlaoy.com</p>
     </div>
   </div>
@@ -1496,7 +1727,8 @@
           r4_k: "纯离线承诺", r4_v: "零账号、零广告、零追踪，底片保险库与离线二维码配方 100% 留存本机。",
           r5_k: "双端原生", r5_v: "iOS 17+ 与 Android 原生管线 1:1 对齐，内置 19 国专业摄影语言。",
           foot_verse: "为安静的黑白而生。",
-          foot_privacy: "隐私政策", foot_support: "技术支持",
+          foot_privacy: "隐私政策", foot_terms: "服务条款", foot_refund: "退款政策", foot_support: "技术支持",
+          redeem_link: "订单领码 / 找回激活码",
           close: "关闭",
           dl_copy: "纯离线、零广告、零订阅。前 3 卷胶片与 4 枚光学滤镜永久免费，早鸟 ¥48 / $9.99 一次买断 Ag47+。",
           dl_ios: "iOS 17+ 原生版", dl_and: "Android 官方签名版",
@@ -1538,7 +1770,8 @@
           r4_k: "Pure Offline", r4_v: "Zero accounts, zero ads, zero tracking. Your Negative Vault and QR recipes remain 100% on device.",
           r5_k: "Native", r5_v: "iOS 17+ and Android 1:1 optical parity across 19 photography languages.",
           foot_verse: "Made for quiet monochrome.",
-          foot_privacy: "Privacy", foot_support: "Support",
+          foot_privacy: "Privacy", foot_terms: "Terms", foot_refund: "Refund", foot_support: "Support",
+          redeem_link: "Recover License Key",
           close: "Close",
           dl_copy: "100% offline, zero ads, zero subscriptions. First 3 stocks and 4 filters are free forever; $9.99 / ¥48 early-bird buyout for Ag47+.",
           dl_ios: "iOS 17+ Native", dl_and: "Android Official Signed APK",
@@ -1580,7 +1813,8 @@
           r4_k: "完全オフライン", r4_v: "アカウント不要、広告・追跡ゼロ。ネガ保管庫と処方は100%端末内に完結。",
           r5_k: "両OSネイティブ", r5_v: "iOS 17+ と Android で1:1の光学再現、19言語対応。",
           foot_verse: "静かな白黒のために。",
-          foot_privacy: "プライバシー", foot_support: "サポート",
+          foot_privacy: "プライバシー", foot_terms: "利用規約", foot_refund: "返金ポリシー", foot_support: "サポート",
+          redeem_link: "注文番号でコード取得",
           close: "閉じる",
           dl_copy: "完全オフライン・広告なし・サブスクなし。最初の3フィルムと4濾鏡は永久無料、早期 $9.99 / ¥48 で Ag47+ 買い切り。",
           dl_ios: "iOS 17+ ネイティブ版", dl_and: "Android 公式署名版",
@@ -1777,5 +2011,6 @@
       applyLang(lang);
     })();
   </script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
