@@ -1553,6 +1553,22 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: first.imageFileURL(for: item)), bytes)
     }
 
+    @MainActor
+    func testVaultKeepsShutterOrderWhenRAWFinishesLast() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let vault = NegativeVault(vaultDirectory: dir, maxStoredNegatives: 1)
+        let early = vault.beginCapture(), later = vault.beginCapture()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image {
+            $0.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        let latest = await vault.saveNegativeAsync(image: image, stockId: "2", filter: .off, format: .threeFour, capture: later)
+        let old = await vault.saveNegativeAsync(image: image, stockId: "1", filter: .off, format: .threeFour, capture: early)
+        XCTAssertNil(old)
+        XCTAssertNotNil(latest)
+        XCTAssertEqual(NegativeVault(vaultDirectory: dir).latestNegative, latest)
+    }
+
     func testAuditA02ExportMetadataBrandHygiene() throws {
         let img = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { ctx in
             UIColor.darkGray.setFill()

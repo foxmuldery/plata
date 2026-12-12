@@ -98,7 +98,6 @@ struct PLATAApp: App {
         )
         LaunchDiagnosticsLogger.shared.log(category: "App", "PLATAApp initialized (orientation=\(OpticalPreferences.shared.screenOrientationMode.rawValue))")
         AppReviewPrompter.shared.recordActiveDay()
-        Task.detached(priority: .utility) { await MonochromeEngine.shared.resumePendingOriginals() }
     }
 
     var body: some Scene {
@@ -163,6 +162,9 @@ struct PLATAApp: App {
                 }
             }
             .preferredColorScheme(.dark)
+            .task(id: scenePhase) {
+                if scenePhase == .active { await MonochromeEngine.shared.resumePendingOriginals() }
+            }
             .onChange(of: scenePhase) { _, newPhase in
                 switch newPhase {
                 case .active:

@@ -505,12 +505,15 @@ struct DarkroomScreenView: View {
                     let snapFilter = filter
                     let snapFormat = format
                     Task {
-                        _ = await negativeVault.saveNegativeAsync(
+                        let saved = await negativeVault.saveNegativeAsync(
                             image: img,
                             stockId: snapStockId,
                             filter: snapFilter,
                             format: snapFormat
                         )
+                        if saved == nil && importGeneration == capturedGeneration {
+                            showStatus(l10n.tr("底片保存失败，请重试"))
+                        }
                     }
                 }
             }
@@ -3202,7 +3205,8 @@ struct DarkroomScreenView: View {
                 return printImg
             } else {
                 LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom photo library save failed: \(error.localizedDescription)")
-                showStatus(l10n.tr("导出失败：请开启相册写入权限"))
+                showStatus(error is MonochromeEngine.PhotoWriteFailure
+                    ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("导出失败，请重试"))
                 return nil
             }
         }

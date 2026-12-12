@@ -23,6 +23,7 @@ struct RecipeShareSheet: View {
     @State private var renderedCard: UIImage?
     @State private var toastMessage: String?
     @State private var shareItem: ShareableImage?
+    @State private var writingCard: (signature: String, image: UIImage)?
     @State private var cardExportCache = PrintExportIdempotencyCache<UIImage>()
 
     init(
@@ -51,9 +52,7 @@ struct RecipeShareSheet: View {
 
     private var currentCardSignature: String {
         let code = RecipeShareCodec.encodeShortCode(currentPayload)
-        let previewIdentity = previewPrint?.cgImage.map { "\(ObjectIdentifier($0))" }
-            ?? previewPrint.map { "\(Int($0.size.width))x\(Int($0.size.height))" }
-            ?? "none"
+        let previewIdentity = previewPrint.map { "\(ObjectIdentifier($0))" } ?? "none"
         return "\(code)|\(previewIdentity)"
     }
 
@@ -123,7 +122,7 @@ struct RecipeShareSheet: View {
                     // Offline Viral Sharing Row: Save Recipe Card PNG + Copy PLATA-R1 Short Code
                     HStack(spacing: 10) {
                         Button {
-                            saveCardToPhotos()
+                            exportCard(sharing: false)
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "qrcode")
@@ -136,6 +135,7 @@ struct RecipeShareSheet: View {
                             .background(SculptedKeyBackground(cornerRadius: 10))
                         }
                         .buttonStyle(MachinedButtonStyle())
+                        .disabled(writingCard != nil)
 
                         Button {
                             let code = RecipeShareCodec.encodeShortCode(currentPayload)
@@ -159,46 +159,8 @@ struct RecipeShareSheet: View {
 
                     // Native system share sheet for direct AirDrop / WeChat / Xiaohongshu card sharing
                     Button {
-                        let sig = currentCardSignature
                         HapticEngine.shared.keyClick()
-                        if let cachedCard = cardExportCache.reusableForShare(signature: sig) {
-                            shareItem = ShareableImage(image: cachedCard)
-                            LaunchDiagnosticsLogger.shared.log(
-                                category: "RecipeShare",
-                                "Reused already-saved recipe card for share without duplicate Photos write"
-                            )
-                            return
-                        }
-                        let payload = currentPayload
-                        let card = DarkroomRecipeCardRenderer.renderCard(
-                            payload: payload,
-                            previewPrint: previewPrint
-                        )
-                        shareItem = ShareableImage(image: card)
-                        let meta = PrintExportMetadata(
-                            stockCode: payload.displayTitle,
-                            filterCode: activeFilter.rawValue,
-                            toningCode: params.toning.rawValue,
-                            preset: .social1440
-                        )
-                        Task {
-                            do {
-                                try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
-                                await MainActor.run {
-                                    cardExportCache.recordExport(signature: sig, artifact: card, savedToGallery: true)
-                                    showToast(l10n.tr("成片已同步保存至相册"))
-                                }
-                            } catch {
-                                await MainActor.run {
-                                    cardExportCache.recordExport(signature: sig, artifact: card, savedToGallery: false)
-                                }
-                                LaunchDiagnosticsLogger.shared.log(
-                                    category: "RecipeShare",
-                                    level: .warning,
-                                    "Shared recipe card local save skipped: \(error.localizedDescription)"
-                                )
-                            }
-                        }
+                        exportCard(sharing: true)
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "square.and.arrow.up")
@@ -211,6 +173,7 @@ struct RecipeShareSheet: View {
                         .cncRecessedWell(cornerRadius: 10)
                     }
                     .buttonStyle(.plain)
+                    .disabled(writingCard != nil && writingCard?.signature != currentCardSignature)
 
                     if let toastMessage {
                         Text(toastMessage)
@@ -254,34 +217,36 @@ struct RecipeShareSheet: View {
         )
     }
 
-    private func saveCardToPhotos() {
+    private func exportCard(sharing: Bool) {
         let sig = currentCardSignature
+        if let pending = writingCard {
+            if sharing && pending.signature == sig { shareItem = ShareableImage(image: pending.image) }
+            return
+        }
+        if sharing, let cached = cardExportCache.reusableForShare(signature: sig) {
+            shareItem = ShareableImage(image: cached)
+            return
+        }
         let payload = currentPayload
-        let card = DarkroomRecipeCardRenderer.renderCard(
-            payload: payload,
-            previewPrint: previewPrint,
-            cardWidth: 1440,
-            cardHeight: 1920
-        )
-        Task {
+        let card = DarkroomRecipeCardRenderer.renderCard(payload: payload, previewPrint: previewPrint)
+        let meta = PrintExportMetadata(stockCode: payload.displayTitle, filterCode: activeFilter.rawValue,
+                                       toningCode: params.toning.rawValue, preset: .social1440)
+        writingCard = (sig, card)
+        if sharing { shareItem = ShareableImage(image: card) }
+        Task { @MainActor in
+            defer { writingCard = nil }
             do {
-                let meta = PrintExportMetadata(
-                    stockCode: payload.displayTitle,
-                    filterCode: activeFilter.rawValue,
-                    toningCode: params.toning.rawValue,
-                    preset: .social1440
-                )
                 try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
-                await MainActor.run {
-                    cardExportCache.recordExport(signature: sig, artifact: card, savedToGallery: true)
+                cardExportCache.recordExport(signature: sig, artifact: card, savedToGallery: true)
+                if !sharing {
                     HapticEngine.shared.darkroomExposeComplete()
                     SoundEngine.shared.playDarkroomComplete()
-                    showToast(l10n.tr("暗房配方卡已保存至相册（可配成片发双图流）"))
                 }
+                showToast(sharing ? l10n.tr("成片已同步保存至相册") : l10n.tr("暗房配方卡已保存至相册（可配成片发双图流）"))
             } catch {
-                await MainActor.run {
-                    showToast(l10n.tr("导出失败：请开启相册写入权限"))
-                }
+                LaunchDiagnosticsLogger.shared.log(category: "RecipeShare", level: .warning, "Card save failed: \(error.localizedDescription)")
+                showToast(error is MonochromeEngine.PhotoWriteFailure
+                    ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("配方卡保存失败，请重试"))
             }
         }
     }

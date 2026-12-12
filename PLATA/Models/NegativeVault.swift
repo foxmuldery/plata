@@ -60,14 +60,24 @@ final class NegativeVault: ObservableObject {
         }
     }
 
-    // Reserve order before encoding. A slow JPEG must never displace a later capture.
-    private func reserve(_ stock: String, _ filter: OpticalColorFilter, _ format: EaselFormat) -> Pending? {
-        guard healthState == .healthy else { return nil }
+    struct Capture: Sendable {
+        fileprivate let date: Date
+        let sequence: UInt64
+    }
+
+    // Reserve before requesting the sensor. RAW decoding and JPEG encoding can each finish out of order.
+    func beginCapture() -> Capture {
         sequence += 1
+        return Capture(date: Date(), sequence: sequence)
+    }
+
+    private func reserve(_ stock: String, _ filter: OpticalColorFilter, _ format: EaselFormat, _ capture: Capture? = nil) -> Pending? {
+        guard healthState == .healthy else { return nil }
+        let stamp = capture ?? beginCapture()
         let id = UUID().uuidString
-        let item = DarkroomNegative(id: id, createdAt: Date(), filename: "\(id).jpg",
+        let item = DarkroomNegative(id: id, createdAt: stamp.date, filename: "\(id).jpg",
                                     capturedStockId: stock, capturedFilter: filter, capturedFormat: format)
-        return Pending(item: item, url: imageFileURL(for: item), sequence: sequence)
+        return Pending(item: item, url: imageFileURL(for: item), sequence: stamp.sequence)
     }
 
     func saveNegative(image: UIImage, stockId: String, filter: OpticalColorFilter, format: EaselFormat) -> DarkroomNegative? {
@@ -75,8 +85,9 @@ final class NegativeVault: ObservableObject {
         return finish(request, error: request.write(image, quality: 0.92))
     }
 
-    func saveNegativeAsync(image: UIImage, stockId: String, filter: OpticalColorFilter, format: EaselFormat) async -> DarkroomNegative? {
-        guard let request = reserve(stockId, filter, format) else { return nil }
+    func saveNegativeAsync(image: UIImage, stockId: String, filter: OpticalColorFilter, format: EaselFormat,
+                           capture: Capture? = nil) async -> DarkroomNegative? {
+        guard let request = reserve(stockId, filter, format, capture) else { return nil }
         let error = await Task.detached(priority: .utility) { request.write(image, quality: 0.90) }.value
         return finish(request, error: error)
     }

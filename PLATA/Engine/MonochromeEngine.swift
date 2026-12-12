@@ -1220,23 +1220,69 @@ final class MonochromeEngine: @unchecked Sendable {
         return ctx.makeImage()
     }
 
-    func saveToPhotoLibrary(
-        _ image: UIImage,
-        metadata: PrintExportMetadata = PrintExportMetadata(),
-        pairedRawDNG: Data? = nil,
-        pairedColorOriginal: UIImage? = nil
-    ) async throws {
+    enum PhotoWriteFailure: Error { case accessDenied }
+
+    struct CaptureSaveResult: Sendable {
+        enum PrintState { case renderFailed, denied, failed, saved }
+        enum OriginalState { case off, denied, queued, saved, failed }
+        var print: PrintState = .renderFailed
+        var original: OriginalState = .off
+        var originalRetained: Bool { original == .queued || original == .saved }
+    }
+
+    private func canAddPhotos() async -> Bool {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else {
-            throw NSError(domain: "PLATA.Photos", code: 1, userInfo: [NSLocalizedDescriptionKey: "请在系统设置中允许「Ag47」保存照片到相册。"])
+        return status == .authorized || status == .limited
+    }
+
+    func saveToPhotoLibrary(_ image: UIImage, metadata: PrintExportMetadata = PrintExportMetadata()) async throws {
+        guard await canAddPhotos() else { throw PhotoWriteFailure.accessDenied }
+        try await writePrint(image, metadata: metadata)
+    }
+
+    // Rendering, committing a print and retaining the original are independent outcomes.
+    func saveCameraCapture(_ printImage: UIImage?, metadata: PrintExportMetadata, colorOriginal: UIImage?,
+                           rawDNG: Data?) async -> CaptureSaveResult {
+        var result = CaptureSaveResult()
+        let hasRaw = rawDNG?.isEmpty == false
+        guard printImage != nil || colorOriginal != nil || hasRaw else { return result }
+        guard await canAddPhotos() else {
+            if printImage != nil { result.print = .denied }
+            if colorOriginal != nil || hasRaw { result.original = .denied }
+            return result
         }
+        if let printImage {
+            do {
+                try await writePrint(printImage, metadata: metadata)
+                result.print = .saved
+            } catch {
+                result.print = .failed
+                LaunchDiagnosticsLogger.shared.log(category: "Photos", level: .error, "Print save failed: \(error.localizedDescription)")
+            }
+        }
+        if let rawDNG, !rawDNG.isEmpty {
+            result.original = await stageOriginal(rawDNG, raw: true, code: metadata.stockCode)
+            if result.originalRetained { return result }
+        }
+        if let colorOriginal {
+            guard let bytes = encodeColorManagedSRGBJPEG(colorOriginal, quality: 0.94, metadata: metadata), !bytes.isEmpty else {
+                result.original = .failed
+                LaunchDiagnosticsLogger.shared.log(category: "Photos", level: .error, "Original JPEG encoding failed")
+                return result
+            }
+            result.original = await stageOriginal(bytes, raw: false, code: metadata.stockCode)
+        }
+        return result
+    }
+
+    private func writePrint(_ image: UIImage, metadata: PrintExportMetadata) async throws {
         let filename = "Ag47_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).jpg"
         let jpegData: Data? = await Task.detached(priority: .utility) { [self] in
             autoreleasepool {
                 self.encodeColorManagedSRGBJPEG(image, quality: metadata.preset.jpegQuality, metadata: metadata)
             }
         }.value
-        if let jpegData {
+        if let jpegData, !jpegData.isEmpty {
             // Save the silver-gelatin sRGB print immediately (avoids PhotoKit PHPhotosErrorDomain 3300
             // rejected paired .alternatePhoto mutations that waste ~650ms on aspect-cropped prints).
             try await PHPhotoLibrary.shared().performChanges {
@@ -1251,16 +1297,6 @@ final class MonochromeEngine: @unchecked Sendable {
                 PHAssetChangeRequest.creationRequestForAsset(from: image)
             }
         }
-
-        if let data = pairedRawDNG, !data.isEmpty {
-            await stageOriginal(data, raw: true, code: metadata.stockCode)
-        } else if let original = pairedColorOriginal {
-            guard let data = encodeColorManagedSRGBJPEG(original, quality: 0.94, metadata: metadata) else {
-                LaunchDiagnosticsLogger.shared.log(category: "Photos", level: .error, "Original JPEG encoding failed")
-                return
-            }
-            await stageOriginal(data, raw: false, code: metadata.stockCode)
-        }
     }
 
     private static var originalDirectory: URL {
@@ -1272,6 +1308,7 @@ final class MonochromeEngine: @unchecked Sendable {
         private let limit = 256 * 1024 * 1024
 
         func stage(_ data: Data, at url: URL) throws -> Bool {
+            guard !data.isEmpty, data.count <= limit else { return false }
             var directory = url.deletingLastPathComponent()
             let fm = FileManager.default
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -1292,17 +1329,17 @@ final class MonochromeEngine: @unchecked Sendable {
 
     private let spool = OriginalSpool()
 
-    private func stageOriginal(_ data: Data, raw: Bool, code: String) async {
-        guard !data.isEmpty else { return }
+    private func stageOriginal(_ data: Data, raw: Bool, code: String) async -> CaptureSaveResult.OriginalState {
+        guard !data.isEmpty else { return .failed }
         let safe = code.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: " ", with: "_")
         let name = "Ag47_\(raw ? "RAW" : "COLOR")_\(safe)_\(UUID().uuidString).\(raw ? "dng" : "jpg")"
         let url = Self.originalDirectory.appendingPathComponent(name)
         if (try? await spool.stage(data, at: url)) == true {
             await enqueueOriginal(url)
-        } else {
-            // Apply back-pressure at the caller instead of queueing image buffers.
-            await Self.importOriginal(url, data: data)
+            return .queued
         }
+        // Bound memory by applying back-pressure to this capture if staging failed.
+        return await Self.importOriginal(url, data: data) ? .saved : .failed
     }
 
     func resumePendingOriginals() async {
@@ -1318,41 +1355,34 @@ final class MonochromeEngine: @unchecked Sendable {
     private func enqueueOriginal(_ file: URL) async {
         await companionArchiveQueue.enqueue {
             guard FileManager.default.fileExists(atPath: file.path) else { return }
-            await Self.importOriginal(file, data: nil)
+            _ = await Self.importOriginal(file, data: nil)
         }
     }
 
-    private static func importOriginal(_ file: URL, data: Data?) async {
-        await runWithBackgroundProtection(name: "Ag47.ArchiveOriginal") {
-            do {
-                try await PHPhotoLibrary.shared().performChanges {
-                    let request = PHAssetCreationRequest.forAsset()
-                    let options = PHAssetResourceCreationOptions()
-                    options.originalFilename = file.lastPathComponent
-                    options.uniformTypeIdentifier = (file.pathExtension == "dng" ? UTType.rawImage : UTType.jpeg).identifier
-                    if let data {
-                        request.addResource(with: .photo, data: data, options: options)
-                    } else {
-                        options.shouldMoveFile = true
-                        request.addResource(with: .photo, fileURL: file, options: options)
-                    }
-                }
-                if data == nil { try? FileManager.default.removeItem(at: file) }
-            } catch {
-                LaunchDiagnosticsLogger.shared.log(category: "Photos", level: .warning,
-                    "Companion archive failed: \(error.localizedDescription)")
-            }
-        }
-    }
-
-    private static func runWithBackgroundProtection(
-        name: String,
-        work: @escaping @Sendable () async -> Void
-    ) async {
+    private static func importOriginal(_ file: URL, data: Data?) async -> Bool {
         let token = BackgroundTaskToken()
-        await token.begin(name: name)
+        await token.begin(name: "Ag47.ArchiveOriginal")
         defer { token.endIfNeeded() }
-        await work()
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let request = PHAssetCreationRequest.forAsset()
+                let options = PHAssetResourceCreationOptions()
+                options.originalFilename = file.lastPathComponent
+                options.uniformTypeIdentifier = (file.pathExtension == "dng" ? UTType.rawImage : UTType.jpeg).identifier
+                if let data {
+                    request.addResource(with: .photo, data: data, options: options)
+                } else {
+                    options.shouldMoveFile = true
+                    request.addResource(with: .photo, fileURL: file, options: options)
+                }
+            }
+            if data == nil { try? FileManager.default.removeItem(at: file) }
+            return true
+        } catch {
+            LaunchDiagnosticsLogger.shared.log(category: "Photos", level: .warning,
+                "Companion archive failed: \(error.localizedDescription)")
+            return false
+        }
     }
 
     /// 16px MCU-aligned Exhibition Silver-Gelatin Mounting:

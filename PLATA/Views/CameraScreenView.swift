@@ -48,6 +48,7 @@ struct CameraScreenView: View {
         #endif
     }()
     @State private var latestThumb: UIImage?
+    @State private var previewSequence: UInt64 = 0
     @State private var latestMiniThumb: UIImage?
     @State private var isLandscapeLayout: Bool = false
 
@@ -150,9 +151,8 @@ struct CameraScreenView: View {
                 camera.start()
                 syncHorizonMonitorState()
                 if let latest = negativeVault.latestNegative {
-                    let loaded = negativeVault.loadImage(for: latest)
-                    latestThumb = loaded
-                    if let loaded {
+                    if let loaded = negativeVault.loadImage(for: latest) {
+                        latestThumb = loaded
                         latestMiniThumb = Self.makeFastMiniThumb(loaded, maxEdge: 220)
                     }
                 }
@@ -1844,7 +1844,7 @@ struct CameraScreenView: View {
         let useSpectral = opticalPrefs.spectralEngineEnabled
         let captureMode = opticalPrefs.captureSourceMode
         let keepColorOriginal = opticalPrefs.saveRawDNGToPhotos
-        let saveDNG = (camera.hardwareTier == .flagshipAdaptive) && keepColorOriginal
+        let capture = negativeVault.beginCapture()
         let activeFocusPt = opticalFocusPoint
 
         Task {
@@ -1854,18 +1854,21 @@ struct CameraScreenView: View {
                 return
             }
             let rawNegative = bundle.negativeImage
-            latestThumb = rawNegative
-            triggerPrintQuickPulse()
-
-            // #899 Optimization 4: Generate lightweight 220px UI thumbnail & save full-res negative to Darkroom vault
-            // IN PARALLEL with Metal monochrome print rendering (eliminates ~250-450ms serial disk-write latency!).
-            Task.detached(priority: .userInitiated) {
-                let mini = Self.makeFastMiniThumb(rawNegative, maxEdge: 220)
-                await MainActor.run {
-                    self.latestMiniThumb = mini
+            // Keep the live preview usable for manual recovery even if both destinations fail.
+            if capture.sequence > previewSequence {
+                previewSequence = capture.sequence
+                latestThumb = rawNegative
+                latestMiniThumb = nil
+                Task {
+                    let mini = await Task.detached(priority: .userInitiated) {
+                        Self.makeFastMiniThumb(rawNegative, maxEdge: 220)
+                    }.value
+                    if previewSequence == capture.sequence && latestThumb === rawNegative { latestMiniThumb = mini }
                 }
             }
-            async let savedNegativeTask = negativeVault.saveNegativeAsync(image: rawNegative, stockId: stock.id, filter: filter, format: format)
+            async let savedNegativeTask = negativeVault.saveNegativeAsync(
+                image: rawNegative, stockId: stock.id, filter: filter, format: format, capture: capture
+            )
 
             let config = MonochromeRenderConfig(
                 params: stock.params,
@@ -1887,52 +1890,47 @@ struct CameraScreenView: View {
                 }
             }
 
-            let savedNegative = await savedNegativeTask
-            let vaultOk = savedNegative != nil
-            if vaultOk { rollFrameCounter = rollFrameCounter % 36 + 1 }
-
-            if let printImage {
-                do {
-                    let meta = PrintExportMetadata(
-                        stockCode: stock.code,
-                        filterCode: filter.rawValue,
-                        toningCode: stock.params.toning.rawValue,
-                        preset: .archiveFull
-                    )
-                    let rawDNGToSave = saveDNG ? bundle.rawDNGData : nil
-                    let colorOriginalToSave: UIImage? = (keepColorOriginal && rawDNGToSave == nil) ? rawNegative : nil
-                    try await MonochromeEngine.shared.saveToPhotoLibrary(
-                        printImage,
-                        metadata: meta,
-                        pairedRawDNG: rawDNGToSave,
-                        pairedColorOriginal: colorOriginalToSave
-                    )
-                    if !vaultOk { rollFrameCounter = rollFrameCounter % 36 + 1 }
-                    let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
-                    LaunchDiagnosticsLogger.shared.log(category: "Capture", "Saved monochrome print \(stock.code) [\(bundle.pipelineTag)] (\(filter.rawValue), \(format.rawValue)) in \(ms)ms")
-                    if !vaultOk {
-                        showStatus(l10n.tr("成片已存相册 · 暗房底片入库失败"))
-                    } else if let fb = bundle.fallbackReason {
-                        showStatus("\(l10n.trf("已保存 · %@", stock.code)) (\(l10n.tr(fb)))")
-                    } else {
-                        let suffix = bundle.usedRawPipeline ? " · \(bundle.pipelineTag)" : ""
-                        showStatus(l10n.trf("已保存 · %@", "\(stock.code)\(suffix)"))
-                    }
-                } catch {
-                    LaunchDiagnosticsLogger.shared.log(category: "Capture", level: .error, "Photo library save failed: \(error.localizedDescription)")
-                    if vaultOk {
-                        showStatus(l10n.tr("底片已存暗房 · 请允许相册权限"))
-                    } else {
-                        showStatus(l10n.tr("底片保存失败，请重试"))
-                    }
-                }
-            } else {
-                LaunchDiagnosticsLogger.shared.log(category: "Capture", level: .error, "Metal offscreen renderFinalPrint returned nil")
-                if vaultOk {
-                    showStatus(l10n.tr("底片已入库，但成片渲染失败，请在暗房重冲"))
+            let vaultOk = await savedNegativeTask != nil
+            let meta = PrintExportMetadata(stockCode: stock.code, filterCode: filter.rawValue,
+                                           toningCode: stock.params.toning.rawValue, preset: .archiveFull)
+            let result = await MonochromeEngine.shared.saveCameraCapture(
+                printImage, metadata: meta,
+                colorOriginal: keepColorOriginal ? rawNegative : nil,
+                rawDNG: keepColorOriginal ? bundle.rawDNGData : nil
+            )
+            if vaultOk || result.print == .saved {
+                rollFrameCounter = rollFrameCounter % 36 + 1
+                if previewSequence == capture.sequence { triggerPrintQuickPulse() }
+            }
+            let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
+            LaunchDiagnosticsLogger.shared.log(category: "Capture",
+                level: result.print == .saved && vaultOk && result.original != .failed ? .info : .warning,
+                "Capture \(stock.code) [\(bundle.pipelineTag)] vault=\(vaultOk) print=\(result.print) original=\(result.original) in \(ms)ms")
+            if result.print == .saved {
+                let status: String
+                if !vaultOk {
+                    status = l10n.tr("成片已存相册 · 暗房底片入库失败")
+                } else if result.original == .failed {
+                    status = l10n.tr("成片已同步保存至相册")
+                } else if let fb = bundle.fallbackReason {
+                    status = "\(l10n.trf("已保存 · %@", stock.code)) (\(l10n.tr(fb)))"
                 } else {
-                    showStatus(l10n.tr("底片保存失败，请重试"))
+                    let suffix = bundle.usedRawPipeline ? " · \(bundle.pipelineTag)" : ""
+                    status = l10n.trf("已保存 · %@", "\(stock.code)\(suffix)")
                 }
+                if !vaultOk || result.original == .failed || previewSequence == capture.sequence {
+                    showStatus(result.original == .failed ? "\(status) · \(l10n.tr("彩色原片归档失败"))" : status)
+                }
+            } else if vaultOk {
+                switch result.print {
+                case .denied: showStatus(l10n.tr("底片已存暗房 · 请允许相册权限"))
+                case .renderFailed: showStatus(l10n.tr("底片已入库，但成片渲染失败，请在暗房重冲"))
+                default: showStatus(l10n.tr("底片已存暗房 · 成片未写入相册"))
+                }
+            } else if result.originalRetained {
+                showStatus(l10n.tr("仅保留了彩色原片，黑白成片未保存"))
+            } else {
+                showStatus(l10n.tr("底片保存失败，请重试"))
             }
         }
     }

@@ -399,10 +399,10 @@ struct ContactSheetView: View {
                 showToast(l10n.tr("1680px 红蜡笔接触印相表已存相册"))
             } catch ContactSheetExport.Failure.missingImage {
                 showToast(l10n.tr("底片读取失败或文件超限"))
+            } catch MonochromeEngine.PhotoWriteFailure.accessDenied {
+                showToast(l10n.tr("导出失败：请开启相册写入权限"))
             } catch {
-                let failure = error as NSError
-                showToast(failure.domain == "PLATA.Photos" && failure.code == 1
-                    ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("导出失败，请重试"))
+                showToast(l10n.tr("导出失败，请重试"))
             }
         }
     }
