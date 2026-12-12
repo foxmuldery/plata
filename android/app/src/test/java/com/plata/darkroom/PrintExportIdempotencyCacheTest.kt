@@ -10,6 +10,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PrintExportIdempotencyCacheTest {
+    @Test fun distinctFloatsAndFieldBoundaries() {
+        fun sign(seed: Float, gain: Float, crop: String, plaque: String) =
+            PrintExportSignatureBuilder.build("N", "S", "F", "4:5", "full", seed, gain, false, "p", crop, plaque)
+        val original = sign(1f, 2f, "a|b", "c")
+        assertNotEquals(original, sign(Math.nextUp(1f), 2f, "a|b", "c"))
+        assertNotEquals(original, sign(1f, Math.nextUp(2f), "a|b", "c"))
+        assertNotEquals(original, sign(1f, 2f, "a", "b|c"))
+        assertEquals(original, sign(1f, 2f, "a|b", "c"))
+    }
+
 
     @Test
     fun optionA_reuseAfterExposeAndShareAvoidsDuplicateSave() {

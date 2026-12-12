@@ -332,9 +332,10 @@ enum PrintExportSignatureBuilder {
         cropDescriptor: String,
         plaqueDescriptor: String
     ) -> String {
-        let seedBits = String(format: "%.3f", grainSeed)
-        let gainBits = String(format: "%.3f", maxAutoGain)
-        return "\(negativeIdentity)|\(stockId)|\(filterCode)|\(formatCode)|\(presetCode)|\(seedBits)|\(gainBits)|\(useSpectralLUT ? 1 : 0)|\(paramsDescriptor)|\(cropDescriptor)|\(plaqueDescriptor)"
+        let fields = [negativeIdentity, stockId, filterCode, formatCode, presetCode,
+                      String(grainSeed.bitPattern), String(maxAutoGain.bitPattern), useSpectralLUT ? "1" : "0",
+                      paramsDescriptor, cropDescriptor, plaqueDescriptor]
+        return fields.map { "\($0.utf8.count):\($0)" }.joined()
     }
 }
 

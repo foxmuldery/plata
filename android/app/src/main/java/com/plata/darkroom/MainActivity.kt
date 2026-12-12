@@ -2671,7 +2671,8 @@ private fun PlataAppRoot(
                     val cached = printExportCache.reusableForShare(currentSignature) {
                         File(File(context.cacheDir, "prints"), it.fileName).length() > 0L
                     }
-                    val retryCard = dualCardExportEnabled && cached != null && savedRecipeCard != currentSignature &&
+                    val cardSignature = currentSignature + selectedRecipe.displayNameZh
+                    val retryCard = dualCardExportEnabled && cached != null && savedRecipeCard != cardSignature &&
                         (sharing || pendingRecipeCard == currentSignature) && resolveLockedPrintContext() == null
                     if (sharing && !retryCard) {
                         if (cached != null) {
@@ -2743,7 +2744,7 @@ private fun PlataAppRoot(
                             val triggerLabel = if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) "share" else "expose"
                             if (didSavePrint) {
                                 pendingRecipeCard = currentSignature.takeIf { snapshotDualCard && !cardOk }
-                                savedRecipeCard = currentSignature.takeIf { snapshotDualCard && cardOk }
+                                savedRecipeCard = cardSignature.takeIf { snapshotDualCard && cardOk }
                                 if (!retryCard) {
                                     recipeRepo.consumeFreePrintIfNeeded(licenseSnapshot.isLicensed)
                                     proStateNonce += 1

@@ -1974,6 +1974,19 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(completedOrder, [0, 1, 2, 3, 4, 5], "CompanionArchiveSerialQueue must preserve strict FIFO ordering")
     }
 
+    func testPrintSignatureKeepsDistinctFloatsAndFieldBoundaries() {
+        func signature(_ seed: Float, _ gain: Float, _ crop: String, _ plaque: String) -> String {
+            PrintExportSignatureBuilder.build(negativeIdentity: "N", stockId: "S", filterCode: "F",
+                formatCode: "4:5", presetCode: "full", grainSeed: seed, maxAutoGain: gain, useSpectralLUT: false,
+                paramsDescriptor: "p", cropDescriptor: crop, plaqueDescriptor: plaque)
+        }
+        let original = signature(1, 2, "a|b", "c")
+        XCTAssertNotEqual(original, signature(Float(1).nextUp, 2, "a|b", "c"))
+        XCTAssertNotEqual(original, signature(1, Float(2).nextUp, "a|b", "c"))
+        XCTAssertNotEqual(original, signature(1, 2, "a", "b|c"))
+        XCTAssertEqual(original, signature(1, 2, "a|b", "c"))
+    }
+
     func testOptionAPrintExportCacheReuseAfterExposeAndShare() {
         var cache = PrintExportIdempotencyCache<String>()
         let sig = PrintExportSignatureBuilder.build(

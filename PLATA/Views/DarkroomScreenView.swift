@@ -3051,8 +3051,10 @@ struct DarkroomScreenView: View {
         )
 
         guard !isExposing && !isPreparingShare else { return nil }
+        let cardTitle = snapshotStock.displayName
+        let cardSignature = currentSignature + cardTitle
         @MainActor func saveCard(for printImg: UIImage) async -> Bool {
-            let payload = PlataRecipePayload(name: snapshotStock.displayName,
+            let payload = PlataRecipePayload(name: cardTitle,
                 baseStockId: snapshotStock.isCustom ? PlataRecipePayload.inferBaseStockId(from: snapshotParams) : snapshotStock.id,
                 filter: snapshotFilter, params: snapshotParams)
             let card = DarkroomRecipeCardRenderer.renderCard(payload: payload, previewPrint: printImg, cardWidth: 1440, cardHeight: 1920)
@@ -3060,7 +3062,7 @@ struct DarkroomScreenView: View {
                                            toningCode: snapshotParams.toning.rawValue, preset: .social1440)
             do {
                 try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
-                savedRecipeCard = currentSignature
+                savedRecipeCard = cardSignature
                 pendingRecipeCard = nil
                 return true
             } catch {
@@ -3070,12 +3072,15 @@ struct DarkroomScreenView: View {
             }
         }
 
-        if let cached = printExportCache.reusableForShare(signature: currentSignature),
-           trigger == .share || (snapshotDualCard && pendingRecipeCard == currentSignature) {
-            if snapshotDualCard && savedRecipeCard != currentSignature && resolveLockedExportContext() == nil {
+        let lock = resolveLockedExportContext()
+        let retryCard = snapshotDualCard && pendingRecipeCard == currentSignature && lock == nil
+        if let cached = printExportCache.reusableForShare(signature: currentSignature), trigger == .share || retryCard {
+            if snapshotDualCard && savedRecipeCard != cardSignature && lock == nil {
                 isExposing = true
                 defer { isExposing = false }
-                if await saveCard(for: cached) { showStatus(l10n.tr("双图流已存相册（成片 + 配方卡）")) }
+                if await saveCard(for: cached) {
+                    showStatus(l10n.tr("双图流已存相册（成片 + 配方卡）"))
+                } else if trigger == .exposeSave { return nil }
             }
             SoundEngine.shared.playFilterClick()
             LaunchDiagnosticsLogger.shared.log(
@@ -3085,7 +3090,7 @@ struct DarkroomScreenView: View {
             return cached
         }
 
-        if let lockedCtx = resolveLockedExportContext() {
+        if let lockedCtx = lock {
             HapticEngine.shared.switchSnap()
             SoundEngine.shared.playFilterClick()
             paywallContext = lockedCtx
@@ -3165,7 +3170,7 @@ struct DarkroomScreenView: View {
             storeManager.recordDarkroomPrintUsed()
             pendingRecipeCard = nil
             savedRecipeCard = nil
-            if snapshotDualCard, !(await saveCard(for: printImg)) { return printImg }
+            if snapshotDualCard, !(await saveCard(for: printImg)) { return trigger == .share ? printImg : nil }
             HapticEngine.shared.darkroomExposeComplete()
             SoundEngine.shared.playDarkroomComplete()
             let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
