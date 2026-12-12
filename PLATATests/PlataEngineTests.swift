@@ -1911,4 +1911,130 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(maxConcurrentObserved, 1, "CompanionArchiveSerialQueue must never run more than 1 archive job concurrently")
         XCTAssertEqual(completedOrder, [0, 1, 2, 3, 4, 5], "CompanionArchiveSerialQueue must preserve strict FIFO ordering")
     }
+
+    func testOptionAPrintExportCacheReuseAfterExposeAndShare() {
+        var cache = PrintExportIdempotencyCache<String>()
+        let sig = PrintExportSignatureBuilder.build(
+            negativeIdentity: "neg-001",
+            stockId: "street_400",
+            filterCode: "OFF",
+            formatCode: "4:5",
+            presetCode: "social1440",
+            grainSeed: 123.456,
+            maxAutoGain: 1.5,
+            useSpectralLUT: true,
+            paramsDescriptor: "ev=0.0,grade=2.5,mat=museum",
+            cropDescriptor: "aspect=original,rot=0",
+            plaqueDescriptor: "info=1,brand=1"
+        )
+
+        // Fresh state: share must trigger expose + save
+        XCTAssertNil(cache.reusableForShare(signature: sig))
+        XCTAssertTrue(cache.shouldSaveToGallery(for: sig))
+
+        // After exposeSave commits to Photos, share immediately reuses cached artifact with zero duplicate save
+        cache.recordExport(signature: sig, artifact: "print_v1", savedToGallery: true)
+        XCTAssertEqual(cache.reusableForShare(signature: sig), "print_v1")
+        XCTAssertFalse(cache.shouldSaveToGallery(for: sig))
+
+        // Repeated share taps continue hitting the same cached artifact
+        XCTAssertEqual(cache.reusableForShare(signature: sig), "print_v1")
+    }
+
+    func testOptionAPrintExportCacheMissesOnAnyParameterOrNegativeChange() {
+        var cache = PrintExportIdempotencyCache<String>()
+        let baseSig = PrintExportSignatureBuilder.build(
+            negativeIdentity: "neg-001",
+            stockId: "street_400",
+            filterCode: "OFF",
+            formatCode: "4:5",
+            presetCode: "social1440",
+            grainSeed: 42.0,
+            maxAutoGain: 1.5,
+            useSpectralLUT: true,
+            paramsDescriptor: "ev=0.0,mat=museum",
+            cropDescriptor: "aspect=original",
+            plaqueDescriptor: "info=1"
+        )
+        cache.recordExport(signature: baseSig, artifact: "print_base", savedToGallery: true)
+
+        let changedNegative = PrintExportSignatureBuilder.build(
+            negativeIdentity: "neg-002",
+            stockId: "street_400",
+            filterCode: "OFF",
+            formatCode: "4:5",
+            presetCode: "social1440",
+            grainSeed: 42.0,
+            maxAutoGain: 1.5,
+            useSpectralLUT: true,
+            paramsDescriptor: "ev=0.0,mat=museum",
+            cropDescriptor: "aspect=original",
+            plaqueDescriptor: "info=1"
+        )
+        let changedMat = PrintExportSignatureBuilder.build(
+            negativeIdentity: "neg-001",
+            stockId: "street_400",
+            filterCode: "OFF",
+            formatCode: "4:5",
+            presetCode: "social1440",
+            grainSeed: 42.0,
+            maxAutoGain: 1.5,
+            useSpectralLUT: true,
+            paramsDescriptor: "ev=0.0,mat=fullBleed",
+            cropDescriptor: "aspect=original",
+            plaqueDescriptor: "info=1"
+        )
+        let changedCrop = PrintExportSignatureBuilder.build(
+            negativeIdentity: "neg-001",
+            stockId: "street_400",
+            filterCode: "OFF",
+            formatCode: "4:5",
+            presetCode: "social1440",
+            grainSeed: 42.0,
+            maxAutoGain: 1.5,
+            useSpectralLUT: true,
+            paramsDescriptor: "ev=0.0,mat=museum",
+            cropDescriptor: "aspect=1:1",
+            plaqueDescriptor: "info=1"
+        )
+        let changedPlaque = PrintExportSignatureBuilder.build(
+            negativeIdentity: "neg-001",
+            stockId: "street_400",
+            filterCode: "OFF",
+            formatCode: "4:5",
+            presetCode: "social1440",
+            grainSeed: 42.0,
+            maxAutoGain: 1.5,
+            useSpectralLUT: true,
+            paramsDescriptor: "ev=0.0,mat=museum",
+            cropDescriptor: "aspect=original",
+            plaqueDescriptor: "info=0"
+        )
+
+        for mutatedSig in [changedNegative, changedMat, changedCrop, changedPlaque] {
+            XCTAssertNotEqual(mutatedSig, baseSig)
+            XCTAssertNil(cache.reusableForShare(signature: mutatedSig))
+            XCTAssertTrue(cache.shouldSaveToGallery(for: mutatedSig))
+        }
+    }
+
+    func testOptionAPrintExportCacheDoesNotSuppressSaveAfterPermissionFailure() {
+        var cache = PrintExportIdempotencyCache<String>()
+        let sig = "neg-001|street_400|OFF|4:5"
+
+        // Share rendered image while Photos permission was denied -> savedToGallery = false
+        cache.recordExport(signature: sig, artifact: "fallback_img", savedToGallery: false)
+        XCTAssertNil(cache.reusableForShare(signature: sig), "Unsaved fallback must not be treated as already-archived")
+        XCTAssertTrue(cache.shouldSaveToGallery(for: sig), "Subsequent share/expose should retry saving to Photos")
+
+        // Once permission is granted and save succeeds, cache becomes reusable
+        cache.recordExport(signature: sig, artifact: "saved_img", savedToGallery: true)
+        XCTAssertEqual(cache.reusableForShare(signature: sig), "saved_img")
+        XCTAssertFalse(cache.shouldSaveToGallery(for: sig))
+
+        // Negative switch invalidates completely
+        cache.invalidate()
+        XCTAssertNil(cache.reusableForShare(signature: sig))
+        XCTAssertTrue(cache.shouldSaveToGallery(for: sig))
+    }
 }

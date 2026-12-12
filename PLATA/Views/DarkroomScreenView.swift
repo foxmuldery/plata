@@ -244,10 +244,7 @@ struct DarkroomScreenView: View {
     @State private var cropTransform: PrintCropTransform = PrintCropTransform()
     @State private var enlargerLampFlare: Double = 0.28
     @State private var developingVeilOpacity: Double = 0.0
-    @State private var lastExportedPrintImage: UIImage? = nil
-    /// [P2-1b 修复] 记录最近一次通过“分享成片”自动写入系统相册的参数签名，
-    /// 避免用户对同一张未修改参数的装裱成片多次点开系统分享菜单时，向系统相册重复写入多张完全相同的 JPEG。
-    @State private var lastAutoSavedShareSignature: String? = nil
+    @State private var printExportCache = PrintExportIdempotencyCache<UIImage>()
     @State private var printSavedBanner: String? = nil
     @State private var showFilmInfoOnPrint: Bool = true
     @State private var showSwatchesOnPrint: Bool = true
@@ -498,8 +495,7 @@ struct DarkroomScreenView: View {
                     zoom = 1.0
                     pan = .zero
                     cropTransform = PrintCropTransform()
-                    lastExportedPrintImage = nil
-                    lastAutoSavedShareSignature = nil
+                    printExportCache.invalidate()
                     printSavedBanner = nil
                     HapticEngine.shared.filmLoadConfirm()
                     SoundEngine.shared.playFilmLoad()
@@ -2794,8 +2790,7 @@ struct DarkroomScreenView: View {
         zoom = 1.0
         pan = .zero
         cropTransform = PrintCropTransform()
-        lastExportedPrintImage = nil
-        lastAutoSavedShareSignature = nil
+        printExportCache.invalidate()
         HapticEngine.shared.switchSnap()
         SoundEngine.shared.playFilmLoad()
         let msg = l10n.trf("底片 %@ / %@", "\(nextIdx + 1)", "\(count)")
@@ -2997,26 +2992,30 @@ struct DarkroomScreenView: View {
     }
 
     private func triggerDarkroomPrint() {
-        if let lockedCtx = resolveLockedExportContext() {
-            HapticEngine.shared.switchSnap()
-            SoundEngine.shared.playFilterClick()
-            paywallContext = lockedCtx
-            return
+        Task {
+            _ = await performUnifiedPrintExport(trigger: .exposeSave)
         }
-        HapticEngine.shared.darkroomExposeStart()
-        SoundEngine.shared.playDarkroomExpose()
-        isExposing = true
+    }
 
-        withAnimation(.easeOut(duration: 0.18)) {
-            enlargerLampFlare = 0.82
-        }
+    private func renderCurrentPrintForShare() async -> UIImage? {
+        await performUnifiedPrintExport(trigger: .share)
+    }
 
+    /// Unified Option A Print Room pipeline uniting "冲印保存 · EXPOSE" and "分享":
+    /// - If triggered from `.share` and the current parameter signature already matches an exposed &
+    ///   saved print in `printExportCache`, returns the cached image in 0ms (zero duplicate render,
+    ///   zero duplicate exposure animation, zero duplicate Photos write, zero duplicate trial deduction).
+    /// - Otherwise runs the full darkroom exposure ritual (lamp flare + developing veil + haptic/audio),
+    ///   renders once, saves 1 copy to Photos (plus dual recipe card if enabled), records into
+    ///   `printExportCache`, and returns the image for immediate sharing when triggered from `.share`.
+    /// - If Photos write fails when triggered from `.share` (e.g. permission denied), logs a warning
+    ///   without setting `savedToGallery = true` and still returns the image so sharing is never blocked.
+    @MainActor
+    private func performUnifiedPrintExport(trigger: PrintExportTriggerSource) async -> UIImage? {
         var snapshotParams = params
         snapshotParams.chemistryMode = .standard
         let snapshotFilter = filter
         let snapshotFormat = format
-        let snapshotZoom = zoom
-        let snapshotPan = pan
         let snapshotImg = sourceImage
         let snapshotSeed = negativeGrainSeed
         let snapshotMaxGain = opticalPrefs.activeMaxAutoGain
@@ -3040,145 +3039,69 @@ struct DarkroomScreenView: View {
             paramsReadout: "",
             dateStamp: dateFormatter.string(from: Date())
         )
-        let started = CFAbsoluteTimeGetCurrent()
+        let negIdentity = snapshotImg.cgImage.map { "\(ObjectIdentifier($0))" }
+            ?? "\(Int(snapshotImg.size.width))x\(Int(snapshotImg.size.height))"
+        let currentSignature = PrintExportSignatureBuilder.build(
+            negativeIdentity: negIdentity,
+            stockId: snapshotStock.id,
+            filterCode: snapshotFilter.rawValue,
+            formatCode: snapshotFormat.rawValue,
+            presetCode: snapshotPreset.rawValue,
+            grainSeed: snapshotSeed,
+            maxAutoGain: snapshotMaxGain,
+            useSpectralLUT: snapshotSpectral,
+            paramsDescriptor: "\(snapshotParams)",
+            cropDescriptor: "\(snapshotCrop)",
+            plaqueDescriptor: "\(snapshotPlaque)"
+        )
 
-        Task {
-            try? await Task.sleep(nanoseconds: 520_000_000)
-
-            withAnimation(.easeOut(duration: 0.24)) {
-                enlargerLampFlare = 0.28
-            }
-            if !reduceMotion {
-                developingVeilOpacity = 0.22
-                withAnimation(.easeOut(duration: 0.42)) {
-                    developingVeilOpacity = 0.0
-                }
-            }
-
-            let config = MonochromeRenderConfig(
-                params: snapshotParams,
-                filter: snapshotFilter,
-                bypassRaw: false,
-                zoom: 1.0,
-                pan: .zero,
-                grainSeed: snapshotSeed,
-                maxAutoGain: snapshotMaxGain,
-                useSpectralLUT: snapshotSpectral,
-                showHighlightZebra: false,
-                exportGrainScaleBoost: snapshotPreset.grainScaleBoost,
-                dodgeBurnPrimitives: [],
-                showDodgeBurnMask: false
+        if trigger == .share, let cached = printExportCache.reusableForShare(signature: currentSignature) {
+            SoundEngine.shared.playFilterClick()
+            LaunchDiagnosticsLogger.shared.log(
+                category: "PrintRoom",
+                "Reused already-exposed print for share without duplicate expose/Photos write (\(snapshotPreset.rawValue))"
             )
-            let printImg = await Task.detached(priority: .userInitiated) {
-                MonochromeEngine.shared.renderFinalPrint(
-                    source: snapshotImg,
-                    format: snapshotFormat,
-                    config: config,
-                    longEdge: snapshotPreset.longEdge,
-                    plaque: snapshotPlaque,
-                    cropTransform: snapshotCrop
-                )
-            }.value
-
-            if let printImg {
-                lastExportedPrintImage = printImg
-                do {
-                    let meta = PrintExportMetadata(
-                        stockCode: snapshotStockCode,
-                        filterCode: snapshotFilter.rawValue,
-                        toningCode: snapshotParams.toning.rawValue,
-                        preset: snapshotPreset
-                    )
-                    try await MonochromeEngine.shared.saveToPhotoLibrary(printImg, metadata: meta)
-                    if snapshotDualCard {
-                        let cardPayload = PlataRecipePayload(
-                            name: snapshotStock.displayName,
-                            baseStockId: snapshotStock.isCustom ? PlataRecipePayload.inferBaseStockId(from: snapshotParams) : snapshotStock.id,
-                            filter: snapshotFilter,
-                            params: snapshotParams
-                        )
-                        let cardImg = DarkroomRecipeCardRenderer.renderCard(
-                            payload: cardPayload,
-                            previewPrint: printImg,
-                            cardWidth: 1440,
-                            cardHeight: 1920
-                        )
-                        let cardMeta = PrintExportMetadata(
-                            stockCode: "\(snapshotStockCode) RECIPE",
-                            filterCode: snapshotFilter.rawValue,
-                            toningCode: snapshotParams.toning.rawValue,
-                            preset: .social1440
-                        )
-                        try await MonochromeEngine.shared.saveToPhotoLibrary(cardImg, metadata: cardMeta)
-                    }
-                    storeManager.recordDarkroomPrintUsed()
-                    HapticEngine.shared.darkroomExposeComplete()
-                    SoundEngine.shared.playDarkroomComplete()
-                    let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
-                    LaunchDiagnosticsLogger.shared.log(category: "PrintRoom", "Exposed and saved gallery print (\(snapshotPreset.rawValue) \(snapshotFormat.rawValue), mat=\(snapshotParams.effectiveMatStyle.rawValue), plaque=\(snapshotPlaque.hasAnyContent), dualCard=\(snapshotDualCard)) in \(ms)ms")
-                    let baseMsg = snapshotDualCard
-                        ? l10n.tr("双图流已存相册（成片 + 配方卡）")
-                        : l10n.trf("已冲印至相册 · %@", snapshotPreset.localizedLabel)
-                    let suffix = storeManager.hasProAccess
-                        ? baseMsg
-                        : "\(baseMsg) · PAPER BOX \(storeManager.remainingFreePrints)/\(StoreManager.freeDarkroomTrialLimit)"
-                    printSavedBanner = suffix
-                    showStatus(suffix)
-                    isExposing = false
-                    AppReviewPrompter.shared.recordPrintExportedAndMaybePrompt {
-                        isExposing || showRecipeShareSheet || showRecipeImportSheet || paywallContext != nil
-                    }
-                } catch {
-                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom photo library save failed: \(error.localizedDescription)")
-                    showStatus(l10n.tr("导出失败：请开启相册写入权限"))
-                }
-            } else {
-                LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom offscreen renderFinalPrint returned nil")
-                showStatus("冲印渲染失败，请重试")
-            }
-            isExposing = false
+            return cached
         }
-    }
 
-    private func renderCurrentPrintForShare() async -> UIImage? {
         if let lockedCtx = resolveLockedExportContext() {
-            await MainActor.run {
-                HapticEngine.shared.switchSnap()
-                SoundEngine.shared.playFilterClick()
-                paywallContext = lockedCtx
-            }
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playFilterClick()
+            paywallContext = lockedCtx
             return nil
         }
-        guard !isPreparingShare else { return nil }
-        isPreparingShare = true
-        defer { isPreparingShare = false }
 
-        var snapshotParams = params
-        snapshotParams.chemistryMode = .standard
-        let snapshotFilter = filter
-        let snapshotFormat = format
-        let snapshotZoom = zoom
-        let snapshotPan = pan
-        let snapshotImg = sourceImage
-        let snapshotSeed = negativeGrainSeed
-        let snapshotMaxGain = opticalPrefs.activeMaxAutoGain
-        let snapshotSpectral = opticalPrefs.spectralEngineEnabled
-        let snapshotPreset = exportPreset
-        let snapshotCrop = cropTransform
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "en_US_POSIX")
-        df.dateFormat = "yyyy.MM.dd"
-        let snapshotPlaque = ExhibitionPlaqueSpec(
-            showFilmInfo: showFilmInfoOnPrint,
-            showTonalSwatches: showSwatchesOnPrint,
-            showBrandStamp: showBrandOnPrint,
-            artistNote: artistExhibitionNote,
-            stockCode: baseStock.code,
-            filterCode: snapshotFilter.rawValue,
-            toningCode: snapshotParams.toning.rawValue,
-            paramsReadout: "",
-            dateStamp: df.string(from: Date())
-        )
+        guard !isExposing && !isPreparingShare else { return nil }
+        isExposing = true
+        if trigger == .share {
+            isPreparingShare = true
+        }
+        defer {
+            isExposing = false
+            if trigger == .share {
+                isPreparingShare = false
+            }
+        }
+
+        HapticEngine.shared.darkroomExposeStart()
+        SoundEngine.shared.playDarkroomExpose()
+        withAnimation(.easeOut(duration: 0.18)) {
+            enlargerLampFlare = 0.82
+        }
+
+        let started = CFAbsoluteTimeGetCurrent()
+        try? await Task.sleep(nanoseconds: 520_000_000)
+
+        withAnimation(.easeOut(duration: 0.24)) {
+            enlargerLampFlare = 0.28
+        }
+        if !reduceMotion {
+            developingVeilOpacity = 0.22
+            withAnimation(.easeOut(duration: 0.42)) {
+                developingVeilOpacity = 0.0
+            }
+        }
+
         let config = MonochromeRenderConfig(
             params: snapshotParams,
             filter: snapshotFilter,
@@ -3193,7 +3116,7 @@ struct DarkroomScreenView: View {
             dodgeBurnPrimitives: [],
             showDodgeBurnMask: false
         )
-        let rendered = await Task.detached(priority: .userInitiated) {
+        let printImg = await Task.detached(priority: .userInitiated) {
             MonochromeEngine.shared.renderFinalPrint(
                 source: snapshotImg,
                 format: snapshotFormat,
@@ -3203,46 +3126,79 @@ struct DarkroomScreenView: View {
                 cropTransform: snapshotCrop
             )
         }.value
-        if let rendered {
-            lastExportedPrintImage = rendered
-            // [P2-1b 修复] 组合源底片对象标识、胶卷、滤镜、画幅、暗房全参数、裁剪变换、展签配置与导出规格生成幂等签名：
-            // 参数未发生任何变化时仅复用渲染结果供分享面板使用，不重复写入系统相册；任一参数变动则正常自动归档。
-            let negIdentity = snapshotImg.cgImage.map { "\(ObjectIdentifier($0))" } ?? "\(Int(rendered.size.width))x\(Int(rendered.size.height))"
-            let currentShareSignature = "\(negIdentity)|\(baseStock.id)|\(snapshotFilter.rawValue)|\(snapshotFormat.rawValue)|\(snapshotPreset.rawValue)|\(snapshotParams)|\(snapshotCrop)|\(snapshotPlaque)"
-            let shouldAutoSave = (lastAutoSavedShareSignature != currentShareSignature)
 
-            if shouldAutoSave {
-                let shareMeta = PrintExportMetadata(
-                    stockCode: baseStock.code,
+        guard let printImg else {
+            LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom offscreen renderFinalPrint returned nil")
+            showStatus(l10n.tr("冲印渲染失败，请重试"))
+            return nil
+        }
+
+        let meta = PrintExportMetadata(
+            stockCode: snapshotStockCode,
+            filterCode: snapshotFilter.rawValue,
+            toningCode: snapshotParams.toning.rawValue,
+            preset: snapshotPreset
+        )
+        do {
+            try await MonochromeEngine.shared.saveToPhotoLibrary(printImg, metadata: meta)
+            if snapshotDualCard {
+                let cardPayload = PlataRecipePayload(
+                    name: snapshotStock.displayName,
+                    baseStockId: snapshotStock.isCustom ? PlataRecipePayload.inferBaseStockId(from: snapshotParams) : snapshotStock.id,
+                    filter: snapshotFilter,
+                    params: snapshotParams
+                )
+                let cardImg = DarkroomRecipeCardRenderer.renderCard(
+                    payload: cardPayload,
+                    previewPrint: printImg,
+                    cardWidth: 1440,
+                    cardHeight: 1920
+                )
+                let cardMeta = PrintExportMetadata(
+                    stockCode: "\(snapshotStockCode) RECIPE",
                     filterCode: snapshotFilter.rawValue,
                     toningCode: snapshotParams.toning.rawValue,
-                    preset: snapshotPreset
+                    preset: .social1440
                 )
-                do {
-                    try await MonochromeEngine.shared.saveToPhotoLibrary(rendered, metadata: shareMeta)
-                    lastAutoSavedShareSignature = currentShareSignature
-                    LaunchDiagnosticsLogger.shared.log(
-                        category: "PrintRoom",
-                        "Rendered & saved share print to Photos (\(snapshotPreset.rawValue), mat=\(snapshotParams.effectiveMatStyle.rawValue), aspect=\(snapshotCrop.aspect.rawValue))"
-                    )
-                    await MainActor.run {
-                        showStatus(l10n.tr("成片已同步保存至相册"))
-                    }
-                } catch {
-                    LaunchDiagnosticsLogger.shared.log(
-                        category: "PrintRoom",
-                        level: .warning,
-                        "Share print local photo save skipped: \(error.localizedDescription)"
-                    )
+                try await MonochromeEngine.shared.saveToPhotoLibrary(cardImg, metadata: cardMeta)
+            }
+            printExportCache.recordExport(signature: currentSignature, artifact: printImg, savedToGallery: true)
+            storeManager.recordDarkroomPrintUsed()
+            HapticEngine.shared.darkroomExposeComplete()
+            SoundEngine.shared.playDarkroomComplete()
+            let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
+            let triggerLabel = (trigger == .share) ? "share" : "expose"
+            LaunchDiagnosticsLogger.shared.log(category: "PrintRoom", "Exposed and saved gallery print (trigger=\(triggerLabel), \(snapshotPreset.rawValue) \(snapshotFormat.rawValue), mat=\(snapshotParams.effectiveMatStyle.rawValue), plaque=\(snapshotPlaque.hasAnyContent), dualCard=\(snapshotDualCard)) in \(ms)ms")
+            let baseMsg = snapshotDualCard
+                ? l10n.tr("双图流已存相册（成片 + 配方卡）")
+                : l10n.trf("已冲印至相册 · %@", snapshotPreset.localizedLabel)
+            let suffix = storeManager.hasProAccess
+                ? baseMsg
+                : "\(baseMsg) · PAPER BOX \(storeManager.remainingFreePrints)/\(StoreManager.freeDarkroomTrialLimit)"
+            printSavedBanner = suffix
+            showStatus(suffix)
+            if trigger == .exposeSave {
+                isExposing = false
+                AppReviewPrompter.shared.recordPrintExportedAndMaybePrompt {
+                    isExposing || isPreparingShare || showRecipeShareSheet || showRecipeImportSheet || paywallContext != nil
                 }
-            } else {
+            }
+            return printImg
+        } catch {
+            if trigger == .share {
+                printExportCache.recordExport(signature: currentSignature, artifact: printImg, savedToGallery: false)
                 LaunchDiagnosticsLogger.shared.log(
                     category: "PrintRoom",
-                    "Reused share print without duplicate Photos write (\(snapshotPreset.rawValue))"
+                    level: .warning,
+                    "Share print local photo save skipped: \(error.localizedDescription)"
                 )
+                return printImg
+            } else {
+                LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom photo library save failed: \(error.localizedDescription)")
+                showStatus(l10n.tr("导出失败：请开启相册写入权限"))
+                return nil
             }
         }
-        return rendered
     }
 
     private func showStatus(_ msg: String) {
@@ -5043,7 +4999,6 @@ private struct PrintRoomScreenView: View {
             HStack(spacing: 10) {
                 Button {
                     HapticEngine.shared.keyClick()
-                    SoundEngine.shared.playFilterClick()
                     Task {
                         if let rendered = await onRenderForShare() {
                             await MainActor.run {

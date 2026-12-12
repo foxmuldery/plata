@@ -223,7 +223,8 @@ object PlataOffscreenExporter {
         maxLongEdge: Int = exportPreset.longEdge,
         plaque: ExhibitionPlaqueSpec? = null,
         cropTransform: com.plata.darkroom.model.PrintCropTransform = com.plata.darkroom.model.PrintCropTransform(),
-        saveToGallery: Boolean = true
+        saveToGallery: Boolean = true,
+        allowShareOnGalleryFailure: Boolean = false
     ): PrintExportResult {
         val targetAspect = cropTransform.resolvedRatio(params.aspectRatio)
         val prepared = transformNegativeForPrint(sourceBitmap, params.aspectRatio, cropTransform, maxLongEdge)
@@ -284,11 +285,15 @@ object PlataOffscreenExporter {
         writeDarkroomExif(shareFile, renderParams, exportPreset)
 
         val galleryUri = if (saveToGallery) {
-            saveToMediaStore(context, shareFile, fileName)
-                ?: run {
-                    finalBitmap.recycle()
-                    throw java.io.IOException("MediaStore gallery publish returned null for $fileName")
-                }
+            if (allowShareOnGalleryFailure) {
+                runCatching { saveToMediaStore(context, shareFile, fileName) }.getOrNull()
+            } else {
+                saveToMediaStore(context, shareFile, fileName)
+                    ?: run {
+                        finalBitmap.recycle()
+                        throw java.io.IOException("MediaStore gallery publish returned null for $fileName")
+                    }
+            }
         } else {
             null
         }
@@ -1154,7 +1159,8 @@ object PlataOffscreenExporter {
         context: Context,
         bitmap: Bitmap,
         fileNamePrefix: String = "Ag47_RECIPE",
-        saveToGallery: Boolean = true
+        saveToGallery: Boolean = true,
+        allowShareOnGalleryFailure: Boolean = false
     ): PrintExportResult {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val safePrefix = fileNamePrefix.replace(Regex("[^A-Za-z0-9_\\-]"), "_").take(24)
@@ -1179,8 +1185,12 @@ object PlataOffscreenExporter {
             }
             committedShareFile = true
             val galleryUri = if (saveToGallery) {
-                saveToMediaStore(context, shareFile, fileName)
-                    ?: throw java.io.IOException("Failed to commit standalone bitmap to MediaStore: $fileName")
+                if (allowShareOnGalleryFailure) {
+                    runCatching { saveToMediaStore(context, shareFile, fileName) }.getOrNull()
+                } else {
+                    saveToMediaStore(context, shareFile, fileName)
+                        ?: throw java.io.IOException("Failed to commit standalone bitmap to MediaStore: $fileName")
+                }
             } else {
                 null
             }

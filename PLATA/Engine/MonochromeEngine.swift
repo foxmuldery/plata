@@ -310,6 +310,68 @@ struct PrintExportMetadata: Sendable {
     var preset: PrintExportPreset = .archiveFull
 }
 
+/// Distinguishes explicit Print Room exposure saves from share-triggered expose-first exports.
+enum PrintExportTriggerSource: Sendable, Equatable {
+    case exposeSave
+    case share
+}
+
+/// Deterministic parameter signature builder uniting Print Room "冲印保存 · EXPOSE" and "分享"
+/// so identical darkroom/mat/crop/plaque/preset states share one idempotency cache key.
+enum PrintExportSignatureBuilder {
+    static func build(
+        negativeIdentity: String,
+        stockId: String,
+        filterCode: String,
+        formatCode: String,
+        presetCode: String,
+        grainSeed: Float,
+        maxAutoGain: Float,
+        useSpectralLUT: Bool,
+        paramsDescriptor: String,
+        cropDescriptor: String,
+        plaqueDescriptor: String
+    ) -> String {
+        let seedBits = String(format: "%.3f", grainSeed)
+        let gainBits = String(format: "%.3f", maxAutoGain)
+        return "\(negativeIdentity)|\(stockId)|\(filterCode)|\(formatCode)|\(presetCode)|\(seedBits)|\(gainBits)|\(useSpectralLUT ? 1 : 0)|\(paramsDescriptor)|\(cropDescriptor)|\(plaqueDescriptor)"
+    }
+}
+
+/// Shared idempotency cache uniting Print Room expose/share and Recipe Card save/share flows.
+/// - Reuses the cached artifact for share in 0ms iff the signature matches AND the artifact was
+///   already committed to the photo library (`savedToGallery == true`).
+/// - Recording an unsaved fallback (e.g. Photos permission denied during share) keeps
+///   `savedToGallery == false` so future attempts still try to save once permission is granted.
+struct PrintExportIdempotencyCache<Artifact> {
+    private(set) var signature: String?
+    private(set) var artifact: Artifact?
+    private(set) var savedToGallery: Bool = false
+
+    func reusableForShare(signature currentSignature: String) -> Artifact? {
+        guard savedToGallery, signature == currentSignature else { return nil }
+        return artifact
+    }
+
+    func shouldSaveToGallery(for currentSignature: String) -> Bool {
+        !(savedToGallery && signature == currentSignature)
+    }
+
+    mutating func recordExport(signature newSignature: String, artifact newArtifact: Artifact, savedToGallery didSave: Bool) {
+        self.signature = newSignature
+        self.artifact = newArtifact
+        self.savedToGallery = didSave
+    }
+
+    mutating func invalidate() {
+        signature = nil
+        artifact = nil
+        savedToGallery = false
+    }
+}
+
+extension PrintExportIdempotencyCache: Sendable where Artifact: Sendable {}
+
 /// Per-view reusable RGBA16Float / RG16Float / R16Float scratch textures for the 3-pass photochemical pipeline.
 /// Owned per MTKView Coordinator (and ephemerally for offscreen exports) to prevent allocations and thread contention.
 final class MonochromePassScratch {

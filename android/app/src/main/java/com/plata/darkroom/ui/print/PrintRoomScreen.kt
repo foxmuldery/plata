@@ -1996,7 +1996,6 @@ fun PrintRoomScreen(
                             .sculptedKeyBackground(cornerRadius = 9.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .clickable(enabled = !isPreparingShare && !isExposing) {
-                                audio.playFilterClick()
                                 onShareCurrentPrint()
                             },
                         contentAlignment = Alignment.Center

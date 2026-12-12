@@ -23,6 +23,7 @@ struct RecipeShareSheet: View {
     @State private var renderedCard: UIImage?
     @State private var toastMessage: String?
     @State private var shareItem: ShareableImage?
+    @State private var cardExportCache = PrintExportIdempotencyCache<UIImage>()
 
     init(
         baseStock: FilmStock,
@@ -46,6 +47,14 @@ struct RecipeShareSheet: View {
             filter: activeFilter,
             params: params
         )
+    }
+
+    private var currentCardSignature: String {
+        let code = RecipeShareCodec.encodeShortCode(currentPayload)
+        let previewIdentity = previewPrint?.cgImage.map { "\(ObjectIdentifier($0))" }
+            ?? previewPrint.map { "\(Int($0.size.width))x\(Int($0.size.height))" }
+            ?? "none"
+        return "\(code)|\(previewIdentity)"
     }
 
     var body: some View {
@@ -150,14 +159,24 @@ struct RecipeShareSheet: View {
 
                     // Native system share sheet for direct AirDrop / WeChat / Xiaohongshu card sharing
                     Button {
+                        let sig = currentCardSignature
+                        HapticEngine.shared.keyClick()
+                        if let cachedCard = cardExportCache.reusableForShare(signature: sig) {
+                            shareItem = ShareableImage(image: cachedCard)
+                            LaunchDiagnosticsLogger.shared.log(
+                                category: "RecipeShare",
+                                "Reused already-saved recipe card for share without duplicate Photos write"
+                            )
+                            return
+                        }
+                        let payload = currentPayload
                         let card = DarkroomRecipeCardRenderer.renderCard(
-                            payload: currentPayload,
+                            payload: payload,
                             previewPrint: previewPrint
                         )
-                        HapticEngine.shared.keyClick()
                         shareItem = ShareableImage(image: card)
                         let meta = PrintExportMetadata(
-                            stockCode: currentPayload.displayTitle,
+                            stockCode: payload.displayTitle,
                             filterCode: activeFilter.rawValue,
                             toningCode: params.toning.rawValue,
                             preset: .social1440
@@ -166,9 +185,13 @@ struct RecipeShareSheet: View {
                             do {
                                 try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
                                 await MainActor.run {
+                                    cardExportCache.recordExport(signature: sig, artifact: card, savedToGallery: true)
                                     showToast(l10n.tr("成片已同步保存至相册"))
                                 }
                             } catch {
+                                await MainActor.run {
+                                    cardExportCache.recordExport(signature: sig, artifact: card, savedToGallery: false)
+                                }
                                 LaunchDiagnosticsLogger.shared.log(
                                     category: "RecipeShare",
                                     level: .warning,
@@ -232,8 +255,10 @@ struct RecipeShareSheet: View {
     }
 
     private func saveCardToPhotos() {
+        let sig = currentCardSignature
+        let payload = currentPayload
         let card = DarkroomRecipeCardRenderer.renderCard(
-            payload: currentPayload,
+            payload: payload,
             previewPrint: previewPrint,
             cardWidth: 1440,
             cardHeight: 1920
@@ -241,17 +266,22 @@ struct RecipeShareSheet: View {
         Task {
             do {
                 let meta = PrintExportMetadata(
-                    stockCode: currentPayload.displayTitle,
+                    stockCode: payload.displayTitle,
                     filterCode: activeFilter.rawValue,
                     toningCode: params.toning.rawValue,
                     preset: .social1440
                 )
                 try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
-                HapticEngine.shared.darkroomExposeComplete()
-                SoundEngine.shared.playDarkroomComplete()
-                showToast(l10n.tr("暗房配方卡已保存至相册（可配成片发双图流）"))
+                await MainActor.run {
+                    cardExportCache.recordExport(signature: sig, artifact: card, savedToGallery: true)
+                    HapticEngine.shared.darkroomExposeComplete()
+                    SoundEngine.shared.playDarkroomComplete()
+                    showToast(l10n.tr("暗房配方卡已保存至相册（可配成片发双图流）"))
+                }
             } catch {
-                showToast(l10n.tr("导出失败：请开启相册写入权限"))
+                await MainActor.run {
+                    showToast(l10n.tr("导出失败：请开启相册写入权限"))
+                }
             }
         }
     }

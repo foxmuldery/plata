@@ -459,6 +459,8 @@ private fun PlataAppRoot(
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var isExposing by remember { mutableStateOf(false) }
     var exportResult by remember { mutableStateOf<PrintExportResult?>(null) }
+    val printExportCache = remember { com.plata.darkroom.model.PrintExportIdempotencyCache<PrintExportResult>() }
+    val recipeCardExportCache = remember { com.plata.darkroom.model.PrintExportIdempotencyCache<PrintExportResult>() }
     var negativeFiles by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
     var activeNegativeIndex by remember { mutableIntStateOf(0) }
 
@@ -508,6 +510,7 @@ private fun PlataAppRoot(
             )
             printCropTransform = com.plata.darkroom.model.PrintCropTransform()
             exportResult = null
+            printExportCache.invalidate()
             audio.playFilmLoad()
             postBanner(PlataL10n.trf("底片 %@ / %@", appLanguage, nextIdx + 1, files.size))
         }
@@ -991,6 +994,7 @@ private fun PlataAppRoot(
                     activeNegativeIndex = 0
                     printCropTransform = com.plata.darkroom.model.PrintCropTransform()
                     exportResult = null
+                    printExportCache.invalidate()
                     params = params.copy(
                         zoom = 1.0f,
                         panX = 0f,
@@ -1261,8 +1265,10 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.trf("已存入暗房调色卡「%@」", appLanguage, saved.displayNameZh))
                     },
                     onSaveCardToGallery = { payload, onComplete ->
+                        val negId = currentNegative?.let { "${System.identityHashCode(it)}:${it.width}x${it.height}" } ?: "none"
+                        val cardSig = "${RecipeShareCodec.encodeShortCode(payload)}|$negId"
                         scope.launch {
-                            val savedOk = withContext(Dispatchers.IO) {
+                            val savedRes = withContext(Dispatchers.IO) {
                                 val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
                                 try {
                                     PlataOffscreenExporter.saveStandaloneBitmapToGallery(
@@ -1271,21 +1277,36 @@ private fun PlataAppRoot(
                                         fileNamePrefix = "Ag47_CARD_${payload.displayTitle()}",
                                         saveToGallery = true
                                     )
-                                    true
                                 } catch (t: Throwable) {
                                     diagnostics.log("Export", "Recipe card gallery save failed: ${t.message}", level = "ERROR")
-                                    false
+                                    null
                                 } finally {
                                     card.recycle()
                                 }
                             }
-                            if (savedOk) {
+                            if (savedRes != null) {
+                                recipeCardExportCache.recordExport(cardSig, savedRes, didSaveToGallery = true)
                                 diagnostics.log("Export", "Saved archival recipe card (${payload.displayTitle()})")
                             }
-                            onComplete(savedOk)
+                            onComplete(savedRes != null)
                         }
                     },
                     onShareCard = { payload ->
+                        val negId = currentNegative?.let { "${System.identityHashCode(it)}:${it.width}x${it.height}" } ?: "none"
+                        val cardSig = "${RecipeShareCodec.encodeShortCode(payload)}|$negId"
+                        val cachedCard = recipeCardExportCache.reusableForShare(cardSig) { cached ->
+                            File(File(context.cacheDir, "prints"), cached.fileName).exists()
+                        }
+                        if (cachedCard != null) {
+                            diagnostics.log("Export", "Reused already-saved recipe card for share without duplicate gallery write (${payload.displayTitle()})")
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/jpeg"
+                                putExtra(Intent.EXTRA_STREAM, cachedCard.shareUri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 暗房配方卡", appLanguage)))
+                            return@RecipeShareSheet
+                        }
                         scope.launch {
                             val res = withContext(Dispatchers.IO) {
                                 val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
@@ -1294,7 +1315,8 @@ private fun PlataAppRoot(
                                         context = context,
                                         bitmap = card,
                                         fileNamePrefix = "Ag47_CARD_${payload.displayTitle()}",
-                                        saveToGallery = true
+                                        saveToGallery = true,
+                                        allowShareOnGalleryFailure = true
                                     )
                                 } catch (t: Throwable) {
                                     diagnostics.log("Export", "Recipe card share staging failed: ${t.message}", level = "ERROR")
@@ -1304,6 +1326,13 @@ private fun PlataAppRoot(
                                 }
                             }
                             if (res != null) {
+                                val didSave = (res.galleryUri != null)
+                                recipeCardExportCache.recordExport(cardSig, res, didSaveToGallery = didSave)
+                                if (didSave) {
+                                    postBanner(PlataL10n.tr("成片已同步保存至相册", appLanguage))
+                                } else {
+                                    diagnostics.log("Export", "Shared recipe card local gallery save skipped; launching share sheet directly", level = "WARN")
+                                }
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "image/jpeg"
                                     putExtra(Intent.EXTRA_STREAM, res.shareUri)
@@ -2719,6 +2748,170 @@ private fun PlataAppRoot(
             }
 
             surfaceMode == AppSurfaceMode.PRINT_ROOM -> {
+                fun runUnifiedPrintExport(trigger: com.plata.darkroom.model.PrintExportTriggerSource) {
+                    val source = currentNegative ?: return
+                    val cleanParams = params.copy(
+                        chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
+                        dodgeBurnPrimitives = emptyList(),
+                        showZoneMap = false,
+                        showDodgeBurnMask = false,
+                        zoom = 1.0f,
+                        panX = 0f,
+                        panY = 0f
+                    )
+                    val snapshotCrop = printCropTransform
+                    val dateStamp = java.text.SimpleDateFormat("yyyy.MM.dd", java.util.Locale.US).format(java.util.Date())
+                    val plaque = ExhibitionPlaqueSpec(
+                        showFilmInfo = showFilmInfoOnPrint,
+                        showTonalSwatches = showSwatchesOnPrint,
+                        showBrandStamp = showBrandOnPrint,
+                        artistNote = artistExhibitionNote,
+                        stockCode = cleanParams.baseRecipeName,
+                        filterCode = cleanParams.colorFilter.code,
+                        toningCode = cleanParams.paperTone.code,
+                        paramsReadout = "",
+                        dateStamp = dateStamp
+                    )
+                    val negIdentity = "${System.identityHashCode(source)}:${source.width}x${source.height}"
+                    val currentSignature = com.plata.darkroom.model.PrintExportSignatureBuilder.build(
+                        negativeIdentity = negIdentity,
+                        recipeId = selectedRecipe.id,
+                        filterCode = cleanParams.colorFilter.code,
+                        aspectCode = cleanParams.aspectRatio.name,
+                        presetCode = exportPreset.name,
+                        grainSeed = cleanParams.grainSeed,
+                        maxAutoGain = maxAutoGain,
+                        useSpectralLUT = spectralEngineEnabled,
+                        paramsDescriptor = cleanParams.toString(),
+                        cropDescriptor = snapshotCrop.toString(),
+                        plaqueDescriptor = plaque.toString()
+                    )
+
+                    if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
+                        val cached = printExportCache.reusableForShare(currentSignature) { item ->
+                            File(File(context.cacheDir, "prints"), item.fileName).exists()
+                        }
+                        if (cached != null) {
+                            audio.playFilterClick()
+                            diagnostics.log("PrintRoom", "Reused already-exposed print for share without duplicate expose/gallery write (${cached.fileName})")
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/jpeg"
+                                putExtra(Intent.EXTRA_STREAM, cached.shareUri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐成片", appLanguage)))
+                            return
+                        }
+                    }
+
+                    resolveLockedPrintContext()?.let { lockedCtx ->
+                        audio.playFilterClick()
+                        paywallContext = lockedCtx
+                        return
+                    }
+                    if (isExposing || isPreparingShare) return
+
+                    audio.playDarkroomExpose()
+                    isExposing = true
+                    if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
+                        isPreparingShare = true
+                    }
+                    val snapshotDualCard = dualCardExportEnabled
+                    val snapshotPreset = exportPreset
+                    val snapshotRecipe = selectedRecipe
+                    scope.launch {
+                        delay(420)
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val res = PlataOffscreenExporter.renderAndExportPrint(
+                                    context = context,
+                                    sourceBitmap = source,
+                                    params = cleanParams,
+                                    exportPreset = snapshotPreset,
+                                    plaque = plaque,
+                                    cropTransform = snapshotCrop,
+                                    saveToGallery = true,
+                                    allowShareOnGalleryFailure = (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE)
+                                )
+                                val didSavePrint = (res.galleryUri != null)
+                                var cardSavedOk = !snapshotDualCard
+                                if (snapshotDualCard && didSavePrint) {
+                                    val payload = PlataRecipePayload.fromParams(
+                                        name = snapshotRecipe.displayNameZh,
+                                        baseStockId = if (snapshotRecipe.isCustom) "" else snapshotRecipe.id,
+                                        params = cleanParams
+                                    )
+                                    val exposedThumb = runCatching {
+                                        android.graphics.BitmapFactory.decodeFile(
+                                            File(File(context.cacheDir, "prints"), res.fileName).absolutePath
+                                        )
+                                    }.getOrNull()
+                                    val cardBmp = DarkroomRecipeCardRenderer.renderCard(payload, exposedThumb ?: source)
+                                    exposedThumb?.recycle()
+                                    cardSavedOk = try {
+                                        PlataOffscreenExporter.saveStandaloneBitmapToGallery(
+                                            context = context,
+                                            bitmap = cardBmp,
+                                            fileNamePrefix = "Ag47_CARD_${snapshotRecipe.name}",
+                                            saveToGallery = true
+                                        )
+                                        true
+                                    } catch (t: Throwable) {
+                                        diagnostics.log("Export", "Dual-card recipe export failed: ${t.message}", level = "ERROR")
+                                        false
+                                    } finally {
+                                        cardBmp.recycle()
+                                    }
+                                }
+                                res to cardSavedOk
+                            }.getOrNull()
+                        }
+                        isExposing = false
+                        if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
+                            isPreparingShare = false
+                        }
+                        if (result != null) {
+                            val (printRes, cardOk) = result
+                            val didSavePrint = (printRes.galleryUri != null)
+                            printExportCache.recordExport(currentSignature, printRes, didSaveToGallery = didSavePrint)
+                            val triggerLabel = if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) "share" else "expose"
+                            if (didSavePrint) {
+                                recipeRepo.consumeFreePrintIfNeeded(licenseSnapshot.isLicensed)
+                                proStateNonce += 1
+                                audio.playDarkroomDone()
+                                diagnostics.log("PrintRoom", "Exposed gallery print (trigger=$triggerLabel, ${printRes.fileName}, ${printRes.width}x${printRes.height}, mat=${cleanParams.effectiveMatStyle.name}, aspect=${snapshotCrop.aspect.code}, plaque=${plaque.hasAnyContent}, dualCard=$snapshotDualCard, cardOk=$cardOk)")
+                                exportResult = printRes
+                                postBanner(
+                                    when {
+                                        snapshotDualCard && cardOk ->
+                                            PlataL10n.tr("双图流已存相册（成片 + 配方卡）", appLanguage)
+                                        snapshotDualCard && !cardOk ->
+                                            PlataL10n.tr("主成片已存相册，但配方卡保存失败", appLanguage)
+                                        else ->
+                                            PlataL10n.tr("已冲印保存至相册", appLanguage)
+                                    }
+                                )
+                            } else {
+                                diagnostics.log("PrintRoom", "Share print local gallery save skipped; launching share sheet directly (${printRes.fileName})", level = "WARN")
+                            }
+                            if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/jpeg"
+                                    putExtra(Intent.EXTRA_STREAM, printRes.shareUri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐成片", appLanguage)))
+                            }
+                        } else {
+                            if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
+                                postBanner(PlataL10n.tr("分享渲染失败，请重试", appLanguage))
+                            } else {
+                                diagnostics.log("PrintRoom", "Offscreen gallery print export failed", level = "ERROR")
+                                postBanner(PlataL10n.tr("离屏银盐冲印失败，请重试", appLanguage))
+                            }
+                        }
+                    }
+                }
                 PrintRoomScreen(
                     currentNegative = currentNegative,
                     params = params,
@@ -2809,164 +3002,10 @@ private fun PlataAppRoot(
                         recipeRepo.setDualCardExportEnabled(next)
                     },
                     onExposePrint = {
-                        resolveLockedPrintContext()?.let { lockedCtx ->
-                            audio.playFilterClick()
-                            paywallContext = lockedCtx
-                            return@PrintRoomScreen
-                        }
-                        val source = currentNegative ?: return@PrintRoomScreen
-                        audio.playDarkroomExpose()
-                        isExposing = true
-                        val cleanParams = params.copy(
-                            chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
-                            dodgeBurnPrimitives = emptyList(),
-                            showZoneMap = false,
-                            showDodgeBurnMask = false,
-                            zoom = 1.0f,
-                            panX = 0f,
-                            panY = 0f
-                        )
-                        val snapshotCrop = printCropTransform
-                        val dateStamp = java.text.SimpleDateFormat("yyyy.MM.dd", java.util.Locale.US).format(java.util.Date())
-                        val plaque = ExhibitionPlaqueSpec(
-                            showFilmInfo = showFilmInfoOnPrint,
-                            showTonalSwatches = showSwatchesOnPrint,
-                            showBrandStamp = showBrandOnPrint,
-                            artistNote = artistExhibitionNote,
-                            stockCode = cleanParams.baseRecipeName,
-                            filterCode = cleanParams.colorFilter.code,
-                            toningCode = cleanParams.paperTone.code,
-                            paramsReadout = "",
-                            dateStamp = dateStamp
-                        )
-                        scope.launch {
-                            delay(420)
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val res = PlataOffscreenExporter.renderAndExportPrint(
-                                        context = context,
-                                        sourceBitmap = source,
-                                        params = cleanParams,
-                                        exportPreset = exportPreset,
-                                        plaque = plaque,
-                                        cropTransform = snapshotCrop,
-                                        saveToGallery = true
-                                    )
-                                    var cardSavedOk = !dualCardExportEnabled
-                                    if (dualCardExportEnabled) {
-                                        val payload = PlataRecipePayload.fromParams(
-                                            name = selectedRecipe.displayNameZh,
-                                            baseStockId = if (selectedRecipe.isCustom) "" else selectedRecipe.id,
-                                            params = cleanParams
-                                        )
-                                        val exposedThumb = runCatching {
-                                            android.graphics.BitmapFactory.decodeFile(
-                                                File(File(context.cacheDir, "prints"), res.fileName).absolutePath
-                                            )
-                                        }.getOrNull()
-                                        val cardBmp = DarkroomRecipeCardRenderer.renderCard(payload, exposedThumb ?: source)
-                                        exposedThumb?.recycle()
-                                        cardSavedOk = try {
-                                            PlataOffscreenExporter.saveStandaloneBitmapToGallery(
-                                                context = context,
-                                                bitmap = cardBmp,
-                                                fileNamePrefix = "Ag47_CARD_${selectedRecipe.name}",
-                                                saveToGallery = true
-                                            )
-                                            true
-                                        } catch (t: Throwable) {
-                                            diagnostics.log("Export", "Dual-card recipe export failed: ${t.message}", level = "ERROR")
-                                            false
-                                        } finally {
-                                            cardBmp.recycle()
-                                        }
-                                    }
-                                    res to cardSavedOk
-                                }.getOrNull()
-                            }
-                            isExposing = false
-                            if (result != null) {
-                                val (printRes, cardOk) = result
-                                recipeRepo.consumeFreePrintIfNeeded(licenseSnapshot.isLicensed)
-                                proStateNonce += 1
-                                audio.playDarkroomDone()
-                                diagnostics.log("PrintRoom", "Exposed gallery print ${printRes.fileName} (${printRes.width}x${printRes.height}, mat=${cleanParams.effectiveMatStyle.name}, aspect=${snapshotCrop.aspect.code}, plaque=${plaque.hasAnyContent}, dualCard=$dualCardExportEnabled, cardOk=$cardOk)")
-                                exportResult = printRes
-                                postBanner(
-                                    when {
-                                        dualCardExportEnabled && cardOk ->
-                                            PlataL10n.tr("双图流已存相册（成片 + 配方卡）", appLanguage)
-                                        dualCardExportEnabled && !cardOk ->
-                                            PlataL10n.tr("主成片已存相册，但配方卡保存失败", appLanguage)
-                                        else ->
-                                            PlataL10n.tr("已冲印保存至相册", appLanguage)
-                                    }
-                                )
-                            } else {
-                                diagnostics.log("PrintRoom", "Offscreen gallery print export failed", level = "ERROR")
-                                postBanner(PlataL10n.tr("离屏银盐冲印失败，请重试", appLanguage))
-                            }
-                        }
+                        runUnifiedPrintExport(com.plata.darkroom.model.PrintExportTriggerSource.EXPOSE_SAVE)
                     },
                     onShareCurrentPrint = {
-                        resolveLockedPrintContext()?.let { lockedCtx ->
-                            audio.playFilterClick()
-                            paywallContext = lockedCtx
-                            return@PrintRoomScreen
-                        }
-                        val source = currentNegative ?: return@PrintRoomScreen
-                        if (isPreparingShare || isExposing) return@PrintRoomScreen
-                        isPreparingShare = true
-                        val cleanParams = params.copy(
-                            chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
-                            dodgeBurnPrimitives = emptyList(),
-                            showZoneMap = false,
-                            showDodgeBurnMask = false,
-                            zoom = 1.0f,
-                            panX = 0f,
-                            panY = 0f
-                        )
-                        val snapshotCrop = printCropTransform
-                        val dateStamp = java.text.SimpleDateFormat("yyyy.MM.dd", java.util.Locale.US).format(java.util.Date())
-                        val plaque = ExhibitionPlaqueSpec(
-                            showFilmInfo = showFilmInfoOnPrint,
-                            showTonalSwatches = showSwatchesOnPrint,
-                            showBrandStamp = showBrandOnPrint,
-                            artistNote = artistExhibitionNote,
-                            stockCode = cleanParams.baseRecipeName,
-                            filterCode = cleanParams.colorFilter.code,
-                            toningCode = cleanParams.paperTone.code,
-                            paramsReadout = "",
-                            dateStamp = dateStamp
-                        )
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    PlataOffscreenExporter.renderAndExportPrint(
-                                        context = context,
-                                        sourceBitmap = source,
-                                        params = cleanParams,
-                                        exportPreset = exportPreset,
-                                        plaque = plaque,
-                                        cropTransform = snapshotCrop,
-                                        saveToGallery = true
-                                    )
-                                }.getOrNull()
-                            }
-                            isPreparingShare = false
-                            if (result != null) {
-                                diagnostics.log("PrintRoom", "Rendered & saved share print ${result.fileName} (${result.width}x${result.height}, mat=${cleanParams.effectiveMatStyle.name})")
-                                postBanner(PlataL10n.tr("成片已同步保存至相册", appLanguage))
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "image/jpeg"
-                                    putExtra(Intent.EXTRA_STREAM, result.shareUri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐成片", appLanguage)))
-                            } else {
-                                postBanner(PlataL10n.tr("分享渲染失败，请重试", appLanguage))
-                            }
-                        }
+                        runUnifiedPrintExport(com.plata.darkroom.model.PrintExportTriggerSource.SHARE)
                     },
                     onBackToDarkroom = {
                         if (printCropTransform.aspect == com.plata.darkroom.model.PrintCropAspect.ORIGINAL &&
