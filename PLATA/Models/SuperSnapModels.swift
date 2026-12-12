@@ -239,6 +239,24 @@ final class SuperSnapRollStore: ObservableObject {
         let developedRolls: [SuperSnapRoll]
     }
 
+    private static func decodeIndex(_ bytes: Data) throws -> PersistedPayload {
+        let data = try JSONDecoder().decode(PersistedPayload.self, from: bytes)
+        var rolls = Set<UUID>(), frames = Set<UUID>(), files = Set<String>()
+        for roll in [data.activeRoll] + data.developedRolls {
+            guard rolls.insert(roll.id).inserted else { throw CocoaError(.fileReadCorruptFile) }
+            for frame in roll.frames {
+                guard frames.insert(frame.id).inserted else { throw CocoaError(.fileReadCorruptFile) }
+                for name in [frame.imageFileName, frame.thumbFileName] {
+                    let file = name.lowercased()
+                    guard file.hasSuffix(".jpg"), !file.contains("/"), !file.contains("\\"), !file.contains("\0"),
+                          files.insert(file).inserted else { throw CocoaError(.fileReadCorruptFile) }
+                }
+            }
+        }
+        return data
+    }
+
+    private var committedIndex: Data?
     private let backupURL: URL
     private(set) var needsRecovery = false
     private var pendingCleanup: [SuperSnapRoll] = []
@@ -253,9 +271,11 @@ final class SuperSnapRollStore: ObservableObject {
         do {
             try fm.createDirectory(at: baseDir, withIntermediateDirectories: true)
             let names = try fm.contentsOfDirectory(atPath: baseDir.path)
-            let old = try? JSONDecoder().decode(PersistedPayload.self, from: Data(contentsOf: backupURL))
+            let old = try? Self.decodeIndex(Data(contentsOf: backupURL))
             if names.contains(metadataURL.lastPathComponent) {
-                let latest = try? JSONDecoder().decode(PersistedPayload.self, from: Data(contentsOf: metadataURL))
+                let bytes = try? Data(contentsOf: metadataURL)
+                let latest = bytes.flatMap { try? Self.decodeIndex($0) }
+                if latest != nil { committedIndex = bytes }
                 needsRecovery = latest == nil
                 if let data = latest ?? old {
                     activeRoll = data.activeRoll
@@ -392,12 +412,14 @@ final class SuperSnapRollStore: ObservableObject {
         guard !needsRecovery else { return false }
         do {
             let candidate = try JSONEncoder().encode(PersistedPayload(activeRoll: active, developedRolls: developed))
-            if FileManager.default.fileExists(atPath: metadataURL.path) {
-                let current = try Data(contentsOf: metadataURL)
-                _ = try JSONDecoder().decode(PersistedPayload.self, from: current)
-                try current.write(to: backupURL, options: .atomic)
+            let current = FileManager.default.fileExists(atPath: metadataURL.path) ? try Data(contentsOf: metadataURL) : nil
+            guard current == committedIndex else {
+                needsRecovery = true
+                return false
             }
+            try current?.write(to: backupURL, options: .atomic)
             try candidate.write(to: metadataURL, options: .atomic)
+            committedIndex = candidate
         } catch { return false }
 
         let prior = developedRolls

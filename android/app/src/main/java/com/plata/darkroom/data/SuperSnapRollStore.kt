@@ -42,13 +42,19 @@ class SuperSnapRollStore(private val context: Context) {
 
     private val backup = File(baseDir, "rolls_manifest_v1.previous")
     private data class Index(val active: SuperSnapRoll, val rolls: List<SuperSnapRoll>)
-    val needsRecovery: Boolean
+    @Volatile var needsRecovery: Boolean
+        private set
+    private var committedIndex: ByteArray? = null
+    private companion object { val commitLock = Any() }
     @Volatile private var state: Index
     private var garbage: List<SuperSnapRoll>
 
     init {
-        val initial = runCatching { readIndex(manifestFile) }.getOrNull()
-        val previous = runCatching { readIndex(backup) }.getOrNull()
+        val initial = runCatching {
+            val bytes = manifestFile.readBytes()
+            readIndex(bytes).also { committedIndex = bytes }
+        }.getOrNull()
+        val previous = runCatching { readIndex(backup.readBytes()) }.getOrNull()
         needsRecovery = initial == null && (baseDir.list()?.any {
             it == manifestFile.name || it == backup.name || it.endsWith("_full.jpg")
         } ?: true)
@@ -145,6 +151,7 @@ class SuperSnapRollStore(private val context: Context) {
     @Synchronized
     fun updateMark(rollId: String, frameId: String, mark: ChinagraphMark): SuperSnapRoll? {
         val roll = findRoll(rollId) ?: return null
+        if (roll.frames.none { it.id == frameId }) return null
         val updated = roll.copy(frames = roll.frames.map { if (it.id == frameId) it.copy(mark = mark) else it })
         val rolls = developedRolls.map { if (it.id == rollId) updated else it }
         return if (commit(state.copy(rolls = rolls))) updated else null
@@ -154,7 +161,7 @@ class SuperSnapRollStore(private val context: Context) {
 
     fun loadThumbnail(frame: SuperSnapFrame): Bitmap? {
         val f = File(baseDir, frame.thumbFileName)
-        if (f.exists()) return BitmapFactory.decodeFile(f.absolutePath)
+        if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.let { return it }
         return loadFullBitmap(frame)
     }
 
@@ -176,10 +183,24 @@ class SuperSnapRollStore(private val context: Context) {
         return out
     }
 
-    private fun readIndex(file: File): Index {
-        val root = JSONObject(file.readText())
+    private fun readIndex(bytes: ByteArray): Index {
+        val root = JSONObject(bytes.toString(Charsets.UTF_8))
         val rolls = root.getJSONArray("developedRolls")
-        return Index(parseRoll(root.getJSONObject("activeRoll")), List(rolls.length()) { parseRoll(rolls.getJSONObject(it)) })
+        val index = Index(parseRoll(root.getJSONObject("activeRoll")), List(rolls.length()) { parseRoll(rolls.getJSONObject(it)) })
+        val rollIds = mutableSetOf<String>()
+        val frameIds = mutableSetOf<String>()
+        val files = mutableSetOf<String>()
+        for (roll in index.rolls + index.active) {
+            require(roll.id.isNotBlank() && rollIds.add(roll.id))
+            for (frame in roll.frames) {
+                require(frame.id.isNotBlank() && frameIds.add(frame.id))
+                for (file in listOf(frame.imageFileName, frame.thumbFileName)) {
+                    require(file.endsWith(".jpg", true) && '/' !in file && '\\' !in file &&
+                        '\u0000' !in file && files.add(file.lowercase(Locale.ROOT)))
+                }
+            }
+        }
+        return index
     }
 
     private fun defaultActiveRoll() = SuperSnapRoll(
@@ -205,11 +226,17 @@ class SuperSnapRollStore(private val context: Context) {
                 put("activeRoll", serializeRoll(next.active))
                 put("developedRolls", JSONArray().apply { next.rolls.forEach { put(serializeRoll(it)) } })
             }.toString().toByteArray()
-            if (manifestFile.exists()) {
-                readIndex(manifestFile)
-                replaceFile(backup, manifestFile.readBytes())
+            // Activity recreation can briefly leave two instances pointing at the same files.
+            synchronized(commitLock) {
+                val current = if (manifestFile.exists()) manifestFile.readBytes() else null
+                if (!current.contentEquals(committedIndex)) {
+                    needsRecovery = true
+                    return false
+                }
+                if (current != null) replaceFile(backup, current)
+                replaceFile(manifestFile, bytes)
+                committedIndex = bytes
             }
-            replaceFile(manifestFile, bytes)
         } catch (_: Exception) { return false }
         state = next
         val old = garbage

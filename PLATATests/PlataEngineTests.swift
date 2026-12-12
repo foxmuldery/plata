@@ -1529,6 +1529,29 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(reloaded.negatives.first?.capturedStockId, "s3")
     }
 
+    @MainActor
+    func testVaultDeclinesStaleWriterAndMissingIndexWithoutEviction() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: dir) }
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image {
+            $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+        let first = NegativeVault(vaultDirectory: dir, maxStoredNegatives: 1)
+        let stale = NegativeVault(vaultDirectory: dir, maxStoredNegatives: 1)
+        let item = try XCTUnwrap(first.saveNegative(image: img, stockId: "one", filter: .off, format: .threeFour))
+        let url = dir.appendingPathComponent("index.json")
+        let index = try Data(contentsOf: url)
+        let bytes = try Data(contentsOf: first.imageFileURL(for: item))
+        XCTAssertNil(stale.saveNegative(image: img, stockId: "two", filter: .off, format: .threeFour))
+        XCTAssertEqual(try Data(contentsOf: url), index)
+        try fm.removeItem(at: url)
+        XCTAssertNil(first.saveNegative(image: img, stockId: "three", filter: .off, format: .threeFour))
+        XCTAssertNotEqual(NegativeVault(vaultDirectory: dir).healthState, .healthy)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: dir.path), [item.filename])
+        XCTAssertEqual(try Data(contentsOf: first.imageFileURL(for: item)), bytes)
+    }
+
     func testAuditA02ExportMetadataBrandHygiene() throws {
         let img = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { ctx in
             UIColor.darkGray.setFill()
