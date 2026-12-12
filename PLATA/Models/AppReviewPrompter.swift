@@ -4,7 +4,8 @@ import UIKit
 
 /// Lightweight iOS StoreKit + UIKit adapter wrapping `StoreReviewPolicy`.
 /// Tracks real-time keyboard visibility, delays 700ms before re-verifying live idle state,
-/// cancels pending prompts on view disappearance, and provides a direct manual review URL opener.
+/// cancels pending prompts on view disappearance (while preserving intentional roll-develop
+/// transitions into `ContactSheetView`), and provides a direct manual review URL opener.
 @MainActor
 final class AppReviewPrompter {
     static let shared = AppReviewPrompter()
@@ -14,7 +15,15 @@ final class AppReviewPrompter {
     private var history: StoreReviewHistory
     private var isKeyboardVisible: Bool = false
     private var pendingTask: Task<Void, Never>?
+    private(set) var pendingMilestone: StoreReviewMilestone?
     private var recordedSessionPrintTokens: Set<String> = []
+    /// [P1-1b 修复] 持有 NotificationCenter block 观察者令牌，在 `deinit`（含单元测试多实例构造）时显式注销，防止句柄累积泄漏。
+    private nonisolated(unsafe) var notificationTokens: [NSObjectProtocol] = []
+
+    var hasPendingPrompt: Bool {
+        guard let pendingTask else { return false }
+        return !pendingTask.isCancelled
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -25,6 +34,13 @@ final class AppReviewPrompter {
             self.history = StoreReviewHistory()
         }
         observeKeyboardNotifications()
+    }
+
+    deinit {
+        let center = NotificationCenter.default
+        for token in notificationTokens {
+            center.removeObserver(token)
+        }
     }
 
     // MARK: - Activity & Milestone Recording
@@ -76,10 +92,20 @@ final class AppReviewPrompter {
         schedulePromptIfEligible(for: .customRecipeSaved, isBusyProvider: isBusyProvider)
     }
 
-    /// Cancels any delayed prompt if the user navigates away before the 700ms settle window finishes.
-    func cancelPendingPrompt() {
+    /// [P1-1a 修复] 取消尚未到期的 700ms 延迟评分检查：
+    /// - 修改原因：在 `SuperSnapScreenView.triggerRewindAndDevelop()` 中，`onOpenContactSheet(developed)` 会立即关闭盲拍页
+    ///   并转场至 `ContactSheetView`，导致 `SuperSnapScreenView.onDisappear` 在毫秒级内调用 `cancelPendingPrompt()`，
+    ///   将刚刚登记的 `.superSnapRollDeveloped` 700ms 延迟任务直接掐死（100% 永不触发）。
+    /// - 边界防护：
+    ///   1) 普通视图消失（`includeTransitionMilestones == false`）时，仅取消暗房成片/配方类里程碑，保留正处于转场至印相表途中的 `.superSnapRollDeveloped`；
+    ///   2) 键盘弹出（`includeTransitionMilestones == true`）或显式强取消时，无条件取消所有待执行任务。
+    func cancelPendingPrompt(includeTransitionMilestones: Bool = false) {
+        if !includeTransitionMilestones, pendingMilestone == .superSnapRollDeveloped {
+            return
+        }
         pendingTask?.cancel()
         pendingTask = nil
+        pendingMilestone = nil
     }
 
     /// Restrained manual App Store review deep-link (unaffected by Apple's 3-per-365-days prompt cap).
@@ -107,9 +133,16 @@ final class AppReviewPrompter {
         }
 
         pendingTask?.cancel()
+        pendingMilestone = milestone
         pendingTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: StoreReviewPolicy.settleDelayNanoseconds)
             guard !Task.isCancelled, let self else { return }
+            defer {
+                if self.pendingMilestone == milestone {
+                    self.pendingMilestone = nil
+                    self.pendingTask = nil
+                }
+            }
 
             let now = Date()
             let version = self.currentAppVersion()
@@ -159,17 +192,17 @@ final class AppReviewPrompter {
 
     private func observeKeyboardNotifications() {
         let center = NotificationCenter.default
-        center.addObserver(
+        let showToken = center.addObserver(
             forName: UIResponder.keyboardWillShowNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.isKeyboardVisible = true
-                self?.cancelPendingPrompt()
+                self?.cancelPendingPrompt(includeTransitionMilestones: true)
             }
         }
-        center.addObserver(
+        let hideToken = center.addObserver(
             forName: UIResponder.keyboardWillHideNotification,
             object: nil,
             queue: .main
@@ -178,5 +211,6 @@ final class AppReviewPrompter {
                 self?.isKeyboardVisible = false
             }
         }
+        notificationTokens = [showToken, hideToken]
     }
 }

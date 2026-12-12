@@ -119,4 +119,38 @@ final class StoreReviewPolicyTests: XCTestCase {
         )
         XCTAssertEqual(StoreReviewPolicy.writeReviewURL?.absoluteString, StoreReviewPolicy.writeReviewURLString)
     }
+
+    /// 7. [P1-1 回归测试] SuperSnap 收卷转场至接触印相表时，onDisappear 的 cancelPendingPrompt() 不会误杀待触发评分，
+    /// 而键盘弹出（includeTransitionMilestones: true）或暗房普通离场则会立即取消。
+    @MainActor
+    func testPrompterPreservesSuperSnapRollMilestoneAcrossViewDisappearTransition() {
+        let suiteName = "ag47_review_prompter_test_\(UUID().uuidString)"
+        let testDefaults = UserDefaults(suiteName: suiteName)!
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        let prompter = AppReviewPrompter(defaults: testDefaults)
+        prompter.recordActiveDay(at: makeDate(2026, 12, 9))
+        prompter.recordActiveDay(at: makeDate(2026, 12, 10))
+        prompter.recordActiveDay(at: makeDate(2026, 12, 11))
+
+        // 暗房导出里程碑：普通视图消失应立即取消
+        prompter.recordPrintExportedAndMaybePrompt { false }
+        XCTAssertTrue(prompter.hasPendingPrompt)
+        XCTAssertEqual(prompter.pendingMilestone, .printExported)
+        prompter.cancelPendingPrompt()
+        XCTAssertFalse(prompter.hasPendingPrompt)
+
+        // SuperSnap 显影里程碑：盲拍页关闭转场至印相表触发的普通 cancelPendingPrompt() 必须保留任务
+        prompter.recordSuperSnapRollDevelopedAndMaybePrompt(frameCount: 6) { false }
+        XCTAssertTrue(prompter.hasPendingPrompt)
+        XCTAssertEqual(prompter.pendingMilestone, .superSnapRollDeveloped)
+
+        prompter.cancelPendingPrompt() // 模拟 SuperSnapScreenView.onDisappear
+        XCTAssertTrue(prompter.hasPendingPrompt, "SuperSnap roll transition into ContactSheetView must not kill the 700ms review prompt")
+
+        // 键盘弹出（includeTransitionMilestones: true）必须无条件取消
+        prompter.cancelPendingPrompt(includeTransitionMilestones: true)
+        XCTAssertFalse(prompter.hasPendingPrompt)
+        XCTAssertNil(prompter.pendingMilestone)
+    }
 }

@@ -245,6 +245,9 @@ struct DarkroomScreenView: View {
     @State private var enlargerLampFlare: Double = 0.28
     @State private var developingVeilOpacity: Double = 0.0
     @State private var lastExportedPrintImage: UIImage? = nil
+    /// [P2-1b 修复] 记录最近一次通过“分享成片”自动写入系统相册的参数签名，
+    /// 避免用户对同一张未修改参数的装裱成片多次点开系统分享菜单时，向系统相册重复写入多张完全相同的 JPEG。
+    @State private var lastAutoSavedShareSignature: String? = nil
     @State private var printSavedBanner: String? = nil
     @State private var showFilmInfoOnPrint: Bool = true
     @State private var showSwatchesOnPrint: Bool = true
@@ -496,6 +499,7 @@ struct DarkroomScreenView: View {
                     pan = .zero
                     cropTransform = PrintCropTransform()
                     lastExportedPrintImage = nil
+                    lastAutoSavedShareSignature = nil
                     printSavedBanner = nil
                     HapticEngine.shared.filmLoadConfirm()
                     SoundEngine.shared.playFilmLoad()
@@ -2791,6 +2795,7 @@ struct DarkroomScreenView: View {
         pan = .zero
         cropTransform = PrintCropTransform()
         lastExportedPrintImage = nil
+        lastAutoSavedShareSignature = nil
         HapticEngine.shared.switchSnap()
         SoundEngine.shared.playFilmLoad()
         let msg = l10n.trf("底片 %@ / %@", "\(nextIdx + 1)", "\(count)")
@@ -3200,26 +3205,40 @@ struct DarkroomScreenView: View {
         }.value
         if let rendered {
             lastExportedPrintImage = rendered
-            let shareMeta = PrintExportMetadata(
-                stockCode: baseStock.code,
-                filterCode: snapshotFilter.rawValue,
-                toningCode: snapshotParams.toning.rawValue,
-                preset: snapshotPreset
-            )
-            do {
-                try await MonochromeEngine.shared.saveToPhotoLibrary(rendered, metadata: shareMeta)
-                LaunchDiagnosticsLogger.shared.log(
-                    category: "PrintRoom",
-                    "Rendered & saved share print to Photos (\(snapshotPreset.rawValue), mat=\(snapshotParams.effectiveMatStyle.rawValue), aspect=\(snapshotCrop.aspect.rawValue))"
+            // [P2-1b 修复] 组合源底片对象标识、胶卷、滤镜、画幅、暗房全参数、裁剪变换、展签配置与导出规格生成幂等签名：
+            // 参数未发生任何变化时仅复用渲染结果供分享面板使用，不重复写入系统相册；任一参数变动则正常自动归档。
+            let negIdentity = snapshotImg.cgImage.map { "\(ObjectIdentifier($0))" } ?? "\(Int(rendered.size.width))x\(Int(rendered.size.height))"
+            let currentShareSignature = "\(negIdentity)|\(baseStock.id)|\(snapshotFilter.rawValue)|\(snapshotFormat.rawValue)|\(snapshotPreset.rawValue)|\(snapshotParams)|\(snapshotCrop)|\(snapshotPlaque)"
+            let shouldAutoSave = (lastAutoSavedShareSignature != currentShareSignature)
+
+            if shouldAutoSave {
+                let shareMeta = PrintExportMetadata(
+                    stockCode: baseStock.code,
+                    filterCode: snapshotFilter.rawValue,
+                    toningCode: snapshotParams.toning.rawValue,
+                    preset: snapshotPreset
                 )
-                await MainActor.run {
-                    showStatus(l10n.tr("成片已同步保存至相册"))
+                do {
+                    try await MonochromeEngine.shared.saveToPhotoLibrary(rendered, metadata: shareMeta)
+                    lastAutoSavedShareSignature = currentShareSignature
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "PrintRoom",
+                        "Rendered & saved share print to Photos (\(snapshotPreset.rawValue), mat=\(snapshotParams.effectiveMatStyle.rawValue), aspect=\(snapshotCrop.aspect.rawValue))"
+                    )
+                    await MainActor.run {
+                        showStatus(l10n.tr("成片已同步保存至相册"))
+                    }
+                } catch {
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "PrintRoom",
+                        level: .warning,
+                        "Share print local photo save skipped: \(error.localizedDescription)"
+                    )
                 }
-            } catch {
+            } else {
                 LaunchDiagnosticsLogger.shared.log(
                     category: "PrintRoom",
-                    level: .warning,
-                    "Share print local photo save skipped: \(error.localizedDescription)"
+                    "Reused share print without duplicate Photos write (\(snapshotPreset.rawValue))"
                 )
             }
         }

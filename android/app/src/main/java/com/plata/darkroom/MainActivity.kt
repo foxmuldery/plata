@@ -585,7 +585,52 @@ private fun PlataAppRoot(
                 liveIso = iso
                 liveShutterLabel = shutter
             },
-            onJpegCaptured = { bytes ->
+            onJpegCaptured = { _ -> },
+            onCameraError = { err ->
+                scope.launch {
+                    isLiveCameraActive = false
+                    diagnostics.log("Camera2", err, level = "ERROR")
+                    postBanner(err)
+                }
+            },
+            onCameraSuspended = { note ->
+                scope.launch {
+                    diagnostics.log("Camera2", note, level = "INFO")
+                }
+            },
+            onRawDngSaved = { dngName ->
+                scope.launch {
+                    diagnostics.log("Capture", "Archived native Camera2 RAW_SENSOR DNG alongside JPEG develop: $dngName")
+                }
+            },
+            onRawFallbackBanner = { msg ->
+                scope.launch {
+                    diagnostics.log("Camera2", msg, level = "WARN")
+                    postBanner(PlataL10n.tr(msg, appLanguage))
+                }
+            },
+            onCapabilitiesDetected = { rawCap, minDiopters ->
+                scope.launch {
+                    isRawSensorSupported = rawCap
+                    diagnostics.log("Camera2", "Capabilities: RAW_SENSOR=$rawCap, minFocusDiopters=${"%.2f".format(minDiopters)}")
+                }
+            },
+            onFocalCapabilitiesDetected = { nativeList, classicList, summary ->
+                scope.launch {
+                    if (nativeList.isNotEmpty()) nativeFocalStops = nativeList
+                    if (classicList.isNotEmpty()) classicFocalStops = classicList
+                    detectedLensSummary = summary
+                    val currentList = if (focalLengthMode == com.plata.darkroom.model.FocalLengthMode.NATIVE) nativeList else classicList
+                    val initial = currentList.firstOrNull { it.mm == 28 }
+                        ?: currentList.firstOrNull { it.mm == 24 }
+                        ?: currentList.firstOrNull()
+                    if (initial != null) {
+                        activeFocalStop = initial
+                    }
+                    diagnostics.log("Camera2", "Adaptive lenses detected: $summary")
+                }
+            },
+            onJpegCapturedWithPlan = { bytes, shouldSaveColorJpegFallback ->
                 scope.launch {
                     val capturedSeed = Random.nextFloat() * 900f + 10f
                     val savedBmp = withContext(Dispatchers.IO) {
@@ -638,8 +683,10 @@ private fun PlataAppRoot(
                         negativeCount = updatedFiles.size
                         activeNegativeIndex = 0
                         val exportParams = params.copy(grainSeed = capturedSeed, showOriginal = false)
-                        val shouldSaveColorJpegFallback = saveRawDngEnabled &&
-                            (!isRawSensorSupported || captureSourceMode == CaptureSourceMode.PROCESSED)
+                        // 【修改原因】直接使用 Camera2Controller 在本帧快门触发瞬间锁定的真实归档计划 shouldSaveColorJpegFallback：
+                        // - 本帧已走原生 DNG 归档 -> false（避免相册重复存 DNG + 彩色 JPEG）；
+                        // - 本帧开启保留彩色原片但未走 DNG（含副摄/前置/高ISO/连拍/温控/高速档/PROCESSED）-> true（100% 兜底存彩色 JPEG）；
+                        // - 本帧关闭保留彩色原片 -> false（仅存黑白成片，暗房底片库不受影响）。
                         val exportRes = withContext(Dispatchers.IO) {
                             runCatching {
                                 val res = PlataOffscreenExporter.renderAndExportPrint(
@@ -674,50 +721,6 @@ private fun PlataAppRoot(
                         diagnostics.log("Capture", "Failed to decode/save captured JPEG negative", level = "ERROR")
                         postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                     }
-                }
-            },
-            onCameraError = { err ->
-                scope.launch {
-                    isLiveCameraActive = false
-                    diagnostics.log("Camera2", err, level = "ERROR")
-                    postBanner(err)
-                }
-            },
-            onCameraSuspended = { note ->
-                scope.launch {
-                    diagnostics.log("Camera2", note, level = "INFO")
-                }
-            },
-            onRawDngSaved = { dngName ->
-                scope.launch {
-                    diagnostics.log("Capture", "Archived native Camera2 RAW_SENSOR DNG alongside JPEG develop: $dngName")
-                }
-            },
-            onRawFallbackBanner = { msg ->
-                scope.launch {
-                    diagnostics.log("Camera2", msg, level = "WARN")
-                    postBanner(PlataL10n.tr(msg, appLanguage))
-                }
-            },
-            onCapabilitiesDetected = { rawCap, minDiopters ->
-                scope.launch {
-                    isRawSensorSupported = rawCap
-                    diagnostics.log("Camera2", "Capabilities: RAW_SENSOR=$rawCap, minFocusDiopters=${"%.2f".format(minDiopters)}")
-                }
-            },
-            onFocalCapabilitiesDetected = { nativeList, classicList, summary ->
-                scope.launch {
-                    if (nativeList.isNotEmpty()) nativeFocalStops = nativeList
-                    if (classicList.isNotEmpty()) classicFocalStops = classicList
-                    detectedLensSummary = summary
-                    val currentList = if (focalLengthMode == com.plata.darkroom.model.FocalLengthMode.NATIVE) nativeList else classicList
-                    val initial = currentList.firstOrNull { it.mm == 28 }
-                        ?: currentList.firstOrNull { it.mm == 24 }
-                        ?: currentList.firstOrNull()
-                    if (initial != null) {
-                        activeFocalStop = initial
-                    }
-                    diagnostics.log("Camera2", "Adaptive lenses detected: $summary")
                 }
             }
         ).also {
