@@ -55,23 +55,42 @@ class PlataUpdaterDeltaTest {
 
         val candidates = PlataAppUpdater.buildDownloadCandidates(d46.patchUrl)
         assertEquals(
-            "China-direct proxy must be candidate #0 for .agdelta",
-            "https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.4-b47/Ag47-Android-delta-b46-to-b47.agdelta",
-            candidates.first()
+            "Volcengine TOS Beijing direct must be candidate #0 for .agdelta",
+            "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/android-v2.9.4-b47/Ag47-Android-delta-b46-to-b47.agdelta",
+            candidates[0]
         )
-        assertTrue(candidates.contains(d46.patchUrl))
+        assertEquals(
+            "Cloudflare China proxy must be candidate #1 for .agdelta",
+            "https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.4-b47/Ag47-Android-delta-b46-to-b47.agdelta",
+            candidates[1]
+        )
+        assertEquals(
+            "GitHub direct must be candidate #2 for .agdelta",
+            d46.patchUrl,
+            candidates[2]
+        )
         assertTrue("Every candidate must pass trusted URL allowlist", candidates.all { PlataAppUpdater.isTrustedUpdateUrl(it) })
-        assertEquals("No untrusted third-party mirror proxies allowed", 2, candidates.size)
+        assertEquals("Exactly 3 trusted origins (TOS -> Cloudflare -> GitHub)", 3, candidates.size)
     }
 
     @Test
     fun updaterUrlAllowlistAndManifestFailClosedOnMissingSha() {
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/latest.json"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/latest.json.sig"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/android-v2.9.19-b62/Ag47-Android-delta-b61-to-b62.agdelta"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/android-v2.9.19-b62/plata-android-latest.json"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/android-v2.9.19-b62/plata-android-latest.json.sig"))
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://plata-diag.foxlaoy.com/ota/android/latest.json"))
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://plata-diag.foxlaoy.com/ota/android/latest.json.sig"))
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://github.com/foxmuldery/plata/releases/download/android-v2.9.5-b48/a.apk"))
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://objects.githubusercontent.com/github-production-release-asset-2e65be/123456/abcdef01"))
         assertTrue(PlataAppUpdater.isTrustedUpdateUrl("https://release-assets.githubusercontent.com/github-production-release-asset-2e65be/123456/a.apk"))
 
+        assertFalse("Default TOS endpoint .apk must be excluded (HTTP 400 ApkDownloadForbidden without ICP CNAME)", PlataAppUpdater.isTrustedUpdateUrl("https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/android-v2.9.19-b62/Ag47-Android-v2.9.19-Build62.apk"))
+        assertFalse("HTTP TOS must be rejected", PlataAppUpdater.isTrustedUpdateUrl("http://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/latest.json"))
+        assertFalse("Other app prefix in shared TOS bucket must be rejected by Ag47", PlataAppUpdater.isTrustedUpdateUrl("https://foxlaoy-public-ota.tos-cn-beijing.volces.com/flashmemo/ota/latest.json"))
+        assertFalse("Path traversal in TOS URL must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/../other/a.apk"))
+        assertFalse("Untrusted TOS bucket must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://evil-bucket.tos-cn-beijing.volces.com/ag47/ota/latest.json"))
         assertFalse("HTTP must be rejected", PlataAppUpdater.isTrustedUpdateUrl("http://github.com/foxmuldery/plata/a.apk"))
         assertFalse("Untrusted host must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://evil.example.com/a.apk"))
         assertFalse("Arbitrary GitHub repo path must be rejected", PlataAppUpdater.isTrustedUpdateUrl("https://github.com/other/repo/releases/download/v1/a.apk"))
@@ -397,13 +416,23 @@ class PlataUpdaterDeltaTest {
 
     @Test
     fun round4AuditA11ImmutableVersionedManifestUrlsAndTagExtraction() {
+        val tosDeltaUrl = "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/android-v2.9.6-b49/Ag47-Android-delta-b48-to-b49.agdelta"
         val ghUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.6-b49/Ag47-Android-v2.9.6-Build49.apk"
         val proxyUrl = "https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.6-b49/Ag47-Android-v2.9.6-Build49.apk"
+        assertEquals("android-v2.9.6-b49", PlataAppUpdater.extractReleaseTag(tosDeltaUrl))
         assertEquals("android-v2.9.6-b49", PlataAppUpdater.extractReleaseTag(ghUrl))
         assertEquals("android-v2.9.6-b49", PlataAppUpdater.extractReleaseTag(proxyUrl))
 
+        val apkCandidates = PlataAppUpdater.buildDownloadCandidates(ghUrl)
+        assertEquals(
+            "Full APK candidates must skip default TOS endpoint and prioritize Cloudflare -> GitHub",
+            listOf(proxyUrl, ghUrl),
+            apkCandidates
+        )
+
         val urls = PlataAppUpdater.buildImmutableManifestUrls("android-v2.9.6-b49")
-        assertEquals(2, urls.size)
+        assertEquals(3, urls.size)
+        assertTrue("TOS immutable manifest must be prioritized first", urls[0].startsWith("https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/"))
         for (u in urls) {
             assertTrue("Immutable manifest URL must be trusted: $u", PlataAppUpdater.isTrustedUpdateUrl(u))
             assertTrue("Immutable manifest .sig URL must be trusted: $u.sig", PlataAppUpdater.isTrustedUpdateUrl("$u.sig"))

@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Hardened Ag47 Android OTA build & GitHub Releases publisher (Full APK + Byte-Exact Incremental Delta Patches).
+# Hardened Ag47 Android OTA build & Dual-Origin (Volcengine TOS + GitHub Releases) publisher
+# (Full APK + Byte-Exact Incremental Delta Patches).
 #
 # Production Release Mode (default):
 #   AG47_KEYSTORE_PATH=... AG47_KEYSTORE_PASSWORD=... AG47_KEY_ALIAS=... AG47_KEY_PASSWORD=... \
 #   AG47_EXPECTED_CERT_SHA256=... AG47_MANIFEST_SIGNING_KEY_PEM=... AG47_OTA_PUBKEY_B64=... \
 #     bash scripts/publish_android_ota.sh "<release_notes>"
+#   Optional Volcengine TOS overrides (auto-enabled when ~/.ag47-release-keys/tosutil.config exists):
+#     AG47_TOS_BUCKET=foxlaoy-public-ota  AG47_TOS_PREFIX=ag47/ota
+#     AG47_TOS_ENDPOINT=tos-cn-beijing.volces.com  AG47_TOS_CONFIG=~/.ag47-release-keys/tosutil.config
+#     AG47_TOS_SKIP=1 (explicitly disable TOS upload if needed)
 #   - Requires clean git working tree & asserts no pre-existing tag conflicts with HEAD
 #   - Verifies AG47_MANIFEST_SIGNING_KEY_PEM is NIST P-256 (prime256v1) and derives exact SPKI == AG47_OTA_PUBKEY_B64
 #   - Verifies AG47_OTA_PUBKEY_B64 is actually embedded inside the built APK classes*.dex
@@ -54,7 +59,14 @@ MAX_DELTA_BASES=10
 
 export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
 export ANDROID_HOME="$HOME/Library/Android/sdk"
-export PATH="$JAVA_HOME/bin:/opt/homebrew/bin:$PATH"
+export PATH="$JAVA_HOME/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+
+AG47_TOS_BUCKET="${AG47_TOS_BUCKET:-foxlaoy-public-ota}"
+AG47_TOS_PREFIX="${AG47_TOS_PREFIX:-ag47/ota}"
+AG47_TOS_ENDPOINT="${AG47_TOS_ENDPOINT:-tos-cn-beijing.volces.com}"
+AG47_TOS_CONFIG="${AG47_TOS_CONFIG:-$HOME/.ag47-release-keys/tosutil.config}"
+AG47_TOS_SKIP="${AG47_TOS_SKIP:-0}"
+AG47_TOS_BASE_URL="https://${AG47_TOS_BUCKET}.${AG47_TOS_ENDPOINT}/${AG47_TOS_PREFIX}"
 
 BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/35.0.0"
 APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
@@ -100,6 +112,16 @@ else
   if [[ ! -f "$AG47_MANIFEST_SIGNING_KEY_PEM" ]]; then
     echo "ERROR: AG47_MANIFEST_SIGNING_KEY_PEM does not exist: $AG47_MANIFEST_SIGNING_KEY_PEM" >&2
     exit 1
+  fi
+  if [[ "$AG47_TOS_SKIP" != "1" ]]; then
+    if [[ ! -f "$AG47_TOS_CONFIG" ]]; then
+      echo "ERROR: Production release requires Volcengine TOS config at $AG47_TOS_CONFIG (or set AG47_TOS_SKIP=1 to explicitly skip TOS)." >&2
+      exit 1
+    fi
+    if ! command -v ve >/dev/null 2>&1; then
+      echo "ERROR: Volcengine CLI 've' not found in PATH ($PATH). Install ve or set AG47_TOS_SKIP=1." >&2
+      exit 1
+    fi
   fi
 
   # Verify signing key is strictly NIST P-256 (prime256v1) and derived public key == AG47_OTA_PUBKEY_B64
@@ -396,9 +418,118 @@ print(f"==> Hard-verified targetCommitish={actual_commit} and all {len(local_fil
 PY
 
 if [[ "$IS_PRODUCTION" == "true" ]]; then
+  if [[ "$AG47_TOS_SKIP" != "1" ]]; then
+    echo "==> [TOS Phase 1] Uploading immutable versioned non-APK assets (.agdelta, manifest, .sig) to tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/${TAG}/ ..."
+    TOS_VE_ENV=(env VE_CALLER_TYPE=ai_agent VE_CALLER_NAME=antigravity VE_SKILL_NAME=volcengine-cli)
+    TOS_STAGED_FILES=()
+    for f in "${STAGED_FILES[@]}"; do
+      base="$(basename "$f")"
+      # Volcengine TOS default endpoint blocks public .apk/.ipa (HTTP 400 ApkDownloadForbidden) unless CNAME with ICP is bound.
+      if [[ "$base" == *.apk && -z "${AG47_TOS_CUSTOM_DOMAIN:-}" ]]; then
+        echo "    [TOS skip] $base (default TOS endpoint disallows .apk; served via Cloudflare + GitHub single-stream)"
+        continue
+      fi
+      TOS_STAGED_FILES+=("$f")
+      ctype="application/octet-stream"
+      case "$base" in
+        *.apk) ctype="application/vnd.android.package-archive" ;;
+        *.json) ctype="application/json; charset=utf-8" ;;
+        *.sig) ctype="text/plain; charset=utf-8" ;;
+      esac
+      "${TOS_VE_ENV[@]}" ve tosutil cp "$f" \
+        "tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/${TAG}/${base}" \
+        -acl=public-read \
+        -contentType="$ctype" \
+        -cacheControl="public, max-age=31536000, immutable" \
+        -conf="$AG47_TOS_CONFIG" >/dev/null
+    done
+
+    echo "==> [TOS Phase 1] Hard-verifying immutable TOS HTTPS assets (HTTP 200/206, exact size & manifest/sig SHA-256) BEFORE promoting..."
+    python3 - "$AG47_TOS_BASE_URL" "$TAG" "$TEMP_WORK_DIR" "${TOS_STAGED_FILES[@]}" <<'PY'
+import hashlib, os, subprocess, sys
+
+base_url, tag, tmp_dir = sys.argv[1:4]
+local_files = sys.argv[4:]
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+for path in local_files:
+    name = os.path.basename(path)
+    url = f"{base_url}/{tag}/{name}"
+    local_size = os.path.getsize(path)
+    if name.endswith(".json") or name.endswith(".sig"):
+        dl_path = os.path.join(tmp_dir, f"tos_verify_{name}")
+        subprocess.run(["curl", "-fsSL", "-o", dl_path, url], check=True)
+        if os.path.getsize(dl_path) != local_size:
+            raise SystemExit(f"ERROR: TOS size mismatch for {url}: local={local_size}, remote={os.path.getsize(dl_path)}")
+        if sha256_file(dl_path) != sha256_file(path):
+            raise SystemExit(f"ERROR: TOS SHA-256 mismatch for {url}")
+    else:
+        head = subprocess.run(["curl", "-fsSI", url], check=True, capture_output=True, text=True).stdout
+        cl = None
+        for line in head.splitlines():
+            if line.lower().startswith("content-length:"):
+                cl = int(line.split(":", 1)[1].strip())
+        if cl != local_size:
+            raise SystemExit(f"ERROR: TOS Content-Length mismatch for {url}: local={local_size}, remote={cl}")
+        r_code = subprocess.run(
+            ["curl", "-fsSL", "-r", "0-1023", "-o", "/dev/null", "-w", "%{http_code}", url],
+            check=True, capture_output=True, text=True
+        ).stdout.strip()
+        if r_code != "206":
+            raise SystemExit(f"ERROR: TOS Range check failed for {url}: expected 206, got {r_code}")
+
+print(f"==> Hard-verified all {len(local_files)} immutable TOS assets at {base_url}/{tag}/")
+PY
+  fi
+
   echo "==> Promoting verified production release ${TAG} to LATEST..."
   gh release edit "$TAG" --repo "$REPO" --draft=false --latest --title "Ag47 Android v${VER_NAME} (Build ${VER_CODE})" --notes "$NOTES"
-  echo "==> Verifying live production OTA manifest & signature URLs..."
+
+  if [[ "$AG47_TOS_SKIP" != "1" ]]; then
+    echo "==> [TOS Phase 2] Publishing mutable latest.json.sig & latest.json to tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/ ..."
+    TOS_VE_ENV=(env VE_CALLER_TYPE=ai_agent VE_CALLER_NAME=antigravity VE_SKILL_NAME=volcengine-cli)
+    "${TOS_VE_ENV[@]}" ve tosutil cp "$MANIFEST_SIG_OUT" \
+      "tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/latest.json.sig" \
+      -acl=public-read \
+      -contentType="text/plain; charset=utf-8" \
+      -cacheControl="no-cache, max-age=30" \
+      -conf="$AG47_TOS_CONFIG" >/dev/null
+    "${TOS_VE_ENV[@]}" ve tosutil cp "$MANIFEST_OUT" \
+      "tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/latest.json" \
+      -acl=public-read \
+      -contentType="application/json; charset=utf-8" \
+      -cacheControl="no-cache, max-age=30" \
+      -conf="$AG47_TOS_CONFIG" >/dev/null
+
+    echo "==> Verifying live TOS latest.json & latest.json.sig byte-exact SHA-256..."
+    python3 - "$AG47_TOS_BASE_URL" "$MANIFEST_OUT" "$MANIFEST_SIG_OUT" "$TEMP_WORK_DIR" <<'PY'
+import hashlib, os, subprocess, sys
+
+base_url, local_manifest, local_sig, tmp_dir = sys.argv[1:5]
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+for remote_name, local_path in (("latest.json", local_manifest), ("latest.json.sig", local_sig)):
+    url = f"{base_url}/{remote_name}"
+    dl = os.path.join(tmp_dir, f"live_tos_{remote_name}")
+    subprocess.run(["curl", "-fsSL", "-o", dl, url], check=True)
+    if sha256_file(dl) != sha256_file(local_path):
+        raise SystemExit(f"ERROR: Live TOS {url} SHA-256 mismatch!")
+print(f"==> Verified live TOS manifest & sig at {base_url}/latest.json(.sig)")
+PY
+  fi
+
+  echo "==> Verifying live GitHub production OTA manifest & signature URLs..."
   curl --http1.1 -fsSL "https://github.com/${REPO}/releases/latest/download/${MANIFEST_NAME}"
   echo ""
   curl --http1.1 -fsSL "https://github.com/${REPO}/releases/latest/download/${MANIFEST_NAME}.sig" >/dev/null

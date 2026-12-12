@@ -88,13 +88,19 @@ sealed class UpdateCheckResult {
 }
 
 /**
- * Self-contained HTTPS OTA updater (direct distribution flavor only) backed by GitHub Releases
- * (`foxmuldery/plata`) with China-direct Cloudflare proxy, ECDSA P-256 manifest signature
- * verification, incremental binary delta patches (`AG47BDP1`), fail-closed SHA-256 verification,
- * strict HTTPS host + path allowlist on every redirect hop, aggregate transfer deadline & byte cap,
+ * Self-contained HTTPS OTA updater (direct distribution flavor only) backed by Volcengine TOS
+ * Beijing direct origin (`foxlaoy-public-ota`), Cloudflare China proxy fallback, and GitHub Releases
+ * (`foxmuldery/plata`), with ECDSA P-256 manifest signature verification, incremental binary delta
+ * patches (`AG47BDP1`), fail-closed SHA-256 verification, strict HTTPS host + path allowlist on
+ * every redirect hop, aggregate transfer deadline & byte cap, single-stream HTTP Range resume,
  * and PackageManager archive exact-version / non-debuggable / current-active-signer verification.
  */
 object PlataAppUpdater {
+
+    const val TOS_DIRECT_MANIFEST_URL =
+        "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/latest.json"
+    private const val TOS_DIRECT_ASSET_PREFIX =
+        "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/"
 
     const val CHINA_DIRECT_MANIFEST_URL =
         "https://plata-diag.foxlaoy.com/ota/android/latest.json"
@@ -115,7 +121,7 @@ object PlataAppUpdater {
     private const val PARALLEL_CONNECTIONS: Int = 4
     private const val PARALLEL_CHUNK_BYTES: Long = 512L * 1024L
     private const val PARALLEL_MIN_FILE_BYTES: Long = 1024L * 1024L
-    private const val STREAM_BUFFER_BYTES: Int = 64 * 1024
+    private const val STREAM_BUFFER_BYTES: Int = 128 * 1024
     private const val PARTIAL_RETENTION_MS: Long = 24L * 60L * 60L * 1000L
     private val CONTENT_RANGE_REGEX = Regex("^bytes\\s+(\\d+)-(\\d+)/(\\d+)$", RegexOption.IGNORE_CASE)
 
@@ -136,6 +142,11 @@ object PlataAppUpdater {
     }
 
     private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
+    // Volcengine TOS default endpoint serves .agdelta + manifest/sig publicly (forbids .apk without ICP CNAME).
+    private val TOS_DIRECT_ASSET_PATH_RE =
+        Regex("^/ag47/ota/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+\\.agdelta$")
+    private val TOS_DIRECT_VERSIONED_MANIFEST_RE =
+        Regex("^/ag47/ota/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/plata-android-latest\\.json(\\.sig)?$")
     private val CHINA_DIRECT_ASSET_PATH_RE =
         Regex("^/ota/android/apk/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+\\.(apk|agdelta)$")
     private val CHINA_DIRECT_VERSIONED_MANIFEST_RE =
@@ -152,6 +163,7 @@ object PlataAppUpdater {
     private val P256_ORDER = BigInteger("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16)
 
     internal val TRUSTED_HOSTS: Set<String> = setOf(
+        "foxlaoy-public-ota.tos-cn-beijing.volces.com",
         "plata-diag.foxlaoy.com",
         "github.com",
         "objects.githubusercontent.com",
@@ -177,6 +189,11 @@ object PlataAppUpdater {
             val path = url.path ?: return false
             if (path.contains("..")) return false
             when (host) {
+                "foxlaoy-public-ota.tos-cn-beijing.volces.com" ->
+                    path == "/ag47/ota/latest.json" ||
+                        path == "/ag47/ota/latest.json.sig" ||
+                        TOS_DIRECT_ASSET_PATH_RE.matches(path) ||
+                        TOS_DIRECT_VERSIONED_MANIFEST_RE.matches(path)
                 "plata-diag.foxlaoy.com" ->
                     path == "/ota/android/latest.json" ||
                         path == "/ota/android/latest.json.sig" ||
@@ -231,16 +248,19 @@ object PlataAppUpdater {
 
     internal fun buildDownloadCandidates(rawAssetUrl: String): List<String> {
         val candidates = LinkedHashSet<String>()
-        if (rawAssetUrl.startsWith(CHINA_DIRECT_APK_PREFIX)) {
-            if (isTrustedUpdateUrl(rawAssetUrl)) candidates.add(rawAssetUrl)
-            val tail = rawAssetUrl.removePrefix(CHINA_DIRECT_APK_PREFIX)
+        val tail = when {
+            rawAssetUrl.startsWith(TOS_DIRECT_ASSET_PREFIX) -> rawAssetUrl.removePrefix(TOS_DIRECT_ASSET_PREFIX)
+            rawAssetUrl.startsWith(CHINA_DIRECT_APK_PREFIX) -> rawAssetUrl.removePrefix(CHINA_DIRECT_APK_PREFIX)
+            rawAssetUrl.startsWith(GITHUB_DOWNLOAD_PREFIX) -> rawAssetUrl.removePrefix(GITHUB_DOWNLOAD_PREFIX)
+            else -> null
+        }
+        if (tail != null) {
+            val tosUrl = TOS_DIRECT_ASSET_PREFIX + tail
+            val cfUrl = CHINA_DIRECT_APK_PREFIX + tail
             val ghUrl = GITHUB_DOWNLOAD_PREFIX + tail
+            if (isTrustedUpdateUrl(tosUrl)) candidates.add(tosUrl)
+            if (isTrustedUpdateUrl(cfUrl)) candidates.add(cfUrl)
             if (isTrustedUpdateUrl(ghUrl)) candidates.add(ghUrl)
-        } else if (rawAssetUrl.startsWith(GITHUB_DOWNLOAD_PREFIX)) {
-            val tail = rawAssetUrl.removePrefix(GITHUB_DOWNLOAD_PREFIX)
-            val directUrl = CHINA_DIRECT_APK_PREFIX + tail
-            if (isTrustedUpdateUrl(directUrl)) candidates.add(directUrl)
-            if (isTrustedUpdateUrl(rawAssetUrl)) candidates.add(rawAssetUrl)
         } else if (isTrustedUpdateUrl(rawAssetUrl)) {
             candidates.add(rawAssetUrl)
         }
@@ -392,7 +412,7 @@ object PlataAppUpdater {
                     for (candidateUrl in patchCandidates) {
                         currentCoroutineContext().ensureActive()
                         try {
-                            downloadFileFastResumable(
+                            downloadFileResumable(
                                 urlStr = candidateUrl,
                                 dest = patchPartFile,
                                 fallbackLength = delta.patchSizeBytes,
@@ -480,7 +500,7 @@ object PlataAppUpdater {
             for (candidateUrl in candidates) {
                 currentCoroutineContext().ensureActive()
                 try {
-                    downloadFileFastResumable(
+                    downloadFileResumable(
                         urlStr = candidateUrl,
                         dest = fullPartFile,
                         fallbackLength = release.sizeBytes,
@@ -753,7 +773,7 @@ object PlataAppUpdater {
         )
     }.getOrNull()
 
-    private val releaseTagRegex = Regex("""/(?:releases/download|ota/android/apk)/(android-[A-Za-z0-9._-]+)/""")
+    private val releaseTagRegex = Regex("""/(?:releases/download|ota/android/apk|ag47/ota)/(android-[A-Za-z0-9._-]+)/""")
     private val releaseTagBuildCodeRegex = Regex("""-b(\d+)$""")
 
     internal fun extractReleaseTag(apkUrl: String): String? =
@@ -771,6 +791,7 @@ object PlataAppUpdater {
     }
 
     internal fun buildImmutableManifestUrls(tag: String): List<String> = listOf(
+        "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/$tag/plata-android-latest.json",
         "https://plata-diag.foxlaoy.com/ota/android/v/$tag/manifest.json",
         "https://github.com/foxmuldery/plata/releases/download/$tag/plata-android-latest.json"
     )
@@ -786,12 +807,12 @@ object PlataAppUpdater {
             return null
         }
 
-        // Step 1: Discover ALL candidate tags across both mutable latest sources BEFORE deciding.
+        // Step 1: Discover ALL candidate tags across all mutable latest sources BEFORE deciding.
         // Never early-return a verified older latest (e.g. b49) while a newer tag (e.g. b50) was discovered!
         val discoveredTags = LinkedHashMap<String, Int>()
         var bestVerified: UpdateReleaseInfo? = null
 
-        for (manifestUrl in listOf(CHINA_DIRECT_MANIFEST_URL, MANIFEST_URL)) {
+        for (manifestUrl in listOf(TOS_DIRECT_MANIFEST_URL, CHINA_DIRECT_MANIFEST_URL, MANIFEST_URL)) {
             val manifestBytes = fetchBytes(manifestUrl, MAX_MANIFEST_BYTES) ?: continue
             val preliminary = parseManifest(manifestBytes.toString(Charsets.UTF_8)) ?: continue
             val preliminaryTag = extractReleaseTag(preliminary.apkUrl)
@@ -1309,7 +1330,8 @@ object PlataAppUpdater {
                                         val doneMb = String.format(java.util.Locale.US, "%.1f", copied / (1024.0 * 1024.0))
                                         val totMb = String.format(java.util.Locale.US, "%.1f", expectedTotal / (1024.0 * 1024.0))
                                         val sp = if (speed.isNotEmpty()) " · $speed" else ""
-                                        onStageText?.invoke("正在下载${stageLabel} ($doneMb / $totMb MB$sp)")
+                                        val actionPrefix = if (startOffset > 0L) "断点续传" else "正在下载"
+                                        onStageText?.invoke("${actionPrefix}${stageLabel} ($doneMb / $totMb MB$sp)")
                                     }
                                 }
                             }
@@ -1365,7 +1387,7 @@ object PlataAppUpdater {
                 connectTimeout = perHopTimeout
                 readTimeout = perHopTimeout
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "Ag47-Android-Updater/2.4")
+                setRequestProperty("User-Agent", "Ag47-Android-Updater/2.5")
                 setRequestProperty("Accept", "application/json, application/octet-stream, */*")
                 if (rangeEndBytes != null) {
                     setRequestProperty("Range", "bytes=$rangeStartBytes-$rangeEndBytes")
