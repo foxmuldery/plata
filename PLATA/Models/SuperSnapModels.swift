@@ -223,10 +223,37 @@ struct SuperSnapRoll: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+/// Keep only page metadata until a failed export is retried or the roll is evicted.
+@MainActor
+final class ContactSheetExport {
+    enum Failure: Error { case empty, busy, missingImage }
+    private var saved: [UUID: [Int: SuperSnapRoll]] = [:]
+    private var busy = false
+
+    func forget(_ id: UUID) { saved[id] = nil }
+
+    func export(_ roll: SuperSnapRoll, save: (SuperSnapRoll) async throws -> Void) async throws {
+        guard !roll.frames.isEmpty else { throw Failure.empty }
+        guard !busy else { throw Failure.busy }
+        busy = true
+        defer { busy = false }
+        for start in stride(from: 0, to: roll.frames.count, by: 36) {
+            try Task.checkCancellation()
+            var page = roll
+            page.frames = Array(roll.frames[start..<min(start + 36, roll.frames.count)])
+            if saved[roll.id]?[start] == page { continue }
+            try await save(page)
+            saved[roll.id, default: [:]][start] = page
+        }
+        forget(roll.id)
+    }
+}
+
 /// Local private roll & 512px grayscale proxy store powering 120Hz Contact Sheet scrolling.
 @MainActor
 final class SuperSnapRollStore: ObservableObject {
     static let shared = SuperSnapRollStore()
+    let sheetExport = ContactSheetExport()
 
     @Published private(set) var activeRoll: SuperSnapRoll
     @Published private(set) var developedRolls: [SuperSnapRoll] = []
@@ -396,13 +423,13 @@ final class SuperSnapRollStore: ObservableObject {
         developedRolls.first { $0.id == id }
     }
 
-    func thumbnailImage(for frame: SuperSnapFrame) -> UIImage? {
+    nonisolated func thumbnailImage(for frame: SuperSnapFrame) -> UIImage? {
         let url = baseDir.appendingPathComponent(frame.thumbFileName)
         if let img = UIImage(contentsOfFile: url.path) { return img }
         return fullImage(for: frame)
     }
 
-    func fullImage(for frame: SuperSnapFrame) -> UIImage? {
+    nonisolated func fullImage(for frame: SuperSnapFrame) -> UIImage? {
         let url = baseDir.appendingPathComponent(frame.imageFileName)
         return UIImage(contentsOfFile: url.path)
     }
@@ -426,6 +453,7 @@ final class SuperSnapRollStore: ObservableObject {
         let obsolete = pendingCleanup
         let keptIDs = Set(developed.map(\.id))
         pendingCleanup = prior.filter { !keptIDs.contains($0.id) }
+        for roll in pendingCleanup { sheetExport.forget(roll.id) }
         let previousActive = activeRoll
         activeRoll = active
         developedRolls = developed
@@ -465,6 +493,17 @@ final class SuperSnapRollStore: ObservableObject {
 
 /// Renders a 1,680px wide museum-grade 35mm Archival Red-Chinagraph Contact Sheet Poster.
 enum ContactSheetPosterRenderer {
+    static func completePage(_ roll: SuperSnapRoll, thumbnail: (SuperSnapFrame) -> UIImage?) -> UIImage? {
+        guard !roll.frames.isEmpty else { return nil }
+        var complete = true
+        let poster = render(roll: roll) { frame in
+            let image = thumbnail(frame)
+            if image == nil { complete = false }
+            return image
+        }
+        return complete ? poster : nil
+    }
+
     static func render(roll: SuperSnapRoll, thumbProvider: (SuperSnapFrame) -> UIImage?) -> UIImage {
         let cols = 4
         let rows = max(1, Int(ceil(Double(max(roll.frames.count, 1)) / Double(cols))))

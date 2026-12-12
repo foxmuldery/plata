@@ -251,7 +251,7 @@ struct ContactSheetView: View {
                 Button {
                     HapticEngine.shared.switchSnap()
                     let next: ChinagraphMark = (frame.mark == .reject) ? .none : .reject
-                    rollStore.updateMark(rollId: roll.id, frameId: frame.id, mark: next)
+                    setMark(next, on: frame)
                 } label: {
                     Text("✕")
                         .font(.system(size: 9.5, weight: .bold, design: .monospaced))
@@ -303,15 +303,12 @@ struct ContactSheetView: View {
                     .stroke(Color.white.opacity(0.16), lineWidth: 0.7)
             )
             .onTapGesture(count: 2) {
-                HapticEngine.shared.filmLoadConfirm()
-                SoundEngine.shared.playFilmLoad()
-                rollStore.updateMark(rollId: roll.id, frameId: frame.id, mark: .print)
                 openFrameInDarkroom(roll: roll, frame: frame)
             }
             .onTapGesture(count: 1) {
                 HapticEngine.shared.dialTick()
                 let next: ChinagraphMark = (frame.mark == .keeper) ? .none : .keeper
-                rollStore.updateMark(rollId: roll.id, frameId: frame.id, mark: next)
+                setMark(next, on: frame)
             }
             .onLongPressGesture(minimumDuration: 0.28, pressing: { pressing in
                 if pressing {
@@ -363,36 +360,49 @@ struct ContactSheetView: View {
             showToast(l10n.tr("底片读取失败或文件超限"))
             return
         }
+        setMark(.print, on: frame)
+        HapticEngine.shared.filmLoadConfirm()
+        SoundEngine.shared.playFilmLoad()
         let stock = recipeStore.stocks.first(where: { $0.id == roll.stockId }) ?? recipeStore.selectedStock
         let filter = OpticalColorFilter(rawValue: roll.filterRawValue) ?? .off
         onSendToDarkroom(img, stock, filter)
     }
 
+    private func setMark(_ mark: ChinagraphMark, on frame: SuperSnapFrame) {
+        if !rollStore.updateMark(rollId: rollId, frameId: frame.id, mark: mark) {
+            showToast(l10n.tr("底片保存失败，请重试"))
+        }
+    }
+
     private func exportPoster(roll: SuperSnapRoll) {
+        guard !isExportingPoster else { return }
         isExportingPoster = true
         HapticEngine.shared.darkroomExposeStart()
-        Task {
+        Task { @MainActor in
+            defer { isExportingPoster = false }
             do {
                 let meta = PrintExportMetadata(stockCode: roll.stockCode, filterCode: roll.filterRawValue,
                                                toningCode: "SILVER", preset: .archiveFull)
-                for start in stride(from: 0, to: roll.frames.count, by: 36) {
+                let store = rollStore
+                try await store.sheetExport.export(roll) { page in
+                    let poster = await Task.detached(priority: .userInitiated) {
+                        autoreleasepool {
+                            ContactSheetPosterRenderer.completePage(page) { store.thumbnailImage(for: $0) }
+                        }
+                    }.value
+                    guard let poster else { throw ContactSheetExport.Failure.missingImage }
                     try Task.checkCancellation()
-                    var page = roll
-                    page.frames = Array(roll.frames[start..<min(start + 36, roll.frames.count)])
-                    let poster = ContactSheetPosterRenderer.render(roll: page) { rollStore.thumbnailImage(for: $0) }
                     try await MonochromeEngine.shared.saveToPhotoLibrary(poster, metadata: meta)
                 }
-                await MainActor.run {
-                    HapticEngine.shared.darkroomExposeComplete()
-                    SoundEngine.shared.playDarkroomComplete()
-                    isExportingPoster = false
-                    showToast(l10n.tr("1680px 红蜡笔接触印相表已存相册"))
-                }
+                HapticEngine.shared.darkroomExposeComplete()
+                SoundEngine.shared.playDarkroomComplete()
+                showToast(l10n.tr("1680px 红蜡笔接触印相表已存相册"))
+            } catch ContactSheetExport.Failure.missingImage {
+                showToast(l10n.tr("底片读取失败或文件超限"))
             } catch {
-                await MainActor.run {
-                    isExportingPoster = false
-                    showToast(l10n.tr("导出失败：请开启相册写入权限"))
-                }
+                let failure = error as NSError
+                showToast(failure.domain == "PLATA.Photos" && failure.code == 1
+                    ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("导出失败，请重试"))
             }
         }
     }

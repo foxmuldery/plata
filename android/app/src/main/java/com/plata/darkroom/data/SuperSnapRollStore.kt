@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import com.plata.darkroom.model.ChinagraphMark
+import com.plata.darkroom.model.ContactSheetExport
 import com.plata.darkroom.model.FilmRecipe
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.SuperSnapFocusStop
@@ -37,6 +38,7 @@ import kotlin.math.roundToInt
  */
 class SuperSnapRollStore(private val context: Context) {
 
+    internal val sheetExport = ContactSheetExport()
     private val baseDir = File(context.filesDir, "SuperSnapRolls").apply { if (!exists()) mkdirs() }
     private val manifestFile = File(baseDir, "rolls_manifest_v1.json")
 
@@ -241,6 +243,7 @@ class SuperSnapRollStore(private val context: Context) {
         state = next
         val old = garbage
         garbage = before.rolls.filter { r -> next.rolls.none { it.id == r.id } }
+        garbage.forEach { sheetExport.forget(it.id) }
         if (old.isNotEmpty()) runCatching {
             val keep = (next.rolls + before.rolls + next.active + before.active).flatMap { it.frames }.map { it.id }.toSet()
             old.flatMap { it.frames }.filterNot { it.id in keep }.forEach { frame ->
@@ -318,7 +321,9 @@ class SuperSnapRollStore(private val context: Context) {
  * 1,680px museum-grade 35mm Archival Red-Chinagraph Contact Sheet Poster renderer & Gallery saver.
  */
 object ContactSheetPosterRenderer {
-    fun render(roll: SuperSnapRoll, thumbProvider: (SuperSnapFrame) -> Bitmap?): Bitmap {
+    // The provider returns a freshly decoded bitmap owned by this renderer.
+    fun render(roll: SuperSnapRoll, thumbProvider: (SuperSnapFrame) -> Bitmap?): Bitmap? {
+        if (roll.frames.isEmpty()) return null
         val cols = 4
         val rows = max(1, ceil(max(roll.frames.size, 1) / cols.toDouble()).toInt())
         val width = 1680
@@ -404,8 +409,11 @@ object ContactSheetPosterRenderer {
 
                 c.drawText("▸ ${frame.frameCode}", cellX + 4f, stripY + 37f, numPaint)
 
-                val bmp = thumbProvider(frame)
-                if (bmp != null) {
+                val bmp = thumbProvider(frame) ?: run {
+                    out.recycle()
+                    return null
+                }
+                try {
                     val save = c.save()
                     c.clipRect(photoRect)
                     val p = Paint(Paint.FILTER_BITMAP_FLAG).apply {
@@ -422,9 +430,7 @@ object ContactSheetPosterRenderer {
                     }
                     c.drawBitmap(bmp, null, dst, p)
                     c.restoreToCount(save)
-                } else {
-                    c.drawRect(photoRect, Paint().apply { color = Color.rgb(34, 34, 38) })
-                }
+                } finally { bmp.recycle() }
                 c.drawRect(photoRect, frameBorderPaint)
                 c.drawText("${frame.focusDistanceLabel} · ${frame.shutterLabel} · ISO ${frame.iso}", cellX + 4f, photoRect.bottom + 18f, edgePaint)
 

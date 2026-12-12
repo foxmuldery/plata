@@ -160,3 +160,26 @@ data class SuperSnapRoll(
     val isAtCapacity: Boolean
         get() = format.capacity?.let { frames.size >= it } ?: false
 }
+
+/** Keep page metadata only. A retry skips gallery writes already confirmed for this exact page. */
+internal class ContactSheetExport {
+    private val busy = java.util.concurrent.atomic.AtomicBoolean()
+    private val saved = java.util.concurrent.ConcurrentHashMap<String, MutableMap<Int, SuperSnapRoll>>()
+
+    fun forget(rollId: String) { saved.remove(rollId) }
+
+    fun export(roll: SuperSnapRoll, save: (SuperSnapRoll) -> Boolean): Boolean {
+        if (roll.frames.isEmpty() || !busy.compareAndSet(false, true)) return false
+        try {
+            val pages = saved.getOrPut(roll.id) { mutableMapOf() }
+            for (start in roll.frames.indices step 36) {
+                val page = roll.copy(frames = roll.frames.subList(start, minOf(start + 36, roll.frames.size)).toList())
+                if (pages[start] == page) continue
+                if (!save(page)) return false
+                pages[start] = page
+            }
+            forget(roll.id)
+            return true
+        } finally { busy.set(false) }
+    }
+}

@@ -68,6 +68,7 @@ import com.plata.darkroom.ui.components.PlataMaterialColors
 import com.plata.darkroom.ui.components.sculptedKeyBackground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -227,12 +228,14 @@ fun ContactSheetScreen(
                                 scope.launch {
                                     val ok = try {
                                         withContext(Dispatchers.IO) {
-                                            roll.frames.chunked(36).all { page ->
-                                                val poster = ContactSheetPosterRenderer.render(roll.copy(frames = page)) {
-                                                    f -> rollStore.loadThumbnail(f)
-                                                }
-                                                try { ContactSheetPosterRenderer.savePosterToGallery(context, poster) }
-                                                finally { poster.recycle() }
+                                            rollStore.sheetExport.export(roll) { page ->
+                                                ensureActive()
+                                                val poster = ContactSheetPosterRenderer.render(page, rollStore::loadThumbnail)
+                                                    ?: return@export false
+                                                try {
+                                                    ensureActive()
+                                                    ContactSheetPosterRenderer.savePosterToGallery(context, poster)
+                                                } finally { poster.recycle() }
                                             }
                                         }
                                     } catch (e: kotlinx.coroutines.CancellationException) {

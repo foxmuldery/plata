@@ -1017,6 +1017,7 @@ final class PlataEngineTests: XCTestCase {
         let poster = ContactSheetPosterRenderer.render(roll: roll) { _ in sample }
         XCTAssertEqual(Int(poster.size.width), 1680)
         XCTAssertGreaterThan(poster.size.height, 900)
+        XCTAssertNil(ContactSheetPosterRenderer.completePage(roll) { $0.frameIndex == 3 ? nil : sample })
     }
 
     @MainActor
