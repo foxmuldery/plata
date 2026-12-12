@@ -13,8 +13,8 @@ android {
         applicationId = "com.plata.darkroom"
         minSdk = 26
         targetSdk = 35
-        versionCode = 64
-        versionName = "2.9.21"
+        versionCode = 65
+        versionName = "2.9.22"
 
         val otaPubKeyB64 = (System.getenv("AG47_OTA_PUBKEY_B64") ?: "").replace("\"", "").trim()
         buildConfigField("String", "OTA_MANIFEST_PUBKEY_B64", "\"$otaPubKeyB64\"")
@@ -34,10 +34,19 @@ android {
     productFlavors {
         create("direct") {
             dimension = "distribution"
-            buildConfigField("boolean", "PAYWALL_ENABLED", "false")
+            buildConfigField("boolean", "PAYWALL_ENABLED", "true")
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")
             buildConfigField("boolean", "ENABLE_LICENSE_CODE", "true")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"direct\"")
+            buildConfigField("String", "OTA_TRACK", "\"pro\"")
+        }
+        create("directFree") {
+            dimension = "distribution"
+            buildConfigField("boolean", "PAYWALL_ENABLED", "false")
+            buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")
+            buildConfigField("boolean", "ENABLE_LICENSE_CODE", "true")
+            buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"direct-free\"")
+            buildConfigField("String", "OTA_TRACK", "\"free\"")
         }
         create("play") {
             dimension = "distribution"
@@ -45,6 +54,13 @@ android {
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "false")
             buildConfigField("boolean", "ENABLE_LICENSE_CODE", "false")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play\"")
+            buildConfigField("String", "OTA_TRACK", "\"\"")
+        }
+    }
+
+    sourceSets {
+        getByName("directFree") {
+            manifest.srcFile("src/direct/AndroidManifest.xml")
         }
     }
 
@@ -112,9 +128,9 @@ android {
     }
 }
 
-// Fail directRelease builds loudly if AG47_OTA_PUBKEY_B64 is blank so no production APK ships without a pinned P-256 key.
+// Fail directRelease / directFreeRelease builds loudly if AG47_OTA_PUBKEY_B64 is blank so no production APK ships without a pinned P-256 key.
 tasks.configureEach {
-    if (name.contains("DirectRelease", ignoreCase = true) &&
+    if ((name.contains("DirectRelease", ignoreCase = true) || name.contains("DirectFreeRelease", ignoreCase = true)) &&
         (name.startsWith("assemble") || name.startsWith("bundle") || name.startsWith("package"))
     ) {
         doFirst {

@@ -908,6 +908,143 @@ class PlataUpdaterDeltaTest {
         }
     }
 
+    @Test
+    fun dualTrackProAndFreeIsolationNeverCrossContaminates() {
+        val kpg = KeyPairGenerator.getInstance("EC")
+        kpg.initialize(ECGenParameterSpec("secp256r1"))
+        val kp = kpg.generateKeyPair()
+        val pubB64 = Base64.getEncoder().encodeToString(kp.public.encoded)
+        val sha65 = "a".repeat(64)
+        val sha64 = "b".repeat(64)
+
+        // Trusted allowlist covers both pro and free endpoints
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl(PlataAppUpdater.TOS_DIRECT_PRO_MANIFEST_URL))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("${PlataAppUpdater.TOS_DIRECT_PRO_MANIFEST_URL}.sig"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl(PlataAppUpdater.CHINA_DIRECT_PRO_MANIFEST_URL))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("${PlataAppUpdater.CHINA_DIRECT_PRO_MANIFEST_URL}.sig"))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl(PlataAppUpdater.PRO_MANIFEST_URL))
+        assertTrue(PlataAppUpdater.isTrustedUpdateUrl("${PlataAppUpdater.PRO_MANIFEST_URL}.sig"))
+        for (u in PlataAppUpdater.buildImmutableManifestUrls("android-v2.9.22-b65", track = "pro")) {
+            assertTrue("Pro immutable URL must be trusted: $u", PlataAppUpdater.isTrustedUpdateUrl(u))
+            assertTrue("Pro immutable .sig URL must be trusted: $u.sig", PlataAppUpdater.isTrustedUpdateUrl("$u.sig"))
+        }
+        for (u in PlataAppUpdater.buildImmutableManifestUrls("android-free-v2.9.22-b65", track = "free")) {
+            assertTrue("Free immutable URL must be trusted: $u", PlataAppUpdater.isTrustedUpdateUrl(u))
+            assertTrue("Free immutable .sig URL must be trusted: $u.sig", PlataAppUpdater.isTrustedUpdateUrl("$u.sig"))
+        }
+
+        val proJson = """
+            {
+              "versionCode": 65,
+              "versionName": "2.9.22",
+              "channel": "production-pro",
+              "apkUrl": "https://github.com/foxmuldery/plata/releases/download/android-v2.9.22-b65/Ag47-Android-v2.9.22-Build65.apk",
+              "sha256": "$sha65",
+              "sizeBytes": 14600000
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val freeJson = """
+            {
+              "versionCode": 64,
+              "versionName": "2.9.21",
+              "channel": "production",
+              "apkUrl": "https://github.com/foxmuldery/plata/releases/download/android-v2.9.21-b64/Ag47-Android-v2.9.21-Build64.apk",
+              "sha256": "$sha64",
+              "sizeBytes": 14585921
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        fun signBytes(data: ByteArray): ByteArray {
+            val s = Signature.getInstance("SHA256withECDSA")
+            s.initSign(kp.private)
+            s.update(data)
+            return Base64.getEncoder().encodeToString(s.sign()).toByteArray(Charsets.UTF_8)
+        }
+        val proSig = signBytes(proJson)
+        val freeSig = signBytes(freeJson)
+
+        val jvmParserForTrack: (String) -> (String) -> UpdateReleaseInfo? = { expectedTrack ->
+            { raw ->
+                val isPro = raw.contains("production-pro")
+                PlataAppUpdater.validateManifest(
+                    versionCode = if (isPro) 65 else 64,
+                    versionName = if (isPro) "2.9.22" else "2.9.21",
+                    releasedAt = "",
+                    apkUrl = if (isPro)
+                        "https://github.com/foxmuldery/plata/releases/download/android-v2.9.22-b65/Ag47-Android-v2.9.22-Build65.apk"
+                    else
+                        "https://github.com/foxmuldery/plata/releases/download/android-v2.9.21-b64/Ag47-Android-v2.9.21-Build64.apk",
+                    sha256 = if (isPro) sha65 else sha64,
+                    notes = "",
+                    sizeBytes = 14_600_000L,
+                    rawDeltas = emptyList(),
+                    channel = if (isPro) "production-pro" else "production",
+                    expectedTrack = expectedTrack
+                )
+            }
+        }
+
+        // 1. Pro track MUST accept production-pro from pro endpoint, and REJECT free manifest even if misuploaded
+        val proPicked = PlataAppUpdater.selectHighestVerifiedManifest(
+            pubKeyB64 = pubB64,
+            requireSignature = true,
+            track = "pro",
+            parseManifest = jvmParserForTrack("pro")
+        ) { url, _ ->
+            when (url) {
+                PlataAppUpdater.TOS_DIRECT_PRO_MANIFEST_URL -> proJson
+                "${PlataAppUpdater.TOS_DIRECT_PRO_MANIFEST_URL}.sig" -> proSig
+                else -> null
+            }
+        }
+        assertNotNull(proPicked)
+        assertEquals(65, proPicked!!.versionCode)
+
+        val proRejectedFree = PlataAppUpdater.selectHighestVerifiedManifest(
+            pubKeyB64 = pubB64,
+            requireSignature = true,
+            track = "pro",
+            parseManifest = jvmParserForTrack("pro")
+        ) { url, _ ->
+            when (url) {
+                PlataAppUpdater.TOS_DIRECT_PRO_MANIFEST_URL -> freeJson
+                "${PlataAppUpdater.TOS_DIRECT_PRO_MANIFEST_URL}.sig" -> freeSig
+                else -> null
+            }
+        }
+        assertNull("Pro track MUST reject free-channel manifest", proRejectedFree)
+
+        // 2. Free track MUST accept production from free endpoint, and REJECT production-pro even if misuploaded
+        val freePicked = PlataAppUpdater.selectHighestVerifiedManifest(
+            pubKeyB64 = pubB64,
+            requireSignature = true,
+            track = "free",
+            parseManifest = jvmParserForTrack("free")
+        ) { url, _ ->
+            when (url) {
+                PlataAppUpdater.TOS_DIRECT_MANIFEST_URL -> freeJson
+                "${PlataAppUpdater.TOS_DIRECT_MANIFEST_URL}.sig" -> freeSig
+                else -> null
+            }
+        }
+        assertNotNull(freePicked)
+        assertEquals(64, freePicked!!.versionCode)
+
+        val freeRejectedPro = PlataAppUpdater.selectHighestVerifiedManifest(
+            pubKeyB64 = pubB64,
+            requireSignature = true,
+            track = "free",
+            parseManifest = jvmParserForTrack("free")
+        ) { url, _ ->
+            when (url) {
+                PlataAppUpdater.TOS_DIRECT_MANIFEST_URL -> proJson
+                "${PlataAppUpdater.TOS_DIRECT_MANIFEST_URL}.sig" -> proSig
+                else -> null
+            }
+        }
+        assertNull("Free track MUST reject production-pro manifest", freeRejectedPro)
+    }
+
     private fun assertThrowsAndCleansUp(outFile: File, block: () -> Unit) {
         var threw = false
         try {

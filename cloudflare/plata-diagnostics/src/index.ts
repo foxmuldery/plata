@@ -19,13 +19,17 @@ const MAX_SIG_BYTES = 4 * 1024; // 4 KB strict upstream manifest .sig cap
 const MAX_OTA_ASSET_BYTES = 64 * 1024 * 1024; // 64 MiB strict upstream APK/delta cap
 const UPSTREAM_TIMEOUT_MS = 30_000; // 30s hard upstream fetch deadline
 const RETENTION_DAYS = 30;
-const GITHUB_OTA_MANIFEST =
-  "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json";
-const GITHUB_OTA_MANIFEST_SIG =
-  "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json.sig";
+const TOS_FREE_OTA_MANIFEST =
+  "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/latest.json";
+const TOS_FREE_OTA_MANIFEST_SIG =
+  "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/latest.json.sig";
+const GITHUB_PRO_OTA_MANIFEST =
+  "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-pro-latest.json";
+const GITHUB_PRO_OTA_MANIFEST_SIG =
+  "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-pro-latest.json.sig";
 const GITHUB_RELEASE_DOWNLOAD_PREFIX =
   "https://github.com/foxmuldery/plata/releases/download/";
-const OTA_TAG_RE = /^android-v[0-9]+\.[0-9]+\.[0-9]+-b[0-9]+$/;
+const OTA_TAG_RE = /^android-(?:free-)?v[0-9]+\.[0-9]+\.[0-9]+-b[0-9]+$/;
 const OTA_ASSET_RE = /^[A-Za-z0-9._-]+\.(apk|agdelta)$/;
 const GITHUB_CDN_ASSET_PATH_RE = /^\/[A-Za-z0-9._~/%-]{12,}$/;
 const SHA256_RE = /^[0-9a-fA-F]{64}$/;
@@ -40,6 +44,7 @@ const ALLOWED_UPSTREAM_HOSTS = new Set<string>([
   "github.com",
   "objects.githubusercontent.com",
   "release-assets.githubusercontent.com",
+  "foxlaoy-public-ota.tos-cn-beijing.volces.com",
 ]);
 
 const ALLOWED_REPORT_KEYS = new Set<string>([
@@ -99,6 +104,9 @@ function isAllowedUpstreamUrl(rawUrl: string): boolean {
     if (parsed.pathname.includes("..")) return false;
     if (host === "github.com") {
       return parsed.pathname.startsWith("/foxmuldery/plata/releases/");
+    }
+    if (host === "foxlaoy-public-ota.tos-cn-beijing.volces.com") {
+      return parsed.pathname.startsWith("/ag47/ota/");
     }
     return GITHUB_CDN_ASSET_PATH_RE.test(parsed.pathname);
   } catch {
@@ -279,7 +287,9 @@ function validateOtaManifestBytes(rawBytes: Uint8Array, origin: string): { ok: t
   if (!rewrittenApk || !SHA256_RE.test(sha256) || !Number.isInteger(versionCode) || versionCode <= 0 || !versionName) {
     return { ok: false, error: "invalid_upstream_manifest" };
   }
-  if (rewrittenApk.tag !== "android-v" + versionName + "-b" + versionCode) {
+  const expectedProTag = "android-v" + versionName + "-b" + versionCode;
+  const expectedFreeTag = "android-free-v" + versionName + "-b" + versionCode;
+  if (rewrittenApk.tag !== expectedProTag && rewrittenApk.tag !== expectedFreeTag) {
     return { ok: false, error: "upstream_version_mismatch" };
   }
   if (Array.isArray(rawManifest.deltas)) {
@@ -485,6 +495,19 @@ export default {
       }
       const [tag, file] = parts;
       try {
+        if (file === "pro-manifest.json") {
+          return await serveOtaManifest(
+            `${GITHUB_RELEASE_DOWNLOAD_PREFIX}${tag}/plata-android-pro-latest.json`,
+            url.origin,
+            "public, max-age=3600, immutable", tag
+          );
+        }
+        if (file === "pro-manifest.json.sig") {
+          return await serveOtaSig(
+            `${GITHUB_RELEASE_DOWNLOAD_PREFIX}${tag}/plata-android-pro-latest.json.sig`,
+            "public, max-age=3600, immutable"
+          );
+        }
         if (file === "manifest.json") {
           return await serveOtaManifest(
             `${GITHUB_RELEASE_DOWNLOAD_PREFIX}${tag}/plata-android-latest.json`,
@@ -505,20 +528,39 @@ export default {
       }
     }
 
-    // China-direct Android OTA latest manifest signature proxy (raw Uint8Array pass-through, 30s revalidate)
+    // China-direct Android OTA paid-track (pro) latest manifest & signature proxy
+    if (request.method === "GET" && url.pathname === "/ota/android/pro/latest.json.sig") {
+      try {
+        return await serveOtaSig(GITHUB_PRO_OTA_MANIFEST_SIG, "public, max-age=30, must-revalidate");
+      } catch {
+        console.error(JSON.stringify({ event: "ota_pro_sig_proxy_error" }));
+        return jsonResponse({ ok: false, error: "ota_sig_proxy_error" }, 502);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/ota/android/pro/latest.json") {
+      try {
+        return await serveOtaManifest(GITHUB_PRO_OTA_MANIFEST, url.origin, "public, max-age=30, must-revalidate");
+      } catch {
+        console.error(JSON.stringify({ event: "ota_pro_manifest_proxy_error" }));
+        return jsonResponse({ ok: false, error: "ota_proxy_error" }, 502);
+      }
+    }
+
+    // China-direct Android OTA legacy free-track latest manifest signature proxy (isolated on Beijing TOS free track!)
     if (request.method === "GET" && url.pathname === "/ota/android/latest.json.sig") {
       try {
-        return await serveOtaSig(GITHUB_OTA_MANIFEST_SIG, "public, max-age=30, must-revalidate");
+        return await serveOtaSig(TOS_FREE_OTA_MANIFEST_SIG, "public, max-age=30, must-revalidate");
       } catch {
         console.error(JSON.stringify({ event: "ota_sig_proxy_error" }));
         return jsonResponse({ ok: false, error: "ota_sig_proxy_error" }, 502);
       }
     }
 
-    // China-direct Android OTA latest manifest proxy (raw Uint8Array pass-through, 30s revalidate)
+    // China-direct Android OTA legacy free-track latest manifest proxy (isolated on Beijing TOS free track!)
     if (request.method === "GET" && url.pathname === "/ota/android/latest.json") {
       try {
-        return await serveOtaManifest(GITHUB_OTA_MANIFEST, url.origin, "public, max-age=30, must-revalidate");
+        return await serveOtaManifest(TOS_FREE_OTA_MANIFEST, url.origin, "public, max-age=30, must-revalidate");
       } catch {
         console.error(JSON.stringify({ event: "ota_manifest_proxy_error" }));
         return jsonResponse({ ok: false, error: "ota_proxy_error" }, 502);

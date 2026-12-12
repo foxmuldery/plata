@@ -27,6 +27,7 @@ set -euo pipefail
 #     and manifest `plata-android-beta-latest.json` — NEVER touches production `plata-android-latest.json` or GitHub `latest`!
 
 ALLOW_DEBUG_BETA=false
+OTA_TRACK="pro"
 NOTES=""
 
 while [[ $# -gt 0 ]]; do
@@ -35,8 +36,20 @@ while [[ $# -gt 0 ]]; do
       ALLOW_DEBUG_BETA=true
       shift
       ;;
+    --track)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --track requires a value: pro | free" >&2
+        exit 1
+      fi
+      OTA_TRACK="$2"
+      shift 2
+      ;;
+    --track=*)
+      OTA_TRACK="${1#--track=}"
+      shift
+      ;;
     -h|--help)
-      sed -n '4,24p' "$0"
+      sed -n '4,28p' "$0"
       exit 0
       ;;
     *)
@@ -49,6 +62,11 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ "$OTA_TRACK" != "pro" && "$OTA_TRACK" != "free" ]]; then
+  echo "ERROR: Invalid --track '$OTA_TRACK' (expected 'pro' or 'free')" >&2
+  exit 1
+fi
 
 NOTES="${NOTES:-Ag47 Android 常规优化与修复}"
 REPO="foxmuldery/plata"
@@ -87,11 +105,14 @@ trap 'rm -rf "$TEMP_WORK_DIR"' EXIT
 
 if [[ "$ALLOW_DEBUG_BETA" == "true" ]]; then
   IS_PRODUCTION=false
+  MANIFEST_CHANNEL="beta-debug"
   TAG="android-beta-v${VER_NAME}-b${VER_CODE}"
   APK_NAME="Ag47-Android-beta-v${VER_NAME}-Build${VER_CODE}.apk"
   MANIFEST_NAME="plata-android-beta-latest.json"
+  TOS_MUTABLE_REL="beta/latest.json"
   BUILD_TASK="assembleDirectDebug"
   BUILT_APK="$ANDROID_DIR/app/build/outputs/apk/direct/debug/app-direct-debug.apk"
+  GH_PROMOTE_LATEST_FLAG="--latest=false"
   echo "==> Mode: ISOLATED DEBUG BETA (tag=${TAG}, prerelease, NEVER touches production latest)"
 else
   IS_PRODUCTION=true
@@ -140,12 +161,27 @@ else
   fi
   echo "==> Verified NIST P-256 signing keypair matches AG47_OTA_PUBKEY_B64."
 
-  TAG="android-v${VER_NAME}-b${VER_CODE}"
-  APK_NAME="Ag47-Android-v${VER_NAME}-Build${VER_CODE}.apk"
-  MANIFEST_NAME="plata-android-latest.json"
-  BUILD_TASK="assembleDirectRelease"
-  BUILT_APK="$ANDROID_DIR/app/build/outputs/apk/direct/release/app-direct-release.apk"
-  echo "==> Mode: PRODUCTION SIGNED RELEASE (directRelease, commit=${GIT_COMMIT}, tag=${TAG})"
+  if [[ "$OTA_TRACK" == "pro" ]]; then
+    MANIFEST_CHANNEL="production-pro"
+    TAG="android-v${VER_NAME}-b${VER_CODE}"
+    APK_NAME="Ag47-Android-v${VER_NAME}-Build${VER_CODE}.apk"
+    MANIFEST_NAME="plata-android-pro-latest.json"
+    TOS_MUTABLE_REL="pro/latest.json"
+    BUILD_TASK="assembleDirectRelease"
+    BUILT_APK="$ANDROID_DIR/app/build/outputs/apk/direct/release/app-direct-release.apk"
+    GH_PROMOTE_LATEST_FLAG="--latest"
+    echo "==> Mode: PRODUCTION SIGNED PAID RELEASE (directRelease, track=pro, commit=${GIT_COMMIT}, tag=${TAG})"
+  else
+    MANIFEST_CHANNEL="production"
+    TAG="android-free-v${VER_NAME}-b${VER_CODE}"
+    APK_NAME="Ag47-Android-free-v${VER_NAME}-Build${VER_CODE}.apk"
+    MANIFEST_NAME="plata-android-latest.json"
+    TOS_MUTABLE_REL="latest.json"
+    BUILD_TASK="assembleDirectFreeRelease"
+    BUILT_APK="$ANDROID_DIR/app/build/outputs/apk/directFree/release/app-directFree-release.apk"
+    GH_PROMOTE_LATEST_FLAG="--latest=false"
+    echo "==> Mode: PRODUCTION SIGNED FREE-TRACK RELEASE (directFreeRelease, track=free, commit=${GIT_COMMIT}, tag=${TAG})"
+  fi
 fi
 
 APK_OUT="$ANDROID_DIR/$APK_NAME"
@@ -182,13 +218,15 @@ if [[ -n "$REMOTE_TAG_COMMIT" && "$REMOTE_TAG_COMMIT" != "$GIT_COMMIT" ]]; then
   exit 1
 fi
 
-echo "==> Running unit tests (direct + play) and building Ag47 Android v${VER_NAME} (Build ${VER_CODE})..."
+echo "==> Running unit tests (direct + directFree + play) and building Ag47 Android v${VER_NAME} (Build ${VER_CODE})..."
 cd "$ANDROID_DIR"
-GRADLE_ARGS=(testDirectDebugUnitTest testPlayDebugUnitTest "$BUILD_TASK" --no-daemon)
+GRADLE_BASE_ARGS=(--no-daemon --max-workers=2 -Dkotlin.daemon.jvmargs=-Xmx3g)
 if [[ "${AG47_GRADLE_OFFLINE:-0}" == "1" ]]; then
-  GRADLE_ARGS+=(--offline)
+  GRADLE_BASE_ARGS+=(--offline)
 fi
-"$HOME/.gradle/tools/gradle-8.7/bin/gradle" "${GRADLE_ARGS[@]}"
+for gtask in testDirectDebugUnitTest testDirectFreeDebugUnitTest testPlayDebugUnitTest "$BUILD_TASK"; do
+  "$HOME/.gradle/tools/gradle-8.7/bin/gradle" "$gtask" "${GRADLE_BASE_ARGS[@]}"
+done
 
 if [[ ! -f "$BUILT_APK" ]]; then
   echo "ERROR: Built APK not found at $BUILT_APK" >&2
@@ -270,13 +308,14 @@ RELEASED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 APK_URL="https://github.com/${REPO}/releases/download/${TAG}/${APK_NAME}"
 
 if [[ "$RESUME_DRAFT" == 1 ]]; then
-  python3 - "$MANIFEST_OUT" "$SHA256" "$CERT_SHA256" "$GIT_COMMIT" "$APK_URL" "$VER_CODE" "$VER_NAME" "$SIZE_BYTES" <<'PY'
+  python3 - "$MANIFEST_OUT" "$SHA256" "$CERT_SHA256" "$GIT_COMMIT" "$APK_URL" "$VER_CODE" "$VER_NAME" "$SIZE_BYTES" "$MANIFEST_CHANNEL" <<'PY'
 from pathlib import Path
 import hashlib, json, sys
-path, digest, cert, commit, url, code, name, size = sys.argv[1:]
+path, digest, cert, commit, url, code, name, size = sys.argv[1:9]
+channel = sys.argv[9] if len(sys.argv) > 9 else "production"
 m = json.loads(Path(path).read_text())
 expected = dict(sha256=digest, signerCertSha256=cert.lower(), gitCommit=commit, apkUrl=url,
-                versionCode=int(code), versionName=name, sizeBytes=int(size), channel="production")
+                versionCode=int(code), versionName=name, sizeBytes=int(size), channel=channel)
 if any(m.get(key) != val for key, val in expected.items()):
     raise SystemExit("Draft APK, commit, channel, or certificate does not match the signed manifest")
 patches = {p.name: p for p in Path(path).parent.glob("*.agdelta")}
@@ -294,13 +333,13 @@ else
 rm -rf "$DELTA_DIR"
 mkdir -p "$DELTA_DIR"
 
-echo "==> Generating byte-exact incremental delta patches (up to last ${MAX_DELTA_BASES} builds)..."
-python3 - "$ANDROID_DIR" "$DELTA_TOOL" "$APK_OUT" "$VER_CODE" "$VER_NAME" "$RELEASED_AT" "$APK_URL" "$SHA256" "$SIZE_BYTES" "$NOTES" "$REPO" "$TAG" "$DELTA_DIR" "$MANIFEST_OUT" "$MAX_DELTA_BASES" "$CERT_SHA256" "$GIT_COMMIT" "$IS_PRODUCTION" <<'PY'
+echo "==> Generating byte-exact incremental delta patches (up to last ${MAX_DELTA_BASES} builds, track=${OTA_TRACK})..."
+python3 - "$ANDROID_DIR" "$DELTA_TOOL" "$APK_OUT" "$VER_CODE" "$VER_NAME" "$RELEASED_AT" "$APK_URL" "$SHA256" "$SIZE_BYTES" "$NOTES" "$REPO" "$TAG" "$DELTA_DIR" "$MANIFEST_OUT" "$MAX_DELTA_BASES" "$CERT_SHA256" "$GIT_COMMIT" "$IS_PRODUCTION" "$OTA_TRACK" "$MANIFEST_CHANNEL" <<'PY'
 import glob, json, os, re, subprocess, sys
 
 (
     android_dir, delta_tool, new_apk, ver_code_s, ver_name, released_at,
-    apk_url, target_sha, target_size_s, notes, repo, tag, delta_dir, manifest_out, max_bases_s, cert_sha, git_commit, is_prod_s
+    apk_url, target_sha, target_size_s, notes, repo, tag, delta_dir, manifest_out, max_bases_s, cert_sha, git_commit, is_prod_s, ota_track, manifest_channel
 ) = sys.argv[1:]
 
 ver_code = int(ver_code_s)
@@ -308,7 +347,14 @@ target_size = int(target_size_s)
 max_bases = int(max_bases_s)
 is_prod = (is_prod_s == "true")
 
-patterns = ("Ag47-Android-v*-Build*.apk",) if is_prod else ("Ag47-Android-beta-v*-Build*.apk", "PLATA-Android-v*-Build*.apk")
+if not is_prod:
+    patterns = ("Ag47-Android-beta-v*-Build*.apk", "PLATA-Android-v*-Build*.apk")
+elif ota_track == "pro":
+    # Paid track begins at Build 65; never generate deltas from legacy free Build <= 64 APKs!
+    patterns = ("Ag47-Android-v*-Build*.apk",)
+else:
+    patterns = ("Ag47-Android-free-v*-Build*.apk", "Ag47-Android-v*-Build*.apk")
+
 prev_candidates = []
 for pattern in patterns:
     for path in glob.glob(os.path.join(android_dir, pattern)):
@@ -316,8 +362,13 @@ for pattern in patterns:
         if not m:
             continue
         code = int(m.group(1))
-        if code < ver_code:
-            prev_candidates.append((code, path))
+        if code >= ver_code:
+            continue
+        if is_prod and ota_track == "pro" and code < 65:
+            continue
+        if is_prod and ota_track == "free" and "-free-" not in os.path.basename(path) and code >= 65:
+            continue
+        prev_candidates.append((code, path))
 
 by_code = {}
 for code, path in prev_candidates:
@@ -358,7 +409,7 @@ payload = {
     "versionName": ver_name,
     "releasedAt": released_at,
     "gitCommit": git_commit,
-    "channel": "production" if is_prod else "beta-debug",
+    "channel": manifest_channel,
     "apkUrl": apk_url,
     "sha256": target_sha,
     "signerCertSha256": cert_sha.lower(),
@@ -475,7 +526,7 @@ PY
 if [[ "$IS_PRODUCTION" == "true" ]]; then
   if [[ "$AG47_TOS_SKIP" != "1" ]]; then
     echo "==> [TOS Phase 1] Uploading immutable versioned non-APK assets (.agdelta, manifest, .sig) to tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/${TAG}/ ..."
-    TOS_VE_ENV=(env VE_CALLER_TYPE=ai_agent VE_CALLER_NAME=antigravity VE_SKILL_NAME=volcengine-cli)
+    TOS_VE_ENV=(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY VE_CALLER_TYPE=ai_agent VE_CALLER_NAME=antigravity VE_SKILL_NAME=volcengine-cli)
     TOS_STAGED_FILES=()
     for f in "${STAGED_FILES[@]}"; do
       base="$(basename "$f")"
@@ -533,31 +584,31 @@ print(f"==> Hard-verified all {len(local_files)} immutable TOS assets at {base_u
 PY
   fi
 
-  echo "==> Promoting verified production release ${TAG} to LATEST..."
+  echo "==> Promoting verified production release ${TAG} (${GH_PROMOTE_LATEST_FLAG})..."
   [[ "$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq '.isDraft')" == "true" ]] || exit 1
-  gh release edit "$TAG" --repo "$REPO" --draft=false --latest --title "Ag47 Android v${VER_NAME} (Build ${VER_CODE})" --notes "$NOTES"
+  gh release edit "$TAG" --repo "$REPO" --draft=false "$GH_PROMOTE_LATEST_FLAG" --title "Ag47 Android v${VER_NAME} (Build ${VER_CODE})" --notes "$NOTES"
 
   if [[ "$AG47_TOS_SKIP" != "1" ]]; then
-    echo "==> [TOS Phase 2] Publishing mutable latest.json.sig & latest.json to tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/ ..."
-    TOS_VE_ENV=(env VE_CALLER_TYPE=ai_agent VE_CALLER_NAME=antigravity VE_SKILL_NAME=volcengine-cli)
+    echo "==> [TOS Phase 2] Publishing mutable ${TOS_MUTABLE_REL}.sig & ${TOS_MUTABLE_REL} to tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/ ..."
+    TOS_VE_ENV=(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY VE_CALLER_TYPE=ai_agent VE_CALLER_NAME=antigravity VE_SKILL_NAME=volcengine-cli)
     "${TOS_VE_ENV[@]}" ve tosutil cp "$MANIFEST_SIG_OUT" \
-      "tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/latest.json.sig" \
+      "tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/${TOS_MUTABLE_REL}.sig" \
       -acl=public-read \
       -contentType="text/plain; charset=utf-8" \
       -cacheControl="no-cache, max-age=30" \
       -conf="$AG47_TOS_CONFIG" >/dev/null
     "${TOS_VE_ENV[@]}" ve tosutil cp "$MANIFEST_OUT" \
-      "tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/latest.json" \
+      "tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/${TOS_MUTABLE_REL}" \
       -acl=public-read \
       -contentType="application/json; charset=utf-8" \
       -cacheControl="no-cache, max-age=30" \
       -conf="$AG47_TOS_CONFIG" >/dev/null
 
-    echo "==> Verifying live TOS latest.json & latest.json.sig byte-exact SHA-256..."
-    python3 - "$AG47_TOS_BASE_URL" "$MANIFEST_OUT" "$MANIFEST_SIG_OUT" "$TEMP_WORK_DIR" <<'PY'
+    echo "==> Verifying live TOS ${TOS_MUTABLE_REL} & .sig byte-exact SHA-256..."
+    python3 - "$AG47_TOS_BASE_URL" "$TOS_MUTABLE_REL" "$MANIFEST_OUT" "$MANIFEST_SIG_OUT" "$TEMP_WORK_DIR" <<'PY'
 import hashlib, os, subprocess, sys
 
-base_url, local_manifest, local_sig, tmp_dir = sys.argv[1:5]
+base_url, rel_path, local_manifest, local_sig, tmp_dir = sys.argv[1:6]
 def sha256_file(path):
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -565,20 +616,27 @@ def sha256_file(path):
             h.update(chunk)
     return h.hexdigest()
 
-for remote_name, local_path in (("latest.json", local_manifest), ("latest.json.sig", local_sig)):
-    url = f"{base_url}/{remote_name}"
-    dl = os.path.join(tmp_dir, f"live_tos_{remote_name}")
+for remote_rel, local_path in ((rel_path, local_manifest), (f"{rel_path}.sig", local_sig)):
+    url = f"{base_url}/{remote_rel}"
+    dl = os.path.join(tmp_dir, f"live_tos_{os.path.basename(remote_rel)}")
     subprocess.run(["curl", "-fsSL", "-o", dl, url], check=True)
     if sha256_file(dl) != sha256_file(local_path):
         raise SystemExit(f"ERROR: Live TOS {url} SHA-256 mismatch!")
-print(f"==> Verified live TOS manifest & sig at {base_url}/latest.json(.sig)")
+print(f"==> Verified live TOS manifest & sig at {base_url}/{rel_path}(.sig)")
 PY
   fi
 
-  echo "==> Verifying live GitHub production OTA manifest & signature URLs..."
-  curl --http1.1 -fsSL "https://github.com/${REPO}/releases/latest/download/${MANIFEST_NAME}"
-  echo ""
-  curl --http1.1 -fsSL "https://github.com/${REPO}/releases/latest/download/${MANIFEST_NAME}.sig" >/dev/null
+  if [[ "$OTA_TRACK" == "pro" ]]; then
+    echo "==> Verifying live GitHub production pro OTA manifest & signature URLs..."
+    curl --http1.1 -fsSL "https://github.com/${REPO}/releases/latest/download/${MANIFEST_NAME}"
+    echo ""
+    curl --http1.1 -fsSL "https://github.com/${REPO}/releases/latest/download/${MANIFEST_NAME}.sig" >/dev/null
+  else
+    echo "==> Verifying live GitHub tag-pinned free OTA manifest & signature URLs (${TAG})..."
+    curl --http1.1 -fsSL "https://github.com/${REPO}/releases/download/${TAG}/${MANIFEST_NAME}"
+    echo ""
+    curl --http1.1 -fsSL "https://github.com/${REPO}/releases/download/${TAG}/${MANIFEST_NAME}.sig" >/dev/null
+  fi
 else
   echo "==> Publishing isolated prerelease ${TAG} (--prerelease --latest=false; production latest untouched)..."
   [[ "$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq '.isDraft')" == "true" ]] || exit 1

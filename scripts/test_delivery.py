@@ -97,9 +97,17 @@ class DeliveryTests(unittest.TestCase):
                         versionCode=63, versionName="2.9.20", channel="production", deltas=[entry])
             manifest = file.with_name("test.json")
             manifest.write_text(json.dumps(data))
-            with patch.object(sys, "argv", ["-", str(manifest), "a", "b", "c", url, "63", "2.9.20", "9"]):
+            with patch.object(sys, "argv", ["-", str(manifest), "a", "b", "c", url, "63", "2.9.20", "9", "production"]):
                 exec(review, {})
                 file.write_bytes(b"xyz")
+                with self.assertRaises(SystemExit):
+                    exec(review, {})
+            file.write_bytes(b"abc")
+            data["channel"] = "production-pro"
+            manifest.write_text(json.dumps(data))
+            with patch.object(sys, "argv", ["-", str(manifest), "a", "b", "c", url, "63", "2.9.20", "9", "production-pro"]):
+                exec(review, {})
+            with patch.object(sys, "argv", ["-", str(manifest), "a", "b", "c", url, "63", "2.9.20", "9", "production"]):
                 with self.assertRaises(SystemExit):
                     exec(review, {})
 

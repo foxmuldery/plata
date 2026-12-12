@@ -359,12 +359,20 @@ class PlataSensitometryTest {
             "direct" -> {
                 assertTrue(BuildConfig.ENABLE_LICENSE_CODE)
                 assertTrue(BuildConfig.ENABLE_SELF_UPDATER)
-                assertFalse(BuildConfig.PAYWALL_ENABLED) // Current beta entitlement policy
+                assertTrue(BuildConfig.PAYWALL_ENABLED) // Commercial direct buyout edition
+                assertEquals("pro", BuildConfig.OTA_TRACK)
+            }
+            "direct-free" -> {
+                assertTrue(BuildConfig.ENABLE_LICENSE_CODE)
+                assertTrue(BuildConfig.ENABLE_SELF_UPDATER)
+                assertFalse(BuildConfig.PAYWALL_ENABLED) // Legacy free beta track
+                assertEquals("free", BuildConfig.OTA_TRACK)
             }
             "play" -> {
                 assertFalse(BuildConfig.ENABLE_LICENSE_CODE)
                 assertFalse(BuildConfig.ENABLE_SELF_UPDATER)
                 assertFalse(BuildConfig.PAYWALL_ENABLED) // No Play Billing purchase/restore yet
+                assertEquals("", BuildConfig.OTA_TRACK)
             }
             else -> error("Unknown distribution channel")
         }

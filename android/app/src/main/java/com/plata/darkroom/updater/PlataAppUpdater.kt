@@ -99,11 +99,15 @@ object PlataAppUpdater {
 
     const val TOS_DIRECT_MANIFEST_URL =
         "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/latest.json"
+    const val TOS_DIRECT_PRO_MANIFEST_URL =
+        "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/pro/latest.json"
     private const val TOS_DIRECT_ASSET_PREFIX =
         "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/"
 
     const val CHINA_DIRECT_MANIFEST_URL =
         "https://plata-diag.foxlaoy.com/ota/android/latest.json"
+    const val CHINA_DIRECT_PRO_MANIFEST_URL =
+        "https://plata-diag.foxlaoy.com/ota/android/pro/latest.json"
     private const val CHINA_DIRECT_APK_PREFIX =
         "https://plata-diag.foxlaoy.com/ota/android/apk/"
     private const val GITHUB_DOWNLOAD_PREFIX =
@@ -111,6 +115,15 @@ object PlataAppUpdater {
 
     const val MANIFEST_URL =
         "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-latest.json"
+    const val PRO_MANIFEST_URL =
+        "https://github.com/foxmuldery/plata/releases/latest/download/plata-android-pro-latest.json"
+
+    internal fun mutableManifestUrls(track: String = BuildConfig.OTA_TRACK): List<String> =
+        if (track.equals("pro", ignoreCase = true)) {
+            listOf(TOS_DIRECT_PRO_MANIFEST_URL, CHINA_DIRECT_PRO_MANIFEST_URL, PRO_MANIFEST_URL)
+        } else {
+            listOf(TOS_DIRECT_MANIFEST_URL, CHINA_DIRECT_MANIFEST_URL, MANIFEST_URL)
+        }
 
     const val MAX_DOWNLOAD_BYTES: Long = 64L * 1024L * 1024L
     private const val MAX_MANIFEST_BYTES: Int = 256 * 1024
@@ -144,15 +157,15 @@ object PlataAppUpdater {
     private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
     // Volcengine TOS default endpoint serves .agdelta + manifest/sig publicly (forbids .apk without ICP CNAME).
     private val TOS_DIRECT_ASSET_PATH_RE =
-        Regex("^/ag47/ota/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+\\.agdelta$")
+        Regex("^/ag47/ota/android-(?:free-)?v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+\\.agdelta$")
     private val TOS_DIRECT_VERSIONED_MANIFEST_RE =
-        Regex("^/ag47/ota/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/plata-android-latest\\.json(\\.sig)?$")
+        Regex("^/ag47/ota/android-(?:free-)?v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/plata-android-(?:pro-)?latest\\.json(\\.sig)?$")
     private val CHINA_DIRECT_ASSET_PATH_RE =
-        Regex("^/ota/android/apk/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+\\.(apk|agdelta)$")
+        Regex("^/ota/android/apk/android-(?:free-)?v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+\\.(apk|agdelta)$")
     private val CHINA_DIRECT_VERSIONED_MANIFEST_RE =
-        Regex("^/ota/android/v/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/manifest\\.json(\\.sig)?$")
+        Regex("^/ota/android/v/android-(?:free-)?v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/(?:pro-)?manifest\\.json(\\.sig)?$")
     private val GITHUB_RELEASE_PATH_RE =
-        Regex("^/foxmuldery/plata/releases/(latest/download/[A-Za-z0-9._-]+|download/android-v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+)$")
+        Regex("^/foxmuldery/plata/releases/(latest/download/[A-Za-z0-9._-]+|download/android-(?:free-)?v[0-9]+\\.[0-9]+\\.[0-9]+-b[0-9]+/[A-Za-z0-9._-]+)$")
     private val GITHUB_CDN_ASSET_PATH_RE =
         Regex("^/(github-production-release-asset-[0-9a-fA-F]+/[A-Za-z0-9._/%-]+|[A-Za-z0-9._/%-]+\\.(apk|agdelta|json|sig))$")
 
@@ -192,11 +205,15 @@ object PlataAppUpdater {
                 "foxlaoy-public-ota.tos-cn-beijing.volces.com" ->
                     path == "/ag47/ota/latest.json" ||
                         path == "/ag47/ota/latest.json.sig" ||
+                        path == "/ag47/ota/pro/latest.json" ||
+                        path == "/ag47/ota/pro/latest.json.sig" ||
                         TOS_DIRECT_ASSET_PATH_RE.matches(path) ||
                         TOS_DIRECT_VERSIONED_MANIFEST_RE.matches(path)
                 "plata-diag.foxlaoy.com" ->
                     path == "/ota/android/latest.json" ||
                         path == "/ota/android/latest.json.sig" ||
+                        path == "/ota/android/pro/latest.json" ||
+                        path == "/ota/android/pro/latest.json.sig" ||
                         CHINA_DIRECT_ASSET_PATH_RE.matches(path) ||
                         CHINA_DIRECT_VERSIONED_MANIFEST_RE.matches(path)
                 "github.com" ->
@@ -695,12 +712,22 @@ object PlataAppUpdater {
         notes: String,
         sizeBytes: Long,
         rawDeltas: List<DeltaPatchInfo>,
-        signerCertSha256: String = ""
+        signerCertSha256: String = "",
+        channel: String = "",
+        expectedTrack: String = ""
     ): UpdateReleaseInfo? {
         val name = versionName.trim()
         val url = apkUrl.trim()
         val sha = sha256.trim().lowercase()
         val signerCert = signerCertSha256.trim().lowercase()
+        val normChannel = channel.trim().lowercase()
+
+        if (expectedTrack.equals("pro", ignoreCase = true) && normChannel != "production-pro") {
+            return null
+        }
+        if (expectedTrack.equals("free", ignoreCase = true) && normChannel == "production-pro") {
+            return null
+        }
 
         if (versionCode <= 0 || name.isBlank() || !isTrustedUpdateUrl(url) || !isValidSha256(sha)) {
             return null
@@ -742,7 +769,7 @@ object PlataAppUpdater {
         )
     }
 
-    internal fun parseManifestJson(raw: String): UpdateReleaseInfo? = runCatching {
+    internal fun parseManifestJson(raw: String, expectedTrack: String = BuildConfig.OTA_TRACK): UpdateReleaseInfo? = runCatching {
         val obj = JSONObject(raw)
         val rawDeltas = mutableListOf<DeltaPatchInfo>()
         val deltaArr = obj.optJSONArray("deltas")
@@ -769,7 +796,9 @@ object PlataAppUpdater {
             notes = obj.optString("notes", "常规优化与修复"),
             sizeBytes = obj.optLong("sizeBytes", 0L),
             rawDeltas = rawDeltas,
-            signerCertSha256 = obj.optString("signerCertSha256", "")
+            signerCertSha256 = obj.optString("signerCertSha256", ""),
+            channel = obj.optString("channel", ""),
+            expectedTrack = expectedTrack
         )
     }.getOrNull()
 
@@ -790,16 +819,26 @@ object PlataAppUpdater {
         return true
     }
 
-    internal fun buildImmutableManifestUrls(tag: String): List<String> = listOf(
-        "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/$tag/plata-android-latest.json",
-        "https://plata-diag.foxlaoy.com/ota/android/v/$tag/manifest.json",
-        "https://github.com/foxmuldery/plata/releases/download/$tag/plata-android-latest.json"
-    )
+    internal fun buildImmutableManifestUrls(tag: String, track: String = "free"): List<String> =
+        if (track.equals("pro", ignoreCase = true)) {
+            listOf(
+                "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/$tag/plata-android-pro-latest.json",
+                "https://plata-diag.foxlaoy.com/ota/android/v/$tag/pro-manifest.json",
+                "https://github.com/foxmuldery/plata/releases/download/$tag/plata-android-pro-latest.json"
+            )
+        } else {
+            listOf(
+                "https://foxlaoy-public-ota.tos-cn-beijing.volces.com/ag47/ota/$tag/plata-android-latest.json",
+                "https://plata-diag.foxlaoy.com/ota/android/v/$tag/manifest.json",
+                "https://github.com/foxmuldery/plata/releases/download/$tag/plata-android-latest.json"
+            )
+        }
 
     internal fun selectHighestVerifiedManifest(
         pubKeyB64: String,
         requireSignature: Boolean,
-        parseManifest: (String) -> UpdateReleaseInfo? = ::parseManifestJson,
+        track: String = "free",
+        parseManifest: (String) -> UpdateReleaseInfo? = { raw -> parseManifestJson(raw, expectedTrack = track) },
         fetchBytes: (url: String, maxBytes: Int) -> ByteArray?
     ): UpdateReleaseInfo? {
         if (requireSignature && pubKeyB64.isBlank()) {
@@ -812,7 +851,7 @@ object PlataAppUpdater {
         val discoveredTags = LinkedHashMap<String, Int>()
         var bestVerified: UpdateReleaseInfo? = null
 
-        for (manifestUrl in listOf(TOS_DIRECT_MANIFEST_URL, CHINA_DIRECT_MANIFEST_URL, MANIFEST_URL)) {
+        for (manifestUrl in mutableManifestUrls(track)) {
             val manifestBytes = fetchBytes(manifestUrl, MAX_MANIFEST_BYTES) ?: continue
             val preliminary = parseManifest(manifestBytes.toString(Charsets.UTF_8)) ?: continue
             val preliminaryTag = extractReleaseTag(preliminary.apkUrl)
@@ -854,7 +893,7 @@ object PlataAppUpdater {
             if (discoveredCode <= (bestVerified?.versionCode ?: 0)) {
                 break
             }
-            for (versionedUrl in buildImmutableManifestUrls(tag)) {
+            for (versionedUrl in buildImmutableManifestUrls(tag, track)) {
                 val manifestBytes = fetchBytes(versionedUrl, MAX_MANIFEST_BYTES) ?: continue
                 if (requireSignature) {
                     val sigBytes = fetchBytes("$versionedUrl.sig", MAX_SIG_BYTES) ?: continue
@@ -882,9 +921,11 @@ object PlataAppUpdater {
     private fun fetchManifestWithFallback(deadlineMs: Long): UpdateReleaseInfo? {
         val pubKeyB64 = BuildConfig.OTA_MANIFEST_PUBKEY_B64.trim()
         val requireSignature = !BuildConfig.DEBUG || pubKeyB64.isNotBlank()
+        val track = BuildConfig.OTA_TRACK.ifBlank { "free" }
         return selectHighestVerifiedManifest(
             pubKeyB64 = pubKeyB64,
-            requireSignature = requireSignature
+            requireSignature = requireSignature,
+            track = track
         ) { url, maxBytes ->
             if (System.currentTimeMillis() >= deadlineMs) null
             else httpGetBytes(url, maxBytes, deadlineMs)
