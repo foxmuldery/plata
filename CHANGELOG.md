@@ -27,10 +27,15 @@
 
 ---
 
-## [v2.9.19 (Build 62)] - 2026-12-12（Android OTA `16e8b21`）
+## [v2.9.19 (Build 62)] - 2026-12-12（Android OTA `16e8b21` · Tag `android-v2.9.19-b62`）
 
-- **火山引擎北京 TOS + GitHub Releases 双源原子发布**：`latest.json(.sig)` 与 `.agdelta` 增量补丁接入火山引擎北京公网桶直连（两阶段校验后原子切流），全量 APK 保持 Cloudflare + GitHub 多源兜底。
-- **单流 HTTP 206 断点续传升级**：应用内更新下载升级为 128 KB 缓冲单流断点续传，跨线路共用 `.part` 断点文件，消除小分片回源放大并补充增量更新单测覆盖。
+- **火山引擎北京 TOS + GitHub Releases 双源原子发布**：
+  - 新建华北2（北京）公网共享桶 `foxlaoy-public-ota`（`STANDARD` / 单 AZ / 按量付费，0 资源包购买）与最小权限发布账号 `foxlaoy-ota-publisher`（策略禁止删桶）。
+  - `latest.json(.sig)` 与 `b54–b61 → b62` 八档 `.agdelta` 增量补丁接入北京 TOS 直连（两阶段不可变校验后原子切流，三源清单与签名 SHA-256 逐字节一致）；因火山引擎 TOS 默认域名禁止直出 `.apk`（`HTTP 400 ApkDownloadForbidden`，需 ICP 备案自定义域名 CNAME），全量 APK 走 Cloudflare + GitHub 多源兜底。
+- **单流 HTTP 206 断点续传升级（实测提速 20–26 倍）**：
+  - 应用内更新下载全面升级为 128 KB 缓冲单流 HTTP `206` 断点续传，跨线路共用 `.part` 断点文件，彻底消除旧版 512 KB 并发小分片触发的 CDN 冷回源放大（全量 14.61 MB APK 实测由约 `95 KB/s` 提升至 `1.90–2.51 MB/s`，耗时 `5.8–7.7 s`）。
+  - 正式签名 APK：`14,612,521 B`，SHA-256 `f60785169c06989141ae56310da805a5df76e0c43c53c51e404220f4222c8081`，ECDSA P-256 清单自检 `Verified OK`。
+- **多 App 公共基础设施规范沉淀**：将该共享桶接入规范固化至全局长期记忆与自动技能 `foxlaoy-tos-ota`，供后续各 App 按 `<app_slug>/` 前缀直接复用。
 
 ---
 
