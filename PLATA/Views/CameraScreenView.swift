@@ -14,6 +14,7 @@ struct CameraScreenView: View {
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var negativeVault: NegativeVault
     @EnvironmentObject private var storeManager: StoreManager
+    @AppStorage("ag47_rangefinder_viewfinder_v1") private var rangefinderEnabled = false
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
     @ObservedObject private var l10n = PlataL10n.shared
     @State private var paywallContext: Ag47PaywallContext? = nil
@@ -196,6 +197,13 @@ struct CameraScreenView: View {
                     onOpenDarkroom(latestThumb ?? resolvedFallbackImage(), recipeStore.selectedStock, activeFilter, effectiveFormat)
                 }
                 #endif
+            }
+            .onChange(of: rangefinderEnabled && !showSuperSnap, initial: true) { _, enabled in
+                let changed = camera.rangefinderEnabled != enabled
+                camera.rangefinderEnabled = enabled
+                if changed {
+                    camera.setAdaptiveFocalStop(camera.activeFocalStop)
+                }
             }
             .onChange(of: shouldRunHorizonMonitor) { _, _ in
                 syncHorizonMonitorState()
@@ -907,7 +915,32 @@ struct CameraScreenView: View {
                     )
 
                     // Crisp classic rangefinder corner L-guides
-                    ViewfinderCornerGuides()
+                    if rangefinderEnabled && !camera.isFrontCamera {
+                        RangefinderCaptureGuide(outputRatio: effectiveFormat.ratio, fraction: camera.rangefinderFraction)
+                    } else {
+                        ViewfinderCornerGuides()
+                    }
+
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Menu {
+                                Button(l10n.tr("单反模式")) { rangefinderEnabled = false }
+                                Button(l10n.tr("旁轴模式")) { rangefinderEnabled = true }
+                            } label: {
+                                Text(rangefinderEnabled ? "RF" : "SLR")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(.white)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 5))
+                            }
+                            .accessibilityLabel(l10n.tr("取景模式"))
+                            .accessibilityValue(l10n.tr(rangefinderEnabled ? "旁轴模式" : "单反模式"))
+                        }
+                        Spacer()
+                    }
+                    .padding(6)
+                    .zIndex(13)
 
                     // Non-intrusive live-preview indicator when previewing a PRO film or PRO optical glass filter
                     if let lockedCtx = storeManager.lockedCameraComboContext(stock: recipeStore.selectedStock, filter: activeFilter) {
@@ -1074,7 +1107,9 @@ struct CameraScreenView: View {
                         .background(Color.black.opacity(0.84), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                 }
-                .aspectRatio(effectiveFormat.ratio, contentMode: .fit)
+                .aspectRatio(rangefinderEnabled && !camera.isFrontCamera
+                    ? (isLandscapeLayout ? 4.0 / 3.0 : 3.0 / 4.0)
+                    : effectiveFormat.ratio, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .frame(maxWidth: geo.size.width - 14, maxHeight: geo.size.height - 10)
 
@@ -1815,6 +1850,25 @@ struct CameraScreenView: View {
         }
     }
 
+    private nonisolated static func makeRangefinderCrop(
+        _ image: UIImage, previewRatio: CGFloat, outputRatio: CGFloat, fraction: CGFloat
+    ) -> UIImage? {
+        let size = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let preview = RangefinderFraming.frame(in: size, outputRatio: previewRatio, fraction: 1)
+        let frame = RangefinderFraming.frame(in: preview.size, outputRatio: outputRatio, fraction: fraction)
+            .offsetBy(dx: preview.minX, dy: preview.minY)
+        let width = floor(frame.width)
+        let height = floor(frame.height)
+        guard width >= 1, height >= 1 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        format.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { _ in
+            image.draw(in: CGRect(origin: CGPoint(x: -frame.minX, y: -frame.minY), size: size))
+        }
+    }
+
     private func triggerShutter() {
         HapticEngine.shared.shutterRelease(isSlowShutter: camera.isSlowShutter)
         SoundEngine.shared.playShutter(systemEnforcesShutterSound: camera.systemEnforcesShutterSound)
@@ -1844,16 +1898,36 @@ struct CameraScreenView: View {
         let useSpectral = opticalPrefs.spectralEngineEnabled
         let captureMode = opticalPrefs.captureSourceMode
         let keepColorOriginal = opticalPrefs.saveRawDNGToPhotos
+        let isRangefinderShot = rangefinderEnabled && !camera.isFrontCamera
+        let expectedRangefinderZoom = camera.rangefinderLens?.zoomFactor
+        guard !isRangefinderShot || expectedRangefinderZoom != nil else { return }
+        let fraction = camera.rangefinderFraction
+        let previewRatio: CGFloat = isLandscapeLayout ? 4.0 / 3.0 : 3.0 / 4.0
         let capture = negativeVault.beginCapture()
         let activeFocusPt = opticalFocusPoint
 
         Task {
             let started = CFAbsoluteTimeGetCurrent()
-            guard let bundle = await camera.captureFullResolutionNegative(mode: captureMode) else {
+            guard let bundle = await camera.captureFullResolutionNegative(
+                mode: captureMode, expectedRangefinderZoom: expectedRangefinderZoom
+            ) else {
                 showStatus(l10n.tr("底片保存失败，请重试"))
                 return
             }
-            let rawNegative = bundle.negativeImage
+            let source = bundle.negativeImage
+            let rawNegative: UIImage
+            if isRangefinderShot {
+                guard let framed = await Task.detached(priority: .userInitiated, operation: {
+                    Self.makeRangefinderCrop(source, previewRatio: previewRatio,
+                                             outputRatio: format.ratio, fraction: fraction)
+                }).value else {
+                    showStatus(l10n.tr("底片保存失败，请重试"))
+                    return
+                }
+                rawNegative = framed
+            } else {
+                rawNegative = source
+            }
             // Keep the live preview usable for manual recovery even if both destinations fail.
             if capture.sequence > previewSequence {
                 previewSequence = capture.sequence
@@ -1896,7 +1970,7 @@ struct CameraScreenView: View {
                                            toningCode: stock.params.toning.rawValue, preset: .archiveFull)
             let result = await MonochromeEngine.shared.saveCameraCapture(
                 printImage, metadata: meta,
-                colorOriginal: keepColorOriginal ? rawNegative : nil,
+                colorOriginal: keepColorOriginal ? source : nil,
                 rawDNG: keepColorOriginal ? bundle.rawDNGData : nil
             )
             if !vaultOk && result.print == .saved { confirmCapture(capture) }
@@ -1986,6 +2060,29 @@ private struct FocalPlaneShutterCurtain: View {
 }
 
 /// Crisp classic rangefinder corner frame lines matching reference proportions.
+private struct RangefinderCaptureGuide: View {
+    let outputRatio: CGFloat
+    let fraction: CGFloat
+
+    var body: some View {
+        Canvas { context, size in
+            let frame = RangefinderFraming.frame(in: size, outputRatio: outputRatio, fraction: fraction)
+            guard !frame.isEmpty else { return }
+            var outside = Path()
+            outside.addRect(CGRect(origin: .zero, size: size))
+            outside.addRect(frame)
+            context.fill(outside, with: .color(.black.opacity(0.22)), style: FillStyle(eoFill: true))
+            let lineFrame = frame.insetBy(dx: 0.6, dy: 0.6)
+            if !lineFrame.isEmpty {
+                context.stroke(Path(roundedRect: lineFrame, cornerRadius: 1),
+                               with: .color(.white.opacity(0.86)), lineWidth: 1.2)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct ViewfinderCornerGuides: View {
     var body: some View {
         GeometryReader { geo in

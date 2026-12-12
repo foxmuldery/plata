@@ -52,6 +52,7 @@ class Camera2Controller(
     private val onRawDngSaved: (String) -> Unit = {},
     private val onRawFallbackBanner: (String) -> Unit = {},
     private val onCapabilitiesDetected: (rawSupported: Boolean, minFocusDiopters: Float) -> Unit = { _, _ -> },
+    private val onRangefinderCapabilitiesDetected: (List<AdaptiveFocalStop>) -> Unit = {},
     private val onFocalCapabilitiesDetected: (nativeStops: List<AdaptiveFocalStop>, classicStops: List<AdaptiveFocalStop>, summary: String) -> Unit = { _, _, _ -> },
 ) {
 
@@ -360,6 +361,20 @@ class Camera2Controller(
             val physicalOpticalMMs = discoverPhysicalRearFocalLengthsMM(manager, characteristics)
             buildAdaptiveFocalStops(zoomRatioRange, physicalOpticalMMs)
         }
+        val rangefinderStops = if (isFrontCamera || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            emptyList()
+        } else {
+            val mainLens = nativeStops.first { it.zoomRatio == 1f }
+            val optical = discoverPhysicalRearFocalLengthsMM(manager, characteristics)
+            (listOf(mainLens) + optical.mapNotNull { mm ->
+                if (kotlin.math.abs(mm - mainLens.mm) <= 3) return@mapNotNull null
+                val ratio = if (mm < mainLens.mm) zoomRatioRange.lower else mm.toFloat() / mainLens.mm
+                if (ratio !in zoomRatioRange.lower..zoomRatioRange.upper.coerceAtMost(10f) ||
+                    (mm < mainLens.mm && ratio >= 1f)) return@mapNotNull null
+                AdaptiveFocalStop("rangefinder_${mm}", mm, ratio, "", true)
+            }).distinctBy { it.zoomRatio }
+        }
+        onRangefinderCapabilitiesDetected(rangefinderStops)
         onFocalCapabilitiesDetected(nativeStops, classicStops, lensSummary)
         isFlashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
         sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90

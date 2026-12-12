@@ -5,6 +5,25 @@ import XCTest
 @testable import PLATA
 
 final class PlataEngineTests: XCTestCase {
+    func testRangefinderChoosesStrictlyWiderNativeLens() {
+        func stop(_ mm: Int, _ optical: Bool = true) -> AdaptiveFocalStop {
+            AdaptiveFocalStop(id: String(mm), mm: mm, zoomFactor: 1, lensTag: "", isNativeOptical: optical)
+        }
+        let native = [stop(52), stop(13), stop(26), stop(30, false)]
+        XCTAssertEqual(RangefinderFraming.lens(for: stop(35), native: native).mm, 26)
+        XCTAssertEqual(RangefinderFraming.lens(for: stop(52), native: native).mm, 26)
+        XCTAssertEqual(RangefinderFraming.lens(for: stop(85), native: native).mm, 52)
+        XCTAssertEqual(RangefinderFraming.lens(for: stop(13), native: native).mm, 13)
+    }
+
+    func testRangefinderFrameMatchesNormalizedCropInBothOrientations() {
+        XCTAssertEqual(RangefinderFraming.frame(in: CGSize(width: 900, height: 1200),
+                                                  outputRatio: 1, fraction: 0.5),
+                       CGRect(x: 225, y: 375, width: 450, height: 450))
+        XCTAssertEqual(RangefinderFraming.frame(in: CGSize(width: 1200, height: 900),
+                                                  outputRatio: 16.0 / 9.0, fraction: 0.5),
+                       CGRect(x: 300, y: 281.25, width: 600, height: 337.5))
+    }
     @MainActor
     func testRollWriteFailureAndLateFrameDoNotAdvanceCounter() async throws {
         let fm = FileManager.default

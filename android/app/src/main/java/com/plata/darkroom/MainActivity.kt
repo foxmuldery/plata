@@ -429,6 +429,8 @@ private fun PlataAppRoot(
     var focalLengthMode by remember {
         mutableStateOf(com.plata.darkroom.model.FocalLengthMode.fromCode(uiPrefs.getString("focal_length_mode", "CLASSIC")))
     }
+    var rangefinderEnabled by remember { mutableStateOf(uiPrefs.getBoolean("rangefinder_mode", false)) }
+    var rangefinderNativeStops by remember { mutableStateOf(emptyList<com.plata.darkroom.model.AdaptiveFocalStop>()) }
     var nativeFocalStops by remember {
         mutableStateOf(
             listOf(
@@ -667,6 +669,9 @@ private fun PlataAppRoot(
                     diagnostics.log("Camera2", "Capabilities: RAW_SENSOR=$rawCap, minFocusDiopters=${"%.2f".format(minDiopters)}")
                 }
             },
+            onRangefinderCapabilitiesDetected = { nativeList ->
+                scope.launch { rangefinderNativeStops = nativeList }
+            },
             onFocalCapabilitiesDetected = { nativeList, classicList, summary ->
                 scope.launch {
                     if (nativeList.isNotEmpty()) nativeFocalStops = nativeList
@@ -688,8 +693,19 @@ private fun PlataAppRoot(
         }
     }
 
-    LaunchedEffect(activeFocalStop) {
-        cameraController.updateZoomRatio(activeFocalStop.zoomRatio)
+    val rangefinderActive = rangefinderEnabled && !showSuperSnap && !isFrontCamera && rangefinderNativeStops.isNotEmpty()
+    val rangefinderLens = com.plata.darkroom.model.RangefinderFraming.lens(activeFocalStop, rangefinderNativeStops)
+    val rangefinderFraction = if (rangefinderActive)
+        (rangefinderLens.mm.toFloat() / activeFocalStop.mm.coerceAtLeast(1)).coerceAtMost(1f) else 1f
+
+    fun updateViewfinderZoom(stop: com.plata.darkroom.model.AdaptiveFocalStop) {
+        val lens = if (rangefinderEnabled && !showSuperSnap && !isFrontCamera && rangefinderNativeStops.isNotEmpty())
+            com.plata.darkroom.model.RangefinderFraming.lens(stop, rangefinderNativeStops) else stop
+        cameraController.updateZoomRatio(lens.zoomRatio)
+    }
+
+    LaunchedEffect(activeFocalStop, rangefinderActive, rangefinderNativeStops) {
+        updateViewfinderZoom(activeFocalStop)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -982,10 +998,20 @@ private fun PlataAppRoot(
     fun requestStill(blind: Pair<SuperSnapFocusStop, Boolean>? = null): Boolean {
         if (!isLiveCameraActive || !hasCameraPermission ||
             (blind != null && activeSuperSnapRoll.isAtCapacity)) return false
+        val capturedRecipe = selectedRecipe
+        val landscapeShot = configuration.screenWidthDp > configuration.screenHeightDp
+        val cropInRangefinder = rangefinderActive && blind == null
+        val shotFormat = if (cropInRangefinder && landscapeShot &&
+            params.aspectRatio == com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4
+        ) com.plata.darkroom.model.EaselAspectRatio.RATIO_4_3 else params.aspectRatio
+        val shotFraction = rangefinderFraction
+        val previewRatio = if (landscapeShot) 4f / 3f else 3f / 4f
+        val shot = params.copy(grainSeed = Random.nextFloat() * 900f + 10f, showOriginal = false,
+            aspectRatio = shotFormat)
+        if (cropInRangefinder && kotlin.math.abs(cameraController.activeZoomRatio - rangefinderLens.zoomRatio) > 0.001f)
+            return false
         val ticket = selection.begin()
         val capturedAtMs = System.currentTimeMillis()
-        val capturedRecipe = selectedRecipe
-        val shot = params.copy(grainSeed = Random.nextFloat() * 900f + 10f, showOriginal = false)
         val targetRoll = activeSuperSnapRoll.id
         val shutter = liveShutterLabel
         val iso = liveIso
@@ -1000,7 +1026,18 @@ private fun PlataAppRoot(
             }
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) {
-                    runCatching { negativeStorage.saveRawJpegNegative(bytes, capturedAtMs) }.getOrNull()
+                    runCatching {
+                        if (cropInRangefinder) negativeStorage.saveRawJpegNegative(bytes, capturedAtMs) { image ->
+                            val framing = com.plata.darkroom.model.RangefinderFraming
+                            val preview = framing.frame(image.width.toFloat(), image.height.toFloat(), previewRatio, 1f)
+                            val f = framing.frame(preview.width, preview.height, shotFormat.ratio, shotFraction)
+                            require(f.width >= 1 && f.height >= 1)
+                            val x = (preview.x + f.x).toInt().coerceIn(0, image.width - 1)
+                            val y = (preview.y + f.y).toInt().coerceIn(0, image.height - 1)
+                            Bitmap.createBitmap(image, x, y, f.width.toInt().coerceAtMost(image.width - x),
+                                f.height.toInt().coerceAtMost(image.height - y))
+                        } else negativeStorage.saveRawJpegNegative(bytes, capturedAtMs)
+                    }.getOrNull()
                 }
                 if (bmp == null) {
                     postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
@@ -1676,7 +1713,7 @@ private fun PlataAppRoot(
                             val nearest = list.minByOrNull { kotlin.math.abs(it.mm - activeFocalStop.mm) } ?: list.firstOrNull()
                             if (nearest != null) {
                                 activeFocalStop = nearest
-                                cameraController.updateZoomRatio(nearest.zoomRatio)
+                                updateViewfinderZoom(nearest)
                             }
                             diagnostics.log("Settings", "Focal length preset mode changed to ${nextFocalMode.code}")
                             postBanner(PlataL10n.trf("焦段模式 · %@", appLanguage, PlataL10n.tr(nextFocalMode.shortBadge, appLanguage)))
@@ -1791,6 +1828,14 @@ private fun PlataAppRoot(
                     statusBanner = statusBanner,
                     audio = audio,
                     isFrontCamera = isFrontCamera,
+                    rangefinderActive = rangefinderActive,
+                    rangefinderSelected = rangefinderEnabled,
+                    rangefinderFraction = rangefinderFraction,
+                    onSelectRangefinder = { enabled ->
+                        rangefinderEnabled = enabled
+                        uiPrefs.edit().putBoolean("rangefinder_mode", enabled).apply()
+                        updateViewfinderZoom(activeFocalStop)
+                    },
                     activeMemorySlotLabel = activeCameraMemorySlot?.let { "M${it + 1}" } ?: "M",
                     cameraMemorySummaries = (0..2).map { i ->
                         val (sid, flt, fmt) = cameraMemorySlots[i]
@@ -1845,7 +1890,7 @@ private fun PlataAppRoot(
                                 val closest = stops.minByOrNull { kotlin.math.abs(it.mm - targetMm) }
                                 if (closest != null) {
                                     activeFocalStop = closest
-                                    cameraController.updateZoomRatio(closest.zoomRatio)
+                                    updateViewfinderZoom(closest)
                                 }
                             }
                             postBanner("M${slotIdx + 1} · ${targetRecipe.name} · ${targetMm}mm · ${PlataL10n.tr("长按M设定", appLanguage)}")
@@ -1887,7 +1932,7 @@ private fun PlataAppRoot(
                                     val stops = classicFocalStops.ifEmpty { nativeFocalStops }
                                     stops.minByOrNull { kotlin.math.abs(it.mm - smm) }?.let { c ->
                                         activeFocalStop = c
-                                        cameraController.updateZoomRatio(c.zoomRatio)
+                                        updateViewfinderZoom(c)
                                     }
                                 }
                                 savedFreeMemorySnapshot = null
@@ -1940,7 +1985,7 @@ private fun PlataAppRoot(
                             val stops = classicFocalStops.ifEmpty { nativeFocalStops }
                             stops.minByOrNull { kotlin.math.abs(it.mm - targetMm) }?.let { c ->
                                 activeFocalStop = c
-                                cameraController.updateZoomRatio(c.zoomRatio)
+                                updateViewfinderZoom(c)
                             }
                         }
                         postBanner("M${slotIdx + 1} · ${targetRecipe.name} · ${targetMm}mm")
@@ -2011,7 +2056,7 @@ private fun PlataAppRoot(
                     },
                     onSelectAdaptiveFocalStop = { nextStop ->
                         activeFocalStop = nextStop
-                        cameraController.updateZoomRatio(nextStop.zoomRatio)
+                        updateViewfinderZoom(nextStop)
                         diagnostics.log("Camera", "Adaptive focal stop set to ${nextStop.fullLabel} (${nextStop.zoomRatio}x)")
                         postBanner(
                             if (nextStop.isNativeOptical) {

@@ -47,6 +47,8 @@ import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -166,6 +168,10 @@ fun CameraScreen(
     statusBanner: String?,
     audio: PlataAudioHaptics,
     isFrontCamera: Boolean = false,
+    rangefinderActive: Boolean = false,
+    rangefinderSelected: Boolean = false,
+    rangefinderFraction: Float = 1f,
+    onSelectRangefinder: (Boolean) -> Unit = {},
     activeMemorySlotLabel: String = "M",
     cameraMemorySummaries: List<String> = listOf("STREET 400 · 35mm", "ORTHO 100 · 50mm", "NOIR 1600 · 28mm"),
     initialWaistbandOpen: Boolean = false,
@@ -305,6 +311,9 @@ fun CameraScreen(
         } else {
             params.aspectRatio
         }
+        val previewAspectRatio = if (!rangefinderActive) effectiveAspectRatio else if (isTrueLandscape)
+            com.plata.darkroom.model.EaselAspectRatio.RATIO_4_3 else
+            com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4
         val hasActiveProOverride = flashMode == CameraFlashMode.ON ||
             selfTimerMode != SelfTimerMode.OFF ||
             snapFocusMode != SnapFocusMode.AF
@@ -738,7 +747,7 @@ fun CameraScreen(
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                        val targetRatio = effectiveAspectRatio.ratio.coerceAtLeast(0.4f)
+                        val targetRatio = previewAspectRatio.ratio.coerceAtLeast(0.4f)
                         val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
                             (maxHeight * targetRatio).coerceAtMost(maxWidth)
                         } else {
@@ -793,7 +802,7 @@ fun CameraScreen(
                         ) {
                             PlataGLViewport(
                                 bitmap = currentNegative,
-                                params = params.copy(aspectRatio = effectiveAspectRatio),
+                                params = params.copy(aspectRatio = previewAspectRatio),
                                 useExternalCamera = isLiveCameraActive && hasCameraPermission,
                                 modifier = Modifier.fillMaxSize(),
                                 onSurfaceTextureReady = onSurfaceTextureReady,
@@ -801,7 +810,11 @@ fun CameraScreen(
                                 onRendererCreated = onRendererCreated,
                                 onGpuRendererDetected = onGpuRendererDetected
                             )
-                            ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
+                            if (rangefinderActive) {
+                    RangefinderCaptureGuide(effectiveAspectRatio.ratio, rangefinderFraction, Modifier.fillMaxSize())
+                } else ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
+                ViewfinderModeSelector(rangefinderSelected, onSelectRangefinder,
+                    Modifier.align(Alignment.TopEnd).padding(6.dp))
                 if (lockedPreviewLabel != null && hasCameraPermission) {
                     Ag47ProPreviewFloatingPill(
                         label = lockedPreviewLabel,
@@ -1121,7 +1134,7 @@ fun CameraScreen(
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center
         ) {
-            val targetRatio = params.aspectRatio.ratio.coerceAtLeast(0.4f)
+            val targetRatio = previewAspectRatio.ratio.coerceAtLeast(0.4f)
             val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
                 (maxHeight * targetRatio).coerceAtMost(maxWidth)
             } else {
@@ -1176,7 +1189,7 @@ fun CameraScreen(
             ) {
                 PlataGLViewport(
                     bitmap = currentNegative,
-                    params = params,
+                    params = if (rangefinderActive) params.copy(aspectRatio = previewAspectRatio) else params,
                     useExternalCamera = isLiveCameraActive && hasCameraPermission,
                     modifier = Modifier.fillMaxSize(),
                     onSurfaceTextureReady = onSurfaceTextureReady,
@@ -1185,7 +1198,11 @@ fun CameraScreen(
                     onGpuRendererDetected = onGpuRendererDetected
                 )
 
-                ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
+                if (rangefinderActive) {
+                    RangefinderCaptureGuide(effectiveAspectRatio.ratio, rangefinderFraction, Modifier.fillMaxSize())
+                } else ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
+                ViewfinderModeSelector(rangefinderSelected, onSelectRangefinder,
+                    Modifier.align(Alignment.TopEnd).padding(6.dp))
                 if (lockedPreviewLabel != null && hasCameraPermission) {
                     Ag47ProPreviewFloatingPill(
                         label = lockedPreviewLabel,
@@ -1699,6 +1716,42 @@ fun CameraScreen(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun ViewfinderModeSelector(selected: Boolean, select: (Boolean) -> Unit, modifier: Modifier) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Box(Modifier.size(48.dp).background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(5.dp))
+            .clickable(onClickLabel = tr("取景模式")) { expanded = true }, contentAlignment = Alignment.Center) {
+            Text(if (selected) "RF" else "SLR", color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text(tr("单反模式")) }, onClick = { expanded = false; select(false) })
+            DropdownMenuItem(text = { Text(tr("旁轴模式")) }, onClick = { expanded = false; select(true) })
+        }
+    }
+}
+
+@Composable
+private fun RangefinderCaptureGuide(ratio: Float, fraction: Float, modifier: Modifier) {
+    Canvas(modifier) {
+        val f = com.plata.darkroom.model.RangefinderFraming.frame(size.width, size.height, ratio, fraction)
+        if (f.width <= 0f || f.height <= 0f) return@Canvas
+        val shade = Color.Black.copy(alpha = 0.22f)
+        fun band(x: Float, y: Float, w: Float, h: Float) {
+            if (w > 0f && h > 0f) drawRect(shade, Offset(x, y), androidx.compose.ui.geometry.Size(w, h))
+        }
+        band(0f, 0f, size.width, f.y)
+        band(0f, f.y + f.height, size.width, size.height - f.y - f.height)
+        band(0f, f.y, f.x, f.height)
+        band(f.x + f.width, f.y, size.width - f.x - f.width, f.height)
+        val stroke = 1.2.dp.toPx()
+        if (f.width > stroke && f.height > stroke) drawRect(Color.White.copy(alpha = 0.86f),
+            Offset(f.x + stroke / 2, f.y + stroke / 2),
+            androidx.compose.ui.geometry.Size(f.width - stroke, f.height - stroke),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
     }
 }
 

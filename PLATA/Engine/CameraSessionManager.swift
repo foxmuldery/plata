@@ -394,22 +394,39 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     self.nativeFocalStops = builtNative
                     self.classicFocalStops = builtClassic
                     self.detectedLensSummary = lensSummary
-                    self.activeFocalStop = initialStop
+                    if self.rangefinderEnabled {
+                        self.setAdaptiveFocalStop(initialStop)
+                    } else {
+                        self.activeFocalStop = initialStop
+                    }
                 }
             }
         }
         #endif
     }
 
+    var rangefinderEnabled = false
+    var rangefinderLens: AdaptiveFocalStop? {
+        guard rangefinderEnabled, !isFrontCamera else { return nil }
+        return RangefinderFraming.lens(for: activeFocalStop, native: nativeFocalStops)
+    }
+
+    var rangefinderFraction: CGFloat {
+        guard let lens = rangefinderLens else { return 1 }
+        return min(1, CGFloat(lens.mm) / CGFloat(max(1, activeFocalStop.mm)))
+    }
+
     func setAdaptiveFocalStop(_ stop: AdaptiveFocalStop) {
         activeFocalStop = stop
+        let zoomStop = rangefinderEnabled && !isFrontCamera
+            ? RangefinderFraming.lens(for: stop, native: nativeFocalStops) : stop
         LaunchDiagnosticsLogger.shared.log(
             category: "Camera",
             "Adaptive focal stop set to \(stop.fullLabel) (zoom=\(String(format: "%.2f", stop.zoomFactor))x, native=\(stop.isNativeOptical))"
         )
         sessionQueue.async { [weak self] in
             guard let dev = self?.videoDevice else { return }
-            let clampedZoom = min(max(stop.zoomFactor, dev.minAvailableVideoZoomFactor), min(dev.maxAvailableVideoZoomFactor, 12.0))
+            let clampedZoom = min(max(zoomStop.zoomFactor, dev.minAvailableVideoZoomFactor), min(dev.maxAvailableVideoZoomFactor, 12.0))
             do {
                 try dev.lockForConfiguration()
                 dev.videoZoomFactor = clampedZoom
@@ -995,7 +1012,8 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
     func captureFullResolutionNegative(
         mode: CaptureSourceMode = .autoRAW,
-        suppressSystemSound: Bool = false
+        suppressSystemSound: Bool = false,
+        expectedRangefinderZoom: CGFloat? = nil
     ) async -> CapturedNegativeBundle? {
         let requestedFlash = flashMode
         let desiredAVFlashMode = requestedFlash.avFlashMode
@@ -1018,7 +1036,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
         )
         #else
         // Daylight Virtual ND slow-shutter motion-blur capture (silky trails with zero highlight blowout)
-        if useVirtualND {
+        if useVirtualND && expectedRangefinderZoom == nil {
             if let vndImg = await captureVirtualNDMotionComposite(frameCount: activeTvMode.virtualNDFrameCount) {
                 LaunchDiagnosticsLogger.shared.log(
                     category: "Camera",
@@ -1063,6 +1081,13 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     return
                 }
 
+                if let expectedRangefinderZoom {
+                    guard let device = self.videoDevice,
+                          abs(device.videoZoomFactor - expectedRangefinderZoom) < 0.015 else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                }
                 let output = self.photoOutput
                 let thermal = ProcessInfo.processInfo.thermalState
                 let rawTypes = output.availableRawPhotoPixelFormatTypes
@@ -1400,7 +1425,11 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 self.nativeFocalStops = builtNative
                 self.classicFocalStops = builtClassic
                 self.detectedLensSummary = lensSummary
-                self.activeFocalStop = initialStop
+                if self.rangefinderEnabled {
+                    self.setAdaptiveFocalStop(initialStop)
+                } else {
+                    self.activeFocalStop = initialStop
+                }
                 self.activePipelineLabel = self.hardwareTier == .highSpeedOptical
                     ? "OPTICAL"
                     : (bayerAvail ? "BAYER RAW" : (proRawAvail ? "ProRAW" : "OPTICAL"))

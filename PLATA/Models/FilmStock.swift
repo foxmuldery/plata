@@ -356,6 +356,23 @@ struct AdaptiveFocalStop: Identifiable, Equatable, Hashable, Sendable {
     var fullLabel: String { "\(mm)mm" }
 }
 
+/// Both preview and developed crop use the same centered optical geometry.
+enum RangefinderFraming {
+    static func lens(for target: AdaptiveFocalStop, native: [AdaptiveFocalStop]) -> AdaptiveFocalStop {
+        let optical = native.filter { $0.isNativeOptical && $0.mm > 0 }
+        return optical.filter { $0.mm < target.mm }.max { $0.mm < $1.mm }
+            ?? optical.min { $0.mm < $1.mm } ?? target
+    }
+
+    static func frame(in size: CGSize, outputRatio: CGFloat, fraction: CGFloat) -> CGRect {
+        guard size.width > 0, size.height > 0, outputRatio > 0,
+              outputRatio.isFinite, fraction > 0, fraction.isFinite else { return .zero }
+        let width = min(size.width, size.height * outputRatio) * min(fraction, 1)
+        let height = width / outputRatio
+        return CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
+    }
+}
+
 /// Hardware-locked capture pipeline tier determined strictly by physical device RAM (zero manual user switches).
 enum HardwarePipelineTier: String, Sendable {
     /// <= 4.5 GB RAM (iPhone XS / XS Max / XR / 11 / 12 / 13 / SE): hardcoded fast OPTICAL pipeline (~0.85s, zero Jetsam OOM).

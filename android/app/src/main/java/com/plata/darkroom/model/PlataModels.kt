@@ -391,6 +391,25 @@ data class AdaptiveFocalStop(
     val fullLabel: String get() = "${mm}mm"
 }
 
+/** The viewfinder and the rendered crop use the same centered geometry. */
+object RangefinderFraming {
+    data class Frame(val x: Float, val y: Float, val width: Float, val height: Float)
+
+    fun lens(target: AdaptiveFocalStop, native: List<AdaptiveFocalStop>): AdaptiveFocalStop {
+        val optical = native.filter { it.isNativeOptical && it.mm > 0 }
+        return optical.filter { it.mm < target.mm }.maxByOrNull { it.mm }
+            ?: optical.minByOrNull { it.mm } ?: target
+    }
+
+    fun frame(width: Float, height: Float, outputRatio: Float, fraction: Float): Frame {
+        if (listOf(width, height, outputRatio, fraction).any { !it.isFinite() || it <= 0f })
+            return Frame(0f, 0f, 0f, 0f)
+        val w = minOf(width, height * outputRatio) * fraction.coerceAtMost(1f)
+        val h = w / outputRatio
+        return Frame((width - w) / 2f, (height - h) / 2f, w, h)
+    }
+}
+
 /** Hardware-locked capture pipeline tier determined strictly by device physical RAM. */
 enum class HardwarePipelineTier(
     val code: String,

@@ -475,13 +475,24 @@ class NegativeStorage(private val context: Context) {
         } catch (_: Exception) { null } finally { temp.delete() }
     }
 
-    fun saveRawJpegNegative(jpegBytes: ByteArray, capturedAtMs: Long = System.currentTimeMillis()): Bitmap? {
+    fun saveRawJpegNegative(
+        jpegBytes: ByteArray,
+        capturedAtMs: Long = System.currentTimeMillis(),
+        frame: ((Bitmap) -> Bitmap)? = null
+    ): Bitmap? {
         if (jpegBytes.isEmpty()) return null
         val stage = runCatching { stagingDir }.getOrNull() ?: return null
         val raw = File(stage, "stage_raw_${UUID.randomUUID()}.tmp")
         return try {
             raw.writeBytes(jpegBytes)
-            val image = decodeOrientedBitmap(raw.absolutePath, maxEdge = 2400) ?: return null
+            val decoded = decodeOrientedBitmap(raw.absolutePath, maxEdge = 2400) ?: return null
+            val image = try {
+                frame?.invoke(decoded) ?: decoded
+            } catch (failure: Exception) {
+                decoded.recycle()
+                throw failure
+            }
+            if (image !== decoded) decoded.recycle()
             if (saveSilentNegative(image, capturedAtMs = capturedAtMs) != null) image
             else { image.recycle(); null }
         } catch (_: Exception) { null } finally { raw.delete() }
