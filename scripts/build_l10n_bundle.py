@@ -1,404 +1,69 @@
 #!/usr/bin/env python3
-"""
-Generates the canonical 9-language silver-gelatin photography & darkroom translation bundle
-for both PLATA iOS (PLATA/Resources/plata_l10n_9lang.json) and Android (android/app/src/main/assets/plata_l10n_9lang.json).
-Format: { zhHans: { zh-Hant, en, ja, ko, de, fr, es, it } }
-"""
-import json, os, sys
+"""Check the two shipped dictionaries. Edit the iOS copy and use --write to sync Android."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
 
-# Format per entry: zhHans: (zh-Hant, en, ja, ko, de, fr, es, it)
-RAW = {
-    # --- Common Actions & Navigation ---
-    "完成": ("完成", "Done", "完了", "완료", "Fertig", "Terminé", "Listo", "Fatto"),
-    "关闭": ("關閉", "Close", "閉じる", "닫기", "Schließen", "Fermer", "Cerrar", "Chiudi"),
-    "取消": ("取消", "Cancel", "キャンセル", "취소", "Abbrechen", "Annuler", "Cancelar", "Annulla"),
-    "返回": ("返回", "Back", "戻る", "뒤로", "Zurück", "Retour", "Volver", "Indietro"),
-    "‹ 返回": ("‹ 返回", "‹ Back", "‹ 戻る", "‹ 뒤로", "‹ Zurück", "‹ Retour", "‹ Volver", "‹ Indietro"),
-    "相机": ("相機", "Camera", "カメラ", "카메라", "Kamera", "Appareil", "Cámara", "Fotocamera"),
-    "‹ 相机": ("‹ 相機", "‹ Camera", "‹ カメラ", "‹ 카메라", "‹ Kamera", "‹ Appareil", "‹ Cámara", "‹ Fotocamera"),
-    "‹ 暗房": ("‹ 暗房", "‹ Darkroom", "‹ 暗室", "‹ 암실", "‹ Dunkelkammer", "‹ Labo", "‹ Cuarto oscuro", "‹ Camera oscura"),
-    "出片台": ("出片台", "Print Room", "プリント台", "인화실", "Abzug-Tisch", "Table de tirage", "Mesa de copia", "Tavolo stampa"),
-    "出片": ("出片", "Print", "出力", "인화", "Abzug", "Tirage", "Copia", "Stampa"),
-    "装裱方式": ("裝裱方式", "Mounting", "マット装丁", "마운트 스타일", "Rahmung", "Montage", "Montaje", "Montaggio"),
-    "出片规格": ("出片規格", "Resolution", "出力解像度", "출력 해상도", "Auflösung", "Résolution", "Resolución", "Risoluzione"),
-    "满幅无边": ("滿幅無邊", "Full Bleed", "フチなし", "여백 없음", "Randlos", "Plein cadre", "Sin borde", "Senza bordo"),
-    "博物馆卡纸": ("博物館卡紙", "Museum Mat", "ミュージアム台紙", "뮤지엄 매트", "Museums-Passepartout", "Passe-partout musée", "Paspartú museo", "Passepartout museo"),
-    "手工锉边": ("手工銼邊", "Filed Carrier", "黒フチ焼込み", "필름 테두리", "Gefräster Rand", "Bordure noire", "Borde limado", "Bordo limato"),
-    "附带暗房配方卡": ("附帶暗房配方卡", "Include Recipe Card", "暗室処方カードを添付", "암실 레시피 카드 포함", "Rezeptkarte beilegen", "Inclure fiche recette", "Incluir tarjeta receta", "Includi scheda ricetta"),
-    "冲印保存": ("沖印保存", "Expose & Save", "露光して保存", "노광 및 저장", "Belichten & Sichern", "Exposer & Sauver", "Exponer y guardar", "Esponi e salva"),
-    "正在冲印...": ("正在沖印...", "Exposing…", "現像中…", "인화 중…", "Belichte…", "Exposition…", "Exponiendo…", "Esposizione…"),
-    "分享成片": ("分享成片", "Share Print", "作品を共有", "인화본 공유", "Abzug teilen", "Partager le tirage", "Compartir copia", "Condividi stampa"),
-    "返回相机": ("返回相機", "Back to Camera", "カメラへ戻る", "카메라로 돌아가기", "Zur Kamera", "Retour appareil", "Volver a cámara", "Torna a fotocamera"),
-    "已冲印保存至相册": ("已沖印保存至相簿", "Print Saved to Photos", "写真に保存しました", "사진에 저장되었습니다", "In Fotos gesichert", "Tirage enregistré", "Copia guardada", "Stampa salvata"),
-    "画展展签": ("畫展展籤", "Gallery Plaque", "展示ラベル", "전시 캡션", "Ausstellungs-Tafel", "Cartel d'exposition", "Cartela de exposición", "Didascalia mostra"),
-    "胶卷信息": ("底片資訊", "Film Specs", "フィルム情報", "필름 정보", "Filmdaten", "Infos film", "Datos película", "Dati pellicola"),
-    "灰阶色卡": ("灰階色卡", "Tone Swatch", "階調チャート", "그레이 차트", "Graukeil", "Charte tonale", "Escala tonal", "Scala tonale"),
-    "Ag47 落款": ("Ag47 落款", "Ag47 Mark", "Ag47 刻印", "Ag47 각인", "Ag47 Signatur", "Marque Ag47", "Sello Ag47", "Marchio Ag47"),
-    "作者留言": ("作者留言", "Artist Note", "作家メモ", "작가 메모", "Notiz", "Note d'auteur", "Nota del autor", "Nota autore"),
-    "输入作品标题或作者留言...": ("輸入作品標題或作者留言...", "Title or exhibition note…", "作品タイトルやメモを入力…", "작품 제목 또는 메모 입력…", "Titel oder Notiz eingeben…", "Titre ou note d'exposition…", "Título o nota del autor…", "Titolo o nota autore…"),
-    "纯净底片": ("純淨底片", "Pure Neg", "純粋ネガ", "순수 네거티브", "Reines Negativ", "Négatif pur", "Negativo puro", "Negativo puro"),
-    "已切至纯净中性底片 · 可从零自由调配": ("已切至純淨中性底片 · 可從零自由調配", "Pure neutral negative loaded · Craft from scratch", "純粋ニュートラルネガに切替 · ゼロから調色可能", "순수 중성 네거티브 로드 · 처음부터 자유롭게 조색", "Reines Neutral-Negativ geladen · Frei abstimmen", "Négatif neutre pur chargé · Créez votre recette", "Negativo neutro puro · Crea tu receta desde cero", "Negativo neutro puro · Crea da zero"),
-    "墨空巨石": ("墨空巨石", "Obsidian Sky R25", "漆黒の空 R25", "묵흑 하늘 R25", "Obsidian-Himmel R25", "Ciel d'encre R25", "Cielo Obsidiana R25", "Cielo Ossidiana R25"),
-    "硒调典藏": ("硒調典藏", "Selenium Archival", "セレン典蔵", "셀레늄 아카이브", "Selen-Archiv", "Archive Sélénium", "Archivo Selenio", "Archivio Selenio"),
-    "暖调人文": ("暖調人文", "Warm Baryta", "温黒人文バライタ", "웜 바라이타 인문", "Warmton-Baryt", "Baryté Humaniste", "Baritado Cálido", "Baritato Umanista"),
-    "海天留白": ("海天留白", "Minimal Horizon", "海天余白ハイキー", "수평선 하이키", "Horizont High-Key", "Horizon Minimal", "Horizonte Minimal", "Orizzonte Minimale"),
-    "烈日黑天": ("烈日黑天", "Dramatic Sky R25", "烈日ブラック空", "드라마틱 스카이 R25", "Schwarzer Himmel R25", "Ciel noir R25", "Cielo negro R25", "Cielo nero R25"),
-    "内置 R25 深红滤镜与雕塑高反差，蓝天直压墨黑、白云与建筑线条凌厉。": ("內建 R25 深紅濾鏡與雕塑高反差，藍天直壓墨黑、白雲與建築線條凌厲。", "Bundled R25 deep red glass & sculptural contrast — ink-black skies and crisp architecture.", "R25深紅フィルター内蔵。青空を漆黒に落とし込み雲と建築を鋭く彫刻。", "R25 심적색 필터와 강렬한 대비로 파란 하늘을 묵흑으로 압축.", "Integrierter R25-Rotfilter & skulpturaler Kontrast für tiefschwarzen Himmel.", "Filtre rouge R25 intégré et contraste sculptural pour ciels d'encre.", "Filtro rojo R25 integrado y alto contraste escultórico para cielos negros.", "Filtro rosso R25 integrato e contrasto scultoreo per cieli d'inchiostro."),
-    "硒调画廊": ("硒調畫廊", "Selenium Gallery", "セレン画廊調", "셀레늄 갤러리", "Selen-Galerie", "Galerie Sélénium", "Galería Selenio", "Galleria Selenio"),
-    "Y2 黄镜叠加典藏硒调深黑暗部，金属般润泽高光，一眼当代美术馆质感。": ("Y2 黃鏡疊加典藏硒調深黑暗部，金屬般潤澤高光，一眼當代美術館質感。", "Y2 yellow glass with archival selenium plum-blacks and metallic gallery luminosity.", "Y2黄フィルターと重厚なセレン調暗部、金属的ハイライトの美術館仕上げ。", "Y2 황색 필터와 깊은 셀레늄 암부, 금속성 하이라이트의 전시 질감.", "Y2-Gelbfilter mit tiefem Selen-Schwarz und metallischen Lichtern.", "Filtre jaune Y2 et noirs profonds au sélénium dignes d'une galerie.", "Filtro amarillo Y2 y negros selenio profundos con luces metálicas.", "Filtro giallo Y2 con neri al selenio profondi e luci metalliche."),
-    "暖调巴莱塔": ("暖調巴萊塔", "Warm Baryta", "温黒調バライタ", "웜 바라이타", "Warmton-Baryt", "Baryté Chaud", "Baritado Cálido", "Baritato Caldo"),
-    "O2 橙镜柔肤提亮配奶油暖白纸基与温润棕黑暗部，人文纪实与人像绝杀。": ("O2 橙鏡柔膚提亮配奶油暖白紙基與溫潤棕黑暗部，人文紀實與人像絕殺。", "O2 orange glass paired with creamy ivory baryta highlights and espresso shadows.", "O2橙フィルターとクリーム調バライタ紙の温もり。人文・ポートレートに最適。", "O2 오렌지 필터와 크림 아이보리 하이라이트, 따뜻한 에스프레소 암부.", "O2-Orangefilter mit cremigem Baryt-Weiß und warmen Braunschwarztönen.", "Filtre orange O2, blancs crème barytés et ombres chaudes expresso.", "Filtro naranja O2 con blancos crema baritados y sombras cálidas.", "Filtro arancio O2 con bianchi crema baritati e ombre calde."),
-    "极简高调": ("極簡高調", "Airy High-Key", "極簡ハイキー", "에어리 하이키", "Minimal High-Key", "High-Key Aérien", "Clave Alta Minimal", "High-Key Minimale"),
-    "G11 绿镜配通透高调曲线与微不可察细腻颗粒，专为极简留白与明亮空间打造。": ("G11 綠鏡配通透高調曲線與微不可察細膩顆粒，專為極簡留白與明亮空間打造。", "G11 green glass with luminous airy high-key tone and whisper-fine silver grain.", "G11緑フィルターと透き通るハイキー階調。余白と光の極簡美学。", "G11 그린 필터와 투명한 하이키 톤, 미세 입자의 미니멀 미학.", "G11-Grünfilter mit luftiger High-Key-Gradation und feinstem Korn.", "Filtre vert G11, tonalités aériennes high-key et grain ultra-fin.", "Filtro verde G11 con curva luminosa en clave alta y grano finísimo.", "Filtro verde G11 con curva luminosa high-key e grana finissima."),
-    "导入": ("匯入", "Import", "読込", "가져오기", "Import", "Importer", "Importar", "Importa"),
-    "删除": ("刪除", "Delete", "削除", "삭제", "Löschen", "Supprimer", "Eliminar", "Elimina"),
-    "清空": ("清空", "Clear", "クリア", "초기화", "Leeren", "Effacer", "Borrar", "Cancella"),
-    "撤销": ("復原", "Undo", "戻す", "실행 취소", "Rückgängig", "Annuler", "Deshacer", "Annulla"),
-    "已开启": ("已開啟", "Enabled", "オン", "켜짐", "Ein", "Activé", "Activado", "Attivo"),
-    "已关闭": ("已關閉", "Off", "オフ", "꺼짐", "Aus", "Désactivé", "Desactivado", "Disattivo"),
-    "已启用": ("已啟用", "Active", "有効", "활성", "Aktiv", "Actif", "Activo", "Attivo"),
-    "稍后再说": ("稍後再說", "Later", "あとで", "나중에", "Später", "Plus tard", "Más tarde", "Più tardi"),
-    "前往系统设置": ("前往系統設定", "Open Settings", "設定を開く", "설정 열기", "Einstellungen", "Ouvrir Réglages", "Abrir Ajustes", "Apri Impostazioni"),
+ROOT = Path(__file__).resolve().parents[1]
+IOS = ROOT / "PLATA/Resources/plata_l10n_9lang.json"
+ANDROID = ROOT / "android/app/src/main/assets/plata_l10n_9lang.json"
+LANGS = set("zh-Hant en ja ko de fr es it pt ru tr th id vi nl pl sv ar".split())
+FORMAT = re.compile(r"%(?:\d+\$)?[-+0-9.]*[difs@]")
 
-    # --- Camera Top Bar, Controls & Banners ---
-    "画幅": ("畫幅", "Format", "画角", "포맷", "Format", "Format", "Formato", "Formato"),
-    "滤镜": ("濾鏡", "Filter", "フィルター", "필터", "Filter", "Filtre", "Filtro", "Filtro"),
-    "滤镜 %@": ("濾鏡 %@", "Filter %@", "フィルター %@", "필터 %@", "Filter %@", "Filtre %@", "Filtro %@", "Filtro %@"),
-    "闪光灯": ("閃光燈", "Flash", "フラッシュ", "플래시", "Blitz", "Flash", "Flash", "Flash"),
-    "闪光灯 · %@": ("閃光燈 · %@", "Flash · %@", "フラッシュ · %@", "플래시 · %@", "Blitz · %@", "Flash · %@", "Flash · %@", "Flash · %@"),
-    "自动": ("自動", "Auto", "オート", "자동", "Auto", "Auto", "Auto", "Auto"),
-    "开启": ("開啟", "On", "オン", "켜짐", "Ein", "Activé", "Activado", "On"),
-    "最新底片": ("最新底片", "Latest Negative", "最新ネガ", "최신 네거티브", "Letztes Negativ", "Dernier négatif", "Último negativo", "Ultimo negativo"),
-    "查看最新底片与相册": ("查看最新底片與相簿", "View Latest Negative", "最新ネガと写真を見る", "최신 네거티브 보기", "Letztes Negativ ansehen", "Voir le dernier négatif", "Ver último negativo", "Vedi ultimo negativo"),
-    "胶卷盒与对比图": ("底片盒與對比圖", "Film Cartons & A/B", "フィルム箱・比較", "필름 박스 및 비교", "Filmkartons & A/B", "Boîtes & comparatif", "Carretes y comparativa", "Pellicole e confronto"),
-    "暗房配方": ("暗房配方", "Darkroom Recipe", "暗室処方", "암실 레시피", "Dunkelkammer-Rezept", "Recette labo", "Receta de laboratorio", "Ricetta camera oscura"),
-    "拍摄黑白照片": ("拍攝黑白照片", "Capture Monochrome", "モノクロ撮影", "흑백 사진 촬영", "Schwarzweiß aufnehmen", "Déclencher", "Tomar foto B/N", "Scatta in B/N"),
-    "进入独立银盐放大机暗房": ("進入獨立銀鹽放大機暗房", "Open Silver Darkroom", "銀塩暗室を開く", "은염 암실 열기", "Dunkelkammer öffnen", "Ouvrir la chambre noire", "Abrir cuarto oscuro", "Apri camera oscura"),
-    "进入 Super-Snap 光学暗场街头快拍模式": ("進入 Super-Snap 光學暗場街頭快拍模式", "Open Super-Snap Console", "Super-Snap 暗場モード", "Super-Snap 거리 속사 모드", "Super-Snap-Konsole öffnen", "Ouvrir console Super-Snap", "Abrir consola Super-Snap", "Apri console Super-Snap"),
-    "自动曝光锁定": ("自動曝光鎖定", "AE Lock", "AEロック", "AE 잠금", "AE-Sperre", "Verrouillage AE", "Bloqueo AE", "Blocco AE"),
-    "已锁定": ("已鎖定", "Locked", "ロック中", "잠금됨", "Gesperrt", "Verrouillé", "Bloqueado", "Bloccato"),
-    "自动测光": ("自動測光", "Auto Metering", "自動測光", "자동 측광", "Auto-Belichtung", "Mesure auto", "Medición auto", "Esposizione auto"),
-    "曝光已锁定 · AE-L": ("曝光已鎖定 · AE-L", "Exposure Locked · AE-L", "露出ロック · AE-L", "노출 잠금 · AE-L", "Belichtung gesperrt · AE-L", "Exposition verrouillée · AE-L", "Exposición bloqueada · AE-L", "Esposizione bloccata · AE-L"),
-    "AE 已锁定测光": ("AE 已鎖定測光", "AE Metering Locked", "AE 測光ロック", "AE 측광 잠금", "AE-Messung gesperrt", "Mesure AE verrouillée", "Medición AE bloqueada", "Misura AE bloccata"),
-    "AE 自动测光": ("AE 自動測光", "AE Auto Metering", "AE 自動測光", "AE 자동 측광", "AE Auto-Messung", "Mesure AE auto", "Medición AE auto", "Misura AE auto"),
-    "已恢复自动测光": ("已恢復自動測光", "Auto Metering Restored", "自動測光に復帰", "자동 측광 복구", "Auto-Belichtung aktiv", "Mesure auto rétablie", "Medición auto restaurada", "Esposizione auto ripristinata"),
-    "自拍倒计时": ("自拍倒數計時", "Self-Timer", "セルフタイマー", "셀프 타이머", "Selbstauslöser", "Retardateur", "Temporizador", "Autoscatto"),
-    "取消自拍倒计时": ("取消自拍倒數計時", "Cancel Self-Timer", "タイマー中止", "타이머 취소", "Timer abbrechen", "Annuler retardateur", "Cancelar temporizador", "Annulla autoscatto"),
-    "已取消自拍倒计时": ("已取消自拍倒數計時", "Self-Timer Cancelled", "タイマーを中止しました", "타이머 취소됨", "Selbstauslöser abgebrochen", "Retardateur annulé", "Temporizador cancelado", "Autoscatto annullato"),
-    "开始 %@ 秒自拍倒计时": ("開始 %@ 秒自拍倒數計時", "Self-Timer %@s Started", "%@秒タイマー開始", "%@초 타이머 시작", "Selbstauslöser %@s", "Retardateur %@ s", "Temporizador %@ s", "Autoscatto %@ s"),
-    "正色乳剂不感红光 · 轻点切至 Y2": ("正色乳劑不感紅光 · 輕點切至 Y2", "Ortho blind to red · Tap for Y2", "オルソは赤非感 · Y2へ切替", "오르소 적색 차단 · Y2 전환", "Ortho rotblind · Tippen für Y2", "Ortho insensible au rouge · Y2", "Orto ciego al rojo · Cambiar a Y2", "Orto cieco al rosso · Passa a Y2"),
-    "已切换至 Y2 黄镜 · 适配正色乳剂": ("已切換至 Y2 黃鏡 · 適配正色乳劑", "Switched to Y2 Yellow for Ortho", "Y2 黄フィルターへ切替（オルソ対応）", "Y2 황색 필터로 전환 (오르소)", "Auf Y2 Gelb für Ortho gewechselt", "Filtre jaune Y2 activé (Ortho)", "Cambiado a filtro Y2 (Orto)", "Passato a filtro giallo Y2 (Orto)"),
-    "已切至 Y2 黄镜 · 适配正色乳剂": ("已切至 Y2 黃鏡 · 適配正色乳劑", "Switched to Y2 Yellow for Ortho", "Y2 黄フィルターへ切替", "Y2 황색 필터로 전환", "Auf Y2 Gelb gewechselt", "Filtre jaune Y2 activé", "Cambiado a filtro Y2", "Passato a filtro giallo Y2"),
-    "请开启相机权限以启用黑白实时取景": ("請開啟相機權限以啟用黑白即時取景", "Allow Camera access for live monochrome viewfinder", "カメラ権限を許可してリアルタイム白黒ファインダーを有効化", "실시간 흑백 뷰파인더를 위해 카메라 권한을 허용하세요", "Kamerazugriff für Live-Sucher erlauben", "Autorisez la caméra pour le viseur monochrome", "Permite la cámara para el visor monocromo", "Consenti fotocamera per mirino monocromatico"),
-    "点击授权相机实时黑白取景": ("點擊授權相機即時黑白取景", "Tap to Enable Live Camera", "タップしてカメラを有効化", "탭하여 실시간 카메라 활성화", "Tippen für Live-Kamera", "Toucher pour activer la caméra", "Toca para activar la cámara", "Tocca per attivare la fotocamera"),
-    "发现新版 OTA · 点此一键在线升级": ("發現新版 OTA · 點此一鍵線上升級", "New Update Available · Tap to Install", "新バージョンあり · タップで更新", "새 업데이트 발견 · 탭하여 설치", "Neues Update · Tippen zum Installieren", "Nouvelle mise à jour · Installer", "Nueva actualización · Toca para instalar", "Nuovo aggiornamento · Tocca per installare"),
-    "已保存 · %@": ("已保存 · %@", "Saved · %@", "保存完了 · %@", "저장됨 · %@", "Gespeichert · %@", "Enregistré · %@", "Guardado · %@", "Salvato · %@"),
-    "已装入 · %@": ("已裝入 · %@", "Loaded · %@", "装填 · %@", "장전됨 · %@", "Eingelegt · %@", "Chargé · %@", "Cargado · %@", "Caricato · %@"),
-    "胶卷 · %@": ("底片 · %@", "Film · %@", "フィルム · %@", "필름 · %@", "Film · %@", "Film · %@", "Película · %@", "Pellicola · %@"),
-    "滤色镜 · %@": ("濾色鏡 · %@", "Filter · %@", "フィルター · %@", "필터 · %@", "Filter · %@", "Filtre · %@", "Filtro · %@", "Filtro · %@"),
-    "画幅 · %@": ("畫幅 · %@", "Format · %@", "画角 · %@", "포맷 · %@", "Format · %@", "Format · %@", "Formato · %@", "Formato · %@"),
-    "焦段 · %@": ("焦段 · %@", "Frameline · %@", "フレーム · %@", "화각 · %@", "Brennweite · %@", "Cadre · %@", "Focal · %@", "Focale · %@"),
-    "对焦 · %@": ("對焦 · %@", "Focus · %@", "フォーカス · %@", "초점 · %@", "Fokus · %@", "Mise au point · %@", "Enfoque · %@", "Fuoco · %@"),
-    "曝光补偿归零 · 0.0 EV": ("曝光補償歸零 · 0.0 EV", "EV Reset · 0.0 EV", "露出補正リセット · 0.0 EV", "노출 보정 초기화 · 0.0 EV", "EV zurückgesetzt · 0.0 EV", "EV réinitialisé · 0.0 EV", "EV restablecido · 0.0 EV", "EV azzerato · 0.0 EV"),
-    "底片已存暗房 · 请允许相册权限": ("底片已存暗房 · 請允許相簿權限", "Negative saved · Allow Photos access", "ネガ保存済 · 写真アクセス許可が必要", "네거티브 저장됨 · 사진 권한 필요", "Negativ gesichert · Fotozugriff erlauben", "Négatif sauvé · Autoriser Photos", "Negativo guardado · Permite Fotos", "Negativo salvato · Consenti Foto"),
-    "画面已水平": ("畫面已水平", "Level", "水平", "수평", "Waagerecht", "De niveau", "Nivelado", "In bolla"),
-    "语言 · %@": ("語言 · %@", "Language · %@", "言語 · %@", "언어 · %@", "Sprache · %@", "Langue · %@", "Idioma · %@", "Lingua · %@"),
-    "界面方向 · %@": ("介面方向 · %@", "Orientation · %@", "画面向き · %@", "화면 방향 · %@", "Ausrichtung · %@", "Orientation · %@", "Orientación · %@", "Orientamento · %@"),
-    "快门就绪中，请稍候": ("快門就緒中，請稍候", "Shutter preparing…", "シャッター準備中…", "셔터 준비 중…", "Verschluss bereit…", "Obturateur prêt…", "Preparando obturador…", "Otturatore in preparazione…"),
-    "已开启实时黑白取景": ("已開啟即時黑白取景", "Live Monochrome Viewfinder On", "白黒ライブビュー有効", "실시간 흑백 뷰파인더 켜짐", "Live-Sucher aktiv", "Viseur monochrome actif", "Visor monocromo activo", "Mirino monocromatico attivo"),
-    "未授予相机权限，保持样片模式": ("未授予相機權限，保持樣片模式", "Camera denied · Using reference frame", "カメラ権限なし · 参照画像モード", "카메라 권한 없음 · 샘플 모드 유지", "Kein Kamerazugriff · Musterbild", "Caméra refusée · Mode référence", "Sin cámara · Modo referencia", "Fotocamera negata · Modo campione"),
 
-    # --- Settings & Diagnostics ---
-    "机身设置与诊断": ("機身設定與診斷", "Instrument & Diagnostics", "機器設定・診断", "기기 설정 및 진단", "Gerät & Diagnose", "Boîtier & Diagnostics", "Ajustes y diagnóstico", "Strumento e diagnostica"),
-    "机身反馈开关": ("機身回饋開關", "Hardware & Feedback", "ハードウェア・操作設定", "기기 피드백 설정", "Geräte-Feedback", "Retours boîtier", "Respuesta del cuerpo", "Feedback strumento"),
-    "机械音效": ("機械音效", "Mechanical Foley", "機械シャッター音", "기계음 효과", "Mechanische Geräusche", "Sons mécaniques", "Sonidos mecánicos", "Suoni meccanici"),
-    "Sound Effects · 快门、拨盘与滤镜声": ("Sound Effects · 快門、撥盤與濾鏡聲", "Shutter, knurled dial & filter clicks", "シャッター・ダイヤル・フィルター音", "셔터·다이얼·필터 실녹음 사운드", "Verschluss-, Rad- & Filterklicks", "Déclencheur, molette et filtres", "Obturador, dial y filtros", "Otturatore, ghiera e filtri"),
-    "真实实录快门、拨盘、游标与暗房提示音": ("真實實錄快門、撥盤、游標與暗房提示音", "Real-recorded shutter, dial & darkroom audio", "実録シャッター・ダイヤル・暗室サウンド", "실녹음 셔터·다이얼·암실 사운드", "Echte Verschluss- & Dunkelkammer-Klänge", "Sons réels déclencheur et labo", "Audio real de obturador y laboratorio", "Suoni reali di otturatore e camera oscura"),
-    "精密触感": ("精密觸感", "Precision Haptics", "精密ハプティクス", "정밀 햅틱 피드백", "Präzisions-Haptik", "Haptique de précision", "Háptica de precisión", "Feedback aptico"),
-    "CoreHaptics · 棘轮刻度与快门机械阻尼": ("CoreHaptics · 棘輪刻度與快門機械阻尼", "CoreHaptics · Detents & shutter damping", "ラチェット刻み・シャッター触覚", "래칫 눈금 및 셔터 기계적 감쇠", "Rastpunkte & Verschluss-Dämpfung", "Crans de molette & amorti déclencheur", "Trinquete y amortiguación de obturador", "Scatti ghiera e smorzamento otturatore"),
-    "棘轮刻度与快门机械阻尼震动反馈": ("棘輪刻度與快門機械阻尼震動回饋", "LRA detents & mechanical shutter haptics", "ラチェット刻み・シャッター触覚振動", "래칫 눈금 및 셔터 진동 피드백", "Rastpunkte & mechanische Haptik", "Crans et retour haptique mécanique", "Trinquete y háptica mecánica", "Scatti e feedback aptico meccanico"),
-    "实体音量键盲拍快门": ("實體音量鍵盲拍快門", "Volume Button Shutter", "音量ボタンシャッター", "볼륨 버튼 셔터", "Lautstärketaste als Auslöser", "Déclencheur bouton volume", "Obturador con botones de volumen", "Scatto con tasti volume"),
-    "Volume Shutter · 街头按音量加/减键零延迟击发快门": ("Volume Shutter · 街頭按音量鍵零延遲擊發快門", "Zero-latency street capture via +/- volume keys", "音量 +/- キーで即座にシャッターを切る", "볼륨 +/- 키로 지연 없는 거리 촬영", "Auslösen über Lautstärketasten (+/-)", "Déclenchement instantané via touches volume", "Disparo instantáneo con botones de volumen", "Scatto istantaneo con tasti volume"),
-    "街头按音量加/减键零延迟击发快门，不弹出音量条": ("街頭按音量鍵零延遲擊發快門，不彈出音量條", "Zero-latency volume key shutter without HUD", "音量バーを出さずに音量キーで即撮影", "볼륨바 없이 볼륨 키로 즉시 촬영", "Auslösen per Lautstärketaste ohne Overlay", "Déclenchement volume sans barre système", "Disparo con volumen sin barra del sistema", "Scatto con tasti volume senza barra"),
-    "陀螺仪电子水平仪": ("陀螺儀電子水平儀", "Optical Horizon Level", "電子水準器（ジャイロ）", "자이로 전자 수평계", "Elektronische Wasserwaage", "Niveau optique gyroscopique", "Nivel óptico giroscópico", "Livella ottica giroscopica"),
-    "Optical Horizon · 取景器中线 ±1° 归零微震动与语音提示": ("Optical Horizon · 取景器中線 ±1° 歸零微震動與語音提示", "Viewfinder ±1° level detent & VoiceOver cue", "ファインダー ±1° 水平ロック微振動", "뷰파인더 ±1° 수평 잠금 미세 진동", "Sucher ±1° Nivellier-Klick & Ansage", "Détente haptique ±1° au viseur", "Vibración de nivel ±1° en el visor", "Scatto aptico ±1° nel mirino"),
-    "取景器中线 ±1° 归零触发精密微震动提示": ("取景器中線 ±1° 歸零觸發精密微震動提示", "Subtle haptic detent at ±1° horizon lock", "±1° 水平ロック時に微細な振動通知", "±1° 수평 시 정밀 미세 진동 알림", "Feiner Haptik-Klick bei ±1° Waagerecht", "Micro-vibration de niveau à ±1°", "Micro-vibración al nivelar a ±1°", "Micro-vibrazione di livello a ±1°"),
-    "横屏操作界面模式": ("橫屏操作介面模式", "Screen Orientation", "画面向き設定", "화면 방향 모드", "Bildschirmausrichtung", "Orientation de l'écran", "Orientación de pantalla", "Orientamento schermo"),
-    "自动旋转": ("自動旋轉", "Auto Rotate", "自動回転", "자동 회전", "Automatisch", "Auto", "Automático", "Automatico"),
-    "仅竖屏": ("僅豎屏", "Portrait", "縦固定", "세로 고정", "Hochformat", "Portrait", "Vertical", "Verticale"),
-    "仅横屏": ("僅橫屏", "Landscape", "横固定", "가로 고정", "Querformat", "Paysage", "Horizontal", "Orizzontale"),
-    "自动适配横屏/竖屏（相机与暗房均带专属横屏版面）": ("自動適配橫屏/豎屏（相機與暗房均帶專屬橫屏版面）", "Auto portrait/landscape with bespoke horizontal layouts", "縦横自動切替（カメラ・暗室とも専用横レイアウト）", "가로/세로 자동 전환 (전용 가로 레이아웃)", "Auto Hoch-/Querformat mit speziellem Querlayout", "Portrait/Paysage auto avec mise en page dédiée", "Auto vertical/horizontal con diseño dedicado", "Auto verticale/orizzontale con layout dedicato"),
-    "锁定竖屏操作（经典单手竖持）": ("鎖定豎屏操作（經典單手豎持）", "Locked portrait for classic one-handed shooting", "縦向き固定（片手操作）", "세로 고정 (한 손 촬영)", "Hochformat gesperrt (Einhandbedienung)", "Verrouillé en portrait (une main)", "Bloqueado en vertical (una mano)", "Bloccato in verticale (una mano)"),
-    "锁定横屏操作（横持旁轴相机与宽幅暗房台）": ("鎖定橫屏操作（橫持旁軸相機與寬幅暗房台）", "Locked landscape for rangefinder & wide darkroom", "横向き固定（レンジファインダー・ワイド暗室）", "가로 고정 (레인지파인더 및 와이드 암실)", "Querformat gesperrt (Messsucher & breite Dunkelkammer)", "Verrouillé en paysage (télémètre et labo large)", "Bloqueado en horizontal (telémetro y laboratorio)", "Bloccato in orizzontale (telemetro e camera oscura)"),
-    "正色红镜物理保护": ("正色紅鏡物理保護", "Ortho × R25 Gain Guard", "オルソ×R25 ゲイン保護", "오르소×R25 게인 보호", "Ortho × R25 Schutz", "Protection Ortho × R25", "Protección Orto × R25", "Protezione Orto × R25"),
-    "ORTHO×R25 增益封顶 12× (-2.47 EV 剪影防噪)": ("ORTHO×R25 增益封頂 12× (-2.47 EV 剪影防噪)", "12× gain ceiling (-2.47 EV clean silhouette)", "ゲイン上限12×（-2.47 EV 暗部ノイズ防止）", "게인 상한 12× (-2.47 EV 실루엣 노이즈 방지)", "12× Gain-Limit (-2.47 EV rauschfrei)", "Plafond gain 12× (-2.47 EV propre)", "Tope ganancia 12× (-2.47 EV limpio)", "Limite gain 12× (-2.47 EV pulito)"),
-    "纯物理截止模式 (>6 EV 暗场，仅强光源可见)": ("純物理截止模式 (>6 EV 暗場，僅強光源可見)", "Raw physical optical block (>6 EV cut)", "純物理カットオフ（>6 EV 遮光）", "순수 물리 차단 모드 (>6 EV 차광)", "Reiner physischer Sperrmodus (>6 EV)", "Blocage optique pur (>6 EV)", "Bloqueo óptico puro (>6 EV)", "Blocco ottico puro (>6 EV)"),
-    "相册同步保留 DNG 底片": ("相簿同步保留 DNG 底片", "Archive RAW DNG to Photos", "DNG 原板を写真に保存", "사진에 RAW DNG 동시 보관", "RAW-DNG in Fotos sichern", "Archiver DNG dans Photos", "Guardar DNG en Fotos", "Archivia DNG in Foto"),
-    "相册同步保存 DNG 底片": ("相簿同步保存 DNG 底片", "Archive RAW DNG to Gallery", "DNG 原板をギャラリー保存", "갤러리에 RAW DNG 동시 저장", "RAW-DNG in Galerie sichern", "Archiver DNG dans Galerie", "Guardar DNG en Galería", "Archivia DNG in Galleria"),
-    "启用 Bayer RAW / ProRAW 时配对写入无损 DNG": ("啟用 Bayer RAW / ProRAW 時配對寫入無損 DNG", "Also archive untouched DNG when shooting RAW", "RAW 撮影時に未加工 DNG も同時に保存", "RAW 촬영 시 무손실 DNG 원본도 저장", "Unbearbeitete DNG bei RAW-Aufnahme sichern", "Archiver aussi le DNG brut en mode RAW", "Archivar también el DNG en modo RAW", "Archivia anche il DNG grezzo in RAW"),
-    "支持 Camera2 RAW_SENSOR 时同步写入带方向原生 DNG": ("支援 Camera2 RAW_SENSOR 時同步寫入帶方向原生 DNG", "Write upright native Camera2 RAW_SENSOR DNG", "Camera2 RAW_SENSOR 対応時に DNG を同時保存", "Camera2 RAW_SENSOR 지원 시 DNG 동시 저장", "Nativen Camera2 RAW-DNG mitschreiben", "Écrire le DNG natif Camera2 RAW_SENSOR", "Guardar DNG nativo Camera2 RAW_SENSOR", "Salva DNG nativo Camera2 RAW_SENSOR"),
-    "近 10 次启动记录": ("近 10 次啟動記錄", "Last 10 Launch Sessions", "直近10回の起動ログ", "최근 10회 실행 기록", "Letzte 10 Starts", "10 derniers lancements", "Últimos 10 inicios", "Ultimi 10 avvii"),
-    "LAUNCH DIAGNOSTICS · 近 %@ 次启动记录": ("LAUNCH DIAGNOSTICS · 近 %@ 次啟動記錄", "LAUNCH DIAGNOSTICS · %@ SESSIONS", "起動診断 · 直近 %@ 回", "실행 진단 · 최근 %@회", "START-DIAGNOSE · %@ SITZUNGEN", "DIAGNOSTICS · %@ SESSIONS", "DIAGNÓSTICO · %@ SESIONES", "DIAGNOSTICA · %@ SESSIONI"),
-    "FIRST LAUNCH SNAPSHOT · 首次启动档案": ("FIRST LAUNCH SNAPSHOT · 首次啟動檔案", "FIRST LAUNCH SNAPSHOT", "初回起動プロファイル", "최초 실행 스냅샷", "ERSTSTART-PROFIL", "PROFIL PREMIER LANCEMENT", "PERFIL DE PRIMER INICIO", "PROFILO PRIMO AVVIO"),
-    "导出近 10 次启动详细记录": ("匯出近 10 次啟動詳細記錄", "Export Last 10 Launch Logs", "直近10回の診断ログを書き出す", "최근 10회 실행 로그 내보내기", "Letzte 10 Start-Logs exportieren", "Exporter les 10 derniers journaux", "Exportar últimos 10 registros", "Esporta ultimi 10 log di avvio"),
-    "TXT 诊断报告 · 支持 AirDrop / 文件 / 微信 / Telegram 发送": ("TXT 診斷報告 · 支援 AirDrop / 檔案 / 分享", "Plain-text diagnostics · AirDrop / Files / Share", "テキスト診断レポート · AirDrop・共有対応", "텍스트 진단 리포트 · 공유 지원", "TXT-Diagnosebericht zum Teilen", "Rapport TXT partageable", "Informe TXT para compartir", "Report diagnostico TXT condivisibile"),
-    "导出首次+10次完整日志": ("匯出首次+10次完整日誌", "Export Full Diagnostic Log", "完全診断ログを書き出す", "전체 진단 로그 내보내기", "Vollständiges Log exportieren", "Exporter journal complet", "Exportar registro completo", "Esporta log completo"),
-    "导出错误报告": ("匯出錯誤報告", "Export Error Report", "エラー報告を出力", "오류 리포트 내보내기", "Fehlerbericht", "Rapport d'erreurs", "Informe de errores", "Report errori"),
-    "自动匿名上报错误日志": ("自動匿名回報錯誤日誌", "Auto-Upload Error Logs", "エラーログを自動匿名送信", "오류 로그 자동 익명 전송", "Fehler-Logs automatisch senden", "Envoi auto des journaux d'erreur", "Envío automático de errores", "Invio automatico log errori"),
-    "遇到报错或内存警告时自动匿名上传近 10 次记录（0照片/0定位/0身份）": ("遇到報錯或記憶體警告時自動匿名上傳近 10 次紀錄（0照片/0定位/0身分）", "Silently upload last 10 sessions after warnings/errors (0 photos/GPS/ID)", "警告・エラー発生時に直近10回ログを匿名送信（写真・位置情報なし）", "오류·메모리 경고 시 최근 10회 기록 익명 전송 (사진·위치·신원 제외)", "Sendet bei Warnung/Fehler anonym letzte 10 Logs (keine Fotos/GPS/ID)", "Envoie anonymement les 10 derniers journaux en cas d'erreur (0 photo/GPS)", "Envía anónimamente los últimos 10 registros tras errores (sin fotos/GPS)", "Invia in modo anonimo gli ultimi 10 log in caso di errori (0 foto/GPS)"),
-    "一键上报给开发者": ("一鍵回報給開發者", "Send Log to Dev", "開発者へ匿名送信", "개발자에게 전송", "An Entwickler senden", "Envoyer au dev", "Enviar al dev", "Invia allo sviluppatore"),
-    "正在上传匿名诊断...": ("正在上傳匿名診斷...", "Uploading anonymous log…", "匿名診断を送信中…", "익명 진단 전송 중…", "Sende anonymes Log…", "Envoi du diagnostic…", "Enviando diagnóstico…", "Invio diagnostica…"),
-    "已匿名上报 · 编号 #%@": ("已匿名回報 · 編號 #%@", "Uploaded · ID #%@", "匿名送信完了 · ID #%@", "익명 전송 완료 · ID #%@", "Gesendet · ID #%@", "Envoyé · ID #%@", "Enviado · ID #%@", "Inviato · ID #%@"),
-    "上报失败，请检查网络或改用本地导出": ("回報失敗，請檢查網路或改用本機匯出", "Upload failed · Check network or export TXT", "送信失敗 · 通信確認またはTXT書き出し", "전송 실패 · 네트워크 확인 또는 TXT 내보내기", "Senden fehlgeschlagen · Netzwerk prüfen oder TXT exportieren", "Échec d'envoi · Vérifiez le réseau ou exportez en TXT", "Error al enviar · Revisa red o exporta TXT", "Invio fallito · Controlla rete o esporta TXT"),
-    "本地导出 TXT": ("本機匯出 TXT", "Export TXT", "TXT 書き出し", "TXT 내보내기", "TXT exportieren", "Exporter TXT", "Exportar TXT", "Esporta TXT"),
-    "仅上传匿名技术日志（设备型号、耗时与报错），绝不含照片、定位或个人身份": ("僅上傳匿名技術日誌（裝置型號、耗時與報錯），絕不含照片、定位或個人身分", "Anonymous technical logs only · Zero photos, GPS, or personal data", "匿名技術ログのみ送信 · 写真・位置情報・個人情報は一切含みません", "익명 기술 로그만 전송 · 사진·위치·개인정보 절대 미포함", "Nur anonyme Technik-Logs · Keine Fotos, kein GPS, keine Personen-Daten", "Journaux techniques anonymes uniquement · Aucune photo, GPS ni identité", "Solo registros técnicos anónimos · Sin fotos, GPS ni datos personales", "Solo log tecnici anonimi · Zero foto, GPS o dati personali"),
-    "检查更新": ("檢查更新", "Check Updates", "更新を確認", "업데이트 확인", "Updates prüfen", "Vérifier MàJ", "Buscar mejoras", "Cerca aggiornamenti"),
-    "检测中...": ("檢測中...", "Checking…", "確認中…", "확인 중…", "Prüfe…", "Vérification…", "Comprobando…", "Verifica…"),
-    "支持联网检测与一键安装最新 APK": ("支援聯網檢測與一鍵安裝最新 APK", "HTTPS release check & 1-tap APK install", "オンライン更新確認・ワンタップ導入", "온라인 업데이트 확인 및 원탭 설치", "Online-Updateprüfung & 1-Tap-Installation", "Vérification en ligne et installation 1-clic", "Comprobación en línea e instalación rápida", "Controllo online e installazione rapida"),
-    "下载并联网安装 v%@": ("下載並聯網安裝 v%@", "Download & Install v%@", "v%@ をダウンロード・更新", "v%@ 다운로드 및 설치", "v%@ laden & installieren", "Télécharger et installer v%@", "Descargar e instalar v%@", "Scarica e installa v%@"),
-    "发现新版本 v%@ (Build %@)": ("發現新版本 v%@ (Build %@)", "Update v%@ (Build %@) Available", "新バージョン v%@ (Build %@)", "새 버전 v%@ (Build %@)", "Neue Version v%@ (Build %@)", "Version v%@ (Build %@) disponible", "Nueva versión v%@ (Build %@)", "Nuova versione v%@ (Build %@)"),
-    "启动后的系统与相机诊断事件将自动归档于此": ("啟動後的系統與相機診斷事件將自動歸檔於此", "Camera & system diagnostics appear here", "カメラとシステムの診断イベントを自動記録", "카메라 및 시스템 진단 이벤트가 여기에 기록됩니다", "System- & Kameradiagnose erscheint hier", "Les événements de diagnostic apparaissent ici", "Los diagnósticos del sistema aparecen aquí", "Gli eventi diagnostici appaiono qui"),
-    "%@ 事件": ("%@ 事件", "%@ events", "%@ 件", "%@ 이벤트", "%@ Ereignisse", "%@ événements", "%@ eventos", "%@ eventi"),
-    "… 共 %@ 条记录，导出 TXT 可查看完整时间线": ("… 共 %@ 條記錄，匯出 TXT 可查看完整時間線", "… %@ total events · Export TXT for full timeline", "… 計 %@ 件 · TXT書き出しで全履歴を確認", "… 총 %@건 · TXT 내보내기로 전체 확인", "… %@ Einträge · TXT für vollständige Liste", "… %@ entrées · Exporter TXT pour le détail", "… %@ registros · Exporta TXT para ver todo", "… %@ eventi · Esporta TXT per i dettagli"),
-    "原生 RAW 采集管线设置与原理详解": ("原生 RAW 採集管線設定與原理解說", "RAW Pipeline Settings & Optical Guide", "RAW パイプライン設定と解説", "RAW 파이프라인 설정 및 원리", "RAW-Pipeline & Optik-Leitfaden", "Réglages RAW et guide optique", "Ajustes RAW y guía óptica", "Impostazioni RAW e guida ottica"),
+def unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate localization key: {key}")
+        result[key] = value
+    return result
 
-    # --- Film Stocks & Catalog ---
-    "极细银盐 50": ("極細銀鹽 50", "Ultra-Fine Silver 50", "超微粒子銀塩 50", "초미립자 은염 50", "Feinstkorn-Silber 50", "Grain ultra-fin 50", "Grano ultrafino 50", "Grana finissima 50"),
-    "正色人像 100": ("正色人像 100", "Orthochromatic 100", "オルソ人像 100", "오르소 인물 100", "Orthochromatisch 100", "Orthochromatique 100", "Ortocromática 100", "Ortocromatica 100"),
-    "经典街拍 400": ("經典街拍 400", "Classic Street 400", "クラシック街拍 400", "클래식 스트리트 400", "Klassik-Reportage 400", "Classique Rue 400", "Callejera clásica 400", "Reportage Classica 400"),
-    "电影黑白 250": ("電影黑白 250", "Cinema Mono 250", "シネマモノクロ 250", "시네마 흑백 250", "Kino-Schwarzweiß 250", "Cinéma N&B 250", "Cine B/N 250", "Cinema B/N 250"),
-    "迫冲暗光 1600": ("迫沖暗光 1600", "Pushed Noir 1600", "増感暗所 1600", "증감 야간 1600", "Push-Kontrast 1600", "Poussé Noir 1600", "Forzada Noir 1600", "Tirata Noir 1600"),
-    "粗粒挑衅 3200": ("粗粒挑釁 3200", "Coarse Grain 3200", "高感度粗粒子 3200", "고감도 거친 입자 3200", "Grobkorn-High-ISO 3200", "Gros grain 3200", "Grano grueso 3200", "Grana grossa 3200"),
-    "早截止全色乳剂，极净深黑与高频蚀刻锐度，近零光晕。": ("早截止全色乳劑，極淨深黑與高頻蝕刻銳度，近零光暈。", "Panchromatic fine-grain emulsion with crisp micro-contrast and near-zero halation.", "超高解像・超微粒子のパンクロ乳剤。深い黒とハレーション極小の鋭利な描写。", "초미립자 팬크로매틱 유제. 깊은 블랙과 거의 없는 할레이션, 날카로운 선예도.", "Feinstkörnige panchromatische Emulsion mit tiefem Schwarz und minimaler Lichthofbildung.", "Émulsion panchromatique ultra-fine aux noirs profonds et halo quasi nul.", "Emulsión pancromática de grano finísimo, negros limpios y halo casi nulo.", "Emulsione pancromatica a grana finissima, neri profondi e alone quasi assente."),
-    "红光盲正色光谱，压深红唇砖墙并雕塑肌理，配暖调巴莱塔。": ("紅光盲正色光譜，壓深紅唇磚牆並雕塑肌理，配暖調巴萊塔。", "Red-blind orthochromatic response sculpting skin texture & crimson tones on warm baryta.", "赤に感応しないオルソ特性。唇やレンガを深く沈め肌理を彫り起こす暖調描写。", "적색에 반응하지 않는 오르소 스펙트럼. 피부 질감과 붉은 톤을 깊게 조각합니다.", "Rotblinde orthochromatische Emulsion: dunkelt Rot ab und modelliert Hautstruktur.", "Spectre orthochromatique insensible au rouge, sculptant les visages sur papier chaud.", "Espectro ortocromático ciego al rojo que esculpe texturas y tonos cálidos.", "Spettro ortocromatico cieco al rosso che scolpisce la grana della pelle."),
-    "经典立方形银盐与舒展长趾部，宽容耐拉的全天候纪实基准。": ("經典立方形銀鹽與舒展長趾部，寬容耐拉的全天候紀實基準。", "Classic cubic silver grains with forgiving long toe — the all-weather documentary benchmark.", "伝統的な立方体粒子と粘り強いシャドウ。全天候で頼れるドキュメンタリー基準。", "클래식 입방체 은염 입자와 넓은 관용도. 전천후 스트리트 다큐멘터리 기준.", "Klassisches kubisches Silberkorn mit weichem Schattenanlauf für zeitlose Reportage.", "Grain cubique classique et grande latitude : la référence du reportage de rue.", "Grano cúbico clásico y gran latitud: el referente documental todo terreno.", "Grana cubica classica e ampia latitudine: il riferimento del reportage."),
-    "丝绒深沉暗位与低频浮雕立体感，强光带柔和银白电影溢光。": ("絲絨深沉暗位與低頻浮雕立體感，強光帶柔和銀白電影溢光。", "Velvety shadow roll-off, sculptural midtone relief, and soft silver cinema halation.", "ベルベットのような暗部と立体的な中間調、ハイライトに滲む柔らかなシネマ光暈。", "벨벳처럼 깊은 암부와 입체적 중간 톤, 하이라이트의 부드러운 시네마 할레이션.", "Samtige Schatten, plastische Mitteltöne und sanfte silberne Kino-Überstrahlung.", "Ombres veloutées, relief sculptural et halo argentique cinématographique.", "Sombras aterciopeladas, relieve tonal y suave halo plateado de cine.", "Ombre vellutate, rilievo tonale e morbido alone cinematografico."),
-    "迫冲两档死黑剪影与凌厉陡升反差，团簇颗粒伴高反差白晕。": ("迫沖兩檔死黑剪影與凌厲陡升反差，團簇顆粒伴高反差白暈。", "Two-stop pushed hard contrast, crushed ink silhouettes, and crisp clustered grain.", "2段増感の硬調コントラスト。沈み込む漆黒シルエットと凝集した粒子感。", "2스톱 증감의 강렬한 콘트라스트, 짙은 실루엣과 응집된 입자감.", "Zwei Blenden gepusht: harter Kontrast, tiefschwarze Silhouetten, markantes Korn.", "Poussé de 2 diaphragmes : contrastes tranchés, silhouettes denses et grain nerveux.", "Forzada dos pasos: contraste afilado, siluetas negras y grano agrupado.", "Tirata di due stop: contrasto netto, silhouette scure e grana incisiva."),
-    "扩展红敏与烟熏炭灰底雾，低反差软肩悬浮全幅圆润巨粒。": ("擴展紅敏與煙燻炭灰底霧，低反差軟肩懸浮全幅圓潤巨粒。", "Extended-red smoky base fog with soft highlight shoulder and bold full-frame grain.", "拡張赤感度とスモーキーなベースカブリ。柔らかな肩部に漂う大粒の銀粒子。", "확장 적감도와 스모키한 베이스 포그, 부드러운 하이라이트와 대담한 입자감.", "Erweiterte Rotempfindlichkeit, rauchiger Grundschleier und markantes Vollformat-Korn.", "Sensibilité rouge étendue, voile fumé et gros grain expressif.", "Sensibilidad roja extendida, velo ahumado y grano grueso expresivo.", "Sensibilità rossa estesa, velo fumoso e grana grossa espressiva."),
-    "保存自独立银盐暗房的个人默认配方。": ("保存自獨立銀鹽暗房的個人預設配方。", "Custom recipe saved from the Silver Darkroom.", "銀塩暗室から保存されたカスタム処方。", "은염 암실에서 저장한 사용자 레시피.", "Eigenes Rezept aus der Dunkelkammer.", "Recette personnelle enregistrée au labo.", "Receta personal guardada en el cuarto oscuro.", "Ricetta personale salvata in camera oscura."),
-    "SILVER-HALIDE EMULSIONS · 6 款经典黑白胶卷": ("SILVER-HALIDE EMULSIONS · 6 款經典黑白底片", "SILVER-HALIDE EMULSIONS · 6 CLASSIC FILMS", "銀塩乳剤 · クラシック白黒フィルム 6種", "은염 유제 · 클래식 흑백 필름 6종", "SILBERHALOGENID · 6 KLASSIK-FILME", "ÉMULSIONS ARGENTIQUES · 6 FILMS", "EMULSIONES · 6 PELÍCULAS B/N", "EMULSIONI · 6 PELLICOLE B/N"),
-    "DARKROOM LAB RECIPES · 我的暗房配方": ("DARKROOM LAB RECIPES · 我的暗房配方", "DARKROOM LAB RECIPES", "マイ暗室レシピ", "나의 암실 레시피", "MEINE DUNKELKAMMER-REZEPTE", "MES RECETTES DE LABO", "MIS RECETAS DE CUARTO OSCURO", "LE MIE RICETTE CAMERA OSCURA"),
-    "DARKROOM CUSTOM RECIPES · 自定义暗房配方": ("DARKROOM CUSTOM RECIPES · 自訂暗房配方", "CUSTOM DARKROOM RECIPES", "カスタム暗室レシピ", "사용자 암실 레시피", "EIGENE DUNKELKAMMER-REZEPTE", "RECETTES PERSONNALISÉES", "RECETAS PERSONALIZADAS", "RICETTE PERSONALIZZATE"),
-    "实体胶卷盒 · 实时 OpenGL 风格对比": ("實體底片盒 · 即時 OpenGL 風格對比", "Physical Film Cartons · Live A/B", "フィルムパッケージ · リアルタイム比較", "필름 패키지 · 실시간 A/B 비교", "Filmkartons · Live-Vergleich", "Boîtes de pellicule · Comparatif", "Carretes físicos · Comparativa", "Pellicole fisiche · Confronto"),
-    "标准样片": ("標準樣片", "Reference", "参照画像", "표준 샘플", "Referenz", "Référence", "Muestra", "Campione"),
-    "我的底片": ("我的底片", "My Shot", "自分のネガ", "내 네거티브", "Mein Foto", "Ma photo", "Mi foto", "Mio scatto"),
-    "标准样片 ⇄": ("標準樣片 ⇄", "Reference ⇄", "参照画像 ⇄", "표준 샘플 ⇄", "Referenz ⇄", "Référence ⇄", "Muestra ⇄", "Campione ⇄"),
-    "我的底片 ⇄": ("我的底片 ⇄", "My Shot ⇄", "自分のネガ ⇄", "내 사진 ⇄", "Mein Foto ⇄", "Ma photo ⇄", "Mi foto ⇄", "Mio scatto ⇄"),
-    "当前卷": ("當前卷", "Loaded", "装填中", "장전됨", "Aktiv", "Chargé", "Cargado", "Attivo"),
-    "已装入": ("已裝入", "Loaded", "装填済", "장전됨", "Eingelegt", "Chargé", "Cargado", "Caricato"),
-    "• 已装入": ("• 已裝入", "• Loaded", "• 装填済", "• 장전됨", "• Aktiv", "• Chargé", "• Cargado", "• Caricato"),
-    "中性灰": ("中性灰", "Neutral", "標準", "중성", "Neutral", "Neutre", "Neutro", "Neutro"),
-    "左右拖动滑尺对比 · 双击复位": ("左右拖動滑尺對比 · 雙擊復位", "Drag split bar to compare · Double-tap reset", "スライダーで左右比較 · ダブルタップで戻す", "슬라이더로 좌우 비교 · 더블탭 초기화", "Regler ziehen · Doppeltippen zum Zurücksetzen", "Glisser pour comparer · Double-tap réinitialiser", "Arrastra para comparar · Doble toque reinicia", "Trascina per confrontare · Doppio tap ripristina"),
-    "装入胶卷 · %@": ("裝入底片 · %@", "Load Film · %@", "フィルム装填 · %@", "필름 장전 · %@", "Film einlegen · %@", "Charger film · %@", "Cargar carrete · %@", "Carica pellicola · %@"),
-    "导入配方": ("匯入配方", "Import Recipe", "処方取込", "레시피 가져오기", "Rezept importieren", "Importer recette", "Importar receta", "Importa ricetta"),
 
-    # --- Optical Filters, Focus, Chemistry, Toning, Mat, Presets ---
-    "无滤镜": ("無濾鏡", "No Filter", "フィルターなし", "필터 없음", "Kein Filter", "Sans filtre", "Sin filtro", "Nessun filtro"),
-    "Y2 黄镜": ("Y2 黃鏡", "Y2 Yellow", "Y2 黄フィルター", "Y2 황색 필터", "Y2 Gelb", "Y2 Jaune", "Y2 Amarillo", "Y2 Giallo"),
-    "O2 橙镜": ("O2 橙鏡", "O2 Orange", "O2 橙フィルター", "O2 주황 필터", "O2 Orange", "O2 Orange", "O2 Naranja", "O2 Arancio"),
-    "R25 红镜": ("R25 紅鏡", "R25 Red", "R25 赤フィルター", "R25 적색 필터", "R25 Rot", "R25 Rouge", "R25 Rojo", "R25 Rosso"),
-    "G11 绿镜": ("G11 綠鏡", "G11 Green", "G11 緑フィルター", "G11 녹색 필터", "G11 Grün", "G11 Vert", "G11 Verde", "G11 Verde"),
-    "连续自动对焦 (AF)": ("連續自動對焦 (AF)", "Continuous AF", "コンティニュアスAF", "연속 자동 초점 (AF)", "Kontinuierlicher AF", "AF continu", "AF continuo", "AF continuo"),
-    "估焦 1.5m（街头近距抓拍）": ("估焦 1.5m（街頭近距抓拍）", "Zone 1.5m (Street Close)", "ゾーン 1.5m（近接スナップ）", "존 포커스 1.5m (근거리 스냅)", "Zonenfokus 1,5m (Nah)", "Zone 1,5 m (Rue proche)", "Zona 1,5 m (Cercano)", "Zona 1,5 m (Ravvicinato)"),
-    "估焦 3m（28mm 超焦距盲拍）": ("估焦 3m（28mm 超焦距盲拍）", "Zone 3m (28mm Hyperfocal)", "ゾーン 3m（28mm過焦点）", "존 포커스 3m (28mm 과초점)", "Zonenfokus 3m (Hyperfokal)", "Zone 3 m (Hyperfocale)", "Zona 3 m (Hiperfocal)", "Zona 3 m (Iperfocale)"),
-    "无穷远锁定 (∞)": ("無窮遠鎖定 (∞)", "Infinity Lock (∞)", "無限遠ロック (∞)", "무한대 고정 (∞)", "Unendlich-Sperre (∞)", "Verrouillage infini (∞)", "Bloqueo infinito (∞)", "Blocco infinito (∞)"),
-    "测光叠层 · 关闭": ("測光疊層 · 關閉", "Meter Overlay · Off", "測光オーバーレイ · オフ", "측광 오버레이 · 끔", "Mess-Overlay · Aus", "Calque mesure · Off", "Capa medición · Off", "Overlay misura · Off"),
-    "Zone IX–X 高光过曝斑马纹": ("Zone IX–X 高光過曝斑馬紋", "Zone IX–X Highlight Zebras", "Zone IX–X ハイライトゼブラ", "Zone IX–X 하이라이트 제브라", "Zone IX–X Lichter-Zebra", "Zébras hautes lumières IX–X", "Cebras altas luces IX–X", "Zebra alte luci IX–X"),
-    "亚当斯 Zone 0–X 六阶区域透视": ("亞當斯 Zone 0–X 六階區域透視", "Zone 0–X False-Color Map", "ゾーン 0–X 露出マップ", "존 0–X 노출 존 맵", "Zonensystem 0–X Karte", "Carte des Zones 0–X", "Mapa de Zonas 0–X", "Mappa Zone 0–X"),
-    "标准": ("標準", "Std", "標準", "표준", "Std", "Std", "Est.", "Std"),
-    "双浴": ("雙浴", "2-Bath", "二浴", "이욕", "2-Bad", "2-Bains", "2-Baños", "2-Bagni"),
-    "双盘": ("雙盤", "2-Tray", "二皿", "투트레이", "2-Schalen", "2-Cuves", "2-Cubetas", "2-Vasche"),
-    "分级": ("分級", "Split", "多階調", "분할", "Split", "Split", "Multigr.", "Split"),
-    "标准银盐显影（经典 H&D 曲线）": ("標準銀鹽顯影（經典 H&D 曲線）", "Standard Silver Dev (Classic H&D)", "標準現像（クラシック H&D）", "표준 은염 현상 (클래식 H&D)", "Standard-Entwicklung (Klassik H&D)", "Développement standard (H&D)", "Revelado estándar (H&D clásica)", "Sviluppo standard (H&D classica)"),
-    "双浴补偿显影（大光比高光耗尽刹车）": ("雙浴補償顯影（大光比高光耗盡剎車）", "Two-Bath Compensating (Highlight Brake)", "二浴補償現像（ハイライト抑制）", "이욕 보상 현상 (하이라이트 제어)", "Zweibad-Ausgleich (Lichter-Bremse)", "Deux bains compensateur", "Dos baños compensador", "Sviluppo a due bagni compensatore"),
-    "双盘压黑显影（软高光 + 满额 Dmax）": ("雙盤壓黑顯影（軟高光 + 滿額 Dmax）", "Two-Tray Water-Bath (Soft Highs + Dmax)", "二皿現像（軟調明部＋最大黒濃度）", "투트레이 현상 (부드러운 고광+Dmax)", "Zweischalen-Entwicklung (Volles Dmax)", "Deux cuves (Hautes douces + Dmax)", "Dos cubetas (Dmax profundo)", "Due vasche (Alte luci morbide + Dmax)"),
-    "三乳剂分级曝光（00# 软光 × 5# 硬光）": ("三乳劑分級曝光（00# 軟光 × 5# 硬光）", "Split-Grade Printing (00# × 5#)", "スプリットグレード焼付（00号×5号）", "스플릿 그레이드 인화 (00호×5호)", "Split-Grade-Belichtung (00 × 5)", "Tirage multigrade (00 × 5)", "Copiado multigrado (00 × 5)", "Stampa split-grade (00 × 5)"),
-    "纯银": ("純銀", "Silver", "純銀", "순은", "Silber", "Argent", "Plata", "Argento"),
-    "硒调": ("硒調", "Selenium", "セレン", "셀레늄", "Selen", "Sélénium", "Selenio", "Selenio"),
-    "暖调": ("暖調", "Warm", "温黒調", "온흑조", "Warmton", "Chaud", "Cálido", "Caldo"),
-    "满幅": ("滿幅", "Full", "全面", "꽉 찬", "Voll", "Plein", "Pleno", "Pieno"),
-    "卡纸": ("卡紙", "Mat", "マット", "매트", "Passp.", "Marge", "Paspartú", "Passp."),
-    "黑框": ("黑框", "Carrier", "黒枠", "흑테", "Rahmen", "Bord", "Marco", "Bordo"),
-    "满幅无边框": ("滿幅無邊框", "Full Bleed (Borderless)", "全面フチなし", "여백 없음 (풀 블리드)", "Randlos", "Plein bord", "Sin bordes", "Senza bordi"),
-    "博物馆卡纸（光学中心底部加重）": ("博物館卡紙（光學中心底部加重）", "Exhibition Mat (Bottom-Weighted)", "展示マット（光学中心加重）", "전시용 매트 (광학 중심 보정)", "Museums-Passepartout", "Passe-partout exposition", "Paspartú de museo", "Passe-partout da museo"),
-    "手工锉边黑框 + 博物馆卡纸": ("手工銼邊黑框 + 博物館卡紙", "Filed Negative Carrier + Mat", "ヤスリ黒枠＋展示マット", "필름 캐리어 흑테 + 매트", "Gefeilte Negativbühne + Passp.", "Porte-film limé + Passe-partout", "Portanegativos limado + Paspartú", "Portanegativi limato + Passp."),
-    "社媒1440": ("社媒1440", "Social", "SNS", "소셜", "Social", "Social", "Social", "Social"),
-    "归档": ("歸檔", "Archive", "保存版", "아카이브", "Archiv", "Archive", "Archivo", "Archivio"),
-    "自拍倒计时 · 关闭": ("自拍倒數計時 · 關閉", "Self-Timer · Off", "セルフタイマー · オフ", "셀프 타이머 · 끔", "Selbstauslöser · Aus", "Retardateur · Off", "Temporizador · Off", "Autoscatto · Off"),
-    "自拍倒计时 · 3 秒": ("自拍倒數計時 · 3 秒", "Self-Timer · 3s", "セルフタイマー · 3秒", "셀프 타이머 · 3초", "Selbstauslöser · 3 s", "Retardateur · 3 s", "Temporizador · 3 s", "Autoscatto · 3 s"),
-    "自拍倒计时 · 10 秒": ("自拍倒數計時 · 10 秒", "Self-Timer · 10s", "セルフタイマー · 10秒", "셀프 타이머 · 10초", "Selbstauslöser · 10 s", "Retardateur · 10 s", "Temporizador · 10 s", "Autoscatto · 10 s"),
-    "自拍倒计时 · 30 秒（三脚架 / 无障碍长延时）": ("自拍倒數計時 · 30 秒（三腳架 / 無障礙長延時）", "Self-Timer · 30s (Tripod)", "セルフタイマー · 30秒（三脚）", "셀프 타이머 · 30초 (삼각대)", "Selbstauslöser · 30 s (Stativ)", "Retardateur · 30 s (Trépied)", "Temporizador · 30 s (Trípode)", "Autoscatto · 30 s (Treppiede)"),
-    "智能 RAW（日光零锐化 / 暗光护噪）": ("智能 RAW（日光零銳化 / 暗光護噪）", "Auto RAW (Zero-Sharpen Day / Clean Night)", "Auto RAW（日中ゼロシャープ／暗所ノイズ保護）", "Auto RAW (주간 무샤프닝 / 야간 노이즈 보호)", "Auto RAW (Tag schärfefrei / Nacht rauscharm)", "Auto RAW (Jour sans accentuation / Nuit propre)", "Auto RAW (Día sin nitidez / Noche limpia)", "Auto RAW (Giorno senza nitidezza / Notte pulita)"),
-    "纯 12MP Bayer RAW（零算法底片）": ("純 12MP Bayer RAW（零演算法底片）", "Pure 12MP Bayer RAW (Zero Processing)", "純12MP Bayer RAW（無加工ネガ）", "순수 12MP Bayer RAW (무가공 네거티브)", "Reines 12MP Bayer RAW (Ohne Verarbeitung)", "Bayer RAW 12 MP pur (Sans traitement)", "Bayer RAW 12 MP puro (Sin procesado)", "Bayer RAW 12 MP puro (Senza elaborazione)"),
-    "线性 ProRAW（零局部映射）": ("線性 ProRAW（零局部映射）", "Linear ProRAW (Zero Local Tone-Map)", "リニア ProRAW（局所補正オフ）", "리니어 ProRAW (로컬 톤매핑 끔)", "Lineares ProRAW (Ohne Tonemapping)", "ProRAW linéaire (Sans tonemapping)", "ProRAW lineal (Sin mapeo tonal)", "ProRAW lineare (Senza tonemapping)"),
-    "标准光学流（前端双向反锐化）": ("標準光學流（前端雙向反銳化）", "Standard Optical (Anti-Sharpen)", "標準光学（アンチシャープ処理）", "표준 광학 (안티 샤프닝)", "Standard-Optik (Anti-Schärfung)", "Optique standard (Anti-accentuation)", "Óptico estándar (Antinitidez)", "Ottico standard (Anti-nitidezza)"),
+def validate(data):
+    rows = json.loads(data, object_pairs_hook=unique)
+    if not isinstance(rows, dict) or len(rows) < 880:
+        raise ValueError("Incomplete localization bundle")
+    for phrase, row in rows.items():
+        if not phrase.strip() or not isinstance(row, dict) or row.keys() != LANGS:
+            raise ValueError(f"Expected all 18 translations for {phrase!r}")
+        for lang, value in row.items():
+            if not isinstance(value, str) or not value.strip() or FORMAT.findall(phrase) != FORMAT.findall(value):
+                raise ValueError(f"Invalid {lang} translation or placeholder for {phrase!r}")
+    return rows
 
-    # --- Darkroom Controls, Dodge & Burn, Memory Slots M1-M3 ---
-    "高光": ("高光", "Highlights", "ハイライト", "하이라이트", "Lichter", "Hautes", "Luces", "Luci"),
-    "低光": ("低光", "Shadows", "シャドウ", "그림자", "Schatten", "Ombres", "Sombras", "Ombre"),
-    "反差": ("反差", "Grade", "号数", "호수", "Gradation", "Grade", "Grado", "Grado"),
-    "颗粒": ("颗粒", "Grain", "粒状", "입자", "Korn", "Grain", "Grano", "Grana"),
-    "加减": ("加減", "D&B", "覆焼", "닷지", "Abw.", "Masq.", "D&B", "Masch."),
-    "加光": ("加光", "Burn", "焼き込み", "번", "Nachbel.", "Assombrir", "Quemar", "Brucia"),
-    "减光": ("減光", "Dodge", "覆い焼き", "닷지", "Abwedeln", "Éclaircir", "Reservar", "Schiarisci"),
-    "遮挡棒": ("遮擋棒", "Wand", "棒マスク", "완드", "Stab", "Baguette", "Varita", "Bacchetta"),
-    "聚光卡": ("聚光卡", "Spot", "穴あき", "스팟", "Lochkarte", "Spot", "Punto", "Spot"),
-    "斜遮卡": ("斜遮卡", "Grad", "斜め遮光", "그라데이션", "Verlauf", "Dégradé", "Degradado", "Sfumato"),
-    "小笔": ("小筆", "S", "小", "소", "K", "P", "P", "P"),
-    "中笔": ("中筆", "M", "中", "중", "M", "M", "M", "M"),
-    "大笔": ("大筆", "L", "大", "대", "G", "G", "G", "G"),
-    "拖拽": ("拖曳", "Drag", "ドラッグ", "드래그", "Ziehen", "Glisser", "Arrastrar", "Trascina"),
-    "遮罩": ("遮罩", "Mask", "マスク", "마스크", "Maske", "Masque", "Máscara", "Maschera"),
-    "锁边": ("鎖邊", "Edge", "エッジ", "에지", "Kante", "Bord", "Borde", "Bordo"),
-    "双图": ("雙圖", "Card", "処方", "카드", "Karte", "Fiche", "Ficha", "Scheda"),
-    "双图●": ("雙圖●", "Card●", "処方●", "카드●", "Karte●", "Fiche●", "Ficha●", "Scheda●"),
-    "配方卡": ("配方卡", "CARD", "処方箋", "레시피", "REZEPT", "FICHE", "RECETA", "RICETTA"),
-    "DODGE & BURN · 物理线性加减光": ("DODGE & BURN · 物理線性加減光", "DODGE & BURN · LINEAR OPTICAL", "覆い焼き・焼き込み（リニア光学）", "닷지 & 번 · 리니어 광학 가감광", "ABWEDELN & NACHBELICHTEN", "MASQUAGE OPTIQUE LINÉAIRE", "RESERVA Y QUEMADO ÓPTICO", "MASCHERATURA OTTICA LINEARE"),
-    "单指在相纸上涂抹或拖拽": ("單指在相紙上塗抹或拖曳", "Paint or drag with one finger on paper", "1本指で印画紙上をなぞる・ドラッグ", "한 손가락으로 인화지 위를 문지르세요", "Mit einem Finger auf dem Papier malen", "Peindre ou glisser d'un doigt sur le papier", "Pinta o arrastra con un dedo sobre el papel", "Dipingi o trascina con un dito sulla carta"),
-    "空槽": ("空槽", "EMPTY", "空き", "비어 있음", "LEER", "VIDE", "VACÍO", "VUOTO"),
-    "已存预设": ("已存預設", "SAVED", "保存済", "저장됨", "GESPEICHERT", "ENREGISTRÉ", "GUARDADO", "SALVATO"),
-    "用当前参数覆盖": ("用當前參數覆蓋", "Overwrite with Current", "現在の設定で上書き", "현재 설정으로 덮어쓰기", "Mit Aktuellem überschreiben", "Écraser avec les réglages actuels", "Sobrescribir con actuales", "Sovrascrivi con attuali"),
-    "套用 M%@ 预设参数": ("套用 M%@ 預設參數", "Apply M%@ Preset", "M%@ プリセットを適用", "M%@ 프리셋 적용", "Preset M%@ anwenden", "Appliquer le préréglage M%@", "Aplicar ajuste M%@", "Applica preset M%@"),
-    "存入当前参数到 M%@": ("存入當前參數到 M%@", "Store Current in M%@", "現在の設定を M%@ に保存", "현재 설정을 M%@에 저장", "Aktuelles in M%@ speichern", "Mémoriser dans M%@", "Guardar actual en M%@", "Salva attuali in M%@"),
-    "当前暗房参数将存入 M%@：": ("當前暗房參數將存入 M%@：", "Current darkroom settings to store in M%@:", "M%@ に保存する現在の暗室設定：", "M%@에 저장할 현재 암실 설정:", "Aktuelle Einstellungen für M%@:", "Réglages actuels à stocker en M%@ :", "Ajustes actuales para guardar en M%@:", "Impostazioni attuali da salvare in M%@:"),
-    "高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 颗粒 %+.1f": ("高光 %+.1f · 低光 %+.1f · 反差 %+.1f · 顆粒 %+.1f", "HI %+.1f · SH %+.1f · GR %+.1f · GN %+.1f", "明 %+.1f · 暗 %+.1f · 号 %+.1f · 粒 %+.1f", "고 %+.1f · 저 %+.1f · 호 %+.1f · 입 %+.1f", "LI %+.1f · SC %+.1f · GD %+.1f · KO %+.1f", "HL %+.1f · OM %+.1f · GR %+.1f · GN %+.1f", "LU %+.1f · SO %+.1f · GR %+.1f · GN %+.1f", "LU %+.1f · OM %+.1f · GR %+.1f · GN %+.1f"),
-    "已套用 M%@ · %@": ("已套用 M%@ · %@", "Applied M%@ · %@", "M%@ 適用 · %@", "M%@ 적용 · %@", "M%@ angewendet · %@", "M%@ appliqué · %@", "M%@ aplicado · %@", "M%@ applicato · %@"),
-    "已存入 M%@ · %@": ("已存入 M%@ · %@", "Stored in M%@ · %@", "M%@ 保存 · %@", "M%@ 저장 · %@", "In M%@ gespeichert · %@", "Stocké en M%@ · %@", "Guardado en M%@ · %@", "Salvato in M%@ · %@"),
-    "已清空 M%@ 记忆槽": ("已清空 M%@ 記憶槽", "Cleared M%@ Slot", "M%@ をクリアしました", "M%@ 슬롯 비움", "Speicher M%@ geleert", "Emplacement M%@ vidé", "Ranura M%@ borrada", "Slot M%@ svuotato"),
-    "亚当斯 Zone 0–X 六阶区域透视 · ON": ("亞當斯 Zone 0–X 六階區域透視 · ON", "Zone 0–X Map · ON", "ゾーン露出マップ · ON", "존 노출 맵 · ON", "Zonenkarte 0–X · EIN", "Carte des Zones · ON", "Mapa de Zonas · ON", "Mappa Zone · ON"),
-    "区域透视 · OFF": ("區域透視 · OFF", "Zone Map · OFF", "ゾーンマップ · OFF", "존 맵 · OFF", "Zonenkarte · AUS", "Carte des Zones · OFF", "Mapa de Zonas · OFF", "Mappa Zone · OFF"),
-    "双图流已开启 · 冲印将附带离线暗房配方卡": ("雙圖流已開啟 · 沖印將附帶離線暗房配方卡", "Dual Export ON · Print + Offline Recipe Card", "2枚同時書出 ON（印画＋処方箋カード）", "듀얼 출력 ON (인화물 + 오프라인 레시피 카드)", "Dual-Export EIN · Abzug + Rezeptkarte", "Double export ON · Tirage + fiche recette", "Doble exportación ON · Copia + ficha", "Doppio export ON · Stampa + scheda ricetta"),
-    "纯单图模式 · 仅导出零水印洁净成片": ("純單圖模式 · 僅匯出零浮水印潔淨成片", "Single Clean Print · Zero Watermark", "単体クリーン書出（透かしなし）", "단일 클린 출력 (워터마크 없음)", "Einzelabzug · Ohne Wasserzeichen", "Tirage seul · Sans filigrane", "Copia única limpia · Sin marca", "Stampa singola pulita · Senza filigrana"),
-    "已复位构图 · FIT": ("已復位構圖 · FIT", "Framing Reset · FIT", "構図リセット · FIT", "구도 초기화 · FIT", "Ausschnitt zurückgesetzt", "Cadrage réinitialisé", "Encuadre restablecido", "Inquadratura ripristinata"),
-    "已复位构图": ("已復位構圖", "Framing Reset", "構図リセット", "구도 초기화", "Ausschnitt zurückgesetzt", "Cadrage réinitialisé", "Encuadre restablecido", "Inquadratura ripristinata"),
-    "已载入新底片": ("已載入新底片", "New Negative Loaded", "新しいネガを読込", "새 네거티브 로드됨", "Neues Negativ geladen", "Nouveau négatif chargé", "Nuevo negativo cargado", "Nuovo negativo caricato"),
-    "已载入相册底片": ("已載入相簿底片", "Gallery Negative Loaded", "ギャラリーのネガを読込", "갤러리 네거티브 로드됨", "Galerie-Negativ geladen", "Négatif de la galerie chargé", "Negativo de galería cargado", "Negativo da galleria caricato"),
-    "已撤销上一笔加减光": ("已撤銷上一筆加減光", "Undid Last Stroke", "直前のストロークを戻しました", "마지막 스트로크 취소", "Letzten Zug rückgängig", "Dernier trait annulé", "Último trazo deshecho", "Ultimo tratto annullato"),
-    "已清空全部局部加减光": ("已清空全部局部加減光", "Cleared All Dodge & Burn", "覆い焼き・焼き込みを全消去", "모든 닷지 & 번 초기화", "Alle Masken gelöscht", "Masquage effacé", "Reserva y quemado borrados", "Mascheratura cancellata"),
-    "锁边光晕保护 · ON (同亮度亲和)": ("鎖邊光暈保護 · ON (同亮度親和)", "Edge-Lock Halo Guard · ON", "エッジ保護 · ON（輝度親和）", "에지 락 후광 보호 · ON", "Kantenschutz · EIN", "Protection bords · ON", "Bloqueo de borde · ON", "Blocco bordi · ON"),
-    "锁边保护 · OFF (自由柔边)": ("鎖邊保護 · OFF (自由柔邊)", "Edge-Lock · OFF (Soft Brush)", "エッジ保護 · OFF（ソフトブラシ）", "에지 락 · OFF (소프트 브러시)", "Kantenschutz · AUS", "Protection bords · OFF", "Bloqueo de borde · OFF", "Blocco bordi · OFF"),
-    "银盐冲印完成": ("銀鹽沖印完成", "Silver Print Complete", "銀塩プリント完了", "은염 인화 완료", "Silberabzug fertig", "Tirage argentique terminé", "Copia a la plata lista", "Stampa ai sali d'argento pronta"),
-    "高清成片已写入系统相册（Pictures/PLATA）。": ("高畫質成片已寫入系統相簿（Pictures/PLATA）。", "High-res print saved to Pictures/PLATA.", "高解像度プリントを Pictures/PLATA に保存しました。", "고해상도 인화물이 Pictures/PLATA에 저장되었습니다.", "Hochauflösender Abzug in Pictures/PLATA gesichert.", "Tirage HD enregistré dans Pictures/PLATA.", "Copia HD guardada en Pictures/PLATA.", "Stampa HD salvata in Pictures/PLATA."),
-    "分享成片": ("分享成片", "Share Print", "プリント共有", "인화물 공유", "Abzug teilen", "Partager tirage", "Compartir copia", "Condividi stampa"),
-    "返回暗房": ("返回暗房", "Back to Darkroom", "暗室に戻る", "암실로 돌아가기", "Zurück zur Dunkelkammer", "Retour au labo", "Volver al cuarto oscuro", "Torna in camera oscura"),
-    "已冲印至相册 · %@": ("已沖印至相簿 · %@", "Printed to Photos · %@", "写真へ書出済 · %@", "사진에 저장됨 · %@", "In Fotos gesichert · %@", "Exporté dans Photos · %@", "Exportado a Fotos · %@", "Salvato in Foto · %@"),
-    "双图流已存相册（成片 + 配方卡）": ("雙圖流已存相簿（成片 + 配方卡）", "Saved Print + Recipe Card", "印画＋処方箋カードを保存済", "인화물 + 레시피 카드 저장됨", "Abzug + Rezeptkarte gesichert", "Tirage + fiche enregistrés", "Copia + ficha guardadas", "Stampa + scheda salvate"),
-    "已换卷重洗 · %@": ("已換卷重洗 · %@", "Re-developed · %@", "フィルム変更 · %@", "필름 변경 현상 · %@", "Neu entwickelt · %@", "Redéveloppé · %@", "Rerrevelado · %@", "Risviluppato · %@"),
-    "已存为默认配方「%@」": ("已存為預設配方「%@」", "Saved Default Recipe “%@”", "標準レシピ「%@」を保存", "기본 레시피 ‘%@’ 저장됨", "Rezept „%@“ gespeichert", "Recette « %@ » enregistrée", "Receta «%@» guardada", "Ricetta «%@» salvata"),
-    "已将 %@ 送入银盐暗房": ("已將 %@ 送入銀鹽暗房", "Sent %@ to Silver Darkroom", "%@ を銀塩暗室へ送りました", "%@ 프레임을 은염 암실로 보냄", "%@ an Dunkelkammer gesendet", "%@ envoyé en chambre noire", "%@ enviado al cuarto oscuro", "%@ inviato in camera oscura"),
 
-    # --- Super-Snap & 35mm Contact Sheet ---
-    "24张卷": ("24張卷", "24 EXP", "24枚撮", "24컷 롤", "24er Film", "24 poses", "24 exp", "24 pose"),
-    "36张卷": ("36張卷", "36 EXP", "36枚撮", "36컷 롤", "36er Film", "36 poses", "36 exp", "36 pose"),
-    "暗袋 ∞": ("暗袋 ∞", "Bulk ∞", "暗袋 ∞", "암백 ∞", "Sack ∞", "Sac ∞", "Bolsa ∞", "Sacco ∞"),
-    "PEEK · 松手即灭": ("PEEK · 鬆手即滅", "PEEK · RELEASE TO DIM", "PEEK · 離すと消灯", "PEEK · 떼면 소등", "PEEK · LOSLASSEN ZUM DIMMEN", "PEEK · RELÂCHER POUR ÉTEINDRE", "PEEK · SUELTA PARA APAGAR", "PEEK · RILASCIA PER SPEGNERE"),
-    "触即击发 · 左右横滑盲切估焦 · 长按上方瞥视": ("觸即擊發 · 左右橫滑盲切估焦 · 長按上方瞥視", "Touch-Down fire · Swipe to zone-focus · Hold above to peek", "タッチ即写 · 左右スワイプで目測切替 · 上部帯長押しで覗き見", "터치 즉시 촬영 · 좌우 스와이프 존 포커스 · 상단 길게 눌러 엿보기", "Sofortauslöser · Wischen für Fokus · Oben halten für Blick", "Déclenchement direct · Glisser pour focus · Maintenir pour aperçu", "Disparo al toque · Desliza para enfoque · Mantén arriba para mirar", "Scatto al tocco · Scorri per fuoco · Tieni premuto sopra per sbirciare"),
-    "POCKET GUARD · 机身倒置已防误触": ("POCKET GUARD · 機身倒置已防誤觸", "POCKET GUARD · INVERTED LOCK", "ポケット誤操作防止 · 逆さロック", "포켓 가드 · 거꾸로 잠금", "TASCHENSCHUTZ · KOPFÜBER GESPERRT", "VERROU POCHE · INVERSÉ", "BLOQUEO BOLSILLO · INVERTIDO", "BLOCCO TASCA · CAPOVOLTO"),
-    "POCKET GUARD · 近距遮挡已防误触": ("POCKET GUARD · 近距遮擋已防誤觸", "POCKET GUARD · PROXIMITY LOCK", "ポケット誤操作防止 · 近接ロック", "포켓 가드 · 근접 센서 잠금", "TASCHENSCHUTZ · NÄHERUNGSSPERRE", "VERROU POCHE · PROXIMITÉ", "BLOQUEO BOLSILLO · PROXIMIDAD", "BLOCCO TASCA · PROSSIMITÀ"),
-    "收卷显影 (%@)": ("收卷顯影 (%@)", "Rewind & Develop (%@)", "巻上・現像 (%@)", "되감기 및 현상 (%@)", "Entwickeln (%@)", "Développer (%@)", "Revelar (%@)", "Sviluppa (%@)"),
-    "最近印相表 (%@)": ("最近印相表 (%@)", "Last Contact Sheet (%@)", "直近の印画シート (%@)", "최근 밀착 인화 (%@)", "Letzter Kontaktabzug (%@)", "Dernière planche (%@)", "Última hoja (%@)", "Ultimo provino (%@)"),
-    "估焦 %@ · DOF %@": ("估焦 %@ · DOF %@", "Focus %@ · DOF %@", "目測 %@ · 被写界深度 %@", "존 포커스 %@ · DOF %@", "Fokus %@ · Schärfentiefe %@", "Focus %@ · PdC %@", "Enfoque %@ · PdC %@", "Fuoco %@ · PdC %@"),
-    "卷规 · %@": ("卷規 · %@", "Roll · %@", "フィルム規程 · %@", "롤 규격 · %@", "Filmrolle · %@", "Pellicule · %@", "Carrete · %@", "Rullino · %@"),
-    "慢快门警告 · %@": ("慢快門警告 · %@", "Slow Shutter Warning · %@", "低速シャッター警告 · %@", "저속 셔터 경고 · %@", "Verwacklungs-Warnung · %@", "Alerte vitesse lente · %@", "Aviso velocidad lenta · %@", "Avviso tempo lento · %@"),
-    "本卷余 %@ 张 · %@": ("本卷餘 %@ 張 · %@", "%@ left · %@", "残り %@ 枚 · %@", "남은 컷 %@ · %@", "Noch %@ · %@", "%@ restantes · %@", "Quedan %@ · %@", "%@ rimasti · %@"),
-    "显影定影中 · 银盐接触印相表生成": ("顯影定影中 · 銀鹽接觸印相表生成", "Developing & Fixing · Building Contact Sheet", "現像・定着中 · コンタクトシート生成中", "현상 및 정착 중 · 밀착 인화 생성", "Entwickeln & Fixieren · Kontaktabzug", "Développement · Planche-contact", "Revelando y fijando · Hoja de contactos", "Sviluppo e fissaggio · Provino a contatto"),
-    "轻点屏幕可随时快进直达印相表": ("輕點螢幕可隨時快進直達印相表", "Tap anywhere to skip directly to sheet", "画面タップでいつでもスキップ可能", "화면을 탭하여 바로 밀착 인화 보기", "Tippen zum Überspringen", "Toucher pour passer directement", "Toca para ir directo a la hoja", "Tocca per saltare subito al provino"),
-    "轻点画红圈 ◯ · 长按 8× 放大镜验焦 · 双击 ◎ 直入暗房精修": ("輕點畫紅圈 ◯ · 長按 8× 放大鏡驗焦 · 雙擊 ◎ 直入暗房精修", "Tap ◯ Pick · Hold 8× Loupe · Double-tap ◎ Darkroom", "タップ◯選出 · 長押し8×ルーペ · ダブルタップ◎暗室へ", "탭 ◯ 선별 · 길게 8× 루페 · 더블탭 ◎ 암실로", "Tippen ◯ Wahl · Halten 8× Lupe · Doppeltipp ◎ Labor", "Tap ◯ Choix · Maintenir Loupe 8× · Double-tap ◎ Labo", "Toca ◯ Elegir · Mantén Lupa 8× · Doble toque ◎ Lab", "Tocca ◯ Scegli · Tieni Lente 8× · Doppio tap ◎ Lab"),
-    "导出印相表": ("匯出印相表", "Export Sheet", "シート書出", "인화표 저장", "Abzug exportieren", "Exporter planche", "Exportar hoja", "Esporta provino"),
-    "导出中": ("匯出中", "Exporting", "書出中", "저장 중", "Exportiert…", "Export…", "Exportando", "Esportaz."),
-    "1680px 红蜡笔接触印相表已存相册": ("1680px 紅蠟筆接觸印相表已存相簿", "1680px Contact Sheet saved to Photos", "1680px コンタクトシートを保存しました", "1680px 밀착 인화 포스터 저장 완료", "1680px Kontaktabzug gesichert", "Planche-contact 1680px enregistrée", "Hoja de contactos 1680px guardada", "Provino a contatto 1680px salvato"),
-    "导出失败：请开启相册写入权限": ("匯出失敗：請開啟相簿寫入權限", "Export failed: allow Photos access", "書出失敗：写真へのアクセスを許可してください", "저장 실패: 사진 쓰기 권한을 허용하세요", "Export fehlgeschlagen: Fotozugriff erlauben", "Échec : autorisez l'accès à Photos", "Error: permite acceso a Fotos", "Errore: consenti accesso a Foto"),
-    "轻点关闭放大镜": ("輕點關閉放大鏡", "Tap to close loupe", "タップでルーペを閉じる", "탭하여 루페 닫기", "Tippen zum Schließen", "Toucher pour fermer", "Toca para cerrar lupa", "Tocca per chiudere lente"),
+def sync(source, target, write=False):
+    data = source.read_bytes()
+    rows = validate(data)
+    before = target.read_bytes() if target.exists() else None
+    if before == data:
+        return len(rows)
+    if not write:
+        raise ValueError("Dictionaries differ. Inspect the changes before using --write.")
+    if before and (validate(before).keys() - rows.keys()):
+        raise ValueError("Refusing to delete existing phrases")
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as out:
+        temp = Path(out.name)
+        try:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+            out.close()
+            temp.chmod(0o644)
+            if (target.read_bytes() if target.exists() else None) != before:
+                raise RuntimeError("Target changed during sync")
+            temp.replace(target)
+        finally:
+            temp.unlink(missing_ok=True)
+    return len(rows)
 
-    # --- Recipe Share & Import & Paywall ---
-    "暗房配方与分享": ("暗房配方與分享", "Darkroom Recipe & Share", "暗室処方と共有", "암실 레시피 및 공유", "Dunkelkammer-Rezept", "Recette et partage", "Receta y compartir", "Ricetta e condivisione"),
-    "导入胶片配方": ("匯入底片配方", "Import Film Recipe", "フィルム処方の取込", "필름 레시피 가져오기", "Filmrezept importieren", "Importer une recette", "Importar receta", "Importa ricetta"),
-    "保存配方卡": ("保存配方卡", "Save Card", "処方箋保存", "카드 저장", "Karte sichern", "Sauver fiche", "Guardar ficha", "Salva scheda"),
-    "复制口令": ("複製口令", "Copy Code", "コード複製", "코드 복사", "Code kopieren", "Copier code", "Copiar código", "Copia codice"),
-    "粘贴剪贴板": ("貼上剪貼簿", "Paste Clipboard", "貼り付け", "붙여넣기", "Einfügen", "Coller", "Pegar", "Incolla"),
-    "存为相机默认胶卷并启用": ("存為相機預設底片並啟用", "Save as Camera Film & Load", "カメラ標準フィルムとして保存・装填", "카메라 기본 필름으로 저장 및 장전", "Als Kamerafilm speichern & einlegen", "Enregistrer comme film caméra", "Guardar como carrete y cargar", "Salva come pellicola e carica"),
-    "分享高清暗房配方卡（1440×1920）": ("分享高畫質暗房配方卡（1440×1920）", "Share HD Recipe Card (1440×1920)", "HD処方箋カードを共有（1440×1920）", "고화질 레시피 카드 공유 (1440×1920)", "HD-Rezeptkarte teilen (1440×1920)", "Partager la fiche HD (1440×1920)", "Compartir ficha HD (1440×1920)", "Condividi scheda HD (1440×1920)"),
-    "系统分享高清暗房配方卡（1440×1920）": ("系統分享高畫質暗房配方卡（1440×1920）", "Share HD Recipe Card (1440×1920)", "HD処方箋カードを共有（1440×1920）", "고화질 레시피 카드 공유 (1440×1920)", "HD-Rezeptkarte teilen (1440×1920)", "Partager la fiche HD (1440×1920)", "Compartir ficha HD (1440×1920)", "Condividi scheda HD (1440×1920)"),
-    "从相册识码导入配方卡 / 截图": ("從相簿識碼匯入配方卡 / 截圖", "Scan Recipe Card from Photos", "写真から処方箋QRを読取", "앨범에서 레시피 카드 QR 스캔", "Rezeptkarte aus Fotos scannen", "Scanner une fiche depuis Photos", "Escanear ficha desde Fotos", "Scansiona scheda da Foto"),
-    "装入自定义胶卷槽并立即启用": ("裝入自訂底片槽並立即啟用", "Import to Custom Slot & Load", "カスタム枠へ取り込み装填", "사용자 필름 슬롯에 장전", "Importieren & sofort einlegen", "Importer et charger maintenant", "Importar y cargar ahora", "Importa e carica ora"),
-    "参数透明拆解": ("參數透明拆解", "Parameter Breakdown", "パラメータ内訳", "파라미터 상세", "Parameter-Übersicht", "Détail des paramètres", "Desglose de parámetros", "Dettaglio parametri"),
-    "显影": ("顯影", "Dev", "現像", "현상", "Entw.", "Dév.", "Rev.", "Svil."),
-    "相纸": ("相紙", "Paper", "印画紙", "인화지", "Papier", "Papier", "Papel", "Carta"),
-    "装裱": ("裝裱", "Mount", "装丁", "액자", "Rahmen", "Cadre", "Marco", "Cornice"),
-    "配方名称": ("配方名稱", "Recipe Name", "レシピ名", "레시피 이름", "Rezeptname", "Nom de recette", "Nombre", "Nome ricetta"),
-    "RECIPE TITLE · 配方名称": ("RECIPE TITLE · 配方名稱", "RECIPE TITLE", "レシピ名", "레시피 이름", "REZEPTNAME", "NOM DE LA RECETTE", "TÍTULO DE RECETA", "NOME RICETTA"),
-    "RECIPE CODE · 配方口令 / 链接": ("RECIPE CODE · 配方口令 / 連結", "RECIPE CODE / LINK", "レシピコード / リンク", "레시피 코드 / 링크", "REZEPT-CODE / LINK", "CODE / LIEN RECETTE", "CÓDIGO / ENLACE", "CODICE / LINK"),
-    "DARKROOM RECIPE CARD · 配方卡": ("DARKROOM RECIPE CARD · 配方卡", "DARKROOM RECIPE CARD", "暗室レシピカード", "암실 레시피 카드", "DUNKELKAMMER-REZEPTKARTE", "FICHE RECETTE LABO", "FICHA DE CUARTO OSCURO", "SCHEDA CAMERA OSCURA"),
-    "IMPORT RECIPE · 离线导入配方": ("IMPORT RECIPE · 離線匯入配方", "IMPORT RECIPE · OFFLINE", "レシピ取込（オフライン）", "오프라인 레시피 가져오기", "REZEPT IMPORTIEREN (OFFLINE)", "IMPORTER RECETTE (HORS LIGNE)", "IMPORTAR RECETA (SIN CONEXIÓN)", "IMPORTA RICETTA (OFFLINE)"),
-    "100% 离线导入 · 支持相册配方卡识码或粘贴口令": ("100% 離線匯入 · 支援相簿配方卡識碼或貼上口令", "100% Offline · Scan QR card or paste code", "完全オフライン · QR読取またはコード貼付", "100% 오프라인 · QR 스캔 또는 코드 붙여넣기", "100% Offline · QR scannen oder Code einfügen", "100% hors ligne · Scanner QR ou coller code", "100% sin conexión · Escanea QR o pega código", "100% offline · Scansiona QR o incolla codice"),
-    "剪贴板为空": ("剪貼簿為空", "Clipboard is empty", "クリップボードが空です", "클립보드가 비어 있습니다", "Zwischenablage ist leer", "Presse-papiers vide", "Portapapeles vacío", "Appunti vuoti"),
-    "已复制离线配方口令（可贴入小红书正文）": ("已複製離線配方口令", "Offline recipe code copied", "オフライン処方コードをコピーしました", "오프라인 레시피 코드 복사됨", "Rezept-Code kopiert", "Code recette copié", "Código de receta copiado", "Codice ricetta copiato"),
-    "暗房配方卡已保存至相册（可配成片发双图流）": ("暗房配方卡已保存至相簿", "Recipe card saved to Photos", "処方箋カードを写真に保存しました", "레시피 카드가 사진에 저장되었습니다", "Rezeptkarte in Fotos gesichert", "Fiche enregistrée dans Photos", "Ficha guardada en Fotos", "Scheda salvata in Foto"),
-    "暗房配方卡（1440×1920）已保存至相册": ("暗房配方卡（1440×1920）已保存至相簿", "HD Recipe card saved to Gallery", "HD処方箋カードを保存しました", "HD 레시피 카드 저장 완료", "HD-Rezeptkarte gesichert", "Fiche HD enregistrée", "Ficha HD guardada", "Scheda HD salvata"),
-    "未识别到有效的 Ag47 胶片配方": ("未識別到有效的 Ag47 底片配方", "No valid Ag47 recipe detected", "有効な Ag47 レシピが見つかりません", "유효한 Ag47 레시피가 없습니다", "Kein gültiges Ag47-Rezept erkannt", "Aucune recette Ag47 valide", "No se detectó receta Ag47 válida", "Nessuna ricetta Ag47 valida"),
-    "Ag47 · 独立银盐暗房": ("Ag47 · 獨立銀鹽暗房", "Ag47 · Silver Darkroom", "Ag47 · 銀塩暗室", "Ag47 · 은염 암실", "Ag47 · Silber-Dunkelkammer", "Ag47 · Chambre noire", "Ag47 · Cuarto oscuro", "Ag47 · Camera oscura"),
-    "恢复购买": ("恢復購買", "Restore Purchases", "購入を復元", "구매 복원", "Käufe wiederherstellen", "Restaurer achats", "Restaurar compras", "Ripristina acquisti"),
-    "无限量银盐相纸冲印": ("無限量銀鹽相紙沖印", "Unlimited Silver-Gelatin Prints", "無制限の銀塩プリント", "무제한 은염 인화", "Unbegrenzte Silberabzüge", "Tirages argentiques illimités", "Copias a la plata ilimitadas", "Stampe illimitate"),
-    "纯银 / 硒调 / 暖调装裱": ("純銀 / 硒調 / 暖調裝裱", "Silver / Selenium / Warm Mounting", "純銀・セレン・温黒調と装丁", "순은 / 셀레늄 / 온흑조 및 액자", "Silber / Selen / Warmton-Rahmung", "Virages Argent / Sélénium / Chaud", "Virados Plata / Selenio / Cálido", "Viraggi Argento / Selenio / Caldo"),
-    "自定义胶片配方与配方卡": ("自訂底片配方與配方卡", "Custom Film Recipes & Cards", "カスタム処方＆処方箋カード", "사용자 필름 레시피 및 카드", "Eigene Rezepte & Karten", "Recettes & fiches personnalisées", "Recetas y fichas propias", "Ricette e schede personali"),
-    "相机快拍永久免费 · 随箱附赠 24 张暗房试印相纸 · 一次买断绝无订阅": ("相機快拍永久免費 · 隨箱附贈 24 張暗房試印相紙 · 一次買斷絕無訂閱", "Camera free forever · 24 free darkroom prints · One-time purchase, zero subscription", "カメラ永久無料 · テスト印画紙24枚付 · 買い切り（サブスクなし）", "카메라 평생 무료 · 24매 암실 테스트 인화지 · 1회 구매 (구독 없음)", "Kamera dauerhaft gratis · 24 Testabzüge · Einmalkauf, kein Abo", "Caméra gratuite à vie · 24 tirages offerts · Achat unique, sans abonnement", "Cámara gratis siempre · 24 copias de prueba · Pago único, sin suscripción", "Fotocamera gratis per sempre · 24 stampe incluse · Acquisto unico, zero abbonamenti"),
 
-    # --- RAW Pipeline Guide ---
-    "AUTO RAW · 智能光学路由": ("AUTO RAW · 智能光學路由", "AUTO RAW · Smart Optical Routing", "AUTO RAW · スマート光学ルート", "AUTO RAW · 스마트 광학 라우팅", "AUTO RAW · Intelligentes Routing", "AUTO RAW · Routage optique intelligent", "AUTO RAW · Ruta óptica inteligente", "AUTO RAW · Percorso ottico smart"),
-    "STANDARD · 标准光学流 + 双向反锐化": ("STANDARD · 標準光學流 + 雙向反銳化", "STANDARD · Optical + Anti-Sharpen", "STANDARD · 標準光学＋アンチシャープ", "STANDARD · 표준 광학 + 안티샤프닝", "STANDARD · Optik + Anti-Schärfung", "STANDARD · Optique + Anti-accentuation", "STANDARD · Óptico + Antinitidez", "STANDARD · Ottico + Anti-nitidezza"),
-    "SELECT PIPELINE · 点选切换当前采集模式": ("SELECT PIPELINE · 點選切換當前採集模式", "SELECT PIPELINE · TAP TO SWITCH", "パイプライン選択 · タップで切替", "파이프라인 선택 · 탭하여 전환", "PIPELINE WÄHLEN · TIPPEN ZUM WECHSELN", "CHOISIR LE PIPELINE · TOUCHER", "ELEGIR FLUJO · TOCA PARA CAMBIAR", "SCEGLI PIPELINE · TOCCA PER CAMBIARE"),
-    "WHY RAW MATTERS · 为什么银盐黑白需要绕开手机算法锐化？": ("WHY RAW MATTERS · 為什麼銀鹽黑白需要繞開手機演算法銳化？", "WHY RAW MATTERS · BYPASSING DIGITAL OVERSHARPENING", "RAWの理由 · デジタル過剰シャープを回避する", "RAW가 중요한 이유 · 디지털 과샤프닝 우회", "WARUM RAW · DIGITALE ÜBERSCHÄRFUNG UMGEHEN", "POURQUOI LE RAW · ÉVITER LA SUR-ACCENTUATION", "POR QUÉ RAW · EVITAR LA SOBRENITIDEZ DIGITAL", "PERCHÉ RAW · EVITARE LA SOVRANITIDEZZA DIGITALE"),
-    "100% 零锐化": ("100% 零銳化", "100% Zero-Sharpen", "100% ゼロシャープ", "100% 무샤프닝", "100% Schärfefrei", "0% Accentuation", "0% Nitidez artificial", "0% Nitidezza digitale"),
-    "保留原始微噪": ("保留原始微噪", "Organic Sensor Grain", "自然なセンサー粒状", "자연스러운 센서 입자", "Organisches Korn", "Grain organique", "Grano orgánico", "Grana organica"),
-    "前端反锐化柔化": ("前端反銳化柔化", "Pre-Filter Softening", "前段アンチシャープ", "전단 안티샤프닝", "Vor-Weichzeichnung", "Adoucissement amont", "Suavizado previo", "Ammorbidimento pre-filtro"),
-    "全天候街拍 / 日常默认首选": ("全天候街拍 / 日常預設首選", "All-weather street & everyday default", "全天候スナップ・標準推奨", "전천후 스트리트 · 기본 권장", "Allwetter-Reportage & Standard", "Rue tout temps · Choix par défaut", "Callejero diario · Recomendado", "Street ogni luce · Predefinito"),
-    "晴天街拍 / 暗房深度二次冲印 / 纯粹胶片质感": ("晴天街拍 / 暗房深度二次沖印 / 純粹底片質感", "Daylight street, deep darkroom prints & pure film feel", "晴天スナップ・暗室プリント・純粋フィルム質感", "주간 스냅 · 암실 심화 인화 · 순수 필름 질감", "Tageslicht, tiefe Abzüge & pures Filmgefühl", "Plein jour, tirages poussés & grain pur", "Luz de día, copias finas y grano puro", "Luce diurna, stampe fine art e grana pura"),
-    "大光比逆光 / 夜景建筑 / iPhone Pro 机型": ("大光比逆光 / 夜景建築 / iPhone Pro 機型", "High-contrast backlight, night architecture & Pro models", "高コントラスト逆光・夜景建築・Pro機種", "고대비 역광 · 야경 건축 · Pro 기종", "Gegenlicht, Nachtarchitektur & Pro-Modelle", "Contre-jour, nuit et modèles Pro", "Contraluz, noche y modelos Pro", "Controluce, notturni e modelli Pro"),
-    "高频抓拍 / 节省手机存储空间 / 老机型": ("高頻抓拍 / 節省手機儲存空間 / 舊機型", "Rapid street bursts, small files & older devices", "高速連写・容量節約・旧機種", "빠른 연사 · 용량 절약 · 구형 기기", "Serienbilder, kleiner Speicher & ältere Geräte", "Rafales rapides, fichiers légers & anciens modèles", "Ráfagas rápidas, poco espacio y equipos antiguos", "Raffiche rapide, file leggeri e vecchi dispositivi"),
-
-    # --- Pro Calibration Lab ---
-    "H&D 曲线": ("H&D 曲線", "H&D Curve", "H&D 曲線", "H&D 곡선", "H&D-Kurve", "Courbe H&D", "Curva H&D", "Curva H&D"),
-    "光学锐度": ("光學銳度", "Optics", "光学・粒状", "광학·입자", "Optik", "Optique", "Óptica", "Ottica"),
-    "光谱调色": ("光譜調色", "Spectrum", "分光・調色", "스펙트럼", "Spektrum", "Spectre", "Espectro", "Spettro"),
-    "导入 JSON": ("匯入 JSON", "Import JSON", "JSON 取込", "JSON 가져오기", "JSON import.", "Importer JSON", "Importar JSON", "Importa JSON"),
-    "导出校准 JSON": ("匯出校準 JSON", "Export JSON", "JSON 書出", "JSON 내보내기", "JSON export.", "Exporter JSON", "Exportar JSON", "Esporta JSON"),
-    "导入专业校准 JSON": ("匯入專業校準 JSON", "Import Pro Calibration JSON", "校正 JSON を読み込む", "프로 캘리브레이션 JSON 가져오기", "Kalibrierungs-JSON importieren", "Importer JSON de calibration", "Importar JSON de calibración", "Importa JSON di calibrazione"),
-    "SILVER PRESETS · 10 款银盐黑白预设": ("SILVER PRESETS · 10 款銀鹽黑白預設", "SILVER PRESETS · 10 MONOCHROME STYLES", "SILVER PRESETS · 10種の銀塩プリセット", "SILVER PRESETS · 10종 은염 프리셋", "SILVER PRESETS · 10 SILBER-STILE", "SILVER PRESETS · 10 STYLES ARGENTIQUES", "SILVER PRESETS · 10 ESTILOS A LA PLATA", "SILVER PRESETS · 10 STILI ARGENTICI"),
-    "已恢复中心连续对焦": ("已恢復中心連續對焦", "Center continuous AF restored", "中央コンティニュアスAFを復元", "중앙 연속 AF 복원", "Zentraler Dauer-AF aktiv", "AF continu centré rétabli", "AF continuo central restaurado", "AF continuo centrale ripristinato"),
-    "已切至纯净底片 · 再点一次恢复原滤镜胶卷": ("已切至純淨底片 · 再點一次恢復原濾鏡底片", "Pure neutral negative · tap again to restore film & filter", "ニュートラル原板 · もう一度タップで元に戻す", "순수 네거티브 · 다시 탭하여 이전 필름/필터 복원", "Neutrales Negativ · erneut tippen zum Wiederherstellen", "Négatif neutre · toucher encore pour restaurer", "Negativo neutro · toca de nuevo para restaurar", "Negativo neutro · tocca di nuovo per ripristinare"),
-    "已恢复 · %@ (%@)": ("已恢復 · %@ (%@)", "Restored · %@ (%@)", "復元 · %@ (%@)", "복원됨 · %@ (%@)", "Wiederhergestellt · %@ (%@)", "Restauré · %@ (%@)", "Restaurado · %@ (%@)", "Ripristinato · %@ (%@)"),
-    "一键进入出片台装裱与分享": ("一鍵進入出片台裝裱與分享", "Open Print Room to mount & share", "プリント室で装丁・共有", "프린트 룸으로 이동", "Druckraum zum Rahmen & Teilen öffnen", "Ouvrir l'atelier de tirage", "Abrir taller de impresión", "Apri sala stampa"),
-    "标准": ("標準", "Standard", "標準", "표준", "Standard", "Standard", "Estándar", "Standard"),
-    "高阶智能": ("高階智能", "Smart Pro", "スマートPro", "스마트 Pro", "Smart Pro", "Smart Pro", "Smart Pro", "Smart Pro"),
-    "标准模式 · 快速省空间，前端反锐化": ("標準模式 · 快速省空間，前端反銳化", "Standard · Fast, compact, front-end anti-sharpening", "標準モード · 高速・軽量・過度なシャープ抑制", "표준 모드 · 빠르고 가볍게, 디지털 샤프닝 완화", "Standard · Schnell, kompakt, weiche Kanten", "Standard · Rapide, compact, anti-accentuation", "Estándar · Rápido, compacto, antienfoque digital", "Standard · Rapido, compatto, anti-nitidezza"),
-    "高阶智能模式 · 日光直采线性 RAW，暗光自动护噪": ("高階智能模式 · 日光直採線性 RAW，暗光自動護噪", "Smart Pro · Linear RAW in daylight, auto low-light protection", "スマートPro · 日中は線形RAW、暗所は自動でノイズ保護", "스마트 Pro · 주간 선형 RAW, 저조도 자동 노이즈 보호", "Smart Pro · Lineares RAW bei Tag, Rauschschutz nachts", "Smart Pro · RAW linéaire de jour, protection basse lumière", "Smart Pro · RAW lineal de día, protección nocturna automática", "Smart Pro · RAW lineare di giorno, protezione notturna auto"),
-    "标准模式 · STANDARD": ("標準模式 · STANDARD", "STANDARD MODE", "標準モード · STANDARD", "표준 모드 · STANDARD", "STANDARD-MODUS", "MODE STANDARD", "MODO ESTÁNDAR", "MODALITÀ STANDARD"),
-    "高阶智能模式 · SMART RAW": ("高階智能模式 · SMART RAW", "SMART PRO · LINEAR RAW", "スマートPro · SMART RAW", "스마트 Pro · SMART RAW", "SMART PRO · LINEAR RAW", "SMART PRO · RAW LINÉAIRE", "SMART PRO · RAW LINEAL", "SMART PRO · RAW LINEARE"),
-    "单选": ("單選", "SINGLE", "単一選択", "단일 선택", "EINZEL", "UNIQUE", "ÚNICA", "SINGOLA"),
-    "可多选": ("可多選", "MULTI", "複数選択可", "복수 선택", "MEHRFACH", "MULTIPLE", "MÚLTIPLE", "MULTIPLA"),
-    "输出分辨率": ("輸出解析度", "RESOLUTION", "書き出し解像度", "출력 해상도", "AUFLÖSUNG", "RÉSOLUTION", "RESOLUCIÓN", "RISOLUZIONE"),
-    "同步存一张暗房配方分享卡": ("同步存一張暗房配方分享卡", "Also save a darkroom recipe card", "暗室レシピカードも同時に保存", "암실 레시피 카드 함께 저장", "Auch eine Dunkelkammer-Rezeptkarte sichern", "Enregistrer aussi une carte de recette", "Guardar también tarjeta de receta", "Salva anche scheda ricetta camera oscura"),
-    "倒计时": ("倒數計時", "Timer", "タイマー", "타이머", "Timer", "Retard.", "Temp.", "Timer"),
-    "测光锁定": ("測光鎖定", "AE Lock", "AEロック", "AE 잠금", "AE-Sperre", "Verr. AE", "Bloq. AE", "Blocco AE"),
-    "测光斑马": ("測光斑馬", "Zebra", "ゼブラ", "제브라", "Zebra", "Zébra", "Cebra", "Zebra"),
-    "盲拍": ("盲拍", "Snap", "スナップ", "스냅", "Snap", "Snap", "Snap", "Snap"),
-    "对焦": ("對焦", "Focus", "焦点", "초점", "Fokus", "Mise au pt", "Enfoque", "Fuoco"),
-    "曝光补偿": ("曝光補償", "EXPOSURE", "露出補正", "노출 보정", "BELICHTUNG", "EXPOSITION", "EXPOSICIÓN", "ESPOSIZIONE"),
-    "展开曝光补偿与高阶拍摄工具": ("展開曝光補償與高階拍攝工具", "Open EV & pro shooting tools", "露出補正・プロツールを開く", "노출 보정 및 프로 도구 열기", "EV & Profi-Werkzeuge öffnen", "Ouvrir EV et outils pro", "Abrir EV y herramientas pro", "Apri EV e strumenti pro"),
-}
-
-LANGS = ["zh-Hant", "en", "ja", "ko", "de", "fr", "es", "it"]
-out = {}
-for k, vals in RAW.items():
-    assert len(vals) == 8, f"Bad length for {k}: {len(vals)}"
-    out[k] = {lang: val for lang, val in zip(LANGS, vals)}
-
-targets = [
-    "/Users/tusun/Downloads/plata/PLATA/Resources/plata_l10n_9lang.json",
-    "/Users/tusun/Downloads/plata/android/app/src/main/assets/plata_l10n_9lang.json",
-]
-for t in targets:
-    os.makedirs(os.path.dirname(t), exist_ok=True)
-    with open(t, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, indent=2)
-print(f"Wrote {len(out)} canonical 9-language entries to both iOS and Android resources!")
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--write", action="store_true", help="Atomically update only the Android copy")
+    count = sync(IOS, ANDROID, cli.parse_args().write)
+    print(f"iOS = Android: {count} phrases, {count * len(LANGS)} translations")
