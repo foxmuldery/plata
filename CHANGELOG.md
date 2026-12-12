@@ -2,6 +2,21 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.22 (Build 65) · 商业化收费版与双轨 OTA 隔离] - 2026-12-12（`e0b24d5` · Tag `android-v2.9.22-b65`）
+
+### 商业化付费正式启用与双轨 OTA 隔离发布
+
+- **Android `v2.9.22 (Build 65)` — 官网 / GitHub `Latest` 切换为正式商业化收费直装版**
+  - 直装公开发行风味（`direct`）正式开启 `PAYWALL_ENABLED = true` 与 `OTA_TRACK = "pro"`，启用全部 7 项 Ag47+ 权益付费墙及 `license.foxlaoy.com` Ed25519 离线激活码验证（`Ag47-Android-v2.9.22-Build65.apk`，`14,585,921 B`，APK SHA-256 `2e77ac5c1572f977132966fcc0da26bed12f78f881a0d3f66155714ec755db4e`，证书 SHA-256 `b2dd4da308aab999300f89942b9d0d170732702dfb077ef3d18f7b97fc878b83`）。
+  - iOS 端 `1.0 (Build 58)` 已在 TestFlight 默认开启 `StoreManager.paywallEnabled = true`，无需重编；App Store `1.0 (Build 56)` 保持 `PENDING_DEVELOPER_RELEASE` 未触碰。
+- **双轨 OTA 硬隔离（收费版永升收费、免费内测版永升免费）**
+  - **收费轨（`pro`）**：清单采用独立 `plata-android-pro-latest.json(.sig)` 与签名信道 `"channel": "production-pro"`，通过北京 TOS `ag47/ota/pro/latest.json(.sig)`、Cloudflare `plata-diag.foxlaoy.com/ota/android/pro/latest.json(.sig)` 及 GitHub `Latest` 三源原子同步。
+  - **既有免费内测轨（`free`，含已安装 `Build 54–64` 与新增 `directFree` 风味）**：继续锁定北京 TOS `ag47/ota/latest.json(.sig)`（`v2.9.21 Build 64`，`"channel": "production"`）；Cloudflare `/ota/android/latest.json(.sig)`（Worker `f8ae1e22-3019-4c53-9dc4-4d30950c78d2`）改指北京 TOS 免费轨，且 GitHub `Latest` 刻意不含 `plata-android-latest.json`（HTTP 404 Fail-Closed），彻底杜绝老免费用户误升收费版。
+  - `PlataAppUpdater` 新增加密签名级 `channel` 校验（`pro` 仅接受 `production-pro`，`free` 拒绝 `production-pro`），`publish_android_ota.sh` 支持 `--track pro|free`。
+- **验证与官网同步**
+  - Android 单元测试 `direct` **85/85**、`directFree` **85/85**、`play` **85/85**、`lintVitalDirectRelease` 及 `test_delivery.py` **7/7** 全部通过；真机 `SM-S9080` 原地升级安装与冷启动零崩溃。
+  - 官网 `https://ag47.foxlaoy.com/` 与 `/support.html`（Worker `095ab27e-eac8-4ca6-b497-85026cfd8c46`）及 `scripts/android_public.json` 同步切换至 `v2.9.22 Build 65`。
+
 ## [iOS 1.0 (Build 58) · Android v2.9.21 (Build 64)] - 2026-12-12（`d5c2414` / `6a7489e` · Tag `android-v2.9.21-b64`）
 
 ### 双端正式发版与发布验证
