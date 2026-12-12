@@ -104,7 +104,7 @@ struct VolumeShutterBridgeView: UIViewRepresentable {
         view.isUserInteractionEnabled = false
         if #available(iOS 17.2, *) {
             let interaction = AVCaptureEventInteraction { [weak coordinator = context.coordinator] event in
-                if event.phase == .began {
+                if event.phase == .ended {
                     Task { @MainActor in
                         coordinator?.fireIfEnabled()
                     }

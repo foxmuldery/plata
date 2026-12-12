@@ -271,7 +271,7 @@ struct CameraScreenView: View {
             .background {
                 if !ProcessInfo.processInfo.isiOSAppOnMac {
                     VolumeShutterBridgeView(
-                        isEnabled: !showFilmCatalog && !showDiagnosticsSheet
+                        isEnabled: opticalPrefs.volumeShutterEnabled && !showFilmCatalog && !showDiagnosticsSheet
                     ) {
                         handleShutterTap()
                     }

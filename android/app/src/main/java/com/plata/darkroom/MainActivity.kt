@@ -113,6 +113,7 @@ import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
 
+    internal var canHandleVolumeShutterKey: (() -> Boolean)? = null
     internal var onVolumeShutterKey: (() -> Boolean)? = null
     private var deepLinkRecipeState = mutableStateOf<PlataRecipePayload?>(null)
 
@@ -154,12 +155,24 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            if (event?.repeatCount == 0 && onVolumeShutterKey?.invoke() == true) {
-                return true
-            }
+        if ((keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            event != null && canHandleVolumeShutterKey?.invoke() == true
+        ) {
+            if (event.repeatCount == 0) event.startTracking()
+            return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if ((keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            event != null && event.isTracking && !event.isCanceled &&
+            canHandleVolumeShutterKey?.invoke() == true
+        ) {
+            onVolumeShutterKey?.invoke()
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 }
 
@@ -1103,18 +1116,20 @@ private fun PlataAppRoot(
     }
 
     DisposableEffect(surfaceMode, showSuperSnap, activeContactSheetRoll, volumeShutterEnabled, showFilmCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab, paywallContext) {
+        val inSuperSnap = showSuperSnap && activeContactSheetRoll == null
+        val canShootSuperSnap = inSuperSnap && volumeShutterEnabled
+        val canShootNormal = surfaceMode == AppSurfaceMode.CAMERA &&
+            volumeShutterEnabled &&
+            !showFilmCatalog &&
+            !showDiagnostics &&
+            !showRecipeImportSheet &&
+            !showRecipeShareSheet &&
+            !showCalibrationLab &&
+            paywallContext == null
+        activity.canHandleVolumeShutterKey = { canShootSuperSnap || canShootNormal }
         activity.onVolumeShutterKey = {
-            val inSuperSnap = showSuperSnap && activeContactSheetRoll == null
-            val canShootNormal = surfaceMode == AppSurfaceMode.CAMERA &&
-                volumeShutterEnabled &&
-                !showFilmCatalog &&
-                !showDiagnostics &&
-                !showRecipeImportSheet &&
-                !showRecipeShareSheet &&
-                !showCalibrationLab &&
-                paywallContext == null
             when {
-                inSuperSnap && volumeShutterEnabled -> {
+                canShootSuperSnap -> {
                     val isBlur = cameraController.lastExposureTimeNs > 16_666_666L
                     audio.playSuperSnapFrontCurtain()
                     fireSuperSnapShot(superSnapFocusStop, isBlur)
@@ -1127,7 +1142,10 @@ private fun PlataAppRoot(
                 else -> false
             }
         }
-        onDispose { activity.onVolumeShutterKey = null }
+        onDispose {
+            activity.canHandleVolumeShutterKey = null
+            activity.onVolumeShutterKey = null
+        }
     }
 
     // Lock physical camera/darkroom hardware chassis to LTR even under Arabic system/app locale (Arabic BiDi text renders natively inside Text)
