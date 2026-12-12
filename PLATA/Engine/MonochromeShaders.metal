@@ -497,7 +497,8 @@ fragment float4 plataBasePassFragment(
     if (isInfrared || halationActive) {
         // 4:2:0 预览的色度分辨率低于亮度；边缘色度错位和单像素彩噪会跳动。
         // 在源纹理像素中心范围内取十字邻域，仅给伍德效应做色度分类，主干曝光仍取中心像素。
-        float2 texel = 1.0f / max(u.sizes.xy, float2(1.0f));
+        float2 srcTexSize = max(float2(photoTex.get_width(), photoTex.get_height()), float2(1.0f));
+        float2 texel = 1.0f / srcTexSize;
         float2 edge = 0.5f * texel;
         constexpr float2 dirs[4] = {float2(0.0f, -1.0f), float2(0.0f, 1.0f),
                                     float2(1.0f, 0.0f), float2(-1.0f, 0.0f)};

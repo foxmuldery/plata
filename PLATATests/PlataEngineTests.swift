@@ -278,8 +278,12 @@ final class PlataEngineTests: XCTestCase {
             source.replace(region: region, mipmapLevel: 0, withBytes: bytes.baseAddress!, bytesPerRow: bytesPerRow)
         }
 
-        func render(_ stock: FilmStock, isoNoiseFactor: Float, live: Bool) throws -> [UInt8] {
-            let outputDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        func render(_ stock: FilmStock, isoNoiseFactor: Float, live: Bool, outputScale: Int = 1) throws -> [UInt8] {
+            let renderWidth = width * outputScale
+            let renderHeight = height * outputScale
+            let outputDesc = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .bgra8Unorm, width: renderWidth, height: renderHeight, mipmapped: false
+            )
             outputDesc.usage = [.renderTarget]
             outputDesc.storageMode = .shared
             let output = try XCTUnwrap(device.makeTexture(descriptor: outputDesc))
@@ -291,44 +295,55 @@ final class PlataEngineTests: XCTestCase {
             let config = MonochromeRenderConfig(params: stock.params, filter: .off, isoNoiseFactor: isoNoiseFactor)
             let encoded = engine.encodePipeline(
                 commandBuffer: cmd, finalPass: pass, sourceTexture: source,
-                isDisplayP3: false, viewSize: CGSize(width: width, height: height),
+                isDisplayP3: false, viewSize: CGSize(width: renderWidth, height: renderHeight),
                 config: config, scratch: MonochromePassScratch(), isLivePreview: live
             )
             XCTAssertTrue(encoded)
             cmd.commit()
             cmd.waitUntilCompleted()
             XCTAssertEqual(cmd.status, .completed, "\(String(describing: cmd.error))")
-            var pixels = [UInt8](repeating: 0, count: rgba.count)
+            let outputRegion = MTLRegionMake2D(0, 0, renderWidth, renderHeight)
+            var pixels = [UInt8](repeating: 0, count: renderWidth * renderHeight * 4)
             pixels.withUnsafeMutableBytes { bytes in
-                output.getBytes(bytes.baseAddress!, bytesPerRow: bytesPerRow, from: region, mipmapLevel: 0)
+                output.getBytes(bytes.baseAddress!, bytesPerRow: renderWidth * 4, from: outputRegion, mipmapLevel: 0)
             }
             return pixels
         }
 
-        func luminance(_ pixels: [UInt8], xs: Range<Int>) -> (mean: Double, peak: Double) {
+        func luminance(_ pixels: [UInt8], xs: Range<Int>, outputScale: Int = 1) -> (mean: Double, peak: Double) {
+            let renderWidth = width * outputScale
+            let renderHeight = height * outputScale
+            let xsOnOutput = (xs.lowerBound * outputScale)..<(xs.upperBound * outputScale)
+            let rows = (16 * outputScale)..<(renderHeight - 16 * outputScale)
             var sum = 0.0
             var peak = 0.0
-            for y in 16..<(height - 16) {
-                for x in xs {
-                    let i = (y * width + x) * 4
+            for y in rows {
+                for x in xsOnOutput {
+                    let i = (y * renderWidth + x) * 4
                     let y709 = 0.2126 * Double(pixels[i + 2]) + 0.7152 * Double(pixels[i + 1]) + 0.0722 * Double(pixels[i])
                     sum += y709
                     peak = max(peak, y709)
                 }
             }
-            return (sum / Double(xs.count * (height - 32)), peak)
+            return (sum / Double(xsOnOutput.count * rows.count), peak)
         }
 
         let highISO = try render(infra, isoNoiseFactor: 1, live: true)
         let daylightInfra = try render(infra, isoNoiseFactor: 0, live: true)
         let daylightStreet = try render(street, isoNoiseFactor: 0, live: true)
+        let highISO2x = try render(infra, isoNoiseFactor: 1, live: true, outputScale: 2)
         let edge = luminance(highISO, xs: 22..<42)
+        let edge2x = luminance(highISO2x, xs: 22..<42, outputScale: 2)
         let woods = luminance(daylightInfra, xs: 86..<110)
         let neutral = luminance(daylightStreet, xs: 86..<110)
         print(String(format: "INFRA 400 sRGB8: 暗绿边均值 %.3f 峰值 %.3f /255；日光叶 %.3f，对照 %.3f /255",
                      edge.mean, edge.peak, woods.mean, neutral.mean))
         XCTAssertLessThan(edge.mean, 20)
         XCTAssertLessThan(edge.peak, 34)
+        // 同一张 128×96 源纹理在 256×192 FBO 上复验同一物理暗边，取样不得误用输出尺寸。
+        print(String(format: "INFRA 400 2× 输出 sRGB8: 暗绿边均值 %.3f 峰值 %.3f /255", edge2x.mean, edge2x.peak))
+        XCTAssertLessThan(edge2x.mean, 20)
+        XCTAssertLessThan(edge2x.peak, 34)
         XCTAssertGreaterThan(woods.mean, neutral.mean + 20)
         XCTAssertEqual(try render(infra, isoNoiseFactor: 0, live: false),
                        try render(infra, isoNoiseFactor: 1, live: false),

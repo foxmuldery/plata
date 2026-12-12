@@ -89,6 +89,7 @@ uniform vec4 uSpectralTileAndTau;  // x: stockIdx (0..5 or -1), y: filterIdx (0.
 uniform vec4 uHdCore;              // x: blackFloor, y: whiteCeil, z: pivotEV, w: baseContrast
 uniform vec4 uHdCurveAndOffsets;   // x: nu, y: eps, z: gradeOffset, w: highlightsOffset
 uniform vec4 uShadowsAndHalThresh; // x: shadowsOffset, y: halationThresh
+uniform vec4 uInputUvBounds;      // xy/zw: 生产者有效 UV 矩形内缩半个源纹素后的下限/上限
 uniform vec4 uInputSampling;       // xy: 源纹理单像素步长，z: 实时 ISO 噪声因子，w: 是否提取光晕
 uniform vec4 uDarkroomCraft;       // x: chemistryMode (0=STD,1=2-BATH,2=2-TRAY,3=SPLIT), y: showZoneMap, z: tpdfDither, w: reserved
 uniform vec4 uDbHeader;            // x: count (0..32), y: showMaskOverlay, z: sigmaRangeEV (0.90), w: reserved
@@ -202,8 +203,8 @@ float evalHDCurveRaw(float L_lin, float blackFloor, float whiteCeil, float pivot
 
 // 邻域只参与木效应色相判定和光晕上限，不平滑中心锐度、亮度或胶片曝光。
 vec3 sampleInputLinear(vec2 uv) {
-    vec2 halfTexel = uInputSampling.xy * 0.5;
-    vec2 clampedUv = clamp(uv, halfTexel, vec2(1.0) - halfTexel);
+    // OES 的有效范围来自 HAL SurfaceTexture，不允许十字邻域采到生产者裁剪之外。
+    vec2 clampedUv = clamp(uv, uInputUvBounds.xy, uInputUvBounds.zw);
     return max(srgbEOTF3(texture(uTexture, clampedUv).rgb), vec3(0.0));
 }
 
