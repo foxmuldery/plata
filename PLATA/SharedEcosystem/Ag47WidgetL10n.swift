@@ -2,6 +2,13 @@ import Foundation
 
 /// Self-contained 19-language localized copy table for `Ag47WidgetsExtension` and shared AppIntents.
 /// Explicitly isolated from main-app `PlataL10n` so WidgetKit Extension never relies on implicit bundle inheritance.
+///
+/// [P0-3b 修复说明]
+/// - 修改原因：提交 `b10429c` 已将 `Ag47GalleryFrameWidget` 纯净化为“单面画廊展片相框 + 7 款博物馆装裱 + 桌面 ‹ / › 切图翻页 + StandBy 暗房安全红灯时钟”，
+///   移除了早期原型中的“背面铅笔手记”与“黑白光比罗盘”翻面；但 `widget.gallery.desc` 在 19 国语言下仍声称支持这两项已移除功能，
+///   在 iOS 小组件选择器中会引发功能不符（App Store 审核 Guideline 2.3 元数据准确性风险）。
+/// - 合规与测试契约：同步更新全部 19 个语种的 `widget.gallery.desc` 为真实定稿特性，保留 `requiredKeys` 完整字典结构，
+///   且严格通过 `Ag47EcosystemTests.testWidgetL10nCoversAll19LanguagesWithZeroForbiddenBrands()` 零违禁商标校验。
 enum Ag47WidgetL10n {
     static func resolveLanguageCode(_ preferredRaw: String?) -> String {
         if let raw = preferredRaw, !raw.isEmpty, raw != "AUTO", table[raw] != nil {
@@ -64,7 +71,7 @@ enum Ag47WidgetL10n {
     static let table: [String: [String: String]] = [
         "en": [
             "widget.gallery.title": "Gallery Print Frame",
-            "widget.gallery.desc": "Silver-gelatin exhibition frame with print notes, B&W light compass, and StandBy safelight.",
+            "widget.gallery.desc": "Silver-gelatin exhibition frame with 7 museum mounts, desktop print stepping, and StandBy darkroom safelight clock.",
             "widget.deck.title": "Camera Deck",
             "widget.deck.desc": "Precision top-plate launcher for M1–M3 memory banks, SuperSnap, and Darkroom.",
             "widget.shoot": "Shoot",
@@ -96,7 +103,7 @@ enum Ag47WidgetL10n {
         ],
         "zh-Hans": [
             "widget.gallery.title": "画廊展片相框",
-            "widget.gallery.desc": "无酸白卡银盐展片，支持桌面翻页、背面暗房手记、离线黑白光比罗盘与 StandBy 红灯夜视。",
+            "widget.gallery.desc": "无酸白卡银盐展片相框，支持 7 款博物馆装裱、桌面切图翻页与 StandBy 暗房安全红灯时钟。",
             "widget.deck.title": "机身快捷拨盘",
             "widget.deck.desc": "复刻德系阳极氧化机顶甲板，一步直达 M1–M3 记忆档、SuperSnap 盲拍与暗房。",
             "widget.shoot": "拍摄",
@@ -128,7 +135,7 @@ enum Ag47WidgetL10n {
         ],
         "zh-Hant": [
             "widget.gallery.title": "畫廊展片相框",
-            "widget.gallery.desc": "無酸白卡銀鹽展片，支援桌面翻頁、背面暗房手記、離線黑白光比羅盤與 StandBy 紅燈夜視。",
+            "widget.gallery.desc": "無酸白卡銀鹽展片相框，支援 7 款博物館裝裱、桌面切圖翻頁與 StandBy 暗房安全紅燈時鐘。",
             "widget.deck.title": "機身快捷撥盤",
             "widget.deck.desc": "復刻精密陽極氧化機頂甲板，一鍵直達 M1–M3 記憶檔、SuperSnap 盲拍與暗房。",
             "widget.shoot": "拍攝",
@@ -160,7 +167,7 @@ enum Ag47WidgetL10n {
         ],
         "ja": [
             "widget.gallery.title": "ギャラリー展片フレーム",
-            "widget.gallery.desc": "バライタ紙装裱、裏面暗室メモ、オフライン光比コンパス、StandBy暗室赤灯に対応。",
+            "widget.gallery.desc": "バライタ紙の銀塩展片フレーム。7種の美術館マット、デスクトップ切替、StandBy暗室赤灯時計に対応。",
             "widget.deck.title": "カメラトップデッキ",
             "widget.deck.desc": "M1–M3メモリー、SuperSnap、暗室へワンタップ起動。",
             "widget.shoot": "撮影",
@@ -192,7 +199,7 @@ enum Ag47WidgetL10n {
         ],
         "ko": [
             "widget.gallery.title": "갤러리 프린트 액자",
-            "widget.gallery.desc": "바라이타 백지 액자, 뒷면 암실 메모, 오프라인 흑백 광비 나침반, StandBy 암실 적등 지원.",
+            "widget.gallery.desc": "바라이타 은염 프린트 액자. 7종 뮤지엄 매트, 데스크톱 사진 전환 및 StandBy 암실 적등 시계 지원.",
             "widget.deck.title": "카메라 데크",
             "widget.deck.desc": "M1–M3 메모리, SuperSnap, 암실로 즉시 진입합니다.",
             "widget.shoot": "촬영",
@@ -224,7 +231,7 @@ enum Ag47WidgetL10n {
         ],
         "de": [
             "widget.gallery.title": "Galerie-Bilderrahmen",
-            "widget.gallery.desc": "Barytpapier-Rahmen mit Dunkelkammer-Notizen, Schwarzweiß-Lichtkompass und StandBy-Rotlicht.",
+            "widget.gallery.desc": "Silbergelatine-Rahmen mit 7 Museums-Passepartouts, Direktblättern und StandBy-Dunkelkammer-Rotlichtuhr.",
             "widget.deck.title": "Kamera-Deck",
             "widget.deck.desc": "Direktzugriff auf M1–M3 Speicher, SuperSnap und Dunkelkammer.",
             "widget.shoot": "Aufnahme",
@@ -256,7 +263,7 @@ enum Ag47WidgetL10n {
         ],
         "fr": [
             "widget.gallery.title": "Cadre Galerie",
-            "widget.gallery.desc": "Tirage baryté avec notes au verso, boussole lumineuse N&B et mode nuit rouge StandBy.",
+            "widget.gallery.desc": "Cadre d’exposition argentique avec 7 passe-partout musée, défilement direct et horloge rouge StandBy.",
             "widget.deck.title": "Capot Boîtier",
             "widget.deck.desc": "Accès direct aux mémoires M1–M3, SuperSnap et chambre noire.",
             "widget.shoot": "Photo",
@@ -288,7 +295,7 @@ enum Ag47WidgetL10n {
         ],
         "es": [
             "widget.gallery.title": "Marco de Galería",
-            "widget.gallery.desc": "Papel baritado con notas al dorso, brújula de luz B&N y luz roja de cuarto oscuro en StandBy.",
+            "widget.gallery.desc": "Marco de gelatina de plata con 7 paspartús de museo, cambio de copia en pantalla y reloj rojo StandBy.",
             "widget.deck.title": "Panel de Cámara",
             "widget.deck.desc": "Acceso directo a memorias M1–M3, SuperSnap y cuarto oscuro.",
             "widget.shoot": "Disparar",
@@ -320,7 +327,7 @@ enum Ag47WidgetL10n {
         ],
         "it": [
             "widget.gallery.title": "Cornice Galleria",
-            "widget.gallery.desc": "Carta baritata con note sul retro, bussola luce B&N e luce rossa StandBy.",
+            "widget.gallery.desc": "Cornice ai sali d’argento con 7 passepartout museali, scorrimento stampe e orologio a luce rossa StandBy.",
             "widget.deck.title": "Plancia Fotocamera",
             "widget.deck.desc": "Avvio rapido per memorie M1–M3, SuperSnap e camera oscura.",
             "widget.shoot": "Scatta",
@@ -352,7 +359,7 @@ enum Ag47WidgetL10n {
         ],
         "pt": [
             "widget.gallery.title": "Moldura Galeria",
-            "widget.gallery.desc": "Papel baritado com notas no verso, bússola de luz P&B e luz vermelha StandBy.",
+            "widget.gallery.desc": "Moldura de gelatina de prata com 7 paspaturs de museu, troca de cópias na tela e relógio vermelho StandBy.",
             "widget.deck.title": "Painel da Câmera",
             "widget.deck.desc": "Acesso rápido a memórias M1–M3, SuperSnap e câmara escura.",
             "widget.shoot": "Fotografar",
@@ -384,7 +391,7 @@ enum Ag47WidgetL10n {
         ],
         "ru": [
             "widget.gallery.title": "Галерейная рамка",
-            "widget.gallery.desc": "Баритовый отпечаток с заметками на обороте, компасом света Ч/Б и красным фонарём StandBy.",
+            "widget.gallery.desc": "Серебряно-желатиновая рамка: 7 музейных паспарту, перелистывание снимков и часы с красным фонарём StandBy.",
             "widget.deck.title": "Панель камеры",
             "widget.deck.desc": "Быстрый запуск памяти M1–M3, SuperSnap и фотолаборатории.",
             "widget.shoot": "Снять",
@@ -416,7 +423,7 @@ enum Ag47WidgetL10n {
         ],
         "tr": [
             "widget.gallery.title": "Galeri Baskı Çerçevesi",
-            "widget.gallery.desc": "Arka yüz karanlık oda notları, S&B ışık pusulası ve StandBy kırmızı ışığı.",
+            "widget.gallery.desc": "7 müze paspartusu, masaüstü baskı geçişi ve StandBy karanlık oda kırmızı ışık saatiyle gümüş baskı çerçevesi.",
             "widget.deck.title": "Kamera Paneli",
             "widget.deck.desc": "M1–M3 hafıza, SuperSnap ve karanlık odaya tek dokunuş.",
             "widget.shoot": "Çek",
@@ -448,7 +455,7 @@ enum Ag47WidgetL10n {
         ],
         "th": [
             "widget.gallery.title": "กรอบภาพแกลเลอรี",
-            "widget.gallery.desc": "กรอบกระดาษอาร์ไคฟ์ พร้อมบันทึกหลังภาพ เข็มทิศแสงขาวดำ และไฟแดง StandBy",
+            "widget.gallery.desc": "กรอบภาพซิลเวอร์เจลาติน พร้อมแมตต์พิพิธภัณฑ์ 7 แบบ สลับภาพบนหน้าจอ และนาฬิกาไฟแดงห้องมืด StandBy",
             "widget.deck.title": "แผงกล้อง",
             "widget.deck.desc": "เข้าสู่ M1–M3, SuperSnap และห้องมืดทันที",
             "widget.shoot": "ถ่ายภาพ",
@@ -480,7 +487,7 @@ enum Ag47WidgetL10n {
         ],
         "id": [
             "widget.gallery.title": "Bingkai Galeri",
-            "widget.gallery.desc": "Bingkai baryta dengan catatan kamar gelap, kompas cahaya B&W, dan lampu merah StandBy.",
+            "widget.gallery.desc": "Bingkai perak-gelatin dengan 7 mat museum, navigasi cetak di layar, dan jam lampu merah StandBy.",
             "widget.deck.title": "Dek Kamera",
             "widget.deck.desc": "Pintasan instan ke M1–M3, SuperSnap, dan kamar gelap.",
             "widget.shoot": "Potret",
@@ -512,7 +519,7 @@ enum Ag47WidgetL10n {
         ],
         "vi": [
             "widget.gallery.title": "Khung Ảnh Triển Lãm",
-            "widget.gallery.desc": "Khung giấy baryta, ghi chú phòng tối mặt sau, la bàn ánh sáng Đen Trắng và đèn đỏ StandBy.",
+            "widget.gallery.desc": "Khung ảnh bạc-gelatin với 7 kiểu bo bảo tàng, chuyển ảnh trực tiếp và đồng hồ đèn đỏ phòng tối StandBy.",
             "widget.deck.title": "Bàn Phím Máy Ảnh",
             "widget.deck.desc": "Mở nhanh M1–M3, SuperSnap và Phòng Tối.",
             "widget.shoot": "Chụp",
@@ -544,7 +551,7 @@ enum Ag47WidgetL10n {
         ],
         "nl": [
             "widget.gallery.title": "Galerijlijst",
-            "widget.gallery.desc": "Baryetpapier-lijst met doka-notities, Z/W-lichtkompas en StandBy-roodlicht.",
+            "widget.gallery.desc": "Zilvergelatine-lijst met 7 museale passe-partouts, direct bladeren en StandBy-doka-roodlichtklok.",
             "widget.deck.title": "Cameradek",
             "widget.deck.desc": "Direct naar M1–M3 geheugen, SuperSnap en Doka.",
             "widget.shoot": "Opname",
@@ -576,7 +583,7 @@ enum Ag47WidgetL10n {
         ],
         "pl": [
             "widget.gallery.title": "Ramka Galeryjna",
-            "widget.gallery.desc": "Odbitka barytowa z notatkami ciemni, kompasem światła B&W i czerwonym światłem StandBy.",
+            "widget.gallery.desc": "Srebrowa ramka wystawowa: 7 muzealnych passe-partout, przełączanie odbitek i czerwony zegar ciemni StandBy.",
             "widget.deck.title": "Panel Aparatu",
             "widget.deck.desc": "Szybki dostęp do M1–M3, SuperSnap i Ciemni.",
             "widget.shoot": "Zdjęcie",
@@ -608,7 +615,7 @@ enum Ag47WidgetL10n {
         ],
         "sv": [
             "widget.gallery.title": "Galleriram",
-            "widget.gallery.desc": "Barytpapper med mörkrumsnoter, S/V-ljuskompass och StandBy-rött säkerhetsljus.",
+            "widget.gallery.desc": "Silvergelatinram med 7 museipassepartouter, direktbläddring och StandBy-klocka i mörkrumsrött.",
             "widget.deck.title": "Kameradäck",
             "widget.deck.desc": "Snabbstart till M1–M3, SuperSnap och Mörkrum.",
             "widget.shoot": "Fota",
@@ -640,7 +647,7 @@ enum Ag47WidgetL10n {
         ],
         "ar": [
             "widget.gallery.title": "إطار المعرض الفضي",
-            "widget.gallery.desc": "إطار عرض بأرشيف الملاحظات وبوصلة الإضاءة الأحادية وضوء الغرفة المظلمة الأحمر.",
+            "widget.gallery.desc": "إطار طباعة فضية مع 7 حوامل متحفية وتبديل الصور وساعة ضوء الأمان الأحمر في وضع الاستعداد.",
             "widget.deck.title": "لوحة الكاميرا",
             "widget.deck.desc": "وصول فوري إلى M1–M3 وSuperSnap والغرفة المظلمة.",
             "widget.shoot": "تصوير",

@@ -12,6 +12,21 @@ import WidgetKit
 final class Ag47EcosystemBridge {
     static let shared = Ag47EcosystemBridge()
 
+    /// [P0-3a 修复] 轻量级 Sendable 缩略图烘焙输入源：
+    /// - 真实底片仅传递磁盘 `URL`，杜绝在 `@MainActor` 上同步读取并持有 12 张全尺寸 `UIImage` 位图；
+    /// - 仅当底片库为空、需生成内置展片样张时传递单张内存轻量样片。
+    private enum ThumbnailBakeSource: Sendable {
+        case fileURL(URL)
+        case inMemoryImage(UIImage)
+    }
+
+    private struct ThumbnailBakeJob: Sendable {
+        let destURL: URL
+        let source: ThumbnailBakeSource
+        let stock: FilmStock
+        let filter: OpticalColorFilter
+    }
+
     private var debounceTask: Task<Void, Never>?
     private let maxCachedThumbnails = 16
     private let maxThumbLongEdge: CGFloat = 600
@@ -91,7 +106,7 @@ final class Ag47EcosystemBridge {
         try? FileManager.default.createDirectory(at: thumbsDir, withIntermediateDirectories: true)
 
         var manifestItems: [Ag47GalleryPrintItem] = []
-        var workItems: [(URL, UIImage, FilmStock, OpticalColorFilter)] = []
+        var workItems: [ThumbnailBakeJob] = []
 
         if recentNegatives.isEmpty {
             // Seed bundled starter exhibition print so fresh widgets look museum-ready immediately.
@@ -100,7 +115,14 @@ final class Ag47EcosystemBridge {
             let destURL = thumbsDir.appendingPathComponent(starterFile)
             let defaultStock = recipeStore.selectedStock
             if !FileManager.default.fileExists(atPath: destURL.path) {
-                workItems.append((destURL, PlataStarterPhoto.create(), defaultStock, .y2))
+                workItems.append(
+                    ThumbnailBakeJob(
+                        destURL: destURL,
+                        source: .inMemoryImage(PlataStarterPhoto.create()),
+                        stock: defaultStock,
+                        filter: .y2
+                    )
+                )
             }
             manifestItems.append(
                 Ag47GalleryPrintItem(
@@ -123,9 +145,18 @@ final class Ag47EcosystemBridge {
                 let thumbFile = "\(neg.id)_600.jpg"
                 let destURL = thumbsDir.appendingPathComponent(thumbFile)
                 let stock = stockLookup[neg.capturedStockId] ?? recipeStore.selectedStock
+                // [P0-3a 修复] 主线程仅检查目标缩略图与源底片路径是否存在，不触发 UIImage 解码。
+                let sourceURL = negativeVault.imageFileURL(for: neg)
                 if !FileManager.default.fileExists(atPath: destURL.path),
-                   let sourceImg = negativeVault.loadImage(for: neg) {
-                    workItems.append((destURL, sourceImg, stock, neg.capturedFilter))
+                   FileManager.default.fileExists(atPath: sourceURL.path) {
+                    workItems.append(
+                        ThumbnailBakeJob(
+                            destURL: destURL,
+                            source: .fileURL(sourceURL),
+                            stock: stock,
+                            filter: neg.capturedFilter
+                        )
+                    )
                 }
                 manifestItems.append(
                     Ag47GalleryPrintItem(
@@ -154,14 +185,30 @@ final class Ag47EcosystemBridge {
         let maxFiles = maxCachedThumbnails
 
         Task.detached(priority: .utility) {
-            for (destURL, image, stock, filter) in workItems {
-                if let jpegData = Self.bakeMonochromeWidgetThumbnail(
-                    from: image,
-                    stock: stock,
-                    filter: filter,
-                    maxLongEdge: maxEdge
-                ) {
-                    try? jpegData.write(to: destURL, options: .atomic)
+            // [P0-3a 修复] 每张底片在独立 autoreleasepool 中通过 ImageIO 直接按 <=600px 下采样并转为银盐黑白 JPEG，
+            // 单张解码内存 < 1.5MB 且循环结束立即释放，避免 App 切后台同步小组件时触发 Jetsam OOM。
+            for job in workItems {
+                autoreleasepool {
+                    let jpegData: Data?
+                    switch job.source {
+                    case .fileURL(let srcURL):
+                        jpegData = Self.bakeMonochromeWidgetThumbnail(
+                            fromFileURL: srcURL,
+                            stock: job.stock,
+                            filter: job.filter,
+                            maxLongEdge: maxEdge
+                        )
+                    case .inMemoryImage(let image):
+                        jpegData = Self.bakeMonochromeWidgetThumbnail(
+                            from: image,
+                            stock: job.stock,
+                            filter: job.filter,
+                            maxLongEdge: maxEdge
+                        )
+                    }
+                    if let jpegData {
+                        try? jpegData.write(to: job.destURL, options: .atomic)
+                    }
                 }
             }
             Self.evictStaleThumbnails(in: thumbsDir, keepFilenames: keepFilenames, maxFiles: maxFiles)
@@ -171,6 +218,35 @@ final class Ag47EcosystemBridge {
                 }
             }
         }
+    }
+
+    /// [P0-3a 新增] 基于磁盘 URL 的零全图解码下采样入口：
+    /// 利用 `CGImageSourceCreateThumbnailAtIndex` + `kCGImageSourceCreateThumbnailWithTransform`
+    /// 在 ImageIO 解码器层直接按 `maxLongEdge` 生成正向 `CGImage`，彻底跳过 12MP–48MP 全尺寸位图分配。
+    nonisolated static func bakeMonochromeWidgetThumbnail(
+        fromFileURL fileURL: URL,
+        stock: FilmStock,
+        filter: OpticalColorFilter,
+        maxLongEdge: CGFloat = 600
+    ) -> Data? {
+        let safeMaxPixel = max(1, Int(maxLongEdge.rounded()))
+        let sourceOpts: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let imgSource = CGImageSourceCreateWithURL(fileURL as CFURL, sourceOpts as CFDictionary) else {
+            return nil
+        }
+        let thumbOpts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: safeMaxPixel
+        ]
+        guard let downsampledCG = CGImageSourceCreateThumbnailAtIndex(imgSource, 0, thumbOpts as CFDictionary) else {
+            if let fallbackImg = UIImage(contentsOfFile: fileURL.path) {
+                return bakeMonochromeWidgetThumbnail(from: fallbackImg, stock: stock, filter: filter, maxLongEdge: maxLongEdge)
+            }
+            return nil
+        }
+        return encodeSilverGelatinThumbnail(cgSrc: downsampledCG, stock: stock, filter: filter)
     }
 
     /// Orientation-normalized, silver-gelatin monochrome JPEG thumbnail (<= 600px long edge).
@@ -197,12 +273,22 @@ final class Ag47EcosystemBridge {
             source.draw(in: CGRect(origin: .zero, size: targetSize))
         }
 
-        // Convert to silver-gelatin monochrome via fast RGB channel-weighted grayscale + contrast curve.
         guard let cgSrc = upright.cgImage else {
             return upright.jpegData(compressionQuality: 0.82)
         }
+        return encodeSilverGelatinThumbnail(cgSrc: cgSrc, stock: stock, filter: filter)
+            ?? upright.jpegData(compressionQuality: 0.82)
+    }
+
+    /// Shared fast RGB channel-weighted silver-gelatin grayscale + paper grade & toning LUT encoder.
+    private nonisolated static func encodeSilverGelatinThumbnail(
+        cgSrc: CGImage,
+        stock: FilmStock,
+        filter: OpticalColorFilter
+    ) -> Data? {
         let w = cgSrc.width
         let h = cgSrc.height
+        guard w > 0, h > 0 else { return nil }
         let bytesPerRow = w * 4
         var rgba = [UInt8](repeating: 0, count: h * bytesPerRow)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -215,7 +301,7 @@ final class Ag47EcosystemBridge {
             space: colorSpace,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else {
-            return upright.jpegData(compressionQuality: 0.82)
+            return UIImage(cgImage: cgSrc).jpegData(compressionQuality: 0.82)
         }
         ctx.draw(cgSrc, in: CGRect(x: 0, y: 0, width: w, height: h))
 
@@ -264,7 +350,7 @@ final class Ag47EcosystemBridge {
         }
 
         guard let outCG = ctx.makeImage() else {
-            return upright.jpegData(compressionQuality: 0.82)
+            return UIImage(cgImage: cgSrc).jpegData(compressionQuality: 0.82)
         }
         return UIImage(cgImage: outCG).jpegData(compressionQuality: 0.84)
     }

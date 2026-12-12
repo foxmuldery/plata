@@ -5,6 +5,8 @@ const PURCHASE_CONFIG = {
   redeemApiUrl: "https://license.foxlaoy.com/v1/redeem-order",
   activateLinkBase: "https://license.foxlaoy.com/activate",
   supportEmail: "ag47@foxlaoy.com",
+  // [P1-3b 修复] 显式 12 秒请求超时上限，防止弱网或边缘网关挂起时按钮永久锁定在 disabled 态
+  redeemTimeoutMs: 12000,
 };
 
 (function () {
@@ -22,9 +24,11 @@ const PURCHASE_CONFIG = {
       submit: "查询激活码",
       invalid: "请输入完整的 Creem 订单号（如 ord_...）或下单邮箱。",
       loading: "正在向授权服务查询订单与激活码…",
+      timeout: "授权服务响应超时，请稍后重试",
       found: "已找回您的 Ag47+ 永久激活码（复制后在 App → 设置 → 激活 Ag47+ 中粘贴即可）：",
       copy: "复制激活码",
       copied: "已复制",
+      selectFallback: "已选中，请长按复制",
       openActivate: "一键打开激活页",
       notFound: (email, subject, body, detail) =>
         `暂未自动匹配到该订单（若刚刚付款请等待 1 分钟后重试，或核对订单号/邮箱；${detail}）。也可直接 <a href="mailto:${email}?subject=${subject}&body=${body}">发邮件至 ${email}</a> 人工秒查补发。`,
@@ -45,9 +49,11 @@ const PURCHASE_CONFIG = {
       submit: "Recover Key",
       invalid: "Please enter a valid Creem order ID (ord_...) or checkout email.",
       loading: "Looking up your order and license key…",
+      timeout: "License lookup timed out—please retry in a moment",
       found: "Recovered your Ag47+ lifetime license key (paste in Ag47 → Settings → Activate Ag47+):",
       copy: "Copy Key",
       copied: "Copied",
+      selectFallback: "Selected—copy manually",
       openActivate: "Open Activation Link",
       notFound: (email, subject, body, detail) =>
         `No matching license returned yet (if you just paid, please wait 1 minute and retry; ${detail}). Or <a href="mailto:${email}?subject=${subject}&body=${body}">email ${email}</a> for instant manual recovery.`,
@@ -68,9 +74,11 @@ const PURCHASE_CONFIG = {
       submit: "コード照会",
       invalid: "有効な Creem 注文番号またはメールアドレスを入力してください。",
       loading: "注文情報とライセンスコードを照会しています…",
+      timeout: "照会がタイムアウトしました。しばらくしてから再試行してください",
       found: "Ag47+ 永久ライセンスコードを取得しました（アプリ内「設定 → Ag47+ 有効化」に貼り付けてください）：",
       copy: "コピー",
       copied: "コピー済",
+      selectFallback: "選択済み（手動でコピー）",
       openActivate: "有効化ページを開く",
       notFound: (email, subject, body, detail) =>
         `該当する注文が見つかりませんでした（決済直後は 1 分ほど待ってから再試行してください。${detail}）。お急ぎの場合は <a href="mailto:${email}?subject=${subject}&body=${body}">${email}</a> までご連絡ください。`,
@@ -157,6 +165,66 @@ const PURCHASE_CONFIG = {
     }
   }
 
+  /**
+   * [P1-3b 修复] 使用纯 DOM API 构造找回激活码结果区：
+   * - 彻底消除服务端返回字段经 `innerHTML` 拼接的潜在 DOM 注入面；
+   * - 当微信/内置浏览器 WebView 禁用 `navigator.clipboard.writeText` 时，自动通过 Selection Range 选中 `<code>` 节点，
+   *   避免把按钮文案直接替换成 18 位激活码导致布局挤压变形。
+   */
+  function renderRecoveredCodeResult(container, c, rawCode, activateHttps) {
+    container.textContent = "";
+
+    const labelEl = document.createElement("div");
+    labelEl.className = "redeem-label";
+    labelEl.textContent = c.found;
+
+    const barEl = document.createElement("div");
+    barEl.className = "redeem-codebar";
+
+    const codeEl = document.createElement("code");
+    codeEl.className = "tnum";
+    codeEl.textContent = String(rawCode);
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "redeem-mini-btn";
+    copyBtn.id = "redeemCopyCodeBtn";
+    copyBtn.textContent = c.copy;
+    copyBtn.addEventListener("click", async () => {
+      try {
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+          throw new Error("Clipboard API unavailable");
+        }
+        await navigator.clipboard.writeText(String(rawCode));
+        copyBtn.textContent = c.copied;
+      } catch (_) {
+        try {
+          const range = document.createRange();
+          range.selectNodeContents(codeEl);
+          const sel = window.getSelection();
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        } catch (_ ignored) {}
+        copyBtn.textContent = c.selectFallback;
+      }
+    });
+
+    const openLink = document.createElement("a");
+    openLink.className = "redeem-mini-btn redeem-mini-btn--ink";
+    openLink.href = activateHttps;
+    openLink.target = "_blank";
+    openLink.rel = "noopener";
+    openLink.textContent = c.openActivate;
+
+    barEl.appendChild(codeEl);
+    barEl.appendChild(copyBtn);
+    barEl.appendChild(openLink);
+    container.appendChild(labelEl);
+    container.appendChild(barEl);
+  }
+
   function init() {
     applyPurchaseCopy();
 
@@ -200,6 +268,11 @@ const PURCHASE_CONFIG = {
         redeemResult.textContent = c.loading;
         redeemResult.hidden = false;
 
+        const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timerId = controller
+          ? window.setTimeout(() => controller.abort(), PURCHASE_CONFIG.redeemTimeoutMs)
+          : null;
+
         try {
           const payload = {
             app_id: "ag47",
@@ -210,40 +283,28 @@ const PURCHASE_CONFIG = {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
+            ...(controller ? { signal: controller.signal } : {}),
           });
           const data = await resp.json().catch(() => null);
           const rawCode = data && (data.raw_code || data.code || data.license_code);
           if (!resp.ok || !rawCode) {
             throw new Error((data && (data.error || data.message)) || `HTTP ${resp.status}`);
           }
-          const activateHttps = `${PURCHASE_CONFIG.activateLinkBase}?code=${encodeURIComponent(rawCode)}`;
-          redeemResult.innerHTML = `
-            <div class="redeem-label">${escapeHtml(c.found)}</div>
-            <div class="redeem-codebar">
-              <code class="tnum">${escapeHtml(rawCode)}</code>
-              <button type="button" class="redeem-mini-btn" id="redeemCopyCodeBtn">${escapeHtml(c.copy)}</button>
-              <a class="redeem-mini-btn redeem-mini-btn--ink" href="${escapeHtml(activateHttps)}" target="_blank" rel="noopener">${escapeHtml(c.openActivate)}</a>
-            </div>
-          `;
-          const copyBtn = document.getElementById("redeemCopyCodeBtn");
-          if (copyBtn) {
-            copyBtn.addEventListener("click", async () => {
-              try {
-                await navigator.clipboard.writeText(rawCode);
-                copyBtn.textContent = c.copied;
-              } catch (_) {
-                copyBtn.textContent = rawCode;
-              }
-            });
-          }
+          const activateHttps = `${PURCHASE_CONFIG.activateLinkBase}?code=${encodeURIComponent(String(rawCode))}`;
+          renderRecoveredCodeResult(redeemResult, c, String(rawCode), activateHttps);
         } catch (err) {
-          const detail = escapeHtml(err && err.message ? err.message : "offline");
+          const isTimeout = err && err.name === "AbortError";
+          const rawReason = isTimeout
+            ? c.timeout
+            : (err && err.message ? err.message : "offline");
+          const detail = escapeHtml(rawReason);
           const subject = encodeURIComponent("[Ag47+] License Key Recovery");
           const body = encodeURIComponent(
-            `Order ID / Checkout Email: ${query}\nApp: Ag47 (Android Direct)\nDetail: ${err && err.message ? err.message : "offline"}`
+            `Order ID / Checkout Email: ${query}\nApp: Ag47 (Android Direct)\nDetail: ${rawReason}`
           );
           redeemResult.innerHTML = c.notFound(PURCHASE_CONFIG.supportEmail, subject, body, detail);
         } finally {
+          if (timerId !== null) window.clearTimeout(timerId);
           if (redeemSubmit) redeemSubmit.disabled = false;
         }
       });

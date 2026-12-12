@@ -163,8 +163,17 @@ final class NegativeVault: ObservableObject {
         return item
     }
 
+    /// [P0-3a 修复] 返回底片在磁盘上的只读 URL：
+    /// - 修改原因：此前 `Ag47EcosystemBridge.performSync` 在 `@MainActor` 循环调用 `loadImage(for:)`，
+    ///   会在主线程同步加载多达 12 张 12MP–48MP 全分辨率底片并跨并发域持有 `UIImage`，造成主线程 I/O 卡顿与瞬时内存峰值。
+    /// - 线程与内存契约：`vaultDir` 为 `init` 固化的不可变 `let` 值类型 `URL`，Swift 6 严格并发模式下声明 `nonisolated`
+    ///   零数据竞争；主线程仅收集轻量 `URL` 快照，交由后台线程使用 `CGImageSourceCreateThumbnailAtIndex` 按 600px 直接下采样解码。
+    nonisolated func imageFileURL(for negative: DarkroomNegative) -> URL {
+        vaultDir.appendingPathComponent(negative.filename)
+    }
+
     func loadImage(for negative: DarkroomNegative) -> UIImage? {
-        let url = vaultDir.appendingPathComponent(negative.filename)
+        let url = imageFileURL(for: negative)
         return UIImage(contentsOfFile: url.path)
     }
 
