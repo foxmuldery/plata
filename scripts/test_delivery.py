@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import build_l10n_bundle as l10n
+import sync_download_page as pages
 import sync_asc_all19_and_resubmit as asc
 
 
@@ -52,6 +53,13 @@ class SubmissionTests(unittest.TestCase):
 
 
 class DeliveryTests(unittest.TestCase):
+    def test_public_download_page(self):
+        pages.sync()
+        data = json.loads(pages.SNAPSHOT.read_text())
+        for fields in ({"draft": True}, {"prerelease": True}, {"published_at": None}):
+            with self.assertRaises(ValueError):
+                pages.metadata({**data, **fields})
+
     def test_dictionary(self):
         with tempfile.TemporaryDirectory() as folder:
             src, dest = (Path(folder) / name for name in ("source", "target"))
