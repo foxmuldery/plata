@@ -26,6 +26,7 @@ struct SuperSnapScreenView: View {
     @State private var isPeeking: Bool = false
     @State private var tallyPulse: Bool = false
     @State private var isStandbyDimmed: Bool = false
+    @State private var savingFrame = false
     @State private var isPocketLocked: Bool = false
     @State private var pixelShiftOffset: CGSize = .zero
     @State private var lastActivityAt: Date = Date()
@@ -364,7 +365,10 @@ struct SuperSnapScreenView: View {
                     registerActivity()
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
-                    rollStore.updateActiveRollFormat(rollStore.activeRoll.format.next())
+                    guard !savingFrame, rollStore.updateActiveRollFormat(rollStore.activeRoll.format.next()) else {
+                        showTransient(l10n.tr("底片保存失败，请重试"))
+                        return
+                    }
                     showTransient(l10n.trf("卷规 · %@", rollStore.activeRoll.format.shortLabel))
                 } label: {
                     Text(rollStore.activeRoll.format.shortLabel)
@@ -505,6 +509,13 @@ struct SuperSnapScreenView: View {
 
     private func fireBlindShutter() {
         guard !isPocketLocked else { return }
+        guard !savingFrame else { showTransient(l10n.tr("快门就绪中，请稍候")); return }
+        guard !rollStore.needsRecovery, !rollStore.activeRoll.isAtCapacity else {
+            showTransient(l10n.tr("底片保存失败，请重试"))
+            return
+        }
+        savingFrame = true
+        let target = rollStore.activeRoll.id, focus = focusStop
         let shutterLabel = camera.shutterLabel
         let iso = camera.currentISO
         let ev = camera.evBias
@@ -526,39 +537,28 @@ struct SuperSnapScreenView: View {
         let currentFilter = activeFilter
 
         Task { @MainActor in
-            let bundle = await camera.captureFullResolutionNegative(
-                mode: .bayerRAW,
-                suppressSystemSound: true
-            )
-            let image = bundle?.negativeImage ?? PlataStarterPhoto.create()
-            let frame = rollStore.appendShot(
-                image: image,
-                stock: currentStock,
-                filter: currentFilter,
-                focusStop: focusStop,
-                shutterLabel: shutterLabel,
-                iso: iso,
-                evBias: ev,
-                rollDegrees: rollDeg,
-                isBlurWarning: blurRisk
-            )
-
-            // Closed-loop t=+85ms disk-write confirmation haptic + optional blur risk / end-of-roll alert
-            try? await Task.sleep(nanoseconds: 85_000_000)
+            let bundle = await camera.captureFullResolutionNegative(mode: .bayerRAW, suppressSystemSound: true)
+            guard let image = bundle?.negativeImage,
+                  let saved = await rollStore.appendShot(image: image, stock: currentStock, filter: currentFilter,
+                      focusStop: focus, shutterLabel: shutterLabel, iso: iso, evBias: ev, rollDegrees: rollDeg,
+                      isBlurWarning: blurRisk, expectedRoll: target) else {
+                savingFrame = false
+                showTransient(l10n.tr("底片保存失败，请重试"))
+                return
+            }
+            savingFrame = false
             HapticEngine.shared.superSnapShutterDiskConfirm()
-
             if blurRisk {
-                try? await Task.sleep(nanoseconds: 110_000_000)
                 HapticEngine.shared.superSnapBlurWarning()
                 showTransient(l10n.trf("慢快门警告 · %@", shutterLabel))
-            } else if let cap = rollStore.activeRoll.format.capacity {
-                let rem = cap - rollStore.activeRoll.frames.count
-                if rem == 0 {
-                    triggerRewindAndDevelop()
-                } else if rem <= 3 {
-                    try? await Task.sleep(nanoseconds: 90_000_000)
+            }
+            if let finished = saved.developed {
+                showDeveloped(finished)
+            } else if !blurRisk, let cap = rollStore.activeRoll.format.capacity {
+                let rem = cap - saved.frame.frameIndex
+                if rem <= 3 {
                     HapticEngine.shared.dialTick()
-                    showTransient(l10n.trf("本卷余 %@ 张 · %@", "\(rem)", frame.frameCode))
+                    showTransient(l10n.trf("本卷余 %@ 张 · %@", "\(rem)", saved.frame.frameCode))
                 }
             }
         }
@@ -566,15 +566,19 @@ struct SuperSnapScreenView: View {
 
     private func triggerRewindAndDevelop() {
         registerActivity()
+        guard !savingFrame, let roll = rollStore.developActiveRoll(nextStock: recipeStore.selectedStock, nextFilter: activeFilter) else {
+            showTransient(l10n.tr("底片保存失败，请重试"))
+            return
+        }
+        showDeveloped(roll)
+    }
+
+    private func showDeveloped(_ roll: SuperSnapRoll) {
         HapticEngine.shared.superSnapRollRewindComplete()
         SoundEngine.shared.playFilmLoad()
-        if let developed = rollStore.developActiveRoll(nextStock: recipeStore.selectedStock, nextFilter: activeFilter) {
-            onOpenContactSheet(developed)
-            AppReviewPrompter.shared.recordSuperSnapRollDevelopedAndMaybePrompt(
-                frameCount: developed.frames.count
-            ) {
-                isPocketLocked
-            }
+        onOpenContactSheet(roll)
+        AppReviewPrompter.shared.recordSuperSnapRollDevelopedAndMaybePrompt(frameCount: roll.frames.count) {
+            isPocketLocked
         }
     }
 

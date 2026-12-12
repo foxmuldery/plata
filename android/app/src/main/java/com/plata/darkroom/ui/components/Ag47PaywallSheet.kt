@@ -41,7 +41,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,10 +50,8 @@ import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.data.DarkroomRecipeCardRenderer
 import com.plata.darkroom.data.PlataRecipePayload
 import com.plata.darkroom.data.RecipeRepository
-import com.plata.darkroom.model.AppLanguage
 import com.plata.darkroom.model.BuiltInFilms
 import com.plata.darkroom.model.DarkroomParams
-import com.plata.darkroom.model.LocalAppLanguage
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintMatStyle
@@ -209,8 +206,7 @@ fun Ag47PaywallSheet(
     remainingFreePrints: Int,
     isSimulatedFreeTier: Boolean,
     audio: PlataAudioHaptics,
-    onPurchasePro: () -> Unit,
-    onRestorePurchases: () -> Unit,
+    onActivate: () -> Unit,
     onDismiss: () -> Unit,
     useLicenseCodeFlow: Boolean = BuildConfig.ENABLE_LICENSE_CODE
 ) {
@@ -226,11 +222,6 @@ fun Ag47PaywallSheet(
     }
 
     BackHandler { onDismiss() }
-    val resolvedLang = LocalAppLanguage.current.resolvedConcrete()
-    val isZh = resolvedLang == AppLanguage.ZH_HANS || resolvedLang == AppLanguage.ZH_HANT
-    val priceLabel = if (isZh) "¥48" else "$9.99"
-    val regularLabel = if (isZh) "¥68" else "$14.99"
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -345,24 +336,9 @@ fun Ag47PaywallSheet(
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = priceLabel,
-                        color = Color.White,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    Text(
-                        text = trf("原价 %@", regularLabel),
-                        color = PlataColors.TextMuted,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        textDecoration = TextDecoration.LineThrough,
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
+                    Text("Ag47+", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
                     Spacer(modifier = Modifier.weight(1f))
-                    Text(
+                    if (useLicenseCodeFlow) Text(
                         text = tr("一次买断 · 永久有效"),
                         color = Color.White,
                         fontSize = 10.sp,
@@ -498,7 +474,7 @@ fun Ag47PaywallSheet(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
+            if (useLicenseCodeFlow) Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -509,7 +485,7 @@ fun Ag47PaywallSheet(
                     .border(0.7.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp))
                     .clickable {
                         audio.playFilmLoad()
-                        onPurchasePro()
+                        onActivate()
                     },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
@@ -517,11 +493,7 @@ fun Ag47PaywallSheet(
                 CrimsonPilotDot(size = 6.dp, glow = false)
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(
-                    text = if (useLicenseCodeFlow) {
-                        tr("输入激活码 · 永久解锁 Ag47+")
-                    } else {
-                        trf("一次永久买断 · %@", priceLabel)
-                    },
+                    text = tr("输入激活码 · 永久解锁 Ag47+"),
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -532,13 +504,13 @@ fun Ag47PaywallSheet(
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (useLicenseCodeFlow) tr("已有激活码？验证 / 换绑") else tr("恢复购买"),
+                if (useLicenseCodeFlow) Text(
+                    text = tr("已有激活码？验证 / 换绑"),
                     color = PlataColors.TextMuted,
                     fontSize = 12.sp,
                     modifier = Modifier.clickable {
                         audio.playFilterClick()
-                        onRestorePurchases()
+                        onActivate()
                     }
                 )
                 Text(

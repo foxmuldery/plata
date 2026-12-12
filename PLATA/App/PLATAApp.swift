@@ -88,6 +88,7 @@ struct PLATAApp: App {
     @StateObject private var storeManager = StoreManager()
 
     @State private var activeDarkroomSession: DarkroomSessionPayload?
+    @State private var missingNegative = false
     @State private var incomingRecipePayload: PlataRecipePayload?
 
     init() {
@@ -97,6 +98,7 @@ struct PLATAApp: App {
         )
         LaunchDiagnosticsLogger.shared.log(category: "App", "PLATAApp initialized (orientation=\(OpticalPreferences.shared.screenOrientationMode.rawValue))")
         AppReviewPrompter.shared.recordActiveDay()
+        Task.detached(priority: .utility) { await MonochromeEngine.shared.resumePendingOriginals() }
     }
 
     var body: some Scene {
@@ -146,6 +148,9 @@ struct PLATAApp: App {
                     LaunchDiagnosticsLogger.shared.log(category: "Recipe", "Loaded deep-linked recipe: \(imported.code)")
                 }
                 .environmentObject(recipeStore)
+            }
+            .alert(PlataL10n.translate("底片读取失败或文件超限"), isPresented: $missingNegative) {
+                Button("OK", role: .cancel) {}
             }
             .onOpenURL { url in
                 if let deepLink = Ag47DeepLink.parse(url) {
@@ -324,8 +329,16 @@ struct PLATAApp: App {
             )
         case .printRoom(let negId):
             incomingRecipePayload = nil
-            let target = negId.flatMap { id in negativeVault.negatives.first(where: { $0.id == id }) } ?? negativeVault.latestNegative
-            let image = target.flatMap { negativeVault.loadImage(for: $0) } ?? PlataStarterPhoto.create()
+            let target = negId == nil ? negativeVault.latestNegative : negativeVault.negatives.first { $0.id == negId }
+            let image: UIImage
+            if let saved = target.flatMap({ negativeVault.loadImage(for: $0) }) {
+                image = saved
+            } else if negId == "starter_exhibition" || (negId == nil && target == nil) {
+                image = PlataStarterPhoto.create()
+            } else {
+                missingNegative = true
+                return
+            }
             let stock = target.flatMap { neg in recipeStore.stocks.first(where: { $0.id == neg.capturedStockId }) } ?? recipeStore.selectedStock
             let filter = target?.capturedFilter ?? .off
             let format = target?.capturedFormat ?? .threeFour

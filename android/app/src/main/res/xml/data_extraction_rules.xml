@@ -1,0 +1,7 @@
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="negatives" />
+        <exclude domain="file" path="negatives_staging" />
+        <exclude domain="file" path="SuperSnapRolls" />
+    </cloud-backup>
+</data-extraction-rules>

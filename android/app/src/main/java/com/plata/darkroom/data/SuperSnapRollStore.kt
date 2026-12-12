@@ -1,6 +1,5 @@
 package com.plata.darkroom.data
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -12,9 +11,6 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import com.plata.darkroom.model.ChinagraphMark
 import com.plata.darkroom.model.FilmRecipe
 import com.plata.darkroom.model.OpticalColorFilter
@@ -44,35 +40,43 @@ class SuperSnapRollStore(private val context: Context) {
     private val baseDir = File(context.filesDir, "SuperSnapRolls").apply { if (!exists()) mkdirs() }
     private val manifestFile = File(baseDir, "rolls_manifest_v1.json")
 
-    var activeRoll: SuperSnapRoll
-        private set
-
-    var developedRolls: List<SuperSnapRoll>
-        private set
+    private val backup = File(baseDir, "rolls_manifest_v1.previous")
+    private data class Index(val active: SuperSnapRoll, val rolls: List<SuperSnapRoll>)
+    val needsRecovery: Boolean
+    @Volatile private var state: Index
+    private var garbage: List<SuperSnapRoll>
 
     init {
-        val loaded = loadManifest()
-        activeRoll = loaded.first
-        developedRolls = loaded.second
+        val initial = runCatching { readIndex(manifestFile) }.getOrNull()
+        val previous = runCatching { readIndex(backup) }.getOrNull()
+        needsRecovery = initial == null && (baseDir.list()?.any {
+            it == manifestFile.name || it == backup.name || it.endsWith("_full.jpg")
+        } ?: true)
+        state = initial ?: previous ?: Index(defaultActiveRoll(), emptyList())
+        garbage = previous?.rolls.orEmpty().filter { roll -> state.rolls.none { it.id == roll.id } }
     }
 
+    val activeRoll get() = state.active
+    val developedRolls get() = state.rolls
+
+    @Synchronized
     fun updateActiveFormat(format: SuperSnapRollFormat): SuperSnapRoll {
-        activeRoll = activeRoll.copy(format = format)
-        persist()
-        return activeRoll
-    }
-
-    fun syncEmptyRollStock(recipe: FilmRecipe, filter: OpticalColorFilter): SuperSnapRoll {
-        if (activeRoll.frames.isEmpty()) {
-            activeRoll = activeRoll.copy(
-                stockId = recipe.id,
-                stockCode = recipe.name,
-                filterCode = filter.code
-            )
-            persist()
+        if (activeRoll.frames.size <= (format.capacity ?: Int.MAX_VALUE)) {
+            commit(state.copy(active = activeRoll.copy(format = format)))
         }
         return activeRoll
     }
+
+    @Synchronized
+    fun syncEmptyRollStock(recipe: FilmRecipe, filter: OpticalColorFilter): SuperSnapRoll {
+        if (activeRoll.frames.isEmpty()) {
+            val roll = activeRoll.copy(stockId = recipe.id, stockCode = recipe.name, filterCode = filter.code)
+            if (roll != activeRoll) commit(state.copy(active = roll))
+        }
+        return activeRoll
+    }
+
+    data class SavedShot(val frame: SuperSnapFrame, val developed: SuperSnapRoll?)
 
     fun appendShot(
         bitmap: Bitmap,
@@ -83,86 +87,67 @@ class SuperSnapRollStore(private val context: Context) {
         iso: Int,
         evBias: Float,
         rollDegrees: Float,
-        isBlurWarning: Boolean
-    ): SuperSnapFrame {
-        val frameId = UUID.randomUUID().toString()
-        val imgName = "${frameId}_full.jpg"
-        val thumbName = "${frameId}_thumb.jpg"
-
-        val fullFile = File(baseDir, imgName)
-        FileOutputStream(fullFile).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-        }
-        val proxy = makeGrayscaleProxy(bitmap, 512)
-        val thumbFile = File(baseDir, thumbName)
-        FileOutputStream(thumbFile).use { out ->
-            proxy.compress(Bitmap.CompressFormat.JPEG, 80, out)
-        }
-        if (proxy !== bitmap) proxy.recycle()
-
-        val nextIdx = activeRoll.frames.size + 1
-        val frame = SuperSnapFrame(
-            id = frameId,
-            frameIndex = nextIdx,
-            capturedAtMs = System.currentTimeMillis(),
-            focusDistanceLabel = focusStop.label,
-            shutterLabel = shutterLabel,
-            iso = iso,
-            evBias = evBias,
-            rollDegrees = rollDegrees,
-            isBlurWarning = isBlurWarning,
-            imageFileName = imgName,
-            thumbFileName = thumbName,
-            mark = ChinagraphMark.NONE
-        )
-
-        val baseRoll = if (activeRoll.frames.isEmpty()) {
-            activeRoll.copy(stockId = recipe.id, stockCode = recipe.name, filterCode = filter.code)
-        } else {
-            activeRoll
-        }
-        activeRoll = baseRoll.copy(frames = baseRoll.frames + frame)
-        persist()
-        return frame
-    }
-
-    fun developActiveRoll(nextRecipe: FilmRecipe, nextFilter: OpticalColorFilter): SuperSnapRoll? {
-        if (activeRoll.frames.isEmpty()) return null
-        val finished = activeRoll.copy(developedAtMs = System.currentTimeMillis())
-        val updatedDeveloped = listOf(finished) + developedRolls
-        developedRolls = if (updatedDeveloped.size > 12) {
-            updatedDeveloped.drop(12).forEach { cleanupFiles(it) }
-            updatedDeveloped.take(12)
-        } else {
-            updatedDeveloped
-        }
-        activeRoll = SuperSnapRoll(
-            id = UUID.randomUUID().toString(),
-            createdAtMs = System.currentTimeMillis(),
-            format = finished.format,
-            stockId = nextRecipe.id,
-            stockCode = nextRecipe.name,
-            filterCode = nextFilter.code
-        )
-        persist()
-        return finished
-    }
-
-    fun updateMark(rollId: String, frameId: String, mark: ChinagraphMark): SuperSnapRoll? {
-        var targetRoll: SuperSnapRoll? = null
-        developedRolls = developedRolls.map { roll ->
-            if (roll.id == rollId) {
-                val updated = roll.copy(
-                    frames = roll.frames.map { f -> if (f.id == frameId) f.copy(mark = mark) else f }
+        isBlurWarning: Boolean,
+        expectedRoll: String = activeRoll.id
+    ): SavedShot? {
+        if (needsRecovery || activeRoll.id != expectedRoll || activeRoll.isAtCapacity) return null
+        val id = UUID.randomUUID().toString()
+        val full = File(baseDir, "${id}_full.jpg")
+        val thumb = File(baseDir, "${id}_thumb.jpg")
+        var saved = false
+        return try {
+            fun encode(file: File, src: Bitmap, quality: Int) {
+                FileOutputStream(file).use {
+                    check(src.compress(Bitmap.CompressFormat.JPEG, quality, it))
+                    it.fd.sync()
+                }
+                check(file.length() > 0)
+            }
+            encode(full, bitmap, 90)
+            val proxy = makeGrayscaleProxy(bitmap, 512)
+            try { encode(thumb, proxy, 80) } finally { if (proxy !== bitmap) proxy.recycle() }
+            synchronized(this) {
+                if (activeRoll.id != expectedRoll || activeRoll.isAtCapacity) return null
+                val frame = SuperSnapFrame(
+                    id = id, frameIndex = activeRoll.frames.size + 1, capturedAtMs = System.currentTimeMillis(),
+                    focusDistanceLabel = focusStop.label, shutterLabel = shutterLabel, iso = iso, evBias = evBias,
+                    rollDegrees = rollDegrees, isBlurWarning = isBlurWarning, imageFileName = full.name,
+                    thumbFileName = thumb.name, mark = ChinagraphMark.NONE
                 )
-                targetRoll = updated
-                updated
-            } else {
-                roll
+                val base = if (activeRoll.frames.isEmpty()) activeRoll.copy(
+                    stockId = recipe.id, stockCode = recipe.name, filterCode = filter.code
+                ) else activeRoll
+                val roll = base.copy(frames = base.frames + frame)
+                val developed = if (roll.isAtCapacity) finish(roll, recipe, filter) else null
+                saved = if (roll.isAtCapacity) developed != null else commit(state.copy(active = roll))
+                if (saved) SavedShot(frame, developed) else null
+            }
+        } catch (_: Exception) { null } finally {
+            if (!saved) {
+                full.delete()
+                thumb.delete()
             }
         }
-        persist()
-        return targetRoll
+    }
+
+    @Synchronized
+    fun developActiveRoll(nextRecipe: FilmRecipe, nextFilter: OpticalColorFilter): SuperSnapRoll? =
+        finish(activeRoll, nextRecipe, nextFilter)
+
+    private fun finish(roll: SuperSnapRoll, recipe: FilmRecipe, filter: OpticalColorFilter): SuperSnapRoll? {
+        if (roll.frames.isEmpty()) return null
+        val finished = roll.copy(developedAtMs = System.currentTimeMillis())
+        val next = defaultActiveRoll().copy(format = roll.format, stockId = recipe.id,
+            stockCode = recipe.name, filterCode = filter.code)
+        return if (commit(Index(next, listOf(finished) + developedRolls.take(11)))) finished else null
+    }
+
+    @Synchronized
+    fun updateMark(rollId: String, frameId: String, mark: ChinagraphMark): SuperSnapRoll? {
+        val roll = findRoll(rollId) ?: return null
+        val updated = roll.copy(frames = roll.frames.map { if (it.id == frameId) it.copy(mark = mark) else it })
+        val rolls = developedRolls.map { if (it.id == rollId) updated else it }
+        return if (commit(state.copy(rolls = rolls))) updated else null
     }
 
     fun findRoll(rollId: String): SuperSnapRoll? = developedRolls.firstOrNull { it.id == rollId }
@@ -178,13 +163,6 @@ class SuperSnapRollStore(private val context: Context) {
         return if (f.exists()) BitmapFactory.decodeFile(f.absolutePath) else null
     }
 
-    private fun cleanupFiles(roll: SuperSnapRoll) {
-        roll.frames.forEach {
-            File(baseDir, it.imageFileName).delete()
-            File(baseDir, it.thumbFileName).delete()
-        }
-    }
-
     private fun makeGrayscaleProxy(src: Bitmap, maxEdge: Int): Bitmap {
         val scale = min(1f, maxEdge.toFloat() / max(src.width, src.height).coerceAtLeast(1))
         val w = (src.width * scale).roundToInt().coerceAtLeast(1)
@@ -198,17 +176,10 @@ class SuperSnapRollStore(private val context: Context) {
         return out
     }
 
-    private fun loadManifest(): Pair<SuperSnapRoll, List<SuperSnapRoll>> {
-        if (!manifestFile.exists()) return defaultActiveRoll() to emptyList()
-        return try {
-            val root = JSONObject(manifestFile.readText())
-            val active = parseRoll(root.getJSONObject("activeRoll"))
-            val arr = root.optJSONArray("developedRolls") ?: JSONArray()
-            val dev = (0 until arr.length()).map { parseRoll(arr.getJSONObject(it)) }
-            active to dev
-        } catch (_: Exception) {
-            defaultActiveRoll() to emptyList()
-        }
+    private fun readIndex(file: File): Index {
+        val root = JSONObject(file.readText())
+        val rolls = root.getJSONArray("developedRolls")
+        return Index(parseRoll(root.getJSONObject("activeRoll")), List(rolls.length()) { parseRoll(rolls.getJSONObject(it)) })
     }
 
     private fun defaultActiveRoll() = SuperSnapRoll(
@@ -217,12 +188,41 @@ class SuperSnapRollStore(private val context: Context) {
         format = SuperSnapRollFormat.ROLL_24
     )
 
-    private fun persist() {
-        val root = JSONObject().apply {
-            put("activeRoll", serializeRoll(activeRoll))
-            put("developedRolls", JSONArray().apply { developedRolls.forEach { put(serializeRoll(it)) } })
+    private fun replaceFile(target: File, bytes: ByteArray) {
+        val tmp = File.createTempFile("roll_", ".tmp", baseDir)
+        try {
+            FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
+            android.system.Os.rename(tmp.path, target.path)
+        } finally { tmp.delete() }
+    }
+
+    // Caller holds the store lock. Keep both committed generations readable across a crash.
+    private fun commit(next: Index): Boolean {
+        if (needsRecovery) return false
+        val before = state
+        try {
+            val bytes = JSONObject().apply {
+                put("activeRoll", serializeRoll(next.active))
+                put("developedRolls", JSONArray().apply { next.rolls.forEach { put(serializeRoll(it)) } })
+            }.toString().toByteArray()
+            if (manifestFile.exists()) {
+                readIndex(manifestFile)
+                replaceFile(backup, manifestFile.readBytes())
+            }
+            replaceFile(manifestFile, bytes)
+        } catch (_: Exception) { return false }
+        state = next
+        val old = garbage
+        garbage = before.rolls.filter { r -> next.rolls.none { it.id == r.id } }
+        if (old.isNotEmpty()) runCatching {
+            val keep = (next.rolls + before.rolls + next.active + before.active).flatMap { it.frames }.map { it.id }.toSet()
+            old.flatMap { it.frames }.filterNot { it.id in keep }.forEach { frame ->
+                listOf(frame.imageFileName, frame.thumbFileName).filter {
+                    it.startsWith(frame.id + "_") && '/' !in it
+                }.forEach { File(baseDir, it).delete() }
+            }
         }
-        manifestFile.writeText(root.toString())
+        return true
     }
 
     private fun serializeRoll(r: SuperSnapRoll) = JSONObject().apply {
@@ -431,21 +431,8 @@ object ContactSheetPosterRenderer {
         return out
     }
 
-    fun savePosterToGallery(context: Context, poster: Bitmap): Boolean {
-        return runCatching {
-            val fileName = "Ag47_ContactSheet_${System.currentTimeMillis()}.jpg"
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Ag47")
-                }
-            }
-            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                poster.compress(Bitmap.CompressFormat.JPEG, 94, out)
-            }
-            true
-        }.getOrDefault(false)
-    }
+    fun savePosterToGallery(context: Context, poster: Bitmap): Boolean =
+        com.plata.darkroom.gl.PlataOffscreenExporter.publishJpeg(
+            context, "Ag47_ContactSheet_${UUID.randomUUID()}.jpg"
+        ) { poster.compress(Bitmap.CompressFormat.JPEG, 94, it) } != null
 }

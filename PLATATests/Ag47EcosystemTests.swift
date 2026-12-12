@@ -18,6 +18,11 @@ final class Ag47EcosystemTests: XCTestCase {
         XCTAssertTrue(titles.contains("INFRA 400"))
     }
 
+    func testAmbiguousGalleryLinkIsRejected() throws {
+        let url = try XCTUnwrap(URL(string: "ag47://print?negId=first&negid=second"))
+        XCTAssertNil(Ag47DeepLink.parse(url))
+    }
+
     func testAg47DeepLinkRoundTripsAllRoutes() {
         let cases: [Ag47DeepLink] = [
             .shoot(memorySlot: nil),

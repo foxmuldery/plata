@@ -359,14 +359,14 @@ struct CameraScreenView: View {
             .environmentObject(recipeStore)
         }
         #if DEBUG
-        .onAppear {
+        .task {
             if ProcessInfo.processInfo.environment["PLATA_LAUNCH_SUPERSNAP"] == "1" {
                 showSuperSnap = true
             } else if ProcessInfo.processInfo.environment["PLATA_LAUNCH_CONTACTSHEET"] == "1" {
                 if rollStore.developedRolls.isEmpty {
                     let sample = PlataStarterPhoto.create()
                     for idx in 0..<6 {
-                        _ = rollStore.appendShot(
+                        _ = await rollStore.appendShot(
                             image: sample,
                             stock: recipeStore.selectedStock,
                             filter: .off,
@@ -1847,12 +1847,12 @@ struct CameraScreenView: View {
         let saveDNG = (camera.hardwareTier == .flagshipAdaptive) && keepColorOriginal
         let activeFocusPt = opticalFocusPoint
 
-        // Advance classic 36-frame mechanical counter
-        rollFrameCounter = (rollFrameCounter >= 36) ? 1 : (rollFrameCounter + 1)
-
         Task {
             let started = CFAbsoluteTimeGetCurrent()
-            guard let bundle = await camera.captureFullResolutionNegative(mode: captureMode) else { return }
+            guard let bundle = await camera.captureFullResolutionNegative(mode: captureMode) else {
+                showStatus(l10n.tr("底片保存失败，请重试"))
+                return
+            }
             let rawNegative = bundle.negativeImage
             latestThumb = rawNegative
             triggerPrintQuickPulse()
@@ -1888,7 +1888,8 @@ struct CameraScreenView: View {
             }
 
             let savedNegative = await savedNegativeTask
-            let vaultOk = (savedNegative != nil && negativeVault.lastPersistenceError == nil)
+            let vaultOk = savedNegative != nil
+            if vaultOk { rollFrameCounter = rollFrameCounter % 36 + 1 }
 
             if let printImage {
                 do {
@@ -1906,6 +1907,7 @@ struct CameraScreenView: View {
                         pairedRawDNG: rawDNGToSave,
                         pairedColorOriginal: colorOriginalToSave
                     )
+                    if !vaultOk { rollFrameCounter = rollFrameCounter % 36 + 1 }
                     let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
                     LaunchDiagnosticsLogger.shared.log(category: "Capture", "Saved monochrome print \(stock.code) [\(bundle.pipelineTag)] (\(filter.rawValue), \(format.rawValue)) in \(ms)ms")
                     if !vaultOk {

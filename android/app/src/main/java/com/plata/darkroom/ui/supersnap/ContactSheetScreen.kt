@@ -225,13 +225,20 @@ fun ContactSheetScreen(
                                 isExporting = true
                                 audio.playDarkroomExpose()
                                 scope.launch {
-                                    val ok = withContext(Dispatchers.IO) {
-                                        val poster = ContactSheetPosterRenderer.render(roll) { f -> rollStore.loadThumbnail(f) }
-                                        val saved = ContactSheetPosterRenderer.savePosterToGallery(context, poster)
-                                        poster.recycle()
-                                        saved
-                                    }
-                                    isExporting = false
+                                    val ok = try {
+                                        withContext(Dispatchers.IO) {
+                                            roll.frames.chunked(36).all { page ->
+                                                val poster = ContactSheetPosterRenderer.render(roll.copy(frames = page)) {
+                                                    f -> rollStore.loadThumbnail(f)
+                                                }
+                                                try { ContactSheetPosterRenderer.savePosterToGallery(context, poster) }
+                                                finally { poster.recycle() }
+                                            }
+                                        }
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) { false }
+                                    finally { isExporting = false }
                                     if (ok) {
                                         audio.playDarkroomDone()
                                         toastText = PlataL10n.tr("1680px 红蜡笔接触印相表已存相册", currentLanguage)
@@ -337,9 +344,15 @@ fun ContactSheetScreen(
                                             },
                                             onDoubleTap = {
                                                 audio.playFilmLoad()
-                                                onUpdateMark(frame.id, ChinagraphMark.PRINT)
-                                                val full = rollStore.loadFullBitmap(frame) ?: thumb
-                                                if (full != null) onSendFrameToDarkroom(frame, full)
+                                                scope.launch {
+                                                    val full = withContext(Dispatchers.IO) { rollStore.loadFullBitmap(frame) }
+                                                    if (full == null) {
+                                                        toastText = PlataL10n.tr("底片读取失败或文件超限", currentLanguage)
+                                                    } else {
+                                                        onUpdateMark(frame.id, ChinagraphMark.PRINT)
+                                                        onSendFrameToDarkroom(frame, full)
+                                                    }
+                                                }
                                             },
                                             onLongPress = {
                                                 audio.playFilterClick()

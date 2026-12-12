@@ -266,13 +266,18 @@ final class StoreManager: ObservableObject {
             errorMessage = nil
             return true
         }
-        guard let product else {
-            errorMessage = PlataL10n.translate("商品信息加载中，请稍后重试。")
-            return false
-        }
+        guard !isPurchasing else { return false }
         isPurchasing = true
         errorMessage = nil
         defer { isPurchasing = false }
+        guard let product else {
+            await loadProducts()
+            if self.product == nil && errorMessage == nil {
+                errorMessage = PlataL10n.translate("商品信息加载中，请稍后重试。")
+            }
+            // Always show a newly fetched price before asking StoreKit to charge.
+            return false
+        }
 
         do {
             let result = try await product.purchase()

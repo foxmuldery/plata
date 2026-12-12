@@ -79,10 +79,10 @@ fun RawPipelineGuideSheet(
             tag = "高阶 · SMART PRO",
             title = "高阶智能模式 · SMART RAW",
             bestFor = "极致胶片质感 / 暗房精修 / 白天黑夜通吃",
-            sharpness = "零算法白边",
+            sharpness = "前端反锐化柔化",
             lowLight = "暗光自动护噪",
             speed = "智能切换",
-            detail = "白天充足光线（ISO < 1200）自动走 Camera2 RAW_SENSOR 零锐化原始信号；暗光高感自动回退低噪保护流，无需手动折腾参数，一劳永逸兼顾胶片质感与夜间信噪比。"
+            detail = "保留彩色原片时，优先另存 DNG，无法保存 DNG 时另存相机 JPEG。"
         )
     )
 
@@ -144,7 +144,7 @@ fun RawPipelineGuideSheet(
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = tr("现代手机默认相机为了讨好直出观感，会对树叶、建筑边缘和皮肤施加激进的多帧锐化与局部提亮，转黑白后极易出现生硬的“数码塑料白边”。Ag47 原生 RAW 管线让你在源头切入线性光域，把影像轮廓完全交还给银盐乳剂与颗粒。"),
+                    text = tr("应用内黑白冲印使用 JPEG 工作图。另存的 DNG 可在电脑上自行显影。"),
                     color = PlataColors.TextPrimary.copy(alpha = 0.90f),
                     fontSize = 12.sp,
                     lineHeight = 18.sp
@@ -232,9 +232,9 @@ fun RawPipelineGuideSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(tr("相册同步保存原生 DNG 底片"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("保留彩色原片"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        tr("开启后：RAW 拍摄时同步将零算法 DNG 原片写入相册，方便桌面端无损精修；关闭后仅保存轻量黑白成片。"),
+                        tr("保留彩色原片时，优先另存 DNG，无法保存 DNG 时另存相机 JPEG。"),
                         color = PlataColors.TextSecondary,
                         fontSize = 11.sp,
                         lineHeight = 15.sp

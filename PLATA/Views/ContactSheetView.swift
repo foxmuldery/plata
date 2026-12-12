@@ -359,7 +359,10 @@ struct ContactSheetView: View {
     }
 
     private func openFrameInDarkroom(roll: SuperSnapRoll, frame: SuperSnapFrame) {
-        let img = rollStore.fullImage(for: frame) ?? PlataStarterPhoto.create()
+        guard let img = rollStore.fullImage(for: frame) else {
+            showToast(l10n.tr("底片读取失败或文件超限"))
+            return
+        }
         let stock = recipeStore.stocks.first(where: { $0.id == roll.stockId }) ?? recipeStore.selectedStock
         let filter = OpticalColorFilter(rawValue: roll.filterRawValue) ?? .off
         onSendToDarkroom(img, stock, filter)
@@ -369,17 +372,16 @@ struct ContactSheetView: View {
         isExportingPoster = true
         HapticEngine.shared.darkroomExposeStart()
         Task {
-            let poster = ContactSheetPosterRenderer.render(roll: roll) { frame in
-                rollStore.thumbnailImage(for: frame)
-            }
             do {
-                let meta = PrintExportMetadata(
-                    stockCode: roll.stockCode,
-                    filterCode: roll.filterRawValue,
-                    toningCode: "SILVER",
-                    preset: .archiveFull
-                )
-                try await MonochromeEngine.shared.saveToPhotoLibrary(poster, metadata: meta)
+                let meta = PrintExportMetadata(stockCode: roll.stockCode, filterCode: roll.filterRawValue,
+                                               toningCode: "SILVER", preset: .archiveFull)
+                for start in stride(from: 0, to: roll.frames.count, by: 36) {
+                    try Task.checkCancellation()
+                    var page = roll
+                    page.frames = Array(roll.frames[start..<min(start + 36, roll.frames.count)])
+                    let poster = ContactSheetPosterRenderer.render(roll: page) { rollStore.thumbnailImage(for: $0) }
+                    try await MonochromeEngine.shared.saveToPhotoLibrary(poster, metadata: meta)
+                }
                 await MainActor.run {
                     HapticEngine.shared.darkroomExposeComplete()
                     SoundEngine.shared.playDarkroomComplete()

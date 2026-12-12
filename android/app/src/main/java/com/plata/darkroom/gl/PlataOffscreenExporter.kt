@@ -262,7 +262,7 @@ object PlataOffscreenExporter {
         }
 
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "Ag47_${params.baseRecipeName.replace(" ", "_")}_$stamp.jpg"
+        val fileName = "Ag47_${params.baseRecipeName.replace(" ", "_")}_${stamp}_${java.util.UUID.randomUUID()}.jpg"
 
         val printsDir = File(context.cacheDir, "prints").apply { if (!exists()) mkdirs() }
         val shareFile = File(printsDir, fileName)
@@ -1102,59 +1102,51 @@ object PlataOffscreenExporter {
         }
     }
 
-    private fun saveToMediaStore(context: Context, sourceFile: File, fileName: String): Uri? {
-        return runCatching {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Ag47")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
+    private fun saveToMediaStore(context: Context, sourceFile: File, fileName: String): Uri? =
+        publishJpeg(context, fileName) { out -> sourceFile.inputStream().use { it.copyTo(out) == sourceFile.length() } }
+
+    /** Commit only after a non-empty JPEG has been written and the stream has closed successfully. */
+    internal fun publishJpeg(context: Context, fileName: String, encode: (java.io.OutputStream) -> Boolean): Uri? {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= 29) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Ag47")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
             }
+        }
+        var pending: Uri? = null
+        return try {
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-            var bytesCopied = 0L
-            val outStream = resolver.openOutputStream(uri)
-            if (outStream == null) {
-                runCatching { resolver.delete(uri, null, null) }
-                return null
+            pending = uri
+            val stream = resolver.openOutputStream(uri) ?: return null
+            stream.use { dest ->
+                val counted = object : java.io.FilterOutputStream(dest) {
+                    var count = 0L
+                    override fun write(b: Int) { out.write(b); count++ }
+                    override fun write(b: ByteArray, off: Int, len: Int) { out.write(b, off, len); count += len }
+                }
+                if (!encode(counted) || counted.count == 0L) return null
+                counted.flush()
             }
-            try {
-                outStream.use { out ->
-                    sourceFile.inputStream().use { input ->
-                        bytesCopied = input.copyTo(out)
-                    }
-                    out.flush()
-                }
-                if (bytesCopied <= 0L) {
-                    runCatching { resolver.delete(uri, null, null) }
-                    return null
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val complete = ContentValues().apply {
-                        put(MediaStore.Images.Media.IS_PENDING, 0)
-                    }
-                    val updatedRows = resolver.update(uri, complete, null, null)
-                    if (updatedRows <= 0) {
-                        runCatching { resolver.delete(uri, null, null) }
-                        return null
-                    }
-                }
-                uri
-            } catch (t: Throwable) {
-                runCatching { resolver.delete(uri, null, null) }
-                throw t
+            if (Build.VERSION.SDK_INT >= 29) {
+                val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                if (resolver.update(uri, done, null, null) != 1) return null
             }
-        }.getOrNull()
+            pending = null
+            uri
+        } catch (_: Exception) { null } finally {
+            pending?.let { runCatching { resolver.delete(it, null, null) } }
+        }
     }
 
-    /**
-     * Strictly encodes and writes a standalone bitmap (e.g. 1440x1920 Darkroom Recipe Card)
-     * using atomic temp-file staging, verified `Bitmap.compress()` + non-zero size, and
-     * mandatory non-null MediaStore URI when `saveToGallery == true`.
-     * Throws IOException and cleans up orphan files on any write failure.
-     */
+    fun archiveCameraJpeg(context: Context, bytes: ByteArray): Boolean =
+        publishJpeg(context, "Ag47_COLOR_${java.util.UUID.randomUUID()}.jpg") { out ->
+            out.write(bytes)
+            bytes.isNotEmpty()
+        } != null
+
     fun saveStandaloneBitmapToGallery(
         context: Context,
         bitmap: Bitmap,
@@ -1164,7 +1156,7 @@ object PlataOffscreenExporter {
     ): PrintExportResult {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val safePrefix = fileNamePrefix.replace(Regex("[^A-Za-z0-9_\\-]"), "_").take(24)
-        val fileName = "${safePrefix}_$stamp.jpg"
+        val fileName = "${safePrefix}_${stamp}_${java.util.UUID.randomUUID()}.jpg"
         val printsDir = File(context.cacheDir, "prints").apply { if (!exists()) mkdirs() }
         val tempFile = File(printsDir, ".tmp_${System.nanoTime()}_$fileName")
         val shareFile = File(printsDir, fileName)

@@ -11,6 +11,7 @@ import WidgetKit
 @MainActor
 final class Ag47EcosystemBridge {
     static let shared = Ag47EcosystemBridge()
+    private var galleryRevision = 0
 
     /// [P0-3a 修复] 轻量级 Sendable 缩略图烘焙输入源：
     /// - 真实底片仅传递磁盘 `URL`，杜绝在 `@MainActor` 上同步读取并持有 12 张全尺寸 `UIImage` 位图；
@@ -178,7 +179,8 @@ final class Ag47EcosystemBridge {
         }
 
         let manifest = Ag47GalleryManifest(updatedAt: Date(), items: manifestItems)
-        Ag47SharedStore.write(manifest, to: Ag47AppGroup.galleryManifestURL(baseURL: rootURL))
+        galleryRevision &+= 1
+        let revision = galleryRevision
 
         let keepFilenames = Set(manifestItems.map(\.thumbFilename))
         let maxEdge = maxThumbLongEdge
@@ -211,8 +213,11 @@ final class Ag47EcosystemBridge {
                     }
                 }
             }
-            Self.evictStaleThumbnails(in: thumbsDir, keepFilenames: keepFilenames, maxFiles: maxFiles)
             await MainActor.run {
+                guard self.galleryRevision == revision,
+                      keepFilenames.allSatisfy({ FileManager.default.fileExists(atPath: thumbsDir.appendingPathComponent($0).path) }),
+                      Ag47SharedStore.write(manifest, to: Ag47AppGroup.galleryManifestURL(baseURL: rootURL)) else { return }
+                Self.evictStaleThumbnails(in: thumbsDir, keepFilenames: keepFilenames, maxFiles: maxFiles)
                 if baseURL == nil {
                     WidgetCenter.shared.reloadTimelines(ofKind: Ag47AppGroup.galleryWidgetKind)
                 }

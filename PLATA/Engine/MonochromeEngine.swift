@@ -1251,69 +1251,77 @@ final class MonochromeEngine: @unchecked Sendable {
             }
         }
 
-        // 【伴生原片串行保活归档】黑白主成片落盘后，通过串行限流队列 + 后台保活令牌持久化 DNG（优先）或全彩 sRGB JPEG
-        enqueueCompanionOriginalArchiveIfNeeded(
-            metadata: metadata,
-            pairedRawDNG: pairedRawDNG,
-            pairedColorOriginal: pairedColorOriginal
-        )
+        if let data = pairedRawDNG, !data.isEmpty {
+            await stageOriginal(data, raw: true, code: metadata.stockCode)
+        } else if let original = pairedColorOriginal {
+            guard let data = encodeColorManagedSRGBJPEG(original, quality: 0.94, metadata: metadata) else {
+                LaunchDiagnosticsLogger.shared.log(category: "Photos", level: .error, "Original JPEG encoding failed")
+                return
+            }
+            await stageOriginal(data, raw: false, code: metadata.stockCode)
+        }
     }
 
-    private func enqueueCompanionOriginalArchiveIfNeeded(
-        metadata: PrintExportMetadata,
-        pairedRawDNG: Data?,
-        pairedColorOriginal: UIImage?
-    ) {
-        let safeCode = metadata.stockCode.replacingOccurrences(of: " ", with: "_")
-        if let dngData = pairedRawDNG, !dngData.isEmpty {
-            let rawFilename = "Ag47_RAW_\(safeCode).dng"
-            Task {
-                await self.companionArchiveQueue.enqueue {
-                    await Self.runWithBackgroundProtection(name: "Ag47.ArchiveDNG") {
-                        do {
-                            try await PHPhotoLibrary.shared().performChanges {
-                                let rawReq = PHAssetCreationRequest.forAsset()
-                                let rawOpts = PHAssetResourceCreationOptions()
-                                rawOpts.uniformTypeIdentifier = UTType.rawImage.identifier
-                                rawOpts.originalFilename = rawFilename
-                                rawReq.addResource(with: .photo, data: dngData, options: rawOpts)
-                            }
-                        } catch {
-                            LaunchDiagnosticsLogger.shared.log(
-                                category: "Photos",
-                                level: .warning,
-                                "Standalone DNG archive skipped: \(error.localizedDescription)"
-                            )
-                        }
+    private static var originalDirectory: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("Ag47OriginalQueue", isDirectory: true)
+    }
+
+    // Queued work retains only URLs. PhotoKit consumes each staged file when import succeeds.
+    private func stageOriginal(_ data: Data, raw: Bool, code: String) async {
+        guard !data.isEmpty else { return }
+        let safe = code.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: " ", with: "_")
+        let name = "Ag47_\(raw ? "RAW" : "COLOR")_\(safe)_\(UUID().uuidString).\(raw ? "dng" : "jpg")"
+        let url = Self.originalDirectory.appendingPathComponent(name)
+        do {
+            var directory = Self.originalDirectory
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var options = URLResourceValues()
+            options.isExcludedFromBackup = true
+            try directory.setResourceValues(options)
+            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            await enqueueOriginal(url)
+        } catch {
+            // Under disk pressure keep the synchronous, in-memory import as a last resort.
+            await Self.importOriginal(url, data: data)
+        }
+    }
+
+    func resumePendingOriginals() async {
+        let status = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        guard status == .authorized || status == .limited,
+              let files = try? FileManager.default.contentsOfDirectory(at: Self.originalDirectory,
+                  includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return }
+        for file in files where file.lastPathComponent.hasPrefix("Ag47_") && ["dng", "jpg"].contains(file.pathExtension) {
+            await enqueueOriginal(file)
+        }
+    }
+
+    private func enqueueOriginal(_ file: URL) async {
+        await companionArchiveQueue.enqueue {
+            guard FileManager.default.fileExists(atPath: file.path) else { return }
+            await Self.importOriginal(file, data: nil)
+        }
+    }
+
+    private static func importOriginal(_ file: URL, data: Data?) async {
+        await runWithBackgroundProtection(name: "Ag47.ArchiveOriginal") {
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    let request = PHAssetCreationRequest.forAsset()
+                    let options = PHAssetResourceCreationOptions()
+                    options.originalFilename = file.lastPathComponent
+                    options.uniformTypeIdentifier = (file.pathExtension == "dng" ? UTType.rawImage : UTType.jpeg).identifier
+                    if let data {
+                        request.addResource(with: .photo, data: data, options: options)
+                    } else {
+                        options.shouldMoveFile = true
+                        request.addResource(with: .photo, fileURL: file, options: options)
                     }
                 }
-            }
-        } else if let colorOriginal = pairedColorOriginal {
-            let colorFilename = "Ag47_COLOR_\(safeCode).jpg"
-            Task {
-                await self.companionArchiveQueue.enqueue { [self] in
-                    await Self.runWithBackgroundProtection(name: "Ag47.ArchiveColorOriginal") {
-                        let colorData: Data? = autoreleasepool {
-                            self.encodeColorManagedSRGBJPEG(colorOriginal, quality: 0.94, metadata: metadata)
-                        }
-                        guard let colorData else { return }
-                        do {
-                            try await PHPhotoLibrary.shared().performChanges {
-                                let colorReq = PHAssetCreationRequest.forAsset()
-                                let colorOpts = PHAssetResourceCreationOptions()
-                                colorOpts.uniformTypeIdentifier = UTType.jpeg.identifier
-                                colorOpts.originalFilename = colorFilename
-                                colorReq.addResource(with: .photo, data: colorData, options: colorOpts)
-                            }
-                        } catch {
-                            LaunchDiagnosticsLogger.shared.log(
-                                category: "Photos",
-                                level: .warning,
-                                "Standalone color original archive skipped: \(error.localizedDescription)"
-                            )
-                        }
-                    }
-                }
+                if data == nil { try? FileManager.default.removeItem(at: file) }
+            } catch {
+                LaunchDiagnosticsLogger.shared.log(category: "Photos", level: .warning,
+                    "Companion archive failed: \(error.localizedDescription)")
             }
         }
     }

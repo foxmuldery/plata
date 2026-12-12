@@ -354,7 +354,20 @@ class PlataSensitometryTest {
         // Verify Paper Box 24 & Self-Timer cycle
         assertEquals(5, com.plata.darkroom.data.RecipeRepository.MAX_FREE_PRINTS)
         assertEquals(setOf("mono_m", "street_400", "street_hc"), com.plata.darkroom.data.RecipeRepository.FREE_BUILTIN_STOCK_IDS)
-        assertFalse(com.plata.darkroom.data.RecipeRepository.PAYWALL_ENABLED)
+        assertEquals(BuildConfig.PAYWALL_ENABLED, com.plata.darkroom.data.RecipeRepository.PAYWALL_ENABLED)
+        when (BuildConfig.DISTRIBUTION_CHANNEL) {
+            "direct" -> {
+                assertTrue(BuildConfig.ENABLE_LICENSE_CODE)
+                assertTrue(BuildConfig.ENABLE_SELF_UPDATER)
+                assertFalse(BuildConfig.PAYWALL_ENABLED) // Current beta entitlement policy
+            }
+            "play" -> {
+                assertFalse(BuildConfig.ENABLE_LICENSE_CODE)
+                assertFalse(BuildConfig.ENABLE_SELF_UPDATER)
+                assertFalse(BuildConfig.PAYWALL_ENABLED) // No Play Billing purchase/restore yet
+            }
+            else -> error("Unknown distribution channel")
+        }
         assertEquals(SelfTimerMode.SEC_3, SelfTimerMode.OFF.next())
         assertEquals(SelfTimerMode.SEC_10, SelfTimerMode.SEC_3.next())
         assertEquals(SelfTimerMode.SEC_30, SelfTimerMode.SEC_10.next())

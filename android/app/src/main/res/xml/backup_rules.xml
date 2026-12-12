@@ -1,0 +1,5 @@
+<full-backup-content>
+    <exclude domain="file" path="negatives" />
+    <exclude domain="file" path="negatives_staging" />
+    <exclude domain="file" path="SuperSnapRolls" />
+</full-backup-content>

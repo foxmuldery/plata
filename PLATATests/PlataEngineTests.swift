@@ -5,6 +5,42 @@ import XCTest
 @testable import PLATA
 
 final class PlataEngineTests: XCTestCase {
+    @MainActor
+    func testRollWriteFailureAndLateFrameDoNotAdvanceCounter() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = SuperSnapRollStore(directory: root)
+        let stock = try XCTUnwrap(FilmStock.builtInStocks.first)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { ctx in
+            ctx.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+        let folder = root.appendingPathComponent("SuperSnapRolls")
+        let index = folder.appendingPathComponent("rolls_manifest_v1.json")
+        let first = store.activeRoll.id
+        func record() async -> Bool {
+            await store.appendShot(image: image, stock: stock, filter: .off, focusStop: .inf,
+                shutterLabel: "1/15", iso: 400, evBias: 0, rollDegrees: 0, isBlurWarning: true,
+                expectedRoll: first) != nil
+        }
+        try fm.createDirectory(at: index, withIntermediateDirectories: true)
+        let failed = await record()
+        XCTAssertFalse(failed)
+        XCTAssertTrue(store.activeRoll.frames.isEmpty)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: folder.path), [index.lastPathComponent])
+        try fm.removeItem(at: index)
+        for _ in 0..<24 {
+            let written = await record()
+            XCTAssertTrue(written)
+        }
+        let late = await record()
+        XCTAssertFalse(late)
+        let reopened = SuperSnapRollStore(directory: root)
+        XCTAssertTrue(reopened.activeRoll.frames.isEmpty)
+        XCTAssertEqual(reopened.developedRolls.first?.frames.count, 24)
+        XCTAssertEqual(reopened.developedRolls.first?.frames.last?.isBlurWarning, true)
+    }
+
 
     func testOpticalColorFilterWeightsSumToOne() {
         for filter in OpticalColorFilter.allCases {
@@ -129,6 +165,8 @@ final class PlataEngineTests: XCTestCase {
         let p3RedSafe   = SensitometryMath.displayP3ToLinearSRGBSafe(SIMD3<Float>(1, 0, 0))
         XCTAssertGreaterThanOrEqual(p3GreenSafe.x, 0.0)
         XCTAssertGreaterThanOrEqual(p3RedSafe.y, 0.0)
+        XCTAssertEqual(p3RedSafe.x, 1)
+        XCTAssertEqual(p3GreenSafe.y, 1)
 
         let greenThroughR25 = SensitometryMath.mixSpectralWithFilter(
             linearRGB: p3GreenSafe,
