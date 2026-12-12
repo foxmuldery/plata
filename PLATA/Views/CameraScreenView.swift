@@ -902,7 +902,8 @@ struct CameraScreenView: View {
                             showHighlightZebra: meterOverlay == .zebra,
                             showZoneMap: meterOverlay == .zoneMap,
                             opticalApertureMode: .balanced,
-                            opticalFocusPoint: opticalFocusPoint
+                            opticalFocusPoint: opticalFocusPoint,
+                            isoNoiseFactor: MonochromeRenderConfig.normalizedLiveISO(camera.currentISO)
                         )
                     )
 

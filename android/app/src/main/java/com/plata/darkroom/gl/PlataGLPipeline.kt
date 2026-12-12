@@ -40,6 +40,11 @@ class PlataGLPipeline(private val supportOes: Boolean) {
     private var bypassProgramOes = 0
     private var baseProgram2D = 0
     private var baseProgramOes = 0
+    // 每个链接程序有各自的 location；只在链接后查找，不在取景的每帧做字符串查询。
+    private var inputSampling2D = -1
+    private var inputUvBounds2D = -1
+    private var inputSamplingOes = -1
+    private var inputUvBoundsOes = -1
     private var blurProgram = 0
     private var compositeProgram = 0
 
@@ -114,6 +119,14 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         if (supportOes) {
             bypassProgramOes = createProgram(PlataShaders.VERTEX_SHADER, PlataShaders.buildBypassFragmentShader(true))
             baseProgramOes = createProgram(PlataShaders.VERTEX_SHADER, PlataShaders.buildBasePassFragmentShader(true))
+        }
+        if (baseProgram2D != 0) {
+            inputSampling2D = GLES30.glGetUniformLocation(baseProgram2D, "uInputSampling")
+            inputUvBounds2D = GLES30.glGetUniformLocation(baseProgram2D, "uInputUvBounds")
+        }
+        if (baseProgramOes != 0) {
+            inputSamplingOes = GLES30.glGetUniformLocation(baseProgramOes, "uInputSampling")
+            inputUvBoundsOes = GLES30.glGetUniformLocation(baseProgramOes, "uInputUvBounds")
         }
         blurProgram = createProgram(PlataShaders.FULLSCREEN_VERTEX_SHADER, PlataShaders.BLUR_PASS_FRAGMENT_SHADER)
         compositeProgram = createProgram(PlataShaders.FULLSCREEN_VERTEX_SHADER, PlataShaders.COMPOSITE_PASS_FRAGMENT_SHADER)
@@ -353,6 +366,49 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             else -> params.halationRadiusFrac
         }
         val effAcutance = if (isBlackMist) params.acutanceAmount * 0.48f else params.acutanceAmount
+        // #899 Optimization 3: Skip multi-pass live halation on everyday low-halation stocks (6 passes -> 2 passes);
+        // full halation always runs on CINE 250 / INFRA 400 / BM / ST and on every offscreen capture/export!
+        val halActive = if (isLivePreview) {
+            effHalGlow >= 0.22f || isBlackMist || isStarFilter
+        } else {
+            effHalGlow > 0.001f || isStarFilter
+        }
+
+        // Camera2 的 OES 缓冲物理上是横向；渲染器传入的宽/高会按界面方向交换。
+        // 着色器采样 UV 已过旋转矩阵，因此步长仍须使用实际纹理轴，不能使用输出窗口尺寸。
+        val texW = if (isExternalOes) max(srcWidth, srcHeight) else srcWidth
+        val texH = if (isExternalOes) min(srcWidth, srcHeight) else srcHeight
+        val sourceStepX = 1f / max(texW, 1)
+        val sourceStepY = 1f / max(texH, 1)
+        GLES30.glUniform4f(
+            if (isExternalOes) inputSamplingOes else inputSampling2D,
+            sourceStepX, sourceStepY,
+            if (isLivePreview && isExternalOes) params.isoNoiseFactor.coerceIn(0f, 1f) else 0f,
+            if (halActive) 1f else 0f
+        )
+        val halfX = sourceStepX * 0.5f
+        val halfY = sourceStepY * 0.5f
+        if (isExternalOes) {
+            // vTexCoord 已是 M*aTexCoord，M = SurfaceTexture*R*C。C 是居中 cover 子窗口，
+            // R 是绕中心的直角旋转，故 M([0,1]²) 始终包含于生产者有效窗。
+            // 只使用同帧 M 的可见子矩形，不依赖可能在旋转时被异步重读的界面方向。
+            // 不声称恢复 HAL 完整裁切窗：在可见图边最多牺牲约一个邻域纹素，避免读到边外填充。
+            val centerU = texMatrix[12] + 0.5f * (texMatrix[0] + texMatrix[4])
+            val centerV = texMatrix[13] + 0.5f * (texMatrix[1] + texMatrix[5])
+            val radiusU = 0.5f * (abs(texMatrix[0]) + abs(texMatrix[4]))
+            val radiusV = 0.5f * (abs(texMatrix[1]) + abs(texMatrix[5]))
+            if (!centerU.isFinite() || !centerV.isFinite() || !radiusU.isFinite() || !radiusV.isFinite()) return false
+            val minU = (centerU - radiusU).coerceIn(0f, 1f)
+            val minV = (centerV - radiusV).coerceIn(0f, 1f)
+            val maxU = (centerU + radiusU).coerceIn(0f, 1f)
+            val maxV = (centerV + radiusV).coerceIn(0f, 1f)
+            // 极窄有效窗最多收缩至中点，保证 clamp 的上下限不倒置。
+            val insetU = min(halfX, (maxU - minU) * 0.5f)
+            val insetV = min(halfY, (maxV - minV) * 0.5f)
+            GLES30.glUniform4f(inputUvBoundsOes, minU + insetU, minV + insetV, maxU - insetU, maxV - insetV)
+        } else {
+            GLES30.glUniform4f(inputUvBounds2D, halfX, halfY, 1f - halfX, 1f - halfY)
+        }
 
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(baseProg, "uSpectralTileAndTau"),
@@ -384,13 +440,6 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         drawQuad(quadBuffer)
 
         // PASS 2: Dual-Radius Separable 9-Tap Gaussian Halation Pyramid (1/4 narrow + 1/8 wide)
-        // #899 Optimization 3: Skip multi-pass live halation on everyday low-halation stocks (6 passes -> 2 passes);
-        // full halation always runs on CINE 250 / INFRA 400 / BM / ST and on every offscreen capture/export!
-        val halActive = if (isLivePreview) {
-            effHalGlow >= 0.22f || isBlackMist || isStarFilter
-        } else {
-            effHalGlow > 0.001f || isStarFilter
-        }
         if (halActive) {
             val qW = max(safeW / 4, 2)
             val qH = max(safeH / 4, 2)
@@ -582,6 +631,10 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         bypassProgramOes = 0
         baseProgram2D = 0
         baseProgramOes = 0
+        inputSampling2D = -1
+        inputUvBounds2D = -1
+        inputSamplingOes = -1
+        inputUvBoundsOes = -1
         blurProgram = 0
         compositeProgram = 0
     }
