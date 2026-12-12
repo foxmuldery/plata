@@ -87,7 +87,6 @@ import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.EnlargerHeadAssembly
 import com.plata.darkroom.ui.components.ExposeShutterButton
 import com.plata.darkroom.ui.components.KnurledVernierSlider
-import com.plata.darkroom.ui.components.LoupeScopeVectorIcon
 import com.plata.darkroom.ui.components.MachinedSlottedScrew
 import com.plata.darkroom.ui.components.OpticalGlassLensBead
 import com.plata.darkroom.ui.components.PaperToningSwitch

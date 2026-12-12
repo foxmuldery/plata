@@ -587,12 +587,4 @@ struct SuperSnapScreenView: View {
             }
         }
     }
-
-    private func parseShutterSeconds(_ label: String) -> Double {
-        let trimmed = label.replacingOccurrences(of: "s", with: "").trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("1/"), let denom = Double(trimmed.dropFirst(2)), denom > 0 {
-            return 1.0 / denom
-        }
-        return Double(trimmed) ?? (1.0 / 500.0)
-    }
 }
