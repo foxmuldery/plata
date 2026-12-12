@@ -1891,6 +1891,7 @@ struct CameraScreenView: View {
             }
 
             let vaultOk = await savedNegativeTask != nil
+            if vaultOk { confirmCapture(capture) }
             let meta = PrintExportMetadata(stockCode: stock.code, filterCode: filter.rawValue,
                                            toningCode: stock.params.toning.rawValue, preset: .archiveFull)
             let result = await MonochromeEngine.shared.saveCameraCapture(
@@ -1898,10 +1899,7 @@ struct CameraScreenView: View {
                 colorOriginal: keepColorOriginal ? rawNegative : nil,
                 rawDNG: keepColorOriginal ? bundle.rawDNGData : nil
             )
-            if vaultOk || result.print == .saved {
-                rollFrameCounter = rollFrameCounter % 36 + 1
-                if previewSequence == capture.sequence { triggerPrintQuickPulse() }
-            }
+            if !vaultOk && result.print == .saved { confirmCapture(capture) }
             let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
             LaunchDiagnosticsLogger.shared.log(category: "Capture",
                 level: result.print == .saved && vaultOk && result.original != .failed ? .info : .warning,
@@ -1933,6 +1931,11 @@ struct CameraScreenView: View {
                 showStatus(l10n.tr("底片保存失败，请重试"))
             }
         }
+    }
+
+    private func confirmCapture(_ capture: NegativeVault.Capture) {
+        rollFrameCounter = rollFrameCounter % 36 + 1
+        if previewSequence == capture.sequence { triggerPrintQuickPulse() }
     }
 
     private nonisolated static func makeFastMiniThumb(_ source: UIImage, maxEdge: CGFloat) -> UIImage {
