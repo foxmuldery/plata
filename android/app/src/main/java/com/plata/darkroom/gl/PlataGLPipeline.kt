@@ -353,6 +353,25 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             else -> params.halationRadiusFrac
         }
         val effAcutance = if (isBlackMist) params.acutanceAmount * 0.48f else params.acutanceAmount
+        // #899 Optimization 3: Skip multi-pass live halation on everyday low-halation stocks (6 passes -> 2 passes);
+        // full halation always runs on CINE 250 / INFRA 400 / BM / ST and on every offscreen capture/export!
+        val halActive = if (isLivePreview) {
+            effHalGlow >= 0.22f || isBlackMist || isStarFilter
+        } else {
+            effHalGlow > 0.001f || isStarFilter
+        }
+
+        // Camera2 的 OES 缓冲物理上是横向；渲染器传入的宽/高会按界面方向交换。
+        // 着色器采样 UV 已过旋转矩阵，因此步长仍须使用实际纹理轴，不能使用输出窗口尺寸。
+        val texW = if (isExternalOes) max(srcWidth, srcHeight) else srcWidth
+        val texH = if (isExternalOes) min(srcWidth, srcHeight) else srcHeight
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(baseProg, "uInputSampling"),
+            1f / max(texW, 1),
+            1f / max(texH, 1),
+            if (isLivePreview && isExternalOes) params.isoNoiseFactor.coerceIn(0f, 1f) else 0f,
+            if (halActive) 1f else 0f
+        )
 
         GLES30.glUniform4f(
             GLES30.glGetUniformLocation(baseProg, "uSpectralTileAndTau"),
@@ -384,13 +403,6 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         drawQuad(quadBuffer)
 
         // PASS 2: Dual-Radius Separable 9-Tap Gaussian Halation Pyramid (1/4 narrow + 1/8 wide)
-        // #899 Optimization 3: Skip multi-pass live halation on everyday low-halation stocks (6 passes -> 2 passes);
-        // full halation always runs on CINE 250 / INFRA 400 / BM / ST and on every offscreen capture/export!
-        val halActive = if (isLivePreview) {
-            effHalGlow >= 0.22f || isBlackMist || isStarFilter
-        } else {
-            effHalGlow > 0.001f || isStarFilter
-        }
         if (halActive) {
             val qW = max(safeW / 4, 2)
             val qH = max(safeH / 4, 2)

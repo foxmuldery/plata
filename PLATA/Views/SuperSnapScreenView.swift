@@ -229,7 +229,8 @@ struct SuperSnapScreenView: View {
                                 pan: .zero,
                                 grainSeed: 19.0,
                                 maxAutoGain: OpticalPreferences.shared.activeMaxAutoGain,
-                                useSpectralLUT: OpticalPreferences.shared.spectralEngineEnabled
+                                useSpectralLUT: OpticalPreferences.shared.spectralEngineEnabled,
+                                isoNoiseFactor: MonochromeRenderConfig.normalizedLiveISO(camera.currentISO)
                             )
                         )
                         .opacity(0.82)

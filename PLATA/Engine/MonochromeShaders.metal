@@ -6,7 +6,7 @@ struct VertexOut {
     float2 uv;
 };
 
-/// 256-byte strictly 16-byte aligned uniform block shared identically between Swift and MSL.
+/// 272-byte strictly 16-byte aligned uniform block shared identically between Swift and MSL.
 struct MonochromeUniforms {
     float4 filmWeightsAndGain;   // xyz: emulsion linear sRGB weights, w: maxAutoGain (12.0 soft / 1.0 raw)
     float4 filterTransAndP3;     // xyz: optical filter linear transmission, w: isDisplayP3 (0 or 1)
@@ -24,7 +24,12 @@ struct MonochromeUniforms {
     float4 emulsionCraft;        // x: filmSoftness (0..0.45), y: callierQ (0..0.38), z: grainMorphology (0=tab..1=cubic), w: showZebra (0/1)
     float4 darkroomCraft;        // x: chemistryMode (0=STD,1=2-BATH,2=2-TRAY,3=SPLIT), y: showZoneMap (0/1), z: tpdfDither (0/1), w: reserved
     float4 opticalAperture;      // x: shallowBokehStrength (0..1), yz: normalized focusPoint UV, w: deepClarityBoost (0..0.35)
+    float4 liveNoiseAndPadding; // x: 实时 ISO 噪声因子；yzw: 共享 ABI 显式保留
 };
+
+static_assert(sizeof(MonochromeUniforms) == 272, "Monochrome uniform size");
+static_assert(alignof(MonochromeUniforms) == 16, "Monochrome uniform alignment");
+static_assert(__builtin_offsetof(MonochromeUniforms, liveNoiseAndPadding) == 256, "Live ISO uniform offset");
 
 struct BlurUniforms {
     float2 texelStep;
@@ -436,6 +441,27 @@ fragment float4 plataBypassFragment(
     return float4(photoTex.sample(linSampler, uv).rgb, 1.0f);
 }
 
+// 红外叶绿素判别必须同时满足绝对亮度和净绿光余量。暗部半影区中，
+// 绿噪的绝对能量很低，除以近零色度分母却会伪装成高饱和；0.045 保证分母稳定。
+static inline float infraredExposure(float baseExposureLin, float3 centerLin, float3 chromaAvgLin, float isoNoiseFactor) {
+    float rgbSum = centerLin.r + centerLin.g + centerLin.b + 0.02f;
+    float skyExcess = max(centerLin.b - max(centerLin.r, centerLin.g * 0.96f), 0.0f) / rgbSum;
+    float skyMask = smoothstep(0.03f, 0.28f, skyExcess);
+    float rec709Luma = dot(centerLin, float3(0.2126f, 0.7152f, 0.0722f));
+    float lumaLo = mix(0.028f, 0.058f, isoNoiseFactor);
+    float lumaHi = mix(0.110f, 0.165f, isoNoiseFactor);
+    float shadowLumaGate = smoothstep(lumaLo, lumaHi, rec709Luma);
+    float greenDominance = chromaAvgLin.g - max(chromaAvgLin.r * 0.88f, chromaAvgLin.b * 1.08f);
+    float greenGate = smoothstep(mix(0.012f, 0.028f, isoNoiseFactor),
+                                 mix(0.065f, 0.095f, isoNoiseFactor), greenDominance);
+    float maxChannel = max(chromaAvgLin.r, max(chromaAvgLin.g, chromaAvgLin.b));
+    float relativeGreen = clamp(greenDominance / (maxChannel + 0.045f), 0.0f, 1.0f);
+    float woodMask = shadowLumaGate * greenGate * smoothstep(0.035f, 0.22f, relativeGreen);
+    // 与 GLES 共用 1.60：日光树叶维持高亮，静态暗房固定 ISO 因子为 0；纯乘法不抬升黑位。
+    constexpr float woodStrength = 1.60f;
+    return (baseExposureLin * mix(1.0f, 0.14f, skyMask)) * exp2(woodMask * woodStrength * 1.75f);
+}
+
 // MARK: - Pass 1: Linearize -> Spectral x Filter -> H&D Curve + Local Slope dY/dEV + Halation Energy (RGBA16Float)
 
 fragment float4 plataBasePassFragment(
@@ -463,18 +489,27 @@ fragment float4 plataBasePassFragment(
         u.filmWeightsAndGain.w
     );
 
-    // 720nm Infrared Silver Emulsion mode (INFRA 400: spectralTileAndTau.x < -1.5):
-    // Suppresses blue sky/water deeply while modeling chlorophyll Wood Effect reflectance on sunlit green foliage.
-    if (u.spectralTileAndTau.x < -1.5f) {
-        float rgbSum = rgbLin.r + rgbLin.g + rgbLin.b + 0.02f;
-        float skyExcess = max(rgbLin.b - max(rgbLin.r, rgbLin.g * 0.96f), 0.0f) / rgbSum;
-        float skyMask = smoothstep(0.03f, 0.28f, skyExcess);
-        L_lin *= mix(1.0f, 0.14f, skyMask);
-
-        float leafExcess = max(rgbLin.g - max(rgbLin.r * 0.82f, rgbLin.b * 1.15f), 0.0f) / rgbSum;
-        float warmGuard = 1.0f - smoothstep(0.95f, 1.30f, rgbLin.r / max(rgbLin.g, 0.01f));
-        float foliageMask = smoothstep(0.035f, 0.22f, leafExcess) * warmGuard;
-        L_lin = min(L_lin + foliageMask * (0.14f + 2.35f * rgbLin.g), 1.65f);
+    bool isInfrared = u.spectralTileAndTau.x < -1.5f;
+    bool halationActive = u.toneHighAndReserved.w > 0.5f;
+    float isoNoiseFactor = clamp(u.liveNoiseAndPadding.x, 0.0f, 1.0f);
+    float3 nearbyLin[4];
+    float3 chromaAvgLin = rgbLin;
+    if (isInfrared || halationActive) {
+        // 4:2:0 预览的色度分辨率低于亮度；边缘色度错位和单像素彩噪会跳动。
+        // 在源纹理像素中心范围内取十字邻域，仅给伍德效应做色度分类，主干曝光仍取中心像素。
+        float2 texel = 1.0f / max(u.sizes.xy, float2(1.0f));
+        float2 edge = 0.5f * texel;
+        constexpr float2 dirs[4] = {float2(0.0f, -1.0f), float2(0.0f, 1.0f),
+                                    float2(1.0f, 0.0f), float2(-1.0f, 0.0f)};
+        for (int i = 0; i < 4; ++i) {
+            float2 neighborUV = clamp(uv + dirs[i] * texel, edge, 1.0f - edge);
+            nearbyLin[i] = displayP3ToLinearSRGBSafe(photoTex.sample(linSampler, neighborUV).rgb,
+                                                          u.filterTransAndP3.w > 0.5f);
+        }
+        if (isInfrared) {
+            chromaAvgLin = 0.5f * rgbLin + 0.125f * (nearbyLin[0] + nearbyLin[1] + nearbyLin[2] + nearbyLin[3]);
+            L_lin = infraredExposure(L_lin, rgbLin, chromaAvgLin, isoNoiseFactor);
+        }
     }
 
     // True pre-curve radiometric EV relative to Zone V (18% middle gray) for Ansel Adams Zone 0-X & Edge-Lock
@@ -482,9 +517,8 @@ fragment float4 plataBasePassFragment(
 
     // Stage 2b: Physical Linear Pre-Curve Local Dodge & Burn (L' = L * 2^deltaEV; zero sRGB gray mud!)
     float dbDeltaEV = evalDodgeBurnDeltaEV(uv, rawZoneEV, db);
-    if (abs(dbDeltaEV) > 1e-4f) {
-        L_lin = L_lin * exp2(dbDeltaEV);
-    }
+    float localExposureGain = abs(dbDeltaEV) > 1e-4f ? exp2(dbDeltaEV) : 1.0f;
+    L_lin *= localExposureGain;
 
     float chemMode = u.darkroomCraft.x;
     float2 hdAndSlope;
@@ -525,9 +559,24 @@ fragment float4 plataBasePassFragment(
         hdAndSlope = evalHDCurveAndSlopeWithBias(L_lin, u, 0.0f);
     }
 
-    // Extract highlight energy from Stage 2 linear exposure L_lin BEFORE H&D shoulder compression
-    float halThresh = u.halationAndZoom.x;
-    float halEnergy = smoothstep(halThresh, halThresh + 0.35f, L_lin);
+    // 线性域萤火夹紧仅约束光晕提取：孤立热噪不能越过邻域上限后被
+    // sRGB 的 12.92× 暗段斜率放大；成片中心曝光和真实多像素高光不被邻域模糊。
+    float halEnergy = 0.0f;
+    if (halationActive) {
+        float neighborMax = 0.0f;
+        for (int i = 0; i < 4; ++i) {
+            float3 sampleLin = nearbyLin[i];
+            float exposureLin = mixSpectral81WL(sampleLin, spectralAtlas, u.spectralTileAndTau,
+                                                u.filmWeightsAndGain.xyz, u.filterTransAndP3.xyz, u.filmWeightsAndGain.w);
+            if (isInfrared) {
+                exposureLin = infraredExposure(exposureLin, sampleLin, chromaAvgLin, isoNoiseFactor);
+            }
+            neighborMax = max(neighborMax, exposureLin * localExposureGain);
+        }
+        float clampedExposure = min(L_lin, neighborMax * 1.25f + 0.01f);
+        float halThresh = u.halationAndZoom.x;
+        halEnergy = smoothstep(halThresh, halThresh + 0.35f, clampedExposure);
+    }
 
     // .r = y_hd, .g = halation energy, .b = local H&D transfer slope dY/dEV, .a = true pre-curve Zone EV
     return float4(hdAndSlope.x, halEnergy, hdAndSlope.y, rawZoneEV);
@@ -645,14 +694,16 @@ fragment float4 plataCompositePassFragment(
                 if (s >= 0.0f) { blurSum += s * 0.18f; wTotal += 0.18f; }
             }
             float yBlur = blurSum / max(wTotal, 1e-4f);
-            dog = y - yBlur;
+            // 暗部信噪比不足时禁止锐化放大噪声；软限幅保留正常细节并约束边缘白线。
+            float rawDetail = y - yBlur;
+            dog = 0.08f * tanh(rawDetail / 0.08f);
             float midMask = 0.45f + 0.55f * (4.0f * y * (1.0f - y));
             float callierBell = exp(-pow((y - 0.42f) / 0.26f, 2.0f));
             float totalMicroContrast = (acutance * midMask + callierQ * 0.55f * callierBell + deepClarity * midMask) * (1.0f - cocWeight * 0.85f);
             if (u.darkroomCraft.x > 0.5f && u.darkroomCraft.x < 1.5f) {
                 totalMicroContrast += 0.10f * midMask;
             }
-            y = clamp(y + dog * totalMicroContrast, 0.0f, 1.0f);
+            y = clamp(y + dog * totalMicroContrast * smoothstep(0.03f, 0.16f, y), 0.0f, 1.0f);
         } else {
             // Tight 1-2 px kernel scaled to physical silver grain diameter for bidirectional halo clamping
             float mtfRadiusPx = max(u.grainParams.y * (shortEdge / 2600.0f), 0.85f);
@@ -711,7 +762,9 @@ fragment float4 plataCompositePassFragment(
 
             // Stage 3b: Adjacency DoG + Callier Q-Factor mid-density scattering micro-contrast
             float yBlur = blurSum / max(wTotal, 1e-4f);
-            dog = y - yBlur;
+            // 暗部信噪比不足时禁止锐化放大噪声；软限幅保留正常细节并约束边缘白线。
+            float rawDetail = y - yBlur;
+            dog = 0.08f * tanh(rawDetail / 0.08f);
             float midMask = 0.45f + 0.55f * (4.0f * y * (1.0f - y));
             // Callier Q bell peaks at medium silver density (D ~ 1.2-1.5 -> print y ~ 0.42), tapering to 0 at Dmin/Dmax
             float callierBell = exp(-pow((y - 0.42f) / 0.26f, 2.0f));
@@ -720,7 +773,7 @@ fragment float4 plataCompositePassFragment(
             if (u.darkroomCraft.x > 0.5f && u.darkroomCraft.x < 1.5f) {
                 totalMicroContrast += 0.10f * midMask;
             }
-            y = clamp(y + dog * totalMicroContrast, 0.0f, 1.0f);
+            y = clamp(y + dog * totalMicroContrast * smoothstep(0.03f, 0.16f, y), 0.0f, 1.0f);
         }
     }
 

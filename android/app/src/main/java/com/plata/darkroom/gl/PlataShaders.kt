@@ -89,6 +89,7 @@ uniform vec4 uSpectralTileAndTau;  // x: stockIdx (0..5 or -1), y: filterIdx (0.
 uniform vec4 uHdCore;              // x: blackFloor, y: whiteCeil, z: pivotEV, w: baseContrast
 uniform vec4 uHdCurveAndOffsets;   // x: nu, y: eps, z: gradeOffset, w: highlightsOffset
 uniform vec4 uShadowsAndHalThresh; // x: shadowsOffset, y: halationThresh
+uniform vec4 uInputSampling;       // xy: 源纹理单像素步长，z: 实时 ISO 噪声因子，w: 是否提取光晕
 uniform vec4 uDarkroomCraft;       // x: chemistryMode (0=STD,1=2-BATH,2=2-TRAY,3=SPLIT), y: showZoneMap, z: tpdfDither, w: reserved
 uniform vec4 uDbHeader;            // x: count (0..32), y: showMaskOverlay, z: sigmaRangeEV (0.90), w: reserved
 uniform vec4 uDb0[32];             // xy: p0, zw: p1 (normalized photo UV)
@@ -199,21 +200,19 @@ float evalHDCurveRaw(float L_lin, float blackFloor, float whiteCeil, float pivot
     return blackFloor + (whiteCeil - blackFloor) * yNorm;
 }
 
-void main() {
-    if (vTexCoord.x < 0.0 || vTexCoord.x > 1.0 || vTexCoord.y < 0.0 || vTexCoord.y > 1.0) {
-        fragColor = vec4(0.0, 0.0, 0.0, 0.0); // alpha 0 flags out-of-frame border safely in both F16 and RGBA8
-        return;
-    }
+// 邻域只参与木效应色相判定和光晕上限，不平滑中心锐度、亮度或胶片曝光。
+vec3 sampleInputLinear(vec2 uv) {
+    vec2 halfTexel = uInputSampling.xy * 0.5;
+    vec2 clampedUv = clamp(uv, halfTexel, vec2(1.0) - halfTexel);
+    return max(srgbEOTF3(texture(uTexture, clampedUv).rgb), vec3(0.0));
+}
 
-    vec3 raw = texture(uTexture, vTexCoord).rgb;
-    vec3 rgbLin = max(srgbEOTF3(raw), vec3(0.0));
-
-    // Stage 2: 81-Wavelength (380-780 nm) Continuous Spectral Atlas with 3-channel fallback
-    float L_lin;
+float emulsionExposure(vec3 rgbLin, vec3 chromaAvgLin, bool infra, float isoNoiseFactor) {
+    float baseExposureLin;
     if (uSpectralTileAndTau.w > 0.5 && uSpectralTileAndTau.x > -0.5) {
         float S = rgbLin.r + rgbLin.g + rgbLin.b;
         if (S <= 1e-6) {
-            L_lin = 0.0;
+            baseExposureLin = 0.0;
         } else {
             vec2 rg = clamp(rgbLin.rg / S, vec2(0.0), vec2(1.0));
             vec2 tileUv = (0.5 + rg * 63.0) / 64.0;
@@ -224,36 +223,71 @@ void main() {
             float q = texture(uSpectralAtlas, atlasUv).r;
             float tau81 = max(uSpectralTileAndTau.z, 1e-5);
             float autoGainFactor = min(1.0, uFilmWeightsAndGain.w * tau81);
-            L_lin = max(S * q * autoGainFactor, 0.0);
+            baseExposureLin = max(S * q * autoGainFactor, 0.0);
         }
     } else {
         vec3 wRaw = uFilmWeightsAndGain.xyz * uFilterTrans.xyz;
         float tau = wRaw.r + wRaw.g + wRaw.b;
         float gain = min(1.0 / max(tau, 1e-4), uFilmWeightsAndGain.w);
-        L_lin = max(dot(rgbLin, wRaw) * gain, 0.0);
+        baseExposureLin = max(dot(rgbLin, wRaw) * gain, 0.0);
     }
 
-    // 720nm Infrared Silver Emulsion mode (INFRA 400: uSpectralTileAndTau.x < -1.5):
-    // Deeply suppresses blue sky/water while modeling chlorophyll Wood Effect reflectance on green foliage.
-    if (uSpectralTileAndTau.x < -1.5) {
-        float rgbSum = rgbLin.r + rgbLin.g + rgbLin.b + 0.02;
-        float skyExcess = max(rgbLin.b - max(rgbLin.r, rgbLin.g * 0.96), 0.0) / rgbSum;
-        float skyMask = smoothstep(0.03, 0.28, skyExcess);
-        L_lin *= mix(1.0, 0.14, skyMask);
+    if (!infra) return baseExposureLin;
+    float rgbSum = rgbLin.r + rgbLin.g + rgbLin.b + 0.02;
+    float skyExcess = max(rgbLin.b - max(rgbLin.r, rgbLin.g * 0.96), 0.0) / rgbSum;
+    float skyMask = smoothstep(0.03, 0.28, skyExcess);
+    baseExposureLin *= mix(1.0, 0.14, skyMask);
 
-        float leafExcess = max(rgbLin.g - max(rgbLin.r * 0.82, rgbLin.b * 1.15), 0.0) / rgbSum;
-        float warmGuard = 1.0 - smoothstep(0.95, 1.30, rgbLin.r / max(rgbLin.g, 0.01));
-        float foliageMask = smoothstep(0.035, 0.22, leafExcess) * warmGuard;
-        L_lin = min(L_lin + foliageMask * (0.14 + 2.35 * rgbLin.g), 1.65);
+    // 中心像素的 Rec.709 亮度建立阴影门，高 ISO 时提高下限，避免抬升绿色噪声。
+    float rec709Luma = dot(rgbLin, vec3(0.2126, 0.7152, 0.0722));
+    float shadowLumaGate = smoothstep(mix(0.028, 0.058, isoNoiseFactor),
+                                     mix(0.110, 0.165, isoNoiseFactor), rec709Luma);
+    float greenDominance = chromaAvgLin.g - max(chromaAvgLin.r * 0.88, chromaAvgLin.b * 1.08);
+    float greenDominanceGate = smoothstep(mix(0.012, 0.028, isoNoiseFactor),
+                                         mix(0.065, 0.095, isoNoiseFactor), greenDominance);
+    float maxChannel = max(chromaAvgLin.r, max(chromaAvgLin.g, chromaAvgLin.b));
+    // 0.045 固定正则项限制近黑放大；先判绝对绿差，再用相对优势区分真实叶片。
+    float relativeGreenness = clamp(greenDominance / (maxChannel + 0.045), 0.0, 1.0);
+    float woodMask = shadowLumaGate * greenDominanceGate * smoothstep(0.035, 0.22, relativeGreenness);
+    const float woodStrength = 1.6;
+    // 只在中心真实曝光上乘曝光倍率，纯黑仍为黑，不注入亮度底座。
+    return baseExposureLin * exp2(woodMask * woodStrength * 1.75);
+}
+
+void main() {
+    if (vTexCoord.x < 0.0 || vTexCoord.x > 1.0 || vTexCoord.y < 0.0 || vTexCoord.y > 1.0) {
+        fragColor = vec4(0.0, 0.0, 0.0, 0.0); // F16 和 RGBA8 均保留中心越界标记。
+        return;
     }
+
+    vec3 rgbLin = sampleInputLinear(vTexCoord);
+    bool infra = uSpectralTileAndTau.x < -1.5;
+    bool wantsHalation = uInputSampling.w > 0.5;
+    float isoNoiseFactor = clamp(uInputSampling.z, 0.0, 1.0);
+    vec3 north;
+    vec3 south;
+    vec3 east;
+    vec3 west;
+    vec3 chromaAvgLin = rgbLin;
+    if (infra || wantsHalation) {
+        // 十字五点逐样本解码至线性域再混合，仅给色度门；不改变中心几何。
+        vec2 dx = vec2(uInputSampling.x, 0.0);
+        vec2 dy = vec2(0.0, uInputSampling.y);
+        north = sampleInputLinear(vTexCoord + dy);
+        south = sampleInputLinear(vTexCoord - dy);
+        east = sampleInputLinear(vTexCoord + dx);
+        west = sampleInputLinear(vTexCoord - dx);
+        if (infra) chromaAvgLin = rgbLin * 0.5 + (north + south + east + west) * 0.125;
+    }
+
+    float L_lin = emulsionExposure(rgbLin, chromaAvgLin, infra, isoNoiseFactor);
 
     // Stage 3: Darkroom Chemical Process (Standard / Two-Bath / Two-Tray / 3-Emulsion Split-Grade)
     float rawZoneEV  = log2(max(L_lin, 1e-5) / 0.18);
     // Stage 2b: Physical Linear Pre-Curve Local Dodge & Burn (L' = L * 2^deltaEV; zero sRGB gray mud!)
     float dbDeltaEV  = evalDodgeBurnDeltaEV(vTexCoord, rawZoneEV);
-    if (abs(dbDeltaEV) > 1e-4) {
-        L_lin = L_lin * exp2(dbDeltaEV);
-    }
+    float dbGain = (abs(dbDeltaEV) > 1e-4) ? exp2(dbDeltaEV) : 1.0;
+    L_lin *= dbGain;
     float chemMode   = uDarkroomCraft.x;
     float blackFloor = uHdCore.x;
     float whiteCeil  = uHdCore.y;
@@ -316,8 +350,19 @@ void main() {
         }
     }
 
-    float halThresh = uShadowsAndHalThresh.y;
-    float halEnergy = smoothstep(halThresh, halThresh + 0.35, L_lin);
+    float halEnergy = 0.0;
+    if (wantsHalation) {
+        float neighborMax = max(
+            max(emulsionExposure(north, chromaAvgLin, infra, isoNoiseFactor),
+                emulsionExposure(south, chromaAvgLin, infra, isoNoiseFactor)),
+            max(emulsionExposure(east, chromaAvgLin, infra, isoNoiseFactor),
+                emulsionExposure(west, chromaAvgLin, infra, isoNoiseFactor))
+        ) * dbGain;
+        // 限制孤立高亮对光晕的能量，不削减主成像或跨像素均值化亮度。
+        float halationExposure = min(L_lin, neighborMax * 1.25 + 0.01);
+        float halThresh = uShadowsAndHalThresh.y;
+        halEnergy = smoothstep(halThresh, halThresh + 0.35, halationExposure);
+    }
 
     // Pack radiometric rawZoneEV [-6..+4] into alpha [0.55..1.0] (safe on BOTH RGBA16F & RGBA8 GPUs; 0.0 stays out-of-frame!)
     float packedZoneAlpha = 0.55 + 0.45 * clamp((rawZoneEV + 6.0) / 10.0, 0.0, 1.0);
@@ -631,7 +676,10 @@ void main() {
             if (uDarkroomCraft.x > 0.5 && uDarkroomCraft.x < 1.5) {
                 totalMicroContrast += 0.10 * midMask;
             }
-            y = clamp(y + dog * totalMicroContrast, 0.0, 1.0);
+            // 先对原始 DoG 软限幅，再按对比度及 sRGB 阴影门加权，与 iOS 保持一致。
+            float rawDetail = dog;
+            float softDetail = 0.08 * tanh(rawDetail / 0.08);
+            y = clamp(y + softDetail * totalMicroContrast * smoothstep(0.03, 0.16, y), 0.0, 1.0);
         } else {
             float mtfRadiusPx = max(uGrainParams.y * (shortEdge / 2600.0), 0.85);
             vec2 mtfTexel = mtfRadiusPx / viewSize;
@@ -689,7 +737,10 @@ void main() {
             if (uDarkroomCraft.x > 0.5 && uDarkroomCraft.x < 1.5) {
                 totalMicroContrast += 0.10 * midMask;
             }
-            y = clamp(y + dog * totalMicroContrast, 0.0, 1.0);
+            // 先对原始 DoG 软限幅，再按对比度及 sRGB 阴影门加权，与 iOS 保持一致。
+            float rawDetail = dog;
+            float softDetail = 0.08 * tanh(rawDetail / 0.08);
+            y = clamp(y + softDetail * totalMicroContrast * smoothstep(0.03, 0.16, y), 0.0, 1.0);
         }
     }
 

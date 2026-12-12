@@ -1,5 +1,6 @@
 import AVFoundation
 import ImageIO
+import Metal
 import UIKit
 import XCTest
 @testable import PLATA
@@ -228,9 +229,110 @@ final class PlataEngineTests: XCTestCase {
     }
 
     func testMetalUniformsMemoryLayoutMatchesShader() {
-        // 16 x float4 = 256 bytes exact, 16-byte aligned (including opticalAperture)
-        XCTAssertEqual(MemoryLayout<MonochromeUniformsSwift>.stride, 256)
-        XCTAssertEqual(MemoryLayout<MonochromeUniformsSwift>.alignment, 16)
+        // 前 16 个向量不平移；实时 ISO 独占第 17 个向量的 x，后三槽为显式填充。
+        typealias Uniforms = MonochromeUniformsSwift
+        XCTAssertEqual(MemoryLayout<Uniforms>.size, 272)
+        XCTAssertEqual(MemoryLayout<Uniforms>.stride, 272)
+        XCTAssertEqual(MemoryLayout<Uniforms>.alignment, 16)
+        XCTAssertEqual(MemoryLayout<Uniforms>.offset(of: \.darkroomCraft), 224)
+        XCTAssertEqual(MemoryLayout<Uniforms>.offset(of: \.opticalAperture), 240)
+        XCTAssertEqual(MemoryLayout<Uniforms>.offset(of: \.liveNoiseAndPadding), 256)
+        XCTAssertEqual(MonochromeRenderConfig.normalizedLiveISO(200), 0)
+        XCTAssertEqual(MonochromeRenderConfig.normalizedLiveISO(1800), 0.5)
+        XCTAssertEqual(MonochromeRenderConfig.normalizedLiveISO(3200), 1)
+        XCTAssertEqual(MonochromeRenderConfig.normalizedLiveISO(6400), 1)
+    }
+
+    func testInfra400SuppressesLowLightGreenNoiseSpikesWhilePreservingDaylightWoodEffect() throws {
+        let engine = MonochromeEngine.shared
+        let device = try XCTUnwrap(engine.device, "需运行实际 Metal 着色器；无 GPU 不能视为验收通过")
+        let cmdQueue = try XCTUnwrap(engine.commandQueue)
+        let infra = try XCTUnwrap(FilmStock.builtInStocks.first { $0.id == "infra_400" })
+        let street = try XCTUnwrap(FilmStock.builtInStocks.first { $0.id == "street_400" })
+        let width = 128
+        let height = 96
+        let bytesPerRow = width * 4
+        let region = MTLRegionMake2D(0, 0, width, height)
+        let inputDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
+        inputDesc.usage = [.shaderRead]
+        inputDesc.storageMode = .shared
+        let source = try XCTUnwrap(device.makeTexture(descriptor: inputDesc))
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let index = (y * width + x) * 4
+                let color: (UInt8, UInt8, UInt8)
+                if x >= 76 {
+                    color = (52, 148, 42)
+                } else if (24..<37).contains(x) || (x == 37 && y % 2 == 0) {
+                    // 真正的暗部、纯黑及跨行交替边沿；保留胶卷颗粒和光晕，不关闭效果作弊。
+                    color = (4, 18, 5)
+                } else {
+                    color = (0, 0, 0)
+                }
+                (rgba[index], rgba[index + 1], rgba[index + 2]) = color
+                rgba[index + 3] = 255
+            }
+        }
+        rgba.withUnsafeBytes { bytes in
+            source.replace(region: region, mipmapLevel: 0, withBytes: bytes.baseAddress!, bytesPerRow: bytesPerRow)
+        }
+
+        func render(_ stock: FilmStock, isoNoiseFactor: Float, live: Bool) throws -> [UInt8] {
+            let outputDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+            outputDesc.usage = [.renderTarget]
+            outputDesc.storageMode = .shared
+            let output = try XCTUnwrap(device.makeTexture(descriptor: outputDesc))
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = output
+            pass.colorAttachments[0].loadAction = .clear
+            pass.colorAttachments[0].storeAction = .store
+            let cmd = try XCTUnwrap(cmdQueue.makeCommandBuffer())
+            let config = MonochromeRenderConfig(params: stock.params, filter: .off, isoNoiseFactor: isoNoiseFactor)
+            let encoded = engine.encodePipeline(
+                commandBuffer: cmd, finalPass: pass, sourceTexture: source,
+                isDisplayP3: false, viewSize: CGSize(width: width, height: height),
+                config: config, scratch: MonochromePassScratch(), isLivePreview: live
+            )
+            XCTAssertTrue(encoded)
+            cmd.commit()
+            cmd.waitUntilCompleted()
+            XCTAssertEqual(cmd.status, .completed, "\(String(describing: cmd.error))")
+            var pixels = [UInt8](repeating: 0, count: rgba.count)
+            pixels.withUnsafeMutableBytes { bytes in
+                output.getBytes(bytes.baseAddress!, bytesPerRow: bytesPerRow, from: region, mipmapLevel: 0)
+            }
+            return pixels
+        }
+
+        func luminance(_ pixels: [UInt8], xs: Range<Int>) -> (mean: Double, peak: Double) {
+            var sum = 0.0
+            var peak = 0.0
+            for y in 16..<(height - 16) {
+                for x in xs {
+                    let i = (y * width + x) * 4
+                    let y709 = 0.2126 * Double(pixels[i + 2]) + 0.7152 * Double(pixels[i + 1]) + 0.0722 * Double(pixels[i])
+                    sum += y709
+                    peak = max(peak, y709)
+                }
+            }
+            return (sum / Double(xs.count * (height - 32)), peak)
+        }
+
+        let highISO = try render(infra, isoNoiseFactor: 1, live: true)
+        let daylightInfra = try render(infra, isoNoiseFactor: 0, live: true)
+        let daylightStreet = try render(street, isoNoiseFactor: 0, live: true)
+        let edge = luminance(highISO, xs: 22..<42)
+        let woods = luminance(daylightInfra, xs: 86..<110)
+        let neutral = luminance(daylightStreet, xs: 86..<110)
+        print(String(format: "INFRA 400 sRGB8: 暗绿边均值 %.3f 峰值 %.3f /255；日光叶 %.3f，对照 %.3f /255",
+                     edge.mean, edge.peak, woods.mean, neutral.mean))
+        XCTAssertLessThan(edge.mean, 20)
+        XCTAssertLessThan(edge.peak, 34)
+        XCTAssertGreaterThan(woods.mean, neutral.mean + 20)
+        XCTAssertEqual(try render(infra, isoNoiseFactor: 0, live: false),
+                       try render(infra, isoNoiseFactor: 1, live: false),
+                       "即使被误传实时 ISO，静态冲印输出字节也必须一致")
     }
 
     func testV260OpticalApertureModePhysicsMapping() {
