@@ -206,7 +206,7 @@ const PURCHASE_CONFIG = {
             sel.removeAllRanges();
             sel.addRange(range);
           }
-        } catch (_ ignored) {}
+        } catch (_err) {}
         copyBtn.textContent = c.selectFallback;
       }
     });
