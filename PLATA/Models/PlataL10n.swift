@@ -241,662 +241,221 @@ final class PlataL10n: ObservableObject {
     }
 
     nonisolated static func string(for key: L10nKey, in lang: AppLanguage) -> String {
-        let c = lang.resolvedConcrete
-        switch key {
-        case .cameraBack:
-            switch c {
-            case .zhHans, .zhHant: return "相机"
-            case .en, .system: return "Camera"
-            case .ja: return "カメラ"
-            case .ko: return "카메라"
-            case .de: return "Kamera"
-            case .fr: return "Appareil"
-            case .es: return "Cámara"
-            case .it: return "Fotocamera"
-            case .pt: return "Câmera"
-            case .ru: return "Камера"
-            case .tr: return "Kamera"
-            case .th: return "กล้อง"
-            case .idLang: return "Kamera"
-            case .vi: return "Máy ảnh"
-            case .nl: return "Camera"
-            case .pl: return "Aparat"
-            case .sv: return "Kamera"
-            case .ar: return "الكاميرا"
-            }
-        case .importPhoto:
-            switch c {
-            case .zhHans: return "导入"
-            case .zhHant: return "匯入"
-            case .en, .system: return "Import"
-            case .ja: return "読込"
-            case .ko: return "가져오기"
-            case .de: return "Import"
-            case .fr: return "Importer"
-            case .es: return "Importar"
-            case .it: return "Importa"
-            case .pt: return "Importar"
-            case .ru: return "Импорт"
-            case .tr: return "İçe Aktar"
-            case .th: return "นำเข้า"
-            case .idLang: return "Impor"
-            case .vi: return "Nhập"
-            case .nl: return "Import"
-            case .pl: return "Importuj"
-            case .sv: return "Importera"
-            case .ar: return "استيراد"
-            }
-        case .darkroomTitle:
-            switch c {
-            case .zhHans, .zhHant: return "银盐暗房"
-            case .en, .system: return "Silver Darkroom"
-            case .ja: return "銀塩暗室"
-            case .ko: return "은염 암실"
-            case .de: return "Dunkelkammer"
-            case .fr: return "Chambre noire"
-            case .es: return "Cuarto oscuro"
-            case .it: return "Camera oscura"
-            case .pt: return "Câmara Escura"
-            case .ru: return "Тёмная комната"
-            case .tr: return "Karanlık Oda"
-            case .th: return "ห้องมืดซิลเวอร์"
-            case .idLang: return "Kamar Gelap"
-            case .vi: return "Phòng tối bạc"
-            case .nl: return "Donkere kamer"
-            case .pl: return "Ciemnia srebrowa"
-            case .sv: return "Mörkrum"
-            case .ar: return "الغرفة المظلمة"
-            }
-        case .filmCatalogSub:
-            switch c {
-            case .zhHans: return "实体胶卷盒 · 实时风格对比"
-            case .zhHant: return "實體底片盒 · 即時風格對比"
-            case .en, .system: return "Physical Film Cartons · Live A/B"
-            case .ja: return "フィルムパッケージ · リアルタイム比較"
-            case .ko: return "필름 패키지 · 실시간 A/B 비교"
-            case .de: return "Filmkartons · Live-Vergleich"
-            case .fr: return "Boîtes de pellicule · Comparaison"
-            case .es: return "Carretes físicos · Comparación"
-            case .it: return "Pellicole fisiche · Confronto"
-            case .pt: return "Rolos físicos · Comparação A/B"
-            case .ru: return "Плёнки · Сравнение A/B"
-            case .tr: return "Fiziksel Filmler · Canlı A/B"
-            case .th: return "ฟิล์มจริง · เทียบสด A/B"
-            case .idLang: return "Rol Film Fisik · Banding A/B"
-            case .vi: return "Cuộn phim · So sánh A/B"
-            case .nl: return "Fysieke films · Live A/B"
-            case .pl: return "Filmy fizyczne · Porównanie A/B"
-            case .sv: return "Fysiska filmer · Live A/B"
-            case .ar: return "أفلام فعلية · مقارنة فورية"
-            }
-        case .importRecipe:
-            switch c {
-            case .zhHans: return "导入"
-            case .zhHant: return "匯入"
-            case .en, .system: return "Import"
-            case .ja: return "取込"
-            case .ko: return "불러오기"
-            case .de: return "Import"
-            case .fr: return "Importer"
-            case .es: return "Importar"
-            case .it: return "Importa"
-            case .pt: return "Importar"
-            case .ru: return "Импорт"
-            case .tr: return "İçe Aktar"
-            case .th: return "นำเข้า"
-            case .idLang: return "Impor"
-            case .vi: return "Nhập"
-            case .nl: return "Import"
-            case .pl: return "Importuj"
-            case .sv: return "Importera"
-            case .ar: return "استيراد"
-            }
-        case .settingsTitle:
-            switch c {
-            case .zhHans: return "机身设置与诊断"
-            case .zhHant: return "機身設定與診斷"
-            case .en, .system: return "Instrument & Diagnostics"
-            case .ja: return "機器設定・診断"
-            case .ko: return "기기 설정 및 진단"
-            case .de: return "Gerät & Diagnose"
-            case .fr: return "Boîtier & Diagnostics"
-            case .es: return "Ajustes y diagnóstico"
-            case .it: return "Strumento e diagnostica"
-            case .pt: return "Ajustes e Diagnóstico"
-            case .ru: return "Настройки и диагностика"
-            case .tr: return "Gövde ve Tanılama"
-            case .th: return "ตั้งค่ากล้องและวินิจฉัย"
-            case .idLang: return "Pengaturan & Diagnostik"
-            case .vi: return "Thiết lập & Chẩn đoán"
-            case .nl: return "Instellingen & Diagnose"
-            case .pl: return "Ustawienia i diagnostyka"
-            case .sv: return "Inställningar & Diagnostik"
-            case .ar: return "إعدادات الكاميرا والتشخيص"
-            }
-        case .rawPipelineTitle:
-            switch c {
-            case .zhHans: return "原生 RAW 采集管线"
-            case .zhHant: return "原生 RAW 擷取管線"
-            case .en, .system: return "Native RAW Pipeline"
-            case .ja: return "ネイティブ RAW 収録"
-            case .ko: return "네이티브 RAW 파이프라인"
-            case .de: return "Native RAW-Pipeline"
-            case .fr: return "Pipeline RAW natif"
-            case .es: return "Flujo RAW nativo"
-            case .it: return "Pipeline RAW nativa"
-            case .pt: return "Pipeline RAW Nativo"
-            case .ru: return "Нативный RAW-тракт"
-            case .tr: return "Doğal RAW Hattı"
-            case .th: return "ไปป์ไลน์ RAW แท้"
-            case .idLang: return "Alur RAW Asli"
-            case .vi: return "Luồng RAW gốc"
-            case .nl: return "Native RAW-pijplijn"
-            case .pl: return "Natywny potok RAW"
-            case .sv: return "Inbyggd RAW-kedja"
-            case .ar: return "مسار RAW الأصلي"
-            }
-        case .rawPipelineGuideLink:
-            switch c {
-            case .zhHans: return "原理详解"
-            case .zhHant: return "原理詳解"
-            case .en, .system: return "Guide"
-            case .ja: return "詳細ガイド"
-            case .ko: return "원리 안내"
-            case .de: return "Anleitung"
-            case .fr: return "Guide"
-            case .es: return "Guía"
-            case .it: return "Guida"
-            case .pt: return "Guia"
-            case .ru: return "Гид"
-            case .tr: return "Rehber"
-            case .th: return "คู่มือ"
-            case .idLang: return "Panduan"
-            case .vi: return "Hướng dẫn"
-            case .nl: return "Gids"
-            case .pl: return "Przewodnik"
-            case .sv: return "Guide"
-            case .ar: return "الدليل"
-            }
-        case .languageTitle:
-            switch c {
-            case .zhHans: return "界面语言（19 语种暗房术语）"
-            case .zhHant: return "介面語言（19 語種暗房術語）"
-            case .en, .system: return "Interface Language (19 Locales)"
-            case .ja: return "表示言語（19言語・暗室用語）"
-            case .ko: return "인터페이스 언어 (19개 언어)"
-            case .de: return "Sprache (19 Sprachen)"
-            case .fr: return "Langue (19 langues)"
-            case .es: return "Idioma (19 idiomas)"
-            case .it: return "Lingua (19 lingue)"
-            case .pt: return "Idioma (19 idiomas)"
-            case .ru: return "Язык интерфейса (19 языков)"
-            case .tr: return "Arayüz Dili (19 Dil)"
-            case .th: return "ภาษาอินเทอร์เฟซ (19 ภาษา)"
-            case .idLang: return "Bahasa Antarmuka (19 Bahasa)"
-            case .vi: return "Ngôn ngữ giao diện (19 ngôn ngữ)"
-            case .nl: return "Taal (19 talen)"
-            case .pl: return "Język interfejsu (19 języków)"
-            case .sv: return "Gränssnittsspråk (19 språk)"
-            case .ar: return "لغة الواجهة (19 لغة)"
-            }
-        case .paperBoxLabel:
-            switch c {
-            case .zhHans: return "5 张免费试印 · 一次买断绝无订阅"
-            case .zhHant: return "5 張免費試印 · 一次買斷絕無訂閱"
-            case .en, .system: return "5 Free Trial Prints · One-Time Unlock, Zero Sub"
-            case .ja: return "5枚無料試印 · 買い切り（サブスクなし）"
-            case .ko: return "5매 무료 시험 인화 · 평생 1회 구매"
-            case .de: return "5 Probeabzüge · Einmalkauf, kein Abo"
-            case .fr: return "5 tirages offerts · Achat unique, sans abo"
-            case .es: return "5 copias gratis · Pago único, sin suscripción"
-            case .it: return "5 stampe prova · Acquisto unico, zero abbon."
-            case .pt: return "5 cópias grátis · Compra única, sem assinatura"
-            case .ru: return "5 пробных отпечатков · Разовая покупка"
-            case .tr: return "5 ücretsiz baskı · Tek seferlik, abonelik yok"
-            case .th: return "ฟรี 5 ภาพห้องมืด · ซื้อขาดครั้งเดียว"
-            case .idLang: return "5 cetak gratis · Beli sekali, tanpa langganan"
-            case .vi: return "5 bản in thử · Mua 1 lần, không thuê bao"
-            case .nl: return "5 proefafdrukken · Eenmalig, geen abonnement"
-            case .pl: return "5 odbitek próbnych · Zakup raz, bez subskrypcji"
-            case .sv: return "5 provkopior · Engångsköp, ingen prenumeration"
-            case .ar: return "5 طبعات مجانية · شراء لمرة واحدة بلا اشتراك"
-            }
-        case .highlights:
-            switch c {
-            case .zhHans, .zhHant: return "高光"
-            case .en, .system: return "Highs"
-            case .ja: return "ハイライト"
-            case .ko: return "하이라이트"
-            case .de: return "Lichter"
-            case .fr: return "Hautes lum."
-            case .es: return "Altas luces"
-            case .it: return "Alte luci"
-            case .pt: return "Realces"
-            case .ru: return "Света"
-            case .tr: return "Parlaklar"
-            case .th: return "ไฮไลต์"
-            case .idLang: return "Sorotan"
-            case .vi: return "Vùng sáng"
-            case .nl: return "Hooglicht"
-            case .pl: return "Światła"
-            case .sv: return "Högdager"
-            case .ar: return "الإضاءة"
-            }
-        case .shadows:
-            switch c {
-            case .zhHans, .zhHant: return "低光"
-            case .en, .system: return "Shadows"
-            case .ja: return "シャドウ"
-            case .ko: return "섀도우"
-            case .de: return "Tiefen"
-            case .fr: return "Ombres"
-            case .es: return "Sombras"
-            case .it: return "Ombre"
-            case .pt: return "Sombras"
-            case .ru: return "Тени"
-            case .tr: return "Gölgeler"
-            case .th: return "เงามืด"
-            case .idLang: return "Bayangan"
-            case .vi: return "Vùng tối"
-            case .nl: return "Schaduw"
-            case .pl: return "Cienie"
-            case .sv: return "Skuggor"
-            case .ar: return "الظلال"
-            }
-        case .grade:
-            switch c {
-            case .zhHans, .zhHant: return "反差"
-            case .en, .system: return "Grade"
-            case .ja: return "号数"
-            case .ko: return "호수"
-            case .de: return "Gradation"
-            case .fr: return "Grade"
-            case .es: return "Grado"
-            case .it: return "Grado"
-            case .pt: return "Grau"
-            case .ru: return "Контраст"
-            case .tr: return "Derece"
-            case .th: return "เกรด"
-            case .idLang: return "Kontras"
-            case .vi: return "Độ tương phản"
-            case .nl: return "Gradatie"
-            case .pl: return "Gradacja"
-            case .sv: return "Grad"
-            case .ar: return "التباين"
-            }
-        case .grain:
-            switch c {
-            case .zhHans: return "颗粒"
-            case .zhHant: return "顆粒"
-            case .en, .system: return "Grain"
-            case .ja: return "粒状"
-            case .ko: return "입자"
-            case .de: return "Korn"
-            case .fr: return "Grain"
-            case .es: return "Grano"
-            case .it: return "Grana"
-            case .pt: return "Grão"
-            case .ru: return "Зерно"
-            case .tr: return "Gren"
-            case .th: return "เกรน"
-            case .idLang: return "Butiran"
-            case .vi: return "Hạt phim"
-            case .nl: return "Korrel"
-            case .pl: return "Ziarno"
-            case .sv: return "Korn"
-            case .ar: return "التحبب"
-            }
-        case .dodgeBurn:
-            switch c {
-            case .zhHans: return "加减"
-            case .zhHant: return "加減"
-            case .en, .system: return "D&B"
-            case .ja: return "覆焼"
-            case .ko: return "닷지"
-            case .de: return "D&B"
-            case .fr: return "Maq."
-            case .es: return "D&B"
-            case .it: return "D&B"
-            case .pt, .ru, .tr, .th, .idLang, .vi, .nl, .pl, .sv, .ar: return "D&B"
-            }
-        case .dualCard:
-            switch c {
-            case .zhHans: return "双图"
-            case .zhHant: return "雙圖"
-            case .en, .system: return "Card"
-            case .ja: return "処方"
-            case .ko: return "카드"
-            case .de: return "Karte"
-            case .fr: return "Fiche"
-            case .es: return "Ficha"
-            case .it: return "Scheda"
-            case .pt: return "Cartão"
-            case .ru: return "Карта"
-            case .tr: return "Kart"
-            case .th: return "การ์ด"
-            case .idLang: return "Kartu"
-            case .vi: return "Thẻ"
-            case .nl: return "Kaart"
-            case .pl: return "Karta"
-            case .sv: return "Kort"
-            case .ar: return "بطاقة"
-            }
-        case .toningSilver:
-            switch c {
-            case .zhHans: return "纯银"
-            case .zhHant: return "純銀"
-            case .en, .system: return "Silver"
-            case .ja: return "純銀"
-            case .ko: return "순은"
-            case .de: return "Silber"
-            case .fr: return "Argent"
-            case .es: return "Plata"
-            case .it: return "Argento"
-            case .pt: return "Prata"
-            case .ru: return "Серебро"
-            case .tr: return "Gümüş"
-            case .th: return "เงินแท้"
-            case .idLang: return "Perak"
-            case .vi: return "Bạc thuần"
-            case .nl: return "Zilver"
-            case .pl: return "Srebro"
-            case .sv: return "Silver"
-            case .ar: return "فضي"
-            }
-        case .toningSelenium:
-            switch c {
-            case .zhHans: return "硒调"
-            case .zhHant: return "硒調"
-            case .en, .system: return "Selenium"
-            case .ja: return "セレン"
-            case .ko: return "셀레늄"
-            case .de: return "Selen"
-            case .fr: return "Sélénium"
-            case .es: return "Selenio"
-            case .it: return "Selenio"
-            case .pt: return "Selênio"
-            case .ru: return "Селен"
-            case .tr: return "Selenyum"
-            case .th: return "ซีลีเนียม"
-            case .idLang: return "Selenium"
-            case .vi: return "Selen"
-            case .nl: return "Seleen"
-            case .pl: return "Selen"
-            case .sv: return "Selen"
-            case .ar: return "سيلينيوم"
-            }
-        case .toningWarm:
-            switch c {
-            case .zhHans: return "暖调"
-            case .zhHant: return "暖調"
-            case .en, .system: return "Warm"
-            case .ja: return "温黒調"
-            case .ko: return "웜톤"
-            case .de: return "Warm"
-            case .fr: return "Chaud"
-            case .es: return "Cálido"
-            case .it: return "Caldo"
-            case .pt: return "Quente"
-            case .ru: return "Тёплый"
-            case .tr: return "Sıcak"
-            case .th: return "โทนอุ่น"
-            case .idLang: return "Hangat"
-            case .vi: return "Tông ấm"
-            case .nl: return "Warm"
-            case .pl: return "Ciepły"
-            case .sv: return "Varm"
-            case .ar: return "دافئ"
-            }
-        case .chemStandard:
-            switch c {
-            case .zhHans: return "标准"
-            case .zhHant: return "標準"
-            case .ja: return "標準"
-            case .ko: return "표준"
-            default: return "STD"
-            }
-        case .chemTwoBath:
-            switch c {
-            case .zhHans: return "双浴"
-            case .zhHant: return "雙浴"
-            case .ja: return "二浴"
-            case .ko: return "2욕"
-            case .de: return "2-BAD"
-            case .fr: return "2-BAIN"
-            case .es: return "2-BAÑO"
-            case .it: return "2-BAGNI"
-            default: return "2-BATH"
-            }
-        case .chemTwoTray:
-            switch c {
-            case .zhHans: return "双盘"
-            case .zhHant: return "雙盤"
-            case .ja: return "二皿"
-            case .ko: return "2트레이"
-            case .de: return "2-SCH."
-            case .fr: return "2-CUV."
-            case .es: return "2-BAND"
-            case .it: return "2-VASC"
-            default: return "2-TRAY"
-            }
-        case .chemSplitGrade:
-            switch c {
-            case .zhHans, .zhHant: return "分级"
-            case .ja: return "多階調"
-            case .ko: return "분할"
-            default: return "SPLIT"
-            }
-        case .matFull:
-            switch c {
-            case .zhHans, .zhHant: return "满幅"
-            case .en, .system: return "Full"
-            case .ja: return "全面"
-            case .ko: return "가득"
-            case .de: return "Voll"
-            case .fr: return "Plein"
-            case .es: return "Pleno"
-            case .it: return "Pieno"
-            case .pt: return "Cheio"
-            case .ru: return "Полный"
-            case .tr: return "Tam"
-            case .th: return "เต็มกรอบ"
-            case .idLang: return "Penuh"
-            case .vi: return "Tràn viền"
-            case .nl: return "Vol"
-            case .pl: return "Pełny"
-            case .sv: return "Full"
-            case .ar: return "كامل"
-            }
-        case .matMuseum:
-            switch c {
-            case .zhHans: return "卡纸"
-            case .zhHant: return "卡紙"
-            case .en, .system: return "Mat"
-            case .ja: return "マット"
-            case .ko: return "매트"
-            case .de: return "Passep."
-            case .fr: return "Marge"
-            case .es: return "Paspartú"
-            case .it: return "Passep."
-            case .pt: return "Paspatur"
-            case .ru: return "Паспарту"
-            case .tr: return "Paspartu"
-            case .th: return "ขอบขาว"
-            case .idLang: return "Bingkai"
-            case .vi: return "Khung trắng"
-            case .nl: return "Passep."
-            case .pl: return "Passep."
-            case .sv: return "Passep."
-            case .ar: return "إطار"
-            }
-        case .matCarrier:
-            switch c {
-            case .zhHans, .zhHant: return "黑框"
-            case .en, .system: return "Carrier"
-            case .ja: return "黒縁"
-            case .ko: return "캐리어"
-            case .de: return "Rahmen"
-            case .fr: return "Bord"
-            case .es: return "Marco"
-            case .it: return "Bordo"
-            case .pt: return "Borda"
-            case .ru: return "Рамка"
-            case .tr: return "Çerçeve"
-            case .th: return "ขอบดำ"
-            case .idLang: return "Tepi Hitam"
-            case .vi: return "Viền đen"
-            case .nl: return "Rand"
-            case .pl: return "Ramka"
-            case .sv: return "Ram"
-            case .ar: return "إطار أسود"
-            }
-        case .recipeCard:
-            switch c {
-            case .zhHans, .zhHant: return "配方卡"
-            case .en, .system: return "CARD"
-            case .ja: return "処方箋"
-            case .ko: return "레시피"
-            case .de: return "REZEPT"
-            case .fr: return "FICHE"
-            case .es: return "RECETA"
-            case .it: return "RICETTA"
-            case .pt: return "RECEITA"
-            case .ru: return "РЕЦЕПТ"
-            case .tr: return "REÇETE"
-            case .th: return "การ์ดสูตร"
-            case .idLang: return "RESEP"
-            case .vi: return "THẺ MÀU"
-            case .nl: return "RECEPT"
-            case .pl: return "RECEPTA"
-            case .sv: return "RECEPT"
-            case .ar: return "بطاقة"
-            }
-        case .exposePrint:
-            return "EXPOSE"
-        case .formatLabel:
-            switch c {
-            case .zhHans: return "画幅"
-            case .zhHant: return "畫幅"
-            case .en, .system: return "RATIO"
-            case .ja: return "比率"
-            case .ko: return "비율"
-            case .de, .fr: return "FORMAT"
-            case .es, .it, .pt: return "FORMATO"
-            case .ru: return "ФОРМАТ"
-            case .tr: return "ORAN"
-            case .th: return "สัดส่วน"
-            case .idLang: return "RASIO"
-            case .vi: return "TỶ LỆ"
-            case .nl: return "FORMAAT"
-            case .pl: return "FORMAT"
-            case .sv: return "FORMAT"
-            case .ar: return "النسبة"
-            }
-        case .filterLabel:
-            switch c {
-            case .zhHans: return "滤镜"
-            case .zhHant: return "濾鏡"
-            case .en, .system, .de, .nl, .sv: return "FILTER"
-            case .ja: return "フィルター"
-            case .ko: return "필터"
-            case .fr: return "FILTRE"
-            case .es, .it, .pt: return "FILTRO"
-            case .ru: return "ФИЛЬТР"
-            case .tr: return "FİLTRE"
-            case .th: return "ฟิลเตอร์"
-            case .idLang: return "FILTER"
-            case .vi: return "BỘ LỌC"
-            case .pl: return "FILTR"
-            case .ar: return "فلتر"
-            }
-        case .volumeShutterTitle:
-            switch c {
-            case .zhHans: return "实体音量键盲拍快门"
-            case .zhHant: return "實體音量鍵盲拍快門"
-            case .en, .system: return "Volume-Button Blind Shutter"
-            case .ja: return "音量ボタン・ブラインドシャッター"
-            case .ko: return "볼륨 버튼 블라인드 셔터"
-            case .de: return "Lautstärketaste als Auslöser"
-            case .fr: return "Déclencheur par touche volume"
-            case .es: return "Disparador con botón de volumen"
-            case .it: return "Scatto con tasto volume"
-            case .pt: return "Disparo pelo botão de volume"
-            case .ru: return "Спуск кнопкой громкости"
-            case .tr: return "Ses Tuşuyla Deklanşör"
-            case .th: return "กดชัตเตอร์ด้วยปุ่มระดับเสียง"
-            case .idLang: return "Rana Tombol Volume"
-            case .vi: return "Chụp nhanh bằng phím âm lượng"
-            case .nl: return "Volumeknop als ontspanknop"
-            case .pl: return "Spust migawki przyciskiem głośności"
-            case .sv: return "Volymknapp som avtryckare"
-            case .ar: return "الغالق عبر زر مستوى الصوت"
-            }
-        case .horizonLevelTitle:
-            switch c {
-            case .zhHans: return "陀螺仪电子水平仪"
-            case .zhHant: return "陀螺儀電子水平儀"
-            case .en, .system: return "Gyroscope Optical Horizon Level"
-            case .ja: return "ジャイロ電子水準器"
-            case .ko: return "자이로 광학 수평계"
-            case .de: return "Optische Wasserwaage"
-            case .fr: return "Niveau d'horizon optique"
-            case .es: return "Nivel de horizonte óptico"
-            case .it: return "Livella ottica giroscopica"
-            case .pt: return "Nível de horizonte giroscópico"
-            case .ru: return "Оптический уровень горизонта"
-            case .tr: return "Jiroskoplu Ufuk Terazisi"
-            case .th: return "ระดับน้ำไจโรสโคป"
-            case .idLang: return "Level Horizon Giroskop"
-            case .vi: return "Cân bằng chân trời con quay"
-            case .nl: return "Optische horizonwaterpas"
-            case .pl: return "Poziomica horyzontu"
-            case .sv: return "Optisk horisontnivå"
-            case .ar: return "ميزان الأفق البصري"
-            }
-        case .selfTimerTitle:
-            switch c {
-            case .zhHans: return "自拍倒计时"
-            case .zhHant: return "自拍倒數計時"
-            case .en, .system: return "Self-Timer"
-            case .ja: return "セルフタイマー"
-            case .ko: return "셀프 타이머"
-            case .de: return "Selbstauslöser"
-            case .fr: return "Retardateur"
-            case .es: return "Temporizador"
-            case .it: return "Autoscatto"
-            case .pt: return "Temporizador"
-            case .ru: return "Автоспуск"
-            case .tr: return "Zamanlayıcı"
-            case .th: return "ตั้งเวลาถ่าย"
-            case .idLang: return "Pewaktu Otomatis"
-            case .vi: return "Hẹn giờ chụp"
-            case .nl: return "Zelfontspanner"
-            case .pl: return "Samowyzwalacz"
-            case .sv: return "Självutlösare"
-            case .ar: return "المؤقت الذاتي"
-            }
-        case .orientationTitle:
-            switch c {
-            case .zhHans: return "横屏操作界面模式"
-            case .zhHant: return "橫屏操作介面模式"
-            case .en, .system: return "Landscape / Orientation Mode"
-            case .ja: return "横画面レイアウト設定"
-            case .ko: return "가로 화면 레이아웃 모드"
-            case .de: return "Querformat-Modus"
-            case .fr: return "Mode Paysage / Orientation"
-            case .es: return "Modo horizontal / Orientación"
-            case .it: return "Modalità Orizzontale"
-            case .pt: return "Modo Paisagem / Orientação"
-            case .ru: return "Режим ориентации экрана"
-            case .tr: return "Yatay / Yönlendirme Modu"
-            case .th: return "โหมดแนวนอนและการหมุนจอ"
-            case .idLang: return "Mode Lanskap / Orientasi"
-            case .vi: return "Chế độ ngang / Xoay màn hình"
-            case .nl: return "Landschap- / oriëntatiemodus"
-            case .pl: return "Tryb poziomy / Orientacja"
-            case .sv: return "Liggande / Orienteringsläge"
-            case .ar: return "وضع الشاشة الأفقية"
-            }
-        }
+        let row = labels[key]
+        return row?[lang.resolvedConcrete] ?? row?[.en] ?? key.rawValue
     }
+
+    // Keep these short control labels available even when the phrase bundle is unavailable.
+    private nonisolated static let labels: [L10nKey: [AppLanguage: String]] = [
+        .cameraBack: [
+            .zhHans: "相机", .zhHant: "相机", .en: "Camera", .ja: "カメラ", .ko: "카메라", .de: "Kamera", .fr: "Appareil",
+            .es: "Cámara", .it: "Fotocamera", .pt: "Câmera", .ru: "Камера", .tr: "Kamera", .th: "กล้อง",
+            .idLang: "Kamera", .vi: "Máy ảnh", .nl: "Camera", .pl: "Aparat", .sv: "Kamera", .ar: "الكاميرا",
+        ],
+        .importPhoto: [
+            .zhHans: "导入", .zhHant: "匯入", .en: "Import", .ja: "読込", .ko: "가져오기", .de: "Import", .fr: "Importer",
+            .es: "Importar", .it: "Importa", .pt: "Importar", .ru: "Импорт", .tr: "İçe Aktar", .th: "นำเข้า",
+            .idLang: "Impor", .vi: "Nhập", .nl: "Import", .pl: "Importuj", .sv: "Importera", .ar: "استيراد",
+        ],
+        .darkroomTitle: [
+            .zhHans: "银盐暗房", .zhHant: "银盐暗房", .en: "Silver Darkroom", .ja: "銀塩暗室", .ko: "은염 암실", .de: "Dunkelkammer",
+            .fr: "Chambre noire", .es: "Cuarto oscuro", .it: "Camera oscura", .pt: "Câmara Escura",
+            .ru: "Тёмная комната", .tr: "Karanlık Oda", .th: "ห้องมืดซิลเวอร์", .idLang: "Kamar Gelap",
+            .vi: "Phòng tối bạc", .nl: "Donkere kamer", .pl: "Ciemnia srebrowa", .sv: "Mörkrum",
+            .ar: "الغرفة المظلمة",
+        ],
+        .filmCatalogSub: [
+            .zhHans: "实体胶卷盒 · 实时风格对比", .zhHant: "實體底片盒 · 即時風格對比", .en: "Physical Film Cartons · Live A/B",
+            .ja: "フィルムパッケージ · リアルタイム比較", .ko: "필름 패키지 · 실시간 A/B 비교", .de: "Filmkartons · Live-Vergleich",
+            .fr: "Boîtes de pellicule · Comparaison", .es: "Carretes físicos · Comparación",
+            .it: "Pellicole fisiche · Confronto", .pt: "Rolos físicos · Comparação A/B",
+            .ru: "Плёнки · Сравнение A/B", .tr: "Fiziksel Filmler · Canlı A/B", .th: "ฟิล์มจริง · เทียบสด A/B",
+            .idLang: "Rol Film Fisik · Banding A/B", .vi: "Cuộn phim · So sánh A/B", .nl: "Fysieke films · Live A/B",
+            .pl: "Filmy fizyczne · Porównanie A/B", .sv: "Fysiska filmer · Live A/B",
+            .ar: "أفلام فعلية · مقارنة فورية",
+        ],
+        .importRecipe: [
+            .zhHans: "导入", .zhHant: "匯入", .en: "Import", .ja: "取込", .ko: "불러오기", .de: "Import", .fr: "Importer",
+            .es: "Importar", .it: "Importa", .pt: "Importar", .ru: "Импорт", .tr: "İçe Aktar", .th: "นำเข้า",
+            .idLang: "Impor", .vi: "Nhập", .nl: "Import", .pl: "Importuj", .sv: "Importera", .ar: "استيراد",
+        ],
+        .settingsTitle: [
+            .zhHans: "机身设置与诊断", .zhHant: "機身設定與診斷", .en: "Instrument & Diagnostics", .ja: "機器設定・診断",
+            .ko: "기기 설정 및 진단", .de: "Gerät & Diagnose", .fr: "Boîtier & Diagnostics", .es: "Ajustes y diagnóstico",
+            .it: "Strumento e diagnostica", .pt: "Ajustes e Diagnóstico", .ru: "Настройки и диагностика",
+            .tr: "Gövde ve Tanılama", .th: "ตั้งค่ากล้องและวินิจฉัย", .idLang: "Pengaturan & Diagnostik",
+            .vi: "Thiết lập & Chẩn đoán", .nl: "Instellingen & Diagnose", .pl: "Ustawienia i diagnostyka",
+            .sv: "Inställningar & Diagnostik", .ar: "إعدادات الكاميرا والتشخيص",
+        ],
+        .rawPipelineTitle: [
+            .zhHans: "原生 RAW 采集管线", .zhHant: "原生 RAW 擷取管線", .en: "Native RAW Pipeline", .ja: "ネイティブ RAW 収録",
+            .ko: "네이티브 RAW 파이프라인", .de: "Native RAW-Pipeline", .fr: "Pipeline RAW natif", .es: "Flujo RAW nativo",
+            .it: "Pipeline RAW nativa", .pt: "Pipeline RAW Nativo", .ru: "Нативный RAW-тракт",
+            .tr: "Doğal RAW Hattı", .th: "ไปป์ไลน์ RAW แท้", .idLang: "Alur RAW Asli", .vi: "Luồng RAW gốc",
+            .nl: "Native RAW-pijplijn", .pl: "Natywny potok RAW", .sv: "Inbyggd RAW-kedja", .ar: "مسار RAW الأصلي",
+        ],
+        .rawPipelineGuideLink: [
+            .zhHans: "原理详解", .zhHant: "原理詳解", .en: "Guide", .ja: "詳細ガイド", .ko: "원리 안내", .de: "Anleitung",
+            .fr: "Guide", .es: "Guía", .it: "Guida", .pt: "Guia", .ru: "Гид", .tr: "Rehber", .th: "คู่มือ",
+            .idLang: "Panduan", .vi: "Hướng dẫn", .nl: "Gids", .pl: "Przewodnik", .sv: "Guide", .ar: "الدليل",
+        ],
+        .languageTitle: [
+            .zhHans: "界面语言（19 语种暗房术语）", .zhHant: "介面語言（19 語種暗房術語）", .en: "Interface Language (19 Locales)",
+            .ja: "表示言語（19言語・暗室用語）", .ko: "인터페이스 언어 (19개 언어)", .de: "Sprache (19 Sprachen)",
+            .fr: "Langue (19 langues)", .es: "Idioma (19 idiomas)", .it: "Lingua (19 lingue)",
+            .pt: "Idioma (19 idiomas)", .ru: "Язык интерфейса (19 языков)", .tr: "Arayüz Dili (19 Dil)",
+            .th: "ภาษาอินเทอร์เฟซ (19 ภาษา)", .idLang: "Bahasa Antarmuka (19 Bahasa)",
+            .vi: "Ngôn ngữ giao diện (19 ngôn ngữ)", .nl: "Taal (19 talen)", .pl: "Język interfejsu (19 języków)",
+            .sv: "Gränssnittsspråk (19 språk)", .ar: "لغة الواجهة (19 لغة)",
+        ],
+        .paperBoxLabel: [
+            .zhHans: "5 张免费试印 · 一次买断绝无订阅", .zhHant: "5 張免費試印 · 一次買斷絕無訂閱",
+            .en: "5 Free Trial Prints · One-Time Unlock, Zero Sub", .ja: "5枚無料試印 · 買い切り（サブスクなし）",
+            .ko: "5매 무료 시험 인화 · 평생 1회 구매", .de: "5 Probeabzüge · Einmalkauf, kein Abo",
+            .fr: "5 tirages offerts · Achat unique, sans abo", .es: "5 copias gratis · Pago único, sin suscripción",
+            .it: "5 stampe prova · Acquisto unico, zero abbon.",
+            .pt: "5 cópias grátis · Compra única, sem assinatura", .ru: "5 пробных отпечатков · Разовая покупка",
+            .tr: "5 ücretsiz baskı · Tek seferlik, abonelik yok", .th: "ฟรี 5 ภาพห้องมืด · ซื้อขาดครั้งเดียว",
+            .idLang: "5 cetak gratis · Beli sekali, tanpa langganan",
+            .vi: "5 bản in thử · Mua 1 lần, không thuê bao", .nl: "5 proefafdrukken · Eenmalig, geen abonnement",
+            .pl: "5 odbitek próbnych · Zakup raz, bez subskrypcji",
+            .sv: "5 provkopior · Engångsköp, ingen prenumeration",
+            .ar: "5 طبعات مجانية · شراء لمرة واحدة بلا اشتراك",
+        ],
+        .highlights: [
+            .zhHans: "高光", .zhHant: "高光", .en: "Highs", .ja: "ハイライト", .ko: "하이라이트", .de: "Lichter",
+            .fr: "Hautes lum.", .es: "Altas luces", .it: "Alte luci", .pt: "Realces", .ru: "Света", .tr: "Parlaklar",
+            .th: "ไฮไลต์", .idLang: "Sorotan", .vi: "Vùng sáng", .nl: "Hooglicht", .pl: "Światła", .sv: "Högdager",
+            .ar: "الإضاءة",
+        ],
+        .shadows: [
+            .zhHans: "低光", .zhHant: "低光", .en: "Shadows", .ja: "シャドウ", .ko: "섀도우", .de: "Tiefen", .fr: "Ombres",
+            .es: "Sombras", .it: "Ombre", .pt: "Sombras", .ru: "Тени", .tr: "Gölgeler", .th: "เงามืด",
+            .idLang: "Bayangan", .vi: "Vùng tối", .nl: "Schaduw", .pl: "Cienie", .sv: "Skuggor", .ar: "الظلال",
+        ],
+        .grade: [
+            .zhHans: "反差", .zhHant: "反差", .en: "Grade", .ja: "号数", .ko: "호수", .de: "Gradation", .fr: "Grade",
+            .es: "Grado", .it: "Grado", .pt: "Grau", .ru: "Контраст", .tr: "Derece", .th: "เกรด", .idLang: "Kontras",
+            .vi: "Độ tương phản", .nl: "Gradatie", .pl: "Gradacja", .sv: "Grad", .ar: "التباين",
+        ],
+        .grain: [
+            .zhHans: "颗粒", .zhHant: "顆粒", .en: "Grain", .ja: "粒状", .ko: "입자", .de: "Korn", .fr: "Grain",
+            .es: "Grano", .it: "Grana", .pt: "Grão", .ru: "Зерно", .tr: "Gren", .th: "เกรน", .idLang: "Butiran",
+            .vi: "Hạt phim", .nl: "Korrel", .pl: "Ziarno", .sv: "Korn", .ar: "التحبب",
+        ],
+        .dodgeBurn: [
+            .zhHans: "加减", .zhHant: "加減", .en: "D&B", .ja: "覆焼", .ko: "닷지", .de: "D&B", .fr: "Maq.", .es: "D&B",
+            .it: "D&B", .pt: "D&B", .ru: "D&B", .tr: "D&B", .th: "D&B", .idLang: "D&B", .vi: "D&B", .nl: "D&B",
+            .pl: "D&B", .sv: "D&B", .ar: "D&B",
+        ],
+        .dualCard: [
+            .zhHans: "双图", .zhHant: "雙圖", .en: "Card", .ja: "処方", .ko: "카드", .de: "Karte", .fr: "Fiche",
+            .es: "Ficha", .it: "Scheda", .pt: "Cartão", .ru: "Карта", .tr: "Kart", .th: "การ์ด", .idLang: "Kartu",
+            .vi: "Thẻ", .nl: "Kaart", .pl: "Karta", .sv: "Kort", .ar: "بطاقة",
+        ],
+        .toningSilver: [
+            .zhHans: "纯银", .zhHant: "純銀", .en: "Silver", .ja: "純銀", .ko: "순은", .de: "Silber", .fr: "Argent",
+            .es: "Plata", .it: "Argento", .pt: "Prata", .ru: "Серебро", .tr: "Gümüş", .th: "เงินแท้",
+            .idLang: "Perak", .vi: "Bạc thuần", .nl: "Zilver", .pl: "Srebro", .sv: "Silver", .ar: "فضي",
+        ],
+        .toningSelenium: [
+            .zhHans: "硒调", .zhHant: "硒調", .en: "Selenium", .ja: "セレン", .ko: "셀레늄", .de: "Selen", .fr: "Sélénium",
+            .es: "Selenio", .it: "Selenio", .pt: "Selênio", .ru: "Селен", .tr: "Selenyum", .th: "ซีลีเนียม",
+            .idLang: "Selenium", .vi: "Selen", .nl: "Seleen", .pl: "Selen", .sv: "Selen", .ar: "سيلينيوم",
+        ],
+        .toningWarm: [
+            .zhHans: "暖调", .zhHant: "暖調", .en: "Warm", .ja: "温黒調", .ko: "웜톤", .de: "Warm", .fr: "Chaud",
+            .es: "Cálido", .it: "Caldo", .pt: "Quente", .ru: "Тёплый", .tr: "Sıcak", .th: "โทนอุ่น",
+            .idLang: "Hangat", .vi: "Tông ấm", .nl: "Warm", .pl: "Ciepły", .sv: "Varm", .ar: "دافئ",
+        ],
+        .chemStandard: [
+            .zhHans: "标准", .zhHant: "標準", .en: "STD", .ja: "標準", .ko: "표준", .de: "STD", .fr: "STD", .es: "STD",
+            .it: "STD", .pt: "STD", .ru: "STD", .tr: "STD", .th: "STD", .idLang: "STD", .vi: "STD", .nl: "STD",
+            .pl: "STD", .sv: "STD", .ar: "STD",
+        ],
+        .chemTwoBath: [
+            .zhHans: "双浴", .zhHant: "雙浴", .en: "2-BATH", .ja: "二浴", .ko: "2욕", .de: "2-BAD", .fr: "2-BAIN",
+            .es: "2-BAÑO", .it: "2-BAGNI", .pt: "2-BATH", .ru: "2-BATH", .tr: "2-BATH", .th: "2-BATH",
+            .idLang: "2-BATH", .vi: "2-BATH", .nl: "2-BATH", .pl: "2-BATH", .sv: "2-BATH", .ar: "2-BATH",
+        ],
+        .chemTwoTray: [
+            .zhHans: "双盘", .zhHant: "雙盤", .en: "2-TRAY", .ja: "二皿", .ko: "2트레이", .de: "2-SCH.", .fr: "2-CUV.",
+            .es: "2-BAND", .it: "2-VASC", .pt: "2-TRAY", .ru: "2-TRAY", .tr: "2-TRAY", .th: "2-TRAY",
+            .idLang: "2-TRAY", .vi: "2-TRAY", .nl: "2-TRAY", .pl: "2-TRAY", .sv: "2-TRAY", .ar: "2-TRAY",
+        ],
+        .chemSplitGrade: [
+            .zhHans: "分级", .zhHant: "分级", .en: "SPLIT", .ja: "多階調", .ko: "분할", .de: "SPLIT", .fr: "SPLIT",
+            .es: "SPLIT", .it: "SPLIT", .pt: "SPLIT", .ru: "SPLIT", .tr: "SPLIT", .th: "SPLIT", .idLang: "SPLIT",
+            .vi: "SPLIT", .nl: "SPLIT", .pl: "SPLIT", .sv: "SPLIT", .ar: "SPLIT",
+        ],
+        .matFull: [
+            .zhHans: "满幅", .zhHant: "满幅", .en: "Full", .ja: "全面", .ko: "가득", .de: "Voll", .fr: "Plein", .es: "Pleno",
+            .it: "Pieno", .pt: "Cheio", .ru: "Полный", .tr: "Tam", .th: "เต็มกรอบ", .idLang: "Penuh",
+            .vi: "Tràn viền", .nl: "Vol", .pl: "Pełny", .sv: "Full", .ar: "كامل",
+        ],
+        .matMuseum: [
+            .zhHans: "卡纸", .zhHant: "卡紙", .en: "Mat", .ja: "マット", .ko: "매트", .de: "Passep.", .fr: "Marge",
+            .es: "Paspartú", .it: "Passep.", .pt: "Paspatur", .ru: "Паспарту", .tr: "Paspartu", .th: "ขอบขาว",
+            .idLang: "Bingkai", .vi: "Khung trắng", .nl: "Passep.", .pl: "Passep.", .sv: "Passep.", .ar: "إطار",
+        ],
+        .matCarrier: [
+            .zhHans: "黑框", .zhHant: "黑框", .en: "Carrier", .ja: "黒縁", .ko: "캐리어", .de: "Rahmen", .fr: "Bord",
+            .es: "Marco", .it: "Bordo", .pt: "Borda", .ru: "Рамка", .tr: "Çerçeve", .th: "ขอบดำ",
+            .idLang: "Tepi Hitam", .vi: "Viền đen", .nl: "Rand", .pl: "Ramka", .sv: "Ram", .ar: "إطار أسود",
+        ],
+        .recipeCard: [
+            .zhHans: "配方卡", .zhHant: "配方卡", .en: "CARD", .ja: "処方箋", .ko: "레시피", .de: "REZEPT", .fr: "FICHE",
+            .es: "RECETA", .it: "RICETTA", .pt: "RECEITA", .ru: "РЕЦЕПТ", .tr: "REÇETE", .th: "การ์ดสูตร",
+            .idLang: "RESEP", .vi: "THẺ MÀU", .nl: "RECEPT", .pl: "RECEPTA", .sv: "RECEPT", .ar: "بطاقة",
+        ],
+        .exposePrint: [
+            .zhHans: "EXPOSE", .zhHant: "EXPOSE", .en: "EXPOSE", .ja: "EXPOSE", .ko: "EXPOSE", .de: "EXPOSE",
+            .fr: "EXPOSE", .es: "EXPOSE", .it: "EXPOSE", .pt: "EXPOSE", .ru: "EXPOSE", .tr: "EXPOSE", .th: "EXPOSE",
+            .idLang: "EXPOSE", .vi: "EXPOSE", .nl: "EXPOSE", .pl: "EXPOSE", .sv: "EXPOSE", .ar: "EXPOSE",
+        ],
+        .formatLabel: [
+            .zhHans: "画幅", .zhHant: "畫幅", .en: "RATIO", .ja: "比率", .ko: "비율", .de: "FORMAT", .fr: "FORMAT",
+            .es: "FORMATO", .it: "FORMATO", .pt: "FORMATO", .ru: "ФОРМАТ", .tr: "ORAN", .th: "สัดส่วน",
+            .idLang: "RASIO", .vi: "TỶ LỆ", .nl: "FORMAAT", .pl: "FORMAT", .sv: "FORMAT", .ar: "النسبة",
+        ],
+        .filterLabel: [
+            .zhHans: "滤镜", .zhHant: "濾鏡", .en: "FILTER", .ja: "フィルター", .ko: "필터", .de: "FILTER", .fr: "FILTRE",
+            .es: "FILTRO", .it: "FILTRO", .pt: "FILTRO", .ru: "ФИЛЬТР", .tr: "FİLTRE", .th: "ฟิลเตอร์",
+            .idLang: "FILTER", .vi: "BỘ LỌC", .nl: "FILTER", .pl: "FILTR", .sv: "FILTER", .ar: "فلتر",
+        ],
+        .volumeShutterTitle: [
+            .zhHans: "实体音量键盲拍快门", .zhHant: "實體音量鍵盲拍快門", .en: "Volume-Button Blind Shutter", .ja: "音量ボタン・ブラインドシャッター",
+            .ko: "볼륨 버튼 블라인드 셔터", .de: "Lautstärketaste als Auslöser", .fr: "Déclencheur par touche volume",
+            .es: "Disparador con botón de volumen", .it: "Scatto con tasto volume",
+            .pt: "Disparo pelo botão de volume", .ru: "Спуск кнопкой громкости", .tr: "Ses Tuşuyla Deklanşör",
+            .th: "กดชัตเตอร์ด้วยปุ่มระดับเสียง", .idLang: "Rana Tombol Volume", .vi: "Chụp nhanh bằng phím âm lượng",
+            .nl: "Volumeknop als ontspanknop", .pl: "Spust migawki przyciskiem głośności",
+            .sv: "Volymknapp som avtryckare", .ar: "الغالق عبر زر مستوى الصوت",
+        ],
+        .horizonLevelTitle: [
+            .zhHans: "陀螺仪电子水平仪", .zhHant: "陀螺儀電子水平儀", .en: "Gyroscope Optical Horizon Level", .ja: "ジャイロ電子水準器",
+            .ko: "자이로 광학 수평계", .de: "Optische Wasserwaage", .fr: "Niveau d'horizon optique",
+            .es: "Nivel de horizonte óptico", .it: "Livella ottica giroscopica",
+            .pt: "Nível de horizonte giroscópico", .ru: "Оптический уровень горизонта",
+            .tr: "Jiroskoplu Ufuk Terazisi", .th: "ระดับน้ำไจโรสโคป", .idLang: "Level Horizon Giroskop",
+            .vi: "Cân bằng chân trời con quay", .nl: "Optische horizonwaterpas", .pl: "Poziomica horyzontu",
+            .sv: "Optisk horisontnivå", .ar: "ميزان الأفق البصري",
+        ],
+        .selfTimerTitle: [
+            .zhHans: "自拍倒计时", .zhHant: "自拍倒數計時", .en: "Self-Timer", .ja: "セルフタイマー", .ko: "셀프 타이머",
+            .de: "Selbstauslöser", .fr: "Retardateur", .es: "Temporizador", .it: "Autoscatto", .pt: "Temporizador",
+            .ru: "Автоспуск", .tr: "Zamanlayıcı", .th: "ตั้งเวลาถ่าย", .idLang: "Pewaktu Otomatis",
+            .vi: "Hẹn giờ chụp", .nl: "Zelfontspanner", .pl: "Samowyzwalacz", .sv: "Självutlösare",
+            .ar: "المؤقت الذاتي",
+        ],
+        .orientationTitle: [
+            .zhHans: "横屏操作界面模式", .zhHant: "橫屏操作介面模式", .en: "Landscape / Orientation Mode", .ja: "横画面レイアウト設定",
+            .ko: "가로 화면 레이아웃 모드", .de: "Querformat-Modus", .fr: "Mode Paysage / Orientation",
+            .es: "Modo horizontal / Orientación", .it: "Modalità Orizzontale", .pt: "Modo Paisagem / Orientação",
+            .ru: "Режим ориентации экрана", .tr: "Yatay / Yönlendirme Modu", .th: "โหมดแนวนอนและการหมุนจอ",
+            .idLang: "Mode Lanskap / Orientasi", .vi: "Chế độ ngang / Xoay màn hình",
+            .nl: "Landschap- / oriëntatiemodus", .pl: "Tryb poziomy / Orientacja",
+            .sv: "Liggande / Orienteringsläge", .ar: "وضع الشاشة الأفقية",
+        ],
+    ]
 }
