@@ -98,18 +98,7 @@ struct DarkroomPaywallSheet: View {
 
     private let warmTitanium = Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0)
 
-    private var localizedPriceLabel: String {
-        if let prod = storeManager.product {
-            return prod.displayPrice
-        }
-        let isZh = l10n.activeLocale == .zhHans || l10n.activeLocale == .zhHant
-        return isZh ? "¥48" : "$9.99"
-    }
-
-    private var localizedRegularPriceLabel: String {
-        let isZh = l10n.activeLocale == .zhHans || l10n.activeLocale == .zhHant
-        return isZh ? "¥68" : "$14.99"
-    }
+    private var localizedPriceLabel: String { storeManager.product?.displayPrice ?? "…" }
 
     /// [P1-2 修复] 接入 19 国语言统一词典，确保 StoreKit 2 优惠码兑换入口在全部支持语种下母语化展示。
     private var redeemOfferLabel: String {
@@ -189,10 +178,6 @@ struct DarkroomPaywallSheet: View {
                             Text(localizedPriceLabel)
                                 .font(.system(size: 32, weight: .black, design: .monospaced))
                                 .foregroundStyle(.white)
-                            Text(l10n.trf("原价 %@", localizedRegularPriceLabel))
-                                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
-                                .strikethrough(true, color: PlataColors.dimEngraving)
-                                .foregroundStyle(PlataColors.dimEngraving)
                             Spacer()
                             Text(l10n.tr("一次买断 · 永久有效"))
                                 .font(.system(size: 10, weight: .bold))
@@ -315,7 +300,7 @@ struct DarkroomPaywallSheet: View {
                             ProgressView().tint(.white)
                         } else {
                             CrimsonPilotDot(size: 6, glow: false)
-                            Text(l10n.trf("一次永久买断 · %@", localizedPriceLabel))
+                            Text(storeManager.product == nil ? l10n.tr("商品信息加载中，请稍后重试。") : l10n.trf("一次永久买断 · %@", localizedPriceLabel))
                                 .font(.system(size: 15, weight: .bold))
                         }
                     }

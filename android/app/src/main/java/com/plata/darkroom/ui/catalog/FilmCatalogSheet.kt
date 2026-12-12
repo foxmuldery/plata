@@ -156,13 +156,6 @@ private enum class CatalogBaselineMode(val labelZh: String) {
     }
 }
 
-private class HorizontalSplitShape(private val fraction: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val w = (size.width * fraction.coerceIn(0f, 1f))
-        return Outline.Rectangle(Rect(0f, 0f, w, size.height))
-    }
-}
-
 /**
  * Ag47 v2.9.0 Skeuomorphic 35mm Smoked-Walnut & Gunmetal Film Cabinet.
  * - Top museum recessed live OpenGL A/B comparison lightbox (Portrait + Scenery master photo)

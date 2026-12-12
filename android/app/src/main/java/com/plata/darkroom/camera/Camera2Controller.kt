@@ -2,7 +2,6 @@ package com.plata.darkroom.camera
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
@@ -19,18 +18,17 @@ import android.hardware.camera2.params.MeteringRectangle
 import android.media.Image
 import android.media.ImageReader
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.PowerManager
-import android.provider.MediaStore
 import android.util.Range
 import android.util.Rational
 import android.util.Size
 import android.view.Surface
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
+import com.plata.darkroom.data.publishImage
 import com.plata.darkroom.model.AdaptiveFocalStop
 import com.plata.darkroom.model.CameraFlashMode
 import com.plata.darkroom.model.CaptureSourceMode
@@ -49,16 +47,12 @@ class Camera2Controller(
     private val context: Context,
     private val onPreviewSizeSelected: (Int, Int) -> Unit,
     private val onTelemetryUpdate: (iso: Int, shutterLabel: String) -> Unit,
-    private val onJpegCaptured: (ByteArray) -> Unit,
     private val onCameraError: (String) -> Unit,
     private val onCameraSuspended: (String) -> Unit = {},
     private val onRawDngSaved: (String) -> Unit = {},
     private val onRawFallbackBanner: (String) -> Unit = {},
     private val onCapabilitiesDetected: (rawSupported: Boolean, minFocusDiopters: Float) -> Unit = { _, _ -> },
     private val onFocalCapabilitiesDetected: (nativeStops: List<AdaptiveFocalStop>, classicStops: List<AdaptiveFocalStop>, summary: String) -> Unit = { _, _, _ -> },
-    // 【新增每帧原片归档回调】将当前快门在 Camera2 层的真实 DNG 落盘决策随 JPEG 字节流一并回调，
-    // 消除 MainActivity 仅凭整机静态 isRawSensorSupported 判断导致的夜拍/连拍/副摄/温控场景漏存彩色原片缺陷。
-    private val onJpegCapturedWithPlan: ((jpegBytes: ByteArray, archiveColorJpegFallback: Boolean) -> Unit)? = null
 ) {
 
     @Volatile
@@ -170,7 +164,7 @@ class Camera2Controller(
     @Volatile
     var latestThermalHeadroom: Float = Float.NaN
 
-    private val isCapturing = AtomicBoolean(false)
+    private val starting = java.util.concurrent.atomic.AtomicReference<Still?>(null)
     private val inFlightDngWrites = AtomicInteger(0)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dngWriteExecutor = Executors.newSingleThreadExecutor { r ->
@@ -192,8 +186,28 @@ class Camera2Controller(
     private val rawSyncLock = Any()
     private val pendingRawImages = LinkedHashMap<Long, ParkedRawImage>()
     private val pendingRawResults = LinkedHashMap<Long, ParkedRawResult>()
-    // 【每帧彩色 JPEG 兜底计划队列】受 rawSyncLock 保护，严格按快门 FIFO 顺序将 needsColorJpegFallback 传递给 JPEG ImageReader
-    private val pendingJpegColorFallbackQueue = ArrayDeque<Boolean>()
+    // Each still owns its delivery closure, preset snapshot and exactly one original-archive decision.
+    private class Still(
+        val angle: Int, val keep: Boolean,
+        val receive: (ByteArray, kotlinx.coroutines.Deferred<Boolean>) -> Unit
+    ) {
+        val rawClaimed = AtomicBoolean(false)
+        val needsJpeg = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        fun expireRaw() {
+            if (rawClaimed.compareAndSet(false, true)) needsJpeg.complete(keep)
+        }
+    }
+    private val pendingJpegs = ShutterPairs<Still>(4) { shot, bytes ->
+        shot.receive(bytes, shot.needsJpeg)
+    }
+
+    private fun snapshotFor(result: TotalCaptureResult, generation: Long): RawWriteSnapshot? {
+        val shot = result.request.tag as? Still ?: return null
+        val chars = activeCharacteristics ?: return null
+        if (!shot.rawClaimed.compareAndSet(false, true)) return null
+        return RawWriteSnapshot(chars, shot.angle, generation, shot.keep)
+    }
+
     @Volatile
     var lastRawFallbackReason: String? = null
         private set
@@ -251,7 +265,7 @@ class Camera2Controller(
                 runCatching { decision.staleDeviceOnly?.close() }
             }
             is Camera2LifecycleCoordinator.FailureDecision.ScheduleRetry -> {
-                isCapturing.set(false)
+                starting.set(null)
                 clearPendingRawBuffers()
                 disposeResources(decision.resourcesToDispose, decision.cancelledRetry)
                 val retryTask = Runnable {
@@ -267,13 +281,13 @@ class Camera2Controller(
                 }
             }
             is Camera2LifecycleCoordinator.FailureDecision.Suspended -> {
-                isCapturing.set(false)
+                starting.set(null)
                 clearPendingRawBuffers()
                 disposeResources(decision.resourcesToDispose, decision.cancelledRetry)
                 onCameraSuspended(suspendedMessage)
             }
             is Camera2LifecycleCoordinator.FailureDecision.Fatal -> {
-                isCapturing.set(false)
+                starting.set(null)
                 clearPendingRawBuffers()
                 disposeResources(decision.resourcesToDispose, decision.cancelledRetry)
                 onCameraError(fatalMessage)
@@ -295,7 +309,7 @@ class Camera2Controller(
             expectedRetrySessionGen = expectedRetrySessionGen
         )
         if (outcome.shouldClearPendingRaw) {
-            isCapturing.set(false)
+            starting.set(null)
             clearPendingRawBuffers()
         }
         if (!outcome.staleResourcesToDispose.isEmpty() || outcome.cancelledRetry != null) {
@@ -390,7 +404,7 @@ class Camera2Controller(
                     3
                 ).apply {
                     setOnImageAvailableListener({ reader ->
-                        val img = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                        val img = runCatching { reader.acquireNextImage() }.getOrNull() ?: return@setOnImageAvailableListener
                         if (!lifecycle.isCallbackCurrent(startGen, readerCaptureGen)) {
                             runCatching { img.close() }
                             return@setOnImageAvailableListener
@@ -408,7 +422,7 @@ class Camera2Controller(
                 2
             ).apply {
                 setOnImageAvailableListener({ reader ->
-                    val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                    val image = runCatching { reader.acquireNextImage() }.getOrNull() ?: return@setOnImageAvailableListener
                     try {
                         if (!lifecycle.isCallbackCurrent(startGen, readerCaptureGen)) {
                             return@setOnImageAvailableListener
@@ -419,17 +433,10 @@ class Camera2Controller(
                         if (!lifecycle.isCallbackCurrent(startGen, readerCaptureGen)) {
                             return@setOnImageAvailableListener
                         }
-                        val needsColorFallback = synchronized(rawSyncLock) {
-                            if (pendingJpegColorFallbackQueue.isNotEmpty()) {
-                                pendingJpegColorFallbackQueue.removeFirst()
-                            } else {
-                                saveRawDngToGallery && (!isRawSupported || captureSourceMode == CaptureSourceMode.PROCESSED)
+                        synchronized(rawSyncLock) {
+                            if (lifecycle.isCallbackCurrent(startGen, readerCaptureGen)) {
+                                pendingJpegs.image(image.timestamp, bytes)
                             }
-                        }
-                        if (onJpegCapturedWithPlan != null) {
-                            onJpegCapturedWithPlan.invoke(bytes, needsColorFallback)
-                        } else {
-                            onJpegCaptured(bytes)
                         }
                     } finally {
                         runCatching { image.close() }
@@ -488,7 +495,7 @@ class Camera2Controller(
                             runCatching { camera.close() }
                             return
                         }
-                        isCapturing.set(false)
+                        starting.set(null)
                         clearPendingRawBuffers()
                         val toDispose = if (stopOutcome.resourcesToDispose.device == null) {
                             stopOutcome.resourcesToDispose.copy(device = camera)
@@ -863,7 +870,7 @@ class Camera2Controller(
                     return false
                 }
                 if (inFlightDngWrites.get() >= 2) {
-                    val reason = "DNG 归档队列繁忙，本帧仅保存标准光学成片"
+                    val reason = "DNG 归档暂不可用，将尝试保存相机 JPEG"
                     lastRawFallbackReason = reason
                     onRawFallbackBanner(reason)
                     return false
@@ -900,33 +907,30 @@ class Camera2Controller(
         }
     }
 
-    fun captureStillNegative(): Boolean {
+    fun captureStillNegative(receive: (ByteArray, kotlinx.coroutines.Deferred<Boolean>) -> Unit): Boolean {
         val camera = lifecycle.currentDevice() ?: return false
         val session = lifecycle.currentSession() ?: return false
         val rSurface = lifecycle.currentImageReader()?.surface ?: return false
-        if (!isCapturing.compareAndSet(false, true)) return false
 
-        // 【核心修复】在快门触发瞬间锁定用户“保留彩色原片”开关状态：
-        // 1. 若开关关闭，绝不调用 shouldUseRawForCurrentShot()，避免前置/副摄误弹 RAW 降级横幅及无谓的 RAW DMA 开销；
-        // 2. 若开关开启，真实评估本帧是否能拿到有效 rawSurface（涵盖 AUTO_RAW 高ISO/连拍/温控/高速档/副摄降级）；
-        // 3. 只要本帧开启了保留原片但未挂载 rawSurface，立即标记 needsColorJpegFallback = true，交由上层 100% 兜底保存彩色 JPEG。
-        val wantColorArchive = saveRawDngToGallery
-        val rawAllowed = if (wantColorArchive) shouldUseRawForCurrentShot() else false
-        val rawSurface = if (rawAllowed) lifecycle.currentRawImageReader()?.surface else null
-        val needsColorJpegFallback = resolveShotColorArchivePlan(
-            keepColorOriginal = wantColorArchive,
-            hasActiveRawSurfaceForShot = (rawSurface != null)
-        )
+        val keep = saveRawDngToGallery
+        val rawSurface = if (keep && shouldUseRawForCurrentShot()) lifecycle.currentRawImageReader()?.surface else null
+        val shot = Still(effectiveCaptureOrientationDegrees(), keep, receive)
+        if (!starting.compareAndSet(null, shot)) return false
+        if (rawSurface == null) {
+            shot.rawClaimed.set(true)
+            shot.needsJpeg.complete(resolveShotColorArchivePlan(keep, false))
+        }
         synchronized(rawSyncLock) {
-            while (pendingJpegColorFallbackQueue.size >= 4) {
-                pendingJpegColorFallbackQueue.removeFirst()
+            if (!pendingJpegs.reserve(shot)) {
+                starting.compareAndSet(shot, null)
+                return false
             }
-            pendingJpegColorFallbackQueue.addLast(needsColorJpegFallback)
         }
         val shotSessionGen = lifecycle.currentSessionGeneration()
         val shotGeneration = lifecycle.currentCaptureGeneration()
         return runCatching {
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+                setTag(shot)
                 addTarget(rSurface)
                 if (rawSurface != null) {
                     addTarget(rawSurface)
@@ -938,7 +942,7 @@ class Camera2Controller(
                 }
                 configureAeAndFlash(this, forStillCapture = true)
                 set(CaptureRequest.JPEG_QUALITY, 96.toByte())
-                set(CaptureRequest.JPEG_ORIENTATION, effectiveCaptureOrientationDegrees())
+                set(CaptureRequest.JPEG_ORIENTATION, shot.angle)
             }.build()
             session.capture(
                 request,
@@ -949,8 +953,9 @@ class Camera2Controller(
                         timestamp: Long,
                         frameNumber: Long
                     ) {
-                        // Release shutter lock as soon as sensor exposure starts (~40–80ms) for instant street cadence
-                        isCapturing.set(false)
+                        if (!lifecycle.isCallbackCurrent(shotSessionGen, shotGeneration)) return
+                        synchronized(rawSyncLock) { pendingJpegs.started(shot, timestamp) }
+                        starting.compareAndSet(shot, null)
                     }
 
                     override fun onCaptureCompleted(
@@ -958,8 +963,11 @@ class Camera2Controller(
                         req: CaptureRequest,
                         result: TotalCaptureResult
                     ) {
-                        isCapturing.set(false)
                         if (!lifecycle.isCallbackCurrent(shotSessionGen, shotGeneration)) return
+                        result.get(android.hardware.camera2.CaptureResult.SENSOR_TIMESTAMP)?.let { ts ->
+                            synchronized(rawSyncLock) { pendingJpegs.started(shot, ts) }
+                        }
+                        starting.compareAndSet(shot, null)
                         if (rawSurface != null) {
                             onRawResultArrived(result, shotSessionGen, shotGeneration)
                         }
@@ -972,27 +980,28 @@ class Camera2Controller(
                         req: CaptureRequest,
                         failure: android.hardware.camera2.CaptureFailure
                     ) {
-                        isCapturing.set(false)
                         if (!lifecycle.isCallbackCurrent(shotSessionGen, shotGeneration)) return
-                        synchronized(rawSyncLock) {
-                            if (pendingJpegColorFallbackQueue.isNotEmpty()) {
-                                pendingJpegColorFallbackQueue.removeFirst()
-                            }
-                            pruneStalePendingRawLocked(System.currentTimeMillis(), forceAll = false)
-                        }
+                        starting.compareAndSet(shot, null)
+                        val lost = synchronized(rawSyncLock) { pendingJpegs.cancel(shot) }
+                        shot.expireRaw()
+                        if (lost) onRawFallbackBanner("底片保存失败，请重试")
                         applyRepeatingPreviewRequest()
                     }
                 },
                 cameraHandler
             )
+            mainHandler.postDelayed({
+                shot.expireRaw()
+                val lost = synchronized(rawSyncLock) { pendingJpegs.cancel(shot) }
+                if (lost && lifecycle.isCallbackCurrent(shotSessionGen, shotGeneration)) {
+                    starting.compareAndSet(shot, null)
+                    onRawFallbackBanner("底片保存失败，请重试")
+                }
+            }, 10_000L)
             true
         }.getOrElse {
-            synchronized(rawSyncLock) {
-                if (pendingJpegColorFallbackQueue.isNotEmpty()) {
-                    pendingJpegColorFallbackQueue.removeLast()
-                }
-            }
-            isCapturing.set(false)
+            synchronized(rawSyncLock) { pendingJpegs.cancel(shot) }
+            starting.compareAndSet(shot, null)
             false
         }
     }
@@ -1054,15 +1063,7 @@ class Camera2Controller(
             if (found != null) {
                 pendingRawResults.remove(ts)
                 matchedResult = found.result
-                val chars = activeCharacteristics
-                snapshot = chars?.let {
-                    RawWriteSnapshot(
-                        characteristics = it,
-                        captureOrientationDeg = effectiveCaptureOrientationDegrees(),
-                        generation = readerGen,
-                        saveDngToGallery = saveRawDngToGallery
-                    )
-                }
+                snapshot = snapshotFor(found.result, readerGen)
             } else {
                 pendingRawImages.remove(ts)?.image?.let { runCatching { it.close() } }
                 pendingRawImages[ts] = ParkedRawImage(image, nowMs, readerGen)
@@ -1096,15 +1097,7 @@ class Camera2Controller(
             if (found != null) {
                 pendingRawImages.remove(ts)
                 matchedImage = found.image
-                val chars = activeCharacteristics
-                snapshot = chars?.let {
-                    RawWriteSnapshot(
-                        characteristics = it,
-                        captureOrientationDeg = effectiveCaptureOrientationDegrees(),
-                        generation = shotGen,
-                        saveDngToGallery = saveRawDngToGallery
-                    )
-                }
+                snapshot = snapshotFor(result, shotGen)
             } else {
                 pendingRawResults[ts] = ParkedRawResult(result, nowMs, shotGen)
                 matchedImage = null
@@ -1125,106 +1118,60 @@ class Camera2Controller(
     }
 
     private fun writeDngAndCloseImage(rawImage: Image, captureResult: TotalCaptureResult, snapshot: RawWriteSnapshot) {
-        // 【线程/状态契约】严格读取快门快照中的 saveDngToGallery，而非全局可变属性，确保连拍后切开关零竞态；
-        // 若拦截返回则立即 close() 释放 maxImages=3 槽位，杜绝 Camera2 预览卡死。
-        if (!snapshot.saveDngToGallery || snapshot.generation != lifecycle.currentCaptureGeneration()) {
+        val shot = captureResult.request.tag as Still
+        if (inFlightDngWrites.incrementAndGet() > 2 || !snapshot.saveDngToGallery ||
+            snapshot.generation != lifecycle.currentCaptureGeneration()) {
+            inFlightDngWrites.decrementAndGet()
             runCatching { rawImage.close() }
+            shot.needsJpeg.complete(shot.keep)
             return
         }
-        // Guard maxImages=3 buffer pool under rapid burst shooting so Camera2 preview never stalls
-        if (inFlightDngWrites.get() >= 2) {
-            runCatching { rawImage.close() }
-            onRawFallbackBanner("DNG 归档队列繁忙，本帧仅保存标准光学成片")
-            return
-        }
-        inFlightDngWrites.incrementAndGet()
-        dngWriteExecutor.execute {
-            var pendingUri: android.net.Uri? = null
-            val resolver = context.contentResolver
-            var staleAborted = false
+        val job = Runnable {
+            var dngSaved = false
             try {
-                if (snapshot.generation != lifecycle.currentCaptureGeneration()) {
-                    staleAborted = true
-                    return@execute
-                }
                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                val dngName = "Ag47_RAW_$stamp.dng"
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, dngName)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Ag47")
-                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                val name = "Ag47_RAW_${stamp}_${java.util.UUID.randomUUID()}.dng"
+                val current = { snapshot.generation == lifecycle.currentCaptureGeneration() }
+                dngSaved = publishImage(context, name, "image/x-adobe-dng", current) { out ->
+                    DngCreator(snapshot.characteristics, captureResult).use { creator ->
+                        creator.setOrientation(exifOrientationFromSensor(snapshot.captureOrientationDeg))
+                        creator.setDescription("Ag47 Native RAW_SENSOR Negative (Zero-Sharpen)")
+                        creator.writeImage(out, rawImage)
                     }
-                }
-                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: throw java.io.IOException("MediaStore insert returned null for $dngName")
-                pendingUri = uri
-                var bytesWritten = 0L
-                val outStream = resolver.openOutputStream(uri)
-                    ?: throw java.io.IOException("Unable to open MediaStore output stream for DNG")
-                DngCreator(snapshot.characteristics, captureResult).use { dngCreator ->
-                    // Explicitly tag effective display-compensated orientation captured in the same frame snapshot
-                    dngCreator.setOrientation(exifOrientationFromSensor(snapshot.captureOrientationDeg))
-                    dngCreator.setDescription("Ag47 Native RAW_SENSOR Negative (Zero-Sharpen)")
-                    outStream.use { rawOut ->
-                        val countingOut = object : java.io.FilterOutputStream(rawOut) {
-                            override fun write(b: Int) {
-                                out.write(b)
-                                bytesWritten++
-                            }
-                            override fun write(b: ByteArray, off: Int, len: Int) {
-                                out.write(b, off, len)
-                                bytesWritten += len
-                            }
-                        }
-                        dngCreator.writeImage(countingOut, rawImage)
-                        countingOut.flush()
-                    }
-                }
-                if (bytesWritten <= 0L) {
-                    throw java.io.IOException("DngCreator wrote 0 bytes")
-                }
-                // Final generation gate right before publishing URI so a torn-down session can never publish stale DNG
-                if (snapshot.generation != lifecycle.currentCaptureGeneration()) {
-                    staleAborted = true
-                    runCatching { resolver.delete(uri, null, null) }
-                    pendingUri = null
-                    return@execute
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val complete = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                    val updatedRows = resolver.update(uri, complete, null, null)
-                    if (updatedRows <= 0) {
-                        throw java.io.IOException("MediaStore IS_PENDING clear updated 0 rows for $dngName")
-                    }
-                }
-                pendingUri = null
-                onRawDngSaved(dngName)
-            } catch (_: Throwable) {
-                pendingUri?.let { orphan -> runCatching { resolver.delete(orphan, null, null) } }
-                if (!staleAborted && snapshot.generation == lifecycle.currentCaptureGeneration()) {
-                    val reason = "DNG 归档写入失败，仅保留标准光学成片"
+                    true
+                } != null
+                if (dngSaved) {
+                    runCatching { onRawDngSaved(name) }
+                } else if (current()) {
+                    val reason = "DNG 归档暂不可用，将尝试保存相机 JPEG"
                     lastRawFallbackReason = reason
                     onRawFallbackBanner(reason)
                 }
             } finally {
                 runCatching { rawImage.close() }
+                shot.needsJpeg.complete(shot.keep && !dngSaved)
                 inFlightDngWrites.decrementAndGet()
             }
+        }
+        try {
+            dngWriteExecutor.execute(job)
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            inFlightDngWrites.decrementAndGet()
+            runCatching { rawImage.close() }
+            shot.needsJpeg.complete(shot.keep)
         }
     }
 
     private fun clearPendingRawBuffers() {
         synchronized(rawSyncLock) {
-            pendingJpegColorFallbackQueue.clear()
+            pendingJpegs.reset().forEach { it.expireRaw() }
             pruneStalePendingRawLocked(System.currentTimeMillis(), forceAll = true)
         }
     }
 
     fun stop() {
         val stopOutcome = lifecycle.stop()
-        isCapturing.set(false)
+        starting.set(null)
         clearPendingRawBuffers()
         cameraHandler = null
         disposeResources(stopOutcome.resourcesToDispose, stopOutcome.cancelledRetry)

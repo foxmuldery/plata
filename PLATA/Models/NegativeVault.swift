@@ -27,6 +27,9 @@ final class NegativeVault: ObservableObject {
     private let indexURL: URL
     private let vaultDir: URL
     private let maxStoredNegatives: Int
+    private var committedIndex: Data?
+    private var sequence: UInt64 = 0
+    private var order: [String: UInt64] = [:]
 
     init(vaultDirectory: URL? = nil, maxStoredNegatives: Int = 60) {
         if let customDir = vaultDirectory {
@@ -43,119 +46,87 @@ final class NegativeVault: ObservableObject {
 
     var latestNegative: DarkroomNegative? { negatives.first }
 
-    func saveNegative(
-        image: UIImage,
-        stockId: String,
-        filter: OpticalColorFilter,
-        format: EaselFormat
-    ) -> DarkroomNegative? {
-        guard healthState == .healthy else {
-            lastPersistenceError = "底片索引处于只读保护态，已阻止覆盖损坏索引"
-            return nil
-        }
-        let id = UUID().uuidString
-        let filename = "\(id).jpg"
-        let fileURL = vaultDir.appendingPathComponent(filename)
-        guard let data = image.jpegData(compressionQuality: 0.92) else {
-            lastPersistenceError = "底片编码失败"
-            return nil
-        }
-        do {
-            try data.write(to: fileURL, options: .atomic)
-            guard let saved = registerSavedNegative(id: id, filename: filename, stockId: stockId, filter: filter, format: format) else {
-                try? FileManager.default.removeItem(at: fileURL)
-                return nil
-            }
-            return saved
-        } catch {
-            lastPersistenceError = error.localizedDescription
-            LaunchDiagnosticsLogger.shared.log(category: "NegativeVault", level: .error, "Failed to write negative image: \(error.localizedDescription)")
-            return nil
-        }
-    }
+    private struct Pending: Sendable {
+        let item: DarkroomNegative
+        let url: URL
+        let sequence: UInt64
 
-    /// Non-blocking off-MainActor JPEG compression & atomic disk write (prevents 500–900ms shutter UI freeze).
-    func saveNegativeAsync(
-        image: UIImage,
-        stockId: String,
-        filter: OpticalColorFilter,
-        format: EaselFormat
-    ) async -> DarkroomNegative? {
-        guard healthState == .healthy else {
-            lastPersistenceError = "底片索引处于只读保护态，已阻止覆盖损坏索引"
-            return nil
-        }
-        let id = UUID().uuidString
-        let filename = "\(id).jpg"
-        let fileURL = vaultDir.appendingPathComponent(filename)
-        let writeErr: String? = await Task.detached(priority: .utility) {
-            guard let data = image.jpegData(compressionQuality: 0.90) else { return "底片编码失败" }
+        nonisolated func write(_ image: UIImage, quality: CGFloat) -> String? {
+            guard let data = image.jpegData(compressionQuality: quality), !data.isEmpty else { return "底片编码失败" }
             do {
-                try data.write(to: fileURL, options: .atomic)
+                try data.write(to: url, options: .atomic)
                 return nil
-            } catch {
-                return error.localizedDescription
-            }
-        }.value
-        if let writeErr {
-            lastPersistenceError = writeErr
-            LaunchDiagnosticsLogger.shared.log(category: "NegativeVault", level: .error, "Async negative write failed: \(writeErr)")
-            return nil
+            } catch { return error.localizedDescription }
         }
-        guard let saved = registerSavedNegative(id: id, filename: filename, stockId: stockId, filter: filter, format: format) else {
-            try? FileManager.default.removeItem(at: fileURL)
-            return nil
-        }
-        return saved
     }
 
-    private func registerSavedNegative(
-        id: String,
-        filename: String,
-        stockId: String,
-        filter: OpticalColorFilter,
-        format: EaselFormat
-    ) -> DarkroomNegative? {
-        guard healthState == .healthy else {
-            lastPersistenceError = "底片索引处于只读保护态"
+    struct Capture: Sendable {
+        fileprivate let date: Date
+        let sequence: UInt64
+    }
+
+    // Reserve before requesting the sensor. RAW decoding and JPEG encoding can each finish out of order.
+    func beginCapture() -> Capture {
+        sequence += 1
+        return Capture(date: Date(), sequence: sequence)
+    }
+
+    private func reserve(_ stock: String, _ filter: OpticalColorFilter, _ format: EaselFormat, _ capture: Capture? = nil) -> Pending? {
+        guard healthState == .healthy else { return nil }
+        let stamp = capture ?? beginCapture()
+        let id = UUID().uuidString
+        let item = DarkroomNegative(id: id, createdAt: stamp.date, filename: "\(id).jpg",
+                                    capturedStockId: stock, capturedFilter: filter, capturedFormat: format)
+        return Pending(item: item, url: imageFileURL(for: item), sequence: stamp.sequence)
+    }
+
+    func saveNegative(image: UIImage, stockId: String, filter: OpticalColorFilter, format: EaselFormat) -> DarkroomNegative? {
+        guard let request = reserve(stockId, filter, format) else { return nil }
+        return finish(request, error: request.write(image, quality: 0.92))
+    }
+
+    func saveNegativeAsync(image: UIImage, stockId: String, filter: OpticalColorFilter, format: EaselFormat,
+                           capture: Capture? = nil) async -> DarkroomNegative? {
+        guard let request = reserve(stockId, filter, format, capture) else { return nil }
+        let error = await Task.detached(priority: .utility) { request.write(image, quality: 0.90) }.value
+        return finish(request, error: error)
+    }
+
+    private func finish(_ request: Pending, error: String?) -> DarkroomNegative? {
+        if let error {
+            lastPersistenceError = error
+            LaunchDiagnosticsLogger.shared.log(category: "NegativeVault", level: .error, "Negative write failed: \(error)")
             return nil
         }
-        let item = DarkroomNegative(
-            id: id,
-            createdAt: Date(),
-            filename: filename,
-            capturedStockId: stockId,
-            capturedFilter: filter,
-            capturedFormat: format
-        )
-
+        var committed = false
+        defer { if !committed { try? FileManager.default.removeItem(at: request.url) } }
+        guard healthState == .healthy else { return nil }
+        let item = request.item
         var candidate = negatives
-        candidate.insert(item, at: 0)
-        var evicted: [DarkroomNegative] = []
-        while candidate.count > maxStoredNegatives {
-            evicted.append(candidate.removeLast())
+        let position = candidate.firstIndex { order[$0.id, default: 0] < request.sequence } ?? candidate.count
+        guard position < maxStoredNegatives else {
+            lastPersistenceError = "已有更新的底片占满存储上限"
+            return nil
         }
-
-        // Persist updated index atomically FIRST; ONLY publish list & delete evicted files after disk commit succeeds!
+        candidate.insert(item, at: position)
+        let evicted = candidate.dropFirst(maxStoredNegatives)
+        candidate.removeLast(evicted.count)
         do {
             try persistIndexAtomically(candidate)
         } catch {
-            lastPersistenceError = error.localizedDescription
-            LaunchDiagnosticsLogger.shared.log(
-                category: "NegativeVault",
-                level: .error,
-                "Atomic index commit failed (preserving prior index & evicted files): \(error.localizedDescription)"
-            )
+            if healthState == .healthy { lastPersistenceError = error.localizedDescription }
+            LaunchDiagnosticsLogger.shared.log(category: "NegativeVault", level: .error, "Index commit failed: \(error)")
             return nil
         }
-
+        committed = true
+        order[item.id] = request.sequence
+        for old in evicted { order[old.id] = nil }
         negatives = candidate
         lastPersistenceError = nil
-
         if !evicted.isEmpty {
-            let removeURLs = evicted.map { vaultDir.appendingPathComponent($0.filename) }
+            let urls = evicted.map { imageFileURL(for: $0) }
             Task.detached(priority: .background) {
-                for url in removeURLs {
+                for url in urls where (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
                     try? FileManager.default.removeItem(at: url)
                 }
             }
@@ -177,36 +148,42 @@ final class NegativeVault: ObservableObject {
         return UIImage(contentsOfFile: url.path)
     }
 
+    private func protect(_ message: String) {
+        healthState = .corruptIndexPreserved(message)
+        lastPersistenceError = "底片索引异常，已保留原文件并暂停写入"
+        LaunchDiagnosticsLogger.shared.log(category: "NegativeVault", level: .error, "Index preserved: \(message)")
+    }
+
     private func loadIndex() {
-        guard FileManager.default.fileExists(atPath: indexURL.path) else {
-            // Genuine fresh empty vault
-            negatives = []
-            healthState = .healthy
-            lastPersistenceError = nil
-            return
-        }
         do {
+            let names = try FileManager.default.contentsOfDirectory(atPath: vaultDir.path)
+            guard names.contains(indexURL.lastPathComponent) else {
+                if names.contains(where: { $0.lowercased().hasSuffix(".jpg") }) { protect("Missing index") }
+                return
+            }
             let data = try Data(contentsOf: indexURL)
             let decoded = try JSONDecoder().decode([DarkroomNegative].self, from: data)
+            var ids = Set<String>(), files = Set<String>()
+            for item in decoded {
+                let file = item.filename.lowercased()
+                guard !item.id.isEmpty, ids.insert(item.id.lowercased()).inserted, files.insert(file).inserted,
+                      file.hasSuffix(".jpg"), !file.contains("/"), !file.contains("\\"), !file.contains("\0")
+                else { throw CocoaError(.fileReadCorruptFile) }
+            }
+            committedIndex = data
             negatives = decoded
-            healthState = .healthy
-            lastPersistenceError = nil
-        } catch {
-            // Corrupt or unreadable index: preserve original file untouched & enter safe read-only recovery state!
-            negatives = []
-            healthState = .corruptIndexPreserved(error.localizedDescription)
-            lastPersistenceError = "检测到损坏的底片索引文件，已保留原文件并暂停写入"
-            LaunchDiagnosticsLogger.shared.log(
-                category: "NegativeVault",
-                level: .error,
-                "Corrupt or unreadable index.json preserved without overwrite: \(error.localizedDescription)"
-            )
-        }
+        } catch { protect(error.localizedDescription) }
     }
 
     private func persistIndexAtomically(_ list: [DarkroomNegative]) throws {
-        try FileManager.default.createDirectory(at: vaultDir, withIntermediateDirectories: true)
         let data = try JSONEncoder().encode(list)
+        // A missing or externally replaced index is not permission to start an empty vault.
+        let current = FileManager.default.fileExists(atPath: indexURL.path) ? try Data(contentsOf: indexURL) : nil
+        guard current == committedIndex else {
+            protect("Index changed since load")
+            throw CocoaError(.fileWriteFileExists)
+        }
         try data.write(to: indexURL, options: .atomic)
+        committedIndex = data
     }
 }

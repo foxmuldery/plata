@@ -5,6 +5,42 @@ import XCTest
 @testable import PLATA
 
 final class PlataEngineTests: XCTestCase {
+    @MainActor
+    func testRollWriteFailureAndLateFrameDoNotAdvanceCounter() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = SuperSnapRollStore(directory: root)
+        let stock = try XCTUnwrap(FilmStock.builtInStocks.first)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { ctx in
+            ctx.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+        let folder = root.appendingPathComponent("SuperSnapRolls")
+        let index = folder.appendingPathComponent("rolls_manifest_v1.json")
+        let first = store.activeRoll.id
+        func record() async -> Bool {
+            await store.appendShot(image: image, stock: stock, filter: .off, focusStop: .inf,
+                shutterLabel: "1/15", iso: 400, evBias: 0, rollDegrees: 0, isBlurWarning: true,
+                expectedRoll: first) != nil
+        }
+        try fm.createDirectory(at: index, withIntermediateDirectories: true)
+        let failed = await record()
+        XCTAssertFalse(failed)
+        XCTAssertTrue(store.activeRoll.frames.isEmpty)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: folder.path), [index.lastPathComponent])
+        try fm.removeItem(at: index)
+        for _ in 0..<24 {
+            let written = await record()
+            XCTAssertTrue(written)
+        }
+        let late = await record()
+        XCTAssertFalse(late)
+        let reopened = SuperSnapRollStore(directory: root)
+        XCTAssertTrue(reopened.activeRoll.frames.isEmpty)
+        XCTAssertEqual(reopened.developedRolls.first?.frames.count, 24)
+        XCTAssertEqual(reopened.developedRolls.first?.frames.last?.isBlurWarning, true)
+    }
+
 
     func testOpticalColorFilterWeightsSumToOne() {
         for filter in OpticalColorFilter.allCases {
@@ -129,6 +165,8 @@ final class PlataEngineTests: XCTestCase {
         let p3RedSafe   = SensitometryMath.displayP3ToLinearSRGBSafe(SIMD3<Float>(1, 0, 0))
         XCTAssertGreaterThanOrEqual(p3GreenSafe.x, 0.0)
         XCTAssertGreaterThanOrEqual(p3RedSafe.y, 0.0)
+        XCTAssertEqual(p3RedSafe.x, 1)
+        XCTAssertEqual(p3GreenSafe.y, 1)
 
         let greenThroughR25 = SensitometryMath.mixSpectralWithFilter(
             linearRGB: p3GreenSafe,
@@ -979,6 +1017,7 @@ final class PlataEngineTests: XCTestCase {
         let poster = ContactSheetPosterRenderer.render(roll: roll) { _ in sample }
         XCTAssertEqual(Int(poster.size.width), 1680)
         XCTAssertGreaterThan(poster.size.height, 900)
+        XCTAssertNil(ContactSheetPosterRenderer.completePage(roll) { $0.frameIndex == 3 ? nil : sample })
     }
 
     @MainActor
@@ -1491,6 +1530,45 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(reloaded.negatives.first?.capturedStockId, "s3")
     }
 
+    @MainActor
+    func testVaultDeclinesStaleWriterAndMissingIndexWithoutEviction() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: dir) }
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image {
+            $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+        let first = NegativeVault(vaultDirectory: dir, maxStoredNegatives: 1)
+        let stale = NegativeVault(vaultDirectory: dir, maxStoredNegatives: 1)
+        let item = try XCTUnwrap(first.saveNegative(image: img, stockId: "one", filter: .off, format: .threeFour))
+        let url = dir.appendingPathComponent("index.json")
+        let index = try Data(contentsOf: url)
+        let bytes = try Data(contentsOf: first.imageFileURL(for: item))
+        XCTAssertNil(stale.saveNegative(image: img, stockId: "two", filter: .off, format: .threeFour))
+        XCTAssertEqual(try Data(contentsOf: url), index)
+        try fm.removeItem(at: url)
+        XCTAssertNil(first.saveNegative(image: img, stockId: "three", filter: .off, format: .threeFour))
+        XCTAssertNotEqual(NegativeVault(vaultDirectory: dir).healthState, .healthy)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: dir.path), [item.filename])
+        XCTAssertEqual(try Data(contentsOf: first.imageFileURL(for: item)), bytes)
+    }
+
+    @MainActor
+    func testVaultKeepsShutterOrderWhenRAWFinishesLast() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let vault = NegativeVault(vaultDirectory: dir, maxStoredNegatives: 1)
+        let early = vault.beginCapture(), later = vault.beginCapture()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image {
+            $0.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        let latest = await vault.saveNegativeAsync(image: image, stockId: "2", filter: .off, format: .threeFour, capture: later)
+        let old = await vault.saveNegativeAsync(image: image, stockId: "1", filter: .off, format: .threeFour, capture: early)
+        XCTAssertNil(old)
+        XCTAssertNotNil(latest)
+        XCTAssertEqual(NegativeVault(vaultDirectory: dir).latestNegative, latest)
+    }
+
     func testAuditA02ExportMetadataBrandHygiene() throws {
         let img = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { ctx in
             UIColor.darkGray.setFill()
@@ -1910,6 +1988,19 @@ final class PlataEngineTests: XCTestCase {
         let completedOrder = await tracker.completedOrder
         XCTAssertEqual(maxConcurrentObserved, 1, "CompanionArchiveSerialQueue must never run more than 1 archive job concurrently")
         XCTAssertEqual(completedOrder, [0, 1, 2, 3, 4, 5], "CompanionArchiveSerialQueue must preserve strict FIFO ordering")
+    }
+
+    func testPrintSignatureKeepsDistinctFloatsAndFieldBoundaries() {
+        func signature(_ seed: Float, _ gain: Float, _ crop: String, _ plaque: String) -> String {
+            PrintExportSignatureBuilder.build(negativeIdentity: "N", stockId: "S", filterCode: "F",
+                formatCode: "4:5", presetCode: "full", grainSeed: seed, maxAutoGain: gain, useSpectralLUT: false,
+                paramsDescriptor: "p", cropDescriptor: crop, plaqueDescriptor: plaque)
+        }
+        let original = signature(1, 2, "a|b", "c")
+        XCTAssertNotEqual(original, signature(Float(1).nextUp, 2, "a|b", "c"))
+        XCTAssertNotEqual(original, signature(1, Float(2).nextUp, "a|b", "c"))
+        XCTAssertNotEqual(original, signature(1, 2, "a", "b|c"))
+        XCTAssertEqual(original, signature(1, 2, "a|b", "c"))
     }
 
     func testOptionAPrintExportCacheReuseAfterExposeAndShare() {

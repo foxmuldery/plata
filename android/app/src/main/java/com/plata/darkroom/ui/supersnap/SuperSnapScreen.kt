@@ -473,7 +473,6 @@ fun SuperSnapScreen(
                                         .border(0.9.dp, signalRed.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
                                         .clickable {
                                             registerActivity()
-                                            audio.playSuperSnapRollRewind()
                                             onRewindAndDevelop()
                                         }
                                         .padding(horizontal = 11.dp),

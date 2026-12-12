@@ -164,6 +164,17 @@ final class CameraSessionManager: NSObject, ObservableObject {
     private nonisolated(unsafe) var vndContinuation: CheckedContinuation<UIImage?, Never>?
     private let pendingLock = NSLock()
     private nonisolated(unsafe) var pendingCaptures: [Int64: PendingPhotoCapture] = [:]
+    private nonisolated(unsafe) var decoding: Set<Int64> = []
+
+    nonisolated private func finishPhoto(_ id: Int64, _ value: CapturedNegativeBundle?, waitingOnly: Bool = false) {
+        let item = pendingLock.withLock { () -> PendingPhotoCapture? in
+            if waitingOnly && decoding.contains(id) { return nil }
+            decoding.remove(id)
+            return pendingCaptures.removeValue(forKey: id)
+        }
+        item?.continuation.resume(returning: value)
+    }
+
     private let rawDecodeContext: CIContext = {
         let isHighRAM = ProcessInfo.processInfo.physicalMemory > 5_000_000_000
         return CIContext(options: [
@@ -845,6 +856,8 @@ final class CameraSessionManager: NSObject, ObservableObject {
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.desiredRunning = false
+            let waiting = self.pendingLock.withLock { Array(self.pendingCaptures.keys) }
+            for id in waiting { self.finishPhoto(id, nil, waitingOnly: true) }
             if self.session.isRunning {
                 self.session.stopRunning()
                 LaunchDiagnosticsLogger.shared.log(
@@ -1194,9 +1207,16 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     fallbackReason: fallbackReason,
                     continuation: continuation
                 )
-                self.pendingLock.lock()
-                self.pendingCaptures[settings.uniqueID] = pending
-                self.pendingLock.unlock()
+                let id = settings.uniqueID
+                let reserved = self.pendingLock.withLock {
+                    guard self.pendingCaptures.count < maxConcurrent else { return false }
+                    self.pendingCaptures[id] = pending
+                    return true
+                }
+                guard reserved else { continuation.resume(returning: nil); return }
+                self.sessionQueue.asyncAfter(deadline: .now() + 45) { [weak self] in
+                    self?.finishPhoto(id, nil)
+                }
 
                 Task { @MainActor [weak self] in
                     self?.activePipelineLabel = pipelineTag
@@ -1732,15 +1752,22 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
 }
 
 extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
+    nonisolated func photoOutput(_ output: AVCapturePhotoOutput,
+                                 didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
+        // A final callback without a processing callback still terminates the request.
+        finishPhoto(resolvedSettings.uniqueID, nil, waitingOnly: true)
+    }
+
     nonisolated func photoOutput(
         _ output: AVCapturePhotoOutput,
         didFinishProcessingPhoto photo: AVCapturePhoto,
         error: Error?
     ) {
         let captureID = photo.resolvedSettings.uniqueID
-        pendingLock.lock()
-        let pending = pendingCaptures.removeValue(forKey: captureID)
-        pendingLock.unlock()
+        guard let pending = pendingLock.withLock({ () -> PendingPhotoCapture? in
+            guard let item = pendingCaptures[captureID], decoding.insert(captureID).inserted else { return nil }
+            return item
+        }) else { return }
 
         if let error {
             LaunchDiagnosticsLogger.shared.log(
@@ -1748,7 +1775,7 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
                 level: .error,
                 "Photo capture error #\(captureID): \(error.localizedDescription)"
             )
-            pending?.continuation.resume(returning: nil)
+            finishPhoto(captureID, nil)
             return
         }
 
@@ -1757,17 +1784,13 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
         // so the camera hardware can immediately accept the next shot with zero stall!
         let data = photo.fileDataRepresentation()
         let byteCount = data?.count ?? 0
-        let wasRaw = (pending?.isRaw ?? false) || photo.isRawPhoto
-        let wasProRaw = pending?.isProRaw ?? false
-        let capturedISO = pending?.iso ?? 400
-        let tag = pending?.pipelineTag ?? "OPTICAL"
-        let fbReason = pending?.fallbackReason
+        let wasRaw = pending.isRaw || photo.isRawPhoto
+        let wasProRaw = pending.isProRaw
+        let capturedISO = pending.iso
+        let tag = pending.pipelineTag
+        let fbReason = pending.fallbackReason
 
-        rawDecodeQueue.async { [weak self] in
-            guard let self else {
-                pending?.continuation.resume(returning: nil)
-                return
-            }
+        rawDecodeQueue.async { [self] in
             let decodedImage: UIImage?
             if let data {
                 if wasRaw {
@@ -1802,7 +1825,7 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
                     "Photo capture #\(captureID) completed with unreadable image data (\(byteCount) bytes)"
                 )
             }
-            pending?.continuation.resume(returning: bundle)
+            self.finishPhoto(captureID, bundle)
         }
     }
 }

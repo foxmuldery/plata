@@ -639,7 +639,7 @@ class RecipeRepository(context: Context) {
     }
 
     // Paywall kept OFF during beta so all testers enjoy 100% of features unlocked.
-    // Flip PAYWALL_ENABLED = true before public store launch to activate the 7-point one-time buyout matrix.
+    // The distribution flavor controls the production paywall independently of the beta preview.
     fun isSimulateFreeTierEnabled(): Boolean = prefs.getBoolean(KEY_SIMULATE_FREE_TIER, false)
 
     fun setSimulateFreeTierEnabled(enabled: Boolean) {
@@ -706,7 +706,7 @@ class RecipeRepository(context: Context) {
     }
 
     companion object {
-        const val PAYWALL_ENABLED = false
+        val PAYWALL_ENABLED: Boolean = com.plata.darkroom.BuildConfig.PAYWALL_ENABLED
         private const val PREFS_NAME = "plata_darkroom_prefs"
         private const val KEY_CUSTOM_RECIPES = "custom_recipes_v2_json"
         private const val KEY_SELECTED_RECIPE = "selected_recipe_id_v1"

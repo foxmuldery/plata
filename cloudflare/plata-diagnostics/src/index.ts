@@ -279,6 +279,9 @@ function validateOtaManifestBytes(rawBytes: Uint8Array, origin: string): { ok: t
   if (!rewrittenApk || !SHA256_RE.test(sha256) || !Number.isInteger(versionCode) || versionCode <= 0 || !versionName) {
     return { ok: false, error: "invalid_upstream_manifest" };
   }
+  if (rewrittenApk.tag !== "android-v" + versionName + "-b" + versionCode) {
+    return { ok: false, error: "upstream_version_mismatch" };
+  }
   if (Array.isArray(rawManifest.deltas)) {
     for (const entry of rawManifest.deltas) {
       if (!entry || typeof entry !== "object") {
@@ -286,7 +289,7 @@ function validateOtaManifestBytes(rawBytes: Uint8Array, origin: string): { ok: t
       }
       const d = entry as Record<string, unknown>;
       if (
-        !rewriteAllowlistedReleaseUrl(d.patchUrl, origin) ||
+        rewriteAllowlistedReleaseUrl(d.patchUrl, origin)?.tag !== rewrittenApk.tag ||
         typeof d.fromSha256 !== "string" || !SHA256_RE.test(d.fromSha256.trim()) ||
         typeof d.patchSha256 !== "string" || !SHA256_RE.test(d.patchSha256.trim())
       ) {
@@ -413,7 +416,7 @@ async function serveOtaSig(upstreamUrl: string, cacheControl: string): Promise<R
   });
 }
 
-async function serveOtaManifest(upstreamUrl: string, origin: string, cacheControl: string): Promise<Response> {
+async function serveOtaManifest(upstreamUrl: string, origin: string, cacheControl: string, expectedTag?: string): Promise<Response> {
   const upstream = await fetchWithValidatedRedirects(upstreamUrl, {
     method: "GET",
     headers: {
@@ -435,6 +438,11 @@ async function serveOtaManifest(upstreamUrl: string, origin: string, cacheContro
   const validation = validateOtaManifestBytes(rawBytes, origin);
   if (!validation.ok) {
     return jsonResponse({ ok: false, error: validation.error }, 502);
+  }
+  if (expectedTag && validation.tag !== expectedTag) {
+    return new Response(JSON.stringify({ ok: false, error: "manifest_tag_mismatch" }), {
+      status: 502, headers: { "content-type": "application/json", "cache-control": "no-store" }
+    });
   }
   // Return the exact raw Uint8Array bytes from upstream so ECDSA P-256 (.sig) verifies bit-for-bit!
   return new Response(rawBytes, {
@@ -481,7 +489,7 @@ export default {
           return await serveOtaManifest(
             `${GITHUB_RELEASE_DOWNLOAD_PREFIX}${tag}/plata-android-latest.json`,
             url.origin,
-            "public, max-age=3600, immutable"
+            "public, max-age=3600, immutable", tag
           );
         }
         if (file === "manifest.json.sig") {

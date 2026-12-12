@@ -199,6 +199,7 @@ struct DarkroomScreenView: View {
     @ObservedObject private var memoryStore = DarkroomMemoryStore.shared
 
     @State var sourceImage: UIImage
+    @State private var sourceID = UUID()
     @State var baseStock: FilmStock
     @State var filter: OpticalColorFilter
     @State var format: EaselFormat
@@ -244,6 +245,8 @@ struct DarkroomScreenView: View {
     @State private var cropTransform: PrintCropTransform = PrintCropTransform()
     @State private var enlargerLampFlare: Double = 0.28
     @State private var developingVeilOpacity: Double = 0.0
+    @State private var pendingRecipeCard: String?
+    @State private var savedRecipeCard: String?
     @State private var printExportCache = PrintExportIdempotencyCache<UIImage>()
     @State private var printSavedBanner: String? = nil
     @State private var showFilmInfoOnPrint: Bool = true
@@ -286,10 +289,6 @@ struct DarkroomScreenView: View {
             cleanParams.addDarkroomBorder = true
         }
         #endif
-        if openPrint && cleanParams.matStyle == nil && !cleanParams.addDarkroomBorder {
-            cleanParams.matStyle = .museumMat
-            cleanParams.addDarkroomBorder = true
-        }
         _sourceImage = State(initialValue: initialImage)
         _baseStock = State(initialValue: stock)
         _filter = State(initialValue: filter)
@@ -488,6 +487,7 @@ struct DarkroomScreenView: View {
                         showStatus(l10n.tr("底片读取失败或文件超限"))
                         return
                     }
+                    sourceID = UUID()
                     sourceImage = img
                     negativeGrainSeed = Float.random(in: 1.0...999.0)
                     negativeRevision &+= 1
@@ -505,12 +505,15 @@ struct DarkroomScreenView: View {
                     let snapFilter = filter
                     let snapFormat = format
                     Task {
-                        _ = await negativeVault.saveNegativeAsync(
+                        let saved = await negativeVault.saveNegativeAsync(
                             image: img,
                             stockId: snapStockId,
                             filter: snapFilter,
                             format: snapFormat
                         )
+                        if saved == nil && importGeneration == capturedGeneration {
+                            showStatus(l10n.tr("底片保存失败，请重试"))
+                        }
                     }
                 }
             }
@@ -1587,11 +1590,6 @@ struct DarkroomScreenView: View {
                 Button {
                     HapticEngine.shared.switchSnap()
                     SoundEngine.shared.playSwitchSnap()
-                    if params.matStyle == nil && !params.addDarkroomBorder {
-                        // Default to Contemporary Museum Mat on first entry into Print Room for immediate exhibition impact
-                        params.matStyle = .museumMat
-                        params.addDarkroomBorder = true
-                    }
                     if cropTransform.aspect == .original &&
                         cropTransform.normalizedQuarterTurns == 0 &&
                         !cropTransform.isFlippedHorizontal &&
@@ -2784,6 +2782,7 @@ struct DarkroomScreenView: View {
             return
         }
         activeNegativeIndex = nextIdx
+        sourceID = UUID()
         sourceImage = loaded
         negativeGrainSeed = Float.random(in: 1.0...999.0)
         negativeRevision &+= 1
@@ -3039,8 +3038,7 @@ struct DarkroomScreenView: View {
             paramsReadout: "",
             dateStamp: dateFormatter.string(from: Date())
         )
-        let negIdentity = snapshotImg.cgImage.map { "\(ObjectIdentifier($0))" }
-            ?? "\(Int(snapshotImg.size.width))x\(Int(snapshotImg.size.height))"
+        let negIdentity = sourceID.uuidString
         let currentSignature = PrintExportSignatureBuilder.build(
             negativeIdentity: negIdentity,
             stockId: snapshotStock.id,
@@ -3055,7 +3053,38 @@ struct DarkroomScreenView: View {
             plaqueDescriptor: "\(snapshotPlaque)"
         )
 
-        if trigger == .share, let cached = printExportCache.reusableForShare(signature: currentSignature) {
+        guard !isExposing && !isPreparingShare else { return nil }
+        let cardTitle = snapshotStock.displayName
+        let cardSignature = currentSignature + cardTitle
+        @MainActor func saveCard(for printImg: UIImage) async -> Bool {
+            let payload = PlataRecipePayload(name: cardTitle,
+                baseStockId: snapshotStock.isCustom ? PlataRecipePayload.inferBaseStockId(from: snapshotParams) : snapshotStock.id,
+                filter: snapshotFilter, params: snapshotParams)
+            let card = DarkroomRecipeCardRenderer.renderCard(payload: payload, previewPrint: printImg, cardWidth: 1440, cardHeight: 1920)
+            let meta = PrintExportMetadata(stockCode: snapshotStockCode + " RECIPE", filterCode: snapshotFilter.rawValue,
+                                           toningCode: snapshotParams.toning.rawValue, preset: .social1440)
+            do {
+                try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
+                savedRecipeCard = cardSignature
+                pendingRecipeCard = nil
+                return true
+            } catch {
+                pendingRecipeCard = currentSignature
+                showStatus(l10n.tr("主成片已存相册，但配方卡保存失败"))
+                return false
+            }
+        }
+
+        let lock = resolveLockedExportContext()
+        let retryCard = snapshotDualCard && pendingRecipeCard == currentSignature && lock == nil
+        if let cached = printExportCache.reusableForShare(signature: currentSignature), trigger == .share || retryCard {
+            if snapshotDualCard && savedRecipeCard != cardSignature && lock == nil {
+                isExposing = true
+                defer { isExposing = false }
+                if await saveCard(for: cached) {
+                    showStatus(l10n.tr("双图流已存相册（成片 + 配方卡）"))
+                } else if trigger == .exposeSave { return nil }
+            }
             SoundEngine.shared.playFilterClick()
             LaunchDiagnosticsLogger.shared.log(
                 category: "PrintRoom",
@@ -3064,14 +3093,13 @@ struct DarkroomScreenView: View {
             return cached
         }
 
-        if let lockedCtx = resolveLockedExportContext() {
+        if let lockedCtx = lock {
             HapticEngine.shared.switchSnap()
             SoundEngine.shared.playFilterClick()
             paywallContext = lockedCtx
             return nil
         }
 
-        guard !isExposing && !isPreparingShare else { return nil }
         isExposing = true
         if trigger == .share {
             isPreparingShare = true
@@ -3129,7 +3157,7 @@ struct DarkroomScreenView: View {
 
         guard let printImg else {
             LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom offscreen renderFinalPrint returned nil")
-            showStatus(l10n.tr("冲印渲染失败，请重试"))
+            showStatus(l10n.tr("导出失败，请重试"))
             return nil
         }
 
@@ -3141,29 +3169,11 @@ struct DarkroomScreenView: View {
         )
         do {
             try await MonochromeEngine.shared.saveToPhotoLibrary(printImg, metadata: meta)
-            if snapshotDualCard {
-                let cardPayload = PlataRecipePayload(
-                    name: snapshotStock.displayName,
-                    baseStockId: snapshotStock.isCustom ? PlataRecipePayload.inferBaseStockId(from: snapshotParams) : snapshotStock.id,
-                    filter: snapshotFilter,
-                    params: snapshotParams
-                )
-                let cardImg = DarkroomRecipeCardRenderer.renderCard(
-                    payload: cardPayload,
-                    previewPrint: printImg,
-                    cardWidth: 1440,
-                    cardHeight: 1920
-                )
-                let cardMeta = PrintExportMetadata(
-                    stockCode: "\(snapshotStockCode) RECIPE",
-                    filterCode: snapshotFilter.rawValue,
-                    toningCode: snapshotParams.toning.rawValue,
-                    preset: .social1440
-                )
-                try await MonochromeEngine.shared.saveToPhotoLibrary(cardImg, metadata: cardMeta)
-            }
             printExportCache.recordExport(signature: currentSignature, artifact: printImg, savedToGallery: true)
             storeManager.recordDarkroomPrintUsed()
+            pendingRecipeCard = nil
+            savedRecipeCard = nil
+            if snapshotDualCard, !(await saveCard(for: printImg)) { return trigger == .share ? printImg : nil }
             HapticEngine.shared.darkroomExposeComplete()
             SoundEngine.shared.playDarkroomComplete()
             let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
@@ -3195,7 +3205,8 @@ struct DarkroomScreenView: View {
                 return printImg
             } else {
                 LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom photo library save failed: \(error.localizedDescription)")
-                showStatus(l10n.tr("导出失败：请开启相册写入权限"))
+                showStatus(error is MonochromeEngine.PhotoWriteFailure
+                    ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("导出失败，请重试"))
                 return nil
             }
         }
@@ -3810,11 +3821,12 @@ private struct PrintRoomScreenView: View {
 
             Spacer()
 
+            let importPhotoLabel = l10n.t(.importPhoto)
             PhotosPicker(selection: $pickerItem, matching: .images) {
                 HStack(spacing: 4) {
                     Image(systemName: "photo.badge.plus")
                         .font(.system(size: 12, weight: .medium))
-                    Text(l10n.t(.importPhoto))
+                    Text(importPhotoLabel)
                         .font(.system(size: 12.5, weight: .medium))
                 }
                 .foregroundStyle(warmIvory.opacity(0.90))
@@ -3822,7 +3834,7 @@ private struct PrintRoomScreenView: View {
                 .frame(minWidth: 64, minHeight: 38, alignment: .trailing)
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel(l10n.t(.importPhoto))
+            .accessibilityLabel(importPhotoLabel)
         }
         .padding(.horizontal, 16)
         .padding(.top, 2)

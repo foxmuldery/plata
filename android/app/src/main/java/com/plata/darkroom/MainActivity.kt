@@ -104,6 +104,7 @@ import com.plata.darkroom.updater.PlataOtaDownloadService
 import com.plata.darkroom.updater.UpdateCheckResult
 import com.plata.darkroom.updater.UpdateReleaseInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -328,6 +329,7 @@ private fun PlataAppRoot(
 
     var samplePhoto by remember { mutableStateOf<Bitmap?>(null) }
     var currentNegative by remember { mutableStateOf<Bitmap?>(null) }
+    val sourceID = remember(currentNegative) { java.util.UUID.randomUUID().toString() }
     var negativeCount by remember { mutableIntStateOf(negativeStorage.loadNegativeCount()) }
 
     var hasCameraPermission by remember {
@@ -356,7 +358,6 @@ private fun PlataAppRoot(
     var runContactSheetRitual by remember { mutableStateOf(false) }
     var superSnapFocusStop by remember { mutableStateOf(SuperSnapFocusStop.DEFAULT) }
     var savedEvBeforeSuperSnap by remember { mutableStateOf<Float?>(null) }
-    var pendingSuperSnapShot by remember { mutableStateOf<Pair<SuperSnapFocusStop, Boolean>?>(null) }
     var showDiagnostics by remember { mutableStateOf(launchScreenExtra == "settings") }
     var showCalibrationLab by remember { mutableStateOf(false) }
     var showRawPipelineGuide by remember { mutableStateOf(false) }
@@ -459,10 +460,13 @@ private fun PlataAppRoot(
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var isExposing by remember { mutableStateOf(false) }
     var exportResult by remember { mutableStateOf<PrintExportResult?>(null) }
+    var pendingRecipeCard by remember { mutableStateOf<String?>(null) }
+    var savedRecipeCard by remember { mutableStateOf<String?>(null) }
     val printExportCache = remember { com.plata.darkroom.model.PrintExportIdempotencyCache<PrintExportResult>() }
     val recipeCardExportCache = remember { com.plata.darkroom.model.PrintExportIdempotencyCache<PrintExportResult>() }
     var negativeFiles by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
     var activeNegativeIndex by remember { mutableIntStateOf(0) }
+    val selection = remember { com.plata.darkroom.data.NegativeSelection() }
 
     fun postBanner(msg: String) {
         statusBanner = msg
@@ -472,7 +476,56 @@ private fun PlataAppRoot(
         }
     }
 
+    fun sharePrint(result: PrintExportResult, title: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, result.shareUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, PlataL10n.tr(title, appLanguage)))
+    }
+
+    val cardLock = remember { kotlinx.coroutines.sync.Mutex() }
+    fun exportCard(payload: PlataRecipePayload, onSaved: ((Boolean) -> Unit)? = null) {
+        val sharing = onSaved == null
+        val image = currentNegative
+        val signature = "${RecipeShareCodec.encodeShortCode(payload)}|$sourceID:${image?.generationId}"
+        scope.launch {
+            val result = cardLock.withLock {
+                if (sharing) {
+                    val cached = recipeCardExportCache.reusableForShare(signature) {
+                        File(File(context.cacheDir, "prints"), it.fileName).length() > 0L
+                    }
+                    if (cached != null) return@withLock cached
+                }
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val card = DarkroomRecipeCardRenderer.renderCard(payload, image)
+                        try {
+                            PlataOffscreenExporter.saveStandaloneBitmapToGallery(context, card,
+                                "Ag47_CARD_${payload.displayTitle()}", allowShareOnGalleryFailure = sharing)
+                        } finally { card.recycle() }
+                    }.onFailure { diagnostics.log("Export", "Recipe card failed: ${it.message}", level = "ERROR") }
+                        .getOrNull()
+                }
+                if (saved != null) {
+                    recipeCardExportCache.recordExport(signature, saved, didSaveToGallery = saved.galleryUri != null)
+                    if (sharing && saved.galleryUri != null) {
+                        postBanner(PlataL10n.tr("成片已同步保存至相册", appLanguage))
+                    }
+                }
+                saved
+            }
+            when {
+                onSaved != null -> onSaved(result?.galleryUri != null)
+                result != null -> sharePrint(result, "分享 Ag47 暗房配方卡")
+                else -> postBanner(PlataL10n.tr("暗房配方卡分享准备失败，请重试", appLanguage))
+            }
+        }
+    }
+
     fun stepNegative(delta: Int) {
+        val ticket = selection.begin()
         scope.launch {
             val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
             negativeFiles = files
@@ -498,6 +551,7 @@ private fun PlataAppRoot(
                 postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
                 return@launch
             }
+            if (!selection.accept(ticket)) return@launch
             activeNegativeIndex = nextIdx
             currentNegative = loaded
             params = params.copy(
@@ -530,13 +584,15 @@ private fun PlataAppRoot(
             Triple(r, l, fList)
         }
         samplePhoto = ref
-        currentNegative = latest
-        negativeFiles = files
-        negativeCount = files.size
-        activeNegativeIndex = 0
+        if (currentNegative == null) {
+            currentNegative = latest
+            negativeFiles = files
+            negativeCount = files.size
+            activeNegativeIndex = 0
+        }
         diagnostics.log("Storage", "Reference & latest negative loaded (${latest.width}x${latest.height}, vault=${files.size})")
 
-        // Silent non-blocking startup license grace renewal (<3d remaining) + CST daily anonymous ping (direct web-purchase flavor only)
+        // Silent non-blocking startup license grace renewal (<3d remaining) (direct web-purchase flavor only)
         if (BuildConfig.ENABLE_LICENSE_CODE) {
             scope.launch {
                 runCatching {
@@ -546,12 +602,6 @@ private fun PlataAppRoot(
                     if (renewed || prevLicensed != afterLicensed) {
                         proStateNonce += 1
                         diagnostics.log("License", "Background renewal checked (renewed=$renewed, licensed=$afterLicensed)")
-                    }
-                }
-                runCatching {
-                    val pinged = licenseManager.sendDailyAnonymousPingIfNeeded()
-                    if (pinged) {
-                        diagnostics.log("License", "Sent daily anonymous active/trial ping (CST deduped)")
                     }
                 }
             }
@@ -588,7 +638,6 @@ private fun PlataAppRoot(
                 liveIso = iso
                 liveShutterLabel = shutter
             },
-            onJpegCaptured = { _ -> },
             onCameraError = { err ->
                 scope.launch {
                     isLiveCameraActive = false
@@ -633,99 +682,6 @@ private fun PlataAppRoot(
                     diagnostics.log("Camera2", "Adaptive lenses detected: $summary")
                 }
             },
-            onJpegCapturedWithPlan = { bytes, shouldSaveColorJpegFallback ->
-                scope.launch {
-                    val capturedSeed = Random.nextFloat() * 900f + 10f
-                    val savedBmp = withContext(Dispatchers.IO) {
-                        negativeStorage.saveRawJpegNegative(bytes)
-                    }
-                    val snapPending = pendingSuperSnapShot
-                    if (snapPending != null && savedBmp != null) {
-                        pendingSuperSnapShot = null
-                        currentNegative = savedBmp
-                        negativeCount = negativeStorage.loadNegativeCount()
-                        val (stop, blurWarn) = snapPending
-                        val autoDeveloped = withContext(Dispatchers.IO) {
-                            superSnapRollStore.appendShot(
-                                bitmap = savedBmp,
-                                recipe = selectedRecipe,
-                                filter = params.colorFilter,
-                                focusStop = stop,
-                                shutterLabel = liveShutterLabel,
-                                iso = liveIso,
-                                evBias = evBias,
-                                rollDegrees = horizonRollDegrees,
-                                isBlurWarning = blurWarn
-                            )
-                            if (superSnapRollStore.activeRoll.isAtCapacity) {
-                                superSnapRollStore.developActiveRoll(selectedRecipe, params.colorFilter)
-                            } else {
-                                null
-                            }
-                        }
-                        activeSuperSnapRoll = superSnapRollStore.activeRoll
-                        latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
-                        delay(85)
-                        if (blurWarn) {
-                            audio.playSuperSnapBlurWarning()
-                        } else {
-                            audio.playSuperSnapDiskConfirm()
-                        }
-                        diagnostics.log("SuperSnap", "Recorded blind frame ${stop.label} ${liveShutterLabel} ISO $liveIso")
-                        if (autoDeveloped != null) {
-                            audio.playSuperSnapRollRewind()
-                            activeContactSheetRoll = autoDeveloped
-                            runContactSheetRitual = true
-                        }
-                        return@launch
-                    }
-                    if (savedBmp != null) {
-                        currentNegative = savedBmp
-                        val updatedFiles = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
-                        negativeFiles = updatedFiles
-                        negativeCount = updatedFiles.size
-                        activeNegativeIndex = 0
-                        val exportParams = params.copy(grainSeed = capturedSeed, showOriginal = false)
-                        // 【修改原因】直接使用 Camera2Controller 在本帧快门触发瞬间锁定的真实归档计划 shouldSaveColorJpegFallback：
-                        // - 本帧已走原生 DNG 归档 -> false（避免相册重复存 DNG + 彩色 JPEG）；
-                        // - 本帧开启保留彩色原片但未走 DNG（含副摄/前置/高ISO/连拍/温控/高速档/PROCESSED）-> true（100% 兜底存彩色 JPEG）；
-                        // - 本帧关闭保留彩色原片 -> false（仅存黑白成片，暗房底片库不受影响）。
-                        val exportRes = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val res = PlataOffscreenExporter.renderAndExportPrint(
-                                    context = context,
-                                    sourceBitmap = savedBmp,
-                                    params = exportParams
-                                )
-                                if (shouldSaveColorJpegFallback) {
-                                    runCatching {
-                                        PlataOffscreenExporter.saveStandaloneBitmapToGallery(
-                                            context = context,
-                                            bitmap = savedBmp,
-                                            fileNamePrefix = "Ag47_COLOR_${exportParams.baseRecipeName}",
-                                            saveToGallery = true
-                                        )
-                                    }.onFailure { err ->
-                                        diagnostics.log("Capture", "Standalone color original archive skipped: ${err.message}", level = "WARN")
-                                    }
-                                }
-                                res
-                            }
-                        }
-                        if (exportRes.isSuccess) {
-                            diagnostics.log("Capture", "Saved monochrome print ${params.baseRecipeName} (${params.colorFilter.code})")
-                            postBanner(PlataL10n.trf("已保存 · %@", appLanguage, params.baseRecipeName))
-                        } else {
-                            val errMsg = exportRes.exceptionOrNull()?.message ?: "unknown"
-                            diagnostics.log("Capture", "Negative saved, but offscreen print export failed: $errMsg", level = "ERROR")
-                            postBanner(PlataL10n.tr("底片已入库，但成片渲染失败，请在暗房重冲", appLanguage))
-                        }
-                    } else {
-                        diagnostics.log("Capture", "Failed to decode/save captured JPEG negative", level = "ERROR")
-                        postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
-                    }
-                }
-            }
         ).also {
             it.updateFlashMode(flashMode)
             it.updateCaptureSourceMode(captureSourceMode, saveRawDngEnabled)
@@ -946,6 +902,19 @@ private fun PlataAppRoot(
         if (granted) postBanner(PlataL10n.tr("已开启实时黑白取景", appLanguage)) else postBanner(PlataL10n.tr("未授予相机权限，保持样片模式", appLanguage))
     }
 
+    // Only legacy public shared storage requires a runtime write permission.
+    val legacyStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (!allowed) postBanner(PlataL10n.tr("导出失败：请开启相册写入权限", appLanguage))
+    }
+    LaunchedEffect(hasCameraPermission, surfaceMode) {
+        if (android.os.Build.VERSION.SDK_INT <= 28 && (hasCameraPermission || surfaceMode != AppSurfaceMode.CAMERA) &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED &&
+            !uiPrefs.getBoolean("legacy_write_requested", false)) {
+            uiPrefs.edit().putBoolean("legacy_write_requested", true).apply()
+            legacyStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+    }
+
     var importJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     val galleryPickerLauncher = rememberLauncherForActivityResult(
@@ -953,6 +922,7 @@ private fun PlataAppRoot(
     ) { uri ->
         if (uri != null) {
             // Wait-free generation advancement on Main thread; barriers + commits run in FIFO order on NegativeStorage's background serial queue.
+            val ticket = selection.begin()
             val gen = negativeStorage.beginImportGeneration()
             importJob?.cancel()
             importJob = scope.launch {
@@ -966,13 +936,9 @@ private fun PlataAppRoot(
                     return@launch
                 }
                 if (imported != null) {
-                    val (persistedFile, updatedCount) = withContext(Dispatchers.IO) {
-                        val persisted = negativeStorage.saveSilentNegative(
-                            bitmap = imported,
-                            expectedImportGeneration = gen
-                        )
-                        val count = if (persisted != null) negativeStorage.loadNegativeCount() else null
-                        persisted to count
+                    val updatedFiles = withContext(Dispatchers.IO) {
+                        negativeStorage.saveSilentNegative(imported, expectedImportGeneration = gen)
+                            ?.let { negativeStorage.listCommittedNegativeFiles() }
                     }
                     if (negativeStorage.currentImportGeneration() != gen) {
                         if (imported !== currentNegative && imported !== samplePhoto) {
@@ -980,15 +946,15 @@ private fun PlataAppRoot(
                         }
                         return@launch
                     }
-                    if (persistedFile == null) {
+                    if (updatedFiles == null) {
                         if (imported !== currentNegative && imported !== samplePhoto) {
                             imported.recycle()
                         }
                         postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         return@launch
                     }
+                    if (!selection.accept(ticket)) return@launch
                     currentNegative = imported
-                    val updatedFiles = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
                     negativeFiles = updatedFiles
                     negativeCount = updatedFiles.size
                     activeNegativeIndex = 0
@@ -1013,41 +979,88 @@ private fun PlataAppRoot(
         }
     }
 
+    fun requestStill(blind: Pair<SuperSnapFocusStop, Boolean>? = null): Boolean {
+        if (!isLiveCameraActive || !hasCameraPermission ||
+            (blind != null && activeSuperSnapRoll.isAtCapacity)) return false
+        val ticket = selection.begin()
+        val capturedAtMs = System.currentTimeMillis()
+        val capturedRecipe = selectedRecipe
+        val shot = params.copy(grainSeed = Random.nextFloat() * 900f + 10f, showOriginal = false)
+        val targetRoll = activeSuperSnapRoll.id
+        val shutter = liveShutterLabel
+        val iso = liveIso
+        val bias = evBias
+        val tilt = horizonRollDegrees
+        return cameraController.captureStillNegative { bytes, archive ->
+            scope.launch {
+                if (archive.await()) {
+                    val archived = withContext(Dispatchers.IO) { PlataOffscreenExporter.archiveCameraJpeg(context, bytes) }
+                    if (!archived) postBanner(PlataL10n.tr("彩色原片归档失败", appLanguage))
+                }
+            }
+            scope.launch {
+                val bmp = withContext(Dispatchers.IO) {
+                    runCatching { negativeStorage.saveRawJpegNegative(bytes, capturedAtMs) }.getOrNull()
+                }
+                if (bmp == null) {
+                    postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
+                    return@launch
+                }
+                val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
+                negativeFiles = files
+                negativeCount = files.size
+                if (selection.accept(ticket)) {
+                    currentNegative = bmp
+                    activeNegativeIndex = 0
+                }
+                if (blind != null) {
+                    val saved = withContext(Dispatchers.IO) {
+                        superSnapRollStore.appendShot(bmp, capturedRecipe, shot.colorFilter, blind.first,
+                            shutter, iso, bias, tilt, blind.second, targetRoll)
+                    }
+                    activeSuperSnapRoll = superSnapRollStore.activeRoll
+                    latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
+                    if (saved == null) {
+                        postBanner(PlataL10n.tr("底片已入库，胶卷写入失败", appLanguage))
+                        return@launch
+                    }
+                    delay(85)
+                    if (blind.second) audio.playSuperSnapBlurWarning() else audio.playSuperSnapDiskConfirm()
+                    saved.developed?.let {
+                        audio.playSuperSnapRollRewind()
+                        activeContactSheetRoll = it
+                        runContactSheetRitual = true
+                    }
+                    return@launch
+                }
+                rollFrameCounter = (rollFrameCounter % 36) + 1
+                uiPrefs.edit().putInt("roll_frame_counter", rollFrameCounter).apply()
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { PlataOffscreenExporter.renderAndExportPrint(context, bmp, shot) }
+                }
+                result.onSuccess {
+                    diagnostics.log("Capture", "Saved monochrome print ${shot.baseRecipeName} (${shot.colorFilter.code})")
+                    postBanner(PlataL10n.trf("已保存 · %@", appLanguage, shot.baseRecipeName))
+                }.onFailure {
+                    diagnostics.log("Capture", "Negative saved, print failed: ${it.message}", level = "ERROR")
+                    postBanner(PlataL10n.tr("底片已入库，但成片渲染失败，请在暗房重冲", appLanguage))
+                }
+            }
+        }
+    }
+
     fun fireImmediateShutter() {
         resolveLockedCameraContext()?.let { lockedCtx ->
             audio.playFilterClick()
             paywallContext = lockedCtx
             return
         }
+        if (!requestStill()) {
+            postBanner(PlataL10n.tr("快门就绪中，请稍候", appLanguage))
+            return
+        }
         audio.playShutterRelease(isSlowShutter = cameraController.isSlowShutter)
         shutterFlashCounter += 1
-        rollFrameCounter = if (rollFrameCounter >= 36) 1 else (rollFrameCounter + 1)
-        uiPrefs.edit().putInt("roll_frame_counter", rollFrameCounter).apply()
-        if (isLiveCameraActive && hasCameraPermission) {
-            if (!cameraController.captureStillNegative()) {
-                postBanner(PlataL10n.tr("快门就绪中，请稍候", appLanguage))
-            }
-        } else {
-            val bmp = currentNegative
-            if (bmp != null) {
-                scope.launch {
-                    val freshSeed = Random.nextFloat() * 900f + 10f
-                    withContext(Dispatchers.IO) {
-                        negativeStorage.saveSilentNegative(bmp)
-                        runCatching {
-                            PlataOffscreenExporter.renderAndExportPrint(
-                                context = context,
-                                sourceBitmap = bmp,
-                                params = params.copy(grainSeed = freshSeed, showOriginal = false),
-                                exportPreset = exportPreset
-                            )
-                        }
-                    }
-                    negativeCount = negativeStorage.loadNegativeCount()
-                    postBanner(PlataL10n.trf("已保存 · %@", appLanguage, params.baseRecipeName))
-                }
-            }
-        }
     }
 
     fun handleShutterTrigger() {
@@ -1082,46 +1095,10 @@ private fun PlataAppRoot(
     }
 
     fun fireSuperSnapShot(stop: SuperSnapFocusStop, isBlurWarning: Boolean) {
-        if (isLiveCameraActive && hasCameraPermission) {
-            pendingSuperSnapShot = stop to isBlurWarning
-            if (!cameraController.captureStillNegative()) {
-                pendingSuperSnapShot = null
-            }
-        } else {
-            val bmp = currentNegative ?: samplePhoto ?: return
-            scope.launch {
-                val autoDeveloped = withContext(Dispatchers.IO) {
-                    superSnapRollStore.appendShot(
-                        bitmap = bmp,
-                        recipe = selectedRecipe,
-                        filter = params.colorFilter,
-                        focusStop = stop,
-                        shutterLabel = liveShutterLabel,
-                        iso = liveIso,
-                        evBias = evBias,
-                        rollDegrees = horizonRollDegrees,
-                        isBlurWarning = isBlurWarning
-                    )
-                    if (superSnapRollStore.activeRoll.isAtCapacity) {
-                        superSnapRollStore.developActiveRoll(selectedRecipe, params.colorFilter)
-                    } else {
-                        null
-                    }
-                }
-                activeSuperSnapRoll = superSnapRollStore.activeRoll
-                latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
-                delay(85)
-                if (isBlurWarning) {
-                    audio.playSuperSnapBlurWarning()
-                } else {
-                    audio.playSuperSnapDiskConfirm()
-                }
-                if (autoDeveloped != null) {
-                    audio.playSuperSnapRollRewind()
-                    activeContactSheetRoll = autoDeveloped
-                    runContactSheetRitual = true
-                }
-            }
+        if (superSnapRollStore.needsRecovery) {
+            postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
+        } else if (!requestStill(stop to isBlurWarning)) {
+            postBanner(PlataL10n.tr("快门就绪中，请稍候", appLanguage))
         }
     }
 
@@ -1185,20 +1162,7 @@ private fun PlataAppRoot(
                     remainingFreePrints = remainingFreePrints,
                     isSimulatedFreeTier = simulateFreeTier,
                     audio = audio,
-                    onPurchasePro = {
-                        if (BuildConfig.ENABLE_LICENSE_CODE) {
-                            showLicenseActivationSheet = true
-                        } else {
-                            postBanner(PlataL10n.tr("Google Play 一次性买断将于商店上线后开放", appLanguage))
-                        }
-                    },
-                    onRestorePurchases = {
-                        if (BuildConfig.ENABLE_LICENSE_CODE) {
-                            showLicenseActivationSheet = true
-                        } else {
-                            postBanner(PlataL10n.tr("Google Play 恢复购买将于商店上线后开放", appLanguage))
-                        }
-                    },
+                    onActivate = { if (BuildConfig.ENABLE_LICENSE_CODE) showLicenseActivationSheet = true },
                     onDismiss = { paywallContext = null }
                 )
             }
@@ -1264,86 +1228,8 @@ private fun PlataAppRoot(
                         diagnostics.log("Darkroom", "Saved custom darkroom toning card ${saved.name}")
                         postBanner(PlataL10n.trf("已存入暗房调色卡「%@」", appLanguage, saved.displayNameZh))
                     },
-                    onSaveCardToGallery = { payload, onComplete ->
-                        val negId = currentNegative?.let { "${System.identityHashCode(it)}:${it.width}x${it.height}" } ?: "none"
-                        val cardSig = "${RecipeShareCodec.encodeShortCode(payload)}|$negId"
-                        scope.launch {
-                            val savedRes = withContext(Dispatchers.IO) {
-                                val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
-                                try {
-                                    PlataOffscreenExporter.saveStandaloneBitmapToGallery(
-                                        context = context,
-                                        bitmap = card,
-                                        fileNamePrefix = "Ag47_CARD_${payload.displayTitle()}",
-                                        saveToGallery = true
-                                    )
-                                } catch (t: Throwable) {
-                                    diagnostics.log("Export", "Recipe card gallery save failed: ${t.message}", level = "ERROR")
-                                    null
-                                } finally {
-                                    card.recycle()
-                                }
-                            }
-                            if (savedRes != null) {
-                                recipeCardExportCache.recordExport(cardSig, savedRes, didSaveToGallery = true)
-                                diagnostics.log("Export", "Saved archival recipe card (${payload.displayTitle()})")
-                            }
-                            onComplete(savedRes != null)
-                        }
-                    },
-                    onShareCard = { payload ->
-                        val negId = currentNegative?.let { "${System.identityHashCode(it)}:${it.width}x${it.height}" } ?: "none"
-                        val cardSig = "${RecipeShareCodec.encodeShortCode(payload)}|$negId"
-                        val cachedCard = recipeCardExportCache.reusableForShare(cardSig) { cached ->
-                            File(File(context.cacheDir, "prints"), cached.fileName).exists()
-                        }
-                        if (cachedCard != null) {
-                            diagnostics.log("Export", "Reused already-saved recipe card for share without duplicate gallery write (${payload.displayTitle()})")
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "image/jpeg"
-                                putExtra(Intent.EXTRA_STREAM, cachedCard.shareUri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 暗房配方卡", appLanguage)))
-                            return@RecipeShareSheet
-                        }
-                        scope.launch {
-                            val res = withContext(Dispatchers.IO) {
-                                val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
-                                try {
-                                    PlataOffscreenExporter.saveStandaloneBitmapToGallery(
-                                        context = context,
-                                        bitmap = card,
-                                        fileNamePrefix = "Ag47_CARD_${payload.displayTitle()}",
-                                        saveToGallery = true,
-                                        allowShareOnGalleryFailure = true
-                                    )
-                                } catch (t: Throwable) {
-                                    diagnostics.log("Export", "Recipe card share staging failed: ${t.message}", level = "ERROR")
-                                    null
-                                } finally {
-                                    card.recycle()
-                                }
-                            }
-                            if (res != null) {
-                                val didSave = (res.galleryUri != null)
-                                recipeCardExportCache.recordExport(cardSig, res, didSaveToGallery = didSave)
-                                if (didSave) {
-                                    postBanner(PlataL10n.tr("成片已同步保存至相册", appLanguage))
-                                } else {
-                                    diagnostics.log("Export", "Shared recipe card local gallery save skipped; launching share sheet directly", level = "WARN")
-                                }
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "image/jpeg"
-                                    putExtra(Intent.EXTRA_STREAM, res.shareUri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 暗房配方卡", appLanguage)))
-                            } else {
-                                postBanner(PlataL10n.tr("暗房配方卡分享准备失败，请重试", appLanguage))
-                            }
-                        }
-                    },
+                    onSaveCardToGallery = { payload, onComplete -> exportCard(payload, onComplete) },
+                    onShareCard = { payload -> exportCard(payload) },
                     onDismiss = { showRecipeShareSheet = false }
                 )
             }
@@ -1472,9 +1358,12 @@ private fun PlataAppRoot(
                         if (updated != null) {
                             activeContactSheetRoll = updated
                             latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
+                        } else {
+                            postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         }
                     },
                     onSendFrameToDarkroom = { frame, bitmap ->
+                        selection.accept(selection.begin())
                         currentNegative = bitmap
                         recipes.firstOrNull { it.id == sheetRoll.stockId }?.let { rec ->
                             selectedRecipe = rec
@@ -1538,9 +1427,12 @@ private fun PlataAppRoot(
                         activeSuperSnapRoll = superSnapRollStore.activeRoll
                         latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
                         if (developed != null) {
+                            audio.playSuperSnapRollRewind()
                             activeContactSheetRoll = developed
                             runContactSheetRitual = true
                             diagnostics.log("SuperSnap", "Developed roll (${developed.frames.size} frames)")
+                        } else {
+                            postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         }
                     },
                     onOpenLatestContactSheet = { roll ->
@@ -2649,12 +2541,7 @@ private fun PlataAppRoot(
                     },
                     onDismissExportResult = { exportResult = null },
                     onShareExportResult = { result ->
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "image/jpeg"
-                            putExtra(Intent.EXTRA_STREAM, result.shareUri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐冲印", appLanguage)))
+                        sharePrint(result, "分享 Ag47 银盐冲印")
                     },
                     stockDisplayName = resolveRecipeTitle(params.baseRecipeId, params.baseRecipeName),
                     recipes = recipes,
@@ -2772,7 +2659,7 @@ private fun PlataAppRoot(
                         paramsReadout = "",
                         dateStamp = dateStamp
                     )
-                    val negIdentity = "${System.identityHashCode(source)}:${source.width}x${source.height}"
+                    val negIdentity = "$sourceID:${source.generationId}"
                     val currentSignature = com.plata.darkroom.model.PrintExportSignatureBuilder.build(
                         negativeIdentity = negIdentity,
                         recipeId = selectedRecipe.id,
@@ -2787,19 +2674,19 @@ private fun PlataAppRoot(
                         plaqueDescriptor = plaque.toString()
                     )
 
-                    if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
-                        val cached = printExportCache.reusableForShare(currentSignature) { item ->
-                            File(File(context.cacheDir, "prints"), item.fileName).exists()
-                        }
+                    if (isExposing || isPreparingShare) return
+                    val sharing = trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE
+                    val cached = printExportCache.reusableForShare(currentSignature) {
+                        File(File(context.cacheDir, "prints"), it.fileName).length() > 0L
+                    }
+                    val cardSignature = currentSignature + selectedRecipe.displayNameZh
+                    val retryCard = dualCardExportEnabled && cached != null && savedRecipeCard != cardSignature &&
+                        (sharing || pendingRecipeCard == currentSignature) && resolveLockedPrintContext() == null
+                    if (sharing && !retryCard) {
                         if (cached != null) {
                             audio.playFilterClick()
                             diagnostics.log("PrintRoom", "Reused already-exposed print for share without duplicate expose/gallery write (${cached.fileName})")
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "image/jpeg"
-                                putExtra(Intent.EXTRA_STREAM, cached.shareUri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐成片", appLanguage)))
+                            sharePrint(cached, "分享 Ag47 银盐成片")
                             return
                         }
                     }
@@ -2809,8 +2696,6 @@ private fun PlataAppRoot(
                         paywallContext = lockedCtx
                         return
                     }
-                    if (isExposing || isPreparingShare) return
-
                     audio.playDarkroomExpose()
                     isExposing = true
                     if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
@@ -2823,7 +2708,7 @@ private fun PlataAppRoot(
                         delay(420)
                         val result = withContext(Dispatchers.IO) {
                             runCatching {
-                                val res = PlataOffscreenExporter.renderAndExportPrint(
+                                val res = if (retryCard) checkNotNull(cached) else PlataOffscreenExporter.renderAndExportPrint(
                                     context = context,
                                     sourceBitmap = source,
                                     params = cleanParams,
@@ -2833,36 +2718,26 @@ private fun PlataAppRoot(
                                     saveToGallery = true,
                                     allowShareOnGalleryFailure = (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE)
                                 )
-                                val didSavePrint = (res.galleryUri != null)
-                                var cardSavedOk = !snapshotDualCard
-                                if (snapshotDualCard && didSavePrint) {
+                                val cardSavedOk = !snapshotDualCard || (res.galleryUri != null && runCatching {
                                     val payload = PlataRecipePayload.fromParams(
                                         name = snapshotRecipe.displayNameZh,
                                         baseStockId = if (snapshotRecipe.isCustom) "" else snapshotRecipe.id,
                                         params = cleanParams
                                     )
-                                    val exposedThumb = runCatching {
-                                        android.graphics.BitmapFactory.decodeFile(
-                                            File(File(context.cacheDir, "prints"), res.fileName).absolutePath
-                                        )
-                                    }.getOrNull()
-                                    val cardBmp = DarkroomRecipeCardRenderer.renderCard(payload, exposedThumb ?: source)
-                                    exposedThumb?.recycle()
-                                    cardSavedOk = try {
+                                    val thumb = android.graphics.BitmapFactory.decodeFile(
+                                        File(File(context.cacheDir, "prints"), res.fileName).absolutePath
+                                    )
+                                        ?: error("Cannot read exported print for recipe card")
+                                    val card = try { DarkroomRecipeCardRenderer.renderCard(payload, thumb) }
+                                               finally { thumb.recycle() }
+                                    try {
                                         PlataOffscreenExporter.saveStandaloneBitmapToGallery(
-                                            context = context,
-                                            bitmap = cardBmp,
-                                            fileNamePrefix = "Ag47_CARD_${snapshotRecipe.name}",
-                                            saveToGallery = true
+                                            context, card, "Ag47_CARD_${snapshotRecipe.name}", saveToGallery = true
                                         )
-                                        true
-                                    } catch (t: Throwable) {
-                                        diagnostics.log("Export", "Dual-card recipe export failed: ${t.message}", level = "ERROR")
-                                        false
-                                    } finally {
-                                        cardBmp.recycle()
-                                    }
-                                }
+                                    } finally { card.recycle() }
+                                }.onFailure {
+                                    diagnostics.log("Export", "Recipe card failed: ${it.message}", level = "ERROR")
+                                }.isSuccess)
                                 res to cardSavedOk
                             }.getOrNull()
                         }
@@ -2876,8 +2751,12 @@ private fun PlataAppRoot(
                             printExportCache.recordExport(currentSignature, printRes, didSaveToGallery = didSavePrint)
                             val triggerLabel = if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) "share" else "expose"
                             if (didSavePrint) {
-                                recipeRepo.consumeFreePrintIfNeeded(licenseSnapshot.isLicensed)
-                                proStateNonce += 1
+                                pendingRecipeCard = currentSignature.takeIf { snapshotDualCard && !cardOk }
+                                savedRecipeCard = cardSignature.takeIf { snapshotDualCard && cardOk }
+                                if (!retryCard) {
+                                    recipeRepo.consumeFreePrintIfNeeded(licenseSnapshot.isLicensed)
+                                    proStateNonce += 1
+                                }
                                 audio.playDarkroomDone()
                                 diagnostics.log("PrintRoom", "Exposed gallery print (trigger=$triggerLabel, ${printRes.fileName}, ${printRes.width}x${printRes.height}, mat=${cleanParams.effectiveMatStyle.name}, aspect=${snapshotCrop.aspect.code}, plaque=${plaque.hasAnyContent}, dualCard=$snapshotDualCard, cardOk=$cardOk)")
                                 exportResult = printRes
@@ -2895,12 +2774,7 @@ private fun PlataAppRoot(
                                 diagnostics.log("PrintRoom", "Share print local gallery save skipped; launching share sheet directly (${printRes.fileName})", level = "WARN")
                             }
                             if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "image/jpeg"
-                                    putExtra(Intent.EXTRA_STREAM, printRes.shareUri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐成片", appLanguage)))
+                                sharePrint(printRes, "分享 Ag47 银盐成片")
                             }
                         } else {
                             if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {

@@ -153,9 +153,22 @@ MANIFEST_OUT="$ANDROID_DIR/$MANIFEST_NAME"
 MANIFEST_SIG_OUT="${MANIFEST_OUT}.sig"
 DELTA_DIR="$ANDROID_DIR/.deltas_b${VER_CODE}"
 
-# Strictly immutable releases & tag-to-commit binding: NEVER clobber existing tag or mismatch commit!
-if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-  echo "ERROR: GitHub release tag ${TAG} already exists! Immutable release policy forbids clobbering published tags." >&2
+# Only a fully staged draft for this exact commit can be resumed. Never replace remote files.
+RESUME_DRAFT=0
+if EXISTING="$(gh release view "$TAG" --repo "$REPO" --json isDraft,targetCommitish 2>/dev/null)"; then
+  if [[ "${AG47_RESUME_DRAFT:-0}" != "1" ]]; then
+    echo "Existing release. Only a matching draft can resume with AG47_RESUME_DRAFT=1." >&2
+    exit 1
+  fi
+  python3 - "$EXISTING" "$GIT_COMMIT" <<'PY'
+import json, sys
+r = json.loads(sys.argv[1])
+if r.get("isDraft") is not True or r.get("targetCommitish") != sys.argv[2]:
+    raise SystemExit("Refusing published release or commit mismatch")
+PY
+  RESUME_DRAFT=1
+elif [[ "${AG47_RESUME_DRAFT:-0}" == "1" ]]; then
+  echo "No accessible draft to resume" >&2
   exit 1
 fi
 LOCAL_TAG_COMMIT="$(git rev-list -n 1 "$TAG" 2>/dev/null || true)"
@@ -181,7 +194,18 @@ if [[ ! -f "$BUILT_APK" ]]; then
   echo "ERROR: Built APK not found at $BUILT_APK" >&2
   exit 1
 fi
-cp "$BUILT_APK" "$APK_OUT"
+if [[ "$RESUME_DRAFT" == 1 ]]; then
+  [[ "$IS_PRODUCTION" == "true" ]] || { echo "Only signed drafts can resume" >&2; exit 1; }
+  # Do not regenerate the timestamp, delta set, or nondeterministic ECDSA signature.
+  DELTA_DIR="$TEMP_WORK_DIR/prior_draft"
+  mkdir -p "$DELTA_DIR"
+  gh release download "$TAG" --repo "$REPO" --dir "$DELTA_DIR"
+  MANIFEST_OUT="$DELTA_DIR/$MANIFEST_NAME"
+  MANIFEST_SIG_OUT="$MANIFEST_OUT.sig"
+  APK_OUT="$DELTA_DIR/$APK_NAME"
+else
+  cp "$BUILT_APK" "$APK_OUT"
+fi
 
 echo "==> Running hard APK signing, manifest, and embedded P-256 public key assertions..."
 SIGN_OUT="$("$APKSIGNER" verify --verbose --print-certs "$APK_OUT")"
@@ -245,6 +269,28 @@ SIZE_BYTES="$(stat -f%z "$APK_OUT")"
 RELEASED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 APK_URL="https://github.com/${REPO}/releases/download/${TAG}/${APK_NAME}"
 
+if [[ "$RESUME_DRAFT" == 1 ]]; then
+  python3 - "$MANIFEST_OUT" "$SHA256" "$CERT_SHA256" "$GIT_COMMIT" "$APK_URL" "$VER_CODE" "$VER_NAME" "$SIZE_BYTES" <<'PY'
+from pathlib import Path
+import hashlib, json, sys
+path, digest, cert, commit, url, code, name, size = sys.argv[1:]
+m = json.loads(Path(path).read_text())
+expected = dict(sha256=digest, signerCertSha256=cert.lower(), gitCommit=commit, apkUrl=url,
+                versionCode=int(code), versionName=name, sizeBytes=int(size), channel="production")
+if any(m.get(key) != val for key, val in expected.items()):
+    raise SystemExit("Draft APK, commit, channel, or certificate does not match the signed manifest")
+patches = {p.name: p for p in Path(path).parent.glob("*.agdelta")}
+expected_patches = {d["patchUrl"].split("/")[-1]: d for d in m["deltas"]}
+if len(expected_patches) != len(m["deltas"]) or set(patches) != set(expected_patches):
+    raise SystemExit("Invalid draft patch set")
+for file, p in patches.items():
+    d = expected_patches[file]
+    if (d["patchUrl"] != url.rsplit("/", 1)[0] + "/" + file or p.stat().st_size != d["patchSizeBytes"]
+            or hashlib.sha256(p.read_bytes()).hexdigest() != d["patchSha256"]):
+        raise SystemExit("Invalid draft patch")
+PY
+  NOTES="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["notes"])' "$MANIFEST_OUT")"
+else
 rm -rf "$DELTA_DIR"
 mkdir -p "$DELTA_DIR"
 
@@ -326,11 +372,14 @@ print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
 PY
 
 rm -f "$MANIFEST_SIG_OUT"
+fi
 if [[ "$IS_PRODUCTION" == "true" ]]; then
+  if [[ "$RESUME_DRAFT" == 0 ]]; then
   echo "==> Signing ${MANIFEST_NAME} with NIST P-256 ECDSA and self-verifying with APK public key..."
   RAW_SIG_BIN="$TEMP_WORK_DIR/manifest.sig.bin"
   openssl dgst -sha256 -sign "$AG47_MANIFEST_SIGNING_KEY_PEM" -out "$RAW_SIG_BIN" "$MANIFEST_OUT"
   openssl base64 -A -in "$RAW_SIG_BIN" -out "$MANIFEST_SIG_OUT"
+  fi
   if [[ ! -s "$MANIFEST_SIG_OUT" ]]; then
     echo "ERROR: Manifest ECDSA signature file is empty!" >&2
     exit 1
@@ -340,13 +389,15 @@ if [[ "$IS_PRODUCTION" == "true" ]]; then
   echo "==> ECDSA P-256 manifest signature self-verification PASSED."
 fi
 
-echo "==> Staging immutable release assets in DRAFT release ${TAG} (target=${GIT_COMMIT})..."
-gh release create "$TAG" \
-  --repo "$REPO" \
-  --target "$GIT_COMMIT" \
-  --draft \
-  --title "Ag47 Android v${VER_NAME} (Build ${VER_CODE})" \
-  --notes "$NOTES"
+if [[ "$RESUME_DRAFT" == "0" ]]; then
+  echo "==> Staging immutable release assets in DRAFT release ${TAG} (target=${GIT_COMMIT})..."
+  gh release create "$TAG" \
+    --repo "$REPO" \
+    --target "$GIT_COMMIT" \
+    --draft \
+    --title "Ag47 Android v${VER_NAME} (Build ${VER_CODE})" \
+    --notes "$NOTES"
+fi
 
 STAGED_FILES=("$APK_OUT")
 for p in "$DELTA_DIR"/*.agdelta; do
@@ -359,12 +410,14 @@ if [[ "$IS_PRODUCTION" == "true" ]]; then
   STAGED_FILES+=("$MANIFEST_SIG_OUT")
 fi
 
-for f in "${STAGED_FILES[@]}"; do
-  gh release upload "$TAG" "$f" --repo "$REPO"
-done
+if [[ "$RESUME_DRAFT" == "0" ]]; then
+  for f in "${STAGED_FILES[@]}"; do
+    gh release upload "$TAG" "$f" --repo "$REPO"
+  done
+fi
 
 echo "==> Hard-verifying draft commit binding + exact asset set, sizes, and mandatory SHA-256 BEFORE promotion..."
-gh release view "$TAG" --repo "$REPO" --json assets,targetCommitish > "$TEMP_WORK_DIR/staged_release.json"
+gh release view "$TAG" --repo "$REPO" --json assets,targetCommitish,isDraft > "$TEMP_WORK_DIR/staged_release.json"
 VERIFY_DL_DIR="$TEMP_WORK_DIR/draft_verify_dl"
 mkdir -p "$VERIFY_DL_DIR"
 python3 - "$TEMP_WORK_DIR/staged_release.json" "$GIT_COMMIT" "$TAG" "$REPO" "$VERIFY_DL_DIR" "${STAGED_FILES[@]}" <<'PY'
@@ -374,6 +427,8 @@ meta_path, expected_commit, tag, repo, dl_dir = sys.argv[1:6]
 local_files = sys.argv[6:]
 meta = json.load(open(meta_path, "r", encoding="utf-8"))
 
+if meta.get("isDraft") is not True:
+    raise SystemExit("Expected an unpublished draft")
 actual_commit = (meta.get("targetCommitish") or "").strip()
 if actual_commit != expected_commit:
     raise SystemExit(f"ERROR: Draft targetCommitish ({actual_commit}) != HEAD ({expected_commit})")
@@ -444,7 +499,7 @@ if [[ "$IS_PRODUCTION" == "true" ]]; then
         -conf="$AG47_TOS_CONFIG" >/dev/null
     done
 
-    echo "==> [TOS Phase 1] Hard-verifying immutable TOS HTTPS assets (HTTP 200/206, exact size & manifest/sig SHA-256) BEFORE promoting..."
+    echo "==> [TOS Phase 1] Hard-verifying immutable TOS HTTPS assets (HTTP 200/206, exact size & SHA-256 of each asset) BEFORE promoting..."
     python3 - "$AG47_TOS_BASE_URL" "$TAG" "$TEMP_WORK_DIR" "${TOS_STAGED_FILES[@]}" <<'PY'
 import hashlib, os, subprocess, sys
 
@@ -462,21 +517,11 @@ for path in local_files:
     name = os.path.basename(path)
     url = f"{base_url}/{tag}/{name}"
     local_size = os.path.getsize(path)
-    if name.endswith(".json") or name.endswith(".sig"):
-        dl_path = os.path.join(tmp_dir, f"tos_verify_{name}")
-        subprocess.run(["curl", "-fsSL", "-o", dl_path, url], check=True)
-        if os.path.getsize(dl_path) != local_size:
-            raise SystemExit(f"ERROR: TOS size mismatch for {url}: local={local_size}, remote={os.path.getsize(dl_path)}")
-        if sha256_file(dl_path) != sha256_file(path):
-            raise SystemExit(f"ERROR: TOS SHA-256 mismatch for {url}")
-    else:
-        head = subprocess.run(["curl", "-fsSI", url], check=True, capture_output=True, text=True).stdout
-        cl = None
-        for line in head.splitlines():
-            if line.lower().startswith("content-length:"):
-                cl = int(line.split(":", 1)[1].strip())
-        if cl != local_size:
-            raise SystemExit(f"ERROR: TOS Content-Length mismatch for {url}: local={local_size}, remote={cl}")
+    dl_path = os.path.join(tmp_dir, f"tos_verify_{name}")
+    subprocess.run(["curl", "-fsSL", "-o", dl_path, url], check=True)
+    if os.path.getsize(dl_path) != local_size or sha256_file(dl_path) != sha256_file(path):
+        raise SystemExit(f"ERROR: TOS content mismatch for {url}")
+    if name.endswith((".agdelta", ".apk")):
         r_code = subprocess.run(
             ["curl", "-fsSL", "-r", "0-1023", "-o", "/dev/null", "-w", "%{http_code}", url],
             check=True, capture_output=True, text=True
@@ -489,6 +534,7 @@ PY
   fi
 
   echo "==> Promoting verified production release ${TAG} to LATEST..."
+  [[ "$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq '.isDraft')" == "true" ]] || exit 1
   gh release edit "$TAG" --repo "$REPO" --draft=false --latest --title "Ag47 Android v${VER_NAME} (Build ${VER_CODE})" --notes "$NOTES"
 
   if [[ "$AG47_TOS_SKIP" != "1" ]]; then
@@ -535,6 +581,7 @@ PY
   curl --http1.1 -fsSL "https://github.com/${REPO}/releases/latest/download/${MANIFEST_NAME}.sig" >/dev/null
 else
   echo "==> Publishing isolated prerelease ${TAG} (--prerelease --latest=false; production latest untouched)..."
+  [[ "$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq '.isDraft')" == "true" ]] || exit 1
   gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease --latest=false --title "Ag47 Android Beta v${VER_NAME} (Build ${VER_CODE})" --notes "$NOTES"
 fi
 

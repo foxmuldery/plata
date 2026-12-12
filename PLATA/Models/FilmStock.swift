@@ -1454,13 +1454,13 @@ enum SensitometryMath {
         return (x <= 0.0031308) ? (12.92 * x) : (1.055 * pow(x, 1.0 / 2.4) - 0.055)
     }
 
-    /// Exact D65 Display P3 -> Linear sRGB conversion with negative out-of-gamut clamping.
+    /// Exact D65 Display P3 -> Linear sRGB conversion with the same SDR bounds as the Metal shader.
     static func displayP3ToLinearSRGBSafe(_ p3Encoded: SIMD3<Float>) -> SIMD3<Float> {
         let lin = SIMD3<Float>(srgbEOTF(p3Encoded.x), srgbEOTF(p3Encoded.y), srgbEOTF(p3Encoded.z))
         let r =  1.2249402 * lin.x - 0.2249402 * lin.y
         let g = -0.0420570 * lin.x + 1.0420570 * lin.y
         let b = -0.0196376 * lin.x - 0.0786360 * lin.y + 1.0982736 * lin.z
-        return SIMD3<Float>(max(r, 0), max(g, 0), max(b, 0))
+        return SIMD3<Float>(min(1, max(r, 0)), min(1, max(g, 0)), min(1, max(b, 0)))
     }
 
     /// Stage 2: Emulsion spectral sensitivity × optical contrast filter with soft gain ceiling.

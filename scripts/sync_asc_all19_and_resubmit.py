@@ -1,22 +1,11 @@
 #!/usr/bin/env python3
+"""Ag47 App Store release helper.
+
+Default mode is a local plan with no credentials, network, or mutations.
+Supply --execute --build N to sync and submit the matching iOS version.
+Canceling a review is a separate command with an explicit submission ID.
 """
-End-to-end App Store Connect 1.0 (Build 56) Global 19-Storefront Release & Nomination Pipeline.
-
-Safety Guarantee (Zero Downtime):
-  - NEVER cancels the active 1.0 (Build 55) review submission until Build 56 is verified `VALID` in ASC!
-
-Pipeline Steps:
-  1. Verify Build 56 (`processingState == "VALID"`).
-  2. Cancel active `WAITING_FOR_REVIEW` review submission so Version 1.0, AppInfo, and IAP unlock.
-  3. Upgrade core 3 storefronts (`zh-Hans`, `en-US`, `de-DE`) with high-intent ASO metadata.
-  4. Sync 6 high-ARPU storefronts (`ja`, `ko`, `fr-FR`, `es-ES`, `it`, `zh-Hant`) + 36 native 1320x2868 screenshots.
-  5. Sync remaining 10 App-supported storefronts (`pt-BR`, `ru`, `tr`, `th`, `id`, `vi`, `nl-NL`, `pl`, `sv`, `ar-SA`).
-  6. Upload 1024x1024 Promoted IAP artwork to `Ag47+` (`6845508351`).
-  7. Bind Build 56 to Version 1.0 (`988f41b7-6a3a-46ba-8786-15e105e0838e`).
-  8. Create & submit ONE unified Review Submission containing BOTH Version 1.0 AND IAP `6845508351`.
-  9. Update & formally SUBMIT Apple Editorial Featuring Nomination (`01c01ac6-e7ae-4478-bb0e-19d08d235f33`).
-"""
-
+import re
 import argparse
 import hashlib
 import json
@@ -28,14 +17,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from testflight_distribute_internal import make_token, DEFAULT_KEY_ID  # noqa: E402
 
 APP_ID = "6843315705"
 VERSION_ID = "988f41b7-6a3a-46ba-8786-15e105e0838e"
 APP_INFO_ID = "0b04e59b-3094-44ad-9489-4642b3541436"
 IAP_ID = "6845508351"
 NOMINATION_ID = "01c01ac6-e7ae-4478-bb0e-19d08d235f33"
-TARGET_BUILD = "56"
+def project_value(name):
+    match = re.search(r"^\s*" + name + r':\s*"?([0-9.]+)"?\s*$', (ROOT / "project.yml").read_text(), re.M)
+    if not match:
+        raise RuntimeError(f"Cannot read {name} from project.yml")
+    return match.group(1)
+
+
+TARGET_BUILD = project_value("CURRENT_PROJECT_VERSION")
+TARGET_VERSION = project_value("MARKETING_VERSION")
 
 CORE_JSON = ROOT / "launch-kit/01_store_metadata/appstore_metadata_core4_aso_upgrade.json"
 EXP6_JSON = ROOT / "launch-kit/01_store_metadata/appstore_metadata_6locales_expansion.json"
@@ -54,6 +50,7 @@ SLIDE_ORDER = [
 
 
 def get_token() -> str:
+    from testflight_distribute_internal import make_token, DEFAULT_KEY_ID
     issuer_id = Path.home().joinpath(".appstoreconnect/issuer_id").read_text().strip()
     key_path = Path.home().joinpath(".appstoreconnect/private_keys/AuthKey_AX72ZJB496.p8")
     return make_token(DEFAULT_KEY_ID, issuer_id, key_path)
@@ -93,6 +90,8 @@ def wait_for_build_valid(token: str, build_num: str, timeout_sec: int = 900) -> 
     while time.time() < deadline:
         _, res = api(token, "GET", f"/v1/builds?filter[app]={APP_ID}&filter[version]={build_num}&limit=5")
         builds = res.get("data", [])
+        if len(builds) > 1:
+            raise RuntimeError("Ambiguous build selection")
         if builds:
             b = builds[0]
             state = b["attributes"].get("processingState")
@@ -107,29 +106,77 @@ def wait_for_build_valid(token: str, build_num: str, timeout_sec: int = 900) -> 
     raise RuntimeError(f"Timed out waiting for Build {build_num} to become VALID")
 
 
-def cancel_active_review_submission(token: str):
+def review_state(token):
     _, res = api(token, "GET", f"/v1/apps/{APP_ID}/reviewSubmissions?filter[state]=WAITING_FOR_REVIEW,IN_REVIEW")
-    subs = res.get("data", [])
-    if not subs:
-        print("  No active WAITING_FOR_REVIEW submission found (already unlocked).")
-        return
-    for s in subs:
-        sid = s["id"]
-        print(f"  Canceling review submission {sid} (state={s['attributes'].get('state')})...")
-        api(
-            token,
-            "PATCH",
-            f"/v1/reviewSubmissions/{sid}",
-            {"data": {"type": "reviewSubmissions", "id": sid, "attributes": {"canceled": True}}},
-        )
-    # Wait up to 60s for version to become PREPARE_FOR_SUBMISSION
+    if res.get("links", {}).get("next"):
+        raise RuntimeError("Incomplete review list")
+    return res["data"]
+
+
+def version_state(token):
+    _, res = api(token, "GET", f"/v1/appStoreVersions/{VERSION_ID}?include=app")
+    item = res["data"]
+    attrs = item["attributes"]
+    if (item["relationships"]["app"]["data"]["id"] != APP_ID or attrs["platform"] != "IOS"
+            or attrs["versionString"] != TARGET_VERSION):
+        raise RuntimeError("Unexpected application, platform or version")
+    return attrs["appStoreState"]
+
+
+def cancel_active_review_submission(token, submission_id):
+    active = review_state(token)
+    if not submission_id or len(active) != 1 or active[0]["id"] != submission_id:
+        raise RuntimeError("Expected a single matching submission")
+    version_state(token)
+    _, items = api(token, "GET", f"/v1/reviewSubmissions/{submission_id}/items?include=appStoreVersion,inAppPurchaseVersion")
+    contents = items.get("included", [])
+    versions = [item["id"] for item in contents if item["type"] == "appStoreVersions"]
+    purchases = [item["id"] for item in contents if item["type"] == "inAppPurchaseVersions"]
+    if (items.get("links", {}).get("next") or versions != [VERSION_ID] or len(purchases) > 1
+            or len(items.get("data", [])) != 1 + len(purchases) or len(contents) != 1 + len(purchases)):
+        raise RuntimeError("Review does not uniquely match the target version")
+    if purchases:
+        _, valid = api(token, "GET", f"/v2/inAppPurchases/{IAP_ID}/versions")
+        if purchases[0] not in {row["id"] for row in valid["data"]}:
+            raise RuntimeError("Review includes a different in-app purchase")
+    api(token, "PATCH", f"/v1/reviewSubmissions/{submission_id}",
+        {"data": {"type": "reviewSubmissions", "id": submission_id, "attributes": {"canceled": True}}})
     for _ in range(12):
-        _, v = api(token, "GET", f"/v1/appStoreVersions/{VERSION_ID}")
-        st = v["data"]["attributes"].get("appStoreState")
-        print(f"  Version 1.0 appStoreState={st}")
-        if st in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED"):
+        if version_state(token) in {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED"}:
             return
         time.sleep(5)
+    raise TimeoutError("Cancellation not confirmed. No follow-up action taken.")
+
+
+def preflight():
+    core, expansion, extra = [json.loads(p.read_text(encoding="utf-8")) for p in (CORE_JSON, EXP6_JSON, EXTRA10_JSON)]
+    for key in ("privacyPolicyUrl", "supportUrl", "marketingUrl"):
+        if not expansion[key].strip():
+            raise ValueError(key)
+    assets = [IAP_PROMO_PNG]
+    locales = set()
+    for group in (core, expansion, extra):
+        for item in group["locales"]:
+            loc = item["ascLocale"]
+            if group is core and loc == "ja":
+                continue
+            if loc in locales or not loc:
+                raise ValueError(f"Duplicate or empty locale: {loc}")
+            locales.add(loc)
+            required = ["appName", "subtitle", "keywords", "promotionalText", "iapName", "iapDescription"]
+            if group is not core:
+                required.append("description")
+            if any(not isinstance(item[k], str) for k in required):
+                raise ValueError(f"Invalid metadata for {loc}")
+            if group is expansion:
+                assets.extend(SHOTS_ROOT / item["dirName"] / name for name in SLIDE_ORDER)
+    if len(locales) != 19:
+        raise ValueError("Expected all 19 storefronts")
+    for path in assets:
+        with path.open("rb") as image:
+            if image.read(8) != bytes.fromhex("89504e470d0a1a0a") or path.stat().st_size < 33:
+                raise ValueError(f"Missing or invalid PNG: {path.name}")
+    return core, expansion, extra
 
 
 def upsert_app_info_loc(token: str, existing: dict, loc: str, name: str, subtitle: str, privacy_url: str):
@@ -333,7 +380,7 @@ def upload_iap_promo_image(token: str):
 
 
 def submit_version_and_iap(token: str, build_id: str) -> str:
-    print(f"  Binding Build ID {build_id} to Version 1.0 ({VERSION_ID})...")
+    print(f"  Binding Build ID {build_id} to Version {TARGET_VERSION} ({VERSION_ID})...")
     api(
         token,
         "PATCH",
@@ -341,7 +388,7 @@ def submit_version_and_iap(token: str, build_id: str) -> str:
         {"data": {"type": "builds", "id": build_id}},
     )
 
-    print("  Creating unified Review Submission (Version 1.0 + IAP Ag47+)...")
+    print(f"  Creating review submission for {TARGET_VERSION} and Ag47+...")
     _, sub = api(
         token,
         "POST",
@@ -433,15 +480,28 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--wait-timeout", type=int, default=900)
     parser.add_argument("--skip-nomination", action="store_true")
+    parser.add_argument("--execute", action="store_true", help="Enable the explicitly selected remote operation")
+    parser.add_argument("--build", help="Must match the project build for remote operations")
+    parser.add_argument("--cancel-submission", metavar="ID", help="Cancel this review only, then exit")
     args = parser.parse_args()
-
+    print(f"Ag47 iOS {TARGET_VERSION} ({TARGET_BUILD})", "cancel only" if args.cancel_submission else "metadata and submission")
+    if not args.execute:
+        print("Local plan only. No network or changes.")
+        return
+    if args.build != TARGET_BUILD:
+        parser.error("An explicit, matching --build is required")
+    if args.cancel_submission:
+        cancel_active_review_submission(get_token(), args.cancel_submission)
+        return
+    core, exp6, extra10 = preflight()
     token = get_token()
-
-    print(f"==> Step 1: Verify Build {TARGET_BUILD} is VALID in ASC...")
     build_id = wait_for_build_valid(token, TARGET_BUILD, timeout_sec=args.wait_timeout)
-
-    print("==> Step 2: Cancel old review submission so 1.0 + IAP unlock...")
-    cancel_active_review_submission(token)
+    _, train = api(token, "GET", f"/v1/builds/{build_id}/preReleaseVersion")
+    attrs = train["data"]["attributes"]
+    if attrs["version"] != TARGET_VERSION or attrs["platform"] != "IOS":
+        raise RuntimeError("Build is not for the expected release train")
+    if review_state(token) or version_state(token) not in {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED"}:
+        raise RuntimeError("Review in progress or version not editable. Nothing was changed.")
 
     # Refresh existing localization maps
     _, ai_res = api(token, "GET", f"/v1/appInfos/{APP_INFO_ID}/appInfoLocalizations?limit=50")
@@ -452,10 +512,6 @@ def main():
 
     _, iap_res = api(token, "GET", f"/v2/inAppPurchases/{IAP_ID}/inAppPurchaseLocalizations?limit=50")
     iap_map = {d["attributes"]["locale"]: d["id"] for d in iap_res.get("data", [])}
-
-    core = json.loads(CORE_JSON.read_text(encoding="utf-8"))
-    exp6 = json.loads(EXP6_JSON.read_text(encoding="utf-8"))
-    extra10 = json.loads(EXTRA10_JSON.read_text(encoding="utf-8"))
 
     privacy_url = exp6["privacyPolicyUrl"]
     support_url = exp6["supportUrl"]
@@ -518,7 +574,7 @@ def main():
     print("==> Step 6: Upload 1024x1024 Promoted IAP artwork...")
     upload_iap_promo_image(token)
 
-    print("==> Step 7 & 8: Bind Build 56 and submit Version 1.0 + IAP together...")
+    print(f"==> Bind Build {TARGET_BUILD} and submit Version {TARGET_VERSION} + IAP")
     sub_id = submit_version_and_iap(token, build_id)
 
     if not args.skip_nomination:

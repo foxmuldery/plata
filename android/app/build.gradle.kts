@@ -13,8 +13,8 @@ android {
         applicationId = "com.plata.darkroom"
         minSdk = 26
         targetSdk = 35
-        versionCode = 63
-        versionName = "2.9.20"
+        versionCode = 64
+        versionName = "2.9.21"
 
         val otaPubKeyB64 = (System.getenv("AG47_OTA_PUBKEY_B64") ?: "").replace("\"", "").trim()
         buildConfigField("String", "OTA_MANIFEST_PUBKEY_B64", "\"$otaPubKeyB64\"")
@@ -34,12 +34,14 @@ android {
     productFlavors {
         create("direct") {
             dimension = "distribution"
+            buildConfigField("boolean", "PAYWALL_ENABLED", "false")
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")
             buildConfigField("boolean", "ENABLE_LICENSE_CODE", "true")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"direct\"")
         }
         create("play") {
             dimension = "distribution"
+            buildConfigField("boolean", "PAYWALL_ENABLED", "false")
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "false")
             buildConfigField("boolean", "ENABLE_LICENSE_CODE", "false")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play\"")

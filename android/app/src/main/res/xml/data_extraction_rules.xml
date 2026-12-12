@@ -1,0 +1,20 @@
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="negatives" />
+        <exclude domain="file" path="negatives_staging" />
+        <exclude domain="file" path="SuperSnapRolls" />
+        <exclude domain="sharedpref" path="ag47_license_prefs_v1.xml" />
+        <exclude domain="file" path="ag47_license_cert_v1.json" />
+        <exclude domain="file" path="ag47_install_id_v1" />
+        <exclude domain="file" path="ag47_device_anchor_v1" />
+        <exclude domain="file" path="ag47_clock_guard_v1.json" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="ag47_license_prefs_v1.xml" />
+        <exclude domain="file" path="ag47_license_cert_v1.json" />
+        <exclude domain="file" path="ag47_install_id_v1" />
+        <exclude domain="file" path="ag47_device_anchor_v1" />
+        <exclude domain="file" path="ag47_clock_guard_v1.json" />
+        <exclude domain="file" path="negatives_staging" />
+    </device-transfer>
+</data-extraction-rules>

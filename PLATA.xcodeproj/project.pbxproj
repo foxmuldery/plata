@@ -10,7 +10,6 @@
 		0A5BADDD8818114ED2DFEDF3 /* NegativeVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39AF7E6DA40C2C2C4596C061 /* NegativeVault.swift */; };
 		0B6A6B4525A9962E5863D433 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92CA069EFD1FCDA577C6E8E1 /* MetalKit.framework */; };
 		0B77D7EA555C5703FD4F415C /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F7843FEDD108E66DCD8D4353 /* AppIntents.framework */; };
-		0BC897FFFBD58D881BC55121 /* OpticalFilterCatalogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BFE253015125827911715D3 /* OpticalFilterCatalogSheet.swift */; };
 		0C18E7ABD9AB97BD5CAC1D5E /* film_load.wav in Resources */ = {isa = PBXBuildFile; fileRef = 2F05F2B82BCCEEBE010C3FF4 /* film_load.wav */; };
 		119C6E60F9F50420A83D572D /* SuperSnapModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5550BA0B9F1B319B2EABEDBD /* SuperSnapModels.swift */; };
 		14C4DE93ED2252A44EB3EDAF /* Ag47WidgetL10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 480CB2C8796744364069F239 /* Ag47WidgetL10n.swift */; };
@@ -29,7 +28,6 @@
 		4056511E884911F9869F2CC6 /* detent_tick.wav in Resources */ = {isa = PBXBuildFile; fileRef = D374D287EDF7F8A2ECFA54D4 /* detent_tick.wav */; };
 		43BE613241C7A7037F692CFC /* vernier_zero.wav in Resources */ = {isa = PBXBuildFile; fileRef = 42F7CCF122E3D5BDAAD9ABF1 /* vernier_zero.wav */; };
 		443EF61626EB565ABC8367A4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0235BF3E5C30B0F4ADA8D18C /* PrivacyInfo.xcprivacy */; };
-		46281B4F9BA5B7F3ED857726 /* RawPipelineGuideSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C6102B27CD04A75763887E3 /* RawPipelineGuideSheet.swift */; };
 		5567BD201F4C27E984DE9D7A /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DA9FB72FB30807BAB67DF412 /* WidgetKit.framework */; };
 		5D77B7CF54F8114A8276BF9D /* Ag47GalleryFrameWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CDCC49A48E76242DDBFA1F7 /* Ag47GalleryFrameWidget.swift */; };
 		602283D037171D54336B6E75 /* Ag47EcosystemModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BBBB6089100469729250176 /* Ag47EcosystemModels.swift */; };
@@ -128,7 +126,6 @@
 		1F15810032FF7D1461BE7C65 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		271BF1CD3AFB2B0114148A26 /* Ag47WidgetsExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Ag47WidgetsExtension.entitlements; sourceTree = "<group>"; };
 		2BE9A5E48AED823598A056B0 /* HorizonLevelMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonLevelMonitor.swift; sourceTree = "<group>"; };
-		2BFE253015125827911715D3 /* OpticalFilterCatalogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpticalFilterCatalogSheet.swift; sourceTree = "<group>"; };
 		2C559671C150E6073ECA741A /* FilmStock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmStock.swift; sourceTree = "<group>"; };
 		2F05F2B82BCCEEBE010C3FF4 /* film_load.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = film_load.wav; sourceTree = "<group>"; };
 		338FB4565A0F301B1CD5DB3D /* shutter_release.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = shutter_release.wav; sourceTree = "<group>"; };
@@ -160,7 +157,6 @@
 		8D7B2DF5256C83B99AB504FA /* FilmCatalogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmCatalogSheet.swift; sourceTree = "<group>"; };
 		905AC79E88B472186589A9F8 /* Photos.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Photos.framework; path = System/Library/Frameworks/Photos.framework; sourceTree = SDKROOT; };
 		92CA069EFD1FCDA577C6E8E1 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
-		9C6102B27CD04A75763887E3 /* RawPipelineGuideSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RawPipelineGuideSheet.swift; sourceTree = "<group>"; };
 		9E4E35A9CE1342145DE96529 /* darkroom_expose.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = darkroom_expose.wav; sourceTree = "<group>"; };
 		AC720BF11722C502663199EB /* SuperSnapScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuperSnapScreenView.swift; sourceTree = "<group>"; };
 		B32A549AD3B3B9EA0E9AEC8E /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
@@ -365,10 +361,8 @@
 				1297CF8E79624009D65D344C /* DiagnosticsAboutSheet.swift */,
 				DE96F663149FD9EFC1EB240D /* FilmBoxArtView.swift */,
 				8D7B2DF5256C83B99AB504FA /* FilmCatalogSheet.swift */,
-				2BFE253015125827911715D3 /* OpticalFilterCatalogSheet.swift */,
 				D39A5AE89D4DD78C7A984607 /* PlataDesignTokens.swift */,
 				4D1A04EE7898781ED28052C4 /* ProCalibrationLabSheet.swift */,
-				9C6102B27CD04A75763887E3 /* RawPipelineGuideSheet.swift */,
 				EB824E5FAE89DCA4BA1E2B84 /* RecipeShareAndImportSheets.swift */,
 				AC720BF11722C502663199EB /* SuperSnapScreenView.swift */,
 			);
@@ -588,12 +582,10 @@
 				B8428DD41F8605770C136CA1 /* MonochromeEngine.swift in Sources */,
 				FDDF4D5978F753CADF7CB44D /* MonochromeShaders.metal in Sources */,
 				0A5BADDD8818114ED2DFEDF3 /* NegativeVault.swift in Sources */,
-				0BC897FFFBD58D881BC55121 /* OpticalFilterCatalogSheet.swift in Sources */,
 				9F39A07C4F8F4F1431C3D26B /* PLATAApp.swift in Sources */,
 				BEEBDCBFDCC0CC2AD221E89A /* PlataDesignTokens.swift in Sources */,
 				29E59A7A6748C111BC33F722 /* PlataL10n.swift in Sources */,
 				21EEB457914E622ED052EA18 /* ProCalibrationLabSheet.swift in Sources */,
-				46281B4F9BA5B7F3ED857726 /* RawPipelineGuideSheet.swift in Sources */,
 				D20DC37BFD7A4CD65ACD2285 /* RecipeShareAndImportSheets.swift in Sources */,
 				3A70F32784ABB5FF7C861FD3 /* RecipeShareCodec.swift in Sources */,
 				89EDA331B7B0F0962443D275 /* SoundEngine.swift in Sources */,
@@ -723,7 +715,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 57;
+				CURRENT_PROJECT_VERSION = 58;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 4V3S2T3VFY;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -807,7 +799,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 57;
+				CURRENT_PROJECT_VERSION = 58;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 4V3S2T3VFY;
 				ENABLE_NS_ASSERTIONS = NO;

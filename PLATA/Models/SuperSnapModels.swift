@@ -223,10 +223,37 @@ struct SuperSnapRoll: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+/// Keep only page metadata until a failed export is retried or the roll is evicted.
+@MainActor
+final class ContactSheetExport {
+    enum Failure: Error { case empty, busy, missingImage }
+    private var saved: [UUID: [Int: SuperSnapRoll]] = [:]
+    private var busy = false
+
+    func forget(_ id: UUID) { saved[id] = nil }
+
+    func export(_ roll: SuperSnapRoll, save: (SuperSnapRoll) async throws -> Void) async throws {
+        guard !roll.frames.isEmpty else { throw Failure.empty }
+        guard !busy else { throw Failure.busy }
+        busy = true
+        defer { busy = false }
+        for start in stride(from: 0, to: roll.frames.count, by: 36) {
+            try Task.checkCancellation()
+            var page = roll
+            page.frames = Array(roll.frames[start..<min(start + 36, roll.frames.count)])
+            if saved[roll.id]?[start] == page { continue }
+            try await save(page)
+            saved[roll.id, default: [:]][start] = page
+        }
+        forget(roll.id)
+    }
+}
+
 /// Local private roll & 512px grayscale proxy store powering 120Hz Contact Sheet scrolling.
 @MainActor
 final class SuperSnapRollStore: ObservableObject {
     static let shared = SuperSnapRollStore()
+    let sheetExport = ContactSheetExport()
 
     @Published private(set) var activeRoll: SuperSnapRoll
     @Published private(set) var developedRolls: [SuperSnapRoll] = []
@@ -239,19 +266,55 @@ final class SuperSnapRollStore: ObservableObject {
         let developedRolls: [SuperSnapRoll]
     }
 
-    private init() {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        self.baseDir = docs.appendingPathComponent("SuperSnapRolls", isDirectory: true)
-        self.metadataURL = baseDir.appendingPathComponent("rolls_manifest_v1.json")
-        try? FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
-
-        if let data = try? Data(contentsOf: metadataURL),
-           let decoded = try? JSONDecoder().decode(PersistedPayload.self, from: data) {
-            self.activeRoll = decoded.activeRoll
-            self.developedRolls = decoded.developedRolls
-        } else {
-            self.activeRoll = Self.makeFreshRoll(format: .roll24, stockId: "street_400", stockCode: "STREET 400", filter: .off)
+    private static func decodeIndex(_ bytes: Data) throws -> PersistedPayload {
+        let data = try JSONDecoder().decode(PersistedPayload.self, from: bytes)
+        var rolls = Set<UUID>(), frames = Set<UUID>(), files = Set<String>()
+        for roll in [data.activeRoll] + data.developedRolls {
+            guard rolls.insert(roll.id).inserted else { throw CocoaError(.fileReadCorruptFile) }
+            for frame in roll.frames {
+                guard frames.insert(frame.id).inserted else { throw CocoaError(.fileReadCorruptFile) }
+                for name in [frame.imageFileName, frame.thumbFileName] {
+                    let file = name.lowercased()
+                    guard file.hasSuffix(".jpg"), !file.contains("/"), !file.contains("\\"), !file.contains("\0"),
+                          files.insert(file).inserted else { throw CocoaError(.fileReadCorruptFile) }
+                }
+            }
         }
+        return data
+    }
+
+    private var committedIndex: Data?
+    private let backupURL: URL
+    private(set) var needsRecovery = false
+    private var pendingCleanup: [SuperSnapRoll] = []
+
+    init(directory: URL? = nil) {
+        let fm = FileManager.default
+        let root = directory ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        baseDir = root.appendingPathComponent("SuperSnapRolls", isDirectory: true)
+        metadataURL = baseDir.appendingPathComponent("rolls_manifest_v1.json")
+        backupURL = baseDir.appendingPathComponent("rolls_manifest_v1.previous")
+        activeRoll = Self.makeFreshRoll(format: .roll24, stockId: "street_400", stockCode: "STREET 400", filter: .off)
+        do {
+            try fm.createDirectory(at: baseDir, withIntermediateDirectories: true)
+            let names = try fm.contentsOfDirectory(atPath: baseDir.path)
+            let old = try? Self.decodeIndex(Data(contentsOf: backupURL))
+            if names.contains(metadataURL.lastPathComponent) {
+                let bytes = try? Data(contentsOf: metadataURL)
+                let latest = bytes.flatMap { try? Self.decodeIndex($0) }
+                if latest != nil { committedIndex = bytes }
+                needsRecovery = latest == nil
+                if let data = latest ?? old {
+                    activeRoll = data.activeRoll
+                    developedRolls = data.developedRolls
+                    let kept = Set(developedRolls.map(\.id))
+                    pendingCleanup = old?.developedRolls.filter { !kept.contains($0.id) } ?? []
+                }
+            } else if names.contains(backupURL.lastPathComponent) || names.contains(where: { $0.hasSuffix("_full.jpg") }) {
+                needsRecovery = true
+                if let old { activeRoll = old.activeRoll; developedRolls = old.developedRolls }
+            }
+        } catch { needsRecovery = true }
     }
 
     static func makeFreshRoll(
@@ -272,132 +335,139 @@ final class SuperSnapRollStore: ObservableObject {
         )
     }
 
-    func updateActiveRollFormat(_ format: SuperSnapRollFormat) {
-        activeRoll.format = format
-        persist()
+    @discardableResult
+    func updateActiveRollFormat(_ format: SuperSnapRollFormat) -> Bool {
+        guard activeRoll.frames.count <= (format.capacity ?? Int.max) else { return false }
+        var roll = activeRoll
+        roll.format = format
+        return commit(roll, developedRolls)
     }
 
     func syncActiveRollStock(stock: FilmStock, filter: OpticalColorFilter) {
         guard activeRoll.frames.isEmpty else { return }
-        activeRoll.stockId = stock.id
-        activeRoll.stockCode = stock.code
-        activeRoll.filterRawValue = filter.rawValue
-        persist()
+        var roll = activeRoll
+        roll.stockId = stock.id
+        roll.stockCode = stock.code
+        roll.filterRawValue = filter.rawValue
+        if roll != activeRoll { _ = commit(roll, developedRolls) }
     }
 
-    /// Saves full negative JPEG + 512px monochrome contact proxy asynchronously off the main thread.
-    func appendShot(
-        image: UIImage,
-        stock: FilmStock,
-        filter: OpticalColorFilter,
-        focusStop: SuperSnapFocusStop,
-        shutterLabel: String,
-        iso: Int,
-        evBias: Float,
-        rollDegrees: Double,
-        isBlurWarning: Bool
-    ) -> SuperSnapFrame {
-        let nextIndex = activeRoll.frames.count + 1
-        let frameID = UUID()
-        let imgName = "\(frameID.uuidString)_full.jpg"
-        let thumbName = "\(frameID.uuidString)_thumb.jpg"
-
-        let imgURL = baseDir.appendingPathComponent(imgName)
-        let thumbURL = baseDir.appendingPathComponent(thumbName)
-
-        // Generate 512px grayscale proxy + full JPEG synchronously or swiftly so contact sheet is always ready
-        if let fullData = image.jpegData(compressionQuality: 0.90) {
-            try? fullData.write(to: imgURL, options: .atomic)
+    func appendShot(image: UIImage, stock: FilmStock, filter: OpticalColorFilter, focusStop: SuperSnapFocusStop,
+                    shutterLabel: String, iso: Int, evBias: Float, rollDegrees: Double, isBlurWarning: Bool,
+                    expectedRoll: UUID? = nil) async -> (frame: SuperSnapFrame, developed: SuperSnapRoll?)? {
+        let rollID = expectedRoll ?? activeRoll.id
+        guard !needsRecovery, rollID == activeRoll.id, !activeRoll.isAtCapacity else { return nil }
+        let id = UUID(), capturedAt = Date()
+        let full = baseDir.appendingPathComponent("\(id.uuidString)_full.jpg")
+        let thumb = baseDir.appendingPathComponent("\(id.uuidString)_thumb.jpg")
+        var committed = false
+        defer {
+            if !committed {
+                try? FileManager.default.removeItem(at: full)
+                try? FileManager.default.removeItem(at: thumb)
+            }
         }
-        let proxy = Self.makeGrayscaleProxy(from: image, maxEdge: 512)
-        if let thumbData = proxy.jpegData(compressionQuality: 0.80) {
-            try? thumbData.write(to: thumbURL, options: .atomic)
+        let ready = await Task.detached(priority: .userInitiated) {
+            guard let bytes = image.jpegData(compressionQuality: 0.90), !bytes.isEmpty,
+                  let proxy = Self.makeGrayscaleProxy(from: image, maxEdge: 512).jpegData(compressionQuality: 0.80),
+                  !proxy.isEmpty else { return false }
+            do {
+                try bytes.write(to: full, options: .atomic)
+                try proxy.write(to: thumb, options: .atomic)
+                return true
+            } catch { return false }
+        }.value
+        guard ready, activeRoll.id == rollID, !activeRoll.isAtCapacity else { return nil }
+        var roll = activeRoll
+        let frame = SuperSnapFrame(id: id, frameIndex: roll.frames.count + 1, capturedAt: capturedAt,
+            focusDistanceLabel: focusStop.rawValue, shutterLabel: shutterLabel, iso: iso, evBias: evBias,
+            rollDegrees: rollDegrees, isBlurWarning: isBlurWarning, imageFileName: full.lastPathComponent,
+            thumbFileName: thumb.lastPathComponent, mark: .none)
+        if roll.frames.isEmpty {
+            roll.stockId = stock.id
+            roll.stockCode = stock.code
+            roll.filterRawValue = filter.rawValue
         }
-
-        if activeRoll.frames.isEmpty {
-            activeRoll.stockId = stock.id
-            activeRoll.stockCode = stock.code
-            activeRoll.filterRawValue = filter.rawValue
+        roll.frames.append(frame)
+        if roll.isAtCapacity {
+            guard let finished = finish(roll, stock, filter) else { return nil }
+            committed = true
+            return (frame, finished)
         }
-
-        let frame = SuperSnapFrame(
-            id: frameID,
-            frameIndex: nextIndex,
-            capturedAt: Date(),
-            focusDistanceLabel: focusStop.rawValue,
-            shutterLabel: shutterLabel,
-            iso: iso,
-            evBias: evBias,
-            rollDegrees: rollDegrees,
-            isBlurWarning: isBlurWarning,
-            imageFileName: imgName,
-            thumbFileName: thumbName,
-            mark: .none
-        )
-        activeRoll.frames.append(frame)
-        persist()
-        return frame
+        committed = commit(roll, developedRolls)
+        return committed ? (frame, nil) : nil
     }
 
-    /// Rewinds & develops the active roll into `developedRolls` and loads a fresh roll of the same format.
-    @discardableResult
     func developActiveRoll(nextStock: FilmStock, nextFilter: OpticalColorFilter) -> SuperSnapRoll? {
-        guard !activeRoll.frames.isEmpty else { return nil }
-        var finished = activeRoll
-        finished.developedAt = Date()
-        developedRolls.insert(finished, at: 0)
-        if developedRolls.count > 12 {
-            let dropped = developedRolls.removeLast()
-            cleanupFiles(for: dropped)
-        }
-        activeRoll = Self.makeFreshRoll(
-            format: finished.format,
-            stockId: nextStock.id,
-            stockCode: nextStock.code,
-            filter: nextFilter
-        )
-        persist()
-        return finished
+        finish(activeRoll, nextStock, nextFilter)
     }
 
-    func updateMark(rollId: UUID, frameId: UUID, mark: ChinagraphMark) {
-        if let rIdx = developedRolls.firstIndex(where: { $0.id == rollId }),
-           let fIdx = developedRolls[rIdx].frames.firstIndex(where: { $0.id == frameId }) {
-            developedRolls[rIdx].frames[fIdx].mark = mark
-            persist()
-        }
+    private func finish(_ roll: SuperSnapRoll, _ stock: FilmStock, _ filter: OpticalColorFilter) -> SuperSnapRoll? {
+        guard !roll.frames.isEmpty else { return nil }
+        var finished = roll
+        finished.developedAt = Date()
+        let next = Self.makeFreshRoll(format: roll.format, stockId: stock.id, stockCode: stock.code, filter: filter)
+        return commit(next, [finished] + developedRolls.prefix(11)) ? finished : nil
+    }
+
+    @discardableResult
+    func updateMark(rollId: UUID, frameId: UUID, mark: ChinagraphMark) -> Bool {
+        var rolls = developedRolls
+        guard let r = rolls.firstIndex(where: { $0.id == rollId }),
+              let f = rolls[r].frames.firstIndex(where: { $0.id == frameId }) else { return false }
+        rolls[r].frames[f].mark = mark
+        return commit(activeRoll, rolls)
     }
 
     func roll(by id: UUID) -> SuperSnapRoll? {
         developedRolls.first { $0.id == id }
     }
 
-    func thumbnailImage(for frame: SuperSnapFrame) -> UIImage? {
+    nonisolated func thumbnailImage(for frame: SuperSnapFrame) -> UIImage? {
         let url = baseDir.appendingPathComponent(frame.thumbFileName)
         if let img = UIImage(contentsOfFile: url.path) { return img }
         return fullImage(for: frame)
     }
 
-    func fullImage(for frame: SuperSnapFrame) -> UIImage? {
+    nonisolated func fullImage(for frame: SuperSnapFrame) -> UIImage? {
         let url = baseDir.appendingPathComponent(frame.imageFileName)
         return UIImage(contentsOfFile: url.path)
     }
 
-    private func cleanupFiles(for roll: SuperSnapRoll) {
-        for f in roll.frames {
-            try? FileManager.default.removeItem(at: baseDir.appendingPathComponent(f.imageFileName))
-            try? FileManager.default.removeItem(at: baseDir.appendingPathComponent(f.thumbFileName))
+    // No suspension between validating the candidate, replacing its index and publishing it.
+    private func commit(_ active: SuperSnapRoll, _ developed: [SuperSnapRoll]) -> Bool {
+        guard !needsRecovery else { return false }
+        do {
+            let candidate = try JSONEncoder().encode(PersistedPayload(activeRoll: active, developedRolls: developed))
+            let current = FileManager.default.fileExists(atPath: metadataURL.path) ? try Data(contentsOf: metadataURL) : nil
+            guard current == committedIndex else {
+                needsRecovery = true
+                return false
+            }
+            try current?.write(to: backupURL, options: .atomic)
+            try candidate.write(to: metadataURL, options: .atomic)
+            committedIndex = candidate
+        } catch { return false }
+
+        let prior = developedRolls
+        let obsolete = pendingCleanup
+        let keptIDs = Set(developed.map(\.id))
+        pendingCleanup = prior.filter { !keptIDs.contains($0.id) }
+        for roll in pendingCleanup { sheetExport.forget(roll.id) }
+        let previousActive = activeRoll
+        activeRoll = active
+        developedRolls = developed
+        guard !obsolete.isEmpty else { return true }
+        let kept = Set(([active, previousActive] + prior + developed).flatMap(\.frames).map(\.id))
+        for frame in obsolete.flatMap(\.frames) where !kept.contains(frame.id) {
+            for name in [frame.imageFileName, frame.thumbFileName] where name.hasPrefix(frame.id.uuidString + "_") && !name.contains("/") {
+                try? FileManager.default.removeItem(at: baseDir.appendingPathComponent(name))
+            }
         }
+        return true
     }
 
-    private func persist() {
-        let payload = PersistedPayload(activeRoll: activeRoll, developedRolls: developedRolls)
-        if let data = try? JSONEncoder().encode(payload) {
-            try? data.write(to: metadataURL, options: .atomic)
-        }
-    }
-
-    private static func makeGrayscaleProxy(from image: UIImage, maxEdge: CGFloat) -> UIImage {
+    nonisolated private static func makeGrayscaleProxy(from image: UIImage, maxEdge: CGFloat) -> UIImage {
         let size = image.size
         guard size.width > 0, size.height > 0 else { return image }
         let scale = min(1.0, maxEdge / max(size.width, size.height))
@@ -423,6 +493,17 @@ final class SuperSnapRollStore: ObservableObject {
 
 /// Renders a 1,680px wide museum-grade 35mm Archival Red-Chinagraph Contact Sheet Poster.
 enum ContactSheetPosterRenderer {
+    static func completePage(_ roll: SuperSnapRoll, thumbnail: (SuperSnapFrame) -> UIImage?) -> UIImage? {
+        guard !roll.frames.isEmpty else { return nil }
+        var complete = true
+        let poster = render(roll: roll) { frame in
+            let image = thumbnail(frame)
+            if image == nil { complete = false }
+            return image
+        }
+        return complete ? poster : nil
+    }
+
     static func render(roll: SuperSnapRoll, thumbProvider: (SuperSnapFrame) -> UIImage?) -> UIImage {
         let cols = 4
         let rows = max(1, Int(ceil(Double(max(roll.frames.count, 1)) / Double(cols))))

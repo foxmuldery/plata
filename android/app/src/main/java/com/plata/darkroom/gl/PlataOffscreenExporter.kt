@@ -1,6 +1,5 @@
 package com.plata.darkroom.gl
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -14,11 +13,9 @@ import android.opengl.EGLConfig
 import android.opengl.GLES30
 import android.opengl.GLUtils
 import android.opengl.Matrix
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
+import com.plata.darkroom.data.publishImage
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.EaselAspectRatio
 import com.plata.darkroom.model.PaperTone
@@ -250,8 +247,11 @@ object PlataOffscreenExporter {
             panY = if (cropTransform.hasFineTransform) 0f else params.panY,
             exportGrainScaleBoost = exportPreset.grainScaleBoost
         )
-        val rendered = renderOffscreenGLES30(context, prepared, renderParams, renderW, renderH)
-        if (prepared !== sourceBitmap) prepared.recycle()
+        val rendered = try {
+            renderOffscreenGLES30(context, prepared, renderParams, renderW, renderH)
+        } finally {
+            if (prepared !== sourceBitmap) prepared.recycle()
+        }
         val matStyle = params.effectiveMatStyle
         val finalBitmap = if (matStyle != PrintMatStyle.FULL_BLEED) {
             applyExhibitionMount(rendered, targetAspect, params.paperTone, matStyle, plaque).also {
@@ -261,59 +261,13 @@ object PlataOffscreenExporter {
             rendered
         }
 
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "Ag47_${params.baseRecipeName.replace(" ", "_")}_$stamp.jpg"
-
-        val printsDir = File(context.cacheDir, "prints").apply { if (!exists()) mkdirs() }
-        val shareFile = File(printsDir, fileName)
-        val compressedOk = try {
-            FileOutputStream(shareFile).use { fos ->
-                val ok = finalBitmap.compress(Bitmap.CompressFormat.JPEG, exportPreset.jpegQuality, fos)
-                fos.flush()
-                ok
-            }
-        } catch (t: Throwable) {
-            shareFile.delete()
+        return try {
+            val name = params.baseRecipeName.replace(' ', '_').replace('/', '_')
+            exportJpeg(context, finalBitmap, "Ag47_$name", exportPreset.jpegQuality,
+                saveToGallery, allowShareOnGalleryFailure) { writeDarkroomExif(it, renderParams, exportPreset) }
+        } finally {
             finalBitmap.recycle()
-            throw t
         }
-        if (!compressedOk || shareFile.length() <= 0L) {
-            shareFile.delete()
-            finalBitmap.recycle()
-            throw java.io.IOException("JPEG encode failed for $fileName")
-        }
-        writeDarkroomExif(shareFile, renderParams, exportPreset)
-
-        val galleryUri = if (saveToGallery) {
-            if (allowShareOnGalleryFailure) {
-                runCatching { saveToMediaStore(context, shareFile, fileName) }.getOrNull()
-            } else {
-                saveToMediaStore(context, shareFile, fileName)
-                    ?: run {
-                        finalBitmap.recycle()
-                        throw java.io.IOException("MediaStore gallery publish returned null for $fileName")
-                    }
-            }
-        } else {
-            null
-        }
-        val shareUri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            shareFile
-        )
-
-        val outW = finalBitmap.width
-        val outH = finalBitmap.height
-        finalBitmap.recycle()
-
-        return PrintExportResult(
-            galleryUri = galleryUri,
-            shareUri = shareUri,
-            fileName = fileName,
-            width = outW,
-            height = outH
-        )
     }
 
     private fun renderOffscreenGLES30(
@@ -1102,59 +1056,15 @@ object PlataOffscreenExporter {
         }
     }
 
-    private fun saveToMediaStore(context: Context, sourceFile: File, fileName: String): Uri? {
-        return runCatching {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Ag47")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
-            }
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-            var bytesCopied = 0L
-            val outStream = resolver.openOutputStream(uri)
-            if (outStream == null) {
-                runCatching { resolver.delete(uri, null, null) }
-                return null
-            }
-            try {
-                outStream.use { out ->
-                    sourceFile.inputStream().use { input ->
-                        bytesCopied = input.copyTo(out)
-                    }
-                    out.flush()
-                }
-                if (bytesCopied <= 0L) {
-                    runCatching { resolver.delete(uri, null, null) }
-                    return null
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val complete = ContentValues().apply {
-                        put(MediaStore.Images.Media.IS_PENDING, 0)
-                    }
-                    val updatedRows = resolver.update(uri, complete, null, null)
-                    if (updatedRows <= 0) {
-                        runCatching { resolver.delete(uri, null, null) }
-                        return null
-                    }
-                }
-                uri
-            } catch (t: Throwable) {
-                runCatching { resolver.delete(uri, null, null) }
-                throw t
-            }
-        }.getOrNull()
-    }
+    private fun saveToMediaStore(context: Context, sourceFile: File, fileName: String): Uri? =
+        publishImage(context, fileName) { out -> sourceFile.inputStream().use { it.copyTo(out) == sourceFile.length() } }
 
-    /**
-     * Strictly encodes and writes a standalone bitmap (e.g. 1440x1920 Darkroom Recipe Card)
-     * using atomic temp-file staging, verified `Bitmap.compress()` + non-zero size, and
-     * mandatory non-null MediaStore URI when `saveToGallery == true`.
-     * Throws IOException and cleans up orphan files on any write failure.
-     */
+    fun archiveCameraJpeg(context: Context, bytes: ByteArray): Boolean =
+        publishImage(context, "Ag47_COLOR_${java.util.UUID.randomUUID()}.jpg") { out ->
+            out.write(bytes)
+            bytes.isNotEmpty()
+        } != null
+
     fun saveStandaloneBitmapToGallery(
         context: Context,
         bitmap: Bitmap,
@@ -1162,54 +1072,44 @@ object PlataOffscreenExporter {
         saveToGallery: Boolean = true,
         allowShareOnGalleryFailure: Boolean = false
     ): PrintExportResult {
+        val prefix = fileNamePrefix.replace(Regex("[^A-Za-z0-9_-]"), "_").take(24)
+        return exportJpeg(context, bitmap, prefix, 92, saveToGallery, allowShareOnGalleryFailure)
+    }
+
+    // Never hand out a path before its JPEG and optional EXIF have been finalized.
+    private fun exportJpeg(
+        context: Context, bitmap: Bitmap, prefix: String, quality: Int,
+        saveToGallery: Boolean, allowShareOnGalleryFailure: Boolean,
+        addMetadata: (File) -> Unit = {}
+    ): PrintExportResult {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val safePrefix = fileNamePrefix.replace(Regex("[^A-Za-z0-9_\\-]"), "_").take(24)
-        val fileName = "${safePrefix}_$stamp.jpg"
-        val printsDir = File(context.cacheDir, "prints").apply { if (!exists()) mkdirs() }
-        val tempFile = File(printsDir, ".tmp_${System.nanoTime()}_$fileName")
-        val shareFile = File(printsDir, fileName)
-        var committedShareFile = false
+        val name = "${prefix}_${stamp}_${java.util.UUID.randomUUID()}.jpg"
+        val dir = File(context.cacheDir, "prints").apply { mkdirs() }
+        val file = File(dir, name)
+        val tmp = File.createTempFile("print_", ".jpg", dir)
+        var committed = false
         try {
-            val ok = FileOutputStream(tempFile).use { fos ->
-                val compressed = bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
-                fos.flush()
-                compressed
-            }
-            if (!ok || !tempFile.exists() || tempFile.length() <= 0L) {
-                throw java.io.IOException("Failed to encode standalone JPEG: $fileName")
-            }
-            if (shareFile.exists()) shareFile.delete()
-            if (!tempFile.renameTo(shareFile)) {
-                tempFile.copyTo(shareFile, overwrite = true)
-                tempFile.delete()
-            }
-            committedShareFile = true
-            val galleryUri = if (saveToGallery) {
-                if (allowShareOnGalleryFailure) {
-                    runCatching { saveToMediaStore(context, shareFile, fileName) }.getOrNull()
-                } else {
-                    saveToMediaStore(context, shareFile, fileName)
-                        ?: throw java.io.IOException("Failed to commit standalone bitmap to MediaStore: $fileName")
+            FileOutputStream(tmp).use {
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it)) {
+                    throw java.io.IOException("JPEG encoding failed")
                 }
-            } else {
-                null
+                it.fd.sync()
             }
-            val shareUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                shareFile
-            )
-            return PrintExportResult(
-                galleryUri = galleryUri,
-                shareUri = shareUri,
-                fileName = fileName,
-                width = bitmap.width,
-                height = bitmap.height
-            )
+            addMetadata(tmp)
+            if (tmp.length() <= 0L || !tmp.renameTo(file)) throw java.io.IOException("Cannot commit $name")
+            committed = true
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val gallery = if (saveToGallery) saveToMediaStore(context, file, name) else null
+            if (saveToGallery && gallery == null && !allowShareOnGalleryFailure) {
+                throw java.io.IOException("Cannot publish $name")
+            }
+            return PrintExportResult(galleryUri = gallery, shareUri = uri, fileName = name,
+                width = bitmap.width, height = bitmap.height)
         } catch (t: Throwable) {
-            if (tempFile.exists()) runCatching { tempFile.delete() }
-            if (committedShareFile && shareFile.exists()) runCatching { shareFile.delete() }
+            if (committed) file.delete()
             throw t
+        } finally {
+            tmp.delete()
         }
     }
 }

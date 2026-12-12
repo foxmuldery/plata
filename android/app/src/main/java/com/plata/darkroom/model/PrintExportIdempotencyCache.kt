@@ -1,7 +1,5 @@
 package com.plata.darkroom.model
 
-import java.util.Locale
-
 /**
  * Distinguishes explicit Print Room exposure saves from share-triggered expose-first exports.
  */
@@ -28,9 +26,11 @@ object PrintExportSignatureBuilder {
         cropDescriptor: String,
         plaqueDescriptor: String
     ): String {
-        val seedBits = String.format(Locale.US, "%.3f", grainSeed)
-        val gainBits = String.format(Locale.US, "%.3f", maxAutoGain)
-        return "$negativeIdentity|$recipeId|$filterCode|$aspectCode|$presetCode|$seedBits|$gainBits|${if (useSpectralLUT) 1 else 0}|$paramsDescriptor|$cropDescriptor|$plaqueDescriptor"
+        return listOf(
+            negativeIdentity, recipeId, filterCode, aspectCode, presetCode,
+            grainSeed.toRawBits().toString(), maxAutoGain.toRawBits().toString(), if (useSpectralLUT) "1" else "0",
+            paramsDescriptor, cropDescriptor, plaqueDescriptor
+        ).joinToString("") { "${it.length}:$it" }
     }
 }
 

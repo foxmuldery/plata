@@ -206,12 +206,13 @@ enum Ag47DeepLink: Equatable, Sendable {
         guard url.scheme?.lowercased() == "ag47" else { return nil }
         let host = (url.host ?? "").lowercased()
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        let query = Dictionary(
-            uniqueKeysWithValues: (components?.queryItems ?? []).compactMap { item -> (String, String)? in
-                guard let value = item.value else { return nil }
-                return (item.name.lowercased(), value)
-            }
-        )
+        var query: [String: String] = [:]
+        for item in components?.queryItems ?? [] {
+            let key = item.name.lowercased()
+            guard key == "memory" || key == "negid" else { continue }
+            guard let value = item.value, !value.isEmpty, query[key] == nil else { return nil }
+            query[key] = value
+        }
         switch host {
         case "shoot", "camera":
             if let mem = query["memory"]?.uppercased() {

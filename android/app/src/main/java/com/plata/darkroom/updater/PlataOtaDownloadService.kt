@@ -22,6 +22,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,7 +52,8 @@ data class OtaDownloadUiState(
  */
 class PlataOtaDownloadService : Service() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var activeId = 0
     private var activeJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -66,7 +69,7 @@ class PlataOtaDownloadService : Service() {
 
         when (intent?.action) {
             ACTION_PAUSE -> {
-                handlePauseRequest()
+                handlePauseRequest(startId)
                 return START_NOT_STICKY
             }
             ACTION_START -> {
@@ -76,7 +79,7 @@ class PlataOtaDownloadService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                startDownloadTask(release, currentVer)
+                startDownloadTask(release, currentVer, startId)
                 return START_NOT_STICKY
             }
             else -> {
@@ -86,7 +89,8 @@ class PlataOtaDownloadService : Service() {
         }
     }
 
-    private fun startDownloadTask(release: UpdateReleaseInfo, currentVersionCode: Int) {
+    private fun startDownloadTask(release: UpdateReleaseInfo, currentVersionCode: Int, startId: Int) {
+        activeId = startId
         activeJob?.cancel()
         ensureNotificationChannel()
         acquireLocks()
@@ -102,28 +106,32 @@ class PlataOtaDownloadService : Service() {
 
         activeJob = serviceScope.launch {
             try {
-                val result = PlataAppUpdater.downloadAndVerifyUpdate(
-                    context = applicationContext,
-                    release = release,
-                    currentVersionCode = currentVersionCode,
-                    onProgress = { p ->
-                        val clamped = p.coerceIn(0f, 1f)
-                        val cur = _state.value
-                        if (cur.isDownloading) {
-                            _state.value = cur.copy(progress = clamped)
-                            maybeUpdateNotification(release.versionName, cur.statusText ?: initialText, (clamped * 100f).toInt())
-                        }
-                    },
-                    onStageText = { stage ->
-                        val cur = _state.value
-                        if (cur.isDownloading) {
-                            _state.value = cur.copy(statusText = stage)
-                            val pct = ((cur.progress ?: 0f) * 100f).toInt().coerceIn(0, 100)
-                            maybeUpdateNotification(release.versionName, stage, pct, force = false)
-                        }
-                    }
-                )
-
+                val result = transferLock.withLock {
+                    PlataAppUpdater.downloadAndVerifyUpdate(
+                        context = applicationContext,
+                        release = release,
+                        currentVersionCode = currentVersionCode,
+                        onProgress = { p -> serviceScope.launch progress@{
+                            if (activeId != startId) return@progress
+                            val clamped = p.coerceIn(0f, 1f)
+                            val cur = _state.value
+                            if (cur.isDownloading) {
+                                _state.value = cur.copy(progress = clamped)
+                                maybeUpdateNotification(release.versionName, cur.statusText ?: initialText, (clamped * 100f).toInt())
+                            }
+                        } },
+                        onStageText = { stage -> serviceScope.launch stageUpdate@{
+                            if (activeId != startId) return@stageUpdate
+                            val cur = _state.value
+                            if (cur.isDownloading) {
+                                _state.value = cur.copy(statusText = stage)
+                                val pct = ((cur.progress ?: 0f) * 100f).toInt().coerceIn(0, 100)
+                                maybeUpdateNotification(release.versionName, stage, pct, force = false)
+                            }
+                        } }
+                    )
+                }
+                if (activeId != startId) return@launch
                 result.onSuccess { outcome ->
                     val dlMb = String.format(java.util.Locale.US, "%.1f", outcome.downloadedBytes / (1024.0 * 1024.0))
                     val doneText = if (outcome.usedDelta) {
@@ -150,7 +158,10 @@ class PlataOtaDownloadService : Service() {
                         )
                     }
                 }.onFailure { err ->
-                    val partial = PlataAppUpdater.getSavedPartialInfo(applicationContext, release, currentVersionCode)
+                    val partial = withContext(Dispatchers.IO) {
+                        PlataAppUpdater.getSavedPartialInfo(applicationContext, release, currentVersionCode)
+                    }
+                    if (activeId != startId) return@launch
                     val resumeHint = if (partial != null && partial.totalBytes > 0L) {
                         val doneMb = String.format(java.util.Locale.US, "%.1f", partial.downloadedBytes / (1024.0 * 1024.0))
                         val totalMb = String.format(java.util.Locale.US, "%.1f", partial.totalBytes / (1024.0 * 1024.0))
@@ -165,6 +176,7 @@ class PlataOtaDownloadService : Service() {
                     )
                 }
             } catch (_: CancellationException) {
+                if (activeId != startId) return@launch
                 val partial = PlataAppUpdater.getSavedPartialInfo(applicationContext, release, currentVersionCode)
                 val pausedText = if (partial != null && partial.totalBytes > 0L) {
                     val doneMb = String.format(java.util.Locale.US, "%.1f", partial.downloadedBytes / (1024.0 * 1024.0))
@@ -180,21 +192,28 @@ class PlataOtaDownloadService : Service() {
                     pausedByUser = true
                 )
             } finally {
-                releaseLocks()
-                stopForegroundCompat(removeNotification = true)
-                stopSelf()
+                if (activeId == startId) finish(startId)
             }
         }
     }
 
-    private fun handlePauseRequest() {
-        activeJob?.cancel()
+    private fun finish(startId: Int) {
+        activeId = 0
         releaseLocks()
         stopForegroundCompat(removeNotification = true)
-        stopSelf()
+        stopSelfResult(startId)
+    }
+
+    private fun handlePauseRequest(startId: Int) {
+        activeId = startId
+        activeJob?.cancel()
+        _state.value = OtaDownloadUiState(isDownloading = false, progress = null,
+            statusText = "已暂停下载，点击可继续", pausedByUser = true)
+        finish(startId)
     }
 
     override fun onDestroy() {
+        activeId = 0
         activeJob?.cancel()
         serviceScope.cancel()
         releaseLocks()
@@ -340,6 +359,7 @@ class PlataOtaDownloadService : Service() {
     }
 
     companion object {
+        private val transferLock = kotlinx.coroutines.sync.Mutex()
         private const val CHANNEL_ID = "ag47_ota_download_channel"
         private const val NOTIFICATION_ID_PROGRESS = 4701
         private const val NOTIFICATION_ID_READY = 4702
