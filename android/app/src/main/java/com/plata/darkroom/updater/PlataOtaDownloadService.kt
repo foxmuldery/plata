@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,27 +108,27 @@ class PlataOtaDownloadService : Service() {
             try {
                 val result = transferLock.withLock {
                     PlataAppUpdater.downloadAndVerifyUpdate(
-                    context = applicationContext,
-                    release = release,
-                    currentVersionCode = currentVersionCode,
-                    onProgress = { p -> serviceScope.launch progress@{
-                        if (activeId != startId) return@progress
-                        val clamped = p.coerceIn(0f, 1f)
-                        val cur = _state.value
-                        if (cur.isDownloading) {
-                            _state.value = cur.copy(progress = clamped)
-                            maybeUpdateNotification(release.versionName, cur.statusText ?: initialText, (clamped * 100f).toInt())
-                        }
-                    } },
-                    onStageText = { stage -> serviceScope.launch stageUpdate@{
-                        if (activeId != startId) return@stageUpdate
-                        val cur = _state.value
-                        if (cur.isDownloading) {
-                            _state.value = cur.copy(statusText = stage)
-                            val pct = ((cur.progress ?: 0f) * 100f).toInt().coerceIn(0, 100)
-                            maybeUpdateNotification(release.versionName, stage, pct, force = false)
-                        }
-                    } }
+                        context = applicationContext,
+                        release = release,
+                        currentVersionCode = currentVersionCode,
+                        onProgress = { p -> serviceScope.launch progress@{
+                            if (activeId != startId) return@progress
+                            val clamped = p.coerceIn(0f, 1f)
+                            val cur = _state.value
+                            if (cur.isDownloading) {
+                                _state.value = cur.copy(progress = clamped)
+                                maybeUpdateNotification(release.versionName, cur.statusText ?: initialText, (clamped * 100f).toInt())
+                            }
+                        } },
+                        onStageText = { stage -> serviceScope.launch stageUpdate@{
+                            if (activeId != startId) return@stageUpdate
+                            val cur = _state.value
+                            if (cur.isDownloading) {
+                                _state.value = cur.copy(statusText = stage)
+                                val pct = ((cur.progress ?: 0f) * 100f).toInt().coerceIn(0, 100)
+                                maybeUpdateNotification(release.versionName, stage, pct, force = false)
+                            }
+                        } }
                     )
                 }
                 if (activeId != startId) return@launch
@@ -157,7 +158,10 @@ class PlataOtaDownloadService : Service() {
                         )
                     }
                 }.onFailure { err ->
-                    val partial = PlataAppUpdater.getSavedPartialInfo(applicationContext, release, currentVersionCode)
+                    val partial = withContext(Dispatchers.IO) {
+                        PlataAppUpdater.getSavedPartialInfo(applicationContext, release, currentVersionCode)
+                    }
+                    if (activeId != startId) return@launch
                     val resumeHint = if (partial != null && partial.totalBytes > 0L) {
                         val doneMb = String.format(java.util.Locale.US, "%.1f", partial.downloadedBytes / (1024.0 * 1024.0))
                         val totalMb = String.format(java.util.Locale.US, "%.1f", partial.totalBytes / (1024.0 * 1024.0))

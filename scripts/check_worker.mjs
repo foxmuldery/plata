@@ -5,6 +5,9 @@ import {pathToFileURL} from "node:url";
 import path from "node:path";
 const w=path.resolve('cloudflare/plata-diagnostics');
 const worker=(await import(pathToFileURL(path.join(w,'src/index.ts')))).default;
+// Simulated HTTP responses finish immediately. Do not keep Node alive solely for upstream deadlines.
+const schedule = globalThis.setTimeout;
+globalThis.setTimeout = (...args) => schedule(...args).unref();
 const db = new DatabaseSync(":memory:");
 db.exec(fs.readFileSync(w+'/schema.sql','utf8'));
 const pending=[];

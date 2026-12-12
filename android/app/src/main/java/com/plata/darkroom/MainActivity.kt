@@ -104,6 +104,7 @@ import com.plata.darkroom.updater.PlataOtaDownloadService
 import com.plata.darkroom.updater.UpdateCheckResult
 import com.plata.darkroom.updater.UpdateReleaseInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -471,6 +472,54 @@ private fun PlataAppRoot(
         scope.launch {
             delay(2000)
             if (statusBanner == msg) statusBanner = null
+        }
+    }
+
+    fun sharePrint(result: PrintExportResult, title: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, result.shareUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, PlataL10n.tr(title, appLanguage)))
+    }
+
+    val cardLock = remember { kotlinx.coroutines.sync.Mutex() }
+    fun exportCard(payload: PlataRecipePayload, onSaved: ((Boolean) -> Unit)? = null) {
+        val sharing = onSaved == null
+        val image = currentNegative
+        val signature = "${RecipeShareCodec.encodeShortCode(payload)}|$sourceID:${image?.generationId}"
+        scope.launch {
+            val result = cardLock.withLock {
+                if (sharing) {
+                    val cached = recipeCardExportCache.reusableForShare(signature) {
+                        File(File(context.cacheDir, "prints"), it.fileName).length() > 0L
+                    }
+                    if (cached != null) return@withLock cached
+                }
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val card = DarkroomRecipeCardRenderer.renderCard(payload, image)
+                        try {
+                            PlataOffscreenExporter.saveStandaloneBitmapToGallery(context, card,
+                                "Ag47_CARD_${payload.displayTitle()}", allowShareOnGalleryFailure = sharing)
+                        } finally { card.recycle() }
+                    }.onFailure { diagnostics.log("Export", "Recipe card failed: ${it.message}", level = "ERROR") }
+                        .getOrNull()
+                }
+                if (saved != null) {
+                    recipeCardExportCache.recordExport(signature, saved, didSaveToGallery = saved.galleryUri != null)
+                    if (sharing && saved.galleryUri != null) {
+                        postBanner(PlataL10n.tr("成片已同步保存至相册", appLanguage))
+                    }
+                }
+                saved
+            }
+            when {
+                onSaved != null -> onSaved(result?.galleryUri != null)
+                result != null -> sharePrint(result, "分享 Ag47 暗房配方卡")
+                else -> postBanner(PlataL10n.tr("暗房配方卡分享准备失败，请重试", appLanguage))
+            }
         }
     }
 
@@ -929,8 +978,8 @@ private fun PlataAppRoot(
     }
 
     fun requestStill(blind: Pair<SuperSnapFocusStop, Boolean>? = null): Boolean {
-        if (!isLiveCameraActive || !hasCameraPermission || (blind != null &&
-                (superSnapRollStore.needsRecovery || activeSuperSnapRoll.isAtCapacity))) return false
+        if (!isLiveCameraActive || !hasCameraPermission ||
+            (blind != null && activeSuperSnapRoll.isAtCapacity)) return false
         val capturedRecipe = selectedRecipe
         val shot = params.copy(grainSeed = Random.nextFloat() * 900f + 10f, showOriginal = false)
         val targetRoll = activeSuperSnapRoll.id
@@ -1039,7 +1088,11 @@ private fun PlataAppRoot(
     }
 
     fun fireSuperSnapShot(stop: SuperSnapFocusStop, isBlurWarning: Boolean) {
-        if (!requestStill(stop to isBlurWarning)) postBanner(PlataL10n.tr("快门就绪中，请稍候", appLanguage))
+        if (superSnapRollStore.needsRecovery) {
+            postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
+        } else if (!requestStill(stop to isBlurWarning)) {
+            postBanner(PlataL10n.tr("快门就绪中，请稍候", appLanguage))
+        }
     }
 
     DisposableEffect(surfaceMode, showSuperSnap, activeContactSheetRoll, volumeShutterEnabled, showFilmCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab, paywallContext) {
@@ -1168,86 +1221,8 @@ private fun PlataAppRoot(
                         diagnostics.log("Darkroom", "Saved custom darkroom toning card ${saved.name}")
                         postBanner(PlataL10n.trf("已存入暗房调色卡「%@」", appLanguage, saved.displayNameZh))
                     },
-                    onSaveCardToGallery = { payload, onComplete ->
-                        val negId = currentNegative?.let { "${System.identityHashCode(it)}:${it.width}x${it.height}" } ?: "none"
-                        val cardSig = "${RecipeShareCodec.encodeShortCode(payload)}|$negId"
-                        scope.launch {
-                            val savedRes = withContext(Dispatchers.IO) {
-                                val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
-                                try {
-                                    PlataOffscreenExporter.saveStandaloneBitmapToGallery(
-                                        context = context,
-                                        bitmap = card,
-                                        fileNamePrefix = "Ag47_CARD_${payload.displayTitle()}",
-                                        saveToGallery = true
-                                    )
-                                } catch (t: Throwable) {
-                                    diagnostics.log("Export", "Recipe card gallery save failed: ${t.message}", level = "ERROR")
-                                    null
-                                } finally {
-                                    card.recycle()
-                                }
-                            }
-                            if (savedRes != null) {
-                                recipeCardExportCache.recordExport(cardSig, savedRes, didSaveToGallery = true)
-                                diagnostics.log("Export", "Saved archival recipe card (${payload.displayTitle()})")
-                            }
-                            onComplete(savedRes != null)
-                        }
-                    },
-                    onShareCard = { payload ->
-                        val negId = currentNegative?.let { "${System.identityHashCode(it)}:${it.width}x${it.height}" } ?: "none"
-                        val cardSig = "${RecipeShareCodec.encodeShortCode(payload)}|$negId"
-                        val cachedCard = recipeCardExportCache.reusableForShare(cardSig) { cached ->
-                            File(File(context.cacheDir, "prints"), cached.fileName).length() > 0L
-                        }
-                        if (cachedCard != null) {
-                            diagnostics.log("Export", "Reused already-saved recipe card for share without duplicate gallery write (${payload.displayTitle()})")
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "image/jpeg"
-                                putExtra(Intent.EXTRA_STREAM, cachedCard.shareUri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 暗房配方卡", appLanguage)))
-                            return@RecipeShareSheet
-                        }
-                        scope.launch {
-                            val res = withContext(Dispatchers.IO) {
-                                val card = DarkroomRecipeCardRenderer.renderCard(payload, currentNegative)
-                                try {
-                                    PlataOffscreenExporter.saveStandaloneBitmapToGallery(
-                                        context = context,
-                                        bitmap = card,
-                                        fileNamePrefix = "Ag47_CARD_${payload.displayTitle()}",
-                                        saveToGallery = true,
-                                        allowShareOnGalleryFailure = true
-                                    )
-                                } catch (t: Throwable) {
-                                    diagnostics.log("Export", "Recipe card share staging failed: ${t.message}", level = "ERROR")
-                                    null
-                                } finally {
-                                    card.recycle()
-                                }
-                            }
-                            if (res != null) {
-                                val didSave = (res.galleryUri != null)
-                                recipeCardExportCache.recordExport(cardSig, res, didSaveToGallery = didSave)
-                                if (didSave) {
-                                    postBanner(PlataL10n.tr("成片已同步保存至相册", appLanguage))
-                                } else {
-                                    diagnostics.log("Export", "Shared recipe card local gallery save skipped; launching share sheet directly", level = "WARN")
-                                }
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "image/jpeg"
-                                    putExtra(Intent.EXTRA_STREAM, res.shareUri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 暗房配方卡", appLanguage)))
-                            } else {
-                                postBanner(PlataL10n.tr("暗房配方卡分享准备失败，请重试", appLanguage))
-                            }
-                        }
-                    },
+                    onSaveCardToGallery = { payload, onComplete -> exportCard(payload, onComplete) },
+                    onShareCard = { payload -> exportCard(payload) },
                     onDismiss = { showRecipeShareSheet = false }
                 )
             }
@@ -1376,6 +1351,8 @@ private fun PlataAppRoot(
                         if (updated != null) {
                             activeContactSheetRoll = updated
                             latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
+                        } else {
+                            postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         }
                     },
                     onSendFrameToDarkroom = { frame, bitmap ->
@@ -1442,9 +1419,12 @@ private fun PlataAppRoot(
                         activeSuperSnapRoll = superSnapRollStore.activeRoll
                         latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
                         if (developed != null) {
+                            audio.playSuperSnapRollRewind()
                             activeContactSheetRoll = developed
                             runContactSheetRitual = true
                             diagnostics.log("SuperSnap", "Developed roll (${developed.frames.size} frames)")
+                        } else {
+                            postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         }
                     },
                     onOpenLatestContactSheet = { roll ->
@@ -2553,12 +2533,7 @@ private fun PlataAppRoot(
                     },
                     onDismissExportResult = { exportResult = null },
                     onShareExportResult = { result ->
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "image/jpeg"
-                            putExtra(Intent.EXTRA_STREAM, result.shareUri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐冲印", appLanguage)))
+                        sharePrint(result, "分享 Ag47 银盐冲印")
                     },
                     stockDisplayName = resolveRecipeTitle(params.baseRecipeId, params.baseRecipeName),
                     recipes = recipes,
@@ -2702,12 +2677,7 @@ private fun PlataAppRoot(
                         if (cached != null) {
                             audio.playFilterClick()
                             diagnostics.log("PrintRoom", "Reused already-exposed print for share without duplicate expose/gallery write (${cached.fileName})")
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "image/jpeg"
-                                putExtra(Intent.EXTRA_STREAM, cached.shareUri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐成片", appLanguage)))
+                            sharePrint(cached, "分享 Ag47 银盐成片")
                             return
                         }
                     }
@@ -2795,12 +2765,7 @@ private fun PlataAppRoot(
                                 diagnostics.log("PrintRoom", "Share print local gallery save skipped; launching share sheet directly (${printRes.fileName})", level = "WARN")
                             }
                             if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "image/jpeg"
-                                    putExtra(Intent.EXTRA_STREAM, printRes.shareUri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(shareIntent, PlataL10n.tr("分享 Ag47 银盐成片", appLanguage)))
+                                sharePrint(printRes, "分享 Ag47 银盐成片")
                             }
                         } else {
                             if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
