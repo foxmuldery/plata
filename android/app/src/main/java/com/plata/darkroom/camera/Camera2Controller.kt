@@ -2,7 +2,6 @@ package com.plata.darkroom.camera
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
@@ -19,18 +18,17 @@ import android.hardware.camera2.params.MeteringRectangle
 import android.media.Image
 import android.media.ImageReader
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.PowerManager
-import android.provider.MediaStore
 import android.util.Range
 import android.util.Rational
 import android.util.Size
 import android.view.Surface
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
+import com.plata.darkroom.data.publishImage
 import com.plata.darkroom.model.AdaptiveFocalStop
 import com.plata.darkroom.model.CameraFlashMode
 import com.plata.darkroom.model.CaptureSourceMode
@@ -1121,81 +1119,30 @@ class Camera2Controller(
 
     private fun writeDngAndCloseImage(rawImage: Image, captureResult: TotalCaptureResult, snapshot: RawWriteSnapshot) {
         val shot = captureResult.request.tag as Still
-        if (!snapshot.saveDngToGallery || snapshot.generation != lifecycle.currentCaptureGeneration() ||
-            inFlightDngWrites.get() >= 2) {
+        if (inFlightDngWrites.incrementAndGet() > 2 || !snapshot.saveDngToGallery ||
+            snapshot.generation != lifecycle.currentCaptureGeneration()) {
+            inFlightDngWrites.decrementAndGet()
             runCatching { rawImage.close() }
             shot.needsJpeg.complete(shot.keep)
             return
         }
-        inFlightDngWrites.incrementAndGet()
         val job = Runnable {
-            var pendingUri: android.net.Uri? = null
-            val resolver = context.contentResolver
             var dngSaved = false
-            var staleAborted = false
             try {
-                if (snapshot.generation != lifecycle.currentCaptureGeneration()) {
-                    staleAborted = true
-                    return@Runnable
-                }
                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                val dngName = "Ag47_RAW_${stamp}_${java.util.UUID.randomUUID()}.dng"
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, dngName)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Ag47")
-                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                val name = "Ag47_RAW_${stamp}_${java.util.UUID.randomUUID()}.dng"
+                val current = { snapshot.generation == lifecycle.currentCaptureGeneration() }
+                dngSaved = publishImage(context, name, "image/x-adobe-dng", current) { out ->
+                    DngCreator(snapshot.characteristics, captureResult).use { creator ->
+                        creator.setOrientation(exifOrientationFromSensor(snapshot.captureOrientationDeg))
+                        creator.setDescription("Ag47 Native RAW_SENSOR Negative (Zero-Sharpen)")
+                        creator.writeImage(out, rawImage)
                     }
-                }
-                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: throw java.io.IOException("MediaStore insert returned null for $dngName")
-                pendingUri = uri
-                var bytesWritten = 0L
-                val outStream = resolver.openOutputStream(uri)
-                    ?: throw java.io.IOException("Unable to open MediaStore output stream for DNG")
-                DngCreator(snapshot.characteristics, captureResult).use { dngCreator ->
-                    // Explicitly tag effective display-compensated orientation captured in the same frame snapshot
-                    dngCreator.setOrientation(exifOrientationFromSensor(snapshot.captureOrientationDeg))
-                    dngCreator.setDescription("Ag47 Native RAW_SENSOR Negative (Zero-Sharpen)")
-                    outStream.use { rawOut ->
-                        val countingOut = object : java.io.FilterOutputStream(rawOut) {
-                            override fun write(b: Int) {
-                                out.write(b)
-                                bytesWritten++
-                            }
-                            override fun write(b: ByteArray, off: Int, len: Int) {
-                                out.write(b, off, len)
-                                bytesWritten += len
-                            }
-                        }
-                        dngCreator.writeImage(countingOut, rawImage)
-                        countingOut.flush()
-                    }
-                }
-                if (bytesWritten <= 0L) {
-                    throw java.io.IOException("DngCreator wrote 0 bytes")
-                }
-                // Final generation gate right before publishing URI so a torn-down session can never publish stale DNG
-                if (snapshot.generation != lifecycle.currentCaptureGeneration()) {
-                    staleAborted = true
-                    runCatching { resolver.delete(uri, null, null) }
-                    pendingUri = null
-                    return@Runnable
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val complete = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                    val updatedRows = resolver.update(uri, complete, null, null)
-                    if (updatedRows <= 0) {
-                        throw java.io.IOException("MediaStore IS_PENDING clear updated 0 rows for $dngName")
-                    }
-                }
-                pendingUri = null
-                dngSaved = true
-                onRawDngSaved(dngName)
-            } catch (_: Throwable) {
-                pendingUri?.let { orphan -> runCatching { resolver.delete(orphan, null, null) } }
-                if (!staleAborted && snapshot.generation == lifecycle.currentCaptureGeneration()) {
+                    true
+                } != null
+                if (dngSaved) {
+                    runCatching { onRawDngSaved(name) }
+                } else if (current()) {
                     val reason = "DNG 归档暂不可用，将尝试保存相机 JPEG"
                     lastRawFallbackReason = reason
                     onRawFallbackBanner(reason)

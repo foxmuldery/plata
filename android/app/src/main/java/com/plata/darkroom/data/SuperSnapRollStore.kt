@@ -465,7 +465,7 @@ object ContactSheetPosterRenderer {
     }
 
     fun savePosterToGallery(context: Context, poster: Bitmap): Boolean =
-        com.plata.darkroom.gl.PlataOffscreenExporter.publishJpeg(
+        publishImage(
             context, "Ag47_ContactSheet_${UUID.randomUUID()}.jpg"
         ) { poster.compress(Bitmap.CompressFormat.JPEG, 94, it) } != null
 }

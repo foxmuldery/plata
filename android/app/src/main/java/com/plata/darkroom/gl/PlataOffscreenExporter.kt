@@ -1,6 +1,5 @@
 package com.plata.darkroom.gl
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -14,11 +13,9 @@ import android.opengl.EGLConfig
 import android.opengl.GLES30
 import android.opengl.GLUtils
 import android.opengl.Matrix
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
+import com.plata.darkroom.data.publishImage
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.EaselAspectRatio
 import com.plata.darkroom.model.PaperTone
@@ -1060,46 +1057,10 @@ object PlataOffscreenExporter {
     }
 
     private fun saveToMediaStore(context: Context, sourceFile: File, fileName: String): Uri? =
-        publishJpeg(context, fileName) { out -> sourceFile.inputStream().use { it.copyTo(out) == sourceFile.length() } }
-
-    /** Commit only after a non-empty JPEG has been written and the stream has closed successfully. */
-    internal fun publishJpeg(context: Context, fileName: String, encode: (java.io.OutputStream) -> Boolean): Uri? {
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            if (Build.VERSION.SDK_INT >= 29) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Ag47")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-        }
-        var pending: Uri? = null
-        return try {
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-            pending = uri
-            val stream = resolver.openOutputStream(uri) ?: return null
-            stream.use { dest ->
-                val counted = object : java.io.FilterOutputStream(dest) {
-                    var count = 0L
-                    override fun write(b: Int) { out.write(b); count++ }
-                    override fun write(b: ByteArray, off: Int, len: Int) { out.write(b, off, len); count += len }
-                }
-                if (!encode(counted) || counted.count == 0L) return null
-                counted.flush()
-            }
-            if (Build.VERSION.SDK_INT >= 29) {
-                val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                if (resolver.update(uri, done, null, null) != 1) return null
-            }
-            pending = null
-            uri
-        } catch (_: Exception) { null } finally {
-            pending?.let { runCatching { resolver.delete(it, null, null) } }
-        }
-    }
+        publishImage(context, fileName) { out -> sourceFile.inputStream().use { it.copyTo(out) == sourceFile.length() } }
 
     fun archiveCameraJpeg(context: Context, bytes: ByteArray): Boolean =
-        publishJpeg(context, "Ag47_COLOR_${java.util.UUID.randomUUID()}.jpg") { out ->
+        publishImage(context, "Ag47_COLOR_${java.util.UUID.randomUUID()}.jpg") { out ->
             out.write(bytes)
             bytes.isNotEmpty()
         } != null

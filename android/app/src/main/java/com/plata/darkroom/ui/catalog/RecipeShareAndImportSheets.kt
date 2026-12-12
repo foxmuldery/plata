@@ -84,6 +84,7 @@ fun RecipeShareSheet(
     val currentLanguage = LocalAppLanguage.current
 
     var recipeName by remember { mutableStateOf("${baseRecipe.name} LAB") }
+    var savingCard by remember { mutableStateOf(false) }
     var cardPreview by remember { mutableStateOf<Bitmap?>(null) }
     var feedbackMsg by remember { mutableStateOf<String?>(null) }
 
@@ -201,8 +202,10 @@ fun RecipeShareSheet(
                         .clip(RoundedCornerShape(10.dp))
                         .background(PlataColors.ChassisElevated)
                         .border(0.9.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
-                        .clickable {
+                        .clickable(enabled = !savingCard) {
+                            savingCard = true
                             onSaveCardToGallery(payload) { savedOk ->
+                                savingCard = false
                                 if (savedOk) {
                                     audio.playDarkroomDone()
                                     feedbackMsg = PlataL10n.tr("暗房配方卡（1440×1920）已保存至相册", currentLanguage)
