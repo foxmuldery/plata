@@ -466,6 +466,7 @@ private fun PlataAppRoot(
     val recipeCardExportCache = remember { com.plata.darkroom.model.PrintExportIdempotencyCache<PrintExportResult>() }
     var negativeFiles by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
     var activeNegativeIndex by remember { mutableIntStateOf(0) }
+    val selection = remember { com.plata.darkroom.data.NegativeSelection() }
 
     fun postBanner(msg: String) {
         statusBanner = msg
@@ -524,6 +525,7 @@ private fun PlataAppRoot(
     }
 
     fun stepNegative(delta: Int) {
+        val ticket = selection.begin()
         scope.launch {
             val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
             negativeFiles = files
@@ -549,6 +551,7 @@ private fun PlataAppRoot(
                 postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
                 return@launch
             }
+            if (!selection.accept(ticket)) return@launch
             activeNegativeIndex = nextIdx
             currentNegative = loaded
             params = params.copy(
@@ -581,10 +584,12 @@ private fun PlataAppRoot(
             Triple(r, l, fList)
         }
         samplePhoto = ref
-        currentNegative = latest
-        negativeFiles = files
-        negativeCount = files.size
-        activeNegativeIndex = 0
+        if (currentNegative == null) {
+            currentNegative = latest
+            negativeFiles = files
+            negativeCount = files.size
+            activeNegativeIndex = 0
+        }
         diagnostics.log("Storage", "Reference & latest negative loaded (${latest.width}x${latest.height}, vault=${files.size})")
 
         // Silent non-blocking startup license grace renewal (<3d remaining) (direct web-purchase flavor only)
@@ -917,6 +922,7 @@ private fun PlataAppRoot(
     ) { uri ->
         if (uri != null) {
             // Wait-free generation advancement on Main thread; barriers + commits run in FIFO order on NegativeStorage's background serial queue.
+            val ticket = selection.begin()
             val gen = negativeStorage.beginImportGeneration()
             importJob?.cancel()
             importJob = scope.launch {
@@ -930,13 +936,9 @@ private fun PlataAppRoot(
                     return@launch
                 }
                 if (imported != null) {
-                    val (persistedFile, updatedCount) = withContext(Dispatchers.IO) {
-                        val persisted = negativeStorage.saveSilentNegative(
-                            bitmap = imported,
-                            expectedImportGeneration = gen
-                        )
-                        val count = if (persisted != null) negativeStorage.loadNegativeCount() else null
-                        persisted to count
+                    val updatedFiles = withContext(Dispatchers.IO) {
+                        negativeStorage.saveSilentNegative(imported, expectedImportGeneration = gen)
+                            ?.let { negativeStorage.listCommittedNegativeFiles() }
                     }
                     if (negativeStorage.currentImportGeneration() != gen) {
                         if (imported !== currentNegative && imported !== samplePhoto) {
@@ -944,15 +946,15 @@ private fun PlataAppRoot(
                         }
                         return@launch
                     }
-                    if (persistedFile == null) {
+                    if (updatedFiles == null) {
                         if (imported !== currentNegative && imported !== samplePhoto) {
                             imported.recycle()
                         }
                         postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         return@launch
                     }
+                    if (!selection.accept(ticket)) return@launch
                     currentNegative = imported
-                    val updatedFiles = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
                     negativeFiles = updatedFiles
                     negativeCount = updatedFiles.size
                     activeNegativeIndex = 0
@@ -980,6 +982,8 @@ private fun PlataAppRoot(
     fun requestStill(blind: Pair<SuperSnapFocusStop, Boolean>? = null): Boolean {
         if (!isLiveCameraActive || !hasCameraPermission ||
             (blind != null && activeSuperSnapRoll.isAtCapacity)) return false
+        val ticket = selection.begin()
+        val capturedAtMs = System.currentTimeMillis()
         val capturedRecipe = selectedRecipe
         val shot = params.copy(grainSeed = Random.nextFloat() * 900f + 10f, showOriginal = false)
         val targetRoll = activeSuperSnapRoll.id
@@ -996,16 +1000,19 @@ private fun PlataAppRoot(
             }
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) {
-                    runCatching { negativeStorage.saveRawJpegNegative(bytes) }.getOrNull()
+                    runCatching { negativeStorage.saveRawJpegNegative(bytes, capturedAtMs) }.getOrNull()
                 }
                 if (bmp == null) {
                     postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                     return@launch
                 }
-                currentNegative = bmp
-                negativeFiles = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
-                negativeCount = negativeFiles.size
-                activeNegativeIndex = 0
+                val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
+                negativeFiles = files
+                negativeCount = files.size
+                if (selection.accept(ticket)) {
+                    currentNegative = bmp
+                    activeNegativeIndex = 0
+                }
                 if (blind != null) {
                     val saved = withContext(Dispatchers.IO) {
                         superSnapRollStore.appendShot(bmp, capturedRecipe, shot.colorFilter, blind.first,
@@ -1356,6 +1363,7 @@ private fun PlataAppRoot(
                         }
                     },
                     onSendFrameToDarkroom = { frame, bitmap ->
+                        selection.accept(selection.begin())
                         currentNegative = bitmap
                         recipes.firstOrNull { it.id == sheetRoll.stockId }?.let { rec ->
                             selectedRecipe = rec

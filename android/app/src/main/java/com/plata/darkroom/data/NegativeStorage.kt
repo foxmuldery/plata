@@ -44,6 +44,8 @@ class NegativeStorage(private val context: Context) {
             private val raf: RandomAccessFile,
             private val lock: FileLock
         ) : Closeable {
+            fun active() = lock.isValid && dir.isDirectory && File(dir, SESSION_LOCK_FILE).isFile
+
             override fun close() {
                 runCatching { lock.release() }
                 runCatching { raf.close() }
@@ -81,16 +83,12 @@ class NegativeStorage(private val context: Context) {
             val key = "${runCatching { stagingRootDir.canonicalPath }.getOrElse { stagingRootDir.absolutePath }}::$sessionId"
             synchronized(processSessionLocks) {
                 val existing = processSessionLocks[key]
-                if (existing != null) {
-                    if (!existing.dir.exists()) existing.dir.mkdirs()
-                    return existing.dir
-                }
-                val handle = runCatching { acquireSessionStagingDir(stagingRootDir, sessionId) }.getOrNull()
-                if (handle != null) {
-                    processSessionLocks[key] = handle
-                    return handle.dir
-                }
-                return File(stagingRootDir, sessionId).apply { if (!exists()) mkdirs() }
+                if (existing != null && existing.active()) return existing.dir
+                processSessionLocks.remove(key)?.close()
+                // Never stage into an unlocked directory. Recovery could delete a live write.
+                val handle = acquireSessionStagingDir(stagingRootDir, sessionId)
+                processSessionLocks[key] = handle
+                return handle.dir
             }
         }
 
@@ -147,19 +145,11 @@ class NegativeStorage(private val context: Context) {
             destDir.listFiles()?.forEach { marker ->
                 if (marker.isFile && marker.name.startsWith(INFLIGHT_MARKER_PREFIX)) {
                     val targetName = marker.name.removePrefix(INFLIGHT_MARKER_PREFIX)
-                    var targetStillExists = false
-                    if (targetName.isNotEmpty() && !targetName.contains('/') && !targetName.contains('\\')) {
-                        val unconfirmed = File(destDir, targetName)
-                        if (unconfirmed.exists()) {
-                            if (unconfirmed.delete()) {
-                                cleaned++
-                            }
-                            targetStillExists = unconfirmed.exists()
-                        }
-                    }
-                    if (!targetStillExists) {
-                        runCatching { marker.delete() }
-                    }
+                    if (!targetName.startsWith("NEG_") || !targetName.endsWith(".jpg", true) ||
+                        '/' in targetName || '\\' in targetName) return@forEach
+                    val unconfirmed = File(destDir, targetName)
+                    if (unconfirmed.isFile && unconfirmed.delete()) cleaned++
+                    if (!unconfirmed.exists()) runCatching { marker.delete() }
                 }
             }
             stagingRootDir?.listFiles()?.forEach { entry ->
@@ -178,6 +168,8 @@ class NegativeStorage(private val context: Context) {
             return cleaned
         }
 
+        private val newestFirst = compareByDescending<File> { it.lastModified() }.thenByDescending { it.name }
+
         internal fun trimCommittedNegativesInDir(
             dir: File,
             maxKeep: Int = 40,
@@ -185,7 +177,7 @@ class NegativeStorage(private val context: Context) {
         ): Int {
             val files = listDirFiles(dir)
                 ?.filter { isCommittedNegativeFile(it) }
-                ?.sortedByDescending { it.lastModified() }
+                ?.sortedWith(newestFirst)
                 ?: return 0
             if (files.size <= maxKeep) return 0
             var deleted = 0
@@ -315,7 +307,7 @@ class NegativeStorage(private val context: Context) {
                         // compute destination filename. `destDir` remains completely untouched here.
                         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
                         val pendingDir = stagedFile.parentFile ?: destDir
-                        val claimed = File(pendingDir, ".pending_${stamp}_${System.nanoTime() % 100000}.tmp")
+                        val claimed = File(pendingDir, ".pending_${stamp}_${UUID.randomUUID()}.tmp")
                         if (!stagedFile.renameTo(claimed)) {
                             runCatching { stagedFile.delete() }
                             runCatching { claimed.delete() }
@@ -324,8 +316,8 @@ class NegativeStorage(private val context: Context) {
                         pendingFile = claimed
 
                         var outFile = File(destDir, "NEG_$stamp.jpg")
-                        if (outFile.exists() || inflightMarkerFor(destDir, outFile.name).exists()) {
-                            outFile = File(destDir, "NEG_${stamp}_${System.nanoTime() % 10000}.jpg")
+                        while (outFile.exists() || inflightMarkerFor(destDir, outFile.name).exists()) {
+                            outFile = File(destDir, "NEG_${stamp}_${UUID.randomUUID()}.jpg")
                         }
 
                         beforePublish()
@@ -341,12 +333,13 @@ class NegativeStorage(private val context: Context) {
                         // Step 3a: Persist & fsync `.inflight_<name>` BEFORE renaming to `NEG_*.jpg`.
                         // If the process is SIGKILL'd after renameTo, restarts ignore & roll back `outFile`.
                         val marker = inflightMarkerFor(destDir, outFile.name)
+                        check(marker.createNewFile())
+                        inflightMarker = marker
                         FileOutputStream(marker).use { fos ->
                             fos.write("unconfirmed\n".toByteArray(Charsets.UTF_8))
                             fos.flush()
-                            runCatching { fos.fd.sync() }
+                            fos.fd.sync()
                         }
-                        inflightMarker = marker
 
                         // Step 3b: Move claimed file into `destDir/NEG_*.jpg` (still unconfirmed while marker exists)
                         if (!publishFile(claimed, outFile)) {
@@ -371,7 +364,7 @@ class NegativeStorage(private val context: Context) {
                         // Step 3d: Single atomic commit confirmation point — removing `.inflight_*`
                         // promotes `outFile` from unconfirmed to durably committed.
                         // A missing output or marker is not a successful confirmation.
-                        if (!outFile.isFile || !marker.delete()) {
+                        if (!outFile.isFile || outFile.length() == 0L || !marker.delete()) {
                             runCatching { outFile.delete() }
                             if (!outFile.exists()) {
                                 runCatching { marker.delete() }
@@ -381,8 +374,9 @@ class NegativeStorage(private val context: Context) {
                         inflightMarker = null
                         publishedUnconfirmed = null
 
-                        trimCommittedNegativesInDir(destDir, maxKeep, listDirFiles)
-                        outFile
+                        // Eviction is housekeeping. A failed scan cannot undo a committed image.
+                        runCatching { trimCommittedNegativesInDir(destDir, maxKeep, listDirFiles) }
+                        outFile.takeIf { it.isFile }
                     } catch (_: Throwable) {
                         runCatching { stagedFile.delete() }
                         pendingFile?.let { runCatching { it.delete() } }
@@ -464,60 +458,33 @@ class NegativeStorage(private val context: Context) {
      */
     fun saveSilentNegative(
         bitmap: Bitmap,
-        expectedImportGeneration: Long? = null
+        expectedImportGeneration: Long? = null,
+        capturedAtMs: Long? = null
     ): File? {
-        val dir = negativesDir
-        val tempFile = File(stagingDir, "stage_neg_${System.currentTimeMillis()}_${System.nanoTime()}.tmp")
-        try {
-            val encoded = FileOutputStream(tempFile).use { fos ->
-                val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)
-                fos.flush()
-                ok
+        val stage = runCatching { stagingDir }.getOrNull() ?: return null
+        val temp = File(stage, "stage_neg_${UUID.randomUUID()}.tmp")
+        return try {
+            FileOutputStream(temp).use { stream ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)) return null
+                stream.fd.sync()
             }
-            if (!encoded || !tempFile.exists() || tempFile.length() <= 0L) {
-                tempFile.delete()
-                return null
-            }
-            return coordinator.commitStagedFile(
-                stagedFile = tempFile,
-                destDir = dir,
-                expectedGeneration = expectedImportGeneration
-            )
-        } catch (_: Throwable) {
-            if (tempFile.exists()) runCatching { tempFile.delete() }
-            return null
-        }
+            if (temp.length() <= 0L) return null
+            // Rotation and browsing use the same ordering, even if a previous JPEG arrived late.
+            if (capturedAtMs != null) temp.setLastModified(capturedAtMs)
+            coordinator.commitStagedFile(temp, negativesDir, expectedImportGeneration)
+        } catch (_: Exception) { null } finally { temp.delete() }
     }
 
-    fun saveRawJpegNegative(jpegBytes: ByteArray): Bitmap? {
-        val dir = negativesDir
-        val stage = stagingDir
-        val rawTemp = File(stage, "stage_raw_${System.currentTimeMillis()}_${System.nanoTime()}.tmp")
-        val normTemp = File(stage, "stage_norm_${System.currentTimeMillis()}_${System.nanoTime()}.tmp")
-        try {
-            FileOutputStream(rawTemp).use { it.write(jpegBytes); it.flush() }
-            val oriented = decodeOrientedBitmap(rawTemp.absolutePath, maxEdge = 2400) ?: return null
-            val encoded = FileOutputStream(normTemp).use { fos ->
-                val ok = oriented.compress(Bitmap.CompressFormat.JPEG, 95, fos)
-                fos.flush()
-                ok
-            }
-            if (!encoded || !normTemp.exists() || normTemp.length() <= 0L) {
-                return null
-            }
-            val committed = coordinator.commitStagedFile(
-                stagedFile = normTemp,
-                destDir = dir,
-                expectedGeneration = null
-            ) ?: return null
-            if (!committed.exists()) return null
-            return oriented
-        } catch (_: Throwable) {
-            return null
-        } finally {
-            if (rawTemp.exists()) runCatching { rawTemp.delete() }
-            if (normTemp.exists()) runCatching { normTemp.delete() }
-        }
+    fun saveRawJpegNegative(jpegBytes: ByteArray, capturedAtMs: Long = System.currentTimeMillis()): Bitmap? {
+        if (jpegBytes.isEmpty()) return null
+        val stage = runCatching { stagingDir }.getOrNull() ?: return null
+        val raw = File(stage, "stage_raw_${UUID.randomUUID()}.tmp")
+        return try {
+            raw.writeBytes(jpegBytes)
+            val image = decodeOrientedBitmap(raw.absolutePath, maxEdge = 2400) ?: return null
+            if (saveSilentNegative(image, capturedAtMs = capturedAtMs) != null) image
+            else { image.recycle(); null }
+        } catch (_: Exception) { null } finally { raw.delete() }
     }
 
     /**
@@ -564,7 +531,7 @@ class NegativeStorage(private val context: Context) {
     fun listCommittedNegativeFiles(): List<File> {
         return negativesDir.listFiles()
             ?.filter { isCommittedNegativeFile(it) }
-            ?.sortedWith(compareByDescending<File> { it.lastModified() }.thenByDescending { it.name })
+            ?.sortedWith(newestFirst)
             ?: emptyList()
     }
 
@@ -649,5 +616,17 @@ class NegativeStorage(private val context: Context) {
         val transformed = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
         if (transformed !== decoded) decoded.recycle()
         return transformed
+    }
+}
+
+/** Main-thread only. Older completions may still be archived but cannot take over the editor. */
+internal class NegativeSelection {
+    private var requested = 0L
+    private var displayed = 0L
+    fun begin(): Long = ++requested
+    fun accept(ticket: Long): Boolean {
+        if (ticket <= displayed) return false
+        displayed = ticket
+        return true
     }
 }
