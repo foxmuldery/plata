@@ -872,18 +872,10 @@ struct DiagnosticsAboutSheet: View {
         .buttonStyle(MachinedButtonStyle())
     }
 
+    /// [P1-2 修复] 统一接入 19 国语言统一词典，
+    /// 消除原先硬编码 switch 仅覆盖 8 个语种、其余 10 个 CFBundleLocalizations 语种全部回退英文的本地化断层。
     private var manualReviewButtonTitle: String {
-        switch l10n.activeLocale {
-        case .zhHans: return "去 App Store 评个分"
-        case .zhHant: return "去 App Store 評個分"
-        case .ja:     return "App Store で評価する"
-        case .ko:     return "App Store에서 평가하기"
-        case .de:     return "Im App Store bewerten"
-        case .fr:     return "Noter sur l’App Store"
-        case .es:     return "Valorar en el App Store"
-        case .it:     return "Valuta su App Store"
-        default:      return "Rate Ag47 on the App Store"
-        }
+        l10n.tr("去 App Store 评个分")
     }
 
     private var panelDivider: some View {

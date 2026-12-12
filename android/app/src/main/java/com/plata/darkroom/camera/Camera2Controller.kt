@@ -55,7 +55,10 @@ class Camera2Controller(
     private val onRawDngSaved: (String) -> Unit = {},
     private val onRawFallbackBanner: (String) -> Unit = {},
     private val onCapabilitiesDetected: (rawSupported: Boolean, minFocusDiopters: Float) -> Unit = { _, _ -> },
-    private val onFocalCapabilitiesDetected: (nativeStops: List<AdaptiveFocalStop>, classicStops: List<AdaptiveFocalStop>, summary: String) -> Unit = { _, _, _ -> }
+    private val onFocalCapabilitiesDetected: (nativeStops: List<AdaptiveFocalStop>, classicStops: List<AdaptiveFocalStop>, summary: String) -> Unit = { _, _, _ -> },
+    // 【新增每帧原片归档回调】将当前快门在 Camera2 层的真实 DNG 落盘决策随 JPEG 字节流一并回调，
+    // 消除 MainActivity 仅凭整机静态 isRawSensorSupported 判断导致的夜拍/连拍/副摄/温控场景漏存彩色原片缺陷。
+    private val onJpegCapturedWithPlan: ((jpegBytes: ByteArray, archiveColorJpegFallback: Boolean) -> Unit)? = null
 ) {
 
     @Volatile
@@ -181,12 +184,16 @@ class Camera2Controller(
     private data class RawWriteSnapshot(
         val characteristics: CameraCharacteristics,
         val captureOrientationDeg: Int,
-        val generation: Long
+        val generation: Long,
+        // 【状态快照契约】固化按下快门瞬间的原片保存意愿，防止快门后立即切换设置开关产生跨线程竞态
+        val saveDngToGallery: Boolean
     )
 
     private val rawSyncLock = Any()
     private val pendingRawImages = LinkedHashMap<Long, ParkedRawImage>()
     private val pendingRawResults = LinkedHashMap<Long, ParkedRawResult>()
+    // 【每帧彩色 JPEG 兜底计划队列】受 rawSyncLock 保护，严格按快门 FIFO 顺序将 needsColorJpegFallback 传递给 JPEG ImageReader
+    private val pendingJpegColorFallbackQueue = ArrayDeque<Boolean>()
     @Volatile
     var lastRawFallbackReason: String? = null
         private set
@@ -412,7 +419,18 @@ class Camera2Controller(
                         if (!lifecycle.isCallbackCurrent(startGen, readerCaptureGen)) {
                             return@setOnImageAvailableListener
                         }
-                        onJpegCaptured(bytes)
+                        val needsColorFallback = synchronized(rawSyncLock) {
+                            if (pendingJpegColorFallbackQueue.isNotEmpty()) {
+                                pendingJpegColorFallbackQueue.removeFirst()
+                            } else {
+                                saveRawDngToGallery && (!isRawSupported || captureSourceMode == CaptureSourceMode.PROCESSED)
+                            }
+                        }
+                        if (onJpegCapturedWithPlan != null) {
+                            onJpegCapturedWithPlan.invoke(bytes, needsColorFallback)
+                        } else {
+                            onJpegCaptured(bytes)
+                        }
                     } finally {
                         runCatching { image.close() }
                     }
@@ -887,9 +905,24 @@ class Camera2Controller(
         val session = lifecycle.currentSession() ?: return false
         val rSurface = lifecycle.currentImageReader()?.surface ?: return false
         if (!isCapturing.compareAndSet(false, true)) return false
-        val rawAllowed = shouldUseRawForCurrentShot()
-        val captureRaw = rawAllowed && saveRawDngToGallery
-        val rawSurface = if (captureRaw) lifecycle.currentRawImageReader()?.surface else null
+
+        // 【核心修复】在快门触发瞬间锁定用户“保留彩色原片”开关状态：
+        // 1. 若开关关闭，绝不调用 shouldUseRawForCurrentShot()，避免前置/副摄误弹 RAW 降级横幅及无谓的 RAW DMA 开销；
+        // 2. 若开关开启，真实评估本帧是否能拿到有效 rawSurface（涵盖 AUTO_RAW 高ISO/连拍/温控/高速档/副摄降级）；
+        // 3. 只要本帧开启了保留原片但未挂载 rawSurface，立即标记 needsColorJpegFallback = true，交由上层 100% 兜底保存彩色 JPEG。
+        val wantColorArchive = saveRawDngToGallery
+        val rawAllowed = if (wantColorArchive) shouldUseRawForCurrentShot() else false
+        val rawSurface = if (rawAllowed) lifecycle.currentRawImageReader()?.surface else null
+        val needsColorJpegFallback = resolveShotColorArchivePlan(
+            keepColorOriginal = wantColorArchive,
+            hasActiveRawSurfaceForShot = (rawSurface != null)
+        )
+        synchronized(rawSyncLock) {
+            while (pendingJpegColorFallbackQueue.size >= 4) {
+                pendingJpegColorFallbackQueue.removeFirst()
+            }
+            pendingJpegColorFallbackQueue.addLast(needsColorJpegFallback)
+        }
         val shotSessionGen = lifecycle.currentSessionGeneration()
         val shotGeneration = lifecycle.currentCaptureGeneration()
         return runCatching {
@@ -942,6 +975,9 @@ class Camera2Controller(
                         isCapturing.set(false)
                         if (!lifecycle.isCallbackCurrent(shotSessionGen, shotGeneration)) return
                         synchronized(rawSyncLock) {
+                            if (pendingJpegColorFallbackQueue.isNotEmpty()) {
+                                pendingJpegColorFallbackQueue.removeFirst()
+                            }
                             pruneStalePendingRawLocked(System.currentTimeMillis(), forceAll = false)
                         }
                         applyRepeatingPreviewRequest()
@@ -951,6 +987,11 @@ class Camera2Controller(
             )
             true
         }.getOrElse {
+            synchronized(rawSyncLock) {
+                if (pendingJpegColorFallbackQueue.isNotEmpty()) {
+                    pendingJpegColorFallbackQueue.removeLast()
+                }
+            }
             isCapturing.set(false)
             false
         }
@@ -1014,7 +1055,14 @@ class Camera2Controller(
                 pendingRawResults.remove(ts)
                 matchedResult = found.result
                 val chars = activeCharacteristics
-                snapshot = chars?.let { RawWriteSnapshot(it, effectiveCaptureOrientationDegrees(), readerGen) }
+                snapshot = chars?.let {
+                    RawWriteSnapshot(
+                        characteristics = it,
+                        captureOrientationDeg = effectiveCaptureOrientationDegrees(),
+                        generation = readerGen,
+                        saveDngToGallery = saveRawDngToGallery
+                    )
+                }
             } else {
                 pendingRawImages.remove(ts)?.image?.let { runCatching { it.close() } }
                 pendingRawImages[ts] = ParkedRawImage(image, nowMs, readerGen)
@@ -1049,7 +1097,14 @@ class Camera2Controller(
                 pendingRawImages.remove(ts)
                 matchedImage = found.image
                 val chars = activeCharacteristics
-                snapshot = chars?.let { RawWriteSnapshot(it, effectiveCaptureOrientationDegrees(), shotGen) }
+                snapshot = chars?.let {
+                    RawWriteSnapshot(
+                        characteristics = it,
+                        captureOrientationDeg = effectiveCaptureOrientationDegrees(),
+                        generation = shotGen,
+                        saveDngToGallery = saveRawDngToGallery
+                    )
+                }
             } else {
                 pendingRawResults[ts] = ParkedRawResult(result, nowMs, shotGen)
                 matchedImage = null
@@ -1070,11 +1125,9 @@ class Camera2Controller(
     }
 
     private fun writeDngAndCloseImage(rawImage: Image, captureResult: TotalCaptureResult, snapshot: RawWriteSnapshot) {
-        if (!saveRawDngToGallery) {
-            runCatching { rawImage.close() }
-            return
-        }
-        if (snapshot.generation != lifecycle.currentCaptureGeneration()) {
+        // 【线程/状态契约】严格读取快门快照中的 saveDngToGallery，而非全局可变属性，确保连拍后切开关零竞态；
+        // 若拦截返回则立即 close() 释放 maxImages=3 槽位，杜绝 Camera2 预览卡死。
+        if (!snapshot.saveDngToGallery || snapshot.generation != lifecycle.currentCaptureGeneration()) {
             runCatching { rawImage.close() }
             return
         }
@@ -1164,6 +1217,7 @@ class Camera2Controller(
 
     private fun clearPendingRawBuffers() {
         synchronized(rawSyncLock) {
+            pendingJpegColorFallbackQueue.clear()
             pruneStalePendingRawLocked(System.currentTimeMillis(), forceAll = true)
         }
     }
@@ -1301,5 +1355,15 @@ class Camera2Controller(
             270 -> ExifInterface.ORIENTATION_ROTATE_270
             else -> ExifInterface.ORIENTATION_NORMAL
         }
+
+        /**
+         * 纯函数裁决本帧快门是否需要由 JPEG 流兜底归档彩色原片（100% 可在 JVM 单测覆盖）：
+         * 仅当用户开启「保留彩色原片」且本帧实际未启用 RAW DNG 落盘通道（如副摄/前置无 RAW、PROCESSED 模式、
+         * AUTO_RAW 夜拍 ISO>=1200、1.25s 连拍护稳、温控护稳或高速光学档）时返回 true，确保双端 1:1 零漏存、零双存。
+         */
+        internal fun resolveShotColorArchivePlan(
+            keepColorOriginal: Boolean,
+            hasActiveRawSurfaceForShot: Boolean
+        ): Boolean = keepColorOriginal && !hasActiveRawSurfaceForShot
     }
 }

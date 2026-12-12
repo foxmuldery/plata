@@ -361,10 +361,69 @@ final class MonochromePassScratch {
     }
 }
 
+/// 【串行原片归档限流器】确保连拍时同一时刻最多只有 1 张全彩原片（12MP–48MP）或原生 DNG 正在编码与写相册，
+/// 彻底消除无上限 `Task.detached` 并发展开多张全彩大图引发的 iOS JetSam OOM。
+actor CompanionArchiveSerialQueue {
+    private var tailTask: Task<Void, Never>?
+
+    func enqueue(_ operation: @escaping @Sendable () async -> Void) {
+        let previous = tailTask
+        let current = Task.detached(priority: .utility) {
+            // 【内存契约】严格等待前一张伴生原片释放全部 CGImage / Data 缓冲区后再启动下一张
+            await previous?.value
+            await operation()
+        }
+        tailTask = current
+    }
+
+    /// 仅供单元测试与诊断等待队列排空使用
+    func drain() async {
+        await tailTask?.value
+    }
+}
+
+/// 【Swift 6 并发安全后台保活令牌】封装 `UIApplication.beginBackgroundTask`，使用 `NSLock` 保证幂等单次结束：
+/// 1. 避免捕获可变局部变量导致的 Swift 6 严格并发编译错误；
+/// 2. 在主线程过期回调（expirationHandler）中同步立即执行 `endBackgroundTask`，严防 Watchdog 0x8badf00d；
+/// 3. 确保用户按下快门后立刻锁屏或切后台时，伴生彩色原片 / DNG 仍能完整写入系统相册不丢失。
+private final class BackgroundTaskToken: @unchecked Sendable {
+    private let lock = NSLock()
+    private var identifier: UIBackgroundTaskIdentifier = .invalid
+
+    @MainActor
+    func begin(name: String) {
+        let id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            self?.endIfNeeded()
+        }
+        lock.lock()
+        identifier = id
+        lock.unlock()
+    }
+
+    func endIfNeeded() {
+        lock.lock()
+        let id = identifier
+        identifier = .invalid
+        lock.unlock()
+        guard id != .invalid else { return }
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                UIApplication.shared.endBackgroundTask(id)
+            }
+        } else {
+            DispatchQueue.main.async {
+                UIApplication.shared.endBackgroundTask(id)
+            }
+        }
+    }
+}
+
 /// Core 3-Pass 16-bit Float Metal monochrome silver-halide engine shared by the live Camera viewfinder,
 /// Film Catalog A/B split comparison, Mechanical Darkroom easel, and full-resolution offscreen print exporter.
 final class MonochromeEngine: @unchecked Sendable {
     static let shared = MonochromeEngine()
+
+    private let companionArchiveQueue = CompanionArchiveSerialQueue()
 
     let device: MTLDevice?
     let commandQueue: MTLCommandQueue?
@@ -1108,6 +1167,7 @@ final class MonochromeEngine: @unchecked Sendable {
         guard status == .authorized || status == .limited else {
             throw NSError(domain: "PLATA.Photos", code: 1, userInfo: [NSLocalizedDescriptionKey: "请在系统设置中允许「Ag47」保存照片到相册。"])
         }
+        let filename = "Ag47_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).jpg"
         let jpegData: Data? = await Task.detached(priority: .utility) { [self] in
             autoreleasepool {
                 self.encodeColorManagedSRGBJPEG(image, quality: metadata.preset.jpegQuality, metadata: metadata)
@@ -1119,59 +1179,91 @@ final class MonochromeEngine: @unchecked Sendable {
             try await PHPhotoLibrary.shared().performChanges {
                 let req = PHAssetCreationRequest.forAsset()
                 let photoOpts = PHAssetResourceCreationOptions()
+                photoOpts.originalFilename = filename
                 photoOpts.uniformTypeIdentifier = UTType.jpeg.identifier
                 req.addResource(with: .photo, data: jpegData, options: photoOpts)
-            }
-            // If user opted in to keep the color original, persist untouched DNG (preferred) or
-            // full-color sRGB JPEG cleanly in background as an independent Photos asset.
-            if let dngData = pairedRawDNG, !dngData.isEmpty {
-                let rawFilename = "Ag47_RAW_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).dng"
-                Task.detached(priority: .background) {
-                    do {
-                        try await PHPhotoLibrary.shared().performChanges {
-                            let rawReq = PHAssetCreationRequest.forAsset()
-                            let rawOpts = PHAssetResourceCreationOptions()
-                            rawOpts.uniformTypeIdentifier = "com.adobe.raw-image"
-                            rawOpts.originalFilename = rawFilename
-                            rawReq.addResource(with: .photo, data: dngData, options: rawOpts)
-                        }
-                    } catch {
-                        LaunchDiagnosticsLogger.shared.log(
-                            category: "Photos",
-                            level: .warning,
-                            "Standalone DNG archive skipped: \(error.localizedDescription)"
-                        )
-                    }
-                }
-            } else if let colorOriginal = pairedColorOriginal {
-                let colorFilename = "Ag47_COLOR_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).jpg"
-                Task.detached(priority: .background) { [self] in
-                    let colorData: Data? = autoreleasepool {
-                        self.encodeColorManagedSRGBJPEG(colorOriginal, quality: 0.94, metadata: metadata)
-                    }
-                    guard let colorData else { return }
-                    do {
-                        try await PHPhotoLibrary.shared().performChanges {
-                            let colorReq = PHAssetCreationRequest.forAsset()
-                            let colorOpts = PHAssetResourceCreationOptions()
-                            colorOpts.uniformTypeIdentifier = UTType.jpeg.identifier
-                            colorOpts.originalFilename = colorFilename
-                            colorReq.addResource(with: .photo, data: colorData, options: colorOpts)
-                        }
-                    } catch {
-                        LaunchDiagnosticsLogger.shared.log(
-                            category: "Photos",
-                            level: .warning,
-                            "Standalone color original archive skipped: \(error.localizedDescription)"
-                        )
-                    }
-                }
             }
         } else {
             try await PHPhotoLibrary.shared().performChanges {
                 PHAssetChangeRequest.creationRequestForAsset(from: image)
             }
         }
+
+        // 【伴生原片串行保活归档】黑白主成片落盘后，通过串行限流队列 + 后台保活令牌持久化 DNG（优先）或全彩 sRGB JPEG
+        enqueueCompanionOriginalArchiveIfNeeded(
+            metadata: metadata,
+            pairedRawDNG: pairedRawDNG,
+            pairedColorOriginal: pairedColorOriginal
+        )
+    }
+
+    private func enqueueCompanionOriginalArchiveIfNeeded(
+        metadata: PrintExportMetadata,
+        pairedRawDNG: Data?,
+        pairedColorOriginal: UIImage?
+    ) {
+        let safeCode = metadata.stockCode.replacingOccurrences(of: " ", with: "_")
+        if let dngData = pairedRawDNG, !dngData.isEmpty {
+            let rawFilename = "Ag47_RAW_\(safeCode).dng"
+            Task {
+                await self.companionArchiveQueue.enqueue {
+                    await Self.runWithBackgroundProtection(name: "Ag47.ArchiveDNG") {
+                        do {
+                            try await PHPhotoLibrary.shared().performChanges {
+                                let rawReq = PHAssetCreationRequest.forAsset()
+                                let rawOpts = PHAssetResourceCreationOptions()
+                                rawOpts.uniformTypeIdentifier = UTType.rawImage.identifier
+                                rawOpts.originalFilename = rawFilename
+                                rawReq.addResource(with: .photo, data: dngData, options: rawOpts)
+                            }
+                        } catch {
+                            LaunchDiagnosticsLogger.shared.log(
+                                category: "Photos",
+                                level: .warning,
+                                "Standalone DNG archive skipped: \(error.localizedDescription)"
+                            )
+                        }
+                    }
+                }
+            }
+        } else if let colorOriginal = pairedColorOriginal {
+            let colorFilename = "Ag47_COLOR_\(safeCode).jpg"
+            Task {
+                await self.companionArchiveQueue.enqueue { [self] in
+                    await Self.runWithBackgroundProtection(name: "Ag47.ArchiveColorOriginal") {
+                        let colorData: Data? = autoreleasepool {
+                            self.encodeColorManagedSRGBJPEG(colorOriginal, quality: 0.94, metadata: metadata)
+                        }
+                        guard let colorData else { return }
+                        do {
+                            try await PHPhotoLibrary.shared().performChanges {
+                                let colorReq = PHAssetCreationRequest.forAsset()
+                                let colorOpts = PHAssetResourceCreationOptions()
+                                colorOpts.uniformTypeIdentifier = UTType.jpeg.identifier
+                                colorOpts.originalFilename = colorFilename
+                                colorReq.addResource(with: .photo, data: colorData, options: colorOpts)
+                            }
+                        } catch {
+                            LaunchDiagnosticsLogger.shared.log(
+                                category: "Photos",
+                                level: .warning,
+                                "Standalone color original archive skipped: \(error.localizedDescription)"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static func runWithBackgroundProtection(
+        name: String,
+        work: @escaping @Sendable () async -> Void
+    ) async {
+        let token = BackgroundTaskToken()
+        await token.begin(name: name)
+        defer { token.endIfNeeded() }
+        await work()
     }
 
     /// 16px MCU-aligned Exhibition Silver-Gelatin Mounting:

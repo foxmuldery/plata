@@ -111,18 +111,9 @@ struct DarkroomPaywallSheet: View {
         return isZh ? "¥68" : "$14.99"
     }
 
+    /// [P1-2 修复] 接入 19 国语言统一词典，确保 StoreKit 2 优惠码兑换入口在全部支持语种下母语化展示。
     private var redeemOfferLabel: String {
-        switch l10n.activeLocale {
-        case .zhHans: return "兑换优惠码"
-        case .zhHant: return "兌換優惠碼"
-        case .ja:     return "コード引き換え"
-        case .ko:     return "코드 교환"
-        case .de:     return "Code einlösen"
-        case .fr:     return "Utiliser un code"
-        case .es:     return "Canjear código"
-        case .it:     return "Riscatta codice"
-        default:      return "Redeem Code"
-        }
+        l10n.tr("兑换优惠码")
     }
 
     var body: some View {

@@ -1423,6 +1423,41 @@ class PlataSensitometryTest {
             stagingRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun p01PerShotColorArchivePlanCoversRawAndFallbackMatrix() {
+        // 1. 开关关闭时无论是否存在活跃 RAW 通道，均不触发彩色 JPEG 兜底归档
+        assertFalse(
+            "keepColorOriginal=false with active RAW must not archive fallback JPEG",
+            Camera2Controller.resolveShotColorArchivePlan(
+                keepColorOriginal = false,
+                hasActiveRawSurfaceForShot = true
+            )
+        )
+        assertFalse(
+            "keepColorOriginal=false without RAW must not archive fallback JPEG",
+            Camera2Controller.resolveShotColorArchivePlan(
+                keepColorOriginal = false,
+                hasActiveRawSurfaceForShot = false
+            )
+        )
+        // 2. 开关开启且本帧已挂载原生 RAW DNG 通道 -> DNG 负责原片留档，禁止重复落盘彩色 JPEG
+        assertFalse(
+            "keepColorOriginal=true with active RAW surface must avoid duplicate color JPEG",
+            Camera2Controller.resolveShotColorArchivePlan(
+                keepColorOriginal = true,
+                hasActiveRawSurfaceForShot = true
+            )
+        )
+        // 3. 开关开启但本帧未挂载 RAW 通道（副摄/前置/PROCESSED/AUTO_RAW 高ISO/连拍/温控/高速档降级）-> 100% 兜底落盘彩色 JPEG
+        assertTrue(
+            "keepColorOriginal=true without active RAW surface must archive color JPEG fallback",
+            Camera2Controller.resolveShotColorArchivePlan(
+                keepColorOriginal = true,
+                hasActiveRawSurfaceForShot = false
+            )
+        )
+    }
 }
 
 /**

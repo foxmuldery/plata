@@ -1871,4 +1871,44 @@ final class PlataEngineTests: XCTestCase {
         )
         XCTAssertEqual(ctx, Ag47PaywallContext.brandStamp)
     }
+
+    func testP02CompanionArchiveSerialQueueEnforcesSingleInFlightFIFO() async {
+        // 【并发与顺序回归测试】验证伴生原片串行限流队列在连续入队 6 项任务时，
+        // 严格保证同一时刻最多仅 1 项在执行（杜绝多张 12MP–48MP 全彩大图并发编码 OOM）且保持 FIFO 顺序。
+        actor Tracker {
+            var active = 0
+            var maxConcurrent = 0
+            var completedOrder: [Int] = []
+
+            func enter() {
+                active += 1
+                if active > maxConcurrent {
+                    maxConcurrent = active
+                }
+            }
+
+            func leave(_ index: Int) {
+                active -= 1
+                completedOrder.append(index)
+            }
+        }
+
+        let queue = CompanionArchiveSerialQueue()
+        let tracker = Tracker()
+
+        for idx in 0..<6 {
+            await queue.enqueue {
+                await tracker.enter()
+                try? await Task.sleep(nanoseconds: 20_000_000)
+                await tracker.leave(idx)
+            }
+        }
+
+        await queue.drain()
+
+        let maxConcurrentObserved = await tracker.maxConcurrent
+        let completedOrder = await tracker.completedOrder
+        XCTAssertEqual(maxConcurrentObserved, 1, "CompanionArchiveSerialQueue must never run more than 1 archive job concurrently")
+        XCTAssertEqual(completedOrder, [0, 1, 2, 3, 4, 5], "CompanionArchiveSerialQueue must preserve strict FIFO ordering")
+    }
 }

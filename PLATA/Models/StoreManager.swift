@@ -332,6 +332,8 @@ final class StoreManager: ObservableObject {
 
     /// Handles App Store Promoted In-App Purchase intents (StoreKit 2, iOS 16.4+)
     /// so tapping `Ag47+` directly on the App Store product page completes smoothly in-app.
+    /// [P2-1a 修复] 增加 `!self.isPurchasing` 重入互斥锁与诊断日志：
+    /// 若用户已在 App 内点击购买弹窗且 StoreKit 交易尚未返回，忽略并发到达的 Promoted PurchaseIntent，避免重复拉起系统支付面板。
     private func listenForPromotedPurchaseIntents() -> Task<Void, Never> {
         Task { @MainActor [weak self] in
             for await intent in PurchaseIntent.intents {
@@ -339,9 +341,15 @@ final class StoreManager: ObservableObject {
                 guard intent.product.id == Self.darkroomProProductId else { continue }
                 self.product = intent.product
                 await self.refreshEntitlements()
-                if !self.isDarkroomUnlocked {
-                    _ = await self.purchaseDarkroomPro()
+                guard !self.isDarkroomUnlocked, !self.isPurchasing else {
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "Store",
+                        "Skipped promoted purchase intent (unlocked=\(self.isDarkroomUnlocked), isPurchasing=\(self.isPurchasing))"
+                    )
+                    continue
                 }
+                LaunchDiagnosticsLogger.shared.log(category: "Store", "Processing App Store promoted purchase intent for Ag47+")
+                _ = await self.purchaseDarkroomPro()
             }
         }
     }
