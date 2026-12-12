@@ -2,36 +2,57 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
-## [Unreleased] - 2026-12-12
+## [iOS 1.0 (Build 58) · Android v2.9.21 (Build 64)] - 2026-12-12（`d5c2414` / `6a7489e` · Tag `android-v2.9.21-b64`）
 
-### iOS 1.0 (58) · Android 2.9.21 (64) 候选更新
+### 双端正式发版与发布验证
 
-- 连拍时按快门顺序处理预览和底片，减少较早的回调覆盖新照片的情况。存卷前核对索引，遇到冲突时保留原文件。
-- 开启「保留彩色原片」后，iOS 在黑白成片渲染或写入失败时也会尝试保留原片。Android 优先归档 DNG，失败时尝试相机 JPEG。
-- 长卷按每页最多 36 张导出。同一存卷会话内重试会跳过已保存且未修改的页面，缺图时明确提示失败。
-- 修正成片缓存命中条件，减少保存后立即分享或补存配方卡时重复写入相册的情况。
-- 同步 19 种语言的提示，补充离线回归测试、更新清单校验和发布前检查。
+- **iOS `1.0 (Build 58)` — TestFlight 内部测试正式上线**
+  - 正式 App Store 分发描述文件签发归档（`Ag47.ipa`，`8,194,707 B`，Build ID `634c4ab6-4329-4ce1-a505-5e5b824e2a8b`），App Store Connect 状态 `VALID`、`usesNonExemptEncryption = false`，已自动分发至内部测试组「PLATA 内部测试」（`IN_BETA_TESTING`）并写入中/英测试说明。
+  - 原 App Store 首发 `1.0 (Build 56)` 已过审并保持 `PENDING_DEVELOPER_RELEASE` 手动待发状态，未被触碰。
+  - 单元测试 `PLATATests` **66/66 全部通过**，模拟器冷启动无崩溃。
+- **Android `v2.9.21 (Build 64)` — 公开生产 OTA 三源原子发布**
+  - 正式签名包：`Ag47-Android-v2.9.21-Build64.apk`（`14,585,921 B`，`CN=Ag47 Release`，APK Signature v2+v3，非 debuggable），APK SHA-256 `af13d856acec1d82c8385d348bb36735bc7897aea4cb3612dbb310e3dd2ce4f2`，证书 SHA-256 `b2dd4da308aab999300f89942b9d0d170732702dfb077ef3d18f7b97fc878b83`。
+  - 生成并发布 `b54–b62 → b64` 共 **9 档字节级增量补丁**（约 `4.28–4.32 MB`，省流 `68.9%–69.3%`；已彻底清理未发布的旧草稿 `android-v2.9.20-b63`），离线重建 `b62 → b64` 逐字节 SHA-256 完全一致。
+  - 火山引擎北京 TOS（`foxlaoy-public-ota/ag47/ota/`）+ GitHub Releases + Cloudflare 加速代理三源清单与 ECDSA P-256 签名逐字节一致（`Verified OK`），全量 APK 与 9 档增量均通过 HTTP `200`/`206` 实测。
+  - 单元测试 Direct **84/84**、Play **84/84**、`lintVitalDirectRelease` 全部通过；Android 真机（`SM-S9080`）实测 `Build 62 → Build 64` 原地覆盖升级（`adb install -r`）与冷启动（`1889ms`）零崩溃。
+- **官网 `https://ag47.foxlaoy.com/` 商业化与下载同步上线（Worker `35af6095-3402-4805-b8ba-82d3b50524f7`）**
+  - 收银台统一收敛为单一早鸟买断 CTA（`$9.99`）并支持 Creem 优惠码直通，完善 19 语种本地化与地球仪语言切换入口。
+  - 首页与 `/support.html` 同步更新至 `v2.9.21 Build 64 / 14.6 MB`、Cloudflare 加速直链与精确 SHA-256 校验指纹，同步更新主干 `scripts/android_public.json`（`test_delivery.py` 7/7 通过）。
+
+### 核心功能与稳定性修复（PR #4 · `d5c2414` & 装裱共享管道 · `a28e15e`）
+
+- **连拍顺序与底片库索引保护**
+  - 连拍时按快门时间顺序提交预览与底片，减少较早回调覆盖新照片；写入底片库与胶卷前校验活态索引，遇到冲突时完整保留原文件并保护损坏胶卷。
+  - 加固 Android 暂存租约（staging leases）与崩溃恢复边界，保持最新编辑选中态。
+- **「保留彩色原片」全链路独立兜底**
+  - 开启「保留彩色原片」后，iOS 在黑白成片渲染或相册写入失败时仍独立尝试保留彩色原片，并限制待处理原片队列上限防内存飙升。
+  - Android 统一相册写入路径，优先归档 DNG 并自动清理临时文件，DNG 不可用或失败时自动兜底保存相机 JPEG。
+- **长卷联系表分页断点续存与缺图显式报错**
+  - 长卷联系表按每页最多 36 张导出；同一存卷会话内重试时自动跳过已保存且未改动的页面，缺图时明确提示失败，并推迟冲印完成标记直至底片可读。
+- **装裱出图与配方卡共享幂等缓存（iOS + Android）**
+  - 统一双端装裱室曝光与分享流水线（`PrintExportIdempotencyCache` + `PrintExportSignatureBuilder`），原子发布缓存文件，精准区分「缓存分享」与「配方卡补存/重试」，消除保存后立即分享或补存配方卡重复写入相册及重复计次问题。
+  - 已落盘底片在等待系统相册回调前即先计入有效底片，避免漏计或双计。
+- **19 语种全集对齐、离线回归与发布门禁**
+  - 补全 43 条遗漏多语种词条，以类型化映射表替换深层嵌套语言分支并清理已废弃未引用原生控件。
+  - 将本机设备授权数据排除出系统备份，补充离线回归测试、发布身份/下载页快照校验脚本（`sync_download_page.py` / `test_delivery.py`）。
 
 ### 审查闭环与全端稳定性加固（PR #2 · `6bdd647`，关闭 #1 / #3）
 
 - **Android 逐帧彩色原片兜底与 RAW 状态解耦（P0-1）**
   - `Camera2Controller` 新增受 `rawSyncLock` 保护的每帧归档计划 FIFO 队列与不可变 `RawWriteSnapshot.saveDngToGallery` 快照，消除快门后切换开关的跨线程竞态。
   - 关闭「保留彩色原片」时跳过 RAW 评估，避免前置/副摄误弹 RAW 降级横幅及额外 RAW 开销；开启但当前帧未挂载 RAW 通道（副摄/前置、`PROCESSED` 模式、夜拍高 ISO、连拍/温控/高速档降级）时 100% 兜底保存彩色原片 JPEG，挂载 RAW 通道时仅保存 DNG 避免双存。
-  - 新增单元测试 `p01PerShotColorArchivePlanCoversRawAndFallbackMatrix`（Android 71/71 全通过）。
 - **iOS 伴生原片串行归档与后台保活（P0-2）**
   - 新增 `CompanionArchiveSerialQueue` 串行限流器与 Swift 6 并发安全幂等 `BackgroundTaskToken`，确保连拍时同一时刻最多仅编码/落盘 1 张伴生 DNG 或全彩原片（防 JetSam OOM），并在锁屏/切后台时保活完成相册写入。
-  - 统一 `saveToPhotoLibrary` 的主通道与 fallback 路径均接入伴生原片归档，新增并发顺序单测 `testP02CompanionArchiveSerialQueueEnforcesSingleInFlightFIFO`。
 - **iOS 桌面小组件解码离主线程与 19 语种对齐（P0-3）**
   - 将画廊小组件缩略图解码移出主线程，并同步补全 19 语种画廊描述本地化。
 - **iOS 评价弹窗里程碑留存（P1-1）**
-  - 修复 Super-Snap 胶卷冲印完成后视图切换导致评分提示里程碑丢失的问题，补充回归测试（`StoreReviewPolicyTests` 7/7 通过）。
+  - 修复 Super-Snap 胶卷冲印完成后视图切换导致评分提示里程碑丢失的问题（`StoreReviewPolicyTests` 7/7 通过）。
 - **双端 19 语种评分与优惠码兑换词条补齐（P1-2）**
-  - iOS 与 Android 词典同步补齐「去 App Store 评个分」「兑换优惠码」全部 19 语种翻译；`DiagnosticsAboutSheet` 与 `DarkroomPaywallSheet` 统一接入词典，消除 10 个语种回退英文的问题。
+  - iOS 与 Android 词典同步补齐「去 App Store 评个分」「兑换优惠码」全部 19 语种翻译，消除 10 个语种回退英文的问题。
 - **官网版本号对齐与领码脚本加固（P1-3）**
-  - `website/index.html` 对齐 `Ag47 v2.9.18` / `v2.9.18 Build 61`，脚本缓存升级为 `app.js?v=3`；`website/app.js` 补全 `#redeem` 订单领码容错与剪贴板回退修复。
+  - `website/app.js` 补全 `#redeem` 订单领码超时容错、DOM 安全与剪贴板回退修复。
 - **iOS 内购推广意图防重入与装裱分享存图去重（P2-1）**
   - `StoreManager.listenForPromotedPurchaseIntents()` 增加 `!isPurchasing` 互斥防护与诊断日志，防止并发重复拉起支付面板。
-  - `DarkroomScreenView` 增加基于源底片标识、胶卷、滤镜、画幅、暗房参数、裁剪与展签配置的幂等签名判重，避免对同一成片多次打开分享面板重复写入相册。
 
 ---
 
