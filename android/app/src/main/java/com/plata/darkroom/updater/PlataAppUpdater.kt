@@ -725,7 +725,7 @@ object PlataAppUpdater {
         if (expectedTrack.equals("pro", ignoreCase = true) && normChannel != "production-pro") {
             return null
         }
-        if (expectedTrack.equals("free", ignoreCase = true) && normChannel == "production-pro") {
+        if (expectedTrack.equals("free", ignoreCase = true) && normChannel.isNotEmpty() && normChannel != "production") {
             return null
         }
 

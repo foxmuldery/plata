@@ -1990,6 +1990,63 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(completedOrder, [0, 1, 2, 3, 4, 5], "CompanionArchiveSerialQueue must preserve strict FIFO ordering")
     }
 
+    func testP02OriginalSpoolDeduplicatesQueuedAndExecutingImportsAndAllowsRetry() async {
+        actor Gate {
+            var opened = false
+            var waiting: [CheckedContinuation<Void, Never>] = []
+
+            func wait() async {
+                guard !opened else { return }
+                await withCheckedContinuation { waiting.append($0) }
+            }
+
+            func open() {
+                opened = true
+                let current = waiting
+                waiting.removeAll()
+                for continuation in current { continuation.resume() }
+            }
+        }
+        actor Journal {
+            var count = 0
+            func imported() { count += 1 }
+        }
+        let spool = MonochromeEngine.OriginalSpool()
+        let queue = CompanionArchiveSerialQueue()
+        let unblockQueue = Gate()
+        let importStarted = Gate()
+        let unblockImport = Gate()
+        let journal = Journal()
+        let file = URL(fileURLWithPath: "/tmp/ag47-test/Ag47_COLOR_Test.jpg")
+        let alias = URL(fileURLWithPath: "/tmp/ag47-test/../ag47-test/Ag47_COLOR_Test.jpg")
+
+        await queue.enqueue { await unblockQueue.wait() }
+        let first = await spool.enqueue(file, on: queue) { _ in
+            await journal.imported()
+            await importStarted.open()
+            await unblockImport.wait()
+        }
+        let whileQueued = await spool.enqueue(alias, on: queue) { _ in await journal.imported() }
+        XCTAssertTrue(first)
+        XCTAssertFalse(whileQueued)
+
+        await unblockQueue.open()
+        await importStarted.wait()
+        let duringImport = await spool.enqueue(alias, on: queue) { _ in await journal.imported() }
+        XCTAssertFalse(duringImport)
+        await unblockImport.open()
+        await queue.drain()
+        let beforeRetry = await journal.count
+        XCTAssertEqual(beforeRetry, 1)
+
+        // 模拟系统照片写入失败后原文件仍在：结束首轮后同一路径允许重新归档。
+        let retry = await spool.enqueue(file, on: queue) { _ in await journal.imported() }
+        XCTAssertTrue(retry)
+        await queue.drain()
+        let afterRetry = await journal.count
+        XCTAssertEqual(afterRetry, 2)
+    }
+
     func testPrintSignatureKeepsDistinctFloatsAndFieldBoundaries() {
         func signature(_ seed: Float, _ gain: Float, _ crop: String, _ plaque: String) -> String {
             PrintExportSignatureBuilder.build(negativeIdentity: "N", stockId: "S", filterCode: "F",

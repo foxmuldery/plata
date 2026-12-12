@@ -1265,7 +1265,12 @@ final class MonochromeEngine: @unchecked Sendable {
             if result.originalRetained { return result }
         }
         if let colorOriginal {
-            guard let bytes = encodeColorManagedSRGBJPEG(colorOriginal, quality: 0.94, metadata: metadata), !bytes.isEmpty else {
+            let encoded = await Task.detached(priority: .utility) { [self] in
+                autoreleasepool {
+                    self.encodeColorManagedSRGBJPEG(colorOriginal, quality: 0.94, metadata: metadata)
+                }
+            }.value
+            guard let bytes = encoded, !bytes.isEmpty else {
                 result.original = .failed
                 LaunchDiagnosticsLogger.shared.log(category: "Photos", level: .error, "Original JPEG encoding failed")
                 return result
@@ -1303,9 +1308,34 @@ final class MonochromeEngine: @unchecked Sendable {
         URL.applicationSupportDirectory.appendingPathComponent("Ag47OriginalQueue", isDirectory: true)
     }
 
-    private actor OriginalSpool {
+    actor OriginalSpool {
         // Bound persistent backlog while Photos is unavailable. Never evict a pending original.
         private let limit = 256 * 1024 * 1024
+        private var inFlightPaths: Set<String> = []
+
+        func claimInFlight(_ url: URL) -> Bool {
+            inFlightPaths.insert(url.standardizedFileURL.path).inserted
+        }
+
+        func releaseInFlight(_ url: URL) {
+            inFlightPaths.remove(url.standardizedFileURL.path)
+        }
+
+        /// 先占位再跨 actor 入队；后台恢复与新原片归档重叠时，同一文件只能入队一次。
+        @discardableResult
+        func enqueue(_ file: URL, on queue: CompanionArchiveSerialQueue,
+                     operation: @escaping @Sendable (URL) async -> Void) async -> Bool {
+            let key = file.standardizedFileURL
+            guard claimInFlight(key) else { return false }
+            await queue.enqueue { await self.finish(key, operation: operation) }
+            return true
+        }
+
+        private func finish(_ file: URL, operation: @Sendable (URL) async -> Void) async {
+            // 直接在持有占位的 actor 上释放，确保失败、提前返回及重入均可重试。
+            defer { releaseInFlight(file) }
+            await operation(file)
+        }
 
         func stage(_ data: Data, at url: URL) throws -> Bool {
             guard !data.isEmpty, data.count <= limit else { return false }
@@ -1353,9 +1383,9 @@ final class MonochromeEngine: @unchecked Sendable {
     }
 
     private func enqueueOriginal(_ file: URL) async {
-        await companionArchiveQueue.enqueue {
-            guard FileManager.default.fileExists(atPath: file.path) else { return }
-            _ = await Self.importOriginal(file, data: nil)
+        await spool.enqueue(file, on: companionArchiveQueue) { reservedFile in
+            guard FileManager.default.fileExists(atPath: reservedFile.path) else { return }
+            _ = await Self.importOriginal(reservedFile, data: nil)
         }
     }
 

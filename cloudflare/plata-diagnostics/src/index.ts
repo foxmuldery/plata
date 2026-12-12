@@ -266,7 +266,9 @@ function createBoundedAssetStream(
   return source.pipeThrough(transformer);
 }
 
-function validateOtaManifestBytes(rawBytes: Uint8Array, origin: string): { ok: true; tag: string } | { ok: false; error: string } {
+type OtaTrack = "pro" | "free";
+
+function validateOtaManifestBytes(rawBytes: Uint8Array, origin: string, expectedTrack: OtaTrack): { ok: true; tag: string } | { ok: false; error: string } {
   let rawManifest: Record<string, unknown>;
   try {
     const decoded = new TextDecoder("utf-8", { fatal: true }).decode(rawBytes);
@@ -289,7 +291,17 @@ function validateOtaManifestBytes(rawBytes: Uint8Array, origin: string): { ok: t
   }
   const expectedProTag = "android-v" + versionName + "-b" + versionCode;
   const expectedFreeTag = "android-free-v" + versionName + "-b" + versionCode;
-  if (rewrittenApk.tag !== expectedProTag && rewrittenApk.tag !== expectedFreeTag) {
+  if (rawManifest.channel !== undefined && typeof rawManifest.channel !== "string") {
+    return { ok: false, error: "upstream_track_mismatch" };
+  }
+  const normChannel = typeof rawManifest.channel === "string" ? rawManifest.channel.trim().toLowerCase() : "";
+  if (expectedTrack === "pro" ? normChannel !== "production-pro" : (normChannel !== "" && normChannel !== "production")) {
+    return { ok: false, error: "upstream_track_mismatch" };
+  }
+  const tagMatches = expectedTrack === "pro"
+    ? rewrittenApk.tag === expectedProTag
+    : rewrittenApk.tag === expectedFreeTag || (versionCode < 65 && rewrittenApk.tag === expectedProTag);
+  if (!tagMatches) {
     return { ok: false, error: "upstream_version_mismatch" };
   }
   if (Array.isArray(rawManifest.deltas)) {
@@ -426,7 +438,7 @@ async function serveOtaSig(upstreamUrl: string, cacheControl: string): Promise<R
   });
 }
 
-async function serveOtaManifest(upstreamUrl: string, origin: string, cacheControl: string, expectedTag?: string): Promise<Response> {
+async function serveOtaManifest(upstreamUrl: string, origin: string, cacheControl: string, expectedTrack: OtaTrack, expectedTag?: string): Promise<Response> {
   const upstream = await fetchWithValidatedRedirects(upstreamUrl, {
     method: "GET",
     headers: {
@@ -445,14 +457,12 @@ async function serveOtaManifest(upstreamUrl: string, origin: string, cacheContro
   if (rawBytes === null || rawBytes.byteLength === 0) {
     return jsonResponse({ ok: false, error: "upstream_manifest_too_large" }, 502);
   }
-  const validation = validateOtaManifestBytes(rawBytes, origin);
+  const validation = validateOtaManifestBytes(rawBytes, origin, expectedTrack);
   if (!validation.ok) {
     return jsonResponse({ ok: false, error: validation.error }, 502);
   }
   if (expectedTag && validation.tag !== expectedTag) {
-    return new Response(JSON.stringify({ ok: false, error: "manifest_tag_mismatch" }), {
-      status: 502, headers: { "content-type": "application/json", "cache-control": "no-store" }
-    });
+    return jsonResponse({ ok: false, error: "manifest_tag_mismatch" }, 502);
   }
   // Return the exact raw Uint8Array bytes from upstream so ECDSA P-256 (.sig) verifies bit-for-bit!
   return new Response(rawBytes, {
@@ -499,7 +509,7 @@ export default {
           return await serveOtaManifest(
             `${GITHUB_RELEASE_DOWNLOAD_PREFIX}${tag}/plata-android-pro-latest.json`,
             url.origin,
-            "public, max-age=3600, immutable", tag
+            "public, max-age=3600, immutable", "pro", tag
           );
         }
         if (file === "pro-manifest.json.sig") {
@@ -512,7 +522,7 @@ export default {
           return await serveOtaManifest(
             `${GITHUB_RELEASE_DOWNLOAD_PREFIX}${tag}/plata-android-latest.json`,
             url.origin,
-            "public, max-age=3600, immutable", tag
+            "public, max-age=3600, immutable", "free", tag
           );
         }
         if (file === "manifest.json.sig") {
@@ -540,7 +550,7 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/ota/android/pro/latest.json") {
       try {
-        return await serveOtaManifest(GITHUB_PRO_OTA_MANIFEST, url.origin, "public, max-age=30, must-revalidate");
+        return await serveOtaManifest(GITHUB_PRO_OTA_MANIFEST, url.origin, "public, max-age=30, must-revalidate", "pro");
       } catch {
         console.error(JSON.stringify({ event: "ota_pro_manifest_proxy_error" }));
         return jsonResponse({ ok: false, error: "ota_proxy_error" }, 502);
@@ -560,7 +570,7 @@ export default {
     // China-direct Android OTA legacy free-track latest manifest proxy (isolated on Beijing TOS free track!)
     if (request.method === "GET" && url.pathname === "/ota/android/latest.json") {
       try {
-        return await serveOtaManifest(TOS_FREE_OTA_MANIFEST, url.origin, "public, max-age=30, must-revalidate");
+        return await serveOtaManifest(TOS_FREE_OTA_MANIFEST, url.origin, "public, max-age=30, must-revalidate", "free");
       } catch {
         console.error(JSON.stringify({ event: "ota_manifest_proxy_error" }));
         return jsonResponse({ ok: false, error: "ota_proxy_error" }, 502);
