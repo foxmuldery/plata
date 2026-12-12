@@ -255,7 +255,7 @@ class SuperSnapRollStore(private val context: Context) {
 
     private fun parseRoll(o: JSONObject): SuperSnapRoll {
         val fmt = runCatching { SuperSnapRollFormat.valueOf(o.optString("format", "ROLL_24")) }.getOrDefault(SuperSnapRollFormat.ROLL_24)
-        val fArr = o.optJSONArray("frames") ?: JSONArray()
+        val fArr = o.getJSONArray("frames")
         val frames = (0 until fArr.length()).map { idx ->
             val fo = fArr.getJSONObject(idx)
             val mk = runCatching { ChinagraphMark.valueOf(fo.optString("mark", "NONE")) }.getOrDefault(ChinagraphMark.NONE)

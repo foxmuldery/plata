@@ -18458,5 +18458,25 @@
     "pl": "Weryfikacja…",
     "sv": "Verifierar…",
     "ar": "جارٍ التحقق…"
+  },
+  "DNG 归档暂不可用，将尝试保存相机 JPEG": {
+    "zh-Hant": "DNG 暫時無法歸檔，將嘗試儲存相機 JPEG",
+    "en": "DNG unavailable. Trying to save the camera JPEG.",
+    "ja": "DNG を保存できません。カメラの JPEG の保存を試みます。",
+    "ko": "DNG를 저장할 수 없어 카메라 JPEG 저장을 시도합니다.",
+    "de": "DNG nicht verfügbar. Das Kamera-JPEG wird nach Möglichkeit gespeichert.",
+    "fr": "DNG indisponible. Tentative de sauvegarde du JPEG de l’appareil.",
+    "es": "DNG no disponible. Se intentará guardar el JPEG de la cámara.",
+    "it": "DNG non disponibile. Provo a salvare il JPEG della fotocamera.",
+    "pt": "DNG indisponível. Tentando salvar o JPEG da câmera.",
+    "ru": "DNG недоступен. Попробуем сохранить JPEG камеры.",
+    "tr": "DNG kullanılamıyor. Kameranın JPEG dosyası kaydedilmeye çalışılıyor.",
+    "th": "บันทึก DNG ไม่ได้ กำลังลองบันทึก JPEG จากกล้อง",
+    "id": "DNG tidak tersedia. Mencoba menyimpan JPEG kamera.",
+    "vi": "Không thể lưu DNG. Đang thử lưu JPEG từ máy ảnh.",
+    "nl": "DNG niet beschikbaar. De app probeert de JPEG van de camera op te slaan.",
+    "pl": "DNG niedostępny. Próba zapisania JPEG z aparatu.",
+    "sv": "DNG är inte tillgängligt. Försöker spara kamerans JPEG.",
+    "ar": "تعذر حفظ DNG. جارٍ محاولة حفظ JPEG من الكاميرا."
   }
 }

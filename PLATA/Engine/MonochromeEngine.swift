@@ -1266,22 +1266,40 @@ final class MonochromeEngine: @unchecked Sendable {
         URL.applicationSupportDirectory.appendingPathComponent("Ag47OriginalQueue", isDirectory: true)
     }
 
-    // Queued work retains only URLs. PhotoKit consumes each staged file when import succeeds.
+    private actor OriginalSpool {
+        // Bound persistent backlog while Photos is unavailable. Never evict a pending original.
+        private let limit = 256 * 1024 * 1024
+
+        func stage(_ data: Data, at url: URL) throws -> Bool {
+            var directory = url.deletingLastPathComponent()
+            let fm = FileManager.default
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            var options = URLResourceValues()
+            options.isExcludedFromBackup = true
+            try directory.setResourceValues(options)
+            let files = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])
+            var remaining = limit - data.count
+            for file in files where file.lastPathComponent.hasPrefix("Ag47_") {
+                remaining -= (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                if remaining < 0 { return false }
+            }
+            guard remaining >= 0 else { return false }
+            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            return true
+        }
+    }
+
+    private let spool = OriginalSpool()
+
     private func stageOriginal(_ data: Data, raw: Bool, code: String) async {
         guard !data.isEmpty else { return }
         let safe = code.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: " ", with: "_")
         let name = "Ag47_\(raw ? "RAW" : "COLOR")_\(safe)_\(UUID().uuidString).\(raw ? "dng" : "jpg")"
         let url = Self.originalDirectory.appendingPathComponent(name)
-        do {
-            var directory = Self.originalDirectory
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            var options = URLResourceValues()
-            options.isExcludedFromBackup = true
-            try directory.setResourceValues(options)
-            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        if (try? await spool.stage(data, at: url)) == true {
             await enqueueOriginal(url)
-        } catch {
-            // Under disk pressure keep the synchronous, in-memory import as a last resort.
+        } else {
+            // Apply back-pressure at the caller instead of queueing image buffers.
             await Self.importOriginal(url, data: data)
         }
     }

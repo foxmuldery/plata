@@ -872,7 +872,7 @@ class Camera2Controller(
                     return false
                 }
                 if (inFlightDngWrites.get() >= 2) {
-                    val reason = "DNG 归档队列繁忙，将尝试保存彩色 JPEG"
+                    val reason = "DNG 归档暂不可用，将尝试保存相机 JPEG"
                     lastRawFallbackReason = reason
                     onRawFallbackBanner(reason)
                     return false
@@ -1196,7 +1196,7 @@ class Camera2Controller(
             } catch (_: Throwable) {
                 pendingUri?.let { orphan -> runCatching { resolver.delete(orphan, null, null) } }
                 if (!staleAborted && snapshot.generation == lifecycle.currentCaptureGeneration()) {
-                    val reason = "DNG 归档写入失败，将尝试保存彩色 JPEG"
+                    val reason = "DNG 归档暂不可用，将尝试保存相机 JPEG"
                     lastRawFallbackReason = reason
                     onRawFallbackBanner(reason)
                 }

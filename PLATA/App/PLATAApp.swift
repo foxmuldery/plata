@@ -314,41 +314,33 @@ struct PLATAApp: App {
                 NotificationCenter.default.post(name: .ag47RouteToCameraAction, object: link)
             }
         case .darkroomLatest:
-            incomingRecipePayload = nil
-            let latest = negativeVault.latestNegative
-            let image = latest.flatMap { negativeVault.loadImage(for: $0) } ?? PlataStarterPhoto.create()
-            let stock = latest.flatMap { neg in recipeStore.stocks.first(where: { $0.id == neg.capturedStockId }) } ?? recipeStore.selectedStock
-            let filter = latest?.capturedFilter ?? .off
-            let format = latest?.capturedFormat ?? .threeFour
-            activeDarkroomSession = DarkroomSessionPayload(
-                image: image,
-                stock: stock,
-                filter: filter,
-                format: format,
-                openInPrintRoom: false
-            )
+            openNegative(nil, printRoom: false)
         case .printRoom(let negId):
-            incomingRecipePayload = nil
-            let target = negId == nil ? negativeVault.latestNegative : negativeVault.negatives.first { $0.id == negId }
-            let image: UIImage
-            if let saved = target.flatMap({ negativeVault.loadImage(for: $0) }) {
-                image = saved
-            } else if negId == "starter_exhibition" || (negId == nil && target == nil) {
-                image = PlataStarterPhoto.create()
-            } else {
-                missingNegative = true
-                return
-            }
-            let stock = target.flatMap { neg in recipeStore.stocks.first(where: { $0.id == neg.capturedStockId }) } ?? recipeStore.selectedStock
-            let filter = target?.capturedFilter ?? .off
-            let format = target?.capturedFormat ?? .threeFour
-            activeDarkroomSession = DarkroomSessionPayload(
-                image: image,
-                stock: stock,
-                filter: filter,
-                format: format,
-                openInPrintRoom: true
-            )
+            openNegative(negId, printRoom: true)
         }
+    }
+
+    private func openNegative(_ negId: String?, printRoom: Bool) {
+        incomingRecipePayload = nil
+        let target = negId == nil ? negativeVault.latestNegative : negativeVault.negatives.first { $0.id == negId }
+        let image: UIImage
+        if let saved = target.flatMap({ negativeVault.loadImage(for: $0) }) {
+            image = saved
+        } else if negId == "starter_exhibition" || (negId == nil && target == nil) {
+            image = PlataStarterPhoto.create()
+        } else {
+            missingNegative = true
+            return
+        }
+        let stock = target.flatMap { neg in recipeStore.stocks.first(where: { $0.id == neg.capturedStockId }) } ?? recipeStore.selectedStock
+        let filter = target?.capturedFilter ?? .off
+        let format = target?.capturedFormat ?? .threeFour
+        activeDarkroomSession = DarkroomSessionPayload(
+            image: image,
+            stock: stock,
+            filter: filter,
+            format: format,
+            openInPrintRoom: printRoom
+        )
     }
 }
