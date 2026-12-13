@@ -300,7 +300,7 @@ function validateOtaManifestBytes(rawBytes: Uint8Array, origin: string, expected
   }
   const tagMatches = expectedTrack === "pro"
     ? rewrittenApk.tag === expectedProTag
-    : rewrittenApk.tag === expectedFreeTag || (versionCode < 65 && rewrittenApk.tag === expectedProTag);
+    : rewrittenApk.tag === expectedFreeTag || (versionCode <= 67 && rewrittenApk.tag === expectedProTag);
   if (!tagMatches) {
     return { ok: false, error: "upstream_version_mismatch" };
   }
