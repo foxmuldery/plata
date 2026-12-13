@@ -321,6 +321,8 @@ private fun PlataAppRoot(
     var isPreparingShare by remember { mutableStateOf(false) }
     var evBias by remember { mutableFloatStateOf(0.0f) }
     var liveIso by remember { mutableIntStateOf(400) }
+    // ISO 400 以下不附加阴影降噪，ISO 3200 及以上保持上限；只注入实时相机参数。
+    val liveIsoNoiseFactor = ((liveIso.toFloat() - 400f) / 2800f).coerceIn(0f, 1f)
     var liveShutterLabel by remember { mutableStateOf("1/500s") }
     var gpuRenderer by remember { mutableStateOf("OpenGL ES 3.0") }
 
@@ -1398,7 +1400,8 @@ private fun PlataAppRoot(
                     params = params.copy(
                         dodgeBurnPrimitives = emptyList(),
                         showDodgeBurnMask = false,
-                        opticalApertureMode = opticalApertureMode
+                        opticalApertureMode = opticalApertureMode,
+                        isoNoiseFactor = liveIsoNoiseFactor
                     ),
                     activeRoll = activeSuperSnapRoll,
                     latestDevelopedRoll = latestDevelopedRoll,
@@ -1761,7 +1764,8 @@ private fun PlataAppRoot(
                     params = params.copy(
                         dodgeBurnPrimitives = emptyList(),
                         showDodgeBurnMask = false,
-                        opticalApertureMode = opticalApertureMode
+                        opticalApertureMode = opticalApertureMode,
+                        isoNoiseFactor = liveIsoNoiseFactor
                     ),
                     currentNegative = currentNegative,
                     negativeCount = negativeCount,

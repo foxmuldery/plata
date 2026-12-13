@@ -203,7 +203,7 @@ final class LiveFrameBridge: @unchecked Sendable {
     }
 }
 
-/// Strictly 16-byte aligned 256-byte uniform block mirroring MonochromeUniforms in MonochromeShaders.metal.
+/// Strictly 16-byte aligned 272-byte uniform block mirroring MonochromeUniforms in MonochromeShaders.metal.
 struct MonochromeUniformsSwift {
     var filmWeightsAndGain: SIMD4<Float>
     var filterTransAndP3: SIMD4<Float>
@@ -221,6 +221,7 @@ struct MonochromeUniformsSwift {
     var emulsionCraft: SIMD4<Float>
     var darkroomCraft: SIMD4<Float>
     var opticalAperture: SIMD4<Float>
+    var liveNoiseAndPadding: SIMD4<Float> // 字节 256 起；后三槽固定为零，保持 Metal 16 字节对齐。
 }
 
 private struct BlurUniformsSwift {
@@ -300,6 +301,12 @@ struct MonochromeRenderConfig: Equatable, Sendable {
     var showDodgeBurnMask: Bool = false
     var opticalApertureMode: OpticalApertureMode = .balanced
     var opticalFocusPoint: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
+    /// 暗房、装裱和静态导出固定为零，配方渲染不受相机当前感光度影响。
+    var isoNoiseFactor: Float = 0
+
+    static func normalizedLiveISO(_ iso: Int) -> Float {
+        min(max((Float(iso) - 400.0) / 2800.0, 0.0), 1.0)
+    }
 }
 
 /// Real-photo EXIF / IPTC / XMP provenance metadata written into exported PLATA prints.
@@ -773,7 +780,9 @@ final class MonochromeEngine: @unchecked Sendable {
                 config.opticalFocusPoint.x,
                 config.opticalFocusPoint.y,
                 config.opticalApertureMode.deepClarityBoost
-            )
+            ),
+            // 即使误将实时配置传给静态冲印，着色器也只能收到确定性的零。
+            liveNoiseAndPadding: SIMD4<Float>(isLivePreview ? config.isoNoiseFactor : 0, 0, 0, 0)
         )
     }
 

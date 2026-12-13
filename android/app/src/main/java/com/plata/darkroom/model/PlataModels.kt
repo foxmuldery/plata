@@ -886,7 +886,9 @@ data class DarkroomParams(
     val opticalFocusY: Float = 0.5f,
     val vignetteStrength: Float = BuiltInFilms.STREET_400.vignetteStrength,
     val grainLumaMode: GrainLumaMode = BuiltInFilms.STREET_400.grainLumaMode,
-    val baseTint: StockBaseTint = BuiltInFilms.STREET_400.baseTint
+    val baseTint: StockBaseTint = BuiltInFilms.STREET_400.baseTint,
+    // 瞬时相机噪声强度，不写入配方；暗房、成片及静态图源默认 0。
+    val isoNoiseFactor: Float = 0.0f
 ) {
     val effectiveMatStyle: PrintMatStyle
         get() = if (matStyle != PrintMatStyle.FULL_BLEED) {
