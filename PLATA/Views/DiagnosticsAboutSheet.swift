@@ -331,16 +331,52 @@ struct DiagnosticsAboutSheet: View {
     private var hardwareControlsPanel: some View {
         VStack(spacing: 0) {
             if let onSelectQuickSnap {
-                Picker(l10n.tr("拍摄模式"), selection: Binding(
-                    get: { isQuickSnapMode },
-                    set: { onSelectQuickSnap($0) }
-                )) {
-                    Text(l10n.tr("标准模式")).tag(false)
-                    Text(l10n.tr("快拍模式")).tag(true)
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l10n.tr("拍摄模式"))
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(PlataColors.engravedLabel)
+                    }
+                    Spacer(minLength: 8)
+                    HStack(spacing: 2) {
+                        ForEach([false, true], id: \.self) { isQuick in
+                            let isSel = (isQuickSnapMode == isQuick)
+                            Button {
+                                guard !isSel else { return }
+                                HapticEngine.shared.switchSnap()
+                                SoundEngine.shared.playSwitchSnap()
+                                onSelectQuickSnap(isQuick)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    if isSel && isQuick {
+                                        Circle()
+                                            .fill(PlataColors.crimsonReadout)
+                                            .frame(width: 4.5, height: 4.5)
+                                    }
+                                    Text(l10n.tr(isQuick ? "快拍模式" : "标准模式"))
+                                        .font(.system(size: 12, weight: isSel ? .semibold : .medium))
+                                        .foregroundStyle(isSel ? Color.white : PlataColors.dimEngraving)
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 32)
+                                .background {
+                                    if isSel {
+                                        SculptedKeyBackground(cornerRadius: 6.5, isDepressed: false, isCrimsonAccented: isQuick)
+                                    } else {
+                                        Color.clear
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSel ? .isSelected : [])
+                        }
+                    }
+                    .padding(2.5)
+                    .cncRecessedWell(cornerRadius: 8)
                 }
-                .pickerStyle(.segmented)
                 .padding(.horizontal, 14)
-                .frame(minHeight: 48)
+                .padding(.vertical, 12)
                 panelDivider
             }
             knurledToggleRow(title: l10n.tr("光学镀膜目镜"), subtitle: "", isOn: $coatingEnabled)

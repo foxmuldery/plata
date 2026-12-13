@@ -63,7 +63,7 @@ struct CameraScreenView: View {
     @State private var showMemoryConfigurator: Bool = false
     @ObservedObject private var quickStore = QuickSnapStore.shared
     @AppStorage(QuickSnapStore.coatingKey) private var opticalCoatingEnabled = true
-    @State private var showQuickSnap = false
+    @AppStorage("ag47_quick_snap_mode_v1") private var showQuickSnap = false
     @State private var quickSwitching = false
     @State private var quickCapturing = false
     @State private var quickBlackout = false
@@ -160,6 +160,10 @@ struct CameraScreenView: View {
                 }
                 camera.start()
                 syncHorizonMonitorState()
+                if showQuickSnap {
+                    _ = QuickSnapShutterAudio.shared
+                    applyQuickSnapCamera(quickSelection)
+                }
                 if let latest = negativeVault.latestNegative {
                     if let loaded = negativeVault.loadImage(for: latest) {
                         latestThumb = loaded

@@ -23,19 +23,26 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Surface
@@ -3172,18 +3179,75 @@ private fun QuickSnapModeSettings(
     language: com.plata.darkroom.model.AppLanguage,
     onSelect: (Boolean) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().background(Color(0xFF14161A)).padding(horizontal = 12.dp)) {
-        Text(PlataL10n.tr("拍摄模式", language), color = Color(0xFFD4D8DF))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf(false, true).forEach { quick ->
-                val selected = quickSnapSelected == quick
-                Row(
-                    Modifier.weight(1f).heightIn(min = 48.dp)
-                        .selectable(selected = selected, role = Role.RadioButton) { onSelect(quick) },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(selected = selected, onClick = null)
-                    Text(PlataL10n.tr(if (quick) "快拍模式" else "标准模式", language), color = Color(0xFFD4D8DF))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF14161A))
+            .navigationBarsPadding()
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color(0xFF2A2D35))
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                PlataL10n.tr("拍摄模式", language),
+                color = Color(0xFFDCE0E6),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                Modifier
+                    .background(Color(0xFF0A0B0E), RoundedCornerShape(9.dp))
+                    .border(1.dp, Color(0xFF2A2D35), RoundedCornerShape(9.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(false, true).forEach { quick ->
+                    val selected = quickSnapSelected == quick
+                    Row(
+                        Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(6.5.dp))
+                            .background(if (selected) Color(0xFF282B33) else Color.Transparent)
+                            .then(
+                                if (selected) {
+                                    Modifier.border(
+                                        1.dp,
+                                        if (quick) Color(0x99C8232C) else Color(0x33FFFFFF),
+                                        RoundedCornerShape(6.5.dp)
+                                    )
+                                } else Modifier
+                            )
+                            .selectable(selected = selected, role = Role.RadioButton) { onSelect(quick) }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (selected && quick) {
+                            Box(
+                                Modifier
+                                    .size(5.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(Color(0xFFC8232C))
+                            )
+                        }
+                        Text(
+                            PlataL10n.tr(if (quick) "快拍模式" else "标准模式", language),
+                            color = if (selected) Color(0xFFF2F4F8) else Color(0xFF8C929D),
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
