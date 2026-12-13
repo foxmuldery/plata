@@ -6,13 +6,12 @@ plugins {
 
 android {
     namespace = "com.plata.darkroom"
-    compileSdk = 35
-    buildToolsVersion = "35.0.0"
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.plata.darkroom"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 69
         versionName = "2.9.26"
 
