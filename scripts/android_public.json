@@ -1,13 +1,13 @@
 {
-  "tag_name": "android-v2.9.22-b65",
+  "tag_name": "android-v2.9.23-b66",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-12-12T09:56:32Z",
+  "published_at": "2026-12-13T01:31:04Z",
   "assets": [
     {
-      "name": "Ag47-Android-v2.9.22-Build65.apk",
+      "name": "Ag47-Android-v2.9.23-Build66.apk",
       "size": 14585921,
-      "digest": "sha256:2e77ac5c1572f977132966fcc0da26bed12f78f881a0d3f66155714ec755db4e"
+      "digest": "sha256:ffe405a956655b9c7b8a8b9e1d7ff82dc60f8f483e019fe8d81776ff5a85af8f"
     }
   ]
 }

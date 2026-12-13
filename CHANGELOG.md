@@ -2,6 +2,22 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0 (Build 59) · Android v2.9.23 (Build 66)] - 2026-12-13（`4d7588e` / `31e702b` · Tag `android-v2.9.23-b66` / `android-free-v2.9.23-b66`）
+
+### INFRA 400 暗光修复、双轨 OTA 加固与双端内存收口
+
+- **PR #5（`23d3c1f`）｜INFRA 400 暗光高 ISO 边缘闪斑修复**
+  - iOS Metal 改为按源纹理真实尺寸计算十字邻域步长，新增 128×96 → 256×192 `2×` 暗边回归；Android 缓存采样 uniform 并以同帧 `texMatrix` 可见子矩形内缩半像素约束 OES UV，防止跨边界采样伪影。
+  - 真机实测通过：iPhone XS Max（Apple A12 GPU）`PLATATests` **68/68**（`INFRA 400 2×` 暗绿边均值 `1.459` / 峰值 `5.000/255`，日光叶 `214.137` vs 对照 `85.012/255`）；S22 Ultra（Adreno GLES 3.0）暗场 `1/15s` 与黑柔（BM）竖屏/横屏 0°/90°/270° 无边缘采样伪影。
+- **PR #6（`bc8ec60`）｜双轨 OTA 强隔离、原片归档与暗房内存收口**
+  - Cloudflare Worker `plata-diagnostics`（Version `88590969-5ed3-4879-9dca-e87bc7155873`）在 `/latest.json` 与 `/ota/android/v/<tag>/...` 不可变入口均执行 Free / Pro 白名单校验，错轨与 `beta-debug` 返回 `502` + `cache-control: no-store`，放行时原样透传上游签名字节；Android 免费端更新器同步拒绝 `beta-debug`。
+  - iOS 原片 JPEG 编码移入后台 `.utility` 任务并由 `OriginalSpool` 占位去重，防止反复前后台切换重复归档；Android 暗房仅对确已淘汰且不再被当前底片/样片引用的候选 `Bitmap` 执行回收，S22 Ultra 真机实测快速切底片、取消导入与导入中段竞态零崩溃。
+- **双端正式发版与三源同步**
+  - **iOS `1.0 (Build 59)`**（Build ID `ec8fc950-7c61-4bc0-a9cc-14e4789589ee`，`Ag47.ipa` `8,200,994 B`）：已上传并进入 TestFlight 内部测试组「PLATA 内部测试」（`VALID` / `IN_BETA_TESTING` / `usesNonExemptEncryption = false`）；App Store 首发 `1.0 (Build 56)` 保持 `PENDING_DEVELOPER_RELEASE` 未触碰。
+  - **Android 收费轨 `v2.9.23 (Build 66)`**（Tag `android-v2.9.23-b66`，GitHub `Latest`）：`Ag47-Android-v2.9.23-Build66.apk`（`14,585,921 B`，APK SHA-256 `ffe405a956655b9c7b8a8b9e1d7ff82dc60f8f483e019fe8d81776ff5a85af8f`，含 `b65 → b66` `3.90 MB` 增量补丁），北京 TOS `ag47/ota/pro/` + GitHub + Cloudflare 三源同步；S22 Ultra 正式签名包安装冷启动零崩溃。
+  - **Android 免费内测轨 `v2.9.23 (Build 66)`**（Tag `android-free-v2.9.23-b66`，`--latest=false`）：`Ag47-Android-free-v2.9.23-Build66.apk`（`14,585,921 B`，APK SHA-256 `be82dfa9ede62cb2e3d2f16a775b245e35e49b7992cfb2347b434111c7c9910e`，含 `b61–b64 → b66` 4 档增量补丁），北京 TOS `ag47/ota/latest.json(.sig)` 与 Cloudflare `/ota/android/latest.json` 隔离同步。
+  - **官网 `https://ag47.foxlaoy.com/`**（Worker `9f5ac77c-a666-48e6-9c15-1ffe53dcdcaf`）及主干 `scripts/android_public.json` 同步切换至 `v2.9.23 Build 66`。
+
 ## [Android v2.9.22 (Build 65) · 商业化收费版与双轨 OTA 隔离] - 2026-12-12（`e0b24d5` · Tag `android-v2.9.22-b65`）
 
 ### 商业化付费正式启用与双轨 OTA 隔离发布
