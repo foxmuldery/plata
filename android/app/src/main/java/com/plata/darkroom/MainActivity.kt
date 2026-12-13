@@ -22,12 +22,29 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.plata.darkroom.ui.camera.CoatedOpticsMath
+import com.plata.darkroom.ui.camera.QuickSnapFocalState
+import com.plata.darkroom.ui.camera.QuickSnapLedger
+import com.plata.darkroom.ui.camera.QuickSnapScreen
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -113,6 +130,7 @@ import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
 
+    internal var canHandleVolumeShutterKey: (() -> Boolean)? = null
     internal var onVolumeShutterKey: (() -> Boolean)? = null
     private var deepLinkRecipeState = mutableStateOf<PlataRecipePayload?>(null)
 
@@ -153,13 +171,23 @@ class MainActivity : ComponentActivity() {
             .onSuccess { deepLinkRecipeState.value = it }
     }
 
+    private fun isVolumeKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            if (event?.repeatCount == 0 && onVolumeShutterKey?.invoke() == true) {
-                return true
-            }
+        if (isVolumeKey(keyCode) && event != null && canHandleVolumeShutterKey?.invoke() == true) {
+            if (event.repeatCount == 0) event.startTracking()
+            return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (isVolumeKey(keyCode) && event?.isTracking == true) {
+            if (!event.isCanceled && canHandleVolumeShutterKey?.invoke() == true) onVolumeShutterKey?.invoke()
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 }
 
@@ -427,6 +455,39 @@ private fun PlataAppRoot(
 
     var shutterFlashCounter by remember { mutableIntStateOf(0) }
     val uiPrefs = remember { context.getSharedPreferences("ag47_camera_ui_prefs", android.content.Context.MODE_PRIVATE) }
+    var showQuickSnap by remember { mutableStateOf(uiPrefs.getBoolean("quickSnapMode", false)) }
+    var quickSnapRearStops by remember { mutableStateOf<List<com.plata.darkroom.model.AdaptiveFocalStop>>(emptyList()) }
+    var quickSnapFocal by remember {
+        mutableStateOf(QuickSnapFocalState(lastRearFocal = uiPrefs.getInt("quickSnapLastRearFocal", 35)
+            .takeIf { it in listOf(24, 28, 35, 50) } ?: 35))
+    }
+    var beforeQuickSnapFront by remember { mutableStateOf(false) }
+    var restoreQuickSnapFocalPending by remember { mutableStateOf(false) }
+    var quickSnapCapOn by remember { mutableStateOf(uiPrefs.getBoolean("quickSnapCapOn", true)) }
+    var quickSnapLedger by remember {
+        mutableStateOf(QuickSnapLedger(uiPrefs.getLong("totalShutterCount", 0L).coerceAtLeast(0L),
+            uiPrefs.getInt("unreviewedQuickSnapCount", 0).coerceIn(0, 99),
+            uiPrefs.getLong("latestQuickSnapAtMs", 0L).coerceAtLeast(0L)))
+    }
+    var isCoatedFinderEnabled by remember { mutableStateOf(uiPrefs.getBoolean("coatedFinderEnabled", true)) }
+    var coatedFinderLevel by remember { mutableStateOf(false) }
+    var meteredEv by remember { mutableStateOf(7f) }
+    var quickSnapExposureFlash by remember { mutableStateOf(false) }
+    var quickSnapLensFlash by remember { mutableStateOf(false) }
+    var quickSnapLensJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val quickSnapSerial = remember {
+        val installTime = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime }.getOrDefault(0L)
+        (installTime % 10_000L).toString().padStart(4, '0')
+    }
+    val quickSnapAspect = if (configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+        com.plata.darkroom.model.EaselAspectRatio.RATIO_4_3 else com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4
+    val quickSnapParams = remember(quickSnapAspect) { DarkroomParams(aspectRatio = quickSnapAspect) }
+    fun persistQuickSnapLedger(value: QuickSnapLedger) {
+        quickSnapLedger = value
+        uiPrefs.edit().putLong("totalShutterCount", value.totalShutterCount)
+            .putInt("unreviewedQuickSnapCount", value.unreviewedQuickSnapCount)
+            .putLong("latestQuickSnapAtMs", value.latestQuickSnapAtMs).apply()
+    }
     var shutterSpeedMode by remember { mutableStateOf(com.plata.darkroom.model.ShutterSpeedMode.AUTO) }
     var focalLengthMode by remember {
         mutableStateOf(com.plata.darkroom.model.FocalLengthMode.fromCode(uiPrefs.getString("focal_length_mode", "CLASSIC")))
@@ -646,9 +707,10 @@ private fun PlataAppRoot(
                 glRendererRef?.setCameraBufferSize(w, h)
                 diagnostics.log("Camera2", "Preview stream configured ${w}x${h}")
             },
-            onTelemetryUpdate = { iso, shutter ->
+            onTelemetryUpdate = { iso, shutter, ev ->
                 liveIso = iso
                 liveShutterLabel = shutter
+                meteredEv = ev
             },
             onCameraError = { err ->
                 scope.launch {
@@ -681,15 +743,18 @@ private fun PlataAppRoot(
             },
             onFocalCapabilitiesDetected = { nativeList, classicList, summary ->
                 scope.launch {
-                    if (nativeList.isNotEmpty()) nativeFocalStops = nativeList
-                    if (classicList.isNotEmpty()) classicFocalStops = classicList
+                    if (classicList.any { it.mm in listOf(28, 35, 50) }) quickSnapRearStops = classicList
+                    if (!showQuickSnap && nativeList.isNotEmpty()) nativeFocalStops = nativeList
+                    if (!showQuickSnap && classicList.isNotEmpty()) classicFocalStops = classicList
                     detectedLensSummary = summary
                     val currentList = if (focalLengthMode == com.plata.darkroom.model.FocalLengthMode.NATIVE) nativeList else classicList
                     val initial = currentList.firstOrNull { it.mm == 28 }
                         ?: currentList.firstOrNull { it.mm == 24 }
                         ?: currentList.firstOrNull()
-                    if (initial != null) {
-                        activeFocalStop = initial
+                    if (!showQuickSnap && initial != null) {
+                        val restored = if (restoreQuickSnapFocalPending) currentList.firstOrNull { it.mm == activeFocalStop.mm } else null
+                        activeFocalStop = restored ?: initial
+                        restoreQuickSnapFocalPending = false
                     }
                     diagnostics.log("Camera2", "Adaptive lenses detected: $summary")
                 }
@@ -700,8 +765,97 @@ private fun PlataAppRoot(
         }
     }
 
-    LaunchedEffect(activeFocalStop) {
+    fun applyQuickSnapFocal(focal: QuickSnapFocalState) {
+        val rear = quickSnapRearStops.ifEmpty { classicFocalStops }
+        val baseMm = rear.minByOrNull { kotlin.math.abs(it.zoomRatio - 1f) }?.mm ?: 24
+        val ratio = rear.firstOrNull { it.mm == focal.lastRearFocal }?.zoomRatio ?: focal.lastRearFocal.toFloat() / baseMm
+        cameraController.setQuickSnap(true, if (focal.front) 1f else ratio)
+    }
+
+    LaunchedEffect(activeFocalStop, showQuickSnap, quickSnapFocal, quickSnapRearStops) {
+        if (showQuickSnap) applyQuickSnapFocal(quickSnapFocal)
+        else cameraController.updateZoomRatio(activeFocalStop.zoomRatio)
+    }
+
+    fun openQuickSnap() {
+        if (showQuickSnap) return
+        selfTimerJob?.cancel()
+        selfTimerJob = null
+        selfTimerRemaining = 0
+        beforeQuickSnapFront = isFrontCamera
+        applyQuickSnapFocal(quickSnapFocal)
+        showQuickSnap = true
+        if (isFrontCamera != quickSnapFocal.front) isFrontCamera = cameraController.toggleCameraPosition()
+        uiPrefs.edit().putBoolean("quickSnapMode", true).apply()
+    }
+
+    fun closeQuickSnap() {
+        quickSnapLensJob?.cancel()
+        quickSnapLensFlash = false
+        quickSnapExposureFlash = false
+        showQuickSnap = false
+        uiPrefs.edit().putBoolean("quickSnapMode", false).apply()
+        cameraController.setQuickSnap(false)
+        if (isFrontCamera != beforeQuickSnapFront) {
+            restoreQuickSnapFocalPending = true
+            isFrontCamera = cameraController.toggleCameraPosition()
+        }
+        cameraController.updateShutterSpeedMode(shutterSpeedMode)
         cameraController.updateZoomRatio(activeFocalStop.zoomRatio)
+    }
+
+    fun selectQuickSnapFocal(next: QuickSnapFocalState) {
+        if (next == quickSnapFocal || quickSnapLensFlash) return
+        val switching = next.front != quickSnapFocal.front
+        if (!switching) {
+            quickSnapFocal = next
+            uiPrefs.edit().putInt("quickSnapLastRearFocal", next.lastRearFocal).apply()
+            audio.playDetentTick()
+            return
+        }
+        quickSnapLensFlash = true
+        audio.playSwitchSnap()
+        quickSnapLensJob = scope.launch {
+            delay(30)
+            audio.playDetentTick()
+            applyQuickSnapFocal(next)
+            quickSnapFocal = next
+            isFrontCamera = cameraController.toggleCameraPosition()
+            uiPrefs.edit().putInt("quickSnapLastRearFocal", next.lastRearFocal).apply()
+            delay(30)
+            quickSnapLensFlash = false
+        }
+    }
+
+    fun reviewQuickSnap() {
+        if (quickSnapLensFlash) return
+        persistQuickSnapLedger(quickSnapLedger.openReview())
+        audio.playSwitchSnap()
+        quickSnapLensJob?.cancel()
+        quickSnapLensFlash = false
+        surfaceMode = AppSurfaceMode.DARKROOM
+        val ticket = selection.begin()
+        val latestQuickCapture = quickSnapLedger.latestQuickSnapAtMs
+        scope.launch {
+            val (files, index, latest) = withContext(Dispatchers.IO) {
+                val ordered = negativeStorage.listCommittedNegativeFiles()
+                val target = if (latestQuickCapture > 0L) ordered.indexOfFirst { it.lastModified() == latestQuickCapture }.coerceAtLeast(0) else 0
+                Triple(ordered, target, ordered.getOrNull(target)?.let(negativeStorage::loadNegativeFile))
+            }
+            if (!selection.accept(ticket)) {
+                latest?.let(::recycleIfUnreferenced)
+                return@launch
+            }
+            negativeFiles = files
+            negativeCount = files.size
+            if (latest == null) return@launch
+            activeNegativeIndex = index
+            currentNegative = latest
+            params = params.copy(zoom = 1f, panX = 0f, panY = 0f, dodgeBurnPrimitives = emptyList(), showDodgeBurnMask = false)
+            printCropTransform = com.plata.darkroom.model.PrintCropTransform()
+            exportResult = null
+            printExportCache.invalidate()
+        }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -833,6 +987,8 @@ private fun PlataAppRoot(
     DisposableEffect(
         surfaceMode,
         horizonLevelEnabled,
+        showQuickSnap,
+        isCoatedFinderEnabled,
         showSuperSnap,
         activeContactSheetRoll,
         showFilmCatalog,
@@ -849,14 +1005,17 @@ private fun PlataAppRoot(
                 horizonRollDegrees = deg
                 horizonIsLevel = lvl
                 horizonIsFlat = flat
+                val next = !flat && CoatedOpticsMath.levelLock(coatedFinderLevel, deg, flat)
+                if (next && !coatedFinderLevel && !showSuperSnap && (showQuickSnap || isCoatedFinderEnabled)) audio.playVernierZero()
+                coatedFinderLevel = next
             },
             onLevelLockDetent = {
-                audio.playVernierZero()
+                if (!showQuickSnap && (showSuperSnap || (horizonLevelEnabled && !isCoatedFinderEnabled))) audio.playVernierZero()
             }
         )
         val shouldMonitor = (
             (showSuperSnap && activeContactSheetRoll == null) ||
-            (surfaceMode == AppSurfaceMode.CAMERA && horizonLevelEnabled)
+            (surfaceMode == AppSurfaceMode.CAMERA && (horizonLevelEnabled || showQuickSnap || isCoatedFinderEnabled))
         ) &&
             activeContactSheetRoll == null &&
             !showFilmCatalog &&
@@ -988,13 +1147,13 @@ private fun PlataAppRoot(
         }
     }
 
-    fun requestStill(blind: Pair<SuperSnapFocusStop, Boolean>? = null): Boolean {
+    fun requestStill(blind: Pair<SuperSnapFocusStop, Boolean>? = null, quickSnap: Boolean = false): Boolean {
         if (!isLiveCameraActive || !hasCameraPermission ||
             (blind != null && activeSuperSnapRoll.isAtCapacity)) return false
         val ticket = selection.begin()
         val capturedAtMs = System.currentTimeMillis()
-        val capturedRecipe = selectedRecipe
-        val shot = params.copy(grainSeed = Random.nextFloat() * 900f + 10f, showOriginal = false)
+        val capturedRecipe = if (quickSnap) com.plata.darkroom.model.BuiltInFilms.STREET_400 else selectedRecipe
+        val shot = (if (quickSnap) quickSnapParams else params).copy(grainSeed = Random.nextFloat() * 900f + 10f, showOriginal = false)
         val targetRoll = activeSuperSnapRoll.id
         val shutter = liveShutterLabel
         val iso = liveIso
@@ -1015,6 +1174,7 @@ private fun PlataAppRoot(
                     postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                     return@launch
                 }
+                persistQuickSnapLedger(quickSnapLedger.shutterCommitted(quickSnap, capturedAtMs))
                 var accepted = false
                 try {
                     val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
@@ -1045,14 +1205,16 @@ private fun PlataAppRoot(
                         }
                         return@launch
                     }
-                    rollFrameCounter = (rollFrameCounter % 36) + 1
-                    uiPrefs.edit().putInt("roll_frame_counter", rollFrameCounter).apply()
+                    if (!quickSnap) {
+                        rollFrameCounter = (rollFrameCounter % 36) + 1
+                        uiPrefs.edit().putInt("roll_frame_counter", rollFrameCounter).apply()
+                    }
                     val result = withContext(Dispatchers.IO) {
                         runCatching { PlataOffscreenExporter.renderAndExportPrint(context, bmp, shot) }
                     }
                     result.onSuccess {
                         diagnostics.log("Capture", "Saved monochrome print ${shot.baseRecipeName} (${shot.colorFilter.code})")
-                        postBanner(PlataL10n.trf("已保存 · %@", appLanguage, shot.baseRecipeName))
+                        if (!quickSnap) postBanner(PlataL10n.trf("已保存 · %@", appLanguage, shot.baseRecipeName))
                     }.onFailure {
                         diagnostics.log("Capture", "Negative saved, print failed: ${it.message}", level = "ERROR")
                         postBanner(PlataL10n.tr("底片已入库，但成片渲染失败，请在暗房重冲", appLanguage))
@@ -1118,32 +1280,41 @@ private fun PlataAppRoot(
         }
     }
 
-    DisposableEffect(surfaceMode, showSuperSnap, activeContactSheetRoll, volumeShutterEnabled, showFilmCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab, paywallContext) {
+    fun fireQuickSnapShutter() {
+        if (quickSnapLensFlash) return
+        if (!requestStill(quickSnap = true)) {
+            postBanner(PlataL10n.tr("快门就绪中，请稍候", appLanguage))
+            return
+        }
+        if (quickSnapCapOn) audio.playSuperSnapFrontCurtain() else audio.playShutterRelease()
+        quickSnapExposureFlash = true
+        scope.launch {
+            delay(55)
+            quickSnapExposureFlash = false
+        }
+    }
+
+    DisposableEffect(surfaceMode, showSuperSnap, showQuickSnap, activeContactSheetRoll, volumeShutterEnabled, showFilmCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab, paywallContext) {
+        val inSuperSnap = showSuperSnap && activeContactSheetRoll == null
+        val canShootNormal = surfaceMode == AppSurfaceMode.CAMERA && !showFilmCatalog &&
+            !showDiagnostics && !showRecipeImportSheet && !showRecipeShareSheet && !showCalibrationLab && paywallContext == null
+        activity.canHandleVolumeShutterKey = { volumeShutterEnabled && (inSuperSnap || canShootNormal) }
         activity.onVolumeShutterKey = {
-            val inSuperSnap = showSuperSnap && activeContactSheetRoll == null
-            val canShootNormal = surfaceMode == AppSurfaceMode.CAMERA &&
-                volumeShutterEnabled &&
-                !showFilmCatalog &&
-                !showDiagnostics &&
-                !showRecipeImportSheet &&
-                !showRecipeShareSheet &&
-                !showCalibrationLab &&
-                paywallContext == null
             when {
-                inSuperSnap && volumeShutterEnabled -> {
+                inSuperSnap -> {
                     val isBlur = cameraController.lastExposureTimeNs > 16_666_666L
                     audio.playSuperSnapFrontCurtain()
                     fireSuperSnapShot(superSnapFocusStop, isBlur)
-                    true
                 }
-                canShootNormal -> {
-                    handleShutterTrigger()
-                    true
-                }
-                else -> false
+                showQuickSnap -> fireQuickSnapShutter()
+                else -> handleShutterTrigger()
             }
+            true
         }
-        onDispose { activity.onVolumeShutterKey = null }
+        onDispose {
+            activity.onVolumeShutterKey = null
+            activity.canHandleVolumeShutterKey = null
+        }
     }
 
     // Lock physical camera/darkroom hardware chassis to LTR even under Arabic system/app locale (Arabic BiDi text renders natively inside Text)
@@ -1537,6 +1708,11 @@ private fun PlataAppRoot(
             }
 
             showDiagnostics -> {
+                DiagnosticsQuickSnapHost(showQuickSnap, appLanguage, onSelect = { quick ->
+                    if (quick) openQuickSnap() else if (showQuickSnap) closeQuickSnap()
+                    surfaceMode = AppSurfaceMode.CAMERA
+                    showDiagnostics = false
+                }) {
                 DiagnosticsSheet(
                     appVersion = currentVersionName,
                     buildNumber = "$currentVersionCode",
@@ -1769,6 +1945,35 @@ private fun PlataAppRoot(
                     },
                     onDismiss = { showDiagnostics = false }
                 )
+                }
+            }
+
+            showQuickSnap && surfaceMode == AppSurfaceMode.CAMERA -> {
+                QuickSnapScreen(
+                    bitmap = currentNegative, params = quickSnapParams, live = isLiveCameraActive,
+                    hasCameraPermission = hasCameraPermission, focal = quickSnapFocal, ledger = quickSnapLedger,
+                    capOn = quickSnapCapOn, blackout = quickSnapExposureFlash || quickSnapLensFlash, serial = quickSnapSerial,
+                    statusBanner = statusBanner,
+                    roll = { horizonRollDegrees }, isPreciseLevel = { coatedFinderLevel }, exposureValue = { meteredEv },
+                    onExit = ::closeQuickSnap, onSettings = { showDiagnostics = true },
+                    onReview = ::reviewQuickSnap, onShutter = ::fireQuickSnapShutter,
+                    onRotateTooth = audio::playDetentTick,
+                    onToggleCap = {
+                        quickSnapCapOn = !quickSnapCapOn
+                        uiPrefs.edit().putBoolean("quickSnapCapOn", quickSnapCapOn).apply()
+                        audio.playSwitchSnap()
+                    },
+                    onSelectFocal = ::selectQuickSnapFocal,
+                    onPermission = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                    onSurfaceReady = { cameraSurfaceTexture = it },
+                    onSurfaceDestroyed = { texture ->
+                        if (texture == null || cameraSurfaceTexture === texture) {
+                            cameraController.stop()
+                            cameraSurfaceTexture = null
+                        }
+                    },
+                    onRendererCreated = { glRendererRef = it }
+                )
             }
 
             surfaceMode == AppSurfaceMode.CAMERA -> {
@@ -1789,9 +1994,10 @@ private fun PlataAppRoot(
                     selfTimerMode = selfTimerMode,
                     selfTimerRemaining = selfTimerRemaining,
                     horizonLevelEnabled = horizonLevelEnabled,
-                    horizonRollDegrees = horizonRollDegrees,
-                    horizonIsLevel = horizonIsLevel,
-                    horizonIsFlat = horizonIsFlat,
+                    // When the mechanical horizon is hidden, motion only invalidates the optics draw layer.
+                    horizonRollDegrees = if (horizonLevelEnabled) horizonRollDegrees else 0f,
+                    horizonIsLevel = horizonLevelEnabled && horizonIsLevel,
+                    horizonIsFlat = !horizonLevelEnabled || horizonIsFlat,
                     framelineFocal = framelineFocal,
                     shutterSpeedMode = shutterSpeedMode,
                     adaptiveFocalStops = classicFocalStops.ifEmpty { nativeFocalStops },
@@ -2120,6 +2326,17 @@ private fun PlataAppRoot(
                         showFilmCatalog = true
                     },
                     onOpenSuperSnap = { showSuperSnap = true },
+                    onOpenQuickSnap = ::openQuickSnap,
+                    coatedFinderEnabled = isCoatedFinderEnabled,
+                    onToggleCoatedFinder = {
+                        isCoatedFinderEnabled = !isCoatedFinderEnabled
+                        uiPrefs.edit().putBoolean("coatedFinderEnabled", isCoatedFinderEnabled).apply()
+                    },
+                    coatedFinderSerial = quickSnapSerial,
+                    coatedFinderShutterCount = quickSnapLedger.totalShutterCount,
+                    coatedFinderRoll = { horizonRollDegrees },
+                    coatedFinderExposureValue = { meteredEv },
+                    coatedFinderLevel = { coatedFinderLevel },
                     onOpenDiagnostics = { showDiagnostics = true },
                     onRequestCameraPermission = {
                         cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
@@ -2932,5 +3149,43 @@ private fun PlataAppRoot(
             }
         }
     }
+    }
+}
+
+
+@Composable
+private fun DiagnosticsQuickSnapHost(
+    currentMode: Boolean,
+    language: com.plata.darkroom.model.AppLanguage,
+    onSelect: (Boolean) -> Unit,
+    diagnostics: @Composable () -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) { diagnostics() }
+        QuickSnapModeSettings(currentMode, language, onSelect)
+    }
+}
+
+@Composable
+private fun QuickSnapModeSettings(
+    quickSnapSelected: Boolean,
+    language: com.plata.darkroom.model.AppLanguage,
+    onSelect: (Boolean) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().background(Color(0xFF14161A)).padding(horizontal = 12.dp)) {
+        Text(PlataL10n.tr("拍摄模式", language), color = Color(0xFFD4D8DF))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            listOf(false, true).forEach { quick ->
+                val selected = quickSnapSelected == quick
+                Row(
+                    Modifier.weight(1f).heightIn(min = 48.dp)
+                        .selectable(selected = selected, role = Role.RadioButton) { onSelect(quick) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = selected, onClick = null)
+                    Text(PlataL10n.tr(if (quick) "快拍模式" else "标准模式", language), color = Color(0xFFD4D8DF))
+                }
+            }
+        }
     }
 }

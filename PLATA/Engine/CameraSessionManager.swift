@@ -82,6 +82,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
     @Published var authorizationDenied: Bool = false
     @Published var isUsingSimulatorFallback: Bool = false
     @Published var currentISO: Int = 400
+    @Published private(set) var opticalMeterEV100: Double?
     @Published var shutterLabel: String = "1/500s"
     @Published var currentExposureSeconds: Double = 1.0 / 500.0
     @Published var evBias: Float = 0.0
@@ -244,7 +245,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
     }
 
     /// Switches seamlessly between Rear multi-cam and Front selfie camera with proper mirror preview & upright capture.
-    func toggleCameraPosition() {
+    func toggleCameraPosition(completion: (@MainActor @Sendable () -> Void)? = nil) {
         let targetFront = !isFrontCamera
         isFrontCamera = targetFront
         isFrontCameraUnsafe = targetFront
@@ -258,6 +259,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
             isFlashSupported = true
             activeFocalStop = classicFocalStops.first(where: { $0.mm == 28 }) ?? classicFocalStops.first ?? activeFocalStop
         }
+        completion?()
         return
         #else
         sessionQueue.async { [weak self] in
@@ -287,6 +289,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 Task { @MainActor [weak self] in
                     self?.isFrontCamera = !targetFront
                     self?.isFrontCameraUnsafe = !targetFront
+                    completion?()
                 }
                 return
             }
@@ -312,6 +315,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 Task { @MainActor [weak self] in
                     self?.isFrontCamera = !targetFront
                     self?.isFrontCameraUnsafe = !targetFront
+                    completion?()
                 }
                 return
             }
@@ -369,6 +373,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     self.activeFocalStop = frontStop
                     self.shutterSpeedMode = .auto
                     self.isVirtualNDActive = false
+                    completion?()
                 }
             } else {
                 let (builtNative, builtClassic, wideZoomFactor, lensSummary) = Self.buildAdaptiveFocalStops(for: device)
@@ -395,10 +400,31 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     self.classicFocalStops = builtClassic
                     self.detectedLensSummary = lensSummary
                     self.activeFocalStop = initialStop
+                    completion?()
                 }
             }
         }
         #endif
+    }
+
+    private var quickSnapCaptureActive = false
+
+    func configureQuickSnapCapture() {
+        quickSnapCaptureActive = true
+        setFlashMode(.off)
+        if isAELocked { toggleAELock() }
+        setShutterSpeedMode(.auto)
+        setExposureBias(0)
+        setSnapFocus(.af)
+        resetCenterAutoFocusAndMeter()
+    }
+
+    func endQuickSnapCapture() { quickSnapCaptureActive = false }
+
+    func selectQuickSnapRearFocal(_ mm: Int) {
+        guard !isFrontCamera, let stop = (classicFocalStops + nativeFocalStops)
+            .min(by: { abs($0.mm - mm) < abs($1.mm - mm) }) else { return }
+        setAdaptiveFocalStop(stop)
     }
 
     func setAdaptiveFocalStop(_ stop: AdaptiveFocalStop) {
@@ -995,14 +1021,15 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
     func captureFullResolutionNegative(
         mode: CaptureSourceMode = .autoRAW,
-        suppressSystemSound: Bool = false
+        suppressSystemSound: Bool = false,
+        quickSnap: Bool = false
     ) async -> CapturedNegativeBundle? {
-        let requestedFlash = flashMode
+        let requestedFlash: CameraFlashMode = quickSnap ? .off : flashMode
         let desiredAVFlashMode = requestedFlash.avFlashMode
-        let currentEV = evBias
+        let currentEV: Float = quickSnap ? 0 : evBias
         let liveISO = currentISO
-        let activeTvMode = shutterSpeedMode
-        let useVirtualND = activeTvMode.isMotionBlurStop && needsVirtualNDUnsafe
+        let activeTvMode: ShutterSpeedMode = quickSnap ? .auto : shutterSpeedMode
+        let useVirtualND = !quickSnap && activeTvMode.isMotionBlurStop && needsVirtualNDUnsafe
 
         #if targetEnvironment(simulator)
         LaunchDiagnosticsLogger.shared.log(
@@ -1572,9 +1599,10 @@ final class CameraSessionManager: NSObject, ObservableObject {
         let filmPicker = AVCaptureIndexPicker("Film Stock", symbolName: "film", localizedIndexTitles: stockTitles)
         filmPicker.setActionQueue(DispatchQueue.main) { [weak self] index in
             Task { @MainActor [weak self] in
+                guard let self, !self.quickSnapCaptureActive else { return }
                 HapticEngine.shared.filmLoadConfirm()
                 SoundEngine.shared.playFilmLoad()
-                self?.onHardwareFilmIndexSelected?(index)
+                self.onHardwareFilmIndexSelected?(index)
             }
         }
         if captureSession.canAddControl(filmPicker) {
@@ -1587,8 +1615,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
             let evSlider = AVCaptureSlider("Exposure EV", symbolName: "plusminus", in: minEV...maxEV)
             evSlider.setActionQueue(DispatchQueue.main) { [weak self] value in
                 Task { @MainActor [weak self] in
+                    guard let self, !self.quickSnapCaptureActive else { return }
                     let snapped = ((value * 3.0).rounded() / 3.0)
-                    self?.setExposureBias(snapped)
+                    self.setExposureBias(snapped)
                 }
             }
             if captureSession.canAddControl(evSlider) {
@@ -1725,10 +1754,14 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
         let isoVal: Int?
         let shutterText: String?
         let exposureSec: Double?
+        let meter: Double?
         if let dev = self.videoDevice {
             isoVal = Int(dev.iso.rounded())
             let sec = CMTimeGetSeconds(dev.exposureDuration)
             exposureSec = sec > 0 ? sec : nil
+            let illumination = Double(dev.lensAperture * dev.lensAperture) * 100 / (sec * Double(dev.iso))
+            // Quantize at the existing telemetry cadence; never drive SwiftUI at camera-frame speed.
+            meter = illumination.isFinite && illumination > 0 ? (log2(illumination) * 8).rounded() / 8 : nil
             if sec > 0 && sec < 1 {
                 shutterText = "1/\(max(1, Int((1.0 / sec).rounded())))s"
             } else if sec >= 1 {
@@ -1740,6 +1773,7 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
             isoVal = nil
             shutterText = nil
             exposureSec = nil
+            meter = nil
         }
 
         Task { @MainActor [weak self] in
@@ -1747,6 +1781,7 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
             if let isoVal, self.currentISO != isoVal { self.currentISO = isoVal }
             if let shutterText, self.shutterLabel != shutterText { self.shutterLabel = shutterText }
             if let exposureSec { self.currentExposureSeconds = exposureSec }
+            if self.opticalMeterEV100 != meter { self.opticalMeterEV100 = meter }
         }
     }
 }

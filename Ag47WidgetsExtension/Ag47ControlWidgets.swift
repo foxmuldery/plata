@@ -1,4 +1,5 @@
 import AppIntents
+import Foundation
 import SwiftUI
 import WidgetKit
 
@@ -10,6 +11,37 @@ struct Ag47ShootControlConfigIntent: ControlConfigurationIntent {
 
     @Parameter(title: "Memory Bank", default: .active)
     var memoryBank: Ag47MemorySlotOption
+
+    @Parameter(title: "QuickSnap", default: false)
+    var quickSnap: Bool
+}
+
+@available(iOS 18.0, *)
+struct OpenAg47ConfiguredCameraControlIntent: AppIntent {
+    static let title: LocalizedStringResource = "Ag47 Camera Shortcut"
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Memory Bank", default: .active)
+    var memoryBank: Ag47MemorySlotOption
+    @Parameter(title: "QuickSnap", default: false)
+    var quickSnap: Bool
+
+    init() {}
+
+    init(memoryBank: Ag47MemorySlotOption, quickSnap: Bool) {
+        self.memoryBank = memoryBank
+        self.quickSnap = quickSnap
+    }
+
+    func perform() async throws -> some IntentResult {
+        if quickSnap {
+            let directory = Ag47AppGroup.containerURL()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data("QUICKSNAP".utf8).write(to: directory.appendingPathComponent("quicksnap_control_launch"), options: .atomic)
+        }
+        Ag47PendingActionStore.enqueue(.shoot(memorySlot: quickSnap ? nil : memoryBank.slotIndex))
+        return .result()
+    }
 }
 
 @available(iOS 18.0, *)
@@ -21,11 +53,13 @@ struct Ag47ShootControl: ControlWidget {
             kind: Self.kind,
             intent: Ag47ShootControlConfigIntent.self
         ) { config in
-            ControlWidgetButton(action: OpenAg47CameraIntent(memoryBank: config.memoryBank)) {
+            ControlWidgetButton(action: OpenAg47ConfiguredCameraControlIntent(
+                memoryBank: config.memoryBank, quickSnap: config.quickSnap
+            )) {
                 Label {
-                    Text(config.memoryBank == .active
+                    Text(config.quickSnap ? "Ag47 QuickSnap" : (config.memoryBank == .active
                          ? Ag47WidgetL10n.tr("control.shoot.title")
-                         : "Ag47 · \(config.memoryBank.rawValue)")
+                         : "Ag47 · \(config.memoryBank.rawValue)"))
                 } icon: {
                     Image(systemName: "camera.aperture")
                 }

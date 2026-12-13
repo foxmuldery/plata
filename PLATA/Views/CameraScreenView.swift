@@ -61,6 +61,14 @@ struct CameraScreenView: View {
     @State private var filterCatalogInitial: OpticalColorFilter? = nil
     @State private var showDiagnosticsSheet: Bool = false
     @State private var showMemoryConfigurator: Bool = false
+    @ObservedObject private var quickStore = QuickSnapStore.shared
+    @AppStorage(QuickSnapStore.coatingKey) private var opticalCoatingEnabled = true
+    @State private var showQuickSnap = false
+    @State private var quickSwitching = false
+    @State private var quickCapturing = false
+    @State private var quickBlackout = false
+    @State private var quickBlackoutTask: Task<Void, Never>?
+    @State private var quickReturnSettings: QuickSnapReturnSettings?
     @State private var showSuperSnap: Bool = false
     @State private var activeContactSheetRoll: SuperSnapRoll? = nil
     @State private var runContactDevelopingRitual: Bool = true
@@ -93,7 +101,7 @@ struct CameraScreenView: View {
             return true
         }
         return isCameraFrontmost
-            && opticalPrefs.horizonLevelEnabled
+            && !showQuickSnap && opticalPrefs.horizonLevelEnabled
             && !showDiagnosticsSheet
             && !showFilmCatalog
             && activeContactSheetRoll == nil
@@ -128,7 +136,9 @@ struct CameraScreenView: View {
             let isLandscape = rootGeo.size.width > rootGeo.size.height
 
             Group {
-                if isLandscape {
+                if showQuickSnap {
+                    quickSnapBody
+                } else if isLandscape {
                     landscapeCameraBody
                 } else {
                     portraitCameraBody
@@ -159,7 +169,9 @@ struct CameraScreenView: View {
                 #if DEBUG
                 let args = ProcessInfo.processInfo.arguments
                 let env = ProcessInfo.processInfo.environment
-                if args.contains("-PLATA_PREVIEW_CATALOG") || env["PLATA_LAUNCH_CATALOG"] == "1" {
+                if args.contains("-AG47_PREVIEW_QUICKSNAP") {
+                    enterQuickSnap()
+                } else if args.contains("-PLATA_PREVIEW_CATALOG") || env["PLATA_LAUNCH_CATALOG"] == "1" {
                     if let fCode = env["PLATA_LAUNCH_FILTER_CODE"], let parsed = OpticalColorFilter(rawValue: fCode) {
                         activeFilter = parsed
                     }
@@ -216,6 +228,12 @@ struct CameraScreenView: View {
             .onChange(of: showFilmCatalog) { _, isOpen in
                 if !isOpen { camera.ensureRunning() }
             }
+            .onChange(of: camera.classicFocalStops) { _, _ in
+                if showQuickSnap && !quickSwitching && !camera.isFrontCamera {
+                    camera.selectQuickSnapRearFocal(quickStore.state.lastRearFocal)
+                    camera.configureQuickSnapCapture()
+                }
+            }
             .onChange(of: showSuperSnap) { _, isOpen in
                 if !isOpen { camera.ensureRunning() }
             }
@@ -238,6 +256,19 @@ struct CameraScreenView: View {
                 switch link {
                 case .shoot(let slot):
                     showSuperSnap = false
+                    let marker = Ag47AppGroup.containerURL().appendingPathComponent("quicksnap_control_launch")
+                    if slot == nil,
+                       let data = try? Data(contentsOf: marker),
+                       let acquired = try? marker.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                       data == Data("QUICKSNAP".utf8) {
+                        try? FileManager.default.removeItem(at: marker)
+                        let age = Date().timeIntervalSince(acquired)
+                        if age >= 0 && age <= 10 {
+                            enterQuickSnap()
+                            return
+                        }
+                    }
+                    exitQuickSnap()
                     if let slot, cameraMemory.slots.indices.contains(slot) {
                         let preset = cameraMemory.slots[slot]
                         if storeManager.isMemorySlotUnlocked(slot + 1) {
@@ -248,6 +279,7 @@ struct CameraScreenView: View {
                         }
                     }
                 case .superSnap:
+                    exitQuickSnap()
                     showSuperSnap = true
                 case .darkroomLatest, .printRoom:
                     break
@@ -270,12 +302,19 @@ struct CameraScreenView: View {
             }
             .background {
                 if !ProcessInfo.processInfo.isiOSAppOnMac {
-                    VolumeShutterBridgeView(
-                        isEnabled: !showFilmCatalog && !showDiagnosticsSheet
-                    ) {
-                        handleShutterTap()
+                    if showQuickSnap {
+                        QuickSnapHardwareShutter(enabled: opticalPrefs.volumeShutterEnabled && quickCanFire) {
+                            triggerQuickSnap()
+                        }
+                        .allowsHitTesting(false)
+                    } else {
+                        VolumeShutterBridgeView(
+                            isEnabled: !quickSwitching && !showFilmCatalog && !showDiagnosticsSheet
+                        ) {
+                            handleShutterTap()
+                        }
+                        .allowsHitTesting(false)
                     }
-                    .allowsHitTesting(false)
                 }
             }
         }
@@ -308,7 +347,14 @@ struct CameraScreenView: View {
             .environmentObject(storeManager)
         }
         .sheet(isPresented: $showDiagnosticsSheet) {
-            DiagnosticsAboutSheet(detectedLensSummary: camera.detectedLensSummary)
+            DiagnosticsAboutSheet(
+                detectedLensSummary: camera.detectedLensSummary,
+                isQuickSnapMode: showQuickSnap,
+                onSelectQuickSnap: { quick in
+                    if quick { enterQuickSnap() } else { exitQuickSnap() }
+                    showDiagnosticsSheet = false
+                }
+            )
                 .environmentObject(recipeStore)
                 .environmentObject(storeManager)
         }
@@ -637,6 +683,7 @@ struct CameraScreenView: View {
 
             // Pure minimalist 3-icon engraved utility cluster ([Selfie] [Sliders] [Info]) with >=44pt ergonomic hit targets
             HStack(spacing: 2) {
+                quickModeLauncher(ink: darkEngraving)
                 Button {
                     HapticEngine.shared.keyClick()
                     SoundEngine.shared.playFilterClick()
@@ -832,6 +879,7 @@ struct CameraScreenView: View {
 
             // Right: Pure clean 2-icon engraved utility pair ([Sliders] [Info] — >=44pt ergonomic hit targets)
             HStack(spacing: 2) {
+                quickModeLauncher(ink: darkEngraving)
                 Button {
                     toggleEVVernierDrawer()
                 } label: {
@@ -908,7 +956,17 @@ struct CameraScreenView: View {
                     )
 
                     // Crisp classic rangefinder corner L-guides
-                    ViewfinderCornerGuides()
+                    if opticalCoatingEnabled {
+                        OpticalCoatedViewfinderOverlay(
+                            wear: OpticalCoatedViewfinderOverlay.wearFraction(quickStore.state.totalShutterCount),
+                            serial: quickStore.serial,
+                            roll: horizonMonitor.isFlatOrInactive ? nil : horizonMonitor.rollDegrees,
+                            ev100: camera.opticalMeterEV100,
+                            hapticEnabled: false
+                        )
+                    } else {
+                        ViewfinderCornerGuides()
+                    }
 
                     // Non-intrusive live-preview indicator when previewing a PRO film or PRO optical glass filter
                     if let lockedCtx = storeManager.lockedCameraComboContext(stock: recipeStore.selectedStock, filter: activeFilter) {
@@ -930,7 +988,7 @@ struct CameraScreenView: View {
                     }
 
                     // Precision Gyroscope Optical Horizon Level Reticle (hides cleanly when pointing flat down)
-                    if opticalPrefs.horizonLevelEnabled && !horizonMonitor.isFlatOrInactive {
+                    if !opticalCoatingEnabled && opticalPrefs.horizonLevelEnabled && !horizonMonitor.isFlatOrInactive {
                         OpticalHorizonReticle(
                             rollDegrees: horizonMonitor.rollDegrees,
                             isLevel: horizonMonitor.isLevel
@@ -1757,6 +1815,7 @@ struct CameraScreenView: View {
     }
 
     private func handleShutterTap() {
+        guard !quickSwitching && !quickCapturing else { return }
         if let lockedCtx = storeManager.lockedCameraComboContext(stock: recipeStore.selectedStock, filter: activeFilter) {
             HapticEngine.shared.switchSnap()
             SoundEngine.shared.playFilterClick()
@@ -1816,41 +1875,198 @@ struct CameraScreenView: View {
         }
     }
 
-    private func triggerShutter() {
-        HapticEngine.shared.shutterRelease(isSlowShutter: camera.isSlowShutter)
-        SoundEngine.shared.playShutter(systemEnforcesShutterSound: camera.systemEnforcesShutterSound)
+    private struct QuickSnapReturnSettings {
+        let front: Bool
+        let focal: AdaptiveFocalStop
+        let flash: CameraFlashMode
+        let ev: Float
+        let tv: ShutterSpeedMode
+        let focus: SnapFocusMode
+        let locked: Bool
+    }
 
-        // Asymmetric 58ms mechanical viewfinder blackout curtain (8ms snap black + 28ms hold + 24ms recovery)
-        if reduceMotion {
-            shutterVeilOpacity = 0.36
-            withAnimation(.easeOut(duration: 0.16)) {
-                shutterVeilOpacity = 0
+    private var quickSnapStock: FilmStock {
+        FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) ?? recipeStore.selectedStock
+    }
+
+    private var quickCanFire: Bool {
+        showQuickSnap && isCameraFrontmost && scenePhase == .active && !quickSwitching && !quickCapturing && !showDiagnosticsSheet
+    }
+
+    private var quickSelection: QuickSnapFocalSelection {
+        .init(isFront: camera.isFrontCamera, lastRear: quickStore.state.lastRearFocal)
+    }
+
+    private var quickSnapBody: some View {
+        QuickSnapScreenView(
+            camera: camera, store: quickStore, stock: quickSnapStock,
+            fallback: starterPreview, selected: quickSelection, onExit: exitQuickSnap,
+            onSettings: { showDiagnosticsSheet = true },
+            onReview: reviewQuickSnap, onSetDetent: selectQuickSnapDetent,
+            onFlip: flipQuickSnap, onShutter: triggerQuickSnap,
+            canFire: quickCanFire, blackingOut: quickBlackout, status: statusBanner
+        )
+    }
+
+    private func quickModeLauncher(ink: Color) -> some View {
+        Button(action: enterQuickSnap) {
+            Image(systemName: "camera.aperture")
+                .font(.system(size: 14.5, weight: .semibold))
+                .foregroundStyle(ink)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(l10n.tr("快拍模式"))
+    }
+
+    private func enterQuickSnap() {
+        guard !showQuickSnap && !quickSwitching else { return }
+        cancelSelfTimer(silent: true)
+        quickReturnSettings = QuickSnapReturnSettings(
+            front: camera.isFrontCamera, focal: camera.activeFocalStop, flash: camera.flashMode,
+            ev: camera.evBias, tv: camera.shutterSpeedMode, focus: camera.snapFocusMode, locked: camera.isAELocked
+        )
+        showQuickSnap = true
+        _ = QuickSnapShutterAudio.shared // Prewarm outside the press-to-shutter path.
+        applyQuickSnapCamera(quickSelection)
+    }
+
+    private func exitQuickSnap() {
+        guard showQuickSnap && !quickSwitching else { return }
+        showQuickSnap = false
+        camera.endQuickSnapCapture()
+        guard let settings = quickReturnSettings else { return }
+        quickReturnSettings = nil
+        let restore: @MainActor @Sendable () -> Void = {
+            if !camera.isFrontCamera { camera.setAdaptiveFocalStop(settings.focal) }
+            camera.setFlashMode(settings.flash)
+            camera.setShutterSpeedMode(settings.tv)
+            camera.setExposureBias(settings.ev)
+            camera.setSnapFocus(settings.focus)
+            if settings.locked != camera.isAELocked { camera.toggleAELock() }
+            quickSwitching = false
+        }
+        if settings.front != camera.isFrontCamera {
+            quickSwitching = true
+            camera.toggleCameraPosition(completion: restore)
+        } else { restore() }
+    }
+
+    private func reviewQuickSnap() {
+        guard !quickSwitching && !quickCapturing else { return }
+        let recent = negativeVault.negatives.first(where: { $0.id == quickStore.state.lastQuickSnapID })
+            ?? negativeVault.latestNegative
+        let image = recent.flatMap { negativeVault.loadImage(for: $0) }
+        let format = recent?.capturedFormat ?? (isLandscapeLayout ? .fourThree : .threeFour)
+        quickStore.mutate { $0.openLatest() }
+        HapticEngine.shared.switchSnap()
+        SoundEngine.shared.playSwitchSnap()
+        exitQuickSnap()
+        onOpenDarkroom(image, quickSnapStock, .off, format)
+    }
+
+    private func selectQuickSnapDetent(_ index: Int) {
+        guard !quickSwitching && !quickCapturing else { return }
+        var selection = quickSelection
+        selection.select(index)
+        applyQuickSnapCamera(selection)
+    }
+
+    private func flipQuickSnap() {
+        guard !quickSwitching && !quickCapturing else { return }
+        var selection = quickSelection
+        selection.flip()
+        applyQuickSnapCamera(selection)
+    }
+
+    private func applyQuickSnapCamera(_ selection: QuickSnapFocalSelection) {
+        let changedFocal = selection.lastRear != quickStore.state.lastRearFocal
+        quickStore.mutate { $0.lastRearFocal = selection.lastRear }
+        if selection.isFront == camera.isFrontCamera {
+            if let target = selection.rearTarget { camera.selectQuickSnapRearFocal(target) }
+            camera.configureQuickSnapCapture()
+            if changedFocal {
+                HapticEngine.shared.dialTick()
+                SoundEngine.shared.playDetentTick()
             }
+            return
+        }
+        quickSwitching = true
+        pulseQuickBlackout(milliseconds: 60)
+        HapticEngine.shared.switchSnap()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(34))
+            if showQuickSnap { HapticEngine.shared.dialTick() }
+        }
+        camera.toggleCameraPosition {
+            if let target = selection.rearTarget { camera.selectQuickSnapRearFocal(target) }
+            camera.configureQuickSnapCapture()
+            quickSwitching = false
+        }
+    }
+
+    private func pulseQuickBlackout(milliseconds: Int) {
+        quickBlackoutTask?.cancel()
+        quickBlackout = true
+        quickBlackoutTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(milliseconds)) } catch { return }
+            quickBlackout = false
+        }
+    }
+
+    private func triggerQuickSnap() {
+        guard quickCanFire else { return }
+        quickCapturing = true
+        pulseQuickBlackout(milliseconds: 55)
+        if quickStore.state.shutterCapInstalled {
+            HapticEngine.shared.shutterRelease(isSlowShutter: false)
         } else {
-            withAnimation(.linear(duration: 0.008)) {
-                shutterCurtainProgress = 1.0
-            }
-            Task {
-                try? await Task.sleep(nanoseconds: 34_000_000)
-                withAnimation(.linear(duration: 0.024)) {
-                    shutterCurtainProgress = 0.0
+            HapticEngine.shared.superSnapShutterFrontCurtain()
+        }
+        QuickSnapShutterAudio.shared.play(capped: quickStore.state.shutterCapInstalled,
+                                         systemEnforcesShutterSound: camera.systemEnforcesShutterSound)
+        triggerShutter(quickSnap: true)
+    }
+
+    private func triggerShutter(quickSnap: Bool = false) {
+        if !quickSnap {
+            HapticEngine.shared.shutterRelease(isSlowShutter: camera.isSlowShutter)
+            SoundEngine.shared.playShutter(systemEnforcesShutterSound: camera.systemEnforcesShutterSound)
+
+            // Asymmetric 58ms mechanical viewfinder blackout curtain (8ms snap black + 28ms hold + 24ms recovery)
+            if reduceMotion {
+                shutterVeilOpacity = 0.36
+                withAnimation(.easeOut(duration: 0.16)) {
+                    shutterVeilOpacity = 0
+                }
+            } else {
+                withAnimation(.linear(duration: 0.008)) {
+                    shutterCurtainProgress = 1.0
+                }
+                Task {
+                    try? await Task.sleep(nanoseconds: 34_000_000)
+                    withAnimation(.linear(duration: 0.024)) {
+                        shutterCurtainProgress = 0.0
+                    }
                 }
             }
         }
 
-        let stock = recipeStore.selectedStock
-        let filter = activeFilter
-        let format = effectiveFormat
+        let stock = quickSnap ? quickSnapStock : recipeStore.selectedStock
+        let filter: OpticalColorFilter = quickSnap ? .off : activeFilter
+        let format: EaselFormat = quickSnap ? (isLandscapeLayout ? .fourThree : .threeFour) : effectiveFormat
         let maxAutoGain = opticalPrefs.activeMaxAutoGain
         let useSpectral = opticalPrefs.spectralEngineEnabled
         let captureMode = opticalPrefs.captureSourceMode
         let keepColorOriginal = opticalPrefs.saveRawDNGToPhotos
         let capture = negativeVault.beginCapture()
-        let activeFocusPt = opticalFocusPoint
+        let activeFocusPt = quickSnap ? SIMD2<Float>(0.5, 0.5) : opticalFocusPoint
 
         Task {
+            defer { if quickSnap { quickCapturing = false } }
             let started = CFAbsoluteTimeGetCurrent()
-            guard let bundle = await camera.captureFullResolutionNegative(mode: captureMode) else {
+            guard let bundle = await camera.captureFullResolutionNegative(mode: captureMode, quickSnap: quickSnap) else {
                 showStatus(l10n.tr("底片保存失败，请重试"))
                 return
             }
@@ -1891,8 +2107,12 @@ struct CameraScreenView: View {
                 }
             }
 
-            let vaultOk = await savedNegativeTask != nil
-            if vaultOk { confirmCapture(capture) }
+            let savedNegative = await savedNegativeTask
+            let vaultOk = savedNegative != nil
+            if let savedNegative {
+                quickStore.mutate { $0.recordDurableCapture(quickSnap: quickSnap, id: savedNegative.id) }
+                if !quickSnap { confirmCapture(capture) }
+            }
             let meta = PrintExportMetadata(stockCode: stock.code, filterCode: filter.rawValue,
                                            toningCode: stock.params.toning.rawValue, preset: .archiveFull)
             let result = await MonochromeEngine.shared.saveCameraCapture(
@@ -1900,7 +2120,7 @@ struct CameraScreenView: View {
                 colorOriginal: keepColorOriginal ? rawNegative : nil,
                 rawDNG: keepColorOriginal ? bundle.rawDNGData : nil
             )
-            if !vaultOk && result.print == .saved { confirmCapture(capture) }
+            if !quickSnap && !vaultOk && result.print == .saved { confirmCapture(capture) }
             let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
             LaunchDiagnosticsLogger.shared.log(category: "Capture",
                 level: result.print == .saved && vaultOk && result.original != .failed ? .info : .warning,

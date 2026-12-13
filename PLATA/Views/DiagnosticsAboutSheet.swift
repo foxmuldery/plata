@@ -6,6 +6,8 @@ import UIKit
 /// slotted micro-screws, diamond-knurled toggle switches, and recessed glass readout windows of Ag47.
 struct DiagnosticsAboutSheet: View {
     var detectedLensSummary: String = "13mm · 24mm · 77mm"
+    var isQuickSnapMode = false
+    var onSelectQuickSnap: ((Bool) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var recipeStore: RecipeStore
@@ -324,8 +326,25 @@ struct DiagnosticsAboutSheet: View {
 
     // MARK: - Machined Anodized Hardware Controls Panel (Pure Single Language, Zero RAW/Focal/Volume Bloat)
 
+    @AppStorage(QuickSnapStore.coatingKey) private var coatingEnabled = true
+
     private var hardwareControlsPanel: some View {
         VStack(spacing: 0) {
+            if let onSelectQuickSnap {
+                Picker(l10n.tr("拍摄模式"), selection: Binding(
+                    get: { isQuickSnapMode },
+                    set: { onSelectQuickSnap($0) }
+                )) {
+                    Text(l10n.tr("标准模式")).tag(false)
+                    Text(l10n.tr("快拍模式")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+                panelDivider
+            }
+            knurledToggleRow(title: l10n.tr("光学镀膜目镜"), subtitle: "", isOn: $coatingEnabled)
+            panelDivider
             knurledToggleRow(
                 title: l10n.tr("机械音效"),
                 subtitle: l10n.tr("快门、拨盘与滤镜机械声"),
@@ -580,10 +599,12 @@ struct DiagnosticsAboutSheet: View {
                 Text(title)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(PlataColors.engravedLabel)
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(PlataColors.dimEngraving)
-                    .lineLimit(1)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
             MachinedKnurledToggleSwitch(isOn: isOn)

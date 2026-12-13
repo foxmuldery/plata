@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -198,6 +200,14 @@ fun CameraScreen(
     onOpenFilmCatalog: () -> Unit,
     onOpenFilterCatalog: () -> Unit = {},
     onOpenSuperSnap: () -> Unit,
+    onOpenQuickSnap: () -> Unit,
+    coatedFinderEnabled: Boolean,
+    onToggleCoatedFinder: () -> Unit,
+    coatedFinderSerial: String,
+    coatedFinderShutterCount: Long,
+    coatedFinderRoll: () -> Float,
+    coatedFinderExposureValue: () -> Float,
+    coatedFinderLevel: () -> Boolean,
     onOpenDiagnostics: () -> Unit,
     onRequestCameraPermission: () -> Unit,
     onShutterPressed: () -> Unit,
@@ -211,6 +221,25 @@ fun CameraScreen(
     onRendererCreated: (PlataGLRenderer) -> Unit,
     onGpuRendererDetected: (String) -> Unit
 ) {
+    var showCameraModeSelector by remember { mutableStateOf(false) }
+    @Composable
+    fun FinderMenu() {
+        DropdownMenu(expanded = showCameraModeSelector, onDismissRequest = { showCameraModeSelector = false }) {
+            DropdownMenuItem(
+                text = { Text(tr("快拍模式")) },
+                onClick = { showCameraModeSelector = false; onOpenQuickSnap() }
+            )
+            DropdownMenuItem(
+                text = { Text((if (coatedFinderEnabled) "✓  " else "") + tr("光学镀膜目镜")) },
+                onClick = { onToggleCoatedFinder(); showCameraModeSelector = false }
+            )
+            DropdownMenuItem(
+                text = { Text(tr("设置与诊断")) },
+                onClick = { showCameraModeSelector = false; onOpenDiagnostics() }
+            )
+        }
+    }
+
     var showShutterCurtain by remember { mutableStateOf(false) }
     var isDrawerOpen by remember { mutableStateOf(false) }
     var isEvVernierOpen by remember { mutableStateOf(initialWaistbandOpen) }
@@ -516,13 +545,16 @@ fun CameraScreen(
                             modifier = Modifier
                                 .height(48.dp)
                                 .widthIn(min = 48.dp)
-                                .clickable {
-                                    audio.playFilterClick()
-                                    onOpenDiagnostics()
-                                },
+                                .combinedClickable(
+                                    onClickLabel = tr("快拍模式"),
+                                    onLongClickLabel = tr("设置与诊断"),
+                                    onClick = { audio.playFilterClick(); onOpenQuickSnap() },
+                                    onLongClick = { showCameraModeSelector = true }
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.5.dp)
                         ) {
+                            FinderMenu()
                             CrimsonPilotDot(size = 7.dp, glow = false, concave = true)
                             Text(
                                 text = "Ag47",
@@ -801,7 +833,12 @@ fun CameraScreen(
                                 onRendererCreated = onRendererCreated,
                                 onGpuRendererDetected = onGpuRendererDetected
                             )
-                            ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
+                            if (coatedFinderEnabled) {
+                                OpticalCoatedViewfinderOverlay(
+                                    coatedFinderSerial, coatedFinderShutterCount, coatedFinderRoll,
+                                    coatedFinderExposureValue, coatedFinderLevel, Modifier.fillMaxSize()
+                                )
+                            } else ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
                 if (lockedPreviewLabel != null && hasCameraPermission) {
                     Ag47ProPreviewFloatingPill(
                         label = lockedPreviewLabel,
@@ -1023,14 +1060,17 @@ fun CameraScreen(
             ) {
                 Row(
                     modifier = Modifier
-                        .height(46.dp)
-                        .clickable {
-                            audio.playFilterClick()
-                            onOpenDiagnostics()
-                        },
+                        .height(48.dp).widthIn(min = 48.dp)
+                        .combinedClickable(
+                            onClickLabel = tr("快拍模式"),
+                            onLongClickLabel = tr("设置与诊断"),
+                            onClick = { audio.playFilterClick(); onOpenQuickSnap() },
+                            onLongClick = { showCameraModeSelector = true }
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.5.dp)
                 ) {
+                    FinderMenu()
                     CrimsonPilotDot(size = 7.5.dp, glow = false, concave = true)
                     Text(
                         text = "Ag47",
@@ -1185,7 +1225,12 @@ fun CameraScreen(
                     onGpuRendererDetected = onGpuRendererDetected
                 )
 
-                ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
+                if (coatedFinderEnabled) {
+                                OpticalCoatedViewfinderOverlay(
+                                    coatedFinderSerial, coatedFinderShutterCount, coatedFinderRoll,
+                                    coatedFinderExposureValue, coatedFinderLevel, Modifier.fillMaxSize()
+                                )
+                            } else ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
                 if (lockedPreviewLabel != null && hasCameraPermission) {
                     Ag47ProPreviewFloatingPill(
                         label = lockedPreviewLabel,

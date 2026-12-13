@@ -7,6 +7,84 @@ import XCTest
 
 final class PlataEngineTests: XCTestCase {
     @MainActor
+    func testQuickSnapDurableCountIsolatedCappedAtomicallyResetAndRestored() throws {
+        let suite = "ag47-tests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = QuickSnapStore(defaults: defaults)
+        store.mutate { state in
+            state.recordDurableCapture(quickSnap: false, id: "professional")
+            XCTAssertEqual(state.unreviewedQuickSnapCount, 0)
+            for i in 0..<104 { state.recordDurableCapture(quickSnap: true, id: "quick-" + String(i)) }
+            state.shutterCapInstalled = false
+            state.lastRearFocal = 50
+        }
+        let reloaded = QuickSnapStore(defaults: defaults)
+        XCTAssertEqual(reloaded.state.unreviewedQuickSnapCount, 99)
+        XCTAssertEqual(reloaded.state.totalShutterCount, 105)
+        XCTAssertEqual(reloaded.state.lastQuickSnapID, "quick-103")
+        XCTAssertEqual(reloaded.serial, store.serial)
+        reloaded.mutate { $0.openLatest() }
+        let reviewed = QuickSnapStore(defaults: defaults).state
+        XCTAssertEqual(reviewed.unreviewedQuickSnapCount, 0)
+        XCTAssertEqual(reviewed.totalShutterCount, 105)
+        XCTAssertEqual(reviewed.lastQuickSnapID, "quick-103")
+        XCTAssertEqual(reviewed.lastRearFocal, 50)
+        XCTAssertFalse(reviewed.shutterCapInstalled)
+    }
+
+    func testQuickSnapShutterOnlyFiresBelowTenAndTwistAccumulatesArcTravel() {
+        var tap = QuickSnapShutterGesture()
+        XCTAssertTrue(tap.release(translation: .init(width: 9.99, height: 0)).fire)
+        var canceled = QuickSnapShutterGesture()
+        XCTAssertEqual(canceled.update(translation: .init(width: 10, height: 0)).ticks, 1)
+        XCTAssertFalse(canceled.release(translation: .zero).fire)
+        var boundary = QuickSnapShutterGesture()
+        XCTAssertFalse(boundary.update(translation: .init(width: 41.99, height: 0)).toggleCap)
+        XCTAssertTrue(boundary.update(translation: .init(width: 42, height: 0)).toggleCap)
+        XCTAssertFalse(boundary.release(translation: .init(width: 55, height: 0)).toggleCap)
+        var arc = QuickSnapShutterGesture()
+        XCTAssertFalse(arc.update(translation: .init(width: 14, height: 0)).toggleCap)
+        XCTAssertFalse(arc.update(translation: .init(width: 14, height: 14)).toggleCap)
+        XCTAssertTrue(arc.update(translation: .init(width: 0, height: 14)).toggleCap)
+        XCTAssertFalse(arc.release(translation: .zero).fire)
+    }
+
+    func testQuickSnapLensRailAndDoubleTapShareTheLastRearDetent() {
+        var lens = QuickSnapFocalSelection(isFront: false, lastRear: -1)
+        XCTAssertEqual(lens.detent, 3)
+        lens.select(4)
+        XCTAssertEqual(lens.rearTarget, 50)
+        lens.select(0)
+        XCTAssertTrue(lens.isFront)
+        XCTAssertNil(lens.rearTarget)
+        lens.flip()
+        XCTAssertEqual(lens.detent, 4)
+        lens.flip()
+        XCTAssertEqual(lens.detent, 0)
+        lens.select(2)
+        XCTAssertFalse(lens.isFront)
+        XCTAssertEqual(lens.rearTarget, 28)
+    }
+
+    @MainActor
+    func testCoatedViewfinderWearNightGainAndHorizonHysteresis() {
+        XCTAssertEqual(OpticalCoatedViewfinderOverlay.wearFraction(299), 0)
+        XCTAssertEqual(OpticalCoatedViewfinderOverlay.wearFraction(1_650), 0.5)
+        XCTAssertEqual(OpticalCoatedViewfinderOverlay.wearFraction(4_000), 1)
+        XCTAssertEqual(OpticalCoatedViewfinderOverlay.glassGain(0), 0.5)
+        XCTAssertEqual(OpticalCoatedViewfinderOverlay.glassGain(8), 1)
+        var level = QuickSnapOpticalLevel()
+        XCTAssertFalse(level.update(roll: 0.41))
+        XCTAssertTrue(level.update(roll: 0.4))
+        XCTAssertFalse(level.update(roll: 0.8))
+        XCTAssertFalse(level.update(roll: 0))
+        XCTAssertFalse(level.update(roll: 1.2))
+        XCTAssertTrue(level.update(roll: 0))
+        XCTAssertFalse(level.update(roll: nil))
+    }
+
+    @MainActor
     func testRollWriteFailureAndLateFrameDoNotAdvanceCounter() async throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

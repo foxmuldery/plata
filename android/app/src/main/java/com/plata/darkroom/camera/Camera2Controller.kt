@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 class Camera2Controller(
     private val context: Context,
     private val onPreviewSizeSelected: (Int, Int) -> Unit,
-    private val onTelemetryUpdate: (iso: Int, shutterLabel: String) -> Unit,
+    private val onTelemetryUpdate: (iso: Int, shutterLabel: String, ev: Float) -> Unit,
     private val onCameraError: (String) -> Unit,
     private val onCameraSuspended: (String) -> Unit = {},
     private val onRawDngSaved: (String) -> Unit = {},
@@ -541,6 +541,19 @@ class Camera2Controller(
         applyRepeatingPreviewRequest()
     }
 
+    @Volatile private var quickSnapEnabled = false
+    @Volatile private var quickSnapZoom = 1f
+    @Volatile var lastMeteredExposureValue = 7f
+        private set
+
+    fun setQuickSnap(enabled: Boolean, zoomRatio: Float = 1f) {
+        if (quickSnapEnabled == enabled && quickSnapZoom == zoomRatio) return
+        quickSnapZoom = zoomRatio
+        quickSnapEnabled = enabled
+        if (enabled) isVirtualNDActive = false
+        applyRepeatingPreviewRequest()
+    }
+
     fun updateZoomRatio(ratio: Float) {
         activeZoomRatio = ratio.coerceIn(zoomRatioRange.lower, zoomRatioRange.upper.coerceAtMost(10.0f))
         applyRepeatingPreviewRequest()
@@ -664,6 +677,27 @@ class Camera2Controller(
     }
 
     private fun configureAeAndFlash(builder: CaptureRequest.Builder, forStillCapture: Boolean) {
+        if (quickSnapEnabled) {
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+            builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
+            builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, 0)
+            builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
+            val ratio = if (isFrontCamera) 1f else quickSnapZoom
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, ratio.coerceIn(zoomRatioRange.lower, zoomRatioRange.upper))
+            } else {
+                sensorActiveArray?.let { array ->
+                    val safeRatio = ratio.coerceAtLeast(1f)
+                    val w = (array.width() / safeRatio / 2f).toInt().coerceAtLeast(1)
+                    val h = (array.height() / safeRatio / 2f).toInt().coerceAtLeast(1)
+                    builder.set(CaptureRequest.SCALER_CROP_REGION, Rect(
+                        array.centerX() - w, array.centerY() - h, array.centerX() + w, array.centerY() + h
+                    ))
+                }
+            }
+            return
+        }
         val targetDiopters = superSnapFocusDiopters ?: snapFocusMode.diopters
         if (targetDiopters != null && minFocusDistanceDiopters > 0.01f) {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
@@ -772,6 +806,10 @@ class Camera2Controller(
                 lastLiveIso = iso
                 val expNs = result.get(TotalCaptureResult.SENSOR_EXPOSURE_TIME) ?: 2_000_000L
                 lastExposureTimeNs = expNs
+                val aperture = result.get(TotalCaptureResult.LENS_APERTURE)?.takeIf { it > 0f } ?: 1.8f
+                lastMeteredExposureValue = kotlin.math.log2(
+                    aperture * aperture * 1_000_000_000f / expNs.coerceAtLeast(1L) * 100f / iso.coerceAtLeast(1)
+                )
                 if (shutterSpeedMode == ShutterSpeedMode.AUTO) {
                     lastAutoIsoBaseline = iso.coerceAtLeast(25)
                     lastAutoExpBaselineNs = expNs.coerceAtLeast(100_000L)
@@ -784,7 +822,7 @@ class Camera2Controller(
                     val denom = (1.0 / secs.coerceAtLeast(1e-5)).roundToInt().coerceAtLeast(1)
                     "1/${denom}s"
                 }
-                onTelemetryUpdate(iso, shutterLabel)
+                onTelemetryUpdate(iso, shutterLabel, lastMeteredExposureValue)
             }
         }
 
