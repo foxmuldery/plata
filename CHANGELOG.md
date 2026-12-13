@@ -2,6 +2,25 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0 (Build 61) · Android v2.9.26 (Build 69)] - 2026-12-13（`b7a3f8b` · Tag `android-v2.9.26-b69` / `android-free-v2.9.26-b69`）
+
+### 极简快拍模式 v2.0、5 层镀膜光学视窗、8 支银盐胶卷深度风格化与设置模式持久化
+
+- **极简快拍模式 v2.0（QuickSnap v2.0）与 5 层镀膜光学视窗（`7d58868` / `b7a3f8b`）**
+  - 快拍工业外壳升级至 Round 5 高精度离线 Cycles 3D CAD 工业渲染资产，统一隐藏顶部状态栏，Android 开启 `LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES` 全画幅沉浸延伸至挖孔区，顶部机身比例自然舒展。
+  - A 面标准模式取景框收紧至 `5.5pt` 极细零漏光三层哑光精密金属边框（`rOuter = 11pt`），彻底消除四角边缘渗光；A/B 双面取景窗统一搭载实时 3D 弧面镀膜光学目镜玻璃着色器（`quicksnapOpticalGlassPBR` / `OPTICAL_GLASS_AGSL`），呈现克制的四角弧面镜片反光与内檐微景深。
+- **后台设置页拍摄模式持久化切换（`40e04c8`）**
+  - iOS 与 Android 后台设置页顶部新增硬件风格双态分段开关（`标准模式` / `快拍模式`），独立持久化记忆（`UserDefaults` / `SharedPreferences`），冷启动直接进入上次选定模式，切回主界面时无缝生效。
+- **8 支银盐胶卷全系深度风格化改造（`24ff171`）**
+  - 重构全套 8 支黑白胶卷的感光特性曲线、影调肩趾部、微颗粒结构与 7 枚光学滤镜矩阵（全部 56 组胶卷 × 滤镜组合），拉大各卷种视觉辨识度与暗房冲印张力，双端金属管线/GLSL 管线保持数值对齐。
+- **验证门禁全绿（`b7a3f8b`）**
+  - iOS `PLATATests`（iPhone 16 Pro）**74/74 PASS**；Android 三风味单元测试与编译 `DirectDebug` **92/92** / `DirectFreeDebug` **92/92** / `PlayDebug` **92/92**；交付回归测试 `scripts/test_delivery.py` **7/7 PASS**；全量 diff 零第三方品牌词命中。
+- **双端正式发版与三源同步**
+  - **iOS `1.0 (Build 61)`**（Build ID `42d98271-494d-491e-a959-4f7288662a3f`，`Ag47.ipa` `8,976,703 B`）：已上传并进入 TestFlight 内部测试组「PLATA 内部测试」（`VALID` / `IN_BETA_TESTING`），同时更新中英文更新日志并提交外部「公测」组 Beta 审核（`WAITING_FOR_BETA_REVIEW`）；App Store 首发 `1.0 (Build 56)` 保持 `PENDING_DEVELOPER_RELEASE` 未触碰。
+  - **Android 收费正式轨 `v2.9.26 (Build 69)`**（Tag `android-v2.9.26-b69`，GitHub `Latest`）：`Ag47-Android-v2.9.26-Build69.apk`（`15,477,801 B`，APK SHA-256 `54fade05a0fdddd25490ca5e49717ebe813a0191eb5fb53f8331065d0e007729`，含 `b65/b66 → b69` 2 档增量补丁），北京 TOS `ag47/ota/pro/` + GitHub + Cloudflare 三源同步。
+  - **Android 免费内测/公测轨 `v2.9.26 (Build 69)`**（Tag `android-free-v2.9.26-b69`，`--latest=false`）：`Ag47-Android-free-v2.9.26-Build69.apk`（`15,477,801 B`，APK SHA-256 `685aa5d94cadd454dd8bbc695e177246e2eb965e9a2250d6d207260a41bb37e4`，含 `b57–b64/b66/b67 → b69` 10 档增量补丁），北京 TOS `ag47/ota/latest.json(.sig)` 与 Cloudflare `/ota/android/latest.json` 隔离同步。
+  - **官网 `https://ag47.foxlaoy.com/`**（Worker `c3231a30-cc30-44f9-b354-0d8dbad4a1f7`）及主干 `scripts/android_public.json` 同步切换至正式收费版 `v2.9.26 Build 69`。
+
 ## [iOS 1.0 (Build 59) · Android v2.9.23 (Build 66)] - 2026-12-13（`4d7588e` / `31e702b` · Tag `android-v2.9.23-b66` / `android-free-v2.9.23-b66`）
 
 ### INFRA 400 暗光修复、双轨 OTA 加固与双端内存收口
