@@ -189,16 +189,17 @@ internal object QuickSnapHardwareShaders {
             float tight = min(size.x, size.y);
             if (tight < 64.0) { return half4(0.0); }
 
-            float s1 = min(8.0, tight * 0.032);
-            float s2 = min(7.5, tight * 0.030);
-            float s3 = min(7.0, tight * 0.028);
+            // Ultra-slim precision 3-step machined optical rim for Pro camera (~5.5dp side/top!)
+            float s1 = min(2.0, tight * 0.0076);
+            float s2 = min(1.8, tight * 0.0068);
+            float s3 = min(1.7, tight * 0.0064);
             float sideWall = s1 + s2 + s3;
-            float bottomExtra = min(4.8, tight * 0.017);
+            float bottomExtra = min(5.0, tight * 0.017);
 
-            float rOuter = min(32.0, tight * 0.115);
-            float rStep2 = max(12.0, rOuter - s1 * 0.92);
-            float rStep3 = max(10.0, rStep2 - s2 * 0.92);
-            float rGlass = max(8.0,  rStep3 - s3 * 0.85);
+            float rOuter = min(11.0, tight * 0.038);
+            float rStep2 = max(7.0,  rOuter - s1 * 0.92);
+            float rStep3 = max(5.5,  rStep2 - s2 * 0.92);
+            float rGlass = max(4.5,  rStep3 - s3 * 0.85);
 
             float2 center = size * 0.5;
             float2 halfBox = size * 0.5;
@@ -207,10 +208,14 @@ internal object QuickSnapHardwareShaders {
 
             float dOuter = sdRoundBox(position - center, halfBox, rOuter);
             float dGlass = sdRoundBox(position - openCenter, openHalf, rGlass);
-            float outerAlpha = 1.0 - smoothstep(-0.6, 0.45, dOuter);
-            float innerMask  = smoothstep(-0.55, 0.55, dGlass);
-            float alpha = outerAlpha * innerMask;
-            if (alpha <= 0.002) { return half4(0.0); }
+            float innerMask = smoothstep(-0.55, 0.55, dGlass);
+            if (innerMask <= 0.002) { return half4(0.0); }
+
+            // Seal all 4 outer corner spandrels with 100% opaque camera-well black so live preview NEVER leaks!
+            float spandrelBlend = smoothstep(-0.55, 0.45, dOuter);
+            if (spandrelBlend >= 0.998) {
+                return half4(0.016, 0.016, 0.020, 1.0);
+            }
 
             float2 s2Half = halfBox - float2(s1);
             float2 s3Half = halfBox - float2(s1 + s2);
@@ -220,54 +225,142 @@ internal object QuickSnapHardwareShaders {
             float2 g2D;
             float slope = 0.0;
             float3 albedo;
-            float roughness = 0.42;
-            float metallic = 0.44;
+            float roughness = 0.36;
+            float metallic = 0.54;
             float ao = 1.0;
 
             if (dStep2 >= 0.0) {
                 float u = -dOuter;
                 g2D = gradRoundBox(position - center, halfBox, rOuter);
-                slope = terraceSlope(u, s1, 2.35, 1.55);
-                albedo = float3(0.145, 0.146, 0.150);
-                roughness = 0.36;
-                metallic = 0.48;
+                slope = terraceSlope(u, s1, 0.72, 1.35);
+                albedo = float3(0.160, 0.162, 0.168);
+                roughness = 0.30;
+                metallic = 0.58;
 
-                float crestMask = exp(-pow((u - 1.55) / 1.05, 2.0));
-                float cornerAffinity = smoothstep(0.15, 0.85, abs(g2D.x * g2D.y) * 2.2 + 0.32);
-                float brassAmt = crestMask * cornerAffinity * (0.38 + 0.62 * clamp(uWear, 0.0, 1.0));
-                albedo = mix(albedo, float3(0.76, 0.65, 0.43), brassAmt * 0.88);
+                float crestMask = exp(-pow((u - 0.60) / 0.42, 2.0));
+                float cornerAffinity = smoothstep(0.15, 0.85, abs(g2D.x * g2D.y) * 2.2 + 0.25);
+                float brassAmt = crestMask * cornerAffinity * (0.36 + 0.64 * clamp(uWear, 0.0, 1.0));
+                albedo = mix(albedo, float3(0.76, 0.64, 0.42), brassAmt * 0.82);
                 metallic = mix(metallic, 0.92, brassAmt);
-                roughness = mix(roughness, 0.24, brassAmt);
-                ao *= mix(0.28, 1.0, smoothstep(0.0, 1.65, dStep2));
+                roughness = mix(roughness, 0.22, brassAmt);
+                ao *= mix(0.28, 1.0, smoothstep(0.0, 0.75, dStep2));
             } else if (dStep3 >= 0.0) {
                 float u = -dStep2;
                 g2D = gradRoundBox(position - center, s2Half, rStep2);
-                slope = terraceSlope(u, s2, 2.1, 1.25);
-                albedo = float3(0.105, 0.106, 0.110);
-                roughness = 0.43;
-                metallic = 0.42;
-                ao *= mix(0.18, 1.0, smoothstep(0.0, 1.9, u));
-                ao *= mix(0.24, 1.0, smoothstep(0.0, 1.5, dStep3));
+                slope = terraceSlope(u, s2, 0.65, 1.10);
+                albedo = float3(0.112, 0.114, 0.118);
+                roughness = 0.36;
+                metallic = 0.46;
+                ao *= mix(0.22, 1.0, smoothstep(0.0, 0.80, u));
+                ao *= mix(0.26, 1.0, smoothstep(0.0, 0.70, dStep3));
             } else {
                 float u = -dStep3;
                 float localW = max(s3, u + max(0.0, dGlass));
                 g2D = gradRoundBox(position - openCenter, openHalf, rGlass);
-                slope = terraceSlope(u, localW, 1.9, 0.95);
-                albedo = float3(0.068, 0.069, 0.072);
-                roughness = 0.52;
-                metallic = 0.34;
-                ao *= mix(0.16, 1.0, smoothstep(0.0, 2.1, u));
-                ao *= mix(0.55, 1.0, smoothstep(0.0, 1.4, dGlass));
+                slope = terraceSlope(u, localW, 0.62, 0.88);
+                albedo = float3(0.068, 0.070, 0.074);
+                roughness = 0.48;
+                metallic = 0.36;
+                ao *= mix(0.20, 1.0, smoothstep(0.0, 0.85, u));
+                ao *= mix(0.50, 1.0, smoothstep(0.0, 0.75, dGlass));
             }
 
-            float2 bead = beadNormal2D(position, 0.95, 0.065);
+            float2 bead = beadNormal2D(position, 1.15, 0.045);
             float3 N = normalize(float3(g2D.x * slope + bead.x, g2D.y * slope + bead.y, 1.0));
             float3 col = shadePBR(N, albedo, metallic, roughness, ao, uTiltX);
-            float glassRim = exp(-pow((dGlass - 0.6) / 0.85, 2.0));
-            col += float3(0.88, 0.90, 0.94) * (0.14 * glassRim);
+            float cornerAccent = smoothstep(0.15, 0.85, abs(g2D.x * g2D.y) * 2.4);
+            float glassRim = exp(-pow((dGlass - 0.5) / 0.65, 2.0)) * (0.04 + 0.10 * cornerAccent);
+            col += float3(0.88, 0.93, 0.98) * glassRim;
 
-            float3 outRGB = clamp(col, 0.0, 1.0) * alpha;
-            return half4(half3(outRGB), half(alpha));
+            float3 sealedCol = mix(clamp(col, 0.0, 1.0), float3(0.016, 0.016, 0.020), spandrelBlend);
+            return half4(half3(sealedCol * innerMask), half(innerMask));
+        }
+    """
+
+    const val OPTICAL_GLASS_AGSL = COMMON_PBR + """
+        uniform float2 uSize;
+        uniform float uDensity;
+        uniform float4 uOpeningRect;
+        uniform float uRGlass;
+        uniform float uTiltX;
+        uniform float uGain;
+
+        half4 main(float2 fragCoord) {
+            float2 position = fragCoord / max(uDensity, 1.0);
+            float2 openCenter = uOpeningRect.xy + uOpeningRect.zw * 0.5;
+            float2 openHalf   = max(uOpeningRect.zw * 0.5, float2(12.0));
+            float2 dPos = position - openCenter;
+            float dGlass = sdRoundBox(dPos, openHalf, uRGlass);
+            if (dGlass >= 0.5) { return half4(0.0); }
+
+            float insideAA = 1.0 - smoothstep(-0.8, 0.35, dGlass);
+            float distIn = max(0.0, -dGlass);
+            float2 p = dPos / openHalf;
+            float pr = length(p);
+            float g = clamp(uGain, 0.45, 1.0);
+
+            float dTop   = max(0.0, position.y - uOpeningRect.y);
+            float dBot   = max(0.0, (uOpeningRect.y + uOpeningRect.w) - position.y);
+            float dLeft  = max(0.0, position.x - uOpeningRect.x);
+            float dRight = max(0.0, (uOpeningRect.x + uOpeningRect.z) - position.x);
+
+            float shTop   = exp(-dTop / 8.0) * 0.42;
+            float shLeft  = exp(-dLeft / 6.5) * 0.32;
+            float shBot   = exp(-dBot / 4.2) * 0.18;
+            float shRight = exp(-dRight / 4.2) * 0.16;
+            float seatCrevice = exp(-distIn / 1.15) * 0.38;
+            float cornerMaskAll = smoothstep(0.32, 0.90, abs(p.x) * abs(p.y) * 1.48);
+            float cornerVig = smoothstep(0.82, 1.38, pr) * 0.22;
+            float darkAlpha = clamp(max(max(shTop, shLeft), max(shBot, shRight)) + seatCrevice * 0.48 + cornerVig, 0.0, 0.68);
+
+            float bowlCurve = 0.55;
+            float2 lensSlope = -p * (bowlCurve * (0.45 + 0.55 * smoothstep(0.25, 1.0, pr)));
+            float nz = sqrt(max(0.20, 1.0 - dot(lensSlope, lensSlope)));
+            float3 Nlens = normalize(float3(lensSlope.x, lensSlope.y, nz));
+            float3 V = float3(0.0, 0.0, 1.0);
+            float3 Lkey = normalize(float3(-0.52 + uTiltX * 0.30, -0.60, 0.61));
+            float3 R = reflect(-V, Nlens);
+
+            float rimZone = smoothstep(0.76, 1.18, pr);
+            float fresnel = pow(1.0 - max(dot(Nlens, V), 0.0), 2.3);
+
+            // Subtle corner-weighted glass refraction bevel (NOT a bright full-perimeter ring!)
+            float2 gOut = gradRoundBox(dPos, openHalf, uRGlass);
+            float edgeBand = exp(-pow((distIn - 1.8) / 0.95, 2.0));
+            float cornerRimGate = 0.10 + 0.90 * cornerMaskAll;
+            float lowerRightCatch = smoothstep(-0.10, 0.85, dot(gOut, normalize(float2(0.55 - uTiltX * 0.22, 0.82))));
+            float upperLeftCatch  = smoothstep(0.20, 0.92, dot(gOut, normalize(float2(-0.62 + uTiltX * 0.20, -0.78))));
+            float3 thickGlassRim = float3(0.86, 0.95, 1.00) * (edgeBand * cornerRimGate * (0.14 * lowerRightCatch + 0.09 * upperLeftCatch) * g);
+            float innerRefractLine = exp(-pow((distIn - 3.6) / 0.72, 2.0)) * cornerMaskAll * lowerRightCatch * 0.055 * g;
+            thickGlassRim += float3(0.76, 0.91, 1.00) * innerRefractLine;
+
+            // Whisper-light curved upper-left meniscus reflection confined strictly to corners
+            float2 ulFocus = float2(-1.14 + uTiltX * 0.14, -1.18);
+            float ulDist = length((p - ulFocus) * float2(0.88, 1.02));
+            float ulCornerMask = smoothstep(0.42, 0.98, -(p.x * 0.65 + p.y * 0.75)) * cornerMaskAll;
+            float ulArc = smoothstep(0.72, 0.48, ulDist) * smoothstep(0.26, 0.48, ulDist);
+            float ulMeniscus = ulArc * ulCornerMask * (0.065 * g);
+            float ulGlint = exp(-pow((ulDist - 0.46) / 0.062, 2.0)) * ulCornerMask * (0.085 * g);
+            float3 meniscusCol = float3(0.93, 0.97, 1.00) * (ulMeniscus + ulGlint);
+
+            // Subtle 4-corner multi-coated AR interference sheen
+            float concaveSpec = pow(max(dot(R, Lkey), 0.0), 6.5) * rimZone * cornerMaskAll * 0.11 * g;
+            float3 arTintUL = mix(float3(0.95, 0.40, 0.70), float3(0.32, 0.88, 0.75), smoothstep(0.78, 1.20, pr));
+            float3 arTintLR = mix(float3(0.34, 0.86, 0.76), float3(1.00, 0.68, 0.38), smoothstep(0.80, 1.22, pr));
+            float3 arTintURLL = float3(0.42, 0.76, 0.96);
+            float ulCorner = smoothstep(0.44, 0.98, -p.x) * smoothstep(0.44, 0.98, -p.y);
+            float lrCorner = smoothstep(0.42, 0.98,  p.x) * smoothstep(0.42, 0.98,  p.y);
+            float urCorner = smoothstep(0.48, 0.99,  p.x) * smoothstep(0.48, 0.99, -p.y);
+            float llCorner = smoothstep(0.48, 0.99, -p.x) * smoothstep(0.48, 0.99,  p.y);
+            float arArcUL = exp(-pow((pr - 1.06 + uTiltX * 0.05) / 0.12, 2.0)) * ulCorner * 0.105 * g;
+            float arArcLR = exp(-pow((pr - 1.04 - uTiltX * 0.05) / 0.13, 2.0)) * lrCorner * 0.120 * g;
+            float arArcOpp = exp(-pow((pr - 1.08) / 0.11, 2.0)) * (urCorner + llCorner) * 0.055 * g;
+            float3 arCol = arTintUL * arArcUL + arTintLR * (arArcLR + concaveSpec * 0.70) + arTintURLL * arArcOpp + float3(0.88, 0.95, 1.00) * (concaveSpec * 0.32 * fresnel);
+
+            float3 lightRGB = clamp(thickGlassRim + meniscusCol + arCol, 0.0, 0.85);
+            float lightLuma = max(lightRGB.r, max(lightRGB.g, lightRGB.b));
+            float outAlpha = clamp(darkAlpha + lightLuma * (1.0 - darkAlpha * 0.55), 0.0, 0.92) * insideAA;
+            return half4(half3(lightRGB * insideAA), half(outAlpha));
         }
     """
 

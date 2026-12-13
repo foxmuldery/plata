@@ -1138,7 +1138,7 @@ struct CameraScreenView: View {
                     }
                 }
                 .aspectRatio(effectiveFormat.ratio, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: opticalCoatingEnabled ? 11 : 8, style: .continuous))
                 .frame(maxWidth: geo.size.width - 14, maxHeight: geo.size.height - 10)
 
                 // Physical optical collision warning (e.g. ORTHO 100 red-blind emulsion x R25 deep red filter)

@@ -781,12 +781,17 @@ fun CameraScreen(
                         } else {
                             (maxWidth / targetRatio).coerceAtMost(maxHeight)
                         }
+                        val finderShape = RoundedCornerShape(if (coatedFinderEnabled) 11.dp else 8.dp)
                         Box(
                             modifier = Modifier
                                 .size(width = fitW, height = fitH)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(finderShape)
                                 .background(PlataColors.ChassisRecessed)
-                                .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                                .then(
+                                    if (!coatedFinderEnabled) {
+                                        Modifier.border(0.8.dp, Color.White.copy(alpha = 0.16f), finderShape)
+                                    } else Modifier
+                                )
                                 .pointerInput(isDrawerOpen, isEvVernierOpen) {
                                     detectTapGestures(
                                         onTap = { tapOffset ->
@@ -1172,12 +1177,17 @@ fun CameraScreen(
             } else {
                 (maxWidth / targetRatio).coerceAtMost(maxHeight)
             }
+            val finderShape = RoundedCornerShape(if (coatedFinderEnabled) 11.dp else 8.dp)
             Box(
                 modifier = Modifier
                     .size(width = fitW, height = fitH)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(finderShape)
                     .background(PlataColors.ChassisRecessed)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                    .then(
+                        if (!coatedFinderEnabled) {
+                            Modifier.border(0.75.dp, Color.White.copy(alpha = 0.16f), finderShape)
+                        } else Modifier
+                    )
                     .pointerInput(isDrawerOpen, isEvVernierOpen) {
                         detectTapGestures(
                             onTap = { tapOffset ->

@@ -220,16 +220,30 @@ internal fun QuickSnapScreen(
     val latestFlip by rememberUpdatedState { onSelectFocal(focal.flip()) }
     val view = LocalView.current
 
-    // Full-bleed hardware immersion: hide system status bar inside QuickSnap, cleanly restore on exit to Pro mode.
+    // Full-bleed hardware immersion: hide system status bar & extend anodized chassis into display cutout inside QuickSnap,
+    // cleanly restoring previous cutout mode and status bar on exit to Pro mode.
     DisposableEffect(view) {
         val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
             .filterIsInstance<Activity>()
             .firstOrNull()?.window
+        val prevCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && window != null) {
+            window.attributes.layoutInDisplayCutoutMode
+        } else null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && window != null) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.hide(WindowInsetsCompat.Type.statusBars())
         onDispose {
             controller?.show(WindowInsetsCompat.Type.statusBars())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && window != null && prevCutoutMode != null) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode = prevCutoutMode
+                }
+            }
         }
     }
 

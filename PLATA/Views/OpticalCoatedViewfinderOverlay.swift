@@ -90,170 +90,45 @@ struct OpticalCoatedViewfinderOverlay: View {
         let clampedWear = min(max(wear, 0), 1)
         GeometryReader { geo in
             let size = geo.size
+            let tight = min(size.width, size.height)
+            let s1 = min(2.0, tight * 0.0076)
+            let s2 = min(1.8, tight * 0.0068)
+            let s3 = min(1.7, tight * 0.0064)
+            let sideWall: CGFloat = useCyclesHousing ? (size.width * 0.0829) : (s1 + s2 + s3)
+            let topWall: CGFloat = useCyclesHousing ? (size.height * 0.0882) : sideWall
+            let botWall: CGFloat = useCyclesHousing ? (size.height * 0.1144) : (sideWall + min(5.0, tight * 0.017))
+            let opening = CGRect(
+                x: sideWall,
+                y: topWall,
+                width: max(24, size.width - sideWall * 2),
+                height: max(24, size.height - topWall - botWall)
+            )
+            let rOuter = min(11.0, tight * 0.038)
+            let rStep2 = max(7.0, rOuter - s1 * 0.92)
+            let rStep3 = max(5.5, rStep2 - s2 * 0.92)
+            let rGlass: CGFloat = useCyclesHousing ? max(8, size.width * 0.038) : max(4.5, rStep3 - s3 * 0.85)
+
             ZStack {
-                // Interior glass optics (Layers 2a vignette, 1 inner cast shadows, 3 meniscus glow, 4 corner multi-coating).
-                Canvas { context, size in
-                    let tight = min(size.width, size.height)
-                    guard tight > 72 else { return }
-                    let bounds = CGRect(origin: .zero, size: size)
-
-                    let sideWall: CGFloat = useCyclesHousing ? (size.width * 0.0829) : (min(8.0, tight * 0.032) + min(7.5, tight * 0.030) + min(7.0, tight * 0.028))
-                    let topWall: CGFloat = useCyclesHousing ? (size.height * 0.0882) : sideWall
-                    let botWall: CGFloat = useCyclesHousing ? (size.height * 0.1144) : (sideWall + min(4.8, tight * 0.017))
-                    let opening = CGRect(
-                        x: bounds.minX + sideWall,
-                        y: bounds.minY + topWall,
-                        width: max(24, bounds.width - sideWall * 2),
-                        height: max(24, bounds.height - topWall - botWall)
-                    )
-                    let rGlass: CGFloat = useCyclesHousing ? max(8, size.width * 0.038) : max(8, max(10, max(12, min(32, tight * 0.115) - min(8.0, tight * 0.032) * 0.92) - min(7.5, tight * 0.030) * 0.92) - min(7.0, tight * 0.028) * 0.85)
-                    let glassPath = Path(roundedRect: opening, cornerRadius: rGlass)
-
-                    // Preview-only optical chamber layers — never mixed into rendered JPEG/DNG/Darkroom outputs.
-                    var chamber = context
-                    chamber.clip(to: glassPath)
-
-                    // Layer 2a: 4-corner radial cosine vignette (center 80% pure).
-                    let vignetteR = tight * 0.44
-                    for corner in [
-                        CGPoint(x: opening.minX, y: opening.minY),
-                        CGPoint(x: opening.maxX, y: opening.minY),
-                        CGPoint(x: opening.minX, y: opening.maxY),
-                        CGPoint(x: opening.maxX, y: opening.maxY)
-                    ] {
-                        chamber.fill(
-                            glassPath,
-                            with: .radialGradient(
-                                Gradient(stops: [
-                                    .init(color: .black.opacity(0.20), location: 0.0),
-                                    .init(color: .black.opacity(0.09), location: 0.46),
-                                    .init(color: .clear, location: 1.0)
-                                ]),
-                                center: corner,
-                                startRadius: 0,
-                                endRadius: vignetteR
+                // Physical 3D Curved Optical Eyepiece Glass Shader (concave meniscus reflections, thick-glass edge refraction,
+                // deep recessed baffle shadow & Fresnel multi-coated AR interference — 100% preview-only!)
+                if tight > 72 {
+                    Rectangle()
+                        .fill(.black)
+                        .colorEffect(
+                            ShaderLibrary.quicksnapOpticalGlassPBR(
+                                .float2(Float(size.width), Float(size.height)),
+                                .float4(Float(opening.minX), Float(opening.minY), Float(opening.width), Float(opening.height)),
+                                .float(Float(rGlass)),
+                                .float(Float(tilt)),
+                                .float(Float(gain))
                             )
                         )
-                    }
-
-                    // Layer 1 (inner depth): Deep feathered recessed baffle cast shadow on all 4 sides of the glass.
-                    let shadowTop = min(19, opening.height * 0.17)
-                    let shadowBot = min(14, opening.height * 0.13)
-                    let shadowSide = min(16, opening.width * 0.15)
-                    chamber.fill(
-                        glassPath,
-                        with: .linearGradient(
-                            Gradient(colors: [.black.opacity(0.58), .black.opacity(0.20), .clear]),
-                            startPoint: CGPoint(x: opening.midX, y: opening.minY),
-                            endPoint: CGPoint(x: opening.midX, y: opening.minY + shadowTop)
-                        )
-                    )
-                    chamber.fill(
-                        glassPath,
-                        with: .linearGradient(
-                            Gradient(colors: [.black.opacity(0.38), .clear]),
-                            startPoint: CGPoint(x: opening.midX, y: opening.maxY),
-                            endPoint: CGPoint(x: opening.midX, y: opening.maxY - shadowBot)
-                        )
-                    )
-                    chamber.fill(
-                        glassPath,
-                        with: .linearGradient(
-                            Gradient(colors: [.black.opacity(0.46), .clear]),
-                            startPoint: CGPoint(x: opening.minX, y: opening.midY),
-                            endPoint: CGPoint(x: opening.minX + shadowSide, y: opening.midY)
-                        )
-                    )
-                    chamber.fill(
-                        glassPath,
-                        with: .linearGradient(
-                            Gradient(colors: [.black.opacity(0.34), .clear]),
-                            startPoint: CGPoint(x: opening.maxX, y: opening.midY),
-                            endPoint: CGPoint(x: opening.maxX - shadowSide, y: opening.midY)
-                        )
-                    )
-
-                    // Layer 3: Soft, feathered curved spherical meniscus sky glow in upper-left glass corner (Screen, ±6pt parallax).
-                    var grazing = chamber
-                    grazing.blendMode = .screen
-                    grazing.translateBy(x: -6 * tilt, y: 2 * tilt)
-                    let meniscusCenter = CGPoint(x: opening.minX + opening.width * 0.08, y: opening.minY + opening.height * 0.06)
-                    grazing.fill(
-                        glassPath,
-                        with: .radialGradient(
-                            Gradient(stops: [
-                                .init(color: .white.opacity(0.085 * gain), location: 0.00),
-                                .init(color: .white.opacity(0.042 * gain), location: 0.35),
-                                .init(color: .clear, location: 1.00)
-                            ]),
-                            center: meniscusCenter,
-                            startRadius: 2,
-                            endRadius: tight * 0.28
-                        )
-                    )
-
-                    // Layer 4: Multi-coated interference iridescence strictly masked to top-left & bottom-right 16% corner arcs (center 80% strictly 0%).
-                    let cornerExtent = tight * 0.165
-                    for (corner, sign) in [
-                        (CGPoint(x: opening.minX, y: opening.minY), CGFloat(1)),
-                        (CGPoint(x: opening.maxX, y: opening.maxY), CGFloat(-1))
-                    ] {
-                        var coating = chamber
-                        coating.blendMode = .screen
-                        coating.translateBy(x: -9 * tilt, y: -3 * tilt)
-
-                        let washCenter = CGPoint(x: corner.x + sign * cornerExtent * 0.18, y: corner.y + sign * cornerExtent * 0.18)
-                        coating.fill(
-                            glassPath,
-                            with: .radialGradient(
-                                Gradient(stops: [
-                                    .init(color: Self.magenta.opacity(0.12 * gain), location: 0.00),
-                                    .init(color: Self.amber.opacity(0.10 * gain), location: 0.36),
-                                    .init(color: Self.jade.opacity(0.07 * gain), location: 0.66),
-                                    .init(color: .clear, location: 1.00)
-                                ]),
-                                center: washCenter,
-                                startRadius: 1,
-                                endRadius: cornerExtent * 1.15
-                            )
-                        )
-
-                        let maskRect = CGRect(
-                            x: corner.x - (sign > 0 ? cornerExtent * 0.20 : cornerExtent * 1.15),
-                            y: corner.y - (sign > 0 ? cornerExtent * 0.20 : cornerExtent * 1.15),
-                            width: cornerExtent * 1.35,
-                            height: cornerExtent * 1.35
-                        )
-                        coating.clip(to: Path(ellipseIn: maskRect))
-                        var arc = Path()
-                        arc.addArc(
-                            center: CGPoint(x: corner.x - sign * cornerExtent * 0.12, y: corner.y - sign * cornerExtent * 0.12),
-                            radius: cornerExtent * 0.82,
-                            startAngle: .degrees(sign > 0 ? 4 : 184),
-                            endAngle: .degrees(sign > 0 ? 86 : 266),
-                            clockwise: false
-                        )
-                        coating.stroke(
-                            arc,
-                            with: .linearGradient(
-                                Gradient(stops: [
-                                    .init(color: .clear, location: 0.0),
-                                    .init(color: Self.magenta.opacity(0.095 * gain), location: 0.25),
-                                    .init(color: Self.amber.opacity(0.09 * gain), location: 0.55),
-                                    .init(color: Self.jade.opacity(0.078 * gain), location: 0.82),
-                                    .init(color: .clear, location: 1.0)
-                                ]),
-                                startPoint: CGPoint(x: corner.x + sign * cornerExtent, y: corner.y),
-                                endPoint: CGPoint(x: corner.x, y: corner.y + sign * cornerExtent)
-                            ),
-                            style: StrokeStyle(lineWidth: min(11, cornerExtent * 0.26), lineCap: .round)
-                        )
-                    }
+                        .allowsHitTesting(false)
                 }
 
-                // Layer 1 (3-Step Molded Recessed Housing):
+                // Layer 1 (3-Step Machined Recessed Housing):
                 // QuickSnap B-Side uses Cycles 3D raytraced housing (qs_bezel_3d) overlaid without altering layout bounds;
-                // A-Side Pro Camera uses aspect-adaptive Metal 2.5D SDF PBR shader (quicksnapBezelPBR).
+                // A-Side Pro Camera uses slim precision zero-leak Metal 2.5D SDF PBR shader (quicksnapBezelPBR).
                 if useCyclesHousing {
                     Color.clear
                         .overlay {
@@ -277,23 +152,13 @@ struct OpticalCoatedViewfinderOverlay: View {
 
                 // Layer 5: Floating bright-line frame (1.9pt #EEF0F4 @ 84%, R6, soft glow, ±1.5pt parallax) + bold horizon pins.
                 Canvas { context, size in
-                    let tight = min(size.width, size.height)
                     guard tight > 72 else { return }
-                    let sideWall: CGFloat = useCyclesHousing ? (size.width * 0.0829) : (min(8.0, tight * 0.032) + min(7.5, tight * 0.030) + min(7.0, tight * 0.028))
-                    let topWall: CGFloat = useCyclesHousing ? (size.height * 0.0882) : sideWall
-                    let botWall: CGFloat = useCyclesHousing ? (size.height * 0.1144) : (sideWall + min(4.8, tight * 0.017))
-                    let opening = CGRect(
-                        x: sideWall,
-                        y: topWall,
-                        width: max(24, size.width - sideWall * 2),
-                        height: max(24, size.height - topWall - botWall)
-                    )
 
                     var brightLineCtx = context
                     brightLineCtx.translateBy(x: -1.5 * tilt, y: 0)
-                    let frameInset = min(14, tight * 0.052)
+                    let frameInset = min(13, tight * 0.048)
                     let frameRect = opening.insetBy(dx: frameInset, dy: frameInset)
-                    let leg = min(28, tight * 0.14)
+                    let leg = min(26, tight * 0.13)
                     let cornerR: CGFloat = 6
                     var marks = Path()
                     for (x, y, sx, sy) in [
@@ -339,11 +204,11 @@ struct OpticalCoatedViewfinderOverlay: View {
         }
         .overlay(alignment: .bottom) {
             Text(verbatim: String(format: "MULTI-COATED · SN %04d", serial))
-                .font(.system(size: 9.0, weight: .medium, design: .monospaced))
-                .tracking(0.85)
+                .font(.system(size: useCyclesHousing ? 9.0 : 6.5, weight: .medium, design: .monospaced))
+                .tracking(0.75)
                 .foregroundStyle(Self.serialInk)
                 .shadow(color: .black.opacity(0.95), radius: 0.4, y: -0.5)
-                .padding(.bottom, useCyclesHousing ? 16 : 10)
+                .padding(.bottom, useCyclesHousing ? 16 : 2.2)
         }
         .onChange(of: roll, initial: true) { _, value in
             if level.update(roll: value, flash: hapticEnabled) {

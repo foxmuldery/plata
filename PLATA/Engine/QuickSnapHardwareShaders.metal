@@ -219,7 +219,7 @@ inline float latheBrushedFactor(float2 d, float radius, float twistRad, float li
 }
 
 // ============================================================================
-// 2. VIEWFINDER 3-STEP BEZEL PBR SHADER: True 3D Torus Corner Bevels + Brassing
+// 2A. VIEWFINDER 3-STEP BEZEL PBR SHADER: Slim Architectural CNC Eyepiece + Sealed Outer Corners
 // ============================================================================
 [[ stitchable ]] half4 quicksnapBezelPBR(
     float2 position,
@@ -232,105 +232,199 @@ inline float latheBrushedFactor(float2 d, float radius, float twistRad, float li
     float tight = min(size.x, size.y);
     if (tight < 64.0f) { return half4(0.0h); }
 
-    float s1 = min(8.0f, tight * 0.032f);
-    float s2 = min(7.5f, tight * 0.030f);
-    float s3 = min(7.0f, tight * 0.028f);
+    // Ultra-slim precision 3-step machined optical rim for Pro camera (side/top ~5.5pt -> razor-fine around pro dials!)
+    float s1 = min(2.0f, tight * 0.0076f);
+    float s2 = min(1.8f, tight * 0.0068f);
+    float s3 = min(1.7f, tight * 0.0064f);
     float sideWall = s1 + s2 + s3;
-    float bottomExtra = min(4.8f, tight * 0.017f);
+    float bottomExtra = min(5.0f, tight * 0.017f);
 
-    float rOuter = min(32.0f, tight * 0.115f);
-    float rStep2 = max(12.0f, rOuter - s1 * 0.92f);
-    float rStep3 = max(10.0f, rStep2 - s2 * 0.92f);
-    float rGlass = max(8.0f,  rStep3 - s3 * 0.85f);
+    float rOuter = min(11.0f, tight * 0.038f);
+    float rStep2 = max(7.0f,  rOuter - s1 * 0.92f);
+    float rStep3 = max(5.5f,  rStep2 - s2 * 0.92f);
+    float rGlass = max(4.5f,  rStep3 - s3 * 0.85f);
 
     float2 center = size * 0.5f;
     float2 halfBox = size * 0.5f;
 
-    // Asymmetric inner aperture (wider bottom apron for engraved MULTI-COATED · SN XXXX)
+    // Asymmetric inner aperture (clean bottom shelf for micro-engraved MULTI-COATED · SN XXXX)
     float2 openCenter = float2(size.x * 0.5f, (size.y - bottomExtra) * 0.5f);
     float2 openHalf   = float2(max(12.0f, size.x * 0.5f - sideWall), max(12.0f, (size.y - bottomExtra) * 0.5f - sideWall));
 
     float dOuter = sdRoundBox(position - center, halfBox, rOuter);
     float dGlass = sdRoundBox(position - openCenter, openHalf, rGlass);
 
-    // Outside housing or strictly inside live glass aperture -> transparent
-    float outerAlpha = 1.0f - smoothstep(-0.6f, 0.45f, dOuter);
-    float innerMask  = smoothstep(-0.55f, 0.55f, dGlass);
-    float alpha = outerAlpha * innerMask;
-    if (alpha <= 0.002f) { return half4(0.0h); }
+    // Strictly inside live optical glass aperture -> transparent (glass shader handles interior optics)
+    float innerMask = smoothstep(-0.55f, 0.55f, dGlass);
+    if (innerMask <= 0.002f) { return half4(0.0h); }
 
-    // Distances to step boundaries
+    // Outer corner spandrels outside rOuter MUST be 100% opaque camera-well black (#050506) so live preview NEVER leaks at corners!
+    float spandrelBlend = smoothstep(-0.55f, 0.45f, dOuter);
+    if (spandrelBlend >= 0.998f) {
+        return half4(0.016h, 0.016h, 0.020h, 1.0h);
+    }
+
     float2 s2Half = halfBox - float2(s1);
     float2 s3Half = halfBox - float2(s1 + s2);
     float dStep2 = sdRoundBox(position - center, s2Half, rStep2);
     float dStep3 = sdRoundBox(position - center, s3Half, rStep3);
 
-    // Compute continuous 3D heightfield slope & normal across all 3 molded anodized terraces!
     float2 g2D;
     float slope = 0.0f;
     float3 albedo;
-    float roughness = 0.42f;
-    float metallic = 0.44f;
+    float roughness = 0.36f;
+    float metallic = 0.54f;
     float ao = 1.0f;
 
     if (dStep2 >= 0.0f) {
-        // STEP 1 (Outermost protruding sculptural shoulder)
-        float u = -dOuter; // 0 at outer edge -> s1 at step2 drop
+        // STEP 1 (Ultra-fine machined outer anodized shoulder + whisper-thin champagne-brass edge)
+        float u = -dOuter;
         g2D = gradRoundBox(position - center, halfBox, rOuter);
-        slope = terraceSlope(u, s1, 2.35f, 1.55f);
-        albedo = float3(0.145f, 0.146f, 0.150f);
-        roughness = 0.36f;
-        metallic = 0.48f;
+        slope = terraceSlope(u, s1, 0.72f, 1.35f);
+        albedo = float3(0.160f, 0.162f, 0.168f);
+        roughness = 0.30f;
+        metallic = 0.58f;
 
-        // Progressive rubbed champagne-brass wear along the 0.5mm outer curved chamfer crest (Panel 01!)
-        float crestMask = exp(-pow((u - 1.55f) / 1.05f, 2.0f));
-        // Concentrate wear naturally along the 90° rounded corners + 11-o'clock/5-o'clock ridges
-        float cornerAffinity = smoothstep(0.15f, 0.85f, abs(g2D.x * g2D.y) * 2.2f + 0.32f);
-        float brassAmt = crestMask * cornerAffinity * (0.38f + 0.62f * clamp(wear, 0.0f, 1.0f));
-        float3 brassAlbedo = float3(0.76f, 0.65f, 0.43f); // Authentic rubbed champagne-brass
-        albedo = mix(albedo, brassAlbedo, brassAmt * 0.88f);
+        float crestMask = exp(-pow((u - 0.60f) / 0.42f, 2.0f));
+        float cornerAffinity = smoothstep(0.15f, 0.85f, abs(g2D.x * g2D.y) * 2.2f + 0.25f);
+        float brassAmt = crestMask * cornerAffinity * (0.36f + 0.64f * clamp(wear, 0.0f, 1.0f));
+        albedo = mix(albedo, float3(0.76f, 0.64f, 0.42f), brassAmt * 0.82f);
         metallic = mix(metallic, 0.92f, brassAmt);
-        roughness = mix(roughness, 0.24f, brassAmt);
-
-        // Deep channel AO right where Step 1 drops into Step 2
-        ao *= mix(0.28f, 1.0f, smoothstep(0.0f, 1.65f, dStep2));
+        roughness = mix(roughness, 0.22f, brassAmt);
+        ao *= mix(0.28f, 1.0f, smoothstep(0.0f, 0.75f, dStep2));
     } else if (dStep3 >= 0.0f) {
-        // STEP 2 (Recessed mid anodized terrace)
-        float u = -dStep2; // 0 at step2 groove -> s2 at step3 drop
+        // STEP 2 (Micro-stepped mid anodized terrace)
+        float u = -dStep2;
         g2D = gradRoundBox(position - center, s2Half, rStep2);
-        slope = terraceSlope(u, s2, 2.1f, 1.25f);
-        albedo = float3(0.105f, 0.106f, 0.110f);
-        roughness = 0.43f;
-        metallic = 0.42f;
-        // Crevice shadow along both outer wall and inner step drop
-        ao *= mix(0.18f, 1.0f, smoothstep(0.0f, 1.9f, u));
-        ao *= mix(0.24f, 1.0f, smoothstep(0.0f, 1.5f, dStep3));
+        slope = terraceSlope(u, s2, 0.65f, 1.10f);
+        albedo = float3(0.112f, 0.114f, 0.118f);
+        roughness = 0.36f;
+        metallic = 0.46f;
+        ao *= mix(0.22f, 1.0f, smoothstep(0.0f, 0.80f, u));
+        ao *= mix(0.26f, 1.0f, smoothstep(0.0f, 0.70f, dStep3));
     } else {
-        // STEP 3 (Innermost deep extinction light baffle & wider bottom SN apron)
+        // STEP 3 (Innermost extinction baffle + sleek compact bottom SN lip)
         float u = -dStep3;
         float localW = max(s3, u + max(0.0f, dGlass));
         g2D = gradRoundBox(position - openCenter, openHalf, rGlass);
-        slope = terraceSlope(u, localW, 1.9f, 0.95f);
-        albedo = float3(0.068f, 0.069f, 0.072f);
-        roughness = 0.52f;
-        metallic = 0.34f;
-        // Deep light-trap shadow at outer trench & subtle inner chamfer into glass
-        ao *= mix(0.16f, 1.0f, smoothstep(0.0f, 2.1f, u));
-        ao *= mix(0.55f, 1.0f, smoothstep(0.0f, 1.4f, dGlass));
+        slope = terraceSlope(u, localW, 0.62f, 0.88f);
+        albedo = float3(0.068f, 0.070f, 0.074f);
+        roughness = 0.48f;
+        metallic = 0.36f;
+        ao *= mix(0.20f, 1.0f, smoothstep(0.0f, 0.85f, u));
+        ao *= mix(0.50f, 1.0f, smoothstep(0.0f, 0.75f, dGlass));
     }
 
-    // Analytical 3D surface normal: as g2D sweeps around each 90° rounded corner, slope rotates smoothly in 3D!
-    float2 bead = beadNormal2D(position, 0.95f, 0.065f);
+    float2 bead = beadNormal2D(position, 1.15f, 0.045f);
     float3 N = normalize(float3(g2D.x * slope + bead.x, g2D.y * slope + bead.y, 1.0f));
     StudioLights lights = makeLights(tiltX);
     float3 col = shadePBR(N, albedo, metallic, roughness, ao, lights);
 
-    // Subtle cool-white optical glass chamfer refraction rim right against the innermost glass edge (Layer 2b)
-    float glassRim = exp(-pow((dGlass - 0.6f) / 0.85f, 2.0f));
-    col += float3(0.88f, 0.90f, 0.94f) * (0.14f * glassRim);
+    // Subtle optical seating glint strictly accented near the 4 curved corners (not a bright full-perimeter ring!)
+    float cornerAccent = smoothstep(0.15f, 0.85f, abs(g2D.x * g2D.y) * 2.4f);
+    float glassRim = exp(-pow((dGlass - 0.5f) / 0.65f, 2.0f)) * (0.04f + 0.10f * cornerAccent);
+    col += float3(0.88f, 0.93f, 0.98f) * glassRim;
 
-    float3 outRGB = clamp(col, 0.0f, 1.0f) * alpha;
-    return half4(half3(outRGB), half(alpha));
+    // Seal outer corner spandrel smoothly into opaque camera-well black (zero preview corner bleed!)
+    float3 sealedCol = mix(clamp(col, 0.0f, 1.0f), float3(0.016f, 0.016f, 0.020f), spandrelBlend);
+    return half4(half3(sealedCol * innerMask), half(innerMask));
+}
+
+// ============================================================================
+// 2B. CURVED OPTICAL EYEPIECE LENS GLASS SHADER: Real Concave Meniscus Curvature,
+//     Thick-Glass Internal Edge Refraction, Baffle Depth & Multi-Coated AR Sheen
+// ============================================================================
+[[ stitchable ]] half4 quicksnapOpticalGlassPBR(
+    float2 position,
+    half4 currentColor,
+    float2 size,
+    float4 openingRect,
+    float rGlass,
+    float tiltX,
+    float gain
+) {
+    using namespace qs;
+    float2 openCenter = openingRect.xy + openingRect.zw * 0.5f;
+    float2 openHalf   = max(openingRect.zw * 0.5f, float2(12.0f));
+    float2 dPos = position - openCenter;
+    float dGlass = sdRoundBox(dPos, openHalf, rGlass);
+    if (dGlass >= 0.5f) { return half4(0.0h); }
+
+    float insideAA = 1.0f - smoothstep(-0.8f, 0.35f, dGlass);
+    float distIn = max(0.0f, -dGlass); // inward distance in pt from inner metal baffle rim
+    float tight = min(openingRect.z, openingRect.w);
+    float2 p = dPos / openHalf;        // [-1, 1] normalized lens plane coordinates
+    float pr = length(p);
+    float g = clamp(gain, 0.45f, 1.0f);
+
+    // 1. DEEP RECESSED BAFFLE DROP SHADOW (seats the glass physically BELOW the metal bezel!)
+    float dTop   = max(0.0f, position.y - openingRect.y);
+    float dBot   = max(0.0f, (openingRect.y + openingRect.w) - position.y);
+    float dLeft  = max(0.0f, position.x - openingRect.x);
+    float dRight = max(0.0f, (openingRect.x + openingRect.z) - position.x);
+
+    float shTop   = exp(-dTop / 8.0f) * 0.42f;
+    float shLeft  = exp(-dLeft / 6.5f) * 0.32f;
+    float shBot   = exp(-dBot / 4.2f) * 0.18f;
+    float shRight = exp(-dRight / 4.2f) * 0.16f;
+    // Crisp contact occlusion groove right where glass edge seats into anodized bezel
+    float seatCrevice = exp(-distIn / 1.15f) * 0.38f;
+    // Gentle corner optical barrel depth (4 corners slightly deeper, straight sides & center completely clean!)
+    float cornerMaskAll = smoothstep(0.32f, 0.90f, abs(p.x) * abs(p.y) * 1.48f);
+    float cornerVig = smoothstep(0.82f, 1.38f, pr) * 0.22f;
+    float darkAlpha = clamp(max(max(shTop, shLeft), max(shBot, shRight)) + seatCrevice * 0.48f + cornerVig, 0.0f, 0.68f);
+
+    // 2. TRUE 3D CONCAVE SPHERICAL MENISCUS LENS NORMAL FIELD
+    float bowlCurve = 0.55f;
+    float2 lensSlope = -p * (bowlCurve * (0.45f + 0.55f * smoothstep(0.25f, 1.0f, pr)));
+    float nz = sqrt(max(0.20f, 1.0f - dot(lensSlope, lensSlope)));
+    float3 Nlens = normalize(float3(lensSlope.x, lensSlope.y, nz));
+    float3 V = float3(0.0f, 0.0f, 1.0f);
+    float3 Lkey = normalize(float3(-0.52f + tiltX * 0.30f, -0.60f, 0.61f));
+    float3 R = reflect(-V, Nlens);
+
+    float rimZone = smoothstep(0.76f, 1.18f, pr);
+    float fresnel = pow(1.0f - max(dot(Nlens, V), 0.0f), 2.3f);
+
+    // 3. SUBTLE CORNER-WEIGHTED GLASS REFRACTION BEVEL (NOT a full-perimeter bright ring — whispers cleanly at the 4 corners!)
+    float2 gOut = gradRoundBox(dPos, openHalf, rGlass);
+    float edgeBand = exp(-pow((distIn - 1.8f) / 0.95f, 2.0f));
+    // Strongest at the 4 curved corners, fading nearly to zero along the 4 straight edges!
+    float cornerRimGate = 0.10f + 0.90f * cornerMaskAll;
+    float lowerRightCatch = smoothstep(-0.10f, 0.85f, dot(gOut, normalize(float2(0.55f - tiltX * 0.22f, 0.82f))));
+    float upperLeftCatch  = smoothstep(0.20f, 0.92f, dot(gOut, normalize(float2(-0.62f + tiltX * 0.20f, -0.78f))));
+    float3 thickGlassRim = float3(0.86f, 0.95f, 1.00f) * (edgeBand * cornerRimGate * (0.14f * lowerRightCatch + 0.09f * upperLeftCatch) * g);
+    float innerRefractLine = exp(-pow((distIn - 3.6f) / 0.72f, 2.0f)) * cornerMaskAll * lowerRightCatch * 0.055f * g;
+    thickGlassRim += float3(0.76f, 0.91f, 1.00f) * innerRefractLine;
+
+    // 4. WHISPER-LIGHT CURVED MENISCUS REFLECTION CONFINED TO CORNERS
+    float2 ulFocus = float2(-1.14f + tiltX * 0.14f, -1.18f);
+    float ulDist = length((p - ulFocus) * float2(0.88f, 1.02f));
+    float ulCornerMask = smoothstep(0.42f, 0.98f, -(p.x * 0.65f + p.y * 0.75f)) * cornerMaskAll;
+    float ulArc = smoothstep(0.72f, 0.48f, ulDist) * smoothstep(0.26f, 0.48f, ulDist);
+    float ulMeniscus = ulArc * ulCornerMask * (0.065f * g);
+    float ulGlint = exp(-pow((ulDist - 0.46f) / 0.062f, 2.0f)) * ulCornerMask * (0.085f * g);
+    float3 meniscusCol = float3(0.93f, 0.97f, 1.00f) * (ulMeniscus + ulGlint);
+
+    // 5. SUBTLE 4-CORNER MULTI-COATED AR INTERFERENCE SHEEN (gentle optical elegance, strongest in corners!)
+    float concaveSpec = pow(max(dot(R, Lkey), 0.0f), 6.5f) * rimZone * cornerMaskAll * 0.11f * g;
+    float3 arTintUL = mix(float3(0.95f, 0.40f, 0.70f), float3(0.32f, 0.88f, 0.75f), smoothstep(0.78f, 1.20f, pr));
+    float3 arTintLR = mix(float3(0.34f, 0.86f, 0.76f), float3(1.00f, 0.68f, 0.38f), smoothstep(0.80f, 1.22f, pr));
+    float3 arTintURLL = float3(0.42f, 0.76f, 0.96f); // ultra-delicate cool sapphire whisper on opposite two corners
+    float ulCorner = smoothstep(0.44f, 0.98f, -p.x) * smoothstep(0.44f, 0.98f, -p.y);
+    float lrCorner = smoothstep(0.42f, 0.98f,  p.x) * smoothstep(0.42f, 0.98f,  p.y);
+    float urCorner = smoothstep(0.48f, 0.99f,  p.x) * smoothstep(0.48f, 0.99f, -p.y);
+    float llCorner = smoothstep(0.48f, 0.99f, -p.x) * smoothstep(0.48f, 0.99f,  p.y);
+    float arArcUL = exp(-pow((pr - 1.06f + tiltX * 0.05f) / 0.12f, 2.0f)) * ulCorner * 0.105f * g;
+    float arArcLR = exp(-pow((pr - 1.04f - tiltX * 0.05f) / 0.13f, 2.0f)) * lrCorner * 0.120f * g;
+    float arArcOpp = exp(-pow((pr - 1.08f) / 0.11f, 2.0f)) * (urCorner + llCorner) * 0.055f * g;
+    float3 arCol = arTintUL * arArcUL + arTintLR * (arArcLR + concaveSpec * 0.70f) + arTintURLL * arArcOpp + float3(0.88f, 0.95f, 1.00f) * (concaveSpec * 0.32f * fresnel);
+
+    // Combine optical light reflections cleanly (premultiplied source-over: darkens baffle shadows AND adds crisp glass sheen!)
+    float3 lightRGB = clamp(thickGlassRim + meniscusCol + arCol, 0.0f, 0.85f);
+    float lightLuma = max(lightRGB.r, max(lightRGB.g, lightRGB.b));
+    float outAlpha = clamp(darkAlpha + lightLuma * (1.0f - darkAlpha * 0.55f), 0.0f, 0.92f) * insideAA;
+    return half4(half3(lightRGB * insideAA), half(outAlpha));
 }
 
 // ============================================================================
