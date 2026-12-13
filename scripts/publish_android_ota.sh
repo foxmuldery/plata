@@ -28,12 +28,17 @@ set -euo pipefail
 
 ALLOW_DEBUG_BETA=false
 OTA_TRACK="pro"
+LEGACY_FREE_TAG=false
 NOTES=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --allow-debug-beta)
       ALLOW_DEBUG_BETA=true
+      shift
+      ;;
+    --legacy-free-tag)
+      LEGACY_FREE_TAG=true
       shift
       ;;
     --track)
@@ -173,14 +178,18 @@ else
     echo "==> Mode: PRODUCTION SIGNED PAID RELEASE (directRelease, track=pro, commit=${GIT_COMMIT}, tag=${TAG})"
   else
     MANIFEST_CHANNEL="production"
-    TAG="android-free-v${VER_NAME}-b${VER_CODE}"
+    if [[ "$LEGACY_FREE_TAG" == "true" ]]; then
+      TAG="android-v${VER_NAME}-b${VER_CODE}"
+    else
+      TAG="android-free-v${VER_NAME}-b${VER_CODE}"
+    fi
     APK_NAME="Ag47-Android-free-v${VER_NAME}-Build${VER_CODE}.apk"
     MANIFEST_NAME="plata-android-latest.json"
     TOS_MUTABLE_REL="latest.json"
     BUILD_TASK="assembleDirectFreeRelease"
     BUILT_APK="$ANDROID_DIR/app/build/outputs/apk/directFree/release/app-directFree-release.apk"
     GH_PROMOTE_LATEST_FLAG="--latest=false"
-    echo "==> Mode: PRODUCTION SIGNED FREE-TRACK RELEASE (directFreeRelease, track=free, commit=${GIT_COMMIT}, tag=${TAG})"
+    echo "==> Mode: PRODUCTION SIGNED FREE-TRACK RELEASE (directFreeRelease, track=free, legacyTag=${LEGACY_FREE_TAG}, commit=${GIT_COMMIT}, tag=${TAG})"
   fi
 fi
 
