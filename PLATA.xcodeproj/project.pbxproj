@@ -82,6 +82,7 @@
 		F4EF1A12FACF5B4C5651B8BB /* Ag47EcosystemModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BBBB6089100469729250176 /* Ag47EcosystemModels.swift */; };
 		F5047EF11BE6B076264479ED /* HorizonLevelMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BE9A5E48AED823598A056B0 /* HorizonLevelMonitor.swift */; };
 		FDDF4D5978F753CADF7CB44D /* MonochromeShaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = 3F77ADA9A6476AD4672A2104 /* MonochromeShaders.metal */; };
+		A747000178F753CADF7CB44D /* QuickSnapHardwareShaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = A7470002A6476AD4672A2104 /* QuickSnapHardwareShaders.metal */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -136,6 +137,7 @@
 		36DF3A6550F018A3896C5DB7 /* plata_l10n_9lang.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = plata_l10n_9lang.json; sourceTree = "<group>"; };
 		39AF7E6DA40C2C2C4596C061 /* NegativeVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NegativeVault.swift; sourceTree = "<group>"; };
 		3F77ADA9A6476AD4672A2104 /* MonochromeShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = MonochromeShaders.metal; sourceTree = "<group>"; };
+		A7470002A6476AD4672A2104 /* QuickSnapHardwareShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = QuickSnapHardwareShaders.metal; sourceTree = "<group>"; };
 		405CC6CC9BE3605818F9BCFF /* PLATAApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PLATAApp.swift; sourceTree = "<group>"; };
 		42F7CCF122E3D5BDAAD9ABF1 /* vernier_zero.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = vernier_zero.wav; sourceTree = "<group>"; };
 		46FC9D7507454E71316BB5D3 /* PLATATests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PLATATests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -313,6 +315,7 @@
 				77444DD98F08DB620D99E021 /* CameraSessionManager.swift */,
 				4EEA10CF0903995C9E0B1DF2 /* MonochromeEngine.swift */,
 				3F77ADA9A6476AD4672A2104 /* MonochromeShaders.metal */,
+				A7470002A6476AD4672A2104 /* QuickSnapHardwareShaders.metal */,
 			);
 			path = Engine;
 			sourceTree = "<group>";
@@ -591,6 +594,7 @@
 				9B10DEA611C458CC62D59C6B /* LaunchDiagnosticsLogger.swift in Sources */,
 				B8428DD41F8605770C136CA1 /* MonochromeEngine.swift in Sources */,
 				FDDF4D5978F753CADF7CB44D /* MonochromeShaders.metal in Sources */,
+				A747000178F753CADF7CB44D /* QuickSnapHardwareShaders.metal in Sources */,
 				0A5BADDD8818114ED2DFEDF3 /* NegativeVault.swift in Sources */,
 				9F39A07C4F8F4F1431C3D26B /* PLATAApp.swift in Sources */,
 				BEEBDCBFDCC0CC2AD221E89A /* PlataDesignTokens.swift in Sources */,
@@ -679,7 +683,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleLightContent;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance = NO;
+				INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -849,7 +853,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleLightContent;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance = NO;
+				INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

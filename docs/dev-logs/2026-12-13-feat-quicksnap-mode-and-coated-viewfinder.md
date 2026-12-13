@@ -47,3 +47,16 @@
   - Android 串行三风味单测 + `:app:compileDirectDebugKotlin`：`DirectDebug` **91/91**、`DirectFreeDebug` **91/91**、`PlayDebug` **91/91**（0 失败/错误/跳过）
   - 交付门禁：`PYTHONPATH=scripts python3 -m unittest scripts/test_delivery.py`：**7/7 PASS**
   - `git diff 1643df0..HEAD` 第三方相机/胶卷商标词扫描：**0 命中**
+- **Round 3 实时 2.5D SDF PBR 物理光照 Shader 与全屏沉浸化（iOS 17+ Metal + Android 13+ AGSL `RuntimeShader`，API 26–32 自动回退 Round 2 Canvas）**：
+  - **全屏隐藏系统状态栏**：iOS 启用 `UIViewControllerBasedStatusBarAppearance = YES` 并在 `QuickSnapScreenView` 应用 `.statusBarHidden(true)`（A 面专业相机维持原白字状态栏不变）；Android 在 `QuickSnapScreen` 通过 `WindowInsetsControllerCompat` 隐藏系统状态栏（下拉边缘临时呼出，退出快拍自动恢复）。
+  - **统一 2.5D 解析 SDF 高度场与 PBR 光照管线**（`PLATA/Engine/QuickSnapHardwareShaders.metal` & `android/.../QuickSnapHardwareShaders.kt`）：
+    1. **机身（`quicksnapChassisPBR`）**：微弧顶盖法线 + 逐像素喷砂微颗粒法线扰动 + 视窗凸起机壳向机身投射的解析方向软硬双层投影与接触 AO；
+    2. **三阶镀膜视窗（`quicksnapBezelPBR`）**：三阶连续 3D 圆角倒角高度场（90° 圆角包角高光自然收尖、阶间深槽 AO、外肩香槟露铜随快门次数递增、实时联动陀螺仪倾斜角度，A/B 两面共用）；
+    3. **蓝宝石放大镜计数器（`quicksnapCounterPBR` + `quicksnapCounterGlassPBR`）**：外凸内 45° 倒角金属环（自动在 4–5 点钟内斜坡形成亮边）+ 3D 凸面蓝宝石玻璃棚拍软箱反光；
+    4. **双态 CNC 滚花快门（`quicksnapShutterPBR`）**：78 齿 3D 锥面滚花 + 右下圆柱侧壁厚度挤出与锯齿接触投影 + 各向异性车床拉丝银坡面护圈；State A 真 3D 抛物面凹碗法线（左上内壁深影 + 右下绒面绯红光泽，无塑料高光白点）；State B 球面拉丝银柱 + 45° 倒角漏斗 + M3 解析螺旋钢螺纹孔；
+    5. **焦段球珠滑槽（`quicksnapFocalRailPBR`）**：3D 圆弧倒角铣槽 + 5 颗镜面黑铬钢滚珠（带环境反射带）+ 弹簧滑动 19.5pt 拉丝不锈钢大钢珠并实时向铣槽唇边和机身投射方向接触阴影。
+- **Round 3 复验结果**：
+  - iOS `xcodebuild test`（iPhone 16 Pro `4B9506C4-072D-422B-98F6-BF159001A42B`）：**72/72 PASS**
+  - Android 串行三风味单测 + `:app:compileDirectDebugKotlin`：`DirectDebug` **91/91**、`DirectFreeDebug` **91/91**、`PlayDebug` **91/91**（0 失败/错误/跳过）
+  - 交付门禁：`PYTHONPATH=scripts python3 -m unittest scripts/test_delivery.py`：**7/7 PASS**
+  - 全量 `git diff 1643df0..HEAD` 第三方相机/胶卷商标词扫描：**0 命中**

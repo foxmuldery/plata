@@ -1,9 +1,12 @@
 package com.plata.darkroom.ui.camera
 
 import android.graphics.Paint
+import android.graphics.RuntimeShader
 import android.graphics.Typeface
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -15,6 +18,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -45,6 +49,11 @@ internal fun OpticalCoatedViewfinderOverlay(
     isPreciseLevel: () -> Boolean,
     modifier: Modifier = Modifier
 ) {
+    val bezelShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            RuntimeShader(QuickSnapHardwareShaders.BEZEL_AGSL)
+        } else null
+    }
     Box(modifier.drawWithCache {
         val tight = minOf(size.width, size.height)
         if (tight < 64.dp.toPx()) return@drawWithCache onDrawBehind {}
@@ -318,24 +327,28 @@ internal fun OpticalCoatedViewfinderOverlay(
                 }
             }
 
-            // Sculptural 3-step recessed neutral matte-black anodized bezel + deep step channels + metallic catchlights.
-            ringPaths.forEachIndexed { i, path ->
-                drawPath(path, tierBrushes[i])
-                if (i > 0) {
-                    drawPath(stepShadowTraces[i - 1], Color.Black.copy(alpha = .90f), style = Stroke(2.2.dp.toPx()))
+            // Sculptural 3-step recessed bezel: real-time 2.5D SDF PBR AGSL shader on Android 13+, Round 2 Canvas fallback on API 26-32.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && bezelShader != null) {
+                bezelShader.setFloatUniform("uSize", w, h)
+                bezelShader.setFloatUniform("uDensity", density)
+                bezelShader.setFloatUniform("uWear", wearNormalized)
+                bezelShader.setFloatUniform("uTiltX", drift)
+                drawRect(ShaderBrush(bezelShader))
+            } else {
+                ringPaths.forEachIndexed { i, path ->
+                    drawPath(path, tierBrushes[i])
+                    if (i > 0) {
+                        drawPath(stepShadowTraces[i - 1], Color.Black.copy(alpha = .90f), style = Stroke(2.2.dp.toPx()))
+                    }
+                    drawPath(
+                        shoulderTraces[i],
+                        shoulderBrushes[i],
+                        style = Stroke(if (i == 0) 1.5.dp.toPx() else 1.05.dp.toPx())
+                    )
                 }
-                drawPath(
-                    shoulderTraces[i],
-                    shoulderBrushes[i],
-                    style = Stroke(if (i == 0) 1.5.dp.toPx() else 1.05.dp.toPx())
-                )
+                drawPath(brassTrace, brassBrush, style = Stroke(1.15.dp.toPx()))
+                drawPath(coldRim, coldRimBrush, style = Stroke(1.5.dp.toPx()))
             }
-
-            // Anodized champagne-brass outer shoulder sheen + progressive wear.
-            drawPath(brassTrace, brassBrush, style = Stroke(1.15.dp.toPx()))
-
-            // Layer 2b: 1.5dp cool-white optical glass chamfer refraction rim.
-            drawPath(coldRim, coldRimBrush, style = Stroke(1.5.dp.toPx()))
 
             // Layer 5: Floating bright-line frame + ±1.5dp parallax + bold left/right horizon pins.
             translate(-1.5.dp.toPx() * drift, 0f) {
