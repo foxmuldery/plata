@@ -33,7 +33,7 @@ internal object CoatedOpticsMath {
 }
 
 /**
- * 5-layer preview-only coated optical viewfinder overlay.
+ * 5-layer preview-only coated optical viewfinder overlay (sculptural 3-step molded recessed bezel).
  * Zero pointer interception, zero mutation of exported JPEG/DNG or Darkroom buffers.
  */
 @Composable
@@ -47,118 +47,204 @@ internal fun OpticalCoatedViewfinderOverlay(
 ) {
     Box(modifier.drawWithCache {
         val tight = minOf(size.width, size.height)
-        if (tight < 48.dp.toPx()) return@drawWithCache onDrawBehind {}
+        if (tight < 64.dp.toPx()) return@drawWithCache onDrawBehind {}
         val w = size.width
         val h = size.height
-        // Single-side 3-step matte-black baffle wall thickness: 15dp (3 × 5dp), safely scaled on compact frames.
-        val step = minOf(5.dp.toPx(), tight * .029f)
-        fun rounded(inset: Float, radius: Float): Path = Path().apply {
-            addRoundRect(RoundRect(Rect(inset, inset, w - inset, h - inset), CornerRadius(radius)))
+
+        // Sculptural 3-step recessed neutral matte-black optical baffle (~22.5dp side wall, +4.5dp bottom apron for engraved SN).
+        val s1 = minOf(8.dp.toPx(), tight * .032f)
+        val s2 = minOf(7.5.dp.toPx(), tight * .030f)
+        val s3 = minOf(7.dp.toPx(), tight * .028f)
+        val sideWall = s1 + s2 + s3
+        val bottomExtra = minOf(4.5.dp.toPx(), tight * .016f)
+
+        val rOuter = minOf(32.dp.toPx(), tight * .115f)
+        val rStep2 = maxOf(12.dp.toPx(), rOuter - s1 * .92f)
+        val rStep3 = maxOf(10.dp.toPx(), rStep2 - s2 * .92f)
+        val rGlass = maxOf(8.dp.toPx(), rStep3 - s3 * .85f)
+
+        val tierRects = listOf(
+            Rect(0f, 0f, w, h),
+            Rect(s1, s1, w - s1, h - s1),
+            Rect(s1 + s2, s1 + s2, w - s1 - s2, h - s1 - s2),
+            Rect(sideWall, sideWall, (w - sideWall).coerceAtLeast(sideWall + 24f), (h - sideWall - bottomExtra).coerceAtLeast(sideWall + 24f))
+        )
+        val tierRadii = listOf(rOuter, rStep2, rStep3, rGlass)
+        val opening = tierRects.last()
+
+        fun roundedRectPath(rect: Rect, radius: Float): Path = Path().apply {
+            addRoundRect(RoundRect(rect, CornerRadius(radius)))
         }
-        val stepRadii = listOf(24.dp.toPx(), 19.dp.toPx(), 14.dp.toPx(), 14.dp.toPx())
-        val stepColors = listOf(Color(0xFF16181D), Color(0xFF101217), Color(0xFF0A0B0E))
-        val ringPaths = stepColors.indices.map { i ->
+
+        val glass = roundedRectPath(opening, rGlass)
+        val coldRim = roundedRectPath(
+            Rect(opening.left + .75.dp.toPx(), opening.top + .75.dp.toPx(), opening.right - .75.dp.toPx(), opening.bottom - .75.dp.toPx()),
+            maxOf(2f, rGlass - .75.dp.toPx())
+        )
+
+        val tierBrushes = listOf(
+            Brush.linearGradient(
+                0.00f to Color(0xFF363638),
+                0.44f to Color(0xFF1C1C1E),
+                1.00f to Color(0xFF0F0F10),
+                start = tierRects[0].topLeft,
+                end = tierRects[0].bottomRight
+            ),
+            Brush.linearGradient(
+                0.00f to Color(0xFF262628),
+                0.44f to Color(0xFF151516),
+                1.00f to Color(0xFF0B0B0C),
+                start = tierRects[1].topLeft,
+                end = tierRects[1].bottomRight
+            ),
+            Brush.linearGradient(
+                0.00f to Color(0xFF181819),
+                0.44f to Color(0xFF0D0D0E),
+                1.00f to Color(0xFF070708),
+                start = tierRects[2].topLeft,
+                end = tierRects[2].bottomRight
+            )
+        )
+        val ringPaths = (0..2).map { i ->
             Path().apply {
                 fillType = PathFillType.EvenOdd
-                addPath(rounded(step * i, stepRadii[i]))
-                addPath(rounded(step * (i + 1), stepRadii[i + 1]))
+                addPath(roundedRectPath(tierRects[i], tierRadii[i]))
+                addPath(roundedRectPath(tierRects[i + 1], tierRadii[i + 1]))
             }
         }
-        val bevelTraces = stepColors.indices.map { i -> rounded(step * i + .5f, stepRadii[i]) }
-        val stepDropTraces = (1..2).map { i -> rounded(step * i + .5f, stepRadii[i]) }
-        val bevelShine = Brush.verticalGradient(
-            0f to Color.White.copy(alpha = .085f),
-            .28f to Color.White.copy(alpha = .025f),
-            .55f to Color.Transparent,
-            1f to Color.White.copy(alpha = .03f)
-        )
-        val lip = 3f * step
-        val innerR = minOf(stepRadii.last(), (w - 2 * lip) * .14f)
-        val glass = rounded(lip, innerR)
-        val coldRim = rounded(lip + .75.dp.toPx(), (innerR - .75.dp.toPx()).coerceAtLeast(2f))
+        val stepShadowTraces = (1..2).map { i ->
+            val rct = tierRects[i]
+            roundedRectPath(Rect(rct.left + .5f, rct.top + .5f, rct.right - .5f, rct.bottom - .5f), tierRadii[i])
+        }
+        val shoulderTraces = (0..2).map { i ->
+            val rct = tierRects[i]
+            val ins = 1.3.dp.toPx()
+            roundedRectPath(Rect(rct.left + ins, rct.top + ins, rct.right - ins, rct.bottom - ins), maxOf(4f, tierRadii[i] - ins))
+        }
+        val shoulderBrushes = (0..2).map { i ->
+            val topAlpha = when (i) { 0 -> .25f; 1 -> .14f; else -> .09f }
+            val midAlpha = if (i == 0) .07f else .04f
+            val botAlpha = if (i == 0) .11f else .05f
+            Brush.linearGradient(
+                0.00f to Color.White.copy(alpha = topAlpha),
+                0.30f to Color.White.copy(alpha = midAlpha),
+                0.55f to Color.Transparent,
+                1.00f to Color.White.copy(alpha = botAlpha),
+                start = tierRects[i].topLeft,
+                end = tierRects[i].bottomRight
+            )
+        }
 
-        // Layer 1 (inner depth): 14dp feathered dark inner shadow cast inward onto the live preview glass.
-        val shadowX = minOf(14.dp.toPx(), (w - 2 * lip) * .14f)
-        val shadowY = minOf(14.dp.toPx(), (h - 2 * lip) * .14f)
+        // Layer 1 (inner depth): Deep feathered recessed baffle cast shadow on all 4 sides of the glass.
+        val shadowTop = minOf(18.dp.toPx(), opening.height * .16f)
+        val shadowBot = minOf(14.dp.toPx(), opening.height * .13f)
+        val shadowSide = minOf(15.dp.toPx(), opening.width * .14f)
         val innerShadows = listOf(
             Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = .40f),
-                .45f to Color.Black.copy(alpha = .12f),
-                1f to Color.Transparent,
-                startY = lip, endY = lip + shadowY
+                0.00f to Color.Black.copy(alpha = .54f),
+                0.45f to Color.Black.copy(alpha = .18f),
+                1.00f to Color.Transparent,
+                startY = opening.top,
+                endY = opening.top + shadowTop
             ),
-            Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .30f)), h - lip - shadowY, h - lip),
-            Brush.horizontalGradient(listOf(Color.Black.copy(alpha = .28f), Color.Transparent), lip, lip + shadowX),
-            Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .28f)), w - lip - shadowX, w - lip)
+            Brush.verticalGradient(
+                listOf(Color.Transparent, Color.Black.copy(alpha = .36f)),
+                startY = opening.bottom - shadowBot,
+                endY = opening.bottom
+            ),
+            Brush.horizontalGradient(
+                listOf(Color.Black.copy(alpha = .42f), Color.Transparent),
+                startX = opening.left,
+                endX = opening.left + shadowSide
+            ),
+            Brush.horizontalGradient(
+                listOf(Color.Transparent, Color.Black.copy(alpha = .34f)),
+                startX = opening.right - shadowSide,
+                endX = opening.right
+            )
         )
 
-        // Layer 2a: 4-corner radial cosine vignette (14–18% corner darkening, center 100% pure).
-        val corners = listOf(Offset(lip, lip), Offset(w - lip, lip), Offset(lip, h - lip), Offset(w - lip, h - lip))
+        // Layer 2a: 4-corner radial cosine vignette (center 80% pure).
+        val corners = listOf(
+            Offset(opening.left, opening.top),
+            Offset(opening.right, opening.top),
+            Offset(opening.left, opening.bottom),
+            Offset(opening.right, opening.bottom)
+        )
         val cornerShading = corners.map { center ->
             Brush.radialGradient(
-                0f to Color.Black.copy(alpha = .17f),
-                .48f to Color.Black.copy(alpha = .08f),
-                1f to Color.Transparent,
+                0.00f to Color.Black.copy(alpha = .20f),
+                0.46f to Color.Black.copy(alpha = .09f),
+                1.00f to Color.Transparent,
                 center = center,
                 radius = tight * .44f
             )
         }
 
-        // Layer 3: Upper-left 32° spherical meniscus grazing highlight (6–8% Screen, ±6dp parallax).
-        val openW = w - 2 * lip
-        val openH = h - 2 * lip
-        val glint = Path().apply {
-            moveTo(lip - openW * .06f, lip + openH * .42f)
-            quadraticTo(lip + openW * .16f, lip + openH * .02f, lip + openW * .66f, lip - openH * .08f)
-            quadraticTo(lip + openW * .21f, lip + openH * .08f, lip - openW * .06f, lip + openH * .49f)
-            close()
-        }
-        val glintLight = Brush.linearGradient(
-            0f to Color.Transparent,
-            .48f to Color.White.copy(alpha = .072f),
-            1f to Color.Transparent,
-            start = Offset(lip, lip + openH * .44f),
-            end = Offset(lip + openW * .68f, lip)
+        // Layer 3: Soft feathered curved spherical meniscus sky glow in upper-left glass corner (zero hard stripe edges).
+        val meniscusCenter = Offset(opening.left + opening.width * .08f, opening.top + opening.height * .06f)
+        val meniscusGlow = Brush.radialGradient(
+            0.00f to Color.White.copy(alpha = .08f),
+            0.35f to Color.White.copy(alpha = .04f),
+            1.00f to Color.Transparent,
+            center = meniscusCenter,
+            radius = tight * .28f
         )
 
-        // Layer 4: Multi-coated interference iridescence strictly clipped to top-left & bottom-right 12% corner ellipses.
-        // Center 80% remains strictly 0% opacity; corner peak <= 9% Screen.
-        val cornerExtent = tight * .125f
+        // Layer 4: Multi-coated interference iridescence strictly masked to top-left & bottom-right 16% corner arcs (center 80% strictly 0%).
+        val cornerExtent = tight * .165f
         val magenta = Color(0xFFFF5E9E)
         val amber = Color(0xFFFFB35C)
         val jade = Color(0xFF4CE0B3)
+        data class CoatingCorner(val wash: Brush, val maskOval: Path, val arc: Path, val arcBrush: Brush)
         val coatingRegions = listOf(corners.first() to 1f, corners.last() to -1f).map { (corner, dir) ->
+            val washCenter = Offset(corner.x + dir * cornerExtent * .18f, corner.y + dir * cornerExtent * .18f)
+            val wash = Brush.radialGradient(
+                0.00f to magenta.copy(alpha = .11f),
+                0.36f to amber.copy(alpha = .095f),
+                0.66f to jade.copy(alpha = .065f),
+                1.00f to Color.Transparent,
+                center = washCenter,
+                radius = cornerExtent * 1.15f
+            )
             val maskOval = Path().apply {
-                val left = corner.x - (if (dir > 0f) cornerExtent * .20f else cornerExtent * 1.18f)
-                val top = corner.y - (if (dir > 0f) cornerExtent * .20f else cornerExtent * 1.18f)
-                addOval(Rect(left, top, left + cornerExtent * 1.38f, top + cornerExtent * 1.38f))
+                val left = corner.x - (if (dir > 0f) cornerExtent * .20f else cornerExtent * 1.15f)
+                val top = corner.y - (if (dir > 0f) cornerExtent * .20f else cornerExtent * 1.15f)
+                addOval(Rect(left, top, left + cornerExtent * 1.35f, top + cornerExtent * 1.35f))
             }
-            val arcRadius = cornerExtent * .92f
-            val arcCenter = corner - Offset(dir * cornerExtent * .18f, dir * cornerExtent * .18f)
-            val arcShape = Path().apply {
+            val arcRadius = cornerExtent * .82f
+            val arcCenter = Offset(corner.x - dir * cornerExtent * .12f, corner.y - dir * cornerExtent * .12f)
+            val arc = Path().apply {
                 arcTo(Rect(arcCenter, arcRadius), if (dir > 0f) 4f else 184f, 82f, true)
             }
             val arcBrush = Brush.linearGradient(
-                0f to Color.Transparent,
-                .24f to magenta.copy(alpha = .088f),
-                .52f to amber.copy(alpha = .085f),
-                .78f to jade.copy(alpha = .082f),
-                1f to Color.Transparent,
-                start = corner + Offset(dir * cornerExtent * .95f, 0f),
-                end = corner + Offset(0f, dir * cornerExtent * .95f)
+                0.00f to Color.Transparent,
+                0.25f to magenta.copy(alpha = .09f),
+                0.55f to amber.copy(alpha = .085f),
+                0.82f to jade.copy(alpha = .075f),
+                1.00f to Color.Transparent,
+                start = Offset(corner.x + dir * cornerExtent, corner.y),
+                end = Offset(corner.x, corner.y + dir * cornerExtent)
             )
-            Triple(maskOval, arcShape, arcBrush)
+            CoatingCorner(wash, maskOval, arc, arcBrush)
         }
 
-        // Layer 5: Floating bright-line brackets (1.6dp #EEF0F4 @ 82%, R6, 2dp soft halo, ±1.5dp parallax) + 3dp level pins.
-        val frameInset = lip + minOf(13.dp.toPx(), tight * .05f)
-        val frameRect = Rect(frameInset, frameInset, w - frameInset, h - frameInset)
+        // Layer 5: Floating bright-line frame (1.9dp #EEF0F4 @ 84%, R6, soft halo, ±1.5dp parallax) + bold left/right horizon pins.
+        val frameInset = minOf(14.dp.toPx(), tight * .052f)
+        val frameRect = Rect(
+            opening.left + frameInset,
+            opening.top + frameInset,
+            opening.right - frameInset,
+            opening.bottom - frameInset
+        )
         val cornerR = minOf(6.dp.toPx(), frameRect.height * .14f)
-        val leg = minOf(24.dp.toPx(), tight * .125f)
+        val leg = minOf(28.dp.toPx(), tight * .14f)
         val frameMarks = Path().apply {
             listOf(
-                Triple(frameRect.topLeft, 1f, 1f), Triple(frameRect.topRight, -1f, 1f),
-                Triple(frameRect.bottomLeft, 1f, -1f), Triple(frameRect.bottomRight, -1f, -1f)
+                Triple(frameRect.topLeft, 1f, 1f),
+                Triple(frameRect.topRight, -1f, 1f),
+                Triple(frameRect.bottomLeft, 1f, -1f),
+                Triple(frameRect.bottomRight, -1f, -1f)
             ).forEach { (c, sx, sy) ->
                 moveTo(c.x, c.y + sy * leg)
                 lineTo(c.x, c.y + sy * cornerR)
@@ -166,29 +252,43 @@ internal fun OpticalCoatedViewfinderOverlay(
                 lineTo(c.x + sx * leg, c.y)
             }
         }
-        val pinLen = 3.dp.toPx()
 
-        // Bottom inner matte bevel engraved serial: rgba(180,186,198,0.28) 8.5dp monospace.
-        val serialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x47B4BAC6
-            textSize = minOf(8.5.dp.toPx(), lip * .62f)
-            typeface = Typeface.MONOSPACE
-            textAlign = Paint.Align.CENTER
-            letterSpacing = 0.08f
-        }
-        val serialShadowPaint = Paint(serialPaint).apply {
-            color = 0xD8000000.toInt()
-        }
-        val engraving = "MULTI-COATED · SN $serial"
-        val wearAlpha = CoatedOpticsMath.wear(totalShutterCount)
+        // Subtle anodized champagne-brass outer shoulder sheen (base 0.32 fresh housing -> progressive wear 300..3000 shots).
+        val wearNormalized = (CoatedOpticsMath.wear(totalShutterCount) / .18f).coerceIn(0f, 1f)
+        val brassLevel = .32f + .68f * wearNormalized
+        val brassBright = Color(0xFFC4AA76)
+        val brassMid = Color(0xFF967C50)
+        val brassInset = 1.dp.toPx()
+        val brassTrace = roundedRectPath(Rect(brassInset, brassInset, w - brassInset, h - brassInset), maxOf(4f, rOuter - brassInset))
         val brassBrush = Brush.linearGradient(
-            0f to Color(0xFF8C7048).copy(alpha = wearAlpha),
-            .45f to Color(0xFF8C7048).copy(alpha = wearAlpha * .55f),
-            1f to Color(0xFF8C7048).copy(alpha = wearAlpha * .88f),
+            0.00f to brassBright.copy(alpha = .55f * brassLevel),
+            0.28f to brassMid.copy(alpha = .28f * brassLevel),
+            0.52f to Color.Transparent,
+            0.84f to brassMid.copy(alpha = .26f * brassLevel),
+            1.00f to brassBright.copy(alpha = .42f * brassLevel),
             start = Offset.Zero,
             end = Offset(w, h)
         )
+
         val opticWhite = Color(0xFFEEF0F4)
+        val coldRimBrush = Brush.linearGradient(
+            listOf(opticWhite.copy(alpha = .15f), opticWhite.copy(alpha = .06f), opticWhite.copy(alpha = .12f)),
+            start = opening.topLeft,
+            end = opening.bottomRight
+        )
+
+        // Engraved bottom terrace serial number: crisp satin silver (#CCCFD4 @ 58%).
+        val serialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x94CCCFD4.toInt()
+            textSize = minOf(8.5.dp.toPx(), (sideWall + bottomExtra) * .42f)
+            typeface = Typeface.MONOSPACE
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.09f
+        }
+        val serialShadowPaint = Paint(serialPaint).apply {
+            color = 0xEE000000.toInt()
+        }
+        val engraving = "MULTI-COATED · SN $serial"
 
         onDrawBehind {
             val drift = CoatedOpticsMath.tilt(roll())
@@ -198,14 +298,19 @@ internal fun OpticalCoatedViewfinderOverlay(
                 cornerShading.forEach { drawRect(it) }
                 innerShadows.forEach { drawRect(it) }
                 translate(-6.dp.toPx() * drift, 2.dp.toPx() * drift) {
-                    drawPath(glint, glintLight, alpha = light, blendMode = BlendMode.Screen)
+                    drawRect(meniscusGlow, alpha = light, blendMode = BlendMode.Screen)
                 }
-                coatingRegions.forEach { (maskOval, shape, brush) ->
-                    clipPath(maskOval) {
+                coatingRegions.forEach { region ->
+                    translate(-9.dp.toPx() * drift, -3.dp.toPx() * drift) {
+                        drawRect(region.wash, alpha = light, blendMode = BlendMode.Screen)
+                    }
+                    clipPath(region.maskOval) {
                         translate(-9.dp.toPx() * drift, -3.dp.toPx() * drift) {
                             drawPath(
-                                shape, brush, alpha = light,
-                                style = Stroke(minOf(9.5.dp.toPx(), cornerExtent * .28f), cap = StrokeCap.Round),
+                                region.arc,
+                                region.arcBrush,
+                                alpha = light,
+                                style = Stroke(minOf(11.dp.toPx(), cornerExtent * .26f), cap = StrokeCap.Round),
                                 blendMode = BlendMode.Screen
                             )
                         }
@@ -213,42 +318,49 @@ internal fun OpticalCoatedViewfinderOverlay(
                 }
             }
 
-            // 3-step matte-black recessed baffle rings + inner step drop shadows + 1px top catchlights.
+            // Sculptural 3-step recessed neutral matte-black anodized bezel + deep step channels + metallic catchlights.
             ringPaths.forEachIndexed { i, path ->
-                drawPath(path, stepColors[i])
-                if (i > 0) drawPath(stepDropTraces[i - 1], Color.Black.copy(alpha = .65f), style = Stroke(1.dp.toPx()))
-                drawPath(bevelTraces[i], bevelShine, style = Stroke(1f))
+                drawPath(path, tierBrushes[i])
+                if (i > 0) {
+                    drawPath(stepShadowTraces[i - 1], Color.Black.copy(alpha = .90f), style = Stroke(2.2.dp.toPx()))
+                }
+                drawPath(
+                    shoulderTraces[i],
+                    shoulderBrushes[i],
+                    style = Stroke(if (i == 0) 1.5.dp.toPx() else 1.05.dp.toPx())
+                )
             }
 
-            // Progressive Brassing along outermost bezel crease (0.5px #8C7048, 0% <= 300 -> 18% >= 3000).
-            if (wearAlpha > 0f) {
-                drawPath(bevelTraces.first(), brassBrush, style = Stroke(maxOf(.5f, .5.dp.toPx())))
-            }
+            // Anodized champagne-brass outer shoulder sheen + progressive wear.
+            drawPath(brassTrace, brassBrush, style = Stroke(1.15.dp.toPx()))
 
-            // Layer 2b: 1.5dp 11% cool-white optical glass chamfer refraction rim.
-            drawPath(coldRim, opticWhite.copy(alpha = .11f), style = Stroke(1.5.dp.toPx()))
+            // Layer 2b: 1.5dp cool-white optical glass chamfer refraction rim.
+            drawPath(coldRim, coldRimBrush, style = Stroke(1.5.dp.toPx()))
 
-            // Layer 5: Floating bright-line frame + ±1.5dp optical parallax + 3dp level pins (25% idle -> 85% latched).
+            // Layer 5: Floating bright-line frame + ±1.5dp parallax + bold left/right horizon pins.
             translate(-1.5.dp.toPx() * drift, 0f) {
                 drawPath(
-                    frameMarks, opticWhite.copy(alpha = .11f),
-                    style = Stroke(3.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    frameMarks,
+                    opticWhite.copy(alpha = .14f),
+                    style = Stroke(4.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
                 drawPath(
-                    frameMarks, opticWhite.copy(alpha = .82f),
-                    style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    frameMarks,
+                    opticWhite.copy(alpha = .84f),
+                    style = Stroke(1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
-                val midY = frameRect.center.y
-                val pinLenLong = 4.5.dp.toPx()
-                val pinColor = opticWhite.copy(alpha = if (isPreciseLevel()) .88f else .30f)
-                drawLine(Color.Black.copy(alpha = .32f), Offset(frameInset, midY), Offset(frameInset + pinLenLong, midY), 2.6.dp.toPx(), StrokeCap.Round)
-                drawLine(Color.Black.copy(alpha = .32f), Offset(w - frameInset - pinLenLong, midY), Offset(w - frameInset, midY), 2.6.dp.toPx(), StrokeCap.Round)
-                drawLine(pinColor, Offset(frameInset, midY), Offset(frameInset + pinLenLong, midY), 1.4.dp.toPx(), StrokeCap.Round)
-                drawLine(pinColor, Offset(w - frameInset - pinLenLong, midY), Offset(w - frameInset, midY), 1.4.dp.toPx(), StrokeCap.Round)
+                val midY = opening.center.y
+                val pinLen = 9.dp.toPx()
+                val pinInset = 3.5.dp.toPx()
+                val pinColor = opticWhite.copy(alpha = if (isPreciseLevel()) .92f else .65f)
+                drawLine(Color.Black.copy(alpha = .38f), Offset(opening.left + pinInset, midY), Offset(opening.left + pinInset + pinLen, midY), 3.4.dp.toPx(), StrokeCap.Round)
+                drawLine(Color.Black.copy(alpha = .38f), Offset(opening.right - pinInset - pinLen, midY), Offset(opening.right - pinInset, midY), 3.4.dp.toPx(), StrokeCap.Round)
+                drawLine(pinColor, Offset(opening.left + pinInset, midY), Offset(opening.left + pinInset + pinLen, midY), 1.9.dp.toPx(), StrokeCap.Round)
+                drawLine(pinColor, Offset(opening.right - pinInset - pinLen, midY), Offset(opening.right - pinInset, midY), 1.9.dp.toPx(), StrokeCap.Round)
             }
 
-            // Engraved serial number on bottom recessed bezel ledge.
-            val textY = h - lip * .34f
+            // Engraved serial number centered cleanly inside the bottom terrace apron.
+            val textY = h - 10.dp.toPx()
             drawContext.canvas.nativeCanvas.drawText(engraving, w / 2f, textY - .5.dp.toPx(), serialShadowPaint)
             drawContext.canvas.nativeCanvas.drawText(engraving, w / 2f, textY, serialPaint)
         }

@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -131,7 +130,7 @@ internal data class QuickSnapCapDrag(val maxDistance: Float = 0f, val travel: Fl
         ) else this
 }
 
-// 8-stop circular anisotropic lathe-brushed silver color stops (Deadline 1).
+// 8-stop circular anisotropic lathe-brushed silver palette.
 private val LatheSilverStops: Array<Pair<Float, Color>> = arrayOf(
     0.000f to Color(0xFFEEF1F6),
     0.143f to Color(0xFF9FA6B2),
@@ -144,30 +143,24 @@ private val LatheSilverStops: Array<Pair<Float, Color>> = arrayOf(
 )
 
 private val EnamelRed = Color(0xFFC8232C)
-private val EngravedSilver = Color(0xFFD4D8DF)
-private val OpticWhite = Color(0xFFEEF0F4)
-private val MutedScale = Color(0xFF9CA2AE)
+private val EngravedSilver = Color(0xFFDADCE0)
+private val OpticWhite = Color(0xFFEEF0F2)
+private val MutedScale = Color(0xFFB0B3B8)
 
-/** Cached 128×128 deterministic low-frequency anodized matte cold-forged grain tile. */
+/** Cached 256×256 fine bead-blasted cold-forged anodized monochrome grain tile. */
 private object QuickSnapChassisGrain {
     val paint: Paint by lazy {
-        val size = 128
-        val raw = IntArray(size * size)
-        var seed = 0x4167343719680047L
-        for (i in raw.indices) {
-            seed = seed * 6364136223846793005L + 1442695040888963407L
-            val byteVal = ((seed ushr 56) and 0xFFL).toInt()
-            raw[i] = 108 + (byteVal * 40) / 255
-        }
+        val size = 256
         val pixels = IntArray(size * size)
-        for (y in 0 until size) {
-            val y1 = (y + 1) % size
-            for (x in 0 until size) {
-                val x1 = (x + 1) % size
-                val g = (raw[y * size + x] + raw[y * size + x1] + raw[y1 * size + x] + raw[y1 * size + x1]) ushr 2
-                // 3.5% subtle anodized matte sheen variation.
-                pixels[y * size + x] = (0x0A shl 24) or (g shl 16) or (g shl 8) or g
-            }
+        var seed = 0x4167343719680047L
+        for (i in pixels.indices) {
+            seed = seed * 6364136223846793005L + 1442695040888963407L
+            val r1 = ((seed ushr 56) and 0xFFL).toInt()
+            seed = seed * 6364136223846793005L + 1442695040888963407L
+            val r2 = ((seed ushr 56) and 0xFFL).toInt()
+            val g = 64 + ((r1 + r2) ushr 2)
+            // Tactile bead-blasted anodized micro-grain visible at 1x (zero leather, zero plastic flatness).
+            pixels[i] = (0x16 shl 24) or (g shl 16) or (g shl 8) or g
         }
         val bmp = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -212,13 +205,23 @@ internal fun QuickSnapScreen(
         Modifier
             .fillMaxSize()
             .background(
+                // Neutral 11-o'clock directional studio sheen across matte bead-blasted anodized black-painted brass.
                 Brush.linearGradient(
-                    0f to Color(0xFF16181C),
-                    .45f to Color(0xFF111317),
-                    1f to Color(0xFF0E0F12)
+                    0.00f to Color(0xFF343436),
+                    0.34f to Color(0xFF202022),
+                    0.68f to Color(0xFF161617),
+                    1.00f to Color(0xFF0F0F10)
                 )
             )
             .drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        0.0f to Color.White.copy(alpha = .06f),
+                        1.0f to Color.Transparent,
+                        center = Offset(size.width * .14f, size.height * .08f),
+                        radius = 360.dp.toPx()
+                    )
+                )
                 drawContext.canvas.nativeCanvas.drawRect(
                     0f, 0f, size.width, size.height, QuickSnapChassisGrain.paint
                 )
@@ -229,36 +232,35 @@ internal fun QuickSnapScreen(
         val narrow = maxWidth < 350.dp
         val sideMargin = if (narrow) 12.dp else 18.dp
         val contentWidth = (maxWidth - sideMargin * 2).coerceAtLeast(120.dp)
-            .coerceAtMost(if (landscape) maxHeight * 1.16f else 460.dp)
+            .coerceAtMost(if (landscape) maxHeight * 1.18f else 460.dp)
         val shutterDiameter = when {
-            landscape -> 66.dp
-            narrow -> 74.dp
-            else -> 78.dp
+            landscape -> 72.dp
+            narrow -> 86.dp
+            else -> 98.dp
         }
-        val railWidth = minOf(contentWidth, if (narrow) 216.dp else 224.dp)
-        val railHeight = 46.dp
-        val topOffset = if (landscape) 4.dp else 12.dp
+        val railWidth = minOf(contentWidth, if (narrow) 222.dp else 246.dp)
+        val railHeight = 60.dp
+        val topOffset = if (landscape) 4.dp else 14.dp
         val shoulderHeight = 48.dp
-        val shoulderToFinder = if (landscape) 4.dp else 14.dp
+        val shoulderToFinder = if (landscape) 4.dp else 16.dp
         val bottomCleanMargin = if (landscape) 10.dp else 40.dp
 
         val lowerDeckTarget = if (landscape) {
-            shutterDiameter + railHeight + 14.dp
+            shutterDiameter + railHeight + 16.dp
         } else {
-            maxOf(shutterDiameter + railHeight + 70.dp, maxHeight * 0.34f)
+            maxOf(shutterDiameter + railHeight + 84.dp, maxHeight * 0.36f)
         }
         val maxFinderHeight = (maxHeight - topOffset - shoulderHeight - shoulderToFinder - lowerDeckTarget - bottomCleanMargin)
-            .coerceAtLeast(80.dp)
-        val targetFinderHeight = if (landscape) maxFinderHeight else minOf(maxFinderHeight, maxHeight * 0.53f)
-        val finderWidth = if (landscape) minOf(contentWidth, targetFinderHeight * 1.52f) else contentWidth
-        val finderHeight = if (landscape) targetFinderHeight else minOf(targetFinderHeight, finderWidth * 1.06f)
+            .coerceAtLeast(84.dp)
+        val finderWidth = if (landscape) minOf(contentWidth, maxFinderHeight * 1.48f) else contentWidth
+        val finderHeight = if (landscape) maxFinderHeight else minOf(maxFinderHeight, finderWidth * 0.94f)
 
         val remainingLower = (maxHeight - topOffset - shoulderHeight - shoulderToFinder - finderHeight - bottomCleanMargin)
-            .coerceAtLeast(shutterDiameter + railHeight + 24.dp)
+            .coerceAtLeast(shutterDiameter + railHeight + 28.dp)
         val finderToShutterGap = if (landscape) 6.dp
-        else ((remainingLower - shutterDiameter - railHeight - 28.dp) * 0.58f).coerceIn(24.dp, 46.dp)
+        else ((remainingLower - shutterDiameter - railHeight - 32.dp) * 0.56f).coerceIn(28.dp, 52.dp)
         val shutterToRailGap = if (landscape) 6.dp
-        else (remainingLower - finderToShutterGap - shutterDiameter - railHeight).coerceIn(26.dp, 32.dp)
+        else (remainingLower - finderToShutterGap - shutterDiameter - railHeight).coerceIn(28.dp, 38.dp)
 
         Column(
             Modifier.fillMaxSize(),
@@ -266,7 +268,7 @@ internal fun QuickSnapScreen(
         ) {
             Spacer(Modifier.height(topOffset))
 
-            // Top symmetrical shoulders strictly flush with viewfinder left & right edges (18dp margin).
+            // Top symmetrical shoulders strictly flush with viewfinder left & right edges.
             Row(
                 Modifier
                     .width(finderWidth)
@@ -304,31 +306,39 @@ internal fun QuickSnapScreen(
                             onLongClick = onSettings
                         ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Canvas(Modifier.size(5.5.dp)) {
+                    Canvas(Modifier.size(8.5.dp)) {
                         val r = size.minDimension / 2f
-                        drawCircle(Color.Black.copy(alpha = .85f), r)
+                        drawCircle(Color.Black.copy(alpha = .92f), r)
+                        drawCircle(
+                            Brush.verticalGradient(listOf(Color.Black.copy(alpha = .95f), Color.White.copy(alpha = .20f))),
+                            r - .35.dp.toPx(),
+                            style = Stroke(.7.dp.toPx())
+                        )
+                        val dotR = r - 1.dp.toPx()
                         drawCircle(
                             Brush.radialGradient(
-                                listOf(Color(0xFFE0343E), EnamelRed, Color(0xFF780E14)),
-                                center = center - Offset(r * .25f, r * .25f),
-                                radius = r * 1.2f
+                                0.00f to Color(0xFFEC4850),
+                                0.48f to EnamelRed,
+                                1.00f to Color(0xFF700C12),
+                                center = Offset(center.x - dotR * .28f, center.y - dotR * .34f),
+                                radius = dotR * 1.44f
                             ),
-                            r - .5.dp.toPx()
+                            dotR
                         )
-                        drawCircle(
-                            Brush.verticalGradient(listOf(Color.Black.copy(alpha = .9f), Color.White.copy(alpha = .14f))),
-                            r - .3.dp.toPx(),
-                            style = Stroke(.6.dp.toPx())
+                        drawOval(
+                            Color.White.copy(alpha = .45f),
+                            topLeft = Offset(center.x - dotR * .52f, center.y - dotR * .64f),
+                            size = Size(1.6.dp.toPx(), 1.2.dp.toPx())
                         )
                     }
                     Text(
                         "Ag47",
                         color = EngravedSilver,
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.3.sp
+                        fontSize = 22.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        letterSpacing = 0.4.sp
                     )
                 }
 
@@ -337,12 +347,12 @@ internal fun QuickSnapScreen(
 
             Spacer(Modifier.height(shoulderToFinder))
 
-            // Panel 01: 5-layer optical coated viewfinder window.
+            // Panel 01: 5-layer sculptural 3-step coated optical viewfinder housing.
             Box(
                 Modifier
                     .size(finderWidth, finderHeight)
-                    .shadow(14.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
-                    .clip(RoundedCornerShape(24.dp))
+                    .shadow(18.dp, RoundedCornerShape(32.dp), ambientColor = Color.Black, spotColor = Color.Black)
+                    .clip(RoundedCornerShape(32.dp))
                     .pointerInput(Unit) { detectTapGestures(onDoubleTap = { latestFlip() }) }
             ) {
                 PlataGLViewport(
@@ -371,9 +381,9 @@ internal fun QuickSnapScreen(
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 22.dp)
+                            .padding(bottom = 30.dp)
                             .background(Color(0xCC0E0F12), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
                 if (!hasCameraPermission) {
@@ -392,7 +402,7 @@ internal fun QuickSnapScreen(
 
             Spacer(Modifier.height(finderToShutterGap))
 
-            // Panel 03: Dual-state CNC knurled shutter assembly.
+            // Panel 03: Sculptural 3D CNC machined dual-state shutter assembly.
             QuickSnapShutter(
                 capOn = capOn,
                 diameter = shutterDiameter,
@@ -403,20 +413,20 @@ internal fun QuickSnapScreen(
 
             Spacer(Modifier.height(shutterToRailGap))
 
-            // Panel 04: Plateless dark-milled 5-detent narrow groove + straddling brushed silver bead.
+            // Panel 04: Sculptural plateless dark-milled 5-detent groove + black steel bearings + straddling brushed silver sphere.
             QuickSnapFocalRail(
                 focal = focal,
                 onSelect = onSelectFocal,
                 modifier = Modifier.width(railWidth).height(railHeight)
             )
 
-            // Pure empty matte-black anodized bottom safe zone (>= 38-44dp, zero swipe-up drawers).
+            // Pure empty matte-black anodized bottom safe zone.
             Spacer(Modifier.height(bottomCleanMargin))
         }
     }
 }
 
-/** Panel 02: 20dp visual flush-recessed 4-layer circular magnifier mechanical frame counter (48dp hit target). */
+/** Panel 02: 38dp outer sculpted chamfer housing a 26.5dp sapphire magnifying peephole mechanical frame counter. */
 @Composable
 private fun QuickSnapCounter(count: Int, onReview: () -> Unit) {
     val label = tr("打开最新快拍")
@@ -435,40 +445,73 @@ private fun QuickSnapCounter(count: Int, onReview: () -> Unit) {
             .clickable(role = Role.Button, onClick = onReview),
         contentAlignment = Alignment.CenterEnd
     ) {
-        Box(Modifier.size(21.dp), contentAlignment = Alignment.Center) {
-            // Layer 1 & Layer 2a/2b: Milled chamfer + deep #08090B cavity + 4 top/bottom micro scale teeth.
+        Box(
+            Modifier
+                .size(38.dp)
+                .shadow(5.dp, RoundedCornerShape(19.dp), ambientColor = Color.Black, spotColor = Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
             Canvas(Modifier.fillMaxSize()) {
                 val r = size.minDimension / 2f
-                drawCircle(Color(0xFF050608), r)
+                // Outer milled recess shadow on chassis.
+                drawCircle(Color.Black.copy(alpha = .92f), r)
+
+                // Sculpted sloped dark-anodized metal chamfer bezel ring.
+                val bezelR = r - 1.3.dp.toPx()
                 drawCircle(
-                    Brush.verticalGradient(
-                        0f to Color(0xFF050608),
-                        .45f to Color.Black.copy(alpha = .6f),
-                        1f to OpticWhite.copy(alpha = .12f)
+                    Brush.linearGradient(
+                        0.00f to Color(0xFF4E5054),
+                        0.44f to Color(0xFF1C1D1F),
+                        0.76f to Color(0xFF0D0D0E),
+                        1.00f to Color(0xFF3E4044),
+                        start = Offset(center.x - bezelR, center.y - bezelR),
+                        end = Offset(center.x + bezelR, center.y + bezelR)
                     ),
-                    r - .5.dp.toPx(),
-                    style = Stroke(1.dp.toPx())
+                    bezelR
                 )
-                val wellR = r - 1.3.dp.toPx()
+                drawCircle(
+                    Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = .34f), Color.Transparent, Color.White.copy(alpha = .22f)),
+                        start = Offset(center.x - bezelR, center.y - bezelR),
+                        end = Offset(center.x + bezelR, center.y + bezelR)
+                    ),
+                    bezelR - .55.dp.toPx(),
+                    style = Stroke(.95.dp.toPx())
+                )
+
+                // Inner chamfer lip dropping down into the #09090A odometer drum cavity.
+                val innerRimR = r - 4.8.dp.toPx()
+                drawCircle(Color(0xFF050607), innerRimR)
+                drawCircle(
+                    Brush.linearGradient(
+                        listOf(Color.Black.copy(alpha = .95f), Color.Transparent, Color.White.copy(alpha = .36f)),
+                        start = Offset(center.x - innerRimR, center.y - innerRimR),
+                        end = Offset(center.x + innerRimR, center.y + innerRimR)
+                    ),
+                    innerRimR - .45.dp.toPx(),
+                    style = Stroke(1.05.dp.toPx())
+                )
+
+                // Deep drum cavity + 5 crisp graduated scale-wheel teeth (top & bottom).
+                val wellR = r - 5.7.dp.toPx()
                 val wellPath = Path().apply {
                     addOval(Rect(center.x - wellR, center.y - wellR, center.x + wellR, center.y + wellR))
                 }
-                drawPath(wellPath, Color(0xFF08090B))
+                drawPath(wellPath, Color(0xFF09090A))
                 clipPath(wellPath) {
-                    val tickOffsets = listOf(-3.6f, -1.2f, 1.2f, 3.6f)
-                    val tickLen = 1.5.dp.toPx()
-                    tickOffsets.forEach { dxDp ->
+                    val tickSpecs = listOf(-6.4f to 2.6f, -3.2f to 2.6f, 0f to 3.8f, 3.2f to 2.6f, 6.4f to 2.6f)
+                    tickSpecs.forEach { (dxDp, lenDp) ->
                         val x = center.x + dxDp.dp.toPx()
-                        val topY = center.y - wellR + .6.dp.toPx()
-                        val botY = center.y + wellR - .6.dp.toPx()
-                        drawLine(OpticWhite.copy(alpha = .28f), Offset(x, topY), Offset(x, topY + tickLen), .6.dp.toPx(), StrokeCap.Round)
-                        drawLine(OpticWhite.copy(alpha = .28f), Offset(x, botY), Offset(x, botY - tickLen), .6.dp.toPx(), StrokeCap.Round)
+                        val topY = center.y - wellR + .4.dp.toPx()
+                        val botY = center.y + wellR - .4.dp.toPx()
+                        val len = lenDp.dp.toPx()
+                        drawLine(OpticWhite.copy(alpha = .56f), Offset(x, topY), Offset(x, topY + len), .85.dp.toPx(), StrokeCap.Round)
+                        drawLine(OpticWhite.copy(alpha = .56f), Offset(x, botY), Offset(x, botY - len), .85.dp.toPx(), StrokeCap.Round)
                     }
                 }
-                drawCircle(Color(0xFF383B42).copy(alpha = .65f), wellR, style = Stroke(.6.dp.toPx()))
             }
 
-            // Layer 3: Monospaced engraved drum digits (00 = 38% silent dim gray; 01–99 = #EEF0F4 bright silver-white).
+            // Engraved drum numerals.
             AnimatedContent(
                 targetState = count.coerceIn(0, 99),
                 transitionSpec = {
@@ -482,53 +525,66 @@ private fun QuickSnapCounter(count: Int, onReview: () -> Unit) {
                 Text(
                     text = "%02d".format(shown),
                     color = if (isSilent) OpticWhite.copy(alpha = .38f) else OpticWhite,
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.Monospace,
                     style = TextStyle(fontFeatureSettings = "tnum")
                 )
             }
 
-            // Layer 2c & Layer 4: Top/bottom 25% drum curvature darkening + 35° top-left convex lens specular crescent.
+            // Cylindrical drum curvature shadow + lush 3D convex sapphire glass dome reflections.
             Canvas(Modifier.fillMaxSize()) {
-                val wellR = size.minDimension / 2f - 1.3.dp.toPx()
+                val wellR = size.minDimension / 2f - 5.7.dp.toPx()
                 val wellRect = Rect(center.x - wellR, center.y - wellR, center.x + wellR, center.y + wellR)
                 val wellPath = Path().apply { addOval(wellRect) }
                 clipPath(wellPath) {
                     drawRect(
                         Brush.verticalGradient(
                             0.00f to Color.Black.copy(alpha = .72f),
-                            0.25f to Color.Black.copy(alpha = .18f),
-                            0.35f to Color.Transparent,
-                            0.65f to Color.Transparent,
-                            0.75f to Color.Black.copy(alpha = .18f),
+                            0.25f to Color.Black.copy(alpha = .20f),
+                            0.36f to Color.Transparent,
+                            0.64f to Color.Transparent,
+                            0.75f to Color.Black.copy(alpha = .20f),
                             1.00f to Color.Black.copy(alpha = .72f),
                             startY = wellRect.top,
                             endY = wellRect.bottom
                         )
                     )
+                    val glossLeft = wellRect.left + wellRect.width * .06f
+                    val glossTop = wellRect.top + wellRect.height * .05f
+                    val glossW = wellRect.width * .62f
+                    val glossH = wellRect.height * .38f
+                    drawOval(
+                        Brush.linearGradient(
+                            listOf(Color.White.copy(alpha = .36f), Color.White.copy(alpha = .11f), Color.Transparent),
+                            start = Offset(glossLeft, glossTop),
+                            end = Offset(glossLeft + glossW, glossTop + glossH)
+                        ),
+                        topLeft = Offset(glossLeft, glossTop),
+                        size = Size(glossW, glossH)
+                    )
                     val arcR = wellR * .88f
                     drawArc(
                         Brush.linearGradient(
-                            listOf(Color.White.copy(alpha = .16f), Color.White.copy(alpha = .05f), Color.Transparent),
+                            listOf(Color.White.copy(alpha = .34f), Color.Transparent),
                             start = Offset(wellRect.left, wellRect.top),
-                            end = Offset(wellRect.right * .85f, wellRect.center.y)
+                            end = Offset(wellRect.right, wellRect.center.y)
                         ),
-                        startAngle = 198f,
-                        sweepAngle = 94f,
+                        startAngle = 194f,
+                        sweepAngle = 90f,
                         useCenter = false,
                         topLeft = Offset(center.x - arcR, center.y - arcR),
                         size = Size(arcR * 2f, arcR * 2f),
-                        style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round)
+                        style = Stroke(2.8.dp.toPx(), cap = StrokeCap.Round)
                     )
-                    drawOval(
-                        Brush.linearGradient(
-                            listOf(Color.White.copy(alpha = .14f), Color.Transparent),
-                            start = Offset(wellRect.left + wellR * .28f, wellRect.top + wellR * .20f),
-                            end = Offset(wellRect.left + wellR * 1.16f, wellRect.top + wellR * .72f)
-                        ),
-                        topLeft = Offset(wellRect.left + wellR * .28f, wellRect.top + wellR * .20f),
-                        size = Size(wellR * .88f, wellR * .52f)
+                    drawArc(
+                        Color.White.copy(alpha = .24f),
+                        startAngle = 20f,
+                        sweepAngle = 60f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - arcR, center.y - arcR),
+                        size = Size(arcR * 2f, arcR * 2f),
+                        style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round)
                     )
                 }
             }
@@ -536,7 +592,7 @@ private fun QuickSnapCounter(count: Int, onReview: () -> Unit) {
     }
 }
 
-/** Panel 03: Dual-state CNC knurled shutter button (installed concave dark-crimson cap vs bare M3 threaded plunger). */
+/** Panel 03: Sculptural 3D CNC machined shutter (78-ridge knurled sleeve, concave crimson cap vs bare M3 plunger). */
 @Composable
 private fun QuickSnapShutter(
     capOn: Boolean,
@@ -606,142 +662,210 @@ private fun QuickSnapShutter(
             }
     ) {
         val outerR = size.minDimension / 2f
-        val scaleFactor = outerR / 39.dp.toPx()
-        val toothDepth = 3.5.dp.toPx() * scaleFactor
-        val toothInnerR = outerR - toothDepth
-        val innerCollarR = toothInnerR - .6.dp.toPx() * scaleFactor
+        val scaleFactor = outerR / 49.dp.toPx()
         val twistRad = rotation * PI / 180.0
         val lightAngle = -2.0943951 // 11 o'clock top-left studio light
 
-        // Double deep contact drop shadow (0 10dp 22dp rgba(0,0,0,0.68) + 0 2dp 4dp rgba(0,0,0,0.85)).
+        // Heavy directional 3D contact drop shadow onto anodized chassis.
         drawCircle(
             Brush.radialGradient(
-                0f to Color.Black.copy(alpha = .68f),
-                .68f to Color.Black.copy(alpha = .32f),
-                1f to Color.Transparent,
-                center = center + Offset(0f, 10.dp.toPx() * scaleFactor),
-                radius = outerR * 1.38f
+                0.00f to Color.Black.copy(alpha = .76f),
+                0.65f to Color.Black.copy(alpha = .34f),
+                1.00f to Color.Transparent,
+                center = center + Offset(2.dp.toPx() * scaleFactor, 11.dp.toPx() * scaleFactor),
+                radius = outerR * 1.42f
             ),
-            radius = outerR * 1.38f,
-            center = center + Offset(0f, 10.dp.toPx() * scaleFactor)
+            radius = outerR * 1.42f,
+            center = center + Offset(2.dp.toPx() * scaleFactor, 11.dp.toPx() * scaleFactor)
         )
         drawCircle(
-            Color.Black.copy(alpha = .85f),
+            Color.Black.copy(alpha = .92f),
             radius = outerR * 1.03f,
-            center = center + Offset(0f, 2.dp.toPx() * scaleFactor)
+            center = center + Offset(.5.dp.toPx() * scaleFactor, 2.5.dp.toPx() * scaleFactor)
         )
 
-        // Base metallic sleeve body beneath outer knurled teeth (silver-gray metallic base).
-        drawCircle(
+        // 1. 78-ridge tight machined pyramid CNC knurled outer sleeve.
+        val knurlCount = 78
+        val ridgeTipR = outerR
+        val ridgeValleyR = outerR - 2.6.dp.toPx() * scaleFactor
+        val knurlOutline = Path().apply {
+            for (i in 0 until knurlCount * 2) {
+                val a = (i.toDouble() / (knurlCount * 2)) * (PI * 2.0)
+                val r = if (i % 2 == 0) ridgeTipR else (ridgeTipR - 1.05.dp.toPx() * scaleFactor)
+                val x = center.x + cos(a).toFloat() * r
+                val y = center.y + sin(a).toFloat() * r
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
+            close()
+        }
+        drawPath(
+            knurlOutline,
             Brush.linearGradient(
-                listOf(Color(0xFF9EA4AE), Color(0xFF585E68), Color(0xFF2E323A)),
-                start = center - Offset(outerR, outerR),
-                end = center + Offset(outerR, outerR)
-            ),
-            outerR
+                0.00f to Color(0xFFEAECEF),
+                0.36f to Color(0xFFA2A6AD),
+                0.72f to Color(0xFF5E6269),
+                1.00f to Color(0xFF34363A),
+                start = Offset(center.x - outerR * .7f, center.y - outerR * .8f),
+                end = Offset(center.x + outerR * .7f, center.y + outerR * .8f)
+            )
         )
+        for (i in 0 until knurlCount) {
+            val aCenter = (i.toDouble() / knurlCount) * (PI * 2.0)
+            val aHalf = (PI / knurlCount) * 0.45
+            val dir = ((cos(aCenter - lightAngle) + 1.0) * 0.5).toFloat()
 
-        // Deadline 1: 168 straight radial knurled micro-teeth (3.5dp deep, 0.6dp wide) × 11 o'clock light mask.
-        val toothCount = 168
-        val toothWidth = 0.62.dp.toPx()
-        for (i in 0 until toothCount) {
-            val angle = i * (2.0 * PI / toothCount)
-            val cosA = cos(angle).toFloat()
-            val sinA = sin(angle).toFloat()
-            val directional = ((cos(angle - lightAngle) + 1.0) * 0.5).toFloat()
-            val mix = if (i % 2 == 0) (0.48f + 0.52f * directional) else (0.14f + 0.34f * directional)
-            val rC = ((58f + (244f - 58f) * mix) / 255f).coerceIn(0f, 1f)
-            val gC = ((63f + (246f - 63f) * mix) / 255f).coerceIn(0f, 1f)
-            val bC = ((72f + (250f - 72f) * mix) / 255f).coerceIn(0f, 1f)
+            val aLit = aCenter - aHalf * 0.45
+            val litVal = ((124f + 128f * dir) / 255f).coerceIn(0f, 1f)
             drawLine(
-                Color(rC, gC, bC),
-                Offset(center.x + cosA * toothInnerR, center.y + sinA * toothInnerR),
-                Offset(center.x + cosA * outerR, center.y + sinA * outerR),
-                toothWidth
+                Color(litVal, litVal, (litVal * 1.01f).coerceAtMost(1f)),
+                Offset(center.x + cos(aLit).toFloat() * ridgeValleyR, center.y + sin(aLit).toFloat() * ridgeValleyR),
+                Offset(center.x + cos(aLit).toFloat() * (ridgeTipR - .15.dp.toPx() * scaleFactor), center.y + sin(aLit).toFloat() * (ridgeTipR - .15.dp.toPx() * scaleFactor)),
+                1.15.dp.toPx() * scaleFactor
+            )
+
+            val aDark = aCenter + aHalf
+            val darkVal = ((24f + 44f * dir) / 255f).coerceIn(0f, 1f)
+            drawLine(
+                Color(darkVal, darkVal, (darkVal * 1.04f).coerceAtMost(1f)),
+                Offset(center.x + cos(aDark).toFloat() * ridgeValleyR, center.y + sin(aDark).toFloat() * ridgeValleyR),
+                Offset(center.x + cos(aDark).toFloat() * (ridgeTipR - .85.dp.toPx() * scaleFactor), center.y + sin(aDark).toFloat() * (ridgeTipR - .85.dp.toPx() * scaleFactor)),
+                .95.dp.toPx() * scaleFactor
             )
         }
-        drawCircle(Color.Black.copy(alpha = .45f), toothInnerR, style = Stroke(.8.dp.toPx()))
 
-        // Inner lathe-brushed silver collar: 8-stop circular anisotropic SweepGradient.
-        rotate(-35f, center) {
-            drawCircle(Brush.sweepGradient(*LatheSilverStops, center = center), innerCollarR)
-        }
-        drawCircle(
-            Brush.radialGradient(
-                0.46f to Color.Black.copy(alpha = .28f),
-                0.66f to Color.Transparent,
-                0.90f to Color.White.copy(alpha = .14f),
-                1.00f to Color.Black.copy(alpha = .18f),
-                center = center,
-                radius = innerCollarR
-            ),
-            innerCollarR
-        )
-        for (step in 0 until 10) {
-            val gr = innerCollarR * (0.58f + step * 0.04f)
-            drawCircle(Color.Black.copy(alpha = if (step % 2 == 0) .055f else .025f), gr, style = Stroke(.35.dp.toPx()))
+        // 2. Sculpted sloped lathe-brushed silver collar.
+        val collarOuterR = ridgeValleyR + .3.dp.toPx() * scaleFactor
+        rotate(-40f, center) {
+            drawCircle(Brush.sweepGradient(*LatheSilverStops, center = center), collarOuterR)
         }
         drawCircle(
             Brush.linearGradient(
-                listOf(Color.White.copy(alpha = .55f), Color.Transparent, Color.Black.copy(alpha = .35f)),
-                start = center - Offset(innerCollarR, innerCollarR),
-                end = center + Offset(innerCollarR, innerCollarR)
+                0.00f to Color.White.copy(alpha = .28f),
+                0.42f to Color.Transparent,
+                1.00f to Color.Black.copy(alpha = .36f),
+                start = center - Offset(collarOuterR, collarOuterR),
+                end = center + Offset(collarOuterR, collarOuterR)
             ),
-            innerCollarR - .4.dp.toPx(),
-            style = Stroke(.85.dp.toPx())
+            collarOuterR
+        )
+        drawCircle(
+            Brush.radialGradient(
+                0.62f to Color.Black.copy(alpha = .46f),
+                0.78f to Color.Black.copy(alpha = .10f),
+                0.91f to Color.White.copy(alpha = .18f),
+                1.00f to Color.Black.copy(alpha = .28f),
+                center = center,
+                radius = collarOuterR
+            ),
+            collarOuterR
+        )
+        for (step in 0 until 11) {
+            val gr = collarOuterR * (0.68f + step * 0.029f)
+            drawCircle(Color.Black.copy(alpha = if (step % 2 == 0) .065f else .03f), gr, style = Stroke(.35.dp.toPx()))
+        }
+        drawCircle(
+            Brush.linearGradient(
+                listOf(Color.White.copy(alpha = .75f), Color.Transparent, Color.Black.copy(alpha = .42f)),
+                start = center - Offset(collarOuterR, collarOuterR),
+                end = center + Offset(collarOuterR, collarOuterR)
+            ),
+            collarOuterR - .5.dp.toPx(),
+            style = Stroke(1.dp.toPx() * scaleFactor)
         )
 
         if (capOn) {
-            // STATE A: Installed Concave Anodized Dark-Crimson Cap (34.5dp diameter).
-            val capOuterR = outerR * (34.5f / 78f)
-            val moatR = capOuterR + 1.8.dp.toPx() * scaleFactor
-            drawCircle(Color(0xFF1C0608), moatR)
-            drawCircle(Color.Black.copy(alpha = .75f), moatR, style = Stroke(1.1.dp.toPx()))
+            // STATE A: Installed Sculptural Concave Dark-Crimson Anodized Cap (~58% of shutter diameter).
+            val capOuterR = outerR * 0.58f
+            val socketR = capOuterR + 3.2.dp.toPx() * scaleFactor
+            drawCircle(
+                Brush.radialGradient(
+                    0.78f to Color(0xFF0E0506),
+                    0.92f to Color(0xFF2C0E10),
+                    1.00f to Color(0xFF121316),
+                    center = center,
+                    radius = socketR
+                ),
+                socketR
+            )
+            drawCircle(
+                Brush.linearGradient(
+                    listOf(Color.Black.copy(alpha = .75f), Color.Transparent, Color.White.copy(alpha = .48f)),
+                    start = center - Offset(socketR, socketR),
+                    end = center + Offset(socketR, socketR)
+                ),
+                socketR - .4.dp.toPx(),
+                style = Stroke(1.dp.toPx() * scaleFactor)
+            )
 
-            // 120-tooth micro-knurling around crimson cap rim.
+            // 120-tooth micro-knurled anodized crimson outer skirt.
             val capTeeth = 120
             for (i in 0 until capTeeth) {
                 val a = i * (2.0 * PI / capTeeth) + twistRad
                 val dir = ((cos(a - lightAngle) + 1.0) * 0.5).toFloat()
-                val bright = if (i % 2 == 0) (0.40f + 0.50f * dir) else (0.14f + 0.22f * dir)
+                val b = if (i % 2 == 0) (0.42f + 0.48f * dir) else (0.12f + 0.18f * dir)
                 val cosA = cos(a).toFloat()
                 val sinA = sin(a).toFloat()
                 drawLine(
                     Color(
-                        ((84f + 130f * bright) / 255f).coerceIn(0f, 1f),
-                        ((10f + 24f * bright) / 255f).coerceIn(0f, 1f),
-                        ((14f + 28f * bright) / 255f).coerceIn(0f, 1f)
+                        ((74f + 138f * b) / 255f).coerceIn(0f, 1f),
+                        ((8f + 24f * b) / 255f).coerceIn(0f, 1f),
+                        ((12f + 28f * b) / 255f).coerceIn(0f, 1f)
                     ),
-                    Offset(center.x + cosA * (capOuterR - 1.3.dp.toPx()), center.y + sinA * (capOuterR - 1.3.dp.toPx())),
-                    Offset(center.x + cosA * (capOuterR + .5.dp.toPx()), center.y + sinA * (capOuterR + .5.dp.toPx())),
-                    .42.dp.toPx()
+                    Offset(center.x + cosA * (capOuterR - 1.5.dp.toPx() * scaleFactor), center.y + sinA * (capOuterR - 1.5.dp.toPx() * scaleFactor)),
+                    Offset(center.x + cosA * (capOuterR + .6.dp.toPx() * scaleFactor), center.y + sinA * (capOuterR + .6.dp.toPx() * scaleFactor)),
+                    .48.dp.toPx() * scaleFactor
                 )
             }
 
-            // Deadline 2: CONCAVE INVERTED BOWL LIGHTING!
-            // Upper-inner bowl wall DARK (#680B10), lower-inner bowl floor BRIGHT diffuse reflection (#D12A32).
-            val dishR = capOuterR - .9.dp.toPx()
+            // 3D raised anodized outer rim bezel of the crimson cap.
+            drawCircle(
+                Brush.linearGradient(
+                    0.00f to Color(0xFFE8444A),
+                    0.45f to Color(0xFFAE1A20),
+                    1.00f to Color(0xFF4C080C),
+                    start = center - Offset(capOuterR, capOuterR),
+                    end = center + Offset(capOuterR, capOuterR)
+                ),
+                capOuterR
+            )
+
+            // DEEP CONCAVE INVERTED BOWL DISH: upper-left wall dark (#400609), lower-right 4:45 floor velvety crimson (#E84442).
+            val dishR = capOuterR - 2.2.dp.toPx() * scaleFactor
             val phaseSin = sin(twistRad * 0.5).toFloat()
             val dishPath = Path().apply {
                 addOval(Rect(center.x - dishR, center.y - dishR, center.x + dishR, center.y + dishR))
             }
             drawPath(
                 dishPath,
-                Brush.linearGradient(
-                    0.00f to Color(0xFF5A080C),
-                    0.28f to Color(0xFF820E14),
-                    0.62f to Color(0xFFAE1820),
-                    1.00f to Color(0xFFD62E36),
-                    start = Offset(center.x - dishR * .22f + phaseSin * 3.dp.toPx(), center.y - dishR),
-                    end = Offset(center.x + dishR * .22f - phaseSin * 3.dp.toPx(), center.y + dishR)
+                Brush.radialGradient(
+                    0.00f to Color(0xFFE84442),
+                    0.36f to Color(0xFFC02226),
+                    0.72f to Color(0xFF7A0E12),
+                    1.00f to Color(0xFF400609),
+                    center = Offset(
+                        center.x + dishR * .44f - phaseSin * 4.dp.toPx() * scaleFactor,
+                        center.y + dishR * .46f
+                    ),
+                    radius = dishR * 1.62f
                 )
             )
             clipPath(dishPath) {
-                rotate(rotation - 35f, center) {
+                drawPath(
+                    dishPath,
+                    Brush.linearGradient(
+                        0.00f to Color.Black.copy(alpha = .62f),
+                        0.34f to Color.Black.copy(alpha = .24f),
+                        0.62f to Color.Transparent,
+                        1.00f to Color(0xFFFF857A).copy(alpha = .18f),
+                        start = center - Offset(dishR, dishR),
+                        end = center + Offset(dishR, dishR)
+                    )
+                )
+                rotate(rotation - 32f, center) {
                     drawCircle(
                         Brush.sweepGradient(
                             0.00f to Color.White.copy(alpha = .05f),
-                            0.25f to Color.Black.copy(alpha = .11f),
+                            0.25f to Color.Black.copy(alpha = .12f),
                             0.50f to Color.White.copy(alpha = .08f),
                             0.75f to Color.Black.copy(alpha = .09f),
                             1.00f to Color.White.copy(alpha = .05f),
@@ -750,95 +874,118 @@ private fun QuickSnapShutter(
                         dishR
                     )
                 }
+                for (ringIdx in 1..14) {
+                    val rr = dishR * (ringIdx / 14.5f)
+                    drawCircle(
+                        if (ringIdx % 2 == 0) Color.White.copy(alpha = .035f) else Color.Black.copy(alpha = .055f),
+                        rr,
+                        style = Stroke(.4.dp.toPx())
+                    )
+                }
                 drawCircle(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = .55f), Color.Transparent, Color.White.copy(alpha = .18f)),
-                        startY = center.y - dishR,
-                        endY = center.y + dishR
+                    Brush.linearGradient(
+                        0.00f to Color.Black.copy(alpha = .68f),
+                        0.50f to Color.Transparent,
+                        1.00f to Color(0xFFFFA69E).copy(alpha = .28f),
+                        start = center - Offset(dishR, dishR),
+                        end = center + Offset(dishR, dishR)
                     ),
-                    dishR - 1.dp.toPx(),
-                    style = Stroke(2.2.dp.toPx())
+                    dishR - .8.dp.toPx(),
+                    style = Stroke(3.dp.toPx() * scaleFactor)
                 )
             }
-            // 0.75dp anodized outer chamfer rim catchlight.
+            // Razor-thin anodized outer lip gleam.
             drawCircle(
                 Brush.linearGradient(
-                    listOf(Color(0xBFF27C80), Color(0x52B81D24), Color(0xBF4E080C)),
-                    start = center - Offset(dishR, dishR),
-                    end = center + Offset(dishR, dishR)
+                    listOf(Color(0xBFFA9498), Color.Transparent, Color(0xB23A0508)),
+                    start = center - Offset(capOuterR, capOuterR),
+                    end = center + Offset(capOuterR, capOuterR)
                 ),
-                dishR,
+                capOuterR - .4.dp.toPx(),
                 style = Stroke(.75.dp.toPx())
             )
         } else {
-            // STATE B: Bare Domed Satin-Silver Plunger + 4-Layer Concentric M3 Cable-Release Bore (Panel 03 Right).
-            val plungerR = 19.5.dp.toPx() * scaleFactor
-            val gapR = plungerR + 1.6.dp.toPx() * scaleFactor
-            drawCircle(Color(0xFF101216), gapR)
+            // STATE B: Wide 63.5% Bare Domed Satin-Silver Plunger + 4-Layer Concentric M3 Cable-Release Bore.
+            val plungerR = outerR * 0.635f
+            val gapR = plungerR + 2.1.dp.toPx() * scaleFactor
+            drawCircle(Color(0xFF0E0F11), gapR)
+            drawCircle(
+                Brush.linearGradient(
+                    listOf(Color.Black.copy(alpha = .88f), Color.White.copy(alpha = .42f)),
+                    start = center - Offset(gapR, gapR),
+                    end = center + Offset(gapR, gapR)
+                ),
+                gapR - .4.dp.toPx(),
+                style = Stroke(.9.dp.toPx() * scaleFactor)
+            )
 
-            // Layer 1: Gently domed satin-silver plunger with off-center (0.38, 0.32) radial highlight.
+            // Layer 1: Gently domed satin-silver plunger with off-center (0.36, 0.30) radial highlight.
             drawCircle(
                 Brush.radialGradient(
-                    0.00f to Color(0xFFF2F4F8),
-                    0.58f to Color(0xFFB4BCC6),
-                    1.00f to Color(0xFF767D89),
-                    center = Offset(center.x - plungerR * .24f, center.y - plungerR * .36f),
-                    radius = plungerR * 1.28f
+                    0.00f to Color(0xFFF4F5F7),
+                    0.44f to Color(0xFFCED1D6),
+                    0.76f to Color(0xFFA8ACB2),
+                    1.00f to Color(0xFF6C7076),
+                    center = Offset(center.x - plungerR * .28f, center.y - plungerR * .40f),
+                    radius = plungerR * 1.38f
                 ),
                 plungerR
             )
+            for (ringIdx in 4..13) {
+                val rr = plungerR * (ringIdx / 14f)
+                drawCircle(Color.Black.copy(alpha = if (ringIdx % 2 == 0) .045f else .02f), rr, style = Stroke(.35.dp.toPx()))
+            }
             drawCircle(
                 Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = .65f), Color.Black.copy(alpha = .35f)),
+                    listOf(Color.White.copy(alpha = .80f), Color.Transparent, Color.Black.copy(alpha = .42f)),
                     start = center - Offset(plungerR, plungerR),
                     end = center + Offset(plungerR, plungerR)
                 ),
-                plungerR - .4.dp.toPx(),
-                style = Stroke(.7.dp.toPx())
+                plungerR - .5.dp.toPx(),
+                style = Stroke(.9.dp.toPx() * scaleFactor)
             )
 
-            // Layer 2: 15dp 45° tapered chamfer funnel (top dark #22262C, bottom bright #DFE4EC).
-            val funnelR = 7.5.dp.toPx() * scaleFactor
+            // Layer 2: Wide 45° tapered chamfer funnel (~24dp at 98dp shutter).
+            val funnelR = 12.2.dp.toPx() * scaleFactor
             drawCircle(
-                Brush.verticalGradient(
-                    0.0f to Color(0xFF22262C),
-                    0.5f to Color(0xFF6E7680),
-                    1.0f to Color(0xFFDFE4EC),
-                    startY = center.y - funnelR,
-                    endY = center.y + funnelR
+                Brush.linearGradient(
+                    0.00f to Color(0xFF1C1E22),
+                    0.48f to Color(0xFF707378),
+                    1.00f to Color(0xFFE8EBF0),
+                    start = center - Offset(funnelR, funnelR),
+                    end = center + Offset(funnelR, funnelR)
                 ),
                 funnelR
             )
 
-            // Layer 3: 11dp deep black bore cavity (#07080A).
-            val boreR = 5.5.dp.toPx() * scaleFactor
+            // Layer 3: Deep black M3 bore cavity (~15.6dp).
+            val boreR = 7.8.dp.toPx() * scaleFactor
             val borePath = Path().apply {
                 addOval(Rect(center.x - boreR, center.y - boreR, center.x + boreR, center.y + boreR))
             }
-            drawPath(borePath, Color(0xFF07080A))
+            drawPath(borePath, Color(0xFF070708))
 
-            // Layer 4: Clipped inside bore — 3 staggered off-center crescent silver-gray helical M3 thread arcs
-            // (0.5dp #8E96A3) + 2.5dp #6E5332 dark antique-brass striker pin core glint.
+            // Layer 4: Clipped inside bore — 5 staggered concentric helical M3 machined steel thread ridges + striker floor pin.
             clipPath(borePath) {
-                val threadColor = Color(0xFF8E96A3)
-                for (tIdx in 0 until 3) {
-                    val tr = boreR * (0.86f - tIdx * 0.19f)
-                    val cx = center.x + (tIdx - 1f) * 0.45.dp.toPx() * scaleFactor
-                    val cy = center.y + (0.35f + tIdx * 0.42f).dp.toPx() * scaleFactor
+                val threadColor = Color(0xFFB2B6BC)
+                for (tIdx in 0 until 5) {
+                    val tr = boreR * (0.92f - tIdx * 0.145f)
+                    val cx = center.x + (tIdx - 1.5f) * 0.36.dp.toPx() * scaleFactor
+                    val cy = center.y + (0.25f + tIdx * 0.36f).dp.toPx() * scaleFactor
                     drawArc(
-                        threadColor.copy(alpha = 0.82f - tIdx * 0.16f),
-                        startAngle = 20f + rotation * 0.6f + tIdx * 14f,
-                        sweepAngle = 148f,
+                        threadColor.copy(alpha = 0.88f - tIdx * 0.14f),
+                        startAngle = 8f + rotation * 0.6f + tIdx * 10f,
+                        sweepAngle = 164f,
                         useCenter = false,
                         topLeft = Offset(cx - tr, cy - tr),
                         size = Size(tr * 2f, tr * 2f),
-                        style = Stroke(.55.dp.toPx(), cap = StrokeCap.Round)
+                        style = Stroke(.78.dp.toPx() * scaleFactor, cap = StrokeCap.Round)
                     )
                 }
-                val pinR = 1.25.dp.toPx() * scaleFactor
+                val pinR = 1.6.dp.toPx() * scaleFactor
                 drawCircle(
                     Brush.radialGradient(
-                        listOf(Color(0xFF917248), Color(0xFF6E5332), Color(0xFF241A10)),
+                        listOf(Color(0xFF847A6A), Color(0xFF423E38), Color(0xFF141416)),
                         center = center - Offset(.3.dp.toPx(), .3.dp.toPx()),
                         radius = pinR * 1.15f
                     ),
@@ -849,7 +996,7 @@ private fun QuickSnapShutter(
     }
 }
 
-/** Panel 04: Plateless dark-milled 5-detent narrow groove (7dp groove + 14.5dp straddling brushed silver bead). */
+/** Panel 04: Sculptural 3D plateless dark-milled 5-detent groove (15.5dp trough + 10dp glossy black steel bearings + 19dp straddling silver sphere). */
 @Composable
 private fun QuickSnapFocalRail(
     focal: QuickSnapFocalState,
@@ -861,7 +1008,7 @@ private fun QuickSnapFocalRail(
     val springAllowed = ValueAnimator.areAnimatorsEnabled()
     val beadFraction by animateFloatAsState(
         (focal.slotIndex + .5f) / 5f,
-        animationSpec = if (springAllowed) spring(dampingRatio = .62f, stiffness = 560f) else tween(0),
+        animationSpec = if (springAllowed) spring(dampingRatio = .68f, stiffness = 520f) else tween(0),
         label = "silver-bead"
     )
 
@@ -875,120 +1022,135 @@ private fun QuickSnapFocalRail(
             }
         }
     ) {
-        val labelRowHeight = 15.dp
-        val grooveTopY = 24.dp // 9dp gap below 15dp engraved label row.
-        val grooveHeight = 7.dp
-        val beadDiameter = 14.5.dp
+        val labelRowHeight = 21.dp
+        val grooveTopY = 30.dp // 9dp gap below 21dp engraved label row.
+        val grooveHeight = 15.5.dp
+        val beadDiameter = 19.dp
 
-        // Dark-milled narrow groove (7dp tall, R3.5) + 5 pure-black steel ball dimples + straddling 14.5dp lathe silver bead.
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val step = w / 5f
             val gTop = grooveTopY.toPx()
             val gH = grooveHeight.toPx()
             val gCenterY = gTop + gH / 2f
-            val padX = 4.dp.toPx()
-            val gRect = Rect(padX, gTop, (w - padX).coerceAtLeast(padX + 20f), gTop + gH)
-            val corner = 3.5.dp.toPx()
+            val padX = 3.dp.toPx()
+            val gRect = Rect(padX, gTop, (w - padX).coerceAtLeast(padX + 24f), gTop + gH)
+            val corner = gH / 2f
             val groovePath = Path().apply { addRoundRect(RoundRect(gRect, CornerRadius(corner))) }
 
-            // Bottom outer edge 0.6dp 13% white machined lip catchlight.
-            drawLine(
-                Color.White.copy(alpha = .13f),
-                Offset(gRect.left + corner, gRect.bottom + .45.dp.toPx()),
-                Offset(gRect.right - corner, gRect.bottom + .45.dp.toPx()),
-                .6.dp.toPx(),
-                StrokeCap.Round
+            // Outer milled chamfer lip: dark top edge -> luminous 28% satin-silver bottom rim catchlight.
+            val lipRect = Rect(gRect.left - .5.dp.toPx(), gRect.top - .5.dp.toPx(), gRect.right + .5.dp.toPx(), gRect.bottom + .5.dp.toPx())
+            val lipPath = Path().apply { addRoundRect(RoundRect(lipRect, CornerRadius(corner + .5.dp.toPx()))) }
+            drawPath(
+                lipPath,
+                Brush.verticalGradient(
+                    0.00f to Color.Black.copy(alpha = .92f),
+                    0.45f to Color.Transparent,
+                    1.00f to Color.White.copy(alpha = .28f),
+                    startY = lipRect.top,
+                    endY = lipRect.bottom
+                ),
+                style = Stroke(1.15.dp.toPx())
             )
 
-            // Base milled pocket (#060709) + strong upper-inner shadow (inset 0 2dp 3dp rgba(0,0,0,0.95)).
-            drawPath(groovePath, Color(0xFF060709))
+            // Deep milled CNC pocket (#060607) + downward top-wall cast shadow + subtle lower cavity bounce.
+            drawPath(groovePath, Color(0xFF060607))
             clipPath(groovePath) {
                 drawRect(
                     Brush.verticalGradient(
-                        0.00f to Color.Black.copy(alpha = .95f),
-                        0.42f to Color.Black.copy(alpha = .55f),
-                        0.78f to Color.Transparent,
-                        1.00f to Color.White.copy(alpha = .06f),
+                        0.00f to Color.Black.copy(alpha = .96f),
+                        0.34f to Color.Black.copy(alpha = .68f),
+                        0.78f to Color(0xFF161719).copy(alpha = .55f),
+                        1.00f to Color(0xFF34363A).copy(alpha = .50f),
                         startY = gRect.top,
                         endY = gRect.bottom
                     )
                 )
-                // 5 pure-black steel ball detent dimples (3.8dp #030405 + crisp top-left specular pinpoint).
-                val dimpleR = 1.9.dp.toPx()
+                // 5 glossy 3D black-chrome steel bearing balls seated in recessed detent sockets (zero red dots!).
+                val ballR = 5.dp.toPx()
                 for (i in 0..4) {
                     val cx = (i + .5f) * step
+                    val socketR = ballR + 1.3.dp.toPx()
+                    drawCircle(Color.Black.copy(alpha = .94f), socketR, Offset(cx, gCenterY + .5.dp.toPx()))
                     drawCircle(
                         Brush.radialGradient(
-                            listOf(Color(0xFF2C3036), Color(0xFF0C0E11), Color(0xFF030405)),
-                            center = Offset(cx - .65.dp.toPx(), gCenterY - .65.dp.toPx()),
-                            radius = dimpleR * 1.15f
+                            0.00f to Color(0xFF84888E),
+                            0.36f to Color(0xFF2A2C30),
+                            0.78f to Color(0xFF08090A),
+                            1.00f to Color(0xFF303236),
+                            center = Offset(cx - ballR * .34f, gCenterY - ballR * .34f),
+                            radius = ballR * 1.25f
                         ),
-                        dimpleR,
+                        ballR,
                         Offset(cx, gCenterY)
                     )
-                    drawCircle(
-                        Color.White.copy(alpha = .45f),
-                        .52.dp.toPx(),
-                        Offset(cx - .65.dp.toPx(), gCenterY - .65.dp.toPx())
+                    drawOval(
+                        Color.White.copy(alpha = .78f),
+                        topLeft = Offset(cx - ballR * .50f, gCenterY - ballR * .52f),
+                        size = Size(2.5.dp.toPx(), 2.dp.toPx())
                     )
                 }
             }
 
             // Engraved `|` separator between selfie & 24 + subtle `·` middle dots between 24 · 28 · 35 · 50.
             drawLine(
-                MutedScale.copy(alpha = .55f),
-                Offset(step, 2.dp.toPx()),
-                Offset(step, 13.dp.toPx()),
-                1.dp.toPx(),
+                MutedScale.copy(alpha = .62f),
+                Offset(step, 2.5.dp.toPx()),
+                Offset(step, labelRowHeight.toPx() - 2.5.dp.toPx()),
+                1.15.dp.toPx(),
                 StrokeCap.Round
             )
             val midLabelY = labelRowHeight.toPx() * .5f
             for (idx in 2..4) {
-                drawCircle(MutedScale.copy(alpha = .55f), .85.dp.toPx(), Offset(idx * step, midLabelY))
+                drawCircle(MutedScale.copy(alpha = .62f), 1.dp.toPx(), Offset(idx * step, midLabelY))
             }
 
-            // Lathe-turned 14.5dp silver bead straddling above & below the 7dp narrow groove.
+            // Lathe-turned 19dp brushed stainless-steel sphere straddling proud above & below the dark-milled groove.
             val beadCenter = Offset(w * beadFraction, gCenterY)
             val beadR = beadDiameter.toPx() / 2f
             drawCircle(
                 Brush.radialGradient(
-                    0f to Color.Black.copy(alpha = .85f),
-                    .65f to Color.Black.copy(alpha = .35f),
-                    1f to Color.Transparent,
-                    center = beadCenter + Offset(0f, 2.dp.toPx()),
-                    radius = beadR * 1.45f
+                    0.00f to Color.Black.copy(alpha = .88f),
+                    0.62f to Color.Black.copy(alpha = .38f),
+                    1.00f to Color.Transparent,
+                    center = beadCenter + Offset(1.dp.toPx(), 3.dp.toPx()),
+                    radius = beadR * 1.50f
                 ),
-                radius = beadR * 1.45f,
-                center = beadCenter + Offset(0f, 2.dp.toPx())
+                radius = beadR * 1.50f,
+                center = beadCenter + Offset(1.dp.toPx(), 3.dp.toPx())
             )
-            rotate(-35f, beadCenter) {
+            rotate(-38f, beadCenter) {
                 drawCircle(Brush.sweepGradient(*LatheSilverStops, center = beadCenter), beadR, beadCenter)
             }
             drawCircle(
                 Brush.radialGradient(
-                    0.00f to Color.White.copy(alpha = .32f),
-                    0.48f to Color.Transparent,
-                    1.00f to Color.Black.copy(alpha = .38f),
-                    center = beadCenter - Offset(beadR * .28f, beadR * .28f),
-                    radius = beadR * 1.12f
+                    0.00f to Color.White.copy(alpha = .55f),
+                    0.36f to Color.White.copy(alpha = .12f),
+                    0.58f to Color.Transparent,
+                    1.00f to Color.Black.copy(alpha = .58f),
+                    center = beadCenter - Offset(beadR * .32f, beadR * .32f),
+                    radius = beadR * 1.18f
                 ),
                 beadR,
                 beadCenter
             )
+            for (idx in 1..4) {
+                val rr = beadR * (idx / 4.6f)
+                drawCircle(Color.Black.copy(alpha = .06f), rr, beadCenter, style = Stroke(.35.dp.toPx()))
+            }
             drawCircle(
                 Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = .70f), Color.Black.copy(alpha = .45f)),
+                    listOf(Color.White.copy(alpha = .75f), Color.Transparent, Color.Black.copy(alpha = .55f)),
                     start = beadCenter - Offset(beadR, beadR),
                     end = beadCenter + Offset(beadR, beadR)
                 ),
-                beadR - .35.dp.toPx(),
+                beadR - .4.dp.toPx(),
                 beadCenter,
-                style = Stroke(.65.dp.toPx())
+                style = Stroke(.7.dp.toPx())
             )
         }
 
-        // Engraved labels & 48dp accessible hit targets for all 5 slots.
+        // Engraved labels & accessible hit targets for all 5 slots.
         Row(Modifier.fillMaxSize()) {
             (0..4).forEach { index ->
                 val isActive = focal.slotIndex == index
@@ -1006,18 +1168,18 @@ private fun QuickSnapFocalRail(
                     contentAlignment = Alignment.TopCenter
                 ) {
                     if (index == 0) {
-                        // Hand-drawn 1.2dp round-cap geometric selfie bust outline (height 11dp).
-                        Canvas(Modifier.padding(top = 2.dp).size(14.dp, 11.dp)) {
-                            val stroke = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        // Hand-drawn 1.35dp round-cap geometric selfie bust outline.
+                        Canvas(Modifier.padding(top = 3.dp).size(17.dp, 14.dp)) {
+                            val stroke = Stroke(1.35.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                             val headR = size.height * .215f
-                            drawCircle(labelColor, headR, Offset(size.width * .5f, headR + .7.dp.toPx()), style = stroke)
+                            drawCircle(labelColor, headR, Offset(size.width * .5f, headR + .8.dp.toPx()), style = stroke)
                             val shoulders = Path().apply {
-                                val yBot = size.height - .8.dp.toPx()
-                                val xL = size.width * .14f
-                                val xR = size.width * .86f
+                                val yBot = size.height - .9.dp.toPx()
+                                val xL = size.width * .12f
+                                val xR = size.width * .88f
                                 moveTo(xL, yBot)
-                                quadraticTo(xL + .4.dp.toPx(), size.height * .60f, size.width * .5f, size.height * .58f)
-                                quadraticTo(xR - .4.dp.toPx(), size.height * .60f, xR, yBot)
+                                quadraticTo(xL + .5.dp.toPx(), size.height * .58f, size.width * .5f, size.height * .56f)
+                                quadraticTo(xR - .5.dp.toPx(), size.height * .58f, xR, yBot)
                                 close()
                             }
                             drawPath(shoulders, labelColor, style = stroke)
@@ -1025,9 +1187,9 @@ private fun QuickSnapFocalRail(
                     } else {
                         Text(
                             text = QuickSnapFocalState.rearStops[index - 1].toString(),
-                            fontSize = 13.sp,
+                            fontSize = 17.sp,
                             fontWeight = if (isActive) FontWeight.Normal else FontWeight.Light,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = FontFamily.SansSerif,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                             color = labelColor,
                             modifier = Modifier.offset(y = (-1).dp)
