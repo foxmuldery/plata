@@ -73,3 +73,11 @@
   - Android 串行三风味单测 + `:app:compileDirectDebugKotlin`：`DirectDebug` **91/91**、`DirectFreeDebug` **91/91**、`PlayDebug` **91/91**（0 失败/错误/跳过）
   - 交付门禁：`PYTHONPATH=scripts python3 -m unittest scripts/test_delivery.py`：**7/7 PASS**
   - 全量 `git diff 1643df0..HEAD` 第三方相机/胶卷商标词扫描：**0 命中**
+- **Round 4.5 快门双态立体阶差与红帽凹面光影精修（iOS & Android 同步更新 `qs_shutter_state_a_3d.png` / `qs_shutter_state_b_3d.png`）**：
+  - **快门内圈高低差（State B）**：将外圈 96 齿滚花护环降至 `Z = 7.2pt`，独立拉高中央弧顶拉丝银快门内柱至 `Z = 12.95pt`（高出外护环 `+5.4pt`），清晰露出外露圆柱侧壁、机械缝隙投影、45° 倒角漏斗与深黑螺旋 M3 螺孔。
+  - **红色快门帽凹陷光影（State A）**：加深绯红软快门帽球面抛物面凹碗深度（外唇 `Z = 16.4pt` 下凹至碗底 `Z = 8.4pt`，隐藏螺柱顶面压低至 `Z = 7.8pt`），将碗面各向异性压低至 `0.14` 丝滑哑光阳极绯红，彻底消除十字放射高光，呈现左上内壁深影平滑过渡至右下弧面受光带的真实凹面光线，并在 4–6 点钟向银色快门环投下明确高低差阴影。
+- **Round 4.5 复验结果**：
+  - iOS `xcodebuild test`（iPhone 16 Pro `4B9506C4-072D-422B-98F6-BF159001A42B`）：**72/72 PASS**
+  - Android 串行三风味单测 + `:app:compileDirectDebugKotlin`：`DirectDebug` **91/91**、`DirectFreeDebug` **91/91**、`PlayDebug` **91/91**（0 失败/错误/跳过）
+  - 交付门禁：`PYTHONPATH=scripts python3 -m unittest scripts/test_delivery.py`：**7/7 PASS**
+  - 全量 `git diff 1643df0..HEAD` 第三方相机/胶卷商标词扫描：**0 命中**
