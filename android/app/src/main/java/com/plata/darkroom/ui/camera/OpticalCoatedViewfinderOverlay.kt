@@ -289,10 +289,10 @@ internal fun OpticalCoatedViewfinderOverlay(
             end = opening.bottomRight
         )
 
-        // Engraved bottom terrace serial number: crisp satin silver (#CCCFD4 @ 58%).
+        // Engraved bottom terrace serial number: crisp satin silver (#D0D3D8 @ 66%).
         val serialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x94CCCFD4.toInt()
-            textSize = minOf(8.5.dp.toPx(), (sideWall + bottomExtra) * .42f)
+            color = 0xA8D0D3D8.toInt()
+            textSize = minOf(9.0.dp.toPx(), (sideWall + bottomExtra) * .42f)
             typeface = Typeface.MONOSPACE
             textAlign = Paint.Align.CENTER
             letterSpacing = 0.09f
@@ -369,17 +369,17 @@ internal fun OpticalCoatedViewfinderOverlay(
                     style = Stroke(1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
                 val midY = opening.center.y
-                val pinLen = 9.dp.toPx()
-                val pinInset = 3.5.dp.toPx()
-                val pinColor = opticWhite.copy(alpha = if (isPreciseLevel()) .92f else .65f)
-                drawLine(Color.Black.copy(alpha = .38f), Offset(opening.left + pinInset, midY), Offset(opening.left + pinInset + pinLen, midY), 3.4.dp.toPx(), StrokeCap.Round)
-                drawLine(Color.Black.copy(alpha = .38f), Offset(opening.right - pinInset - pinLen, midY), Offset(opening.right - pinInset, midY), 3.4.dp.toPx(), StrokeCap.Round)
-                drawLine(pinColor, Offset(opening.left + pinInset, midY), Offset(opening.left + pinInset + pinLen, midY), 1.9.dp.toPx(), StrokeCap.Round)
-                drawLine(pinColor, Offset(opening.right - pinInset - pinLen, midY), Offset(opening.right - pinInset, midY), 1.9.dp.toPx(), StrokeCap.Round)
+                val pinLen = 10.5.dp.toPx()
+                val pinInset = 2.5.dp.toPx()
+                val pinColor = opticWhite.copy(alpha = if (isPreciseLevel()) .98f else .86f)
+                drawLine(Color.Black.copy(alpha = .48f), Offset(opening.left + pinInset, midY), Offset(opening.left + pinInset + pinLen, midY), 3.8.dp.toPx(), StrokeCap.Round)
+                drawLine(Color.Black.copy(alpha = .48f), Offset(opening.right - pinInset - pinLen, midY), Offset(opening.right - pinInset, midY), 3.8.dp.toPx(), StrokeCap.Round)
+                drawLine(pinColor, Offset(opening.left + pinInset, midY), Offset(opening.left + pinInset + pinLen, midY), 2.0.dp.toPx(), StrokeCap.Round)
+                drawLine(pinColor, Offset(opening.right - pinInset - pinLen, midY), Offset(opening.right - pinInset, midY), 2.0.dp.toPx(), StrokeCap.Round)
             }
 
             // Engraved serial number centered cleanly inside the bottom terrace apron.
-            val textY = h - (if (useCyclesHousing) 17.dp.toPx() else 10.dp.toPx())
+            val textY = h - (if (useCyclesHousing) 16.dp.toPx() else 10.dp.toPx())
             drawContext.canvas.nativeCanvas.drawText(engraving, w / 2f, textY - .5.dp.toPx(), serialShadowPaint)
             drawContext.canvas.nativeCanvas.drawText(engraving, w / 2f, textY, serialPaint)
         }

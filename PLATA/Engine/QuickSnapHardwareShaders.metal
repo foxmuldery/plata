@@ -417,20 +417,21 @@ inline float latheBrushedFactor(float2 d, float radius, float twistRad, float li
     float3 N = normalize(float3(p.x * 0.85f, p.y * 0.85f, nz));
     StudioLights lights = makeLights(tiltX);
 
-    // Cylindrical drum darkening overlay at top & bottom 25% of glass
-    float drumShadow = smoothstep(0.38f, 0.96f, abs(p.y)) * 0.70f;
+    // Cylindrical drum darkening overlay strictly at top & bottom curved roll-off (keeping center over '04' crystal-clear!)
+    float drumShadow = smoothstep(0.46f, 0.98f, abs(p.y)) * 0.74f;
 
-    // Curved 3D studio softbox reflection across upper-left third of the convex sapphire dome (Panel 02!)
+    // Optically clear sapphire magnifier crystal: crisp curved upper-left softbox arc near meniscus rim (ZERO hazy central cloud!)
     float3 R = reflect(-lights.V, N);
-    float softboxDot = dot(R, normalize(float3(-0.44f + tiltX * 0.22f, -0.56f, 0.70f)));
-    float domeSoftbox = smoothstep(0.58f, 0.88f, softboxDot) * 0.56f;
-    // Crisp curved inner meniscus glint near 11-o'clock rim
-    float rimFresnel = pow(1.0f - max(dot(N, lights.V), 0.0f), 2.3f);
-    float upperArc = smoothstep(0.10f, 0.85f, dot(N, lights.L1)) * rimFresnel * 0.58f;
-    // Lower-right subtle internal crystal caustic bounce (4-5 o'clock)
-    float lowerCaustic = smoothstep(0.30f, 0.88f, dot(N, lights.L2)) * rimFresnel * 0.42f;
+    float softboxDot = dot(R, normalize(float3(-0.56f + tiltX * 0.22f, -0.68f, 0.48f)));
+    float edgeMask = smoothstep(0.32f, 0.78f, r / max(wellR, 1.0f));
+    float domeSoftbox = smoothstep(0.70f, 0.93f, softboxDot) * edgeMask * 0.64f;
+    // Crisp thin curved inner meniscus glint along 10:30-12:00 sapphire dome edge
+    float rimFresnel = pow(1.0f - max(dot(N, lights.V), 0.0f), 2.8f);
+    float upperArc = smoothstep(0.28f, 0.90f, dot(N, lights.L1)) * rimFresnel * 0.72f;
+    // Delicate lower-right internal crystal rim caustic (4:30)
+    float lowerCaustic = smoothstep(0.42f, 0.92f, dot(N, lights.L2)) * rimFresnel * 0.48f;
 
-    float glassWhite = clamp(domeSoftbox + upperArc + lowerCaustic, 0.0f, 0.78f);
+    float glassWhite = clamp(domeSoftbox + upperArc + lowerCaustic, 0.0f, 0.76f);
     float edgeFeather = 1.0f - smoothstep(wellR - 0.8f, wellR, r);
     // Exact premultiplied Porter-Duff source-over: darkens top/bottom drum AND adds luminous sapphire dome reflection!
     float outAlpha = clamp(drumShadow + glassWhite * (1.0f - drumShadow * 0.45f), 0.0f, 1.0f) * edgeFeather;

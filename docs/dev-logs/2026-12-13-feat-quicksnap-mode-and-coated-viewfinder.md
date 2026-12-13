@@ -81,3 +81,13 @@
   - Android 串行三风味单测 + `:app:compileDirectDebugKotlin`：`DirectDebug` **91/91**、`DirectFreeDebug` **91/91**、`PlayDebug` **91/91**（0 失败/错误/跳过）
   - 交付门禁：`PYTHONPATH=scripts python3 -m unittest scripts/test_delivery.py`：**7/7 PASS**
   - 全量 `git diff 1643df0..HEAD` 第三方相机/胶卷商标词扫描：**0 命中**
+- **Round 5 全四总成轨道 A（Blender Cycles @3x 正交/长焦微距件 + 动态代码层）深度精修（iOS & Android 1:1 同步）**：
+  - **Panel 03 快门总成**：将 96 齿尖锯齿升级为 **88 齿平顶梯形精密直纹滚花**（消除锯齿感）；State A 红帽外径扩至 `66.8%`（`r = 33.4pt`）、校准为哑光阳极绯红 `#B81D24` 并加深抛物面凹碗光影；State B 裸柱内圈抬高至 `Z = 13.45pt`（高于外护环 `+6.0pt`），采用环形 ShadowCatcher 保留深黑贯通内腔，实建 **ISO 519 锥形螺旋 M3 快门线内丝扣**（5.5 圈机加工钢螺纹向暗腔收窄）。
+  - **Panel 02 蓝宝石计数器（`04`）**：环形 ShadowCatcher 还原深黑字轮腔，升级 `224×224` 高清倒角外环；重写 Metal / AGSL `quicksnapCounterGlassPBR`，移除中央泛白雾感，改为边缘弯月软箱高光弧 + 细锐菲涅尔反光；升级 7 齿精细刻线与修长等宽机械字轮（`15pt` `scaleX 0.88`）。
+  - **Panel 04 焦段钢珠导轨**：滑槽升级为 `224×22pt` 饱满深铣槽（轨道宽收敛至 `228pt` 匹配基准图比例），5 颗黑铬钢珠放大至 `r = 7.8pt`，滑行车床拉丝大钢珠升级为 `r = 11.3pt` 严丝合缝跨槽滚动并带各向异性高光与真实投影，刻度改为克制哑光阳极刻字色阶。
+  - **Panel 01 镀膜视窗与机肩**：收紧三阶压铸框内阶倒角半径、增强外肩香槟露铜高光；左右水平针加长至 `10.5pt` 并强化深色描边衬底，提升亮暗背景双端可读性；底阶刻字 `MULTI-COATED · SN XXXX` 与左上 `9.5pt` 红宝石/`23.5pt` `Ag47` 同步微调。
+- **Round 5 复验结果**：
+  - iOS `xcodebuild test`（iPhone 16 Pro `4B9506C4-072D-422B-98F6-BF159001A42B`）：**72/72 PASS**
+  - Android 串行三风味单测 + `:app:compileDirectDebugKotlin`：`DirectDebug` **91/91**、`DirectFreeDebug` **91/91**、`PlayDebug` **91/91**（0 失败/错误/跳过）
+  - 交付门禁：`PYTHONPATH=scripts python3 -m unittest scripts/test_delivery.py`：**7/7 PASS**
+  - 全量 `git diff 1643df0..HEAD` 第三方相机/胶卷商标词扫描：**0 命中**

@@ -343,15 +343,16 @@ internal object QuickSnapHardwareShaders {
             float3 L1 = normalize(float3(-0.56 + uTiltX * 0.24, -0.66, 0.72));
             float3 L2 = normalize(float3( 0.52 + uTiltX * 0.14,  0.60, 0.58));
 
-            float drumShadow = smoothstep(0.38, 0.96, abs(p.y)) * 0.70;
+            float drumShadow = smoothstep(0.46, 0.98, abs(p.y)) * 0.74;
             float3 R = reflect(-V, N);
-            float softboxDot = dot(R, normalize(float3(-0.44 + uTiltX * 0.22, -0.56, 0.70)));
-            float domeSoftbox = smoothstep(0.58, 0.88, softboxDot) * 0.56;
-            float rimFresnel = pow(1.0 - max(dot(N, V), 0.0), 2.3);
-            float upperArc = smoothstep(0.10, 0.85, dot(N, L1)) * rimFresnel * 0.58;
-            float lowerCaustic = smoothstep(0.30, 0.88, dot(N, L2)) * rimFresnel * 0.42;
+            float softboxDot = dot(R, normalize(float3(-0.56 + uTiltX * 0.22, -0.68, 0.48)));
+            float edgeMask = smoothstep(0.32, 0.78, r / max(wellR, 1.0));
+            float domeSoftbox = smoothstep(0.70, 0.93, softboxDot) * edgeMask * 0.64;
+            float rimFresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+            float upperArc = smoothstep(0.28, 0.90, dot(N, L1)) * rimFresnel * 0.72;
+            float lowerCaustic = smoothstep(0.42, 0.92, dot(N, L2)) * rimFresnel * 0.48;
 
-            float glassWhite = clamp(domeSoftbox + upperArc + lowerCaustic, 0.0, 0.78);
+            float glassWhite = clamp(domeSoftbox + upperArc + lowerCaustic, 0.0, 0.76);
             float edgeFeather = 1.0 - smoothstep(wellR - 0.8, wellR, r);
             float outAlpha = clamp(drumShadow + glassWhite * (1.0 - drumShadow * 0.45), 0.0, 1.0) * edgeFeather;
             float3 premulRGB = float3(0.96, 0.98, 1.0) * (glassWhite * edgeFeather);

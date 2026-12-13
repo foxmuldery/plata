@@ -161,9 +161,9 @@ private val LatheSilverStops: Array<Pair<Float, Color>> = arrayOf(
 )
 
 private val EnamelRed = Color(0xFFC8232C)
-private val EngravedSilver = Color(0xFFDADCE0)
-private val OpticWhite = Color(0xFFEEF0F2)
-private val MutedScale = Color(0xFFB0B3B8)
+private val EngravedSilver = Color(0xFFD6D8DC)
+private val OpticWhite = Color(0xFFEAECEF)
+private val MutedScale = Color(0xFFA2A5AA)
 
 /** Cached 256×256 fine bead-blasted cold-forged anodized monochrome grain tile. */
 private object QuickSnapChassisGrain {
@@ -265,8 +265,8 @@ internal fun QuickSnapScreen(
             else -> 100.dp
         }
         val shutterCanvasSize = shutterDiameter * 1.56f
-        val railWidth = minOf(contentWidth, if (narrow) 228.dp else 254.dp)
-        val railHeight = 68.dp
+        val railWidth = minOf(contentWidth, if (narrow) 212.dp else 228.dp)
+        val railHeight = 72.dp
         val topOffset = if (landscape) 4.dp else 10.dp
         val shoulderHeight = 48.dp
         val shoulderToFinder = if (landscape) 4.dp else 18.dp
@@ -353,9 +353,9 @@ internal fun QuickSnapScreen(
                             onLongClick = onSettings
                         ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Canvas(Modifier.size(8.5.dp)) {
+                    Canvas(Modifier.size(9.5.dp)) {
                         val r = size.minDimension / 2f
                         drawCircle(Color.Black.copy(alpha = .92f), r)
                         drawCircle(
@@ -383,9 +383,9 @@ internal fun QuickSnapScreen(
                     Text(
                         "Ag47",
                         color = EngravedSilver,
-                        fontSize = 22.5.sp,
+                        fontSize = 23.5.sp,
                         fontWeight = FontWeight.Normal,
-                        letterSpacing = 0.4.sp
+                        letterSpacing = 0.35.sp
                     )
                 }
 
@@ -533,26 +533,28 @@ private fun QuickSnapCounter(count: Int, roll: () -> Float, onReview: () -> Unit
                 modifier = Modifier.requiredSize(56.dp)
             )
 
-            // Crisp graduated top & bottom scale-wheel teeth inside aperture
+            // Crisp 7-tooth graduated top & bottom scale-wheel teeth inside aperture
             Canvas(Modifier.size(42.dp)) {
-                val wellR = 13.4.dp.toPx()
+                val wellR = 13.7.dp.toPx()
                 val wellPath = Path().apply {
                     addOval(Rect(center.x - wellR, center.y - wellR, center.x + wellR, center.y + wellR))
                 }
                 clipPath(wellPath) {
-                    val tickSpecs = listOf(-6.4f to 2.7f, -3.2f to 2.7f, 0f to 3.9f, 3.2f to 2.7f, 6.4f to 2.7f)
+                    val tickSpecs = listOf(
+                        -7.5f to 2.3f, -5.0f to 2.5f, -2.5f to 2.5f, 0f to 4.0f, 2.5f to 2.5f, 5.0f to 2.5f, 7.5f to 2.3f
+                    )
                     tickSpecs.forEach { (dxDp, lenDp) ->
                         val x = center.x + dxDp.dp.toPx()
                         val topY = center.y - wellR + .3.dp.toPx()
                         val botY = center.y + wellR - .3.dp.toPx()
                         val len = lenDp.dp.toPx()
-                        drawLine(OpticWhite.copy(alpha = .62f), Offset(x, topY), Offset(x, topY + len), .9.dp.toPx(), StrokeCap.Round)
-                        drawLine(OpticWhite.copy(alpha = .62f), Offset(x, botY), Offset(x, botY - len), .9.dp.toPx(), StrokeCap.Round)
+                        drawLine(OpticWhite.copy(alpha = .68f), Offset(x, topY), Offset(x, topY + len), .78.dp.toPx(), StrokeCap.Round)
+                        drawLine(OpticWhite.copy(alpha = .68f), Offset(x, botY), Offset(x, botY - len), .78.dp.toPx(), StrokeCap.Round)
                     }
                 }
             }
 
-            // Engraved drum numerals.
+            // Tall condensed mechanical odometer drum numerals.
             AnimatedContent(
                 targetState = count.coerceIn(0, 99),
                 transitionSpec = {
@@ -566,10 +568,12 @@ private fun QuickSnapCounter(count: Int, roll: () -> Float, onReview: () -> Unit
                 Text(
                     text = "%02d".format(shown),
                     color = if (isSilent) OpticWhite.copy(alpha = .38f) else OpticWhite,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
                     fontFamily = FontFamily.Monospace,
-                    style = TextStyle(fontFeatureSettings = "tnum")
+                    letterSpacing = (-0.4).sp,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.graphicsLayer(scaleX = 0.88f, scaleY = 1.04f)
                 )
             }
 
@@ -733,11 +737,11 @@ private fun QuickSnapFocalRail(
             }
         }
     ) {
-        val labelRowHeight = 21.dp
-        val grooveCenterY = labelRowHeight + 17.5.dp
-        val grooveImgW = maxWidth * (264f / 248f)
-        val grooveImgH = grooveImgW * (44f / 264f)
-        val beadImgSize = maxWidth * (64f / 248f)
+        val labelRowHeight = 20.dp
+        val grooveCenterY = labelRowHeight + 21.5.dp
+        val grooveImgW = maxWidth * (248f / 224f)
+        val grooveImgH = grooveImgW * (52f / 248f)
+        val beadImgSize = maxWidth * (64f / 224f)
 
         // Blender Cycles 3D milled capsule groove + 5 glossy black-chrome steel bearings
         Image(
@@ -783,7 +787,7 @@ private fun QuickSnapFocalRail(
                     contentAlignment = Alignment.TopCenter
                 ) {
                     if (index == 0) {
-                        Canvas(Modifier.padding(top = 3.dp).size(17.dp, 14.dp)) {
+                        Canvas(Modifier.padding(top = 3.dp).size(16.dp, 13.5.dp)) {
                             val stroke = Stroke(1.35.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                             val headR = size.height * .215f
                             drawCircle(labelColor, headR, Offset(size.width * .5f, headR + .8.dp.toPx()), style = stroke)
@@ -801,7 +805,7 @@ private fun QuickSnapFocalRail(
                     } else {
                         Text(
                             text = QuickSnapFocalState.rearStops[index - 1].toString(),
-                            fontSize = 17.sp,
+                            fontSize = 16.5.sp,
                             fontWeight = if (isActive) FontWeight.Normal else FontWeight.Light,
                             fontFamily = FontFamily.SansSerif,
                             style = TextStyle(fontFeatureSettings = "tnum"),

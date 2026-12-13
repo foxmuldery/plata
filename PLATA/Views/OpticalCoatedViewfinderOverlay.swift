@@ -70,7 +70,7 @@ struct OpticalCoatedViewfinderOverlay: View {
     private static let opticWhite = Color(red: 238.0 / 255, green: 240.0 / 255, blue: 244.0 / 255) // #EEF0F4
     private static let brassBright = Color(red: 196.0 / 255, green: 170.0 / 255, blue: 118.0 / 255) // warm rubbed champagne-brass peak
     private static let brassMid = Color(red: 150.0 / 255, green: 124.0 / 255, blue: 80.0 / 255)    // #967C50
-    private static let serialInk = Color(red: 204.0 / 255, green: 207.0 / 255, blue: 212.0 / 255).opacity(0.58)
+    private static let serialInk = Color(red: 208.0 / 255, green: 211.0 / 255, blue: 216.0 / 255).opacity(0.66)
     private static let magenta = Color(red: 1.0, green: 94.0 / 255, blue: 158.0 / 255)             // #FF5E9E
     private static let amber = Color(red: 1.0, green: 179.0 / 255, blue: 92.0 / 255)               // #FFB35C
     private static let jade = Color(red: 76.0 / 255, green: 224.0 / 255, blue: 179.0 / 255)        // #4CE0B3
@@ -318,32 +318,32 @@ struct OpticalCoatedViewfinderOverlay: View {
                         style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round)
                     )
 
-                    let pinLen: CGFloat = 9.0
+                    let pinLen: CGFloat = 10.5
                     var levelPins = Path()
-                    for (x, dir) in [(opening.minX + 3.5, CGFloat(1)), (opening.maxX - 3.5, CGFloat(-1))] {
+                    for (x, dir) in [(opening.minX + 2.5, CGFloat(1)), (opening.maxX - 2.5, CGFloat(-1))] {
                         levelPins.move(to: CGPoint(x: x, y: opening.midY))
                         levelPins.addLine(to: CGPoint(x: x + dir * pinLen, y: opening.midY))
                     }
                     brightLineCtx.stroke(
                         levelPins,
-                        with: .color(.black.opacity(0.38)),
-                        style: StrokeStyle(lineWidth: 3.4, lineCap: .round)
+                        with: .color(.black.opacity(0.48)),
+                        style: StrokeStyle(lineWidth: 3.8, lineCap: .round)
                     )
                     brightLineCtx.stroke(
                         levelPins,
-                        with: .color(Self.opticWhite.opacity(level.latched ? 0.92 : 0.65)),
-                        style: StrokeStyle(lineWidth: 1.9, lineCap: .round)
+                        with: .color(Self.opticWhite.opacity(level.latched ? 0.98 : 0.86)),
+                        style: StrokeStyle(lineWidth: 2.0, lineCap: .round)
                     )
                 }
             }
         }
         .overlay(alignment: .bottom) {
             Text(verbatim: String(format: "MULTI-COATED · SN %04d", serial))
-                .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                .font(.system(size: 9.0, weight: .medium, design: .monospaced))
                 .tracking(0.85)
                 .foregroundStyle(Self.serialInk)
                 .shadow(color: .black.opacity(0.95), radius: 0.4, y: -0.5)
-                .padding(.bottom, useCyclesHousing ? 17 : 10)
+                .padding(.bottom, useCyclesHousing ? 16 : 10)
         }
         .onChange(of: roll, initial: true) { _, value in
             if level.update(roll: value, flash: hapticEnabled) {

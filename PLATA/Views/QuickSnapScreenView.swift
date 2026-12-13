@@ -157,9 +157,9 @@ private enum QuickSnapMetalPalette {
         .init(color: Color(red: 238.0 / 255, green: 241.0 / 255, blue: 246.0 / 255), location: 1.000)  // #EEF1F6
     ]
     static let enamelRed = Color(red: 200.0 / 255, green: 35.0 / 255, blue: 44.0 / 255)      // #C8232C
-    static let engravedSilver = Color(red: 218.0 / 255, green: 220.0 / 255, blue: 224.0 / 255) // #DADCE0
-    static let opticWhite = Color(red: 238.0 / 255, green: 240.0 / 255, blue: 242.0 / 255)    // #EEF0F2
-    static let mutedScale = Color(red: 176.0 / 255, green: 179.0 / 255, blue: 184.0 / 255)    // #B0B3B8 neutral engraved silver
+    static let engravedSilver = Color(red: 214.0 / 255, green: 216.0 / 255, blue: 220.0 / 255) // #D6D8DC
+    static let opticWhite = Color(red: 234.0 / 255, green: 236.0 / 255, blue: 239.0 / 255)    // #EAECEF refined satin silver-white
+    static let mutedScale = Color(red: 162.0 / 255, green: 165.0 / 255, blue: 170.0 / 255)    // #A2A5AA engraved neutral silver
 }
 
 @MainActor
@@ -199,8 +199,8 @@ struct QuickSnapScreenView: View {
             // Bold, physical mechanical shutter centerpiece (100pt body inside 156pt Cycles raytraced shadow-catcher canvas!).
             let shutterSize: CGFloat = landscape ? 74 : (g.size.width < 350 ? 88 : 100)
             let shutterPad: CGFloat = shutterSize * 1.56
-            let railWidth: CGFloat = min(contentWidth, g.size.width < 350 ? 228 : 254)
-            let railHeight: CGFloat = 68
+            let railWidth: CGFloat = min(contentWidth, g.size.width < 350 ? 212 : 228)
+            let railHeight: CGFloat = 72
             let topOffset: CGFloat = landscape ? 4 : 10
             let shoulderRowHeight: CGFloat = 46
             let shoulderToFinder: CGFloat = landscape ? 4 : 18
@@ -307,11 +307,11 @@ struct QuickSnapScreenView: View {
     private var shoulders: some View {
         HStack(alignment: .center) {
             Button(action: onExit) {
-                HStack(spacing: 9) {
+                HStack(spacing: 10) {
                     enamelDot
                     Text(verbatim: "Ag47")
-                        .font(.system(size: 22.5, weight: .regular, design: .default))
-                        .tracking(0.4)
+                        .font(.system(size: 23.5, weight: .regular, design: .default))
+                        .tracking(0.35)
                         .foregroundStyle(QuickSnapMetalPalette.engravedSilver)
                         .shadow(color: .black.opacity(0.95), radius: 0.5, y: -0.9)
                         .shadow(color: .white.opacity(0.08), radius: 0.3, y: 0.5)
@@ -369,7 +369,7 @@ struct QuickSnapScreenView: View {
             let glint = CGRect(x: dotRect.minX + dotRect.width * 0.24, y: dotRect.minY + dotRect.height * 0.18, width: 1.6, height: 1.2)
             ctx.fill(Path(ellipseIn: glint), with: .color(.white.opacity(0.45)))
         }
-        .frame(width: 8.5, height: 8.5)
+        .frame(width: 9.5, height: 9.5)
     }
 
     // MARK: - Panel 02: Blender Cycles 3D Chamfered Housing + Live Odometer + Metal PBR Sapphire Dome
@@ -377,7 +377,7 @@ struct QuickSnapScreenView: View {
     private var counterWell: some View {
         let count = store.state.unreviewedQuickSnapCount
         let isSilent = count == 0
-        // 56pt Cycles render canvas holds a 41.2pt physical chamfered bezel + unclipped Cycles raytraced shadow!
+        // 56pt Cycles render canvas holds a 42.4pt physical chamfered bezel + unclipped Cycles raytraced shadow!
         let renderSize: CGFloat = 56
         let domeSize: CGFloat = 42
         return ZStack {
@@ -388,14 +388,16 @@ struct QuickSnapScreenView: View {
                 .frame(width: renderSize, height: renderSize)
                 .allowsHitTesting(false)
 
-            // Crisp graduated top & bottom scale-wheel teeth inside the 27.6pt sapphire aperture
+            // Crisp 7-tooth graduated top & bottom scale-wheel ticks inside the 28pt sapphire aperture (Panel 02 spec!)
             Canvas { ctx, size in
                 let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-                let wellR: CGFloat = 13.4
+                let wellR: CGFloat = 13.7
                 let wellRect = CGRect(x: center.x - wellR, y: center.y - wellR, width: wellR * 2, height: wellR * 2)
                 var cavity = ctx
                 cavity.clip(to: Path(ellipseIn: wellRect))
-                let tickSpecs: [(CGFloat, CGFloat)] = [(-6.4, 2.7), (-3.2, 2.7), (0.0, 3.9), (3.2, 2.7), (6.4, 2.7)]
+                let tickSpecs: [(CGFloat, CGFloat)] = [
+                    (-7.5, 2.3), (-5.0, 2.5), (-2.5, 2.5), (0.0, 4.0), (2.5, 2.5), (5.0, 2.5), (7.5, 2.3)
+                ]
                 var teeth = Path()
                 for (dx, len) in tickSpecs {
                     let x = center.x + dx
@@ -406,16 +408,18 @@ struct QuickSnapScreenView: View {
                 }
                 cavity.stroke(
                     teeth,
-                    with: .color(QuickSnapMetalPalette.opticWhite.opacity(0.62)),
-                    style: StrokeStyle(lineWidth: 0.9, lineCap: .round)
+                    with: .color(QuickSnapMetalPalette.opticWhite.opacity(0.68)),
+                    style: StrokeStyle(lineWidth: 0.78, lineCap: .round)
                 )
             }
             .frame(width: domeSize, height: domeSize)
             .allowsHitTesting(false)
 
-            // Monospaced engraved drum numerals (00 = 38% silent dim state; 01–99 = #EEF0F2 bright silver-white)
+            // Tall condensed mechanical odometer drum numerals (00 = 38% silent dim state; 01–99 = bright engraved silver-white)
             Text(verbatim: String(format: "%02d", count))
-                .font(.system(size: 14.0, weight: .medium, design: .monospaced).monospacedDigit())
+                .font(.system(size: 15.0, weight: .regular, design: .monospaced).monospacedDigit())
+                .tracking(-0.4)
+                .scaleEffect(x: 0.88, y: 1.04)
                 .foregroundStyle(isSilent ? QuickSnapMetalPalette.opticWhite.opacity(0.38) : QuickSnapMetalPalette.opticWhite)
                 .contentTransition(.numericText(countsDown: false))
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: count)
@@ -559,14 +563,14 @@ struct QuickSnapScreenView: View {
             let w = proxy.size.width
             let h = proxy.size.height
             let step = w / 5
-            let labelRowHeight: CGFloat = 21.0
-            let grooveCenterY: CGFloat = labelRowHeight + 17.5
+            let labelRowHeight: CGFloat = 20.0
+            let grooveCenterY: CGFloat = labelRowHeight + 21.5
             let targetBeadX: CGFloat = (CGFloat(selected.detent) + 0.5) * step
-            // Cycles groove canvas is 264x44pt scaled cleanly to match rail width (248pt slot span)
-            let grooveImgW = w * (264.0 / 248.0)
-            let grooveImgH = grooveImgW * (44.0 / 264.0)
-            // Cycles silver sphere canvas is 64x64pt (21pt physical sphere + unclipped raytraced shadow)
-            let beadImgSize = w * (64.0 / 248.0)
+            // Cycles groove canvas is 248x52pt (224pt sculpted 22pt-tall pill slot + bold chrome bearings)
+            let grooveImgW = w * (248.0 / 224.0)
+            let grooveImgH = grooveImgW * (52.0 / 248.0)
+            // Cycles silver sphere canvas is 64x64pt (22.6pt snug lathe-turned sphere + unclipped raytraced shadow)
+            let beadImgSize = w * (64.0 / 224.0)
 
             ZStack(alignment: .topLeading) {
                 // Blender Cycles 3D deep CNC-milled capsule groove + 5 glossy black-chrome steel bearing spheres
@@ -587,10 +591,10 @@ struct QuickSnapScreenView: View {
                                 Group {
                                     if i == 0 {
                                         selfieBustGlyph(color: labelColor)
-                                            .frame(width: 17, height: 14)
+                                            .frame(width: 16, height: 13.5)
                                     } else {
                                         Text(verbatim: String(QuickSnapFocalSelection.rearStops[i - 1]))
-                                            .font(.system(size: 17.0, weight: isActive ? .regular : .light, design: .rounded).monospacedDigit())
+                                            .font(.system(size: 16.5, weight: isActive ? .regular : .light, design: .rounded).monospacedDigit())
                                             .foregroundStyle(labelColor)
                                             .shadow(color: .black.opacity(0.9), radius: 0.4, y: -0.6)
                                     }
