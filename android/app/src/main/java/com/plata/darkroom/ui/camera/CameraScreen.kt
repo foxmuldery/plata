@@ -1774,48 +1774,25 @@ private fun RangefinderOpticalWindow(
         val glassEdge = Path().apply {
             addRoundRect(RoundRect(glass.deflate(0.75.dp.toPx()), CornerRadius(13.25.dp.toPx())))
         }
-        val outside = Path().apply {
+        // The frame is an annotation, never a mask. Limit all reflections to the eyepiece lip.
+        val lip = 6.dp.toPx()
+        val glassLip = Path().apply {
             fillType = PathFillType.EvenOdd
-            addRect(bounds)
-            addRect(Rect(f.x, f.y, f.x + f.width, f.y + f.height))
+            addPath(glassPath)
+            addRoundRect(RoundRect(glass.deflate(lip), CornerRadius(14.dp.toPx() - lip)))
         }
-        val shade = Color.Black.copy(alpha = 0.22f)
-        val vignette = listOf(glass.topLeft, glass.topRight, glass.bottomLeft, glass.bottomRight).map {
-            Brush.radialGradient(0f to Color.Black.copy(alpha = 0.16f),
-                0.5f to Color.Black.copy(alpha = 0.08f), 1f to Color.Transparent,
-                center = it, radius = glass.minDimension * 0.48f)
+        val glintPad = 12.dp.toPx()
+        val glint = Path().apply {
+            addRect(Rect(glass.left - glintPad, glass.top - 1.dp.toPx(),
+                glass.right + glintPad, glass.top + 5.dp.toPx()))
         }
-        val innerShadow = listOf(
-            glass.topLeft to (glass.topLeft + Offset(0f, 14.dp.toPx())),
-            glass.bottomLeft to (glass.bottomLeft - Offset(0f, 14.dp.toPx())),
-            glass.topLeft to (glass.topLeft + Offset(14.dp.toPx(), 0f)),
-            glass.topRight to (glass.topRight - Offset(14.dp.toPx(), 0f))
-        ).map { (edge, inner) ->
-            Brush.linearGradient(listOf(Color.Black.copy(alpha = 0.27f), Color.Transparent), edge, inner)
-        }
+        val glintLight = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.075f), Color.Transparent),
+            center = Offset(glass.left + glass.width * 0.25f, glass.top),
+            radius = maxOf(glintPad, glass.width * 0.31f))
 
-        val w = glass.width
-        val h = glass.height
-        val x = glass.left
-        val y = glass.top
-        // Cache soft-edged nested ribbons once per geometry, independent of roll and light.
-        val overhang = 8.dp.toPx()
-        val ribbons = listOf(1f to 0.007f, 0.82f to 0.012f, 0.64f to 0.018f,
-            0.46f to 0.017f, 0.28f to 0.013f, 0.12f to 0.008f).map { (spread, alpha) ->
-            val edge = minOf(15.dp.toPx(), 0.047f * h) * spread
-            val ribbon = Path().apply {
-                moveTo(x - overhang, y + 0.34f * h - edge)
-                quadraticTo(x + 0.27f * w, y + 0.05f * h - edge, x + 0.76f * w, y - overhang - edge * 0.5f)
-                quadraticTo(x + 0.27f * w, y + 0.05f * h + edge, x - overhang, y + 0.34f * h + edge)
-                close()
-            }
-            ribbon to Brush.linearGradient(0f to Color.Transparent,
-                0.43f to Color.White.copy(alpha = alpha), 1f to Color.Transparent,
-                start = Offset(x, y + 0.34f * h), end = Offset(x + 0.76f * w, y))
-        }
         val radius = glass.minDimension * 0.14f
         val arcs = listOf(glass.topLeft to 1f, glass.bottomRight to -1f).map { (corner, sign) ->
-            val center = corner - Offset(sign * radius * 0.20f, sign * radius * 0.20f)
+            val center = corner - Offset(sign * radius * 0.33f, sign * radius * 0.33f)
             val path = Path().apply {
                 arcTo(Rect(center, radius * 0.82f), if (sign > 0) 6f else 186f, 82f, true)
             }
@@ -1882,12 +1859,9 @@ private fun RangefinderOpticalWindow(
         onDrawBehind {
             val tilt = if (motionEnabled) RangefinderOptics.tiltUnit(tiltDegrees()) * travel else 0f
             val light = RangefinderOptics.reflectionGain(ev100())
-            drawPath(outside, shade)
-            clipPath(glassPath) {
-                vignette.forEach { drawPath(glassPath, it) }
-                innerShadow.forEach { drawPath(glassPath, it) }
-                translate(-10f * tilt, 4f * tilt) {
-                    ribbons.forEach { (path, brush) -> drawPath(path, brush, alpha = light, blendMode = BlendMode.Screen) }
+            clipPath(glassLip) {
+                translate(-10f * tilt, 0f) {
+                    drawPath(glint, glintLight, alpha = light, blendMode = BlendMode.Screen)
                 }
                 translate(10f * tilt, -5f * tilt) {
                     arcs.forEach { (path, brush) ->

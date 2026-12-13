@@ -2083,7 +2083,7 @@ enum RangefinderOptics {
     }
 }
 
-private struct RangefinderOpticalWindow: View {
+struct RangefinderOpticalWindow: View {
     let outputRatio: CGFloat
     let fraction: CGFloat
     @ObservedObject var horizon: HorizonLevelMonitor
@@ -2104,67 +2104,34 @@ private struct RangefinderOpticalWindow: View {
             let glassPath = Path(roundedRect: glass, cornerRadius: 14)
             let lensEdge = Path(roundedRect: glass.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 13.25)
 
-            var outside = Path()
-            outside.addRect(bounds)
-            outside.addRect(frame)
-            context.fill(outside, with: .color(.black.opacity(0.22)), style: FillStyle(eoFill: true))
-
+            // The frame is a reference, not a mask. The only optical tint is on the eyepiece lip.
+            // Clip before translating the reflections so motion cannot push colour into the clear field.
+            let lipWidth: CGFloat = 6
+            var glassLip = glassPath
+            glassLip.addPath(Path(roundedRect: glass.insetBy(dx: lipWidth, dy: lipWidth),
+                                  cornerRadius: 14 - lipWidth))
             var lens = context
-            lens.clip(to: glassPath)
-            for (x, y) in [(glass.minX, glass.minY), (glass.maxX, glass.minY),
-                           (glass.minX, glass.maxY), (glass.maxX, glass.maxY)] {
-                let center = CGPoint(x: x, y: y)
-                lens.fill(glassPath, with: .radialGradient(
-                    Gradient(stops: [.init(color: .black.opacity(0.16), location: 0),
-                                     .init(color: .black.opacity(0.08), location: 0.5),
-                                     .init(color: .clear, location: 1)]),
-                    center: center, startRadius: 0, endRadius: min(glass.width, glass.height) * 0.48
-                ))
-            }
-            for (edge, inner) in [(glass.minY, glass.minY + 14), (glass.maxY, glass.maxY - 14)] {
-                lens.fill(glassPath, with: .linearGradient(
-                    Gradient(colors: [.black.opacity(0.27), .clear]),
-                    startPoint: CGPoint(x: 0, y: edge), endPoint: CGPoint(x: 0, y: inner)
-                ))
-            }
-            for (edge, inner) in [(glass.minX, glass.minX + 14), (glass.maxX, glass.maxX - 14)] {
-                lens.fill(glassPath, with: .linearGradient(
-                    Gradient(colors: [.black.opacity(0.27), .clear]),
-                    startPoint: CGPoint(x: edge, y: 0), endPoint: CGPoint(x: inner, y: 0)
-                ))
-            }
+            lens.clip(to: glassLip, style: FillStyle(eoFill: true))
             lens.blendMode = .screen
-            var sweep = lens
-            sweep.translateBy(x: -10 * tilt, y: 4 * tilt)
-            let w = glass.width, h = glass.height
-            let x = glass.minX, y = glass.minY
-            // Nested vector ribbons feather across the glass, not just along the diagonal.
-            for (spread, alpha) in [(1.0, 0.007), (0.82, 0.012), (0.64, 0.018),
-                                    (0.46, 0.017), (0.28, 0.013), (0.12, 0.008)] {
-                let edge = min(15, 0.047 * h) * spread
-                var ribbon = Path()
-                ribbon.move(to: CGPoint(x: x - 9, y: y + 0.34 * h - edge))
-                ribbon.addQuadCurve(to: CGPoint(x: x + 0.76 * w, y: y - 8 - edge * 0.5),
-                                    control: CGPoint(x: x + 0.27 * w, y: y + 0.05 * h - edge))
-                ribbon.addQuadCurve(to: CGPoint(x: x - 9, y: y + 0.34 * h + edge),
-                                    control: CGPoint(x: x + 0.27 * w, y: y + 0.05 * h + edge))
-                ribbon.closeSubpath()
-                sweep.fill(ribbon, with: .linearGradient(
-                    Gradient(stops: [.init(color: .clear, location: 0),
-                                     .init(color: .white.opacity(alpha * light), location: 0.43),
-                                     .init(color: .clear, location: 1)]),
-                    startPoint: CGPoint(x: x, y: y + 0.34 * h), endPoint: CGPoint(x: x + 0.76 * w, y: y)
-                ))
-            }
+            var glint = lens
+            glint.translateBy(x: -10 * tilt, y: 0)
+            let glintX = glass.minX + glass.width * 0.25
+            let glintCore = Path(CGRect(x: glass.minX - 12, y: glass.minY - 1,
+                                        width: glass.width + 24, height: 6))
+            glint.fill(glintCore, with: .radialGradient(
+                Gradient(colors: [.white.opacity(0.075 * light), .clear]),
+                center: CGPoint(x: glintX, y: glass.minY),
+                startRadius: 0, endRadius: max(12, glass.width * 0.31)
+            ))
 
             var coating = lens
             coating.translateBy(x: 10 * tilt, y: -5 * tilt)
-            let radius = min(w, h) * 0.14
+            let radius = min(glass.width, glass.height) * 0.14
             let colors = [Color(red: 1, green: 94.0/255, blue: 158.0/255),
                           Color(red: 1, green: 179.0/255, blue: 92.0/255),
                           Color(red: 76.0/255, green: 224.0/255, blue: 179.0/255)]
             for (x, y, flip) in [(glass.minX, glass.minY, 1.0), (glass.maxX, glass.maxY, -1.0)] {
-                let center = CGPoint(x: x - flip * radius * 0.20, y: y - flip * radius * 0.20)
+                let center = CGPoint(x: x - flip * radius * 0.33, y: y - flip * radius * 0.33)
                 var arc = Path()
                 arc.addArc(center: center, radius: radius * 0.82,
                            startAngle: .degrees(flip > 0 ? 6 : 186),

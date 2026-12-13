@@ -1,10 +1,36 @@
 import AVFoundation
 import ImageIO
+import SwiftUI
 import UIKit
 import XCTest
 @testable import PLATA
 
 final class PlataEngineTests: XCTestCase {
+    @MainActor
+    func testRangefinderOverlayDoesNotTintEitherSideOfTheFrameline() throws {
+        let w = 240, h = 320
+        let art = RangefinderOpticalWindow(outputRatio: 3.0 / 4.0, fraction: 0.5,
+                                          horizon: HorizonLevelMonitor(), ev100: 9)
+            .frame(width: CGFloat(w), height: CGFloat(h))
+        let rendered = ImageRenderer(content: art)
+        rendered.scale = 1
+        let image = try XCTUnwrap(rendered.cgImage)
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        try bytes.withUnsafeMutableBytes { raw in
+            let context = try XCTUnwrap(CGContext(data: raw.baseAddress, width: w, height: h,
+                bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        func alpha(_ x: Int, _ y: Int) -> UInt8 { bytes[(y * w + x) * 4 + 3] }
+        for y in [112, 136, 160, 184, 208] {
+            for x in 30...210 {
+                XCTAssertEqual(alpha(x, y), 0, "Untinted on both sides of the frame at pixel \(x),\(y)")
+            }
+        }
+        XCTAssertGreaterThan(alpha(4, h / 2), 0, "The eyepiece bezel itself is still rendered")
+    }
+
     func testRangefinderOpticsClampTravelAndHalveNightReflections() {
         XCTAssertEqual(RangefinderOptics.tiltUnit(-30), -1)
         XCTAssertEqual(RangefinderOptics.tiltUnit(4), 0.5)
