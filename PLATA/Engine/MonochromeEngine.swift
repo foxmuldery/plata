@@ -723,24 +723,17 @@ final class MonochromeEngine: @unchecked Sendable {
 
         // Physical Black Mist 1 (Tier E) & 4-Point Cross-Screen Star Filter (ST) optical glass parameters
         let isBlackMist = config.filter.isBlackMist
-        let isStarFilter = config.filter.isStarFilter
         let baseSoftness = config.isRawOpticalSource ? min(p.filmSoftness * 0.35, 0.12) : p.filmSoftness
         let effSoftness = isBlackMist ? min(max(baseSoftness + 0.18, 0.18), 0.46) : baseSoftness
-        let effAcutance = isBlackMist ? (p.acutanceAmount * 0.48) : p.acutanceAmount
-        let effHalThresh: Float = isBlackMist ? min(p.halationThresh, 0.58)
-            : (isStarFilter ? min(p.halationThresh, 0.72) : p.halationThresh)
-        let effHalGlow: Float = isBlackMist ? min(max(p.halationGlow + 1.50, 1.65), 1.95)
-            : (isStarFilter ? max(p.halationGlow, 0.24) : p.halationGlow)
-        let effHalRadius: Float = isBlackMist ? max(p.halationRadiusFrac, 0.042)
-            : (isStarFilter ? max(p.halationRadiusFrac, 0.010) : p.halationRadiusFrac)
+        let optics = config.filter.emulsionOptics(params: p)
 
         return MonochromeUniformsSwift(
             filmWeightsAndGain: SIMD4<Float>(p.filmWeightR, p.filmWeightG, p.filmWeightB, config.maxAutoGain),
             filterTransAndP3: SIMD4<Float>(f.x, f.y, f.z, isDisplayP3 ? 1.0 : 0.0),
             hdCore: SIMD4<Float>(p.blackFloor, p.whiteCeil, p.pivotEV, p.baseContrast),
             hdCurveAndOffsets: SIMD4<Float>(p.nu, p.eps, p.grade, p.highlights),
-            acutanceAndBypass: SIMD4<Float>(p.shadows, effAcutance, p.acutanceRadius, config.bypassRaw ? 1.0 : 0.0),
-            halationAndZoom: SIMD4<Float>(effHalThresh, effHalGlow, effHalRadius, config.zoom),
+            acutanceAndBypass: SIMD4<Float>(p.shadows, optics.acutance, p.acutanceRadius, config.bypassRaw ? 1.0 : 0.0),
+            halationAndZoom: SIMD4<Float>(optics.threshold, optics.glow, optics.radius, config.zoom),
             grainParams: SIMD4<Float>(
                 p.grainStrength,
                 p.grainSize * max(config.exportGrainScaleBoost, 0.5),
@@ -835,10 +828,9 @@ final class MonochromeEngine: @unchecked Sendable {
 
         let isBlackMist = config.filter.isBlackMist
         let isStarFilter = config.filter.isStarFilter
-        let effHalGlow: Float = isBlackMist ? min(max(config.params.halationGlow + 1.50, 1.65), 1.95)
-            : (isStarFilter ? max(config.params.halationGlow, 0.24) : config.params.halationGlow)
-        let effHalRadius: Float = isBlackMist ? max(config.params.halationRadiusFrac, 0.042)
-            : (isStarFilter ? max(config.params.halationRadiusFrac, 0.010) : config.params.halationRadiusFrac)
+        let optics = config.filter.emulsionOptics(params: config.params)
+        let effHalGlow = optics.glow
+        let effHalRadius = optics.radius
         // #899 Optimization 3: Skip multi-pass live halation pyramid on everyday low-halation stocks (6 passes -> 2 passes!),
         // while keeping full live bloom/star glow on CINE 250 / INFRA 400 / BM / ST and 100% full halation on every capture/export!
         let halationActive = isLivePreview

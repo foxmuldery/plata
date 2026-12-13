@@ -3,6 +3,7 @@ package com.plata.darkroom.gl
 import android.content.Context
 import android.opengl.GLES11Ext
 import android.opengl.GLES30
+import com.plata.darkroom.model.emulsionOptics
 import com.plata.darkroom.model.BuiltInFilms
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.SpectralAtlasLookup
@@ -350,22 +351,11 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         // Physical Black Mist 1 (Tier E) & 4-Point Cross-Screen Star Filter (ST) optical glass parameters
         val isBlackMist = params.colorFilter.isBlackMist
         val isStarFilter = params.colorFilter.isStarFilter
-        val effHalThresh = when {
-            isBlackMist -> minOf(params.halationThresh, 0.58f)
-            isStarFilter -> minOf(params.halationThresh, 0.72f)
-            else -> params.halationThresh
-        }
-        val effHalGlow = when {
-            isBlackMist -> minOf(maxOf(params.halationGlow + 1.50f, 1.65f), 1.95f)
-            isStarFilter -> maxOf(params.halationGlow, 0.24f)
-            else -> params.halationGlow
-        }
-        val effHalRadius = when {
-            isBlackMist -> maxOf(params.halationRadiusFrac, 0.042f)
-            isStarFilter -> maxOf(params.halationRadiusFrac, 0.010f)
-            else -> params.halationRadiusFrac
-        }
-        val effAcutance = if (isBlackMist) params.acutanceAmount * 0.48f else params.acutanceAmount
+        val optics = params.colorFilter.emulsionOptics(params)
+        val effHalThresh = optics.threshold
+        val effHalGlow = optics.glow
+        val effHalRadius = optics.radius
+        val effAcutance = optics.acutance
         // #899 Optimization 3: Skip multi-pass live halation on everyday low-halation stocks (6 passes -> 2 passes);
         // full halation always runs on CINE 250 / INFRA 400 / BM / ST and on every offscreen capture/export!
         val halActive = if (isLivePreview) {

@@ -237,7 +237,6 @@ float emulsionExposure(vec3 rgbLin, vec3 chromaAvgLin, bool infra, float isoNois
     float rgbSum = rgbLin.r + rgbLin.g + rgbLin.b + 0.02;
     float skyExcess = max(rgbLin.b - max(rgbLin.r, rgbLin.g * 0.96), 0.0) / rgbSum;
     float skyMask = smoothstep(0.03, 0.28, skyExcess);
-    baseExposureLin *= mix(1.0, 0.14, skyMask);
 
     // 中心像素的 Rec.709 亮度建立阴影门，高 ISO 时提高下限，避免抬升绿色噪声。
     float rec709Luma = dot(rgbLin, vec3(0.2126, 0.7152, 0.0722));
@@ -250,9 +249,20 @@ float emulsionExposure(vec3 rgbLin, vec3 chromaAvgLin, bool infra, float isoNois
     // 0.045 固定正则项限制近黑放大；先判绝对绿差，再用相对优势区分真实叶片。
     float relativeGreenness = clamp(greenDominance / (maxChannel + 0.045), 0.0, 1.0);
     float woodMask = shadowLumaGate * greenDominanceGate * smoothstep(0.035, 0.22, relativeGreenness);
-    const float woodStrength = 1.6;
-    // 只在中心真实曝光上乘曝光倍率，纯黑仍为黑，不注入亮度底座。
-    return baseExposureLin * exp2(woodMask * woodStrength * 1.75);
+    vec3 filmWeights = uFilmWeightsAndGain.xyz;
+    vec3 filterTrans = uFilterTrans.xyz;
+    // Keep the original multiply order for color-neutral glass (UV, BM, ST).
+    if (all(equal(filterTrans, vec3(1.0)))) {
+        return (baseExposureLin * mix(1.0, 0.14, skyMask)) * exp2(woodMask * 1.60 * 1.75);
+    }
+    float redPurity = filterTrans.r / max(filterTrans.r + filterTrans.g + filterTrans.b, 1e-4);
+    float irLongpass = smoothstep(0.34, 0.97, redPurity);
+    float irGreenBlock = 1.0 - smoothstep(0.18, 0.32, redPurity);
+    float irCarrier = max(dot(rgbLin, filmWeights), 0.0);
+    float carrierExp = mix(baseExposureLin, irCarrier, woodMask * irLongpass);
+    float skyFloor = 0.14 - 0.11 * irLongpass + 0.22 * irGreenBlock;
+    float woodStrength = 1.60 + 0.45 * irLongpass - 1.45 * irGreenBlock;
+    return (carrierExp * mix(1.0, skyFloor, skyMask)) * exp2(woodMask * woodStrength * 1.75);
 }
 
 void main() {
@@ -569,14 +579,11 @@ float evalOrganicSilverGrain(vec2 filmCoord, float fineScale, float clumpMix, fl
     float varNorm12 = inversesqrt((1.0 - effClump) * (1.0 - effClump) + effClump * effClump);
     float combined = mix(nFine, nClump, effClump) * varNorm12;
 
-    if (fastLive) {
-        return combined * 0.98;
-    }
-
     // Tabular flat crystal (silky) vs Cubic 3D metallic silver (crisp documentary bite)
     float tabularShape = tanh(combined * 0.82) * 1.24;
     float cubicShape = sign(combined) * pow(max(abs(combined), 1e-4), 0.84) * 1.06;
     float shaped = mix(tabularShape, cubicShape, m);
+    if (fastLive) return shaped * 0.96;
     float mottleWeight = mix(0.09, 0.16, m);
     return shaped * 0.94 + nMottle * mottleWeight;
 }
@@ -679,7 +686,7 @@ void main() {
             }
             // 先对原始 DoG 软限幅，再按对比度及 sRGB 阴影门加权，与 iOS 保持一致。
             float rawDetail = dog;
-            float softDetail = 0.08 * tanh(rawDetail / 0.08);
+            float softDetail = 0.115 * tanh(rawDetail / 0.115);
             y = clamp(y + softDetail * totalMicroContrast * smoothstep(0.03, 0.16, y), 0.0, 1.0);
         } else {
             float mtfRadiusPx = max(uGrainParams.y * (shortEdge / 2600.0), 0.85);
@@ -740,7 +747,7 @@ void main() {
             }
             // 先对原始 DoG 软限幅，再按对比度及 sRGB 阴影门加权，与 iOS 保持一致。
             float rawDetail = dog;
-            float softDetail = 0.08 * tanh(rawDetail / 0.08);
+            float softDetail = 0.115 * tanh(rawDetail / 0.115);
             y = clamp(y + softDetail * totalMicroContrast * smoothstep(0.03, 0.16, y), 0.0, 1.0);
         }
     }
@@ -849,9 +856,9 @@ void main() {
 
     // Enforce exact R == G == B purity on neutral silver mode (YCbCr Cb=Cr=0 -> 100% bitrate to luminance grain)
     float chromaSpread = max(abs(mult.r - mult.g), abs(mult.b - mult.g));
-    vec3 outLin = (chromaSpread < 0.03)
-        ? vec3(clamp(yLin, 0.0, 1.0))
-        : clamp(vec3(yLin) * mult, 0.0, 1.0);
+    float tintBlend = smoothstep(0.025, 0.036, chromaSpread);
+    vec3 effMult = mix(vec3(1.0), mult, tintBlend);
+    vec3 outLin = clamp(vec3(yLin) * effMult, 0.0, 1.0);
 
     vec2 centered = vUv - 0.5;
     float r2 = dot(centered, centered);
