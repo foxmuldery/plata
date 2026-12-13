@@ -48,7 +48,8 @@ internal fun OpticalCoatedViewfinderOverlay(
     exposureValue: () -> Float,
     isPreciseLevel: () -> Boolean,
     modifier: Modifier = Modifier,
-    useCyclesHousing: Boolean = false
+    useCyclesHousing: Boolean = false,
+    isLandscapeHousing: Boolean = false
 ) {
     val bezelShader = remember(useCyclesHousing) {
         if (!useCyclesHousing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -70,15 +71,15 @@ internal fun OpticalCoatedViewfinderOverlay(
         val s1 = minOf(2.0.dp.toPx(), tight * .0076f)
         val s2 = minOf(1.8.dp.toPx(), tight * .0068f)
         val s3 = minOf(1.7.dp.toPx(), tight * .0064f)
-        val sideWall = if (useCyclesHousing) w * .0829f else (s1 + s2 + s3)
-        val topWall = if (useCyclesHousing) h * .0882f else sideWall
-        val botWall = if (useCyclesHousing) h * .1144f else (sideWall + minOf(5.0.dp.toPx(), tight * .017f))
+        val sideWall = if (useCyclesHousing) w * (if (isLandscapeHousing) .0568f else .0798f) else (s1 + s2 + s3)
+        val topWall = if (useCyclesHousing) h * (if (isLandscapeHousing) .0778f else .0558f) else sideWall
+        val botWall = if (useCyclesHousing) h * (if (isLandscapeHousing) .1027f else .0734f) else (sideWall + minOf(5.0.dp.toPx(), tight * .017f))
         val bottomExtra = botWall - topWall
 
         val rOuter = minOf(11.dp.toPx(), tight * .038f)
         val rStep2 = maxOf(7.dp.toPx(), rOuter - s1 * .92f)
         val rStep3 = maxOf(5.5.dp.toPx(), rStep2 - s2 * .92f)
-        val rGlass = if (useCyclesHousing) maxOf(8.dp.toPx(), w * .038f) else maxOf(4.5.dp.toPx(), rStep3 - s3 * .85f)
+        val rGlass = if (useCyclesHousing) maxOf(8.dp.toPx(), tight * .0385f) else maxOf(4.5.dp.toPx(), rStep3 - s3 * .85f)
 
         val tierRects = listOf(
             Rect(0f, 0f, w, h),
@@ -406,7 +407,7 @@ internal fun OpticalCoatedViewfinderOverlay(
             }
 
             // Engraved serial number centered cleanly inside the bottom terrace apron.
-            val textY = h - (if (useCyclesHousing) 16.dp.toPx() else 2.6.dp.toPx())
+            val textY = h - (if (useCyclesHousing) 15.dp.toPx() else 2.6.dp.toPx())
             drawContext.canvas.nativeCanvas.drawText(engraving, w / 2f, textY - .5.dp.toPx(), serialShadowPaint)
             drawContext.canvas.nativeCanvas.drawText(engraving, w / 2f, textY, serialPaint)
         }

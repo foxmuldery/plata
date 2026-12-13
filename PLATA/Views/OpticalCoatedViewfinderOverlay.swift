@@ -63,6 +63,7 @@ struct OpticalCoatedViewfinderOverlay: View {
     let ev100: Double?
     let hapticEnabled: Bool
     var useCyclesHousing: Bool = false
+    var isLandscapeHousing: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
     @State private var level = QuickSnapOpticalLevel()
@@ -94,9 +95,9 @@ struct OpticalCoatedViewfinderOverlay: View {
             let s1 = min(2.0, tight * 0.0076)
             let s2 = min(1.8, tight * 0.0068)
             let s3 = min(1.7, tight * 0.0064)
-            let sideWall: CGFloat = useCyclesHousing ? (size.width * 0.0829) : (s1 + s2 + s3)
-            let topWall: CGFloat = useCyclesHousing ? (size.height * 0.0882) : sideWall
-            let botWall: CGFloat = useCyclesHousing ? (size.height * 0.1144) : (sideWall + min(5.0, tight * 0.017))
+            let sideWall: CGFloat = useCyclesHousing ? (size.width * (isLandscapeHousing ? 0.0568 : 0.0798)) : (s1 + s2 + s3)
+            let topWall: CGFloat = useCyclesHousing ? (size.height * (isLandscapeHousing ? 0.0778 : 0.0558)) : sideWall
+            let botWall: CGFloat = useCyclesHousing ? (size.height * (isLandscapeHousing ? 0.1027 : 0.0734)) : (sideWall + min(5.0, tight * 0.017))
             let opening = CGRect(
                 x: sideWall,
                 y: topWall,
@@ -106,7 +107,7 @@ struct OpticalCoatedViewfinderOverlay: View {
             let rOuter = min(11.0, tight * 0.038)
             let rStep2 = max(7.0, rOuter - s1 * 0.92)
             let rStep3 = max(5.5, rStep2 - s2 * 0.92)
-            let rGlass: CGFloat = useCyclesHousing ? max(8, size.width * 0.038) : max(4.5, rStep3 - s3 * 0.85)
+            let rGlass: CGFloat = useCyclesHousing ? max(8, tight * 0.0385) : max(4.5, rStep3 - s3 * 0.85)
 
             ZStack {
                 // Physical 3D Curved Optical Eyepiece Glass Shader (concave meniscus reflections, thick-glass edge refraction,
@@ -132,10 +133,13 @@ struct OpticalCoatedViewfinderOverlay: View {
                 if useCyclesHousing {
                     Color.clear
                         .overlay {
-                            Image("qs_bezel_3d")
+                            Image(isLandscapeHousing ? "qs_bezel_3d_land" : "qs_bezel_3d")
                                 .resizable()
                                 .interpolation(.high)
-                                .frame(width: size.width * 1.1590, height: size.height * 1.1723)
+                                .frame(
+                                    width: size.width * (isLandscapeHousing ? 1.1211 : 1.1745),
+                                    height: size.height * (isLandscapeHousing ? 1.1701 : 1.1189)
+                                )
                                 .allowsHitTesting(false)
                         }
                 } else {
@@ -208,7 +212,7 @@ struct OpticalCoatedViewfinderOverlay: View {
                 .tracking(0.75)
                 .foregroundStyle(Self.serialInk)
                 .shadow(color: .black.opacity(0.95), radius: 0.4, y: -0.5)
-                .padding(.bottom, useCyclesHousing ? 16 : 2.2)
+                .padding(.bottom, useCyclesHousing ? 15 : 2.2)
         }
         .onChange(of: roll, initial: true) { _, value in
             if level.update(roll: value, flash: hapticEnabled) {

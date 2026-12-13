@@ -1962,7 +1962,7 @@ struct CameraScreenView: View {
         let recent = negativeVault.negatives.first(where: { $0.id == quickStore.state.lastQuickSnapID })
             ?? negativeVault.latestNegative
         let image = recent.flatMap { negativeVault.loadImage(for: $0) }
-        let format = recent?.capturedFormat ?? (isLandscapeLayout ? .fourThree : .threeFour)
+        let format = recent?.capturedFormat ?? (isLandscapeLayout ? .threeTwo : .twoThree)
         quickStore.mutate { $0.openLatest() }
         HapticEngine.shared.switchSnap()
         SoundEngine.shared.playSwitchSnap()
@@ -2059,7 +2059,7 @@ struct CameraScreenView: View {
 
         let stock = quickSnap ? quickSnapStock : recipeStore.selectedStock
         let filter: OpticalColorFilter = quickSnap ? .off : activeFilter
-        let format: EaselFormat = quickSnap ? (isLandscapeLayout ? .fourThree : .threeFour) : effectiveFormat
+        let format: EaselFormat = quickSnap ? (isLandscapeLayout ? .threeTwo : .twoThree) : effectiveFormat
         let maxAutoGain = opticalPrefs.activeMaxAutoGain
         let useSpectral = opticalPrefs.spectralEngineEnabled
         let captureMode = opticalPrefs.captureSourceMode

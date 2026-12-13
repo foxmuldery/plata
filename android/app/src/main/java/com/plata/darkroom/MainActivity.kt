@@ -487,7 +487,7 @@ private fun PlataAppRoot(
         (installTime % 10_000L).toString().padStart(4, '0')
     }
     val quickSnapAspect = if (configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
-        com.plata.darkroom.model.EaselAspectRatio.RATIO_4_3 else com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4
+        com.plata.darkroom.model.EaselAspectRatio.RATIO_3_2 else com.plata.darkroom.model.EaselAspectRatio.RATIO_2_3
     val quickSnapParams = remember(quickSnapAspect) { DarkroomParams(aspectRatio = quickSnapAspect) }
     fun persistQuickSnapLedger(value: QuickSnapLedger) {
         quickSnapLedger = value

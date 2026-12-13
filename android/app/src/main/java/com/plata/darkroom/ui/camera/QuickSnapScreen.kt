@@ -274,36 +274,38 @@ internal fun QuickSnapScreen(
         val contentWidth = (maxWidth - sideMargin * 2).coerceAtLeast(120.dp)
             .coerceAtMost(if (landscape) maxHeight * 1.18f else 460.dp)
         val shutterDiameter = when {
-            landscape -> 74.dp
-            narrow -> 88.dp
-            else -> 100.dp
+            landscape -> 72.dp
+            narrow -> 84.dp
+            else -> 94.dp
         }
         val shutterCanvasSize = shutterDiameter * 1.56f
         val railWidth = minOf(contentWidth, if (narrow) 212.dp else 228.dp)
-        val railHeight = 72.dp
-        val topOffset = if (landscape) 4.dp else 10.dp
-        val shoulderHeight = 48.dp
-        val shoulderToFinder = if (landscape) 4.dp else 18.dp
-        val bottomCleanMargin = if (landscape) 10.dp else 40.dp
+        val railHeight = 68.dp
+        val topOffset = if (landscape) 4.dp else 18.dp
+        val shoulderHeight = 44.dp
+        val shoulderToFinder = if (landscape) 4.dp else 10.dp
+        val bottomCleanMargin = if (landscape) 8.dp else 22.dp
 
         val statusTopDp = with(densityLocal) { statusBarTopPx.toDp() }
         val usableHeight = (maxHeight - statusTopDp).coerceAtLeast(320.dp)
         val lowerDeckTarget = if (landscape) {
             shutterDiameter + railHeight + 16.dp
         } else {
-            maxOf(shutterDiameter + railHeight + 84.dp, usableHeight * 0.36f)
+            shutterDiameter + railHeight + 48.dp
         }
         val maxFinderHeight = (usableHeight - topOffset - shoulderHeight - shoulderToFinder - lowerDeckTarget - bottomCleanMargin)
-            .coerceAtLeast(84.dp)
-        val finderWidth = if (landscape) minOf(contentWidth, maxFinderHeight * 1.48f) else contentWidth
-        val finderHeight = if (landscape) maxFinderHeight else minOf(maxFinderHeight, finderWidth * (316f / 340f))
+            .coerceAtLeast(120.dp)
+        val bezelAspect = if (landscape) 1.387967f else 0.690162f
+        val finderHeight = minOf(maxFinderHeight, contentWidth / bezelAspect)
+        val finderWidth = finderHeight * bezelAspect
+        val shoulderWidth = maxOf(finderWidth, minOf(contentWidth, 320.dp))
 
         val remainingLower = (usableHeight - topOffset - shoulderHeight - shoulderToFinder - finderHeight - bottomCleanMargin)
-            .coerceAtLeast(shutterDiameter + railHeight + 28.dp)
+            .coerceAtLeast(shutterDiameter + railHeight + 24.dp)
         val finderToShutterGap = if (landscape) 6.dp
-        else ((remainingLower - shutterDiameter - railHeight - 32.dp) * 0.56f).coerceIn(26.dp, 52.dp)
+        else ((remainingLower - shutterDiameter - railHeight) * 0.56f).coerceIn(18.dp, 36.dp)
         val shutterToRailGap = if (landscape) 6.dp
-        else (remainingLower - finderToShutterGap - shutterDiameter - railHeight).coerceIn(26.dp, 38.dp)
+        else (remainingLower - finderToShutterGap - shutterDiameter - railHeight).coerceIn(16.dp, 30.dp)
         val extraShutterPadHalf = (shutterCanvasSize - shutterDiameter) * 0.5f
 
         // Full-bleed calibrated bead-blasted anodized brass studio chassis (Cycles bezel carries its own raytraced cast shadow!)
@@ -332,7 +334,7 @@ internal fun QuickSnapScreen(
             // Top symmetrical shoulders strictly flush with viewfinder left & right edges.
             Row(
                 Modifier
-                    .width(finderWidth)
+                    .width(shoulderWidth)
                     .height(shoulderHeight)
                     .pointerInput(Unit) {
                         awaitEachGesture {
@@ -408,13 +410,13 @@ internal fun QuickSnapScreen(
 
             Spacer(Modifier.height(shoulderToFinder))
 
-            // Panel 01: Blender Cycles 3D protruding 3-step optical viewfinder housing + live coated glass optics.
-            val sideWallDp = finderWidth * .0829f
-            val topWallDp = finderHeight * .0882f
-            val botWallDp = finderHeight * .1144f
+            // Panel 01: Blender Cycles 3D protruding 3-step optical viewfinder housing (exact 2:3 portrait / 3:2 landscape) + live coated glass optics.
+            val sideWallDp = finderWidth * (if (landscape) .0568f else .0798f)
+            val topWallDp = finderHeight * (if (landscape) .0778f else .0558f)
+            val botWallDp = finderHeight * (if (landscape) .1027f else .0734f)
             val innerW = (finderWidth - sideWallDp * 2f).coerceAtLeast(24.dp)
             val innerH = (finderHeight - topWallDp - botWallDp).coerceAtLeast(24.dp)
-            val innerR = (finderWidth * .038f).coerceAtLeast(8.dp)
+            val innerR = (minOf(finderWidth, finderHeight) * .0385f).coerceAtLeast(8.dp)
             val innerOffsetY = (topWallDp - botWallDp) * 0.5f
 
             Box(
@@ -437,10 +439,13 @@ internal fun QuickSnapScreen(
                 )
                 // Blender Cycles 3D raytraced 3-step housing (requiredSize bleeds real cast shadows seamlessly onto chassis!)
                 Image(
-                    painter = painterResource(R.drawable.qs_bezel_3d),
+                    painter = painterResource(if (landscape) R.drawable.qs_bezel_3d_land else R.drawable.qs_bezel_3d),
                     contentDescription = null,
                     contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.requiredSize(finderWidth * 1.1590f, finderHeight * 1.1723f)
+                    modifier = Modifier.requiredSize(
+                        finderWidth * (if (landscape) 1.1211f else 1.1745f),
+                        finderHeight * (if (landscape) 1.1701f else 1.1189f)
+                    )
                 )
                 OpticalCoatedViewfinderOverlay(
                     serial = serial,
@@ -449,7 +454,8 @@ internal fun QuickSnapScreen(
                     exposureValue = exposureValue,
                     isPreciseLevel = isPreciseLevel,
                     modifier = Modifier.fillMaxSize(),
-                    useCyclesHousing = true
+                    useCyclesHousing = true,
+                    isLandscapeHousing = landscape
                 )
                 if (blackout) {
                     Box(
@@ -758,13 +764,15 @@ private fun QuickSnapFocalRail(
         val beadImgSize = maxWidth * (64f / 224f)
 
         // Blender Cycles 3D milled capsule groove + 5 glossy black-chrome steel bearings
+        // Center horizontally via Box alignment (requiredSize overflows symmetrically; zero duplicate X offset!).
         Image(
             painter = painterResource(R.drawable.qs_focal_groove_3d),
             contentDescription = null,
             contentScale = ContentScale.FillBounds,
             modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = grooveCenterY - grooveImgH * 0.5f)
                 .requiredSize(grooveImgW, grooveImgH)
-                .offset(x = (maxWidth - grooveImgW) * 0.5f, y = grooveCenterY - grooveImgH * 0.5f)
         )
 
         // Engraved `|` separator + `·` middle dots
@@ -837,8 +845,9 @@ private fun QuickSnapFocalRail(
             contentDescription = null,
             contentScale = ContentScale.FillBounds,
             modifier = Modifier
-                .requiredSize(beadImgSize)
+                .align(Alignment.TopStart)
                 .offset(x = maxWidth * beadFraction - beadImgSize * 0.5f, y = grooveCenterY - beadImgSize * 0.5f)
+                .requiredSize(beadImgSize)
         )
     }
 }

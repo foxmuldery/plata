@@ -218,6 +218,7 @@ enum PaperToning: String, CaseIterable, Identifiable, Codable, Sendable {
 /// Darkroom 4-blade steel easel aspect ratios & print borders.
 enum EaselFormat: String, CaseIterable, Identifiable, Codable, Sendable {
     case threeFour  = "3:4"
+    case twoThree   = "2:3"
     case fourThree  = "4:3"
     case threeTwo   = "3:2"
     case square     = "1:1"
@@ -228,6 +229,7 @@ enum EaselFormat: String, CaseIterable, Identifiable, Codable, Sendable {
     var ratio: CGFloat {
         switch self {
         case .threeFour:  return 3.0 / 4.0
+        case .twoThree:   return 2.0 / 3.0
         case .fourThree:  return 4.0 / 3.0
         case .threeTwo:   return 3.0 / 2.0
         case .square:     return 1.0

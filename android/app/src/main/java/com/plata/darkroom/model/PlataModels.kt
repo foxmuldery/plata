@@ -270,6 +270,7 @@ enum class EaselAspectRatio(
     val ratio: Float
 ) {
     RATIO_3_4("3:4", 3f / 4f),
+    RATIO_2_3("2:3", 2f / 3f),
     RATIO_4_3("4:3", 4f / 3f),
     RATIO_3_2("3:2", 3f / 2f),
     RATIO_1_1("1:1", 1f),

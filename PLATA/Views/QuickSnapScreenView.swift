@@ -196,27 +196,29 @@ struct QuickSnapScreenView: View {
             let landscape = g.size.width > g.size.height
             let sideMargin: CGFloat = g.size.width < 350 ? 12 : 18
             let contentWidth = max(120, min(g.size.width - sideMargin * 2, landscape ? g.size.height * 1.18 : 460))
-            // Bold, physical mechanical shutter centerpiece (100pt body inside 156pt Cycles raytraced shadow-catcher canvas!).
-            let shutterSize: CGFloat = landscape ? 74 : (g.size.width < 350 ? 88 : 100)
+            // Bold, physical mechanical shutter centerpiece (94pt portrait / 72pt landscape inside 1.56x raytraced shadow canvas).
+            let shutterSize: CGFloat = landscape ? 72 : (g.size.width < 350 ? 84 : 94)
             let shutterPad: CGFloat = shutterSize * 1.56
             let railWidth: CGFloat = min(contentWidth, g.size.width < 350 ? 212 : 228)
-            let railHeight: CGFloat = 72
-            let topOffset: CGFloat = landscape ? 4 : 10
-            let shoulderRowHeight: CGFloat = 46
-            let shoulderToFinder: CGFloat = landscape ? 4 : 18
-            let bottomCleanMargin: CGFloat = landscape ? 10 : max(36, 42 - g.safeAreaInsets.bottom)
+            let railHeight: CGFloat = 68
+            let topOffset: CGFloat = landscape ? 4 : 6
+            let shoulderRowHeight: CGFloat = 44
+            let shoulderToFinder: CGFloat = landscape ? 4 : 10
+            let bottomCleanMargin: CGFloat = landscape ? 8 : max(18, 26 - g.safeAreaInsets.bottom)
 
-            // Classic pocket rangefinder frame proportions (matching Image 1 exact 340:316 = 0.929 H/W!).
+            // Classic 35mm optical viewfinder proportions: exact 2:3 portrait (outer 312:452) / exact 3:2 landscape (outer 444:320).
             let lowerDeckTarget = landscape
                 ? shutterSize + railHeight + 16
-                : max(shutterSize + railHeight + 84, g.size.height * 0.36)
-            let maxFinderHeight = max(84, g.size.height - topOffset - shoulderRowHeight - shoulderToFinder - lowerDeckTarget - bottomCleanMargin)
-            let finderWidth = landscape ? min(contentWidth, maxFinderHeight * 1.48) : contentWidth
-            let finderHeight = landscape ? maxFinderHeight : min(maxFinderHeight, finderWidth * (316.0 / 340.0))
+                : shutterSize + railHeight + 48
+            let maxFinderHeight = max(120, g.size.height - topOffset - shoulderRowHeight - shoulderToFinder - lowerDeckTarget - bottomCleanMargin)
+            let bezelAspect: CGFloat = landscape ? 1.387967 : 0.690162
+            let finderHeight = min(maxFinderHeight, contentWidth / bezelAspect)
+            let finderWidth = finderHeight * bezelAspect
+            let shoulderWidth = max(finderWidth, min(contentWidth, 320))
 
-            let remainingLower = max(shutterSize + railHeight + 28, g.size.height - topOffset - shoulderRowHeight - shoulderToFinder - finderHeight - bottomCleanMargin)
-            let finderToShutterGap = landscape ? 6 : max(26, min(52, (remainingLower - shutterSize - railHeight - 32) * 0.56))
-            let shutterToRailGap = landscape ? 6 : max(26, min(38, remainingLower - finderToShutterGap - shutterSize - railHeight))
+            let remainingLower = max(shutterSize + railHeight + 24, g.size.height - topOffset - shoulderRowHeight - shoulderToFinder - finderHeight - bottomCleanMargin)
+            let finderToShutterGap = landscape ? 6 : max(18, min(36, (remainingLower - shutterSize - railHeight) * 0.56))
+            let shutterToRailGap = landscape ? 6 : max(16, min(30, remainingLower - finderToShutterGap - shutterSize - railHeight))
 
             let fullWidth = g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing
             let fullHeight = g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom
@@ -237,11 +239,11 @@ struct QuickSnapScreenView: View {
                     Spacer().frame(height: topOffset)
 
                     shoulders
-                        .frame(width: finderWidth, height: shoulderRowHeight)
+                        .frame(width: shoulderWidth, height: shoulderRowHeight)
 
                     Spacer().frame(height: shoulderToFinder)
 
-                    finder(width: finderWidth, height: finderHeight)
+                    finder(width: finderWidth, height: finderHeight, landscape: landscape)
                         .frame(width: finderWidth, height: finderHeight)
 
                     Spacer().frame(height: max(0, finderToShutterGap - (shutterPad - shutterSize) * 0.5))
@@ -441,13 +443,13 @@ struct QuickSnapScreenView: View {
 
     // MARK: - Panel 01: Blender Cycles 3D Protruding 3-Step Optical Viewfinder Housing + Live Coated Optics
 
-    private func finder(width: CGFloat, height: CGFloat) -> some View {
-        let sideWall = width * 0.0829
-        let topWall = height * 0.0882
-        let botWall = height * 0.1144
+    private func finder(width: CGFloat, height: CGFloat, landscape: Bool) -> some View {
+        let sideWall = width * (landscape ? 0.0568 : 0.0798)
+        let topWall = height * (landscape ? 0.0778 : 0.0558)
+        let botWall = height * (landscape ? 0.1027 : 0.0734)
         let innerW = max(24, width - sideWall * 2.0)
         let innerH = max(24, height - topWall - botWall)
-        let innerR = max(8, width * 0.038)
+        let innerR = max(8, min(width, height) * 0.0385)
         let innerOffsetY = (topWall - botWall) * 0.5
 
         return ZStack {
@@ -472,7 +474,8 @@ struct QuickSnapScreenView: View {
                 roll: opticalMotion.roll,
                 ev100: camera.opticalMeterEV100,
                 hapticEnabled: true,
-                useCyclesHousing: true
+                useCyclesHousing: true,
+                isLandscapeHousing: landscape
             )
             .frame(width: width, height: height)
 
