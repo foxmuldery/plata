@@ -2180,6 +2180,8 @@ struct RangefinderOpticalWindow: View {
             let leg = min(23, min(f.width, f.height) * 0.20)
             let r = min(3.2, leg * 0.35)
             let silver = Color(red: 0.79, green: 0.83, blue: 0.87)
+            // Warm projection, not a gold tile: leave the ghost neutral and tint only the exact crop mark.
+            let champagne = Color(red: 233.0/255, green: 196.0/255, blue: 126.0/255)
             var ghost = context
             ghost.translateBy(x: tilt * 1.5, y: -tilt * 0.5)
             for (x, y, sx, sy) in [(f.minX, f.minY, 1.0, 1.0), (f.maxX, f.minY, -1.0, 1.0),
@@ -2194,10 +2196,10 @@ struct RangefinderOpticalWindow: View {
                 ghost.stroke(mark, with: .linearGradient(Gradient(colors: [silver.opacity(0.18), .clear]),
                     startPoint: begin, endPoint: end), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
                 context.stroke(mark, with: .linearGradient(Gradient(stops: [
-                    .init(color: silver.opacity(0.67), location: 0),
-                    .init(color: silver.opacity(0.55), location: 0.40),
-                    .init(color: silver.opacity(0.10), location: 0.84),
-                    .init(color: silver.opacity(0), location: 1)
+                    .init(color: champagne.opacity(0.86), location: 0),
+                    .init(color: champagne.opacity(0.67), location: 0.40),
+                    .init(color: champagne.opacity(0.12), location: 0.84),
+                    .init(color: champagne.opacity(0), location: 1)
                 ]), startPoint: begin, endPoint: end), style: StrokeStyle(lineWidth: stroke, lineCap: .round))
             }
         }

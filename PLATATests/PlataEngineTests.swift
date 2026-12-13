@@ -29,6 +29,13 @@ final class PlataEngineTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(alpha(4, h / 2), 0, "The eyepiece bezel itself is still rendered")
+        let warmMark = (77...105).contains { y in
+            (57...84).contains { x in
+                let i = (y * w + x) * 4
+                return alpha(x, y) > 65 && Int(bytes[i]) - Int(bytes[i + 2]) > 18
+            }
+        }
+        XCTAssertTrue(warmMark, "Only the corner marker has a distinguishable warm projection")
     }
 
     func testRangefinderOpticsClampTravelAndHalveNightReflections() {

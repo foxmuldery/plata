@@ -1831,6 +1831,7 @@ private fun RangefinderOpticalWindow(
         val leg = minOf(23.dp.toPx(), crop.minDimension * 0.20f)
         val r = minOf(3.2.dp.toPx(), leg * 0.35f)
         val silver = Color(0xFFC9D4DE)
+        val champagne = Color(0xFFE9C47E) // Same exact-crop projection as iOS; the ghost stays neutral.
         val marks = if (leg <= 0f) emptyList() else listOf(
             Triple(crop.topLeft, 1f, 1f), Triple(crop.topRight, -1f, 1f),
             Triple(crop.bottomLeft, 1f, -1f), Triple(crop.bottomRight, -1f, -1f)
@@ -1842,9 +1843,9 @@ private fun RangefinderOpticalWindow(
                 lineTo(corner.x + sx * leg, corner.y)
             }
             val end = corner + Offset(sx * leg * 0.5f, sy * leg * 0.5f)
-            val projection = Brush.linearGradient(0f to silver.copy(alpha = 0.67f),
-                0.40f to silver.copy(alpha = 0.55f), 0.84f to silver.copy(alpha = 0.10f),
-                1f to silver.copy(alpha = 0f), start = corner, end = end)
+            val projection = Brush.linearGradient(0f to champagne.copy(alpha = 0.86f),
+                0.40f to champagne.copy(alpha = 0.67f), 0.84f to champagne.copy(alpha = 0.12f),
+                1f to champagne.copy(alpha = 0f), start = corner, end = end)
             val diffuse = Brush.linearGradient(listOf(silver.copy(alpha = 0.18f), silver.copy(alpha = 0f)),
                 start = corner, end = end)
             Triple(mark, projection, diffuse)
