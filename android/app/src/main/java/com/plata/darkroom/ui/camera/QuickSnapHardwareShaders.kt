@@ -152,17 +152,16 @@ internal object QuickSnapHardwareShaders {
             float2 bead = beadNormal2D(position, 0.92, 0.115);
             float3 N = normalize(float3(edgeCurveX + bead.x, edgeCurveY + bead.y, 1.0));
 
-            float studioGrad = clamp(1.16 - length((uv - float2(0.14, 0.10)) * float2(0.88, 0.78)) * 0.68, 0.46, 1.18);
-            float3 baseAlbedo = float3(0.125, 0.126, 0.130) * studioGrad;
-
-            float topBlend = smoothstep(0.0, 48.0, position.y);
-            float topVignette = mix(0.86, 1.0, topBlend);
-            float sideRoll = 1.0 - 0.18 * pow(abs(uv.x - 0.5) * 2.0, 3.5);
+            float distLight = length((uv - float2(0.06, 0.02)) * float2(0.92, 0.88));
+            float studioWash = clamp(1.0 - pow(distLight, 0.85) * 0.78, 0.18, 1.0);
+            float baseLuma = mix(0.056, 0.275, pow(studioWash, 1.15));
+            float3 baseAlbedo = float3(baseLuma, baseLuma, baseLuma * 1.012);
+            float sideRoll = 1.0 - 0.14 * pow(abs(uv.x - 0.5) * 2.0, 3.2);
 
             float2 fCenter = finderRect.xy + finderRect.zw * 0.5;
             float2 fHalf   = finderRect.zw * 0.5;
             float shadowMask = 1.0;
-            if (fHalf.x > 10.0 && fHalf.y > 10.0) {
+            if (finderRadius > 0.5 && fHalf.x > 10.0 && fHalf.y > 10.0) {
                 float2 offsetSoft = float2(6.5 - uTiltX * 2.5, 15.0);
                 float dSoft = sdRoundBox(position - fCenter - offsetSoft, fHalf + float2(1.0), finderRadius + 1.0);
                 float umbraSoft = smoothstep(-2.0, 28.0, dSoft);
@@ -173,7 +172,7 @@ internal object QuickSnapHardwareShaders {
                 float rimAmbient = smoothstep(0.0, 20.0, dOuter);
                 shadowMask = mix(0.22, 1.0, umbraSoft) * mix(0.18, 1.0, umbraContact) * mix(0.86, 1.0, rimAmbient);
             }
-            float3 col = shadePBR(N, baseAlbedo, 0.36, 0.64, topVignette * sideRoll * shadowMask, uTiltX);
+            float3 col = shadePBR(N, baseAlbedo, 0.24, 0.70, sideRoll * shadowMask, uTiltX);
             return half4(half3(col), 1.0);
         }
     """

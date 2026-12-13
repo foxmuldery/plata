@@ -60,3 +60,16 @@
   - Android 串行三风味单测 + `:app:compileDirectDebugKotlin`：`DirectDebug` **91/91**、`DirectFreeDebug` **91/91**、`PlayDebug` **91/91**（0 失败/错误/跳过）
   - 交付门禁：`PYTHONPATH=scripts python3 -m unittest scripts/test_delivery.py`：**7/7 PASS**
   - 全量 `git diff 1643df0..HEAD` 第三方相机/胶卷商标词扫描：**0 命中**
+- **Round 4 Blender 5.1.1 Cycles GPU 真实 3D CAD 物理光追硬件层 + 棚拍机身亮度校准（iOS & Android 全版本像素级一致）**：
+  - **全套 6 枚 3× Retina 真实 Cycles 光追硬件件**（总包体仅 `980 KB`，同步落入 iOS `Assets.xcassets` 与 Android `res/drawable-nodpi/`）：
+    1. `qs_bezel_3d`：真实 3D 三阶凸起倒角压铸取景框、深黑阶间暗谷、香槟露铜肩线与真实光追方向阴影；中央透明区承接实时黑白预览、柔和四角镀膜晕彩、亮线框与底阶刻字 `MULTI-COATED · SN XXXX`（A 面专业模式维持自适应实时 Metal/AGSL 3D PBR 视窗框）。
+    2. `qs_counter_housing_3d`：3D 深铣斜坡金属计数器框 + 实时滚动数字与 3D 凸面蓝宝石玻璃软箱反光。
+    3. `qs_shutter_state_a_3d`：解决红帽与快门圈实体高低差——独立 3D 凹面绯红软快门帽通过螺柱高出下方平铣拉丝银快门圈，并在 4–6 点钟向银圈投出真实 Cycles 光追立体阴影，外圈 96 齿 3D 锥面 CNC 滚花。
+    4. `qs_shutter_state_b_3d`：拧下红帽后的球面拉丝银裸柱、45° 倒角漏斗与深黑贯通 M3 螺孔（内含真实 3D 螺旋钢螺纹几何）。
+    5. `qs_focal_groove_3d` + `qs_focal_bead_3d`：深铣 3D 胶囊焦段滑槽、5 颗高光黑铬钢滚珠与跨槽 21pt 拉丝不锈钢大钢珠（带真实光追方向阴影，随弹簧动画丝滑滑动）。
+  - **机身明度校准**：按基准图实测明度曲线校准 `quicksnapChassisPBR`（左上棚拍软箱亮面 RGB ~76 顺滑衰减至右下 RGB ~19，配喷砂微法线颗粒），与深色 3D 硬件件拉开清晰前后层次；全屏隐藏状态栏保持不变。
+- **Round 4 复验结果**：
+  - iOS `xcodebuild test`（iPhone 16 Pro `4B9506C4-072D-422B-98F6-BF159001A42B`）：**72/72 PASS**
+  - Android 串行三风味单测 + `:app:compileDirectDebugKotlin`：`DirectDebug` **91/91**、`DirectFreeDebug` **91/91**、`PlayDebug` **91/91**（0 失败/错误/跳过）
+  - 交付门禁：`PYTHONPATH=scripts python3 -m unittest scripts/test_delivery.py`：**7/7 PASS**
+  - 全量 `git diff 1643df0..HEAD` 第三方相机/胶卷商标词扫描：**0 命中**

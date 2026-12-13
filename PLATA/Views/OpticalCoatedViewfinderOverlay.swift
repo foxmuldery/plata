@@ -62,6 +62,7 @@ struct OpticalCoatedViewfinderOverlay: View {
     let roll: Double?
     let ev100: Double?
     let hapticEnabled: Bool
+    var useCyclesHousing: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
     @State private var level = QuickSnapOpticalLevel()
@@ -96,21 +97,16 @@ struct OpticalCoatedViewfinderOverlay: View {
                     guard tight > 72 else { return }
                     let bounds = CGRect(origin: .zero, size: size)
 
-                    let s1 = min(8.0, tight * 0.032)
-                    let s2 = min(7.5, tight * 0.030)
-                    let s3 = min(7.0, tight * 0.028)
-                    let sideWall = s1 + s2 + s3
-                    let bottomExtra: CGFloat = min(4.8, tight * 0.017)
+                    let sideWall: CGFloat = useCyclesHousing ? (size.width * 0.0829) : (min(8.0, tight * 0.032) + min(7.5, tight * 0.030) + min(7.0, tight * 0.028))
+                    let topWall: CGFloat = useCyclesHousing ? (size.height * 0.0882) : sideWall
+                    let botWall: CGFloat = useCyclesHousing ? (size.height * 0.1144) : (sideWall + min(4.8, tight * 0.017))
                     let opening = CGRect(
                         x: bounds.minX + sideWall,
-                        y: bounds.minY + sideWall,
+                        y: bounds.minY + topWall,
                         width: max(24, bounds.width - sideWall * 2),
-                        height: max(24, bounds.height - sideWall * 2 - bottomExtra)
+                        height: max(24, bounds.height - topWall - botWall)
                     )
-                    let rOuter: CGFloat = min(32, tight * 0.115)
-                    let rStep2: CGFloat = max(12, rOuter - s1 * 0.92)
-                    let rStep3: CGFloat = max(10, rStep2 - s2 * 0.92)
-                    let rGlass: CGFloat = max(8, rStep3 - s3 * 0.85)
+                    let rGlass: CGFloat = useCyclesHousing ? max(8, size.width * 0.038) : max(8, max(10, max(12, min(32, tight * 0.115) - min(8.0, tight * 0.032) * 0.92) - min(7.5, tight * 0.030) * 0.92) - min(7.0, tight * 0.028) * 0.85)
                     let glassPath = Path(roundedRect: opening, cornerRadius: rGlass)
 
                     // Preview-only optical chamber layers — never mixed into rendered JPEG/DNG/Darkroom outputs.
@@ -255,31 +251,42 @@ struct OpticalCoatedViewfinderOverlay: View {
                     }
                 }
 
-                // Layer 1 (Real-Time 2.5D SDF PBR 3-Step Molded Recessed Bezel + Corner-Wrapping GGX + Champagne Brassing).
-                Rectangle()
-                    .fill(.black)
-                    .colorEffect(
-                        ShaderLibrary.quicksnapBezelPBR(
-                            .float2(Float(size.width), Float(size.height)),
-                            .float(Float(clampedWear)),
-                            .float(Float(tilt))
+                // Layer 1 (3-Step Molded Recessed Housing):
+                // QuickSnap B-Side uses Cycles 3D raytraced housing (qs_bezel_3d) overlaid without altering layout bounds;
+                // A-Side Pro Camera uses aspect-adaptive Metal 2.5D SDF PBR shader (quicksnapBezelPBR).
+                if useCyclesHousing {
+                    Color.clear
+                        .overlay {
+                            Image("qs_bezel_3d")
+                                .resizable()
+                                .interpolation(.high)
+                                .frame(width: size.width * 1.1590, height: size.height * 1.1723)
+                                .allowsHitTesting(false)
+                        }
+                } else {
+                    Rectangle()
+                        .fill(.black)
+                        .colorEffect(
+                            ShaderLibrary.quicksnapBezelPBR(
+                                .float2(Float(size.width), Float(size.height)),
+                                .float(Float(clampedWear)),
+                                .float(Float(tilt))
+                            )
                         )
-                    )
+                }
 
                 // Layer 5: Floating bright-line frame (1.9pt #EEF0F4 @ 84%, R6, soft glow, ±1.5pt parallax) + bold horizon pins.
                 Canvas { context, size in
                     let tight = min(size.width, size.height)
                     guard tight > 72 else { return }
-                    let s1 = min(8.0, tight * 0.032)
-                    let s2 = min(7.5, tight * 0.030)
-                    let s3 = min(7.0, tight * 0.028)
-                    let sideWall = s1 + s2 + s3
-                    let bottomExtra: CGFloat = min(4.8, tight * 0.017)
+                    let sideWall: CGFloat = useCyclesHousing ? (size.width * 0.0829) : (min(8.0, tight * 0.032) + min(7.5, tight * 0.030) + min(7.0, tight * 0.028))
+                    let topWall: CGFloat = useCyclesHousing ? (size.height * 0.0882) : sideWall
+                    let botWall: CGFloat = useCyclesHousing ? (size.height * 0.1144) : (sideWall + min(4.8, tight * 0.017))
                     let opening = CGRect(
                         x: sideWall,
-                        y: sideWall,
+                        y: topWall,
                         width: max(24, size.width - sideWall * 2),
-                        height: max(24, size.height - sideWall * 2 - bottomExtra)
+                        height: max(24, size.height - topWall - botWall)
                     )
 
                     var brightLineCtx = context
@@ -336,7 +343,7 @@ struct OpticalCoatedViewfinderOverlay: View {
                 .tracking(0.85)
                 .foregroundStyle(Self.serialInk)
                 .shadow(color: .black.opacity(0.95), radius: 0.4, y: -0.5)
-                .padding(.bottom, 10)
+                .padding(.bottom, useCyclesHousing ? 17 : 10)
         }
         .onChange(of: roll, initial: true) { _, value in
             if level.update(roll: value, flash: hapticEnabled) {

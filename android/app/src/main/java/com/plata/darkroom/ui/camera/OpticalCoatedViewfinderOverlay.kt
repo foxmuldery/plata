@@ -47,10 +47,11 @@ internal fun OpticalCoatedViewfinderOverlay(
     roll: () -> Float,
     exposureValue: () -> Float,
     isPreciseLevel: () -> Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    useCyclesHousing: Boolean = false
 ) {
-    val bezelShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val bezelShader = remember(useCyclesHousing) {
+        if (!useCyclesHousing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             RuntimeShader(QuickSnapHardwareShaders.BEZEL_AGSL)
         } else null
     }
@@ -60,23 +61,25 @@ internal fun OpticalCoatedViewfinderOverlay(
         val w = size.width
         val h = size.height
 
-        // Sculptural 3-step recessed neutral matte-black optical baffle (~22.5dp side wall, +4.5dp bottom apron for engraved SN).
+        // Sculptural 3-step recessed neutral matte-black optical baffle (~22.5dp side wall on Pro; exact Cycles opening on QuickSnap).
         val s1 = minOf(8.dp.toPx(), tight * .032f)
         val s2 = minOf(7.5.dp.toPx(), tight * .030f)
         val s3 = minOf(7.dp.toPx(), tight * .028f)
-        val sideWall = s1 + s2 + s3
-        val bottomExtra = minOf(4.5.dp.toPx(), tight * .016f)
+        val sideWall = if (useCyclesHousing) w * .0829f else (s1 + s2 + s3)
+        val topWall = if (useCyclesHousing) h * .0882f else sideWall
+        val botWall = if (useCyclesHousing) h * .1144f else (sideWall + minOf(4.5.dp.toPx(), tight * .016f))
+        val bottomExtra = botWall - topWall
 
         val rOuter = minOf(32.dp.toPx(), tight * .115f)
         val rStep2 = maxOf(12.dp.toPx(), rOuter - s1 * .92f)
         val rStep3 = maxOf(10.dp.toPx(), rStep2 - s2 * .92f)
-        val rGlass = maxOf(8.dp.toPx(), rStep3 - s3 * .85f)
+        val rGlass = if (useCyclesHousing) maxOf(8.dp.toPx(), w * .038f) else maxOf(8.dp.toPx(), rStep3 - s3 * .85f)
 
         val tierRects = listOf(
             Rect(0f, 0f, w, h),
             Rect(s1, s1, w - s1, h - s1),
             Rect(s1 + s2, s1 + s2, w - s1 - s2, h - s1 - s2),
-            Rect(sideWall, sideWall, (w - sideWall).coerceAtLeast(sideWall + 24f), (h - sideWall - bottomExtra).coerceAtLeast(sideWall + 24f))
+            Rect(sideWall, topWall, (w - sideWall).coerceAtLeast(sideWall + 24f), (h - botWall).coerceAtLeast(topWall + 24f))
         )
         val tierRadii = listOf(rOuter, rStep2, rStep3, rGlass)
         val opening = tierRects.last()
@@ -327,27 +330,30 @@ internal fun OpticalCoatedViewfinderOverlay(
                 }
             }
 
-            // Sculptural 3-step recessed bezel: real-time 2.5D SDF PBR AGSL shader on Android 13+, Round 2 Canvas fallback on API 26-32.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && bezelShader != null) {
-                bezelShader.setFloatUniform("uSize", w, h)
-                bezelShader.setFloatUniform("uDensity", density)
-                bezelShader.setFloatUniform("uWear", wearNormalized)
-                bezelShader.setFloatUniform("uTiltX", drift)
-                drawRect(ShaderBrush(bezelShader))
-            } else {
-                ringPaths.forEachIndexed { i, path ->
-                    drawPath(path, tierBrushes[i])
-                    if (i > 0) {
-                        drawPath(stepShadowTraces[i - 1], Color.Black.copy(alpha = .90f), style = Stroke(2.2.dp.toPx()))
+            // Sculptural 3-step recessed bezel: skipped when Cycles 3D housing image is mounted underneath in QuickSnap;
+            // Pro Camera uses real-time 2.5D SDF PBR AGSL shader on Android 13+, Round 2 Canvas fallback on API 26-32.
+            if (!useCyclesHousing) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && bezelShader != null) {
+                    bezelShader.setFloatUniform("uSize", w, h)
+                    bezelShader.setFloatUniform("uDensity", density)
+                    bezelShader.setFloatUniform("uWear", wearNormalized)
+                    bezelShader.setFloatUniform("uTiltX", drift)
+                    drawRect(ShaderBrush(bezelShader))
+                } else {
+                    ringPaths.forEachIndexed { i, path ->
+                        drawPath(path, tierBrushes[i])
+                        if (i > 0) {
+                            drawPath(stepShadowTraces[i - 1], Color.Black.copy(alpha = .90f), style = Stroke(2.2.dp.toPx()))
+                        }
+                        drawPath(
+                            shoulderTraces[i],
+                            shoulderBrushes[i],
+                            style = Stroke(if (i == 0) 1.5.dp.toPx() else 1.05.dp.toPx())
+                        )
                     }
-                    drawPath(
-                        shoulderTraces[i],
-                        shoulderBrushes[i],
-                        style = Stroke(if (i == 0) 1.5.dp.toPx() else 1.05.dp.toPx())
-                    )
+                    drawPath(brassTrace, brassBrush, style = Stroke(1.15.dp.toPx()))
+                    drawPath(coldRim, coldRimBrush, style = Stroke(1.5.dp.toPx()))
                 }
-                drawPath(brassTrace, brassBrush, style = Stroke(1.15.dp.toPx()))
-                drawPath(coldRim, coldRimBrush, style = Stroke(1.5.dp.toPx()))
             }
 
             // Layer 5: Floating bright-line frame + ±1.5dp parallax + bold left/right horizon pins.
@@ -373,7 +379,7 @@ internal fun OpticalCoatedViewfinderOverlay(
             }
 
             // Engraved serial number centered cleanly inside the bottom terrace apron.
-            val textY = h - 10.dp.toPx()
+            val textY = h - (if (useCyclesHousing) 17.dp.toPx() else 10.dp.toPx())
             drawContext.canvas.nativeCanvas.drawText(engraving, w / 2f, textY - .5.dp.toPx(), serialShadowPaint)
             drawContext.canvas.nativeCanvas.drawText(engraving, w / 2f, textY, serialPaint)
         }

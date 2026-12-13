@@ -187,40 +187,34 @@ inline float latheBrushedFactor(float2 d, float radius, float twistRad, float li
     float2 bead = beadNormal2D(position, 0.92f, 0.115f);
     float3 N = normalize(float3(edgeCurveX + bead.x, edgeCurveY + bead.y, 1.0f));
 
-    // Neutral matte bead-blasted black-painted brass albedo (zero cool-blue UI cast!)
-    float studioGrad = clamp(1.16f - length((uv - float2(0.14f, 0.10f)) * float2(0.88f, 0.78f)) * 0.68f, 0.46f, 1.18f);
-    float3 baseAlbedo = float3(0.125f, 0.126f, 0.130f) * studioGrad;
+    // Calibrated bead-blasted anodized black-painted brass matching benchmark studio luminance:
+    // top-left RGB ~(76,76,78) overhead softbox wash -> mid-left ~(47,47,48) -> bottom-left ~(28,28,29) -> bottom-right ~(19,19,19)!
+    float distLight = length((uv - float2(0.06f, 0.02f)) * float2(0.92f, 0.88f));
+    float studioWash = clamp(1.0f - pow(distLight, 0.85f) * 0.78f, 0.18f, 1.0f);
+    // Smooth studio base luminance gradient matching image1.jpg curve precisely
+    float baseLuma = mix(0.056f, 0.275f, pow(studioWash, 1.15f));
+    float3 baseAlbedo = float3(baseLuma, baseLuma, baseLuma * 1.012f);
 
-    // Gentle Dynamic Island / top-edge calming so hardware cutout blends naturally while preserving 11-o'clock studio sheen
-    float topBlend = smoothstep(0.0f, 48.0f, position.y);
-    float topVignette = mix(0.86f, 1.0f, topBlend);
+    // Subtle physical left/right anodized body roll-off (no artificial dark top bar!)
+    float sideRoll = 1.0f - 0.14f * pow(abs(uv.x - 0.5f) * 2.0f, 3.2f);
 
-    // Subtle physical edge roll-off shadow at extreme left/right bezels
-    float sideRoll = 1.0f - 0.18f * pow(abs(uv.x - 0.5f) * 2.0f, 3.5f);
-
-    // Analytical directional 3D cast shadow + contact AO from the protruding viewfinder housing
+    // Analytical directional 3D cast shadow (enabled only when finderRadius > 0; Cycles bezel carries its own raytraced shadow)
     float2 fCenter = finderRect.xy + finderRect.zw * 0.5f;
     float2 fHalf   = finderRect.zw * 0.5f;
     float shadowMask = 1.0f;
-    if (fHalf.x > 10.0f && fHalf.y > 10.0f) {
-        // Soft directional cast shadow displaced toward 5 o'clock (-L1.xy)
+    if (finderRadius > 0.5f && fHalf.x > 10.0f && fHalf.y > 10.0f) {
         float2 offsetSoft = float2(6.5f - tiltX * 2.5f, 15.0f);
         float dSoft = sdRoundBox(position - fCenter - offsetSoft, fHalf + float2(1.0f), finderRadius + 1.0f);
         float umbraSoft = smoothstep(-2.0f, 28.0f, dSoft);
-
-        // Tight dark contact ambient occlusion directly beneath the protruding housing rim
         float2 offsetContact = float2(1.2f, 3.2f);
         float dContact = sdRoundBox(position - fCenter - offsetContact, fHalf + float2(0.5f), finderRadius);
         float umbraContact = smoothstep(-1.0f, 6.5f, dContact);
-
-        // Soft 11-o'clock top-left chassis bounce right outside the housing rim
         float dOuter = sdRoundBox(position - fCenter, fHalf, finderRadius);
         float rimAmbient = smoothstep(0.0f, 20.0f, dOuter);
-
         shadowMask = mix(0.22f, 1.0f, umbraSoft) * mix(0.18f, 1.0f, umbraContact) * mix(0.86f, 1.0f, rimAmbient);
     }
 
-    float3 col = shadePBR(N, baseAlbedo, 0.36f, 0.64f, topVignette * sideRoll * shadowMask, lights);
+    float3 col = shadePBR(N, baseAlbedo, 0.24f, 0.70f, sideRoll * shadowMask, lights);
     return half4(half3(col), 1.0h);
 }
 

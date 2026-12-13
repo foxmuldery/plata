@@ -196,42 +196,38 @@ struct QuickSnapScreenView: View {
             let landscape = g.size.width > g.size.height
             let sideMargin: CGFloat = g.size.width < 350 ? 12 : 18
             let contentWidth = max(120, min(g.size.width - sideMargin * 2, landscape ? g.size.height * 1.18 : 460))
-            // Bold, physical mechanical shutter centerpiece (100pt body inside 132pt PBR shadow pad).
+            // Bold, physical mechanical shutter centerpiece (100pt body inside 156pt Cycles raytraced shadow-catcher canvas!).
             let shutterSize: CGFloat = landscape ? 74 : (g.size.width < 350 ? 88 : 100)
-            let shutterPad: CGFloat = shutterSize * 1.32
-            let railWidth: CGFloat = min(contentWidth, g.size.width < 350 ? 224 : 250)
-            let railHeight: CGFloat = 62
+            let shutterPad: CGFloat = shutterSize * 1.56
+            let railWidth: CGFloat = min(contentWidth, g.size.width < 350 ? 228 : 254)
+            let railHeight: CGFloat = 68
             let topOffset: CGFloat = landscape ? 4 : 10
             let shoulderRowHeight: CGFloat = 46
             let shoulderToFinder: CGFloat = landscape ? 4 : 18
-            let bottomCleanMargin: CGFloat = landscape ? 10 : max(38, 44 - g.safeAreaInsets.bottom)
+            let bottomCleanMargin: CGFloat = landscape ? 10 : max(36, 42 - g.safeAreaInsets.bottom)
 
-            // Classic pocket rangefinder frame proportions (matching Image 1 ~47-51% screen height, sculptural lower deck ~36%).
+            // Classic pocket rangefinder frame proportions (matching Image 1 exact 340:316 = 0.929 H/W!).
             let lowerDeckTarget = landscape
                 ? shutterSize + railHeight + 16
                 : max(shutterSize + railHeight + 84, g.size.height * 0.36)
             let maxFinderHeight = max(84, g.size.height - topOffset - shoulderRowHeight - shoulderToFinder - lowerDeckTarget - bottomCleanMargin)
             let finderWidth = landscape ? min(contentWidth, maxFinderHeight * 1.48) : contentWidth
-            let finderHeight = landscape ? maxFinderHeight : min(maxFinderHeight, finderWidth * 0.94)
+            let finderHeight = landscape ? maxFinderHeight : min(maxFinderHeight, finderWidth * (316.0 / 340.0))
 
             let remainingLower = max(shutterSize + railHeight + 28, g.size.height - topOffset - shoulderRowHeight - shoulderToFinder - finderHeight - bottomCleanMargin)
             let finderToShutterGap = landscape ? 6 : max(26, min(52, (remainingLower - shutterSize - railHeight - 32) * 0.56))
             let shutterToRailGap = landscape ? 6 : max(26, min(38, remainingLower - finderToShutterGap - shutterSize - railHeight))
 
-            // Exact full-screen viewfinder frame for analytical 3D directional cast shadow on the PBR chassis!
             let fullWidth = g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing
             let fullHeight = g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom
-            let finderMinX = g.safeAreaInsets.leading + (g.size.width - finderWidth) * 0.5
-            let finderMinY = g.safeAreaInsets.top + topOffset + shoulderRowHeight + shoulderToFinder
-            let finderRadius = min(32.0, min(finderWidth, finderHeight) * 0.115)
 
             ZStack {
                 Color.black
                     .colorEffect(
                         ShaderLibrary.quicksnapChassisPBR(
                             .float2(Float(fullWidth), Float(fullHeight)),
-                            .float4(Float(finderMinX), Float(finderMinY), Float(finderWidth), Float(finderHeight)),
-                            .float(Float(finderRadius)),
+                            .float4(0, 0, 0, 0),
+                            .float(0),
                             .float(liveTiltX)
                         )
                     )
@@ -245,10 +241,9 @@ struct QuickSnapScreenView: View {
 
                     Spacer().frame(height: shoulderToFinder)
 
-                    finder
+                    finder(width: finderWidth, height: finderHeight)
                         .frame(width: finderWidth, height: finderHeight)
 
-                    // Offset VStack gap by half the extra shadow pad so physical shutter center stays exact!
                     Spacer().frame(height: max(0, finderToShutterGap - (shutterPad - shutterSize) * 0.5))
 
                     shutterButton(diameter: shutterSize, canvasSize: shutterPad)
@@ -377,38 +372,37 @@ struct QuickSnapScreenView: View {
         .frame(width: 8.5, height: 8.5)
     }
 
-    // MARK: - Panel 02: Flush-Recessed 3D PBR Sapphire Magnifier Mechanical Frame Counter
+    // MARK: - Panel 02: Blender Cycles 3D Chamfered Housing + Live Odometer + Metal PBR Sapphire Dome
 
     private var counterWell: some View {
         let count = store.state.unreviewedQuickSnapCount
         let isSilent = count == 0
-        let outerSize: CGFloat = 42
+        // 56pt Cycles render canvas holds a 41.2pt physical chamfered bezel + unclipped Cycles raytraced shadow!
+        let renderSize: CGFloat = 56
+        let domeSize: CGFloat = 42
         return ZStack {
-            // 3D Milled Chamfered Dark-Anodized Circular Housing + Recessed Drum Well (Metal PBR)
-            Rectangle()
-                .fill(.black)
-                .colorEffect(
-                    ShaderLibrary.quicksnapCounterPBR(
-                        .float2(Float(outerSize), Float(outerSize)),
-                        .float(liveTiltX)
-                    )
-                )
+            // Blender Cycles 3D milled dark-anodized chamfered circular peephole housing + deep drum well
+            Image("qs_counter_housing_3d")
+                .resizable()
+                .interpolation(.high)
+                .frame(width: renderSize, height: renderSize)
+                .allowsHitTesting(false)
 
             // Crisp graduated top & bottom scale-wheel teeth inside the 27.6pt sapphire aperture
             Canvas { ctx, size in
                 let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-                let wellR = 13.8 * (min(size.width, size.height) * 0.5 / 21.0)
+                let wellR: CGFloat = 13.4
                 let wellRect = CGRect(x: center.x - wellR, y: center.y - wellR, width: wellR * 2, height: wellR * 2)
                 var cavity = ctx
                 cavity.clip(to: Path(ellipseIn: wellRect))
-                let tickSpecs: [(CGFloat, CGFloat)] = [(-6.6, 2.8), (-3.3, 2.8), (0.0, 4.0), (3.3, 2.8), (6.6, 2.8)]
+                let tickSpecs: [(CGFloat, CGFloat)] = [(-6.4, 2.7), (-3.2, 2.7), (0.0, 3.9), (3.2, 2.7), (6.4, 2.7)]
                 var teeth = Path()
                 for (dx, len) in tickSpecs {
                     let x = center.x + dx
-                    teeth.move(to: CGPoint(x: x, y: wellRect.minY + 0.4))
-                    teeth.addLine(to: CGPoint(x: x, y: wellRect.minY + 0.4 + len))
-                    teeth.move(to: CGPoint(x: x, y: wellRect.maxY - 0.4))
-                    teeth.addLine(to: CGPoint(x: x, y: wellRect.maxY - 0.4 - len))
+                    teeth.move(to: CGPoint(x: x, y: wellRect.minY + 0.3))
+                    teeth.addLine(to: CGPoint(x: x, y: wellRect.minY + 0.3 + len))
+                    teeth.move(to: CGPoint(x: x, y: wellRect.maxY - 0.3))
+                    teeth.addLine(to: CGPoint(x: x, y: wellRect.maxY - 0.3 - len))
                 }
                 cavity.stroke(
                     teeth,
@@ -416,6 +410,7 @@ struct QuickSnapScreenView: View {
                     style: StrokeStyle(lineWidth: 0.9, lineCap: .round)
                 )
             }
+            .frame(width: domeSize, height: domeSize)
             .allowsHitTesting(false)
 
             // Monospaced engraved drum numerals (00 = 38% silent dim state; 01–99 = #EEF0F2 bright silver-white)
@@ -425,24 +420,34 @@ struct QuickSnapScreenView: View {
                 .contentTransition(.numericText(countsDown: false))
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: count)
 
-            // 3D Convex Sapphire Magnifier Crystal Dome Reflection + Cylindrical Drum Curvature (Metal PBR)
+            // Live 3D Convex Sapphire Magnifier Crystal Dome Reflection + Cylindrical Drum Curvature (Metal PBR)
             Rectangle()
                 .fill(.black)
                 .colorEffect(
                     ShaderLibrary.quicksnapCounterGlassPBR(
-                        .float2(Float(outerSize), Float(outerSize)),
+                        .float2(Float(domeSize), Float(domeSize)),
                         .float(liveTiltX)
                     )
                 )
+                .frame(width: domeSize, height: domeSize)
                 .allowsHitTesting(false)
         }
-        .frame(width: outerSize, height: outerSize)
+        .frame(width: 44, height: 44)
     }
 
-    // MARK: - Panel 01: 5-Layer Coated Optical Viewfinder
+    // MARK: - Panel 01: Blender Cycles 3D Protruding 3-Step Optical Viewfinder Housing + Live Coated Optics
 
-    private var finder: some View {
-        ZStack {
+    private func finder(width: CGFloat, height: CGFloat) -> some View {
+        let sideWall = width * 0.0829
+        let topWall = height * 0.0882
+        let botWall = height * 0.1144
+        let innerW = max(24, width - sideWall * 2.0)
+        let innerH = max(24, height - topWall - botWall)
+        let innerR = max(8, width * 0.038)
+        let innerOffsetY = (topWall - botWall) * 0.5
+
+        return ZStack {
+            // Live monochrome camera preview strictly clipped inside the sunken optical glass chamber
             MonochromeMetalView(
                 sourceImage: camera.isUsingSimulatorFallback ? fallback : nil,
                 frameBridge: camera.isUsingSimulatorFallback ? nil : camera.frameBridge,
@@ -452,15 +457,26 @@ struct QuickSnapScreenView: View {
                     isoNoiseFactor: MonochromeRenderConfig.normalizedLiveISO(camera.currentISO)
                 )
             )
+            .frame(width: innerW, height: innerH)
+            .clipShape(RoundedRectangle(cornerRadius: innerR, style: .continuous))
+            .offset(y: innerOffsetY)
+
+            // Interior multi-coated corner optics + Cycles 3D housing (overlay bleed) + bright-line brackets + engraved SN XXXX
             OpticalCoatedViewfinderOverlay(
                 wear: OpticalCoatedViewfinderOverlay.wearFraction(store.state.totalShutterCount),
                 serial: store.serial,
                 roll: opticalMotion.roll,
                 ev100: camera.opticalMeterEV100,
-                hapticEnabled: true
+                hapticEnabled: true,
+                useCyclesHousing: true
             )
+            .frame(width: width, height: height)
+
             if blackingOut {
-                Color(red: 14.0 / 255, green: 15.0 / 255, blue: 18.0 / 255)
+                RoundedRectangle(cornerRadius: innerR, style: .continuous)
+                    .fill(Color(red: 14.0 / 255, green: 15.0 / 255, blue: 18.0 / 255))
+                    .frame(width: innerW, height: innerH)
+                    .offset(y: innerOffsetY)
                     .allowsHitTesting(false)
             }
             if let status, !status.isEmpty {
@@ -472,34 +488,26 @@ struct QuickSnapScreenView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Capsule().fill(.black.opacity(0.74)))
-                        .padding(.bottom, 30)
+                        .padding(.bottom, 40)
                 }
                 .allowsHitTesting(false)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-        // Note: Protruding housing directional 3D cast shadow is rendered analytically by quicksnapChassisPBR directly onto the anodized body!
-        .contentShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .frame(width: width, height: height)
+        .contentShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
         .highPriorityGesture(TapGesture(count: 2).onEnded { onFlip() })
         .background(QuickSnapHardwareShutter(enabled: canFire, onRelease: onShutter).frame(width: 0, height: 0))
     }
 
-    // MARK: - Panel 03: Real-Time 2.5D PBR CNC Machined Shutter (State A Concave Crimson Cap vs State B Bare M3 Plunger)
+    // MARK: - Panel 03: Blender Cycles 3D Dual-State CNC Shutter (Raised Concave Crimson Cap Height-Step vs Bare M3 Helical Bore)
 
     private func shutterButton(diameter: CGFloat, canvasSize: CGFloat) -> some View {
         let capOn = store.state.shutterCapInstalled
-        let twistRad = Float(turns * .pi / 180.0)
-        return Rectangle()
-            .fill(.black)
-            .colorEffect(
-                ShaderLibrary.quicksnapShutterPBR(
-                    .float2(Float(canvasSize), Float(canvasSize)),
-                    .float(capOn ? 1.0 : 0.0),
-                    .float(twistRad),
-                    .float(liveTiltX)
-                )
-            )
+        return Image(capOn ? "qs_shutter_state_a_3d" : "qs_shutter_state_b_3d")
+            .resizable()
+            .interpolation(.high)
             .frame(width: canvasSize, height: canvasSize)
+            .rotationEffect(.degrees(turns * 0.35))
             .scaleEffect(shutterTouched && !shutter.screw && !reduceMotion ? 0.975 : 1)
             .contentShape(Circle().inset(by: (canvasSize - diameter) * 0.5))
             .gesture(
@@ -544,7 +552,7 @@ struct QuickSnapScreenView: View {
         }
     }
 
-    // MARK: - Panel 04: Real-Time 2.5D PBR Milled 5-Detent Groove + Mirror Black-Chrome Bearings + Sliding Stainless Sphere
+    // MARK: - Panel 04: Blender Cycles 3D Milled Groove + 5 Chrome Steel Bearings + Sliding Brushed Stainless Sphere
 
     private var lensRail: some View {
         GeometryReader { proxy in
@@ -552,21 +560,22 @@ struct QuickSnapScreenView: View {
             let h = proxy.size.height
             let step = w / 5
             let labelRowHeight: CGFloat = 21.0
-            let grooveHeight: CGFloat = 16.0
-            let grooveCenterY: CGFloat = labelRowHeight + 9.0 + grooveHeight * 0.5
+            let grooveCenterY: CGFloat = labelRowHeight + 17.5
             let targetBeadX: CGFloat = (CGFloat(selected.detent) + 0.5) * step
+            // Cycles groove canvas is 264x44pt scaled cleanly to match rail width (248pt slot span)
+            let grooveImgW = w * (264.0 / 248.0)
+            let grooveImgH = grooveImgW * (44.0 / 264.0)
+            // Cycles silver sphere canvas is 64x64pt (21pt physical sphere + unclipped raytraced shadow)
+            let beadImgSize = w * (64.0 / 248.0)
 
             ZStack(alignment: .topLeading) {
-                // Unified 3D PBR milled groove + 5 glossy black-chrome bearings + spring-sliding 19.5pt stainless sphere + real cast shadow!
-                QuickSnapFocalRailPBRView(
-                    size: CGSize(width: w, height: h),
-                    grooveCenterY: grooveCenterY,
-                    grooveHeight: grooveHeight,
-                    activeX: targetBeadX,
-                    tiltX: liveTiltX
-                )
-                .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.68), value: selected.detent)
-                .allowsHitTesting(false)
+                // Blender Cycles 3D deep CNC-milled capsule groove + 5 glossy black-chrome steel bearing spheres
+                Image("qs_focal_groove_3d")
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: grooveImgW, height: grooveImgH)
+                    .position(x: w * 0.5, y: grooveCenterY)
+                    .allowsHitTesting(false)
 
                 // Engraved label row: [hand-drawn 1.35pt geometric bust] | 24 · 28 · 35 · 50
                 HStack(spacing: 0) {
@@ -615,6 +624,15 @@ struct QuickSnapScreenView: View {
                     }
                 }
                 .allowsHitTesting(false)
+
+                // Blender Cycles 3D proud lathe-turned brushed stainless-steel sphere + real raytraced shadow gliding with spring physics!
+                Image("qs_focal_bead_3d")
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: beadImgSize, height: beadImgSize)
+                    .position(x: targetBeadX, y: grooveCenterY)
+                    .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.68), value: selected.detent)
+                    .allowsHitTesting(false)
             }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 6, coordinateSpace: .local)
