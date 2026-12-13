@@ -84,6 +84,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
     @Published var currentISO: Int = 400
     @Published var shutterLabel: String = "1/500s"
     @Published var currentExposureSeconds: Double = 1.0 / 500.0
+    @Published private(set) var viewfinderEV100: Double?
     @Published var evBias: Float = 0.0
     @Published var isAELocked: Bool = false
     @Published var systemEnforcesShutterSound: Bool = false
@@ -1754,10 +1755,15 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
         let isoVal: Int?
         let shutterText: String?
         let exposureSec: Double?
+        let viewfinderEV: Double?
         if let dev = self.videoDevice {
             isoVal = Int(dev.iso.rounded())
             let sec = CMTimeGetSeconds(dev.exposureDuration)
             exposureSec = sec > 0 ? sec : nil
+            let aperture = Double(dev.lensAperture)
+            let iso = Double(dev.iso)
+            viewfinderEV = sec.isFinite && aperture.isFinite && iso.isFinite && sec > 0 && aperture > 0 && iso > 0
+                ? log2(aperture * aperture * 100 / (sec * iso)) : nil
             if sec > 0 && sec < 1 {
                 shutterText = "1/\(max(1, Int((1.0 / sec).rounded())))s"
             } else if sec >= 1 {
@@ -1769,6 +1775,7 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
             isoVal = nil
             shutterText = nil
             exposureSec = nil
+            viewfinderEV = nil
         }
 
         Task { @MainActor [weak self] in
@@ -1776,6 +1783,7 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
             if let isoVal, self.currentISO != isoVal { self.currentISO = isoVal }
             if let shutterText, self.shutterLabel != shutterText { self.shutterLabel = shutterText }
             if let exposureSec { self.currentExposureSeconds = exposureSec }
+            if self.viewfinderEV100 != viewfinderEV { self.viewfinderEV100 = viewfinderEV }
         }
     }
 }

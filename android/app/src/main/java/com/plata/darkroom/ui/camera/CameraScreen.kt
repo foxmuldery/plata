@@ -1,5 +1,6 @@
 package com.plata.darkroom.ui.camera
 
+import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import androidx.compose.animation.AnimatedVisibility
@@ -62,9 +63,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -171,6 +183,8 @@ fun CameraScreen(
     rangefinderActive: Boolean = false,
     rangefinderSelected: Boolean = false,
     rangefinderFraction: Float = 1f,
+    viewfinderEv100: () -> Float? = { null },
+    viewfinderTilt: () -> Float = { 0f },
     onSelectRangefinder: (Boolean) -> Unit = {},
     activeMemorySlotLabel: String = "M",
     cameraMemorySummaries: List<String> = listOf("STREET 400 · 35mm", "ORTHO 100 · 50mm", "NOIR 1600 · 28mm"),
@@ -761,9 +775,9 @@ fun CameraScreen(
                         Box(
                             modifier = Modifier
                                 .size(width = fitW, height = fitH)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(if (rangefinderActive) 24.dp else 8.dp))
                                 .background(PlataColors.ChassisRecessed)
-                                .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                                .then(if (rangefinderActive) Modifier else Modifier.border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp)))
                                 .pointerInput(isDrawerOpen, isEvVernierOpen) {
                                     detectTapGestures(
                                         onTap = { tapOffset ->
@@ -811,9 +825,10 @@ fun CameraScreen(
                                 onGpuRendererDetected = onGpuRendererDetected
                             )
                             if (rangefinderActive) {
-                    RangefinderCaptureGuide(effectiveAspectRatio.ratio, rangefinderFraction, Modifier.fillMaxSize())
+                    RangefinderOpticalWindow(effectiveAspectRatio.ratio, rangefinderFraction,
+                        viewfinderEv100, viewfinderTilt, Modifier.fillMaxSize())
                 } else ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
-                ViewfinderModeSelector(rangefinderSelected, onSelectRangefinder,
+                ViewfinderModeSelector(rangefinderSelected, onSelectRangefinder, rangefinderActive,
                     Modifier.align(Alignment.TopEnd).padding(6.dp))
                 if (lockedPreviewLabel != null && hasCameraPermission) {
                     Ag47ProPreviewFloatingPill(
@@ -1148,9 +1163,9 @@ fun CameraScreen(
             Box(
                 modifier = Modifier
                     .size(width = fitW, height = fitH)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(if (rangefinderActive) 24.dp else 8.dp))
                     .background(PlataColors.ChassisRecessed)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                    .then(if (rangefinderActive) Modifier else Modifier.border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp)))
                     .pointerInput(isDrawerOpen, isEvVernierOpen) {
                         detectTapGestures(
                             onTap = { tapOffset ->
@@ -1199,9 +1214,10 @@ fun CameraScreen(
                 )
 
                 if (rangefinderActive) {
-                    RangefinderCaptureGuide(effectiveAspectRatio.ratio, rangefinderFraction, Modifier.fillMaxSize())
+                    RangefinderOpticalWindow(effectiveAspectRatio.ratio, rangefinderFraction,
+                        viewfinderEv100, viewfinderTilt, Modifier.fillMaxSize())
                 } else ViewfinderCornerMarks(modifier = Modifier.fillMaxSize())
-                ViewfinderModeSelector(rangefinderSelected, onSelectRangefinder,
+                ViewfinderModeSelector(rangefinderSelected, onSelectRangefinder, rangefinderActive,
                     Modifier.align(Alignment.TopEnd).padding(6.dp))
                 if (lockedPreviewLabel != null && hasCameraPermission) {
                     Ag47ProPreviewFloatingPill(
@@ -1720,12 +1736,13 @@ fun CameraScreen(
 }
 
 @Composable
-private fun ViewfinderModeSelector(selected: Boolean, select: (Boolean) -> Unit, modifier: Modifier) {
+private fun ViewfinderModeSelector(selected: Boolean, select: (Boolean) -> Unit, optical: Boolean, modifier: Modifier) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
-        Box(Modifier.size(48.dp).background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(5.dp))
+        Box(Modifier.size(48.dp).background(Color.Black.copy(alpha = if (optical) 0f else 0.42f), RoundedCornerShape(5.dp))
             .clickable(onClickLabel = tr("取景模式")) { expanded = true }, contentAlignment = Alignment.Center) {
-            Text(if (selected) "RF" else "SLR", color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Text(if (selected) "RF" else "SLR", color = Color.White, fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace, modifier = Modifier.offset(y = if (optical) (-12).dp else 0.dp))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(tr("单反模式")) }, onClick = { expanded = false; select(false) })
@@ -1734,25 +1751,151 @@ private fun ViewfinderModeSelector(selected: Boolean, select: (Boolean) -> Unit,
     }
 }
 
+internal object RangefinderOptics {
+    fun reflectionGain(ev100: Float?): Float = if (ev100 == null || !ev100.isFinite()) 1f
+        else 0.5f + 0.5f * ((ev100 - 3f) / 5f).coerceIn(0f, 1f)
+    fun tiltUnit(degrees: Float): Float = if (degrees.isFinite()) (degrees / 8f).coerceIn(-1f, 1f) else 0f
+}
+
+// Draw-only decoration over the viewport: no pointer/semantics node, extra GL pass, or capture input.
 @Composable
-private fun RangefinderCaptureGuide(ratio: Float, fraction: Float, modifier: Modifier) {
-    Canvas(modifier) {
+private fun RangefinderOpticalWindow(
+    ratio: Float, fraction: Float, ev100: () -> Float?, tiltDegrees: () -> Float, modifier: Modifier
+) {
+    val motionEnabled = ValueAnimator.areAnimatorsEnabled()
+    Box(modifier.drawWithCache {
+        if (size.minDimension <= 24.dp.toPx()) return@drawWithCache onDrawBehind {}
+        val bounds = Rect(0f, 0f, size.width, size.height)
         val f = com.plata.darkroom.model.RangefinderFraming.frame(size.width, size.height, ratio, fraction)
-        if (f.width <= 0f || f.height <= 0f) return@Canvas
-        val shade = Color.Black.copy(alpha = 0.22f)
-        fun band(x: Float, y: Float, w: Float, h: Float) {
-            if (w > 0f && h > 0f) drawRect(shade, Offset(x, y), androidx.compose.ui.geometry.Size(w, h))
+        if (f.width <= 0f || f.height <= 0f) return@drawWithCache onDrawBehind {}
+        val pitch = minOf(3.dp.toPx(), size.minDimension * 0.017f)
+        val glass = bounds.deflate(pitch * 3)
+        val glassPath = Path().apply { addRoundRect(RoundRect(glass, CornerRadius(14.dp.toPx()))) }
+        val glassEdge = Path().apply {
+            addRoundRect(RoundRect(glass.deflate(0.75.dp.toPx()), CornerRadius(13.25.dp.toPx())))
         }
-        band(0f, 0f, size.width, f.y)
-        band(0f, f.y + f.height, size.width, size.height - f.y - f.height)
-        band(0f, f.y, f.x, f.height)
-        band(f.x + f.width, f.y, size.width - f.x - f.width, f.height)
-        val stroke = 1.2.dp.toPx()
-        if (f.width > stroke && f.height > stroke) drawRect(Color.White.copy(alpha = 0.86f),
-            Offset(f.x + stroke / 2, f.y + stroke / 2),
-            androidx.compose.ui.geometry.Size(f.width - stroke, f.height - stroke),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-    }
+        val outside = Path().apply {
+            fillType = PathFillType.EvenOdd
+            addRect(bounds)
+            addRect(Rect(f.x, f.y, f.x + f.width, f.y + f.height))
+        }
+        val shade = Color.Black.copy(alpha = 0.22f)
+        val vignette = listOf(glass.topLeft, glass.topRight, glass.bottomLeft, glass.bottomRight).map {
+            Brush.radialGradient(0f to Color.Black.copy(alpha = 0.16f),
+                0.5f to Color.Black.copy(alpha = 0.08f), 1f to Color.Transparent,
+                center = it, radius = glass.minDimension * 0.48f)
+        }
+        val innerShadow = listOf(
+            glass.topLeft to (glass.topLeft + Offset(0f, 14.dp.toPx())),
+            glass.bottomLeft to (glass.bottomLeft - Offset(0f, 14.dp.toPx())),
+            glass.topLeft to (glass.topLeft + Offset(14.dp.toPx(), 0f)),
+            glass.topRight to (glass.topRight - Offset(14.dp.toPx(), 0f))
+        ).map { (edge, inner) ->
+            Brush.linearGradient(listOf(Color.Black.copy(alpha = 0.27f), Color.Transparent), edge, inner)
+        }
+
+        val w = glass.width
+        val h = glass.height
+        val x = glass.left
+        val y = glass.top
+        // Cache soft-edged nested ribbons once per geometry, independent of roll and light.
+        val overhang = 8.dp.toPx()
+        val ribbons = listOf(1f to 0.007f, 0.82f to 0.012f, 0.64f to 0.018f,
+            0.46f to 0.017f, 0.28f to 0.013f, 0.12f to 0.008f).map { (spread, alpha) ->
+            val edge = minOf(15.dp.toPx(), 0.047f * h) * spread
+            val ribbon = Path().apply {
+                moveTo(x - overhang, y + 0.34f * h - edge)
+                quadraticTo(x + 0.27f * w, y + 0.05f * h - edge, x + 0.76f * w, y - overhang - edge * 0.5f)
+                quadraticTo(x + 0.27f * w, y + 0.05f * h + edge, x - overhang, y + 0.34f * h + edge)
+                close()
+            }
+            ribbon to Brush.linearGradient(0f to Color.Transparent,
+                0.43f to Color.White.copy(alpha = alpha), 1f to Color.Transparent,
+                start = Offset(x, y + 0.34f * h), end = Offset(x + 0.76f * w, y))
+        }
+        val radius = glass.minDimension * 0.14f
+        val arcs = listOf(glass.topLeft to 1f, glass.bottomRight to -1f).map { (corner, sign) ->
+            val center = corner - Offset(sign * radius * 0.20f, sign * radius * 0.20f)
+            val path = Path().apply {
+                arcTo(Rect(center, radius * 0.76f), if (sign > 0) 6f else 186f, 82f, true)
+            }
+            val pink = Color(0xFFFF5E9E)
+            val amber = Color(0xFFFFB35C)
+            val green = Color(0xFF4CE0B3)
+            path to Brush.linearGradient(0f to pink.copy(alpha = 0f), 0.24f to pink.copy(alpha = 0.09f),
+                0.5f to amber.copy(alpha = 0.088f), 0.76f to green.copy(alpha = 0.09f),
+                1f to green.copy(alpha = 0f),
+                start = corner + Offset(sign * radius * 0.7f, 0f),
+                end = corner + Offset(0f, sign * radius * 0.7f))
+        }
+        val coatingStroke = Stroke(maxOf(1f, radius * 0.19f), cap = StrokeCap.Round)
+        val baffles = listOf(Color(0xFF14161A), Color(0xFF0F1115), Color(0xFF0A0B0E))
+        val radii = listOf(24.dp.toPx(), 19.dp.toPx(), 14.dp.toPx(), 14.dp.toPx())
+        val rings = baffles.mapIndexed { index, color ->
+            val outer = bounds.deflate(index * pitch)
+            val inner = outer.deflate(pitch)
+            val ring = Path().apply {
+                fillType = PathFillType.EvenOdd
+                addRoundRect(RoundRect(outer, CornerRadius(radii[index])))
+                addRoundRect(RoundRect(inner, CornerRadius(radii[index + 1])))
+            }
+            val edge = Path().apply {
+                addRoundRect(RoundRect(outer.deflate(0.5f), CornerRadius(radii[index])))
+            }
+            val shine = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.08f),
+                0.48f to Color.Transparent, 1f to Color.Transparent, startY = outer.top, endY = outer.bottom)
+            Triple(ring to color, edge, shine)
+        }
+
+        val stroke = 1.6.dp.toPx()
+        val crop = Rect(f.x, f.y, f.x + f.width, f.y + f.height).deflate(stroke / 2)
+        val leg = minOf(28.dp.toPx(), crop.minDimension * 0.23f)
+        val r = minOf(6.dp.toPx(), leg * 0.6f)
+        val marks = Path().apply {
+            if (leg > 0f) for ((corner, sx, sy) in listOf(
+                Triple(crop.topLeft, 1f, 1f), Triple(crop.topRight, -1f, 1f),
+                Triple(crop.bottomLeft, 1f, -1f), Triple(crop.bottomRight, -1f, -1f)
+            )) {
+                moveTo(corner.x, corner.y + sy * leg)
+                lineTo(corner.x, corner.y + sy * r)
+                quadraticTo(corner.x, corner.y, corner.x + sx * r, corner.y)
+                lineTo(corner.x + sx * leg, corner.y)
+            }
+        }
+        val crisp = Stroke(stroke, cap = StrokeCap.Round)
+        val ghost = Stroke(stroke + 2.dp.toPx(), cap = StrokeCap.Round)
+        val line = Color(0xFFEEF0F4)
+        val travel = 1.dp.toPx()
+        val edgeStroke = Stroke(1.5.dp.toPx())
+        val hairline = Stroke(1f)
+
+        // Observe sensor/telemetry in DRAW, never rebuild gradients or request a camera frame for motion.
+        onDrawBehind {
+            val tilt = if (motionEnabled) RangefinderOptics.tiltUnit(tiltDegrees()) * travel else 0f
+            val light = RangefinderOptics.reflectionGain(ev100())
+            drawPath(outside, shade)
+            clipPath(glassPath) {
+                vignette.forEach { drawPath(glassPath, it) }
+                innerShadow.forEach { drawPath(glassPath, it) }
+                translate(-8f * tilt, 3f * tilt) {
+                    ribbons.forEach { (path, brush) -> drawPath(path, brush, alpha = light, blendMode = BlendMode.Screen) }
+                }
+                translate(9f * tilt, -4f * tilt) {
+                    arcs.forEach { (path, brush) ->
+                        drawPath(path, brush, alpha = light, style = coatingStroke, blendMode = BlendMode.Screen)
+                    }
+                }
+            }
+            rings.forEach { (fill, edge, shine) ->
+                drawPath(fill.first, fill.second)
+                drawPath(edge, shine, style = hairline)
+            }
+            drawPath(glassEdge, Color(0xFFEBF2FF).copy(alpha = 0.11f), style = edgeStroke)
+            // Parallax moves only the ghost, so the crisp line never shifts off the exact output crop.
+            translate(tilt * 1.5f, -tilt * 0.5f) { drawPath(marks, line.copy(alpha = 0.10f), style = ghost) }
+            drawPath(marks, line.copy(alpha = 0.82f), style = crisp)
+        }
+    })
 }
 
 @Composable

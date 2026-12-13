@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 class Camera2Controller(
     private val context: Context,
     private val onPreviewSizeSelected: (Int, Int) -> Unit,
-    private val onTelemetryUpdate: (iso: Int, shutterLabel: String) -> Unit,
+    private val onTelemetryUpdate: (iso: Int, shutterLabel: String, ev100: Float?) -> Unit,
     private val onCameraError: (String) -> Unit,
     private val onCameraSuspended: (String) -> Unit = {},
     private val onRawDngSaved: (String) -> Unit = {},
@@ -783,9 +783,11 @@ class Camera2Controller(
                 lastTelemetryMs = now
                 pollThermalHeadroomIfDue(now)
 
-                val iso = result.get(TotalCaptureResult.SENSOR_SENSITIVITY) ?: 400
+                val measuredIso = result.get(TotalCaptureResult.SENSOR_SENSITIVITY)
+                val iso = measuredIso ?: 400
                 lastLiveIso = iso
-                val expNs = result.get(TotalCaptureResult.SENSOR_EXPOSURE_TIME) ?: 2_000_000L
+                val measuredNs = result.get(TotalCaptureResult.SENSOR_EXPOSURE_TIME)
+                val expNs = measuredNs ?: 2_000_000L
                 lastExposureTimeNs = expNs
                 if (shutterSpeedMode == ShutterSpeedMode.AUTO) {
                     lastAutoIsoBaseline = iso.coerceAtLeast(25)
@@ -799,7 +801,11 @@ class Camera2Controller(
                     val denom = (1.0 / secs.coerceAtLeast(1e-5)).roundToInt().coerceAtLeast(1)
                     "1/${denom}s"
                 }
-                onTelemetryUpdate(iso, shutterLabel)
+                val aperture = result.get(TotalCaptureResult.LENS_APERTURE)
+                val ev100 = if (aperture != null && aperture.isFinite() && aperture > 0f &&
+                    measuredIso != null && measuredIso > 0 && measuredNs != null && measuredNs > 0L
+                ) kotlin.math.log2(aperture * aperture * 100.0 / (secs * measuredIso)).toFloat() else null
+                onTelemetryUpdate(iso, shutterLabel, ev100)
             }
         }
 

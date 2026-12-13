@@ -94,13 +94,16 @@ struct CameraScreenView: View {
             return true
         }
         return isCameraFrontmost
-            && opticalPrefs.horizonLevelEnabled
+            && (opticalPrefs.horizonLevelEnabled || (rangefinderEnabled && !camera.isFrontCamera))
             && !showDiagnosticsSheet
             && !showFilmCatalog
             && activeContactSheetRoll == nil
     }
 
+    private var wantsLevelFeedback: Bool { opticalPrefs.horizonLevelEnabled || showSuperSnap }
+
     private func syncHorizonMonitorState() {
+        horizonMonitor.levelFeedbackEnabled = wantsLevelFeedback
         if shouldRunHorizonMonitor {
             horizonMonitor.start()
         } else {
@@ -207,6 +210,9 @@ struct CameraScreenView: View {
             }
             .onChange(of: shouldRunHorizonMonitor) { _, _ in
                 syncHorizonMonitorState()
+            }
+            .onChange(of: wantsLevelFeedback) { _, enabled in
+                horizonMonitor.levelFeedbackEnabled = enabled
             }
             .onChange(of: opticalPrefs.focalLengthMode) { _, nextMode in
                 let stops = camera.activeFocalStops(for: nextMode)
@@ -916,7 +922,8 @@ struct CameraScreenView: View {
 
                     // Crisp classic rangefinder corner L-guides
                     if rangefinderEnabled && !camera.isFrontCamera {
-                        RangefinderCaptureGuide(outputRatio: effectiveFormat.ratio, fraction: camera.rangefinderFraction)
+                        RangefinderOpticalWindow(outputRatio: effectiveFormat.ratio, fraction: camera.rangefinderFraction,
+                                                horizon: horizonMonitor, ev100: camera.viewfinderEV100)
                     } else {
                         ViewfinderCornerGuides()
                     }
@@ -931,8 +938,12 @@ struct CameraScreenView: View {
                                 Text(rangefinderEnabled ? "RF" : "SLR")
                                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(.white)
+                                    .shadow(color: .black.opacity(0.8), radius: 2)
+                                    .offset(y: rangefinderEnabled && !camera.isFrontCamera ? -12 : 0)
                                     .frame(minWidth: 44, minHeight: 44)
-                                    .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 5))
+                                    .background(Color.black.opacity(rangefinderEnabled && !camera.isFrontCamera ? 0 : 0.42),
+                                                in: RoundedRectangle(cornerRadius: 5))
+                                    .contentShape(Rectangle())
                             }
                             .accessibilityLabel(l10n.tr("取景模式"))
                             .accessibilityValue(l10n.tr(rangefinderEnabled ? "旁轴模式" : "单反模式"))
@@ -1110,7 +1121,8 @@ struct CameraScreenView: View {
                 .aspectRatio(rangefinderEnabled && !camera.isFrontCamera
                     ? (isLandscapeLayout ? 4.0 / 3.0 : 3.0 / 4.0)
                     : effectiveFormat.ratio, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: rangefinderEnabled && !camera.isFrontCamera ? 24 : 8,
+                                            style: rangefinderEnabled && !camera.isFrontCamera ? .circular : .continuous))
                 .frame(maxWidth: geo.size.width - 14, maxHeight: geo.size.height - 10)
 
                 // Physical optical collision warning (e.g. ORTHO 100 red-blind emulsion x R25 deep red filter)
@@ -2059,24 +2071,153 @@ private struct FocalPlaneShutterCurtain: View {
     }
 }
 
-/// Crisp classic rangefinder corner frame lines matching reference proportions.
-private struct RangefinderCaptureGuide: View {
+// Presentation only: this does not feed Metal, focus coordinates, or developed framing.
+enum RangefinderOptics {
+    static func reflectionGain(ev100: Double?) -> Double {
+        guard let ev100, ev100.isFinite else { return 1 }
+        return 0.5 + 0.5 * min(1, max(0, (ev100 - 3) / 5))
+    }
+
+    static func tiltUnit(_ degrees: Double) -> Double {
+        degrees.isFinite ? min(1, max(-1, degrees / 8)) : 0
+    }
+}
+
+private struct RangefinderOpticalWindow: View {
     let outputRatio: CGFloat
     let fraction: CGFloat
+    @ObservedObject var horizon: HorizonLevelMonitor
+    let ev100: Double?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
+        let tilt = reduceMotion || horizon.isFlatOrInactive ? 0 : RangefinderOptics.tiltUnit(horizon.rollDegrees)
+        let light = RangefinderOptics.reflectionGain(ev100: ev100)
         Canvas { context, size in
+            let bounds = CGRect(origin: .zero, size: size)
             let frame = RangefinderFraming.frame(in: size, outputRatio: outputRatio, fraction: fraction)
-            guard !frame.isEmpty else { return }
+            guard min(size.width, size.height) > 24, !frame.isEmpty else { return }
+            let pitch = min(3, min(size.width, size.height) * 0.017)
+            let pixel = 1 / max(1, displayScale)
+            let glass = bounds.insetBy(dx: pitch * 3, dy: pitch * 3)
+            let glassPath = Path(roundedRect: glass, cornerRadius: 14)
+            let lensEdge = Path(roundedRect: glass.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 13.25)
+
             var outside = Path()
-            outside.addRect(CGRect(origin: .zero, size: size))
+            outside.addRect(bounds)
             outside.addRect(frame)
             context.fill(outside, with: .color(.black.opacity(0.22)), style: FillStyle(eoFill: true))
-            let lineFrame = frame.insetBy(dx: 0.6, dy: 0.6)
-            if !lineFrame.isEmpty {
-                context.stroke(Path(roundedRect: lineFrame, cornerRadius: 1),
-                               with: .color(.white.opacity(0.86)), lineWidth: 1.2)
+
+            var lens = context
+            lens.clip(to: glassPath)
+            for (x, y) in [(glass.minX, glass.minY), (glass.maxX, glass.minY),
+                           (glass.minX, glass.maxY), (glass.maxX, glass.maxY)] {
+                let center = CGPoint(x: x, y: y)
+                lens.fill(glassPath, with: .radialGradient(
+                    Gradient(stops: [.init(color: .black.opacity(0.16), location: 0),
+                                     .init(color: .black.opacity(0.08), location: 0.5),
+                                     .init(color: .clear, location: 1)]),
+                    center: center, startRadius: 0, endRadius: min(glass.width, glass.height) * 0.48
+                ))
             }
+            for (edge, inner) in [(glass.minY, glass.minY + 14), (glass.maxY, glass.maxY - 14)] {
+                lens.fill(glassPath, with: .linearGradient(
+                    Gradient(colors: [.black.opacity(0.27), .clear]),
+                    startPoint: CGPoint(x: 0, y: edge), endPoint: CGPoint(x: 0, y: inner)
+                ))
+            }
+            for (edge, inner) in [(glass.minX, glass.minX + 14), (glass.maxX, glass.maxX - 14)] {
+                lens.fill(glassPath, with: .linearGradient(
+                    Gradient(colors: [.black.opacity(0.27), .clear]),
+                    startPoint: CGPoint(x: edge, y: 0), endPoint: CGPoint(x: inner, y: 0)
+                ))
+            }
+            lens.blendMode = .screen
+            var sweep = lens
+            sweep.translateBy(x: -8 * tilt, y: 3 * tilt)
+            let w = glass.width, h = glass.height
+            let x = glass.minX, y = glass.minY
+            // Nested vector ribbons feather across the glass, not just along the diagonal.
+            for (spread, alpha) in [(1.0, 0.007), (0.82, 0.012), (0.64, 0.018),
+                                    (0.46, 0.017), (0.28, 0.013), (0.12, 0.008)] {
+                let edge = min(15, 0.047 * h) * spread
+                var ribbon = Path()
+                ribbon.move(to: CGPoint(x: x - 9, y: y + 0.34 * h - edge))
+                ribbon.addQuadCurve(to: CGPoint(x: x + 0.76 * w, y: y - 8 - edge * 0.5),
+                                    control: CGPoint(x: x + 0.27 * w, y: y + 0.05 * h - edge))
+                ribbon.addQuadCurve(to: CGPoint(x: x - 9, y: y + 0.34 * h + edge),
+                                    control: CGPoint(x: x + 0.27 * w, y: y + 0.05 * h + edge))
+                ribbon.closeSubpath()
+                sweep.fill(ribbon, with: .linearGradient(
+                    Gradient(stops: [.init(color: .clear, location: 0),
+                                     .init(color: .white.opacity(alpha * light), location: 0.43),
+                                     .init(color: .clear, location: 1)]),
+                    startPoint: CGPoint(x: x, y: y + 0.34 * h), endPoint: CGPoint(x: x + 0.76 * w, y: y)
+                ))
+            }
+
+            var coating = lens
+            coating.translateBy(x: 9 * tilt, y: -4 * tilt)
+            let radius = min(w, h) * 0.14
+            let colors = [Color(red: 1, green: 94.0/255, blue: 158.0/255),
+                          Color(red: 1, green: 179.0/255, blue: 92.0/255),
+                          Color(red: 76.0/255, green: 224.0/255, blue: 179.0/255)]
+            for (x, y, flip) in [(glass.minX, glass.minY, 1.0), (glass.maxX, glass.maxY, -1.0)] {
+                let center = CGPoint(x: x - flip * radius * 0.20, y: y - flip * radius * 0.20)
+                var arc = Path()
+                arc.addArc(center: center, radius: radius * 0.76,
+                           startAngle: .degrees(flip > 0 ? 6 : 186),
+                           endAngle: .degrees(flip > 0 ? 88 : 268), clockwise: false)
+                coating.stroke(arc, with: .linearGradient(
+                    Gradient(stops: [.init(color: colors[0].opacity(0), location: 0),
+                                     .init(color: colors[0].opacity(0.09 * light), location: 0.24),
+                                     .init(color: colors[1].opacity(0.088 * light), location: 0.5),
+                                     .init(color: colors[2].opacity(0.09 * light), location: 0.76),
+                                     .init(color: colors[2].opacity(0), location: 1)]),
+                    startPoint: CGPoint(x: x + flip * radius * 0.7, y: y),
+                    endPoint: CGPoint(x: x, y: y + flip * radius * 0.7)
+                ), style: StrokeStyle(lineWidth: max(1, radius * 0.19), lineCap: .round))
+            }
+
+            let baffle = [Color(red: 20.0/255, green: 22.0/255, blue: 26.0/255),
+                          Color(red: 15.0/255, green: 17.0/255, blue: 21.0/255),
+                          Color(red: 10.0/255, green: 11.0/255, blue: 14.0/255)]
+            for i in 0..<3 {
+                let o = bounds.insetBy(dx: CGFloat(i) * pitch, dy: CGFloat(i) * pitch)
+                let inner = o.insetBy(dx: pitch, dy: pitch)
+                let r = [CGFloat(24), 19, 14][i]
+                var ring = Path(roundedRect: o, cornerRadius: r)
+                ring.addPath(Path(roundedRect: inner, cornerRadius: [CGFloat(19), 14, 14][i]))
+                context.fill(ring, with: .color(baffle[i]), style: FillStyle(eoFill: true))
+                context.stroke(Path(roundedRect: o.insetBy(dx: pixel / 2, dy: pixel / 2), cornerRadius: r),
+                               with: .linearGradient(Gradient(stops: [
+                                .init(color: .white.opacity(0.08), location: 0),
+                                .init(color: .clear, location: 0.48), .init(color: .clear, location: 1)
+                               ]), startPoint: CGPoint(x: 0, y: o.minY), endPoint: CGPoint(x: 0, y: o.maxY)),
+                               lineWidth: pixel)
+            }
+            context.stroke(lensEdge, with: .color(Color(red: 0.92, green: 0.95, blue: 1).opacity(0.11)), lineWidth: 1.5)
+
+            // Only the ghost moves. The 1.6 pt reference always marks the exact crop.
+            let stroke: CGFloat = 1.6
+            let f = frame.insetBy(dx: stroke / 2, dy: stroke / 2)
+            guard f.width > stroke, f.height > stroke else { return }
+            let leg = min(28, min(f.width, f.height) * 0.23)
+            let r = min(6, leg * 0.6)
+            var marks = Path()
+            for (x, y, sx, sy) in [(f.minX, f.minY, 1.0, 1.0), (f.maxX, f.minY, -1.0, 1.0),
+                                    (f.minX, f.maxY, 1.0, -1.0), (f.maxX, f.maxY, -1.0, -1.0)] {
+                marks.move(to: CGPoint(x: x, y: y + sy * leg))
+                marks.addLine(to: CGPoint(x: x, y: y + sy * r))
+                marks.addQuadCurve(to: CGPoint(x: x + sx * r, y: y), control: CGPoint(x: x, y: y))
+                marks.addLine(to: CGPoint(x: x + sx * leg, y: y))
+            }
+            let line = Color(red: 238.0/255, green: 240.0/255, blue: 244.0/255)
+            var ghost = context
+            ghost.translateBy(x: tilt * 1.5, y: -tilt * 0.5)
+            ghost.stroke(marks, with: .color(line.opacity(0.10)), style: StrokeStyle(lineWidth: 3.6, lineCap: .round))
+            context.stroke(marks, with: .color(line.opacity(0.82)), style: StrokeStyle(lineWidth: stroke, lineCap: .round))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

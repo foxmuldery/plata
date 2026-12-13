@@ -1,10 +1,22 @@
 package com.plata.darkroom.model
 
+import com.plata.darkroom.ui.camera.RangefinderOptics
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RangefinderFramingTest {
     private fun stop(mm: Int, native: Boolean = true) = AdaptiveFocalStop("$mm", mm, 1f, "", native)
+
+    @Test fun opticalReflectionsAreClampedAndHalvedInLowLight() {
+        assertEquals(-1f, RangefinderOptics.tiltUnit(-30f), 0f)
+        assertEquals(0.5f, RangefinderOptics.tiltUnit(4f), 0f)
+        assertEquals(1f, RangefinderOptics.tiltUnit(30f), 0f)
+        assertEquals(0f, RangefinderOptics.tiltUnit(Float.NaN), 0f)
+        assertEquals(1f, RangefinderOptics.reflectionGain(null), 0f)
+        assertEquals(0.5f, RangefinderOptics.reflectionGain(0f), 0f)
+        assertEquals(0.75f, RangefinderOptics.reflectionGain(5.5f), 0f)
+        assertEquals(1f, RangefinderOptics.reflectionGain(10f), 0f)
+    }
 
     @Test fun choosesClosestStrictlyWiderPhysicalLens() {
         val native = listOf(stop(52), stop(13), stop(26), stop(30, false))

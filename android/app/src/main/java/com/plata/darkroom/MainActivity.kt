@@ -321,6 +321,7 @@ private fun PlataAppRoot(
     var isPreparingShare by remember { mutableStateOf(false) }
     var evBias by remember { mutableFloatStateOf(0.0f) }
     var liveIso by remember { mutableIntStateOf(400) }
+    val viewfinderEv100 = remember { mutableStateOf<Float?>(null) }
     var liveShutterLabel by remember { mutableStateOf("1/500s") }
     var gpuRenderer by remember { mutableStateOf("OpenGL ES 3.0") }
 
@@ -636,9 +637,10 @@ private fun PlataAppRoot(
                 glRendererRef?.setCameraBufferSize(w, h)
                 diagnostics.log("Camera2", "Preview stream configured ${w}x${h}")
             },
-            onTelemetryUpdate = { iso, shutter ->
+            onTelemetryUpdate = { iso, shutter, ev100 ->
                 liveIso = iso
                 liveShutterLabel = shutter
+                viewfinderEv100.value = ev100
             },
             onCameraError = { err ->
                 scope.launch {
@@ -837,6 +839,7 @@ private fun PlataAppRoot(
     DisposableEffect(
         surfaceMode,
         horizonLevelEnabled,
+        rangefinderActive,
         showSuperSnap,
         activeContactSheetRoll,
         showFilmCatalog,
@@ -855,12 +858,12 @@ private fun PlataAppRoot(
                 horizonIsFlat = flat
             },
             onLevelLockDetent = {
-                audio.playVernierZero()
+                if (horizonLevelEnabled || showSuperSnap) audio.playVernierZero()
             }
         )
         val shouldMonitor = (
             (showSuperSnap && activeContactSheetRoll == null) ||
-            (surfaceMode == AppSurfaceMode.CAMERA && horizonLevelEnabled)
+            (surfaceMode == AppSurfaceMode.CAMERA && (horizonLevelEnabled || rangefinderActive))
         ) &&
             activeContactSheetRoll == null &&
             !showFilmCatalog &&
@@ -1831,6 +1834,8 @@ private fun PlataAppRoot(
                     rangefinderActive = rangefinderActive,
                     rangefinderSelected = rangefinderEnabled,
                     rangefinderFraction = rangefinderFraction,
+                    viewfinderEv100 = { viewfinderEv100.value },
+                    viewfinderTilt = { if (horizonIsFlat) 0f else horizonRollDegrees },
                     onSelectRangefinder = { enabled ->
                         rangefinderEnabled = enabled
                         uiPrefs.edit().putBoolean("rangefinder_mode", enabled).apply()

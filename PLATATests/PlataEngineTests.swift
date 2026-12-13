@@ -5,6 +5,17 @@ import XCTest
 @testable import PLATA
 
 final class PlataEngineTests: XCTestCase {
+    func testRangefinderOpticsClampTravelAndHalveNightReflections() {
+        XCTAssertEqual(RangefinderOptics.tiltUnit(-30), -1)
+        XCTAssertEqual(RangefinderOptics.tiltUnit(4), 0.5)
+        XCTAssertEqual(RangefinderOptics.tiltUnit(30), 1)
+        XCTAssertEqual(RangefinderOptics.tiltUnit(.nan), 0)
+        XCTAssertEqual(RangefinderOptics.reflectionGain(ev100: nil), 1)
+        XCTAssertEqual(RangefinderOptics.reflectionGain(ev100: 0), 0.5)
+        XCTAssertEqual(RangefinderOptics.reflectionGain(ev100: 5.5), 0.75)
+        XCTAssertEqual(RangefinderOptics.reflectionGain(ev100: 10), 1)
+    }
+
     func testRangefinderChoosesStrictlyWiderNativeLens() {
         func stop(_ mm: Int, _ optical: Bool = true) -> AdaptiveFocalStop {
             AdaptiveFocalStop(id: String(mm), mm: mm, zoomFactor: 1, lensTag: "", isNativeOptical: optical)

@@ -16,6 +16,7 @@ final class HorizonLevelMonitor: ObservableObject {
     /// IMU downward-pitch pocket guard (top edge pointing >70° down -> prevents pocket touch-down misfire without hijacking proximity blackout).
     @Published private(set) var isPocketInverted: Bool = false
 
+    var levelFeedbackEnabled = true
     private let motionManager = CMMotionManager()
     private var isRunning = false
     private var filteredDegrees: Double = 0.0
@@ -44,9 +45,12 @@ final class HorizonLevelMonitor: ObservableObject {
         guard isRunning else { return }
         isRunning = false
         motionManager.stopDeviceMotionUpdates()
+        isFlatOrInactive = true
+        wasLevel = false
     }
 
     private func processGravity(x: Double, y: Double, z: Double) {
+        guard isRunning else { return }
         // Upside-down in pocket: top of phone pointing strongly downward (gravity +y > 0.94 => >70° inverted)
         let inverted = y > 0.94 && abs(x) < 0.34
         if inverted != isPocketInverted {
@@ -73,7 +77,7 @@ final class HorizonLevelMonitor: ObservableObject {
         let nowLevel = abs(filteredDegrees) <= 1.05
         isLevel = nowLevel
 
-        if nowLevel && !wasLevel {
+        if levelFeedbackEnabled && nowLevel && !wasLevel {
             let now = CFAbsoluteTimeGetCurrent()
             if now - lastLevelHapticTime > 0.65 {
                 lastLevelHapticTime = now
