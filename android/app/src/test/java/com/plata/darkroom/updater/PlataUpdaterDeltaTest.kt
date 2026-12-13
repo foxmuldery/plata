@@ -909,6 +909,27 @@ class PlataUpdaterDeltaTest {
     }
 
     @Test
+    fun freeTrackRejectsExplicitNonProductionManifestChannels() {
+        fun validate(channel: String) = PlataAppUpdater.validateManifest(
+            versionCode = 65,
+            versionName = "2.9.22",
+            releasedAt = "",
+            apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-free-v2.9.22-b65/Ag47-Android-free-v2.9.22-Build65.apk",
+            sha256 = "a".repeat(64),
+            notes = "",
+            sizeBytes = 14_600_000L,
+            rawDeltas = emptyList(),
+            channel = channel,
+            expectedTrack = "free"
+        )
+
+        assertNull(validate("beta-debug"))
+        assertNull(validate("production-pro"))
+        assertNotNull(validate("production"))
+        assertNotNull(validate(""))
+    }
+
+    @Test
     fun dualTrackProAndFreeIsolationNeverCrossContaminates() {
         val kpg = KeyPairGenerator.getInstance("EC")
         kpg.initialize(ECGenParameterSpec("secp256r1"))
