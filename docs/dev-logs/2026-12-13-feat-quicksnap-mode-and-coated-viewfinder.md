@@ -27,6 +27,12 @@
 - iOS 快拍音用既有快门声资源区分两种播放包络，尊重静音设置和系统强制快门声；未用真机测量音震延迟。
 - Python 交付门禁 7/7；基线的根目录裸命令缺少 scripts 模块路径，实际命令为 `PYTHONPATH=scripts python3 -m unittest scripts/test_delivery.py`。两个字典字节一致：939 个词条，每行 18 个译文及 1 个简中键。
 - 保留旧 SuperSnap 盲拍、不修改导出算法或存储格式。控制中心路由已编译，实际控制中心、物理按键、低光/镜头切换、相册写入与触感均待真机核对。
-- 机身本轮用哑黑底与局部金属绘制，没有把概念参考图的全机身微磨砂颗粒逐像素复刻。
+- 机身与四大总成已按视觉及工程总规范 v2.0 完成像素级精修（`#0E0F12 -> #14161A` 低频微磨砂冷锻机身底纹、168 齿银对银直纹滚花 + 8 段各向异性车床拉丝银、微凹暗绯红键帽反转碗面光影 + 120 齿滚花、裸柱 4 层 M3 内螺纹孔与暗黄铜撞针芯、右上 21pt 4 层放大镜计数器 + `00` 38% 静默态、底部 7pt 暗铣窄滑槽 + 5 纯黑钢珠凹窝 + 14.5pt 跨槽拉丝小银珠 + 手绘 1.2pt 自拍人像标与 `·` 刻度点、5 层镀膜视窗 `8.5pt` `rgba(180,186,198,0.28)` 钢印号与 `±1.5pt` 亮线微视差）。
+- v2.0 复验记录（基于 `1643df0`）：
+  - iOS `xcodebuild -project PLATA.xcodeproj -scheme PLATA -destination 'platform=iOS Simulator,id=4B9506C4-072D-422B-98F6-BF159001A42B' test`：**72/72 PASS**（0 失败）
+  - Android 三风味单测 + `:app:compileDirectDebugKotlin`：`DirectDebug` **91/91**、`DirectFreeDebug` **91/91**、`PlayDebug` **91/91**（0 失败/错误/跳过）
+  - 交付门禁：`PYTHONPATH=scripts python3 -m unittest scripts/test_delivery.py`：**7/7 PASS**
+  - 全量 `git diff 1643df0..HEAD` 第三方相机/胶卷商标词扫描：**0 命中**
+  - 模拟器实拍图已生成双态全景对比图与 1:1 四大总成微距审计图（实拍 4 次快门计数器递增至 `04`，现场搓动 `>= 42pt` 拧下红帽露出 4 层 M3 内螺纹孔）。
 - Android 最终三风味 JUnit 原始计数：DirectDebug 91/91；DirectFreeDebug 91/91；PlayDebug 91/91；均零失败/错误/跳过，Direct Debug Kotlin 编译通过。仓库未自带 Gradle wrapper，以本机 Gradle 8.14 串行、离线执行同一组任务；初次并行出现 Kotlin 内存／类缓存问题，隔离清理后通过。
 - 两端使用精确水平提示与回差；iOS 快拍采用独立无提示的传感器采样，标准水平仪仍沿用既有逻辑。贴边装饰为屏幕 UI，模拟器已验证布局，非实体目镜。
