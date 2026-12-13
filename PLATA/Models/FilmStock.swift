@@ -1177,40 +1177,86 @@ enum GrainLumaMode: Int, Codable, CaseIterable, Sendable {
 
 /// Optional stock-intrinsic emulsion/paper substrate tint layered gently under darkroom paper toning.
 enum StockBaseTint: Int, Codable, CaseIterable, Sendable {
-    /// Pure neutral substrate (1.0x across R/G/B; preserves exact legacy neutrality).
+    /// Pure neutral substrate (1.0x across R/G/B; preserves exact YCbCr Cb=Cr=0 purity on STREET 400).
     case neutral = 0
-    /// Crisp Japanese cool-silver substrate (ACROS style).
+    /// Glacier platinum-cyan cool silver substrate (FROST 100).
     case coolSilverFrost = 1
-    /// Aged instant silver-halide warm cream-sepia paper substrate (Polaroid B&W style).
+    /// Vintage peel-apart aged warm tea-cream paper substrate (INSTANT 640).
     case polaroidWarmCream = 2
-    /// Cool cyan-blue instant dye-diffusion substrate (Instax Monochrome style).
+    /// Cool cyan instant substrate (kept at rawValue 3 for legacy recipe compatibility).
     case instaxCoolCyan = 3
+    /// Museum warm baryta ivory highlight / neutral-graphite shadow split substrate (MONO 125).
+    case barytaWarmIvory = 4
+    /// Cold carbon-steel ink shadow substrate (HI-CON 400).
+    case carbonCoolInk = 5
+    /// Motion-picture cool teal-indigo shadow / warm tungsten-amber highlight split substrate (CINE 250).
+    case cinemaTealTungsten = 6
+    /// Pushed developer smoky olive-charcoal fog substrate (GRIT 3200).
+    case smokyOliveCharcoal = 7
+    /// 720nm infrared aubergine-violet shadow / warm rose-pearl highlight substrate (INFRA 400).
+    case infraredRosePearl = 8
+
+    init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(Int.self)) ?? 0
+        self = StockBaseTint(rawValue: raw) ?? .neutral
+    }
 
     var shadowMult: SIMD3<Float> {
         switch self {
-        case .neutral:           return SIMD3<Float>(1.000, 1.000, 1.000)
-        case .coolSilverFrost:   return SIMD3<Float>(0.955, 1.000, 1.045)
-        case .polaroidWarmCream: return SIMD3<Float>(1.160, 0.990, 0.835)
-        case .instaxCoolCyan:    return SIMD3<Float>(0.895, 1.015, 1.125)
+        case .neutral:            return SIMD3<Float>(1.000, 1.000, 1.000)
+        case .coolSilverFrost:    return SIMD3<Float>(0.865, 1.005, 1.165)
+        case .polaroidWarmCream:  return SIMD3<Float>(1.240, 0.975, 0.745)
+        case .instaxCoolCyan:     return SIMD3<Float>(0.895, 1.015, 1.125)
+        case .barytaWarmIvory:    return SIMD3<Float>(0.985, 0.995, 1.020)
+        case .carbonCoolInk:      return SIMD3<Float>(0.905, 0.985, 1.115)
+        case .cinemaTealTungsten: return SIMD3<Float>(0.885, 1.012, 1.105)
+        case .smokyOliveCharcoal: return SIMD3<Float>(1.065, 1.045, 0.885)
+        case .infraredRosePearl:  return SIMD3<Float>(1.095, 0.930, 1.125)
         }
     }
 
     var midMult: SIMD3<Float> {
         switch self {
-        case .neutral:           return SIMD3<Float>(1.000, 1.000, 1.000)
-        case .coolSilverFrost:   return SIMD3<Float>(0.976, 1.000, 1.028)
-        case .polaroidWarmCream: return SIMD3<Float>(1.095, 1.000, 0.875)
-        case .instaxCoolCyan:    return SIMD3<Float>(0.945, 1.005, 1.065)
+        case .neutral:            return SIMD3<Float>(1.000, 1.000, 1.000)
+        case .coolSilverFrost:    return SIMD3<Float>(0.915, 1.006, 1.115)
+        case .polaroidWarmCream:  return SIMD3<Float>(1.145, 1.005, 0.815)
+        case .instaxCoolCyan:     return SIMD3<Float>(0.945, 1.005, 1.065)
+        case .barytaWarmIvory:    return SIMD3<Float>(1.048, 1.006, 0.935)
+        case .carbonCoolInk:      return SIMD3<Float>(0.952, 0.994, 1.062)
+        case .cinemaTealTungsten: return SIMD3<Float>(0.975, 1.005, 1.010)
+        case .smokyOliveCharcoal: return SIMD3<Float>(1.055, 1.028, 0.905)
+        case .infraredRosePearl:  return SIMD3<Float>(1.072, 0.972, 1.015)
         }
     }
 
     var highMult: SIMD3<Float> {
         switch self {
-        case .neutral:           return SIMD3<Float>(1.000, 1.000, 1.000)
-        case .coolSilverFrost:   return SIMD3<Float>(0.986, 1.000, 1.018)
-        case .polaroidWarmCream: return SIMD3<Float>(1.055, 1.012, 0.910)
-        case .instaxCoolCyan:    return SIMD3<Float>(0.962, 1.002, 1.046)
+        case .neutral:            return SIMD3<Float>(1.000, 1.000, 1.000)
+        case .coolSilverFrost:    return SIMD3<Float>(0.948, 1.004, 1.072)
+        case .polaroidWarmCream:  return SIMD3<Float>(1.085, 1.018, 0.865)
+        case .instaxCoolCyan:     return SIMD3<Float>(0.962, 1.002, 1.046)
+        case .barytaWarmIvory:    return SIMD3<Float>(1.068, 1.014, 0.918)
+        case .carbonCoolInk:      return SIMD3<Float>(0.988, 0.998, 1.020)
+        case .cinemaTealTungsten: return SIMD3<Float>(1.075, 1.012, 0.902)
+        case .smokyOliveCharcoal: return SIMD3<Float>(1.042, 1.015, 0.932)
+        case .infraredRosePearl:  return SIMD3<Float>(1.062, 0.992, 0.955)
         }
+    }
+}
+
+extension OpticalColorFilter {
+    func emulsionOptics(params p: DarkroomRecipeParams) -> (acutance: Float, threshold: Float, glow: Float, radius: Float) {
+        if isBlackMist {
+            // Negative acutance must become softer, not approach zero.
+            return (p.acutanceAmount >= 0 ? p.acutanceAmount * 0.48 : max(p.acutanceAmount - 0.08, -0.45),
+                    min(p.halationThresh, 0.58), min(1.55 + p.halationGlow * 0.62, 2.02),
+                    max(p.halationRadiusFrac, 0.042))
+        }
+        if isStarFilter {
+            return (p.acutanceAmount, max(min(p.halationThresh, 0.72), 0.68),
+                    max(p.halationGlow, 0.24), max(p.halationRadiusFrac, 0.010))
+        }
+        return (p.acutanceAmount, p.halationThresh, p.halationGlow, p.halationRadiusFrac)
     }
 }
 
@@ -1504,7 +1550,7 @@ enum SensitometryMath {
     }
 
     /// Stage 6: 3-Zone linear-reflectance paper toning + Selenium Dmax boost.
-    static func applyPaperToning(ySRGB: Float, toning: PaperToning) -> SIMD3<Float> {
+    static func applyPaperToning(ySRGB: Float, toning: PaperToning, baseTint: StockBaseTint = .neutral) -> SIMD3<Float> {
         var yAdj = min(max(ySRGB, 0.0), 1.0)
         if toning.seleniumDmaxBoost > 0.0 {
             let t = min(max(yAdj / 0.45, 0.0), 1.0)
@@ -1514,8 +1560,14 @@ enum SensitometryMath {
         let yLin = srgbEOTF(yAdj)
         let tLow = smoothstep(0.18, 0.47, yAdj)
         let tHigh = smoothstep(0.47, 0.95, yAdj)
-        let lowMid = toning.toneShadow + (toning.toneMid - toning.toneShadow) * tLow
-        let mult = lowMid + (toning.toneHigh - lowMid) * tHigh
+        let shadow = toning.toneShadow * baseTint.shadowMult
+        let mid = toning.toneMid * baseTint.midMult
+        let high = toning.toneHigh * baseTint.highMult
+        let lowMid = shadow + (mid - shadow) * tLow
+        let raw = lowMid + (high - lowMid) * tHigh
+        let spread = max(abs(raw.x - raw.y), abs(raw.z - raw.y))
+        let neutral = SIMD3<Float>(repeating: 1)
+        let mult = neutral + (raw - neutral) * smoothstep(0.025, 0.036, spread)
         let outLin = SIMD3<Float>(
             min(max(yLin * mult.x, 0.0), 1.0),
             min(max(yLin * mult.y, 0.0), 1.0),
@@ -1805,16 +1857,16 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.326, filmWeightG: 0.380, filmWeightB: 0.294,
-                blackFloor: 0.008, whiteCeil: 0.976, pivotEV: -0.04,
-                baseContrast: 1.02, nu: 1.42, eps: 0.0020,
-                filmSoftness: 0.02, callierQ: 0.26,
-                acutanceAmount: 0.34, acutanceRadius: 4.6,
-                halationThresh: 1.05, halationGlow: 0.04, halationRadiusFrac: 0.006,
-                grainStrength: 0.012, grainSize: 0.75, grainClumpMix: 0.10, grainShadowFloor: 0.08,
-                grainMorphology: 0.12, spectralProfileIndex: -1,
+                filmWeightR: 0.420, filmWeightG: 0.360, filmWeightB: 0.220,
+                blackFloor: 0.010, whiteCeil: 0.962, pivotEV: -0.10,
+                baseContrast: 1.06, nu: 1.62, eps: 0.0022,
+                filmSoftness: 0.02, callierQ: 0.28,
+                acutanceAmount: 0.38, acutanceRadius: 4.2,
+                halationThresh: 1.02, halationGlow: 0.06, halationRadiusFrac: 0.007,
+                grainStrength: 0.010, grainSize: 0.74, grainClumpMix: 0.10, grainShadowFloor: 0.07,
+                grainMorphology: 0.10, spectralProfileIndex: -1,
                 toning: .silver, defaultFilter: .off,
-                vignetteStrength: 0.24, grainLumaMode: .shadowWeighted, baseTint: .neutral
+                vignetteStrength: 0.22, grainLumaMode: .shadowWeighted, baseTint: .barytaWarmIvory
             )
         ),
         FilmStock(
@@ -1826,16 +1878,16 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.300, filmWeightG: 0.580, filmWeightB: 0.120,
-                blackFloor: 0.000, whiteCeil: 1.000, pivotEV: 0.16,
-                baseContrast: 1.62, nu: 0.58, eps: 0.0008,
-                filmSoftness: 0.00, callierQ: 0.30,
-                acutanceAmount: 0.48, acutanceRadius: 2.2,
+                filmWeightR: 0.240, filmWeightG: 0.640, filmWeightB: 0.120,
+                blackFloor: 0.000, whiteCeil: 1.000, pivotEV: 0.30,
+                baseContrast: 2.05, nu: 0.46, eps: 0.0006,
+                filmSoftness: 0.00, callierQ: 0.34,
+                acutanceAmount: 0.58, acutanceRadius: 2.0,
                 halationThresh: 1.30, halationGlow: 0.00, halationRadiusFrac: 0.004,
-                grainStrength: 0.058, grainSize: 1.65, grainClumpMix: 0.58, grainShadowFloor: 0.22,
-                grainMorphology: 0.94, spectralProfileIndex: -1,
+                grainStrength: 0.068, grainSize: 1.72, grainClumpMix: 0.64, grainShadowFloor: 0.26,
+                grainMorphology: 0.96, spectralProfileIndex: -1,
                 toning: .silver, defaultFilter: .off,
-                vignetteStrength: 1.12, grainLumaMode: .fullRange, baseTint: .neutral
+                vignetteStrength: 1.28, grainLumaMode: .fullRange, baseTint: .carbonCoolInk
             )
         ),
         FilmStock(
@@ -1847,16 +1899,16 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.190, filmWeightG: 0.360, filmWeightB: 0.450,
-                blackFloor: 0.012, whiteCeil: 0.980, pivotEV: 0.00,
-                baseContrast: 1.14, nu: 1.24, eps: 0.0024,
-                filmSoftness: 0.12, callierQ: 0.22,
-                acutanceAmount: 0.22, acutanceRadius: 2.2,
-                halationThresh: 0.92, halationGlow: 0.08, halationRadiusFrac: 0.008,
-                grainStrength: 0.040, grainSize: 1.42, grainClumpMix: 0.44, grainShadowFloor: 0.14,
-                grainMorphology: 0.80, spectralProfileIndex: -1,
+                filmWeightR: 0.180, filmWeightG: 0.350, filmWeightB: 0.470,
+                blackFloor: 0.012, whiteCeil: 0.984, pivotEV: 0.02,
+                baseContrast: 1.26, nu: 1.18, eps: 0.0022,
+                filmSoftness: 0.12, callierQ: 0.24,
+                acutanceAmount: 0.26, acutanceRadius: 2.2,
+                halationThresh: 0.90, halationGlow: 0.10, halationRadiusFrac: 0.009,
+                grainStrength: 0.044, grainSize: 1.45, grainClumpMix: 0.46, grainShadowFloor: 0.15,
+                grainMorphology: 0.82, spectralProfileIndex: -1,
                 toning: .silver, defaultFilter: .off,
-                vignetteStrength: 0.18, grainLumaMode: .midtonePeak, baseTint: .neutral
+                vignetteStrength: 0.22, grainLumaMode: .midtonePeak, baseTint: .neutral
             )
         ),
         FilmStock(
@@ -1868,16 +1920,16 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.240, filmWeightG: 0.440, filmWeightB: 0.320,
-                blackFloor: 0.082, whiteCeil: 0.948, pivotEV: -0.06,
-                baseContrast: 1.36, nu: 0.86, eps: 0.0050,
-                filmSoftness: 0.42, callierQ: 0.04,
-                acutanceAmount: -0.22, acutanceRadius: 2.6,
-                halationThresh: 0.68, halationGlow: 0.38, halationRadiusFrac: 0.018,
-                grainStrength: 0.018, grainSize: 1.10, grainClumpMix: 0.26, grainShadowFloor: 0.14,
-                grainMorphology: 0.32, spectralProfileIndex: -1,
+                filmWeightR: 0.260, filmWeightG: 0.440, filmWeightB: 0.300,
+                blackFloor: 0.118, whiteCeil: 0.918, pivotEV: -0.16,
+                baseContrast: 1.42, nu: 0.82, eps: 0.0065,
+                filmSoftness: 0.44, callierQ: 0.04,
+                acutanceAmount: -0.28, acutanceRadius: 2.8,
+                halationThresh: 0.58, halationGlow: 0.56, halationRadiusFrac: 0.025,
+                grainStrength: 0.016, grainSize: 1.08, grainClumpMix: 0.24, grainShadowFloor: 0.14,
+                grainMorphology: 0.28, spectralProfileIndex: -1,
                 toning: .silver, defaultFilter: .off,
-                vignetteStrength: 0.78, grainLumaMode: .midtonePeak, baseTint: .polaroidWarmCream
+                vignetteStrength: 0.94, grainLumaMode: .midtonePeak, baseTint: .polaroidWarmCream
             )
         ),
         FilmStock(
@@ -1889,16 +1941,16 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.280, filmWeightG: 0.610, filmWeightB: 0.110,
-                blackFloor: 0.004, whiteCeil: 0.992, pivotEV: -0.04,
-                baseContrast: 1.22, nu: 1.48, eps: 0.0018,
-                filmSoftness: 0.00, callierQ: 0.18,
-                acutanceAmount: 0.32, acutanceRadius: 1.8,
-                halationThresh: 1.10, halationGlow: 0.02, halationRadiusFrac: 0.005,
-                grainStrength: 0.026, grainSize: 0.92, grainClumpMix: 0.24, grainShadowFloor: 0.16,
-                grainMorphology: 0.26, spectralProfileIndex: -1,
+                filmWeightR: 0.125, filmWeightG: 0.495, filmWeightB: 0.380,
+                blackFloor: 0.020, whiteCeil: 0.996, pivotEV: -0.28,
+                baseContrast: 1.16, nu: 1.68, eps: 0.0032,
+                filmSoftness: 0.00, callierQ: 0.20,
+                acutanceAmount: 0.44, acutanceRadius: 1.6,
+                halationThresh: 1.08, halationGlow: 0.04, halationRadiusFrac: 0.005,
+                grainStrength: 0.022, grainSize: 0.88, grainClumpMix: 0.20, grainShadowFloor: 0.16,
+                grainMorphology: 0.20, spectralProfileIndex: -1,
                 toning: .silver, defaultFilter: .off,
-                vignetteStrength: 0.10, grainLumaMode: .shadowWeighted, baseTint: .coolSilverFrost
+                vignetteStrength: 0.08, grainLumaMode: .shadowWeighted, baseTint: .coolSilverFrost
             )
         ),
         FilmStock(
@@ -1910,16 +1962,16 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.230, filmWeightG: 0.410, filmWeightB: 0.360,
-                blackFloor: 0.014, whiteCeil: 0.964, pivotEV: 0.06,
-                baseContrast: 1.02, nu: 1.28, eps: 0.0026,
-                filmSoftness: 0.20, callierQ: 0.24,
-                acutanceAmount: 0.14, acutanceRadius: 6.0,
-                halationThresh: 0.78, halationGlow: 0.26, halationRadiusFrac: 0.015,
-                grainStrength: 0.032, grainSize: 1.28, grainClumpMix: 0.34, grainShadowFloor: 0.11,
-                grainMorphology: 0.62, spectralProfileIndex: -1,
+                filmWeightR: 0.340, filmWeightG: 0.400, filmWeightB: 0.260,
+                blackFloor: 0.042, whiteCeil: 0.912, pivotEV: 0.04,
+                baseContrast: 0.96, nu: 1.36, eps: 0.0038,
+                filmSoftness: 0.22, callierQ: 0.22,
+                acutanceAmount: 0.10, acutanceRadius: 6.4,
+                halationThresh: 0.56, halationGlow: 0.64, halationRadiusFrac: 0.028,
+                grainStrength: 0.032, grainSize: 1.28, grainClumpMix: 0.36, grainShadowFloor: 0.12,
+                grainMorphology: 0.60, spectralProfileIndex: -1,
                 toning: .selenium, defaultFilter: .off,
-                vignetteStrength: 0.26, grainLumaMode: .midtonePeak, baseTint: .neutral
+                vignetteStrength: 0.38, grainLumaMode: .midtonePeak, baseTint: .cinemaTealTungsten
             )
         ),
         FilmStock(
@@ -1931,16 +1983,16 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.156, filmWeightG: 0.308, filmWeightB: 0.536,
-                blackFloor: 0.040, whiteCeil: 0.968, pivotEV: 0.08,
-                baseContrast: 1.26, nu: 0.96, eps: 0.0048,
-                filmSoftness: 0.26, callierQ: 0.18,
-                acutanceAmount: -0.06, acutanceRadius: 2.4,
-                halationThresh: 0.68, halationGlow: 0.34, halationRadiusFrac: 0.018,
-                grainStrength: 0.076, grainSize: 2.25, grainClumpMix: 0.72, grainShadowFloor: 0.26,
-                grainMorphology: 0.84, spectralProfileIndex: -1,
+                filmWeightR: 0.150, filmWeightG: 0.300, filmWeightB: 0.550,
+                blackFloor: 0.064, whiteCeil: 0.952, pivotEV: 0.14,
+                baseContrast: 1.44, nu: 0.84, eps: 0.0056,
+                filmSoftness: 0.28, callierQ: 0.22,
+                acutanceAmount: -0.08, acutanceRadius: 2.4,
+                halationThresh: 0.60, halationGlow: 0.50, halationRadiusFrac: 0.022,
+                grainStrength: 0.096, grainSize: 2.45, grainClumpMix: 0.80, grainShadowFloor: 0.34,
+                grainMorphology: 0.88, spectralProfileIndex: -1,
                 toning: .silver, defaultFilter: .off,
-                vignetteStrength: 0.48, grainLumaMode: .fullRange, baseTint: .neutral
+                vignetteStrength: 0.62, grainLumaMode: .fullRange, baseTint: .smokyOliveCharcoal
             )
         ),
         FilmStock(
@@ -1952,16 +2004,16 @@ struct FilmStock: Identifiable, Codable, Equatable, Sendable {
             isCustom: false,
             params: DarkroomRecipeParams(
                 highlights: 0.0, shadows: 0.0, grade: 0.0, grain: 0.0,
-                filmWeightR: 0.780, filmWeightG: 0.220, filmWeightB: 0.000,
-                blackFloor: 0.004, whiteCeil: 0.992, pivotEV: 0.02,
-                baseContrast: 1.24, nu: 1.12, eps: 0.0018,
-                filmSoftness: 0.14, callierQ: 0.18,
-                acutanceAmount: 0.16, acutanceRadius: 2.2,
-                halationThresh: 0.62, halationGlow: 0.42, halationRadiusFrac: 0.022,
-                grainStrength: 0.044, grainSize: 1.52, grainClumpMix: 0.48, grainShadowFloor: 0.14,
+                filmWeightR: 0.820, filmWeightG: 0.180, filmWeightB: 0.000,
+                blackFloor: 0.004, whiteCeil: 0.996, pivotEV: 0.04,
+                baseContrast: 1.38, nu: 1.04, eps: 0.0016,
+                filmSoftness: 0.16, callierQ: 0.18,
+                acutanceAmount: 0.18, acutanceRadius: 2.2,
+                halationThresh: 0.54, halationGlow: 0.68, halationRadiusFrac: 0.028,
+                grainStrength: 0.046, grainSize: 1.54, grainClumpMix: 0.50, grainShadowFloor: 0.15,
                 grainMorphology: 0.76, spectralProfileIndex: -2,
                 toning: .silver, defaultFilter: .off,
-                vignetteStrength: 0.34, grainLumaMode: .midtonePeak, baseTint: .neutral
+                vignetteStrength: 0.44, grainLumaMode: .midtonePeak, baseTint: .infraredRosePearl
             )
         )
     ]

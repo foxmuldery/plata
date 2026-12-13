@@ -104,6 +104,84 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(FilmStock.migratedActiveStockId(for: "pan_50"), "frost_100")
     }
 
+    func testStylizedEmulsionArchetypesDeliverDistinctTonalSpectralAndSubstrateSeparation() throws {
+        let stocks = FilmStock.builtInStocks
+        let street = try XCTUnwrap(stocks.first { $0.id == "street_400" })
+        XCTAssertEqual(street.params.baseTint, .neutral)
+        XCTAssertEqual(street.params.toning, .silver)
+        XCTAssertEqual(Set(stocks.map { $0.params.baseTint }).count, 8)
+        XCTAssertEqual(StockBaseTint.allCases.map(\.rawValue), Array(0...8))
+        for tint in StockBaseTint.allCases {
+            XCTAssertEqual(try JSONDecoder().decode(StockBaseTint.self, from: JSONEncoder().encode(tint)), tint)
+        }
+        XCTAssertEqual(try JSONDecoder().decode(StockBaseTint.self, from: Data("42".utf8)), .neutral)
+        for stock in stocks {
+            for filter in OpticalColorFilter.allCases {
+                XCTAssertFalse(stock.params.triggersOpticalBlock(with: filter, softGainCeiling: 12),
+                               "\(stock.code) x \(filter.rawValue)")
+            }
+        }
+        func params(_ id: String) throws -> DarkroomRecipeParams {
+            try XCTUnwrap(stocks.first { $0.id == id }).params
+        }
+        let frost = try params("frost_100"), mono = try params("mono_m")
+        let instant = try params("instant_600"), cine = try params("cine_250")
+        XCTAssertEqual(frost.filmWeights, SIMD3<Float>(0.125, 0.495, 0.380))
+        XCTAssertEqual(mono.filmWeights, SIMD3<Float>(0.420, 0.360, 0.220))
+        XCTAssertEqual(1 / frost.opticalTransmission(with: .r25), 11.4416, accuracy: 0.002)
+        XCTAssertGreaterThan(SensitometryMath.evalHDCurve(linearExposure: 0.18, params: frost), 0.51)
+        XCTAssertLessThan(try SensitometryMath.evalHDCurve(linearExposure: 0.18, params: params("street_hc")), 0.36)
+        XCTAssertLessThan(SensitometryMath.evalHDCurve(linearExposure: 1.44, params: cine), 0.86)
+        XCTAssertGreaterThan(SensitometryMath.evalHDCurve(linearExposure: 0.01125, params: instant), 0.11)
+        for id in ["instant_600", "cine_250", "grit_3200", "infra_400"] {
+            XCTAssertGreaterThanOrEqual(try params(id).halationGlow, 0.50)
+        }
+        for y: Float in [0.12, 0.47, 0.81] {
+            let neutral = SensitometryMath.applyPaperToning(ySRGB: y, toning: street.params.toning)
+            XCTAssertEqual(neutral.x, neutral.y)
+            XCTAssertEqual(neutral.y, neutral.z)
+        }
+        let film = OpticalColorFilter.off.emulsionOptics(params: instant)
+        let mist = OpticalColorFilter.bm.emulsionOptics(params: instant)
+        XCTAssertLessThan(mist.acutance, film.acutance)
+        XCTAssertEqual(mist.acutance, -0.36, accuracy: 0.00001)
+        XCTAssertEqual(mist.glow, 1.8972, accuracy: 0.00001)
+        XCTAssertEqual(OpticalColorFilter.st.emulsionOptics(params: instant).threshold, 0.68, accuracy: 0.00001)
+    }
+
+    @MainActor
+    func testInfraredDaylightFoliageRanksR25AboveUVAboveG11InMetal() throws {
+        let stock = try XCTUnwrap(FilmStock.builtInStocks.first { $0.id == "infra_400" })
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let color = UIColor(red: 52.0 / 255, green: 148.0 / 255, blue: 42.0 / 255, alpha: 1)
+        let leaf = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128), format: format).image {
+            color.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
+        }
+        func render(_ filter: OpticalColorFilter) throws -> Double {
+            let result = try XCTUnwrap(MonochromeEngine.shared.renderFinalPrint(
+                source: leaf, format: .square, config: MonochromeRenderConfig(params: stock.params, filter: filter), longEdge: 128))
+            let image = try XCTUnwrap(result.cgImage)
+            let patch = try XCTUnwrap(image.cropping(to: CGRect(x: 48, y: 48, width: 32, height: 32)))
+            var pixel = [UInt8](repeating: 0, count: 4)
+            try pixel.withUnsafeMutableBytes { raw in
+                let srgb = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+                let context = try XCTUnwrap(CGContext(data: raw.baseAddress, width: 1, height: 1,
+                    bitsPerComponent: 8, bytesPerRow: 4, space: srgb,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.interpolationQuality = .high
+                context.draw(patch, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            }
+            return 0.2126 * Double(pixel[0]) + 0.7152 * Double(pixel[1]) + 0.0722 * Double(pixel[2])
+        }
+        let red = try render(.r25), uv = try render(.off), green = try render(.g11)
+        print(String(format: "INFRA 400 leaf Metal sRGB8: R25 %.3f > UV %.3f > G11 %.3f", red, uv, green))
+        XCTAssertGreaterThan(red, uv)
+        XCTAssertGreaterThan(uv, green)
+    }
+
     func testLogRichardsHDCurveMatchesZoneCalibrationTable() {
         // Verify Zone I (-4EV), Zone III (-2EV), Zone V (0EV), Zone VIII (+3EV) monotonicity on all 7 curated stocks
         // and exact historical sensitometry on legacy retired reference emulsions

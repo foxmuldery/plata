@@ -410,10 +410,6 @@ static inline float evalOrganicSilverGrain(
     float varNorm12 = rsqrt((1.0f - effClump) * (1.0f - effClump) + effClump * effClump);
     float combined = mix(nFine, nClump, effClump) * varNorm12;
 
-    if (fastLive) {
-        return combined * 0.98f;
-    }
-
     // Crystal Geometry Shaping (Tabular Flat Crystal vs Cubic 3D Silver):
     // - Tabular (morphology ~ 0.1): soft tanh compression -> silky smooth continuous gradations
     // - Cubic   (morphology ~ 0.8): crisper faceted crystal peaks -> unmistakable documentary bite
@@ -421,6 +417,7 @@ static inline float evalOrganicSilverGrain(
     float absC = abs(combined);
     float cubicShape = copysign(pow(max(absC, 1e-4f), 0.84f) * 1.06f, combined);
     float shaped = mix(tabularShape, cubicShape, m);
+    if (fastLive) return shaped * 0.96f;
 
     float mottleWeight = mix(0.09f, 0.16f, m);
     return shaped * 0.94f + nMottle * mottleWeight;
@@ -443,7 +440,8 @@ fragment float4 plataBypassFragment(
 
 // 红外叶绿素判别必须同时满足绝对亮度和净绿光余量。暗部半影区中，
 // 绿噪的绝对能量很低，除以近零色度分母却会伪装成高饱和；0.045 保证分母稳定。
-static inline float infraredExposure(float baseExposureLin, float3 centerLin, float3 chromaAvgLin, float isoNoiseFactor) {
+static inline float infraredExposure(float baseExposureLin, float3 centerLin, float3 chromaAvgLin, float isoNoiseFactor,
+                                    float3 filmWeights, float3 filterTrans) {
     float rgbSum = centerLin.r + centerLin.g + centerLin.b + 0.02f;
     float skyExcess = max(centerLin.b - max(centerLin.r, centerLin.g * 0.96f), 0.0f) / rgbSum;
     float skyMask = smoothstep(0.03f, 0.28f, skyExcess);
@@ -457,9 +455,18 @@ static inline float infraredExposure(float baseExposureLin, float3 centerLin, fl
     float maxChannel = max(chromaAvgLin.r, max(chromaAvgLin.g, chromaAvgLin.b));
     float relativeGreen = clamp(greenDominance / (maxChannel + 0.045f), 0.0f, 1.0f);
     float woodMask = shadowLumaGate * greenGate * smoothstep(0.035f, 0.22f, relativeGreen);
-    // 与 GLES 共用 1.60：日光树叶维持高亮，静态暗房固定 ISO 因子为 0；纯乘法不抬升黑位。
-    constexpr float woodStrength = 1.60f;
-    return (baseExposureLin * mix(1.0f, 0.14f, skyMask)) * exp2(woodMask * woodStrength * 1.75f);
+    // Keep the original multiply order for color-neutral glass (UV, BM, ST).
+    if (all(filterTrans == float3(1.0f))) {
+        return (baseExposureLin * mix(1.0f, 0.14f, skyMask)) * exp2(woodMask * 1.60f * 1.75f);
+    }
+    float redPurity = filterTrans.r / max(filterTrans.r + filterTrans.g + filterTrans.b, 1e-4f);
+    float irLongpass = smoothstep(0.34f, 0.97f, redPurity);
+    float irGreenBlock = 1.0f - smoothstep(0.18f, 0.32f, redPurity);
+    float irCarrier = max(dot(centerLin, filmWeights), 0.0f);
+    float carrierExp = mix(baseExposureLin, irCarrier, woodMask * irLongpass);
+    float skyFloor = 0.14f - 0.11f * irLongpass + 0.22f * irGreenBlock;
+    float woodStrength = 1.60f + 0.45f * irLongpass - 1.45f * irGreenBlock;
+    return (carrierExp * mix(1.0f, skyFloor, skyMask)) * exp2(woodMask * woodStrength * 1.75f);
 }
 
 // MARK: - Pass 1: Linearize -> Spectral x Filter -> H&D Curve + Local Slope dY/dEV + Halation Energy (RGBA16Float)
@@ -509,7 +516,8 @@ fragment float4 plataBasePassFragment(
         }
         if (isInfrared) {
             chromaAvgLin = 0.5f * rgbLin + 0.125f * (nearbyLin[0] + nearbyLin[1] + nearbyLin[2] + nearbyLin[3]);
-            L_lin = infraredExposure(L_lin, rgbLin, chromaAvgLin, isoNoiseFactor);
+            L_lin = infraredExposure(L_lin, rgbLin, chromaAvgLin, isoNoiseFactor,
+                                                    u.filmWeightsAndGain.xyz, u.filterTransAndP3.xyz);
         }
     }
 
@@ -570,7 +578,8 @@ fragment float4 plataBasePassFragment(
             float exposureLin = mixSpectral81WL(sampleLin, spectralAtlas, u.spectralTileAndTau,
                                                 u.filmWeightsAndGain.xyz, u.filterTransAndP3.xyz, u.filmWeightsAndGain.w);
             if (isInfrared) {
-                exposureLin = infraredExposure(exposureLin, sampleLin, chromaAvgLin, isoNoiseFactor);
+                exposureLin = infraredExposure(exposureLin, sampleLin, chromaAvgLin, isoNoiseFactor,
+                                                    u.filmWeightsAndGain.xyz, u.filterTransAndP3.xyz);
             }
             neighborMax = max(neighborMax, exposureLin * localExposureGain);
         }
@@ -697,7 +706,7 @@ fragment float4 plataCompositePassFragment(
             float yBlur = blurSum / max(wTotal, 1e-4f);
             // 暗部信噪比不足时禁止锐化放大噪声；软限幅保留正常细节并约束边缘白线。
             float rawDetail = y - yBlur;
-            dog = 0.08f * tanh(rawDetail / 0.08f);
+            dog = 0.115f * tanh(rawDetail / 0.115f);
             float midMask = 0.45f + 0.55f * (4.0f * y * (1.0f - y));
             float callierBell = exp(-pow((y - 0.42f) / 0.26f, 2.0f));
             float totalMicroContrast = (acutance * midMask + callierQ * 0.55f * callierBell + deepClarity * midMask) * (1.0f - cocWeight * 0.85f);
@@ -765,7 +774,7 @@ fragment float4 plataCompositePassFragment(
             float yBlur = blurSum / max(wTotal, 1e-4f);
             // 暗部信噪比不足时禁止锐化放大噪声；软限幅保留正常细节并约束边缘白线。
             float rawDetail = y - yBlur;
-            dog = 0.08f * tanh(rawDetail / 0.08f);
+            dog = 0.115f * tanh(rawDetail / 0.115f);
             float midMask = 0.45f + 0.55f * (4.0f * y * (1.0f - y));
             // Callier Q bell peaks at medium silver density (D ~ 1.2-1.5 -> print y ~ 0.42), tapering to 0 at Dmin/Dmax
             float callierBell = exp(-pow((y - 0.42f) / 0.26f, 2.0f));
@@ -902,9 +911,9 @@ fragment float4 plataCompositePassFragment(
 
     // Enforce exact R == G == B purity on neutral silver mode (YCbCr Cb=Cr=0 -> 100% bitrate to luminance grain, zero shadow tint blotches)
     float chromaSpread = max(abs(mult.r - mult.g), abs(mult.b - mult.g));
-    float3 outLin = (chromaSpread < 0.03f)
-        ? float3(clamp(yLin, 0.0f, 1.0f))
-        : clamp(float3(yLin) * mult, 0.0f, 1.0f);
+    float tintBlend = smoothstep(0.025f, 0.036f, chromaSpread);
+    float3 effMult = mix(float3(1.0f), mult, tintBlend);
+    float3 outLin = clamp(float3(yLin) * effMult, 0.0f, 1.0f);
 
     // Optical lens vignette in linear light space (preserves exact legacy behavior when <= 0.35; supports dramatic GR/Polaroid falloff when > 0.35)
     float2 vUv = in.uv - 0.5f;

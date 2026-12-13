@@ -19,6 +19,8 @@ import com.plata.darkroom.model.PrintExportPreset
 import com.plata.darkroom.model.PrintMatStyle
 import com.plata.darkroom.model.ScreenOrientationMode
 import com.plata.darkroom.model.SelfTimerMode
+import com.plata.darkroom.model.StockBaseTint
+import com.plata.darkroom.model.emulsionOptics
 import com.plata.darkroom.model.SensitometryMath
 import com.plata.darkroom.model.SnapFocusMode
 import com.plata.darkroom.model.ViewfinderMeterOverlay
@@ -31,6 +33,44 @@ import java.io.File
 import kotlin.math.pow
 
 class PlataSensitometryTest {
+
+    @Test
+    fun stylizedEmulsionArchetypesDeliverDistinctTonalSpectralAndSubstrateSeparation() {
+        val stocks = BuiltInFilms.ALL
+        val combos = stocks.flatMap { stock -> OpticalColorFilter.entries.map { stock to it } }
+        assertEquals(56, combos.size)
+        assertEquals(9, StockBaseTint.entries.size)
+        assertEquals(8, stocks.map { it.baseTint }.toSet().size)
+        assertEquals(StockBaseTint.NEUTRAL, BuiltInFilms.STREET_400.baseTint)
+        assertEquals(PaperTone.SILVER, BuiltInFilms.STREET_400.paperTone)
+        combos.forEach { (stock, filter) ->
+            assertFalse("${stock.name} x ${filter.code}", DarkroomParams.fromRecipe(stock).triggersOpticalBlock(filter, 12f))
+        }
+        val frost = DarkroomParams.fromRecipe(BuiltInFilms.FROST_100)
+        val mono = DarkroomParams.fromRecipe(BuiltInFilms.MONO_M)
+        val instant = DarkroomParams.fromRecipe(BuiltInFilms.INSTANT_600)
+        val cine = DarkroomParams.fromRecipe(BuiltInFilms.CINE_250)
+        assertEquals(listOf(0.125f, 0.495f, 0.380f), listOf(frost.filmWeightR, frost.filmWeightG, frost.filmWeightB))
+        assertEquals(listOf(0.420f, 0.360f, 0.220f), listOf(mono.filmWeightR, mono.filmWeightG, mono.filmWeightB))
+        assertEquals(11.4416f, 1f / frost.opticalTransmission(OpticalColorFilter.R25), 0.002f)
+        assertTrue(SensitometryMath.evalHDCurve(0.18f, frost) > 0.51f)
+        assertTrue(SensitometryMath.evalHDCurve(0.18f, DarkroomParams.fromRecipe(BuiltInFilms.STREET_HC)) < 0.36f)
+        assertTrue(SensitometryMath.evalHDCurve(1.44f, cine) < 0.86f)
+        assertTrue(SensitometryMath.evalHDCurve(0.01125f, instant) > 0.11f)
+        assertTrue(listOf(BuiltInFilms.INSTANT_600, BuiltInFilms.CINE_250, BuiltInFilms.GRIT_3200, BuiltInFilms.INFRA_400)
+            .all { it.halationGlow >= 0.50f })
+        for (y in listOf(0.12f, 0.47f, 0.81f)) {
+            val (r, g, b) = SensitometryMath.applyPaperToning(y, PaperTone.SILVER, StockBaseTint.NEUTRAL)
+            assertEquals(r, g, 0f)
+            assertEquals(g, b, 0f)
+        }
+        val mist = OpticalColorFilter.BM.emulsionOptics(instant)
+        val clear = OpticalColorFilter.OFF.emulsionOptics(instant)
+        assertTrue(mist.acutance < clear.acutance)
+        assertEquals(-0.36f, mist.acutance, 0.00001f)
+        assertEquals(1.8972f, mist.glow, 0.00001f)
+        assertEquals(0.68f, OpticalColorFilter.ST.emulsionOptics(instant).threshold, 0.00001f)
+    }
 
     @Test
     fun builtInStocksSpectralWeightsSumToOneAndSpanRange() {
