@@ -1768,7 +1768,7 @@ private fun RangefinderOpticalWindow(
         val bounds = Rect(0f, 0f, size.width, size.height)
         val f = com.plata.darkroom.model.RangefinderFraming.frame(size.width, size.height, ratio, fraction)
         if (f.width <= 0f || f.height <= 0f) return@drawWithCache onDrawBehind {}
-        val pitch = minOf(3.dp.toPx(), size.minDimension * 0.017f)
+        val pitch = minOf(5.5.dp.toPx(), size.minDimension * 0.026f)
         val glass = bounds.deflate(pitch * 3)
         val glassPath = Path().apply { addRoundRect(RoundRect(glass, CornerRadius(14.dp.toPx()))) }
         val glassEdge = Path().apply {
@@ -1817,19 +1817,19 @@ private fun RangefinderOpticalWindow(
         val arcs = listOf(glass.topLeft to 1f, glass.bottomRight to -1f).map { (corner, sign) ->
             val center = corner - Offset(sign * radius * 0.20f, sign * radius * 0.20f)
             val path = Path().apply {
-                arcTo(Rect(center, radius * 0.76f), if (sign > 0) 6f else 186f, 82f, true)
+                arcTo(Rect(center, radius * 0.82f), if (sign > 0) 6f else 186f, 82f, true)
             }
             val pink = Color(0xFFFF5E9E)
             val amber = Color(0xFFFFB35C)
             val green = Color(0xFF4CE0B3)
-            path to Brush.linearGradient(0f to pink.copy(alpha = 0f), 0.24f to pink.copy(alpha = 0.09f),
-                0.5f to amber.copy(alpha = 0.088f), 0.76f to green.copy(alpha = 0.09f),
+            path to Brush.linearGradient(0f to pink.copy(alpha = 0f), 0.24f to pink.copy(alpha = 0.10f),
+                0.5f to amber.copy(alpha = 0.096f), 0.76f to green.copy(alpha = 0.10f),
                 1f to green.copy(alpha = 0f),
                 start = corner + Offset(sign * radius * 0.7f, 0f),
                 end = corner + Offset(0f, sign * radius * 0.7f))
         }
-        val coatingStroke = Stroke(maxOf(1f, radius * 0.19f), cap = StrokeCap.Round)
-        val baffles = listOf(Color(0xFF14161A), Color(0xFF0F1115), Color(0xFF0A0B0E))
+        val coatingStroke = Stroke(maxOf(1f, radius * 0.29f), cap = StrokeCap.Round)
+        val baffles = listOf(Color(0xFF23262B), Color(0xFF15181D), Color(0xFF090B0E))
         val radii = listOf(24.dp.toPx(), 19.dp.toPx(), 14.dp.toPx(), 14.dp.toPx())
         val rings = baffles.mapIndexed { index, color ->
             val outer = bounds.deflate(index * pitch)
@@ -1842,29 +1842,38 @@ private fun RangefinderOpticalWindow(
             val edge = Path().apply {
                 addRoundRect(RoundRect(outer.deflate(0.5f), CornerRadius(radii[index])))
             }
-            val shine = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.08f),
+            val shine = Brush.verticalGradient(0f to Color.White.copy(alpha = listOf(0.16f, 0.12f, 0.09f)[index]),
                 0.48f to Color.Transparent, 1f to Color.Transparent, startY = outer.top, endY = outer.bottom)
-            Triple(ring to color, edge, shine)
+            val bevel = Brush.verticalGradient(0f to color, 0.48f to color, 1f to Color.Black,
+                startY = outer.top, endY = outer.bottom)
+            Triple(ring to bevel, edge, shine)
         }
 
-        val stroke = 1.6.dp.toPx()
+        val stroke = 1.15.dp.toPx()
         val crop = Rect(f.x, f.y, f.x + f.width, f.y + f.height).deflate(stroke / 2)
-        val leg = minOf(28.dp.toPx(), crop.minDimension * 0.23f)
-        val r = minOf(6.dp.toPx(), leg * 0.6f)
-        val marks = Path().apply {
-            if (leg > 0f) for ((corner, sx, sy) in listOf(
-                Triple(crop.topLeft, 1f, 1f), Triple(crop.topRight, -1f, 1f),
-                Triple(crop.bottomLeft, 1f, -1f), Triple(crop.bottomRight, -1f, -1f)
-            )) {
+        val leg = minOf(23.dp.toPx(), crop.minDimension * 0.20f)
+        val r = minOf(3.2.dp.toPx(), leg * 0.35f)
+        val silver = Color(0xFFC9D4DE)
+        val marks = if (leg <= 0f) emptyList() else listOf(
+            Triple(crop.topLeft, 1f, 1f), Triple(crop.topRight, -1f, 1f),
+            Triple(crop.bottomLeft, 1f, -1f), Triple(crop.bottomRight, -1f, -1f)
+        ).map { (corner, sx, sy) ->
+            val mark = Path().apply {
                 moveTo(corner.x, corner.y + sy * leg)
                 lineTo(corner.x, corner.y + sy * r)
                 quadraticTo(corner.x, corner.y, corner.x + sx * r, corner.y)
                 lineTo(corner.x + sx * leg, corner.y)
             }
+            val end = corner + Offset(sx * leg * 0.5f, sy * leg * 0.5f)
+            val projection = Brush.linearGradient(0f to silver.copy(alpha = 0.67f),
+                0.40f to silver.copy(alpha = 0.55f), 0.84f to silver.copy(alpha = 0.10f),
+                1f to silver.copy(alpha = 0f), start = corner, end = end)
+            val diffuse = Brush.linearGradient(listOf(silver.copy(alpha = 0.18f), silver.copy(alpha = 0f)),
+                start = corner, end = end)
+            Triple(mark, projection, diffuse)
         }
         val crisp = Stroke(stroke, cap = StrokeCap.Round)
-        val ghost = Stroke(stroke + 2.dp.toPx(), cap = StrokeCap.Round)
-        val line = Color(0xFFEEF0F4)
+        val ghost = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round)
         val travel = 1.dp.toPx()
         val edgeStroke = Stroke(1.5.dp.toPx())
         val hairline = Stroke(1f)
@@ -1877,10 +1886,10 @@ private fun RangefinderOpticalWindow(
             clipPath(glassPath) {
                 vignette.forEach { drawPath(glassPath, it) }
                 innerShadow.forEach { drawPath(glassPath, it) }
-                translate(-8f * tilt, 3f * tilt) {
+                translate(-10f * tilt, 4f * tilt) {
                     ribbons.forEach { (path, brush) -> drawPath(path, brush, alpha = light, blendMode = BlendMode.Screen) }
                 }
-                translate(9f * tilt, -4f * tilt) {
+                translate(10f * tilt, -5f * tilt) {
                     arcs.forEach { (path, brush) ->
                         drawPath(path, brush, alpha = light, style = coatingStroke, blendMode = BlendMode.Screen)
                     }
@@ -1890,10 +1899,12 @@ private fun RangefinderOpticalWindow(
                 drawPath(fill.first, fill.second)
                 drawPath(edge, shine, style = hairline)
             }
-            drawPath(glassEdge, Color(0xFFEBF2FF).copy(alpha = 0.11f), style = edgeStroke)
+            drawPath(glassEdge, Color(0xFFE0EBF7).copy(alpha = 0.21f), style = edgeStroke)
             // Parallax moves only the ghost, so the crisp line never shifts off the exact output crop.
-            translate(tilt * 1.5f, -tilt * 0.5f) { drawPath(marks, line.copy(alpha = 0.10f), style = ghost) }
-            drawPath(marks, line.copy(alpha = 0.82f), style = crisp)
+            translate(tilt * 1.5f, -tilt * 0.5f) {
+                marks.forEach { (path, _, diffuse) -> drawPath(path, diffuse, style = ghost) }
+            }
+            marks.forEach { (path, projection, _) -> drawPath(path, projection, style = crisp) }
         }
     })
 }

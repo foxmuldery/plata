@@ -2098,7 +2098,7 @@ private struct RangefinderOpticalWindow: View {
             let bounds = CGRect(origin: .zero, size: size)
             let frame = RangefinderFraming.frame(in: size, outputRatio: outputRatio, fraction: fraction)
             guard min(size.width, size.height) > 24, !frame.isEmpty else { return }
-            let pitch = min(3, min(size.width, size.height) * 0.017)
+            let pitch = min(5.5, min(size.width, size.height) * 0.026)
             let pixel = 1 / max(1, displayScale)
             let glass = bounds.insetBy(dx: pitch * 3, dy: pitch * 3)
             let glassPath = Path(roundedRect: glass, cornerRadius: 14)
@@ -2135,7 +2135,7 @@ private struct RangefinderOpticalWindow: View {
             }
             lens.blendMode = .screen
             var sweep = lens
-            sweep.translateBy(x: -8 * tilt, y: 3 * tilt)
+            sweep.translateBy(x: -10 * tilt, y: 4 * tilt)
             let w = glass.width, h = glass.height
             let x = glass.minX, y = glass.minY
             // Nested vector ribbons feather across the glass, not just along the diagonal.
@@ -2158,7 +2158,7 @@ private struct RangefinderOpticalWindow: View {
             }
 
             var coating = lens
-            coating.translateBy(x: 9 * tilt, y: -4 * tilt)
+            coating.translateBy(x: 10 * tilt, y: -5 * tilt)
             let radius = min(w, h) * 0.14
             let colors = [Color(red: 1, green: 94.0/255, blue: 158.0/255),
                           Color(red: 1, green: 179.0/255, blue: 92.0/255),
@@ -2166,58 +2166,73 @@ private struct RangefinderOpticalWindow: View {
             for (x, y, flip) in [(glass.minX, glass.minY, 1.0), (glass.maxX, glass.maxY, -1.0)] {
                 let center = CGPoint(x: x - flip * radius * 0.20, y: y - flip * radius * 0.20)
                 var arc = Path()
-                arc.addArc(center: center, radius: radius * 0.76,
+                arc.addArc(center: center, radius: radius * 0.82,
                            startAngle: .degrees(flip > 0 ? 6 : 186),
                            endAngle: .degrees(flip > 0 ? 88 : 268), clockwise: false)
                 coating.stroke(arc, with: .linearGradient(
                     Gradient(stops: [.init(color: colors[0].opacity(0), location: 0),
-                                     .init(color: colors[0].opacity(0.09 * light), location: 0.24),
-                                     .init(color: colors[1].opacity(0.088 * light), location: 0.5),
-                                     .init(color: colors[2].opacity(0.09 * light), location: 0.76),
+                                     .init(color: colors[0].opacity(0.10 * light), location: 0.24),
+                                     .init(color: colors[1].opacity(0.096 * light), location: 0.5),
+                                     .init(color: colors[2].opacity(0.10 * light), location: 0.76),
                                      .init(color: colors[2].opacity(0), location: 1)]),
                     startPoint: CGPoint(x: x + flip * radius * 0.7, y: y),
                     endPoint: CGPoint(x: x, y: y + flip * radius * 0.7)
-                ), style: StrokeStyle(lineWidth: max(1, radius * 0.19), lineCap: .round))
+                ), style: StrokeStyle(lineWidth: max(1, radius * 0.29), lineCap: .round))
             }
 
-            let baffle = [Color(red: 20.0/255, green: 22.0/255, blue: 26.0/255),
-                          Color(red: 15.0/255, green: 17.0/255, blue: 21.0/255),
-                          Color(red: 10.0/255, green: 11.0/255, blue: 14.0/255)]
+            let baffle = [Color(red: 35.0/255, green: 38.0/255, blue: 43.0/255),
+                          Color(red: 21.0/255, green: 24.0/255, blue: 29.0/255),
+                          Color(red: 9.0/255, green: 11.0/255, blue: 14.0/255)]
             for i in 0..<3 {
                 let o = bounds.insetBy(dx: CGFloat(i) * pitch, dy: CGFloat(i) * pitch)
                 let inner = o.insetBy(dx: pitch, dy: pitch)
                 let r = [CGFloat(24), 19, 14][i]
                 var ring = Path(roundedRect: o, cornerRadius: r)
                 ring.addPath(Path(roundedRect: inner, cornerRadius: [CGFloat(19), 14, 14][i]))
-                context.fill(ring, with: .color(baffle[i]), style: FillStyle(eoFill: true))
+                context.fill(ring, with: .linearGradient(Gradient(stops: [
+                    .init(color: baffle[i], location: 0),
+                    .init(color: baffle[i], location: 0.24),
+                    .init(color: baffle[i], location: 0.48),
+                    .init(color: .black, location: 1)
+                ]), startPoint: CGPoint(x: o.midX, y: o.minY), endPoint: CGPoint(x: o.midX, y: o.maxY)),
+                             style: FillStyle(eoFill: true))
                 context.stroke(Path(roundedRect: o.insetBy(dx: pixel / 2, dy: pixel / 2), cornerRadius: r),
                                with: .linearGradient(Gradient(stops: [
-                                .init(color: .white.opacity(0.08), location: 0),
+                                .init(color: .white.opacity([0.16, 0.12, 0.09][i]), location: 0),
                                 .init(color: .clear, location: 0.48), .init(color: .clear, location: 1)
                                ]), startPoint: CGPoint(x: 0, y: o.minY), endPoint: CGPoint(x: 0, y: o.maxY)),
                                lineWidth: pixel)
             }
-            context.stroke(lensEdge, with: .color(Color(red: 0.92, green: 0.95, blue: 1).opacity(0.11)), lineWidth: 1.5)
+            context.stroke(lensEdge, with: .color(Color(red: 0.88, green: 0.92, blue: 0.97).opacity(0.21)), lineWidth: 1.5)
 
-            // Only the ghost moves. The 1.6 pt reference always marks the exact crop.
-            let stroke: CGFloat = 1.6
+            // Projected marks taper optically rather than reading as a white vector outline.
+            // Only the diffuse ghost has parallax; the projected crop itself never shifts.
+            let stroke: CGFloat = 1.15
             let f = frame.insetBy(dx: stroke / 2, dy: stroke / 2)
             guard f.width > stroke, f.height > stroke else { return }
-            let leg = min(28, min(f.width, f.height) * 0.23)
-            let r = min(6, leg * 0.6)
-            var marks = Path()
-            for (x, y, sx, sy) in [(f.minX, f.minY, 1.0, 1.0), (f.maxX, f.minY, -1.0, 1.0),
-                                    (f.minX, f.maxY, 1.0, -1.0), (f.maxX, f.maxY, -1.0, -1.0)] {
-                marks.move(to: CGPoint(x: x, y: y + sy * leg))
-                marks.addLine(to: CGPoint(x: x, y: y + sy * r))
-                marks.addQuadCurve(to: CGPoint(x: x + sx * r, y: y), control: CGPoint(x: x, y: y))
-                marks.addLine(to: CGPoint(x: x + sx * leg, y: y))
-            }
-            let line = Color(red: 238.0/255, green: 240.0/255, blue: 244.0/255)
+            let leg = min(23, min(f.width, f.height) * 0.20)
+            let r = min(3.2, leg * 0.35)
+            let silver = Color(red: 0.79, green: 0.83, blue: 0.87)
             var ghost = context
             ghost.translateBy(x: tilt * 1.5, y: -tilt * 0.5)
-            ghost.stroke(marks, with: .color(line.opacity(0.10)), style: StrokeStyle(lineWidth: 3.6, lineCap: .round))
-            context.stroke(marks, with: .color(line.opacity(0.82)), style: StrokeStyle(lineWidth: stroke, lineCap: .round))
+            for (x, y, sx, sy) in [(f.minX, f.minY, 1.0, 1.0), (f.maxX, f.minY, -1.0, 1.0),
+                                    (f.minX, f.maxY, 1.0, -1.0), (f.maxX, f.maxY, -1.0, -1.0)] {
+                var mark = Path()
+                mark.move(to: CGPoint(x: x, y: y + sy * leg))
+                mark.addLine(to: CGPoint(x: x, y: y + sy * r))
+                mark.addQuadCurve(to: CGPoint(x: x + sx * r, y: y), control: CGPoint(x: x, y: y))
+                mark.addLine(to: CGPoint(x: x + sx * leg, y: y))
+                let begin = CGPoint(x: x, y: y)
+                let end = CGPoint(x: x + sx * leg * 0.5, y: y + sy * leg * 0.5)
+                ghost.stroke(mark, with: .linearGradient(Gradient(colors: [silver.opacity(0.18), .clear]),
+                    startPoint: begin, endPoint: end), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                context.stroke(mark, with: .linearGradient(Gradient(stops: [
+                    .init(color: silver.opacity(0.67), location: 0),
+                    .init(color: silver.opacity(0.55), location: 0.40),
+                    .init(color: silver.opacity(0.10), location: 0.84),
+                    .init(color: silver.opacity(0), location: 1)
+                ]), startPoint: begin, endPoint: end), style: StrokeStyle(lineWidth: stroke, lineCap: .round))
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
