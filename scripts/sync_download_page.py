@@ -20,14 +20,29 @@ def metadata(release):
         raise ValueError("Missing APK SHA-256")
     view = {k: release[k] for k in ("tag_name", "draft", "prerelease", "published_at")}
     view["assets"] = [{k: apk[k] for k in ("name", "size", "digest")}]
-    return view, (f"v{version} Build {build} / {apk['size']/1e6:.1f} MB", apk["name"], apk["digest"][7:])
+    return view, (
+        f"v{version} Build {build} / {apk['size']/1e6:.1f} MB",
+        apk["name"],
+        apk["digest"][7:],
+        release["tag_name"],
+        f"Ag47 v{version}",
+    )
 
 
 def sync(new=None):
     _, before = metadata(json.loads(SNAPSHOT.read_text()))
     index, support = SITE / "index.html", SITE / "support.html"
     pages = [index.read_text(), support.read_text()]
-    for content, expected, count in zip([pages[0], pages[1], pages[1]], before, [1, 2, 2]):
+    checks = [
+        (pages[0], before[0], 1),
+        (pages[0], before[1], 1),
+        (pages[0], before[3], 1),
+        (pages[0], before[4], 1),
+        (pages[1], before[1], 4),
+        (pages[1], before[2], 2),
+        (pages[1], before[3], 2),
+    ]
+    for content, expected, count in checks:
         if content.count(expected) != count:
             raise ValueError("Download page differs from the public release snapshot")
     if new is None:
@@ -36,8 +51,19 @@ def sync(new=None):
     old_build, new_build = (int(row[0].split()[2]) for row in (before, after))
     if new_build <= old_build and before != after:
         raise ValueError("Refusing to roll back or replace a published build")
-    index.write_text(pages[0].replace(before[0], after[0]))
-    support.write_text(pages[1].replace(before[1], after[1]).replace(before[2], after[2]))
+    index.write_text(
+        pages[0]
+        .replace(before[0], after[0])
+        .replace(before[1], after[1])
+        .replace(before[3], after[3])
+        .replace(before[4], after[4])
+    )
+    support.write_text(
+        pages[1]
+        .replace(before[1], after[1])
+        .replace(before[2], after[2])
+        .replace(before[3], after[3])
+    )
     SNAPSHOT.write_text(json.dumps(data, indent=2) + "\n")
 
 

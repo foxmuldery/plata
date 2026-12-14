@@ -2,6 +2,27 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0 (Build 63) · Android v2.9.28 (Build 71)] - 2026-12-14（`55dcd28` · Tag `android-v2.9.28-b71` / `android-free-v2.9.28-b71`）
+
+### 快拍模式三层实体快门、曲面玻璃多镀膜光影、M3 螺纹旋钮拆装与原生物理镜头自动路由
+
+- **三层实体快门结构重建与质感升级（Blender Cycles 5.1.1 光追重渲）**
+  - 按三层实体工业结构重渲 `qs_shutter_state_a_3d.png`（有小红帽）与 `qs_shutter_state_b_3d.png`（拆帽裸 M3 螺孔）并 1:1 同步至 iOS 与 Android：外层 92 齿直纹滚花快门底座 + 中层抬高 `+8.5pt` 的独立拉丝银色快门钮（完整承接上层实体阴影、消除红光串色）+ 顶层再抬高 `+12.8pt` 的 96 齿冷宝石红凹面阳极氧化铝帽；拆帽后底座与快门钮像素级无缝对齐。
+- **曲面玻璃多镀膜光学着色器精调（iOS Metal & Android AGSL 1:1 同步）**
+  - 去除原先偏灰的顶部暗罩，重构左上「玫粉 → 珠白 → 淡薄荷绿」曲面弯月反光与右下「暖琥珀金 → 淡玫 → 玉绿」厚玻璃折角微辉光，右上/左下保持 98% 净透，四周仅留极窄镜片入槽细阴影。
+- **快拍交互、音效、触觉与后置镜头物理路由升级**
+  - **消除 iOS 快拍双重快门声**：快拍抓拍显式传入 `suppressSystemSound: true`（保持日韩合规策略不变），彻底避免原生快门音与自定义机械快门音重叠。
+  - **机械计数器回弹归零声效与触觉**：点击右上角机械计数器时触发清脆发条回弹归零音效（真实 WAV 采样，零 DSP 合成）与 `CoreHaptics` 机械复位震动，配合 `120ms` 归零停顿反馈。
+  - **多圈 M3 螺纹旋拧拆装快门帽**：拆装行程由 `42pt` 升级至 `260pt`（约 `2.8` 整圈 / `1008°`，支持多指接力续拧），叠加细腻的 M3 螺旋金属摩擦震动（`CoreHaptics` 26ms 连续细纹 + 扭矩脉冲）与拧脱/拧紧落位感及轴向微抬升动画。
+  - **后置物理镜头自动匹配**：底部焦段拨盘（`24 / 28 / 35 / 50mm`）优先路由至 `±6mm` 内最接近的真实原生后置物理光学镜头（如 `26mm` 主摄配 `24mm`、`52mm` 2× 长焦配 `50mm`），冷启动自动同步焦段状态。
+- **验证门禁全绿（`55dcd28`）**
+  - iOS `PLATATests` **74/74 PASS**；Android 三风味单元测试（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`）全量通过；交付回归测试 `scripts/test_delivery.py` **7/7 PASS**；全量 diff 零第三方品牌词命中。
+- **双端正式发版与三源同步**
+  - **iOS `1.0 (Build 63)`**（Build ID `1f36f691-dab5-4049-96bd-b9f3bed14d09`，`Ag47.ipa` `9,330,600 B`）：已进入 TestFlight 内部测试组「PLATA 内部测试」（`VALID` / `IN_BETA_TESTING`），外部「公测」组提交即刻过审生效（`BETA_APPROVED`）；App Store 首发 `1.0 (Build 56)` 保持 `PENDING_DEVELOPER_RELEASE` 未触碰。
+  - **Android 收费正式轨 `v2.9.28 (Build 71)`**（Tag `android-v2.9.28-b71`，GitHub `Latest`）：`Ag47-Android-v2.9.28-Build71.apk`（`16,029,729 B`，APK SHA-256 `eae791ee04d5c8f8be7ec7bb339a8ee81429ef6e9c566795ec348ef4e1cf173b`，含 `b65/b66/b69/b70 → b71` 4 档增量补丁），北京 TOS `ag47/ota/pro/` + GitHub + Cloudflare 三源同步。
+  - **Android 免费内测/公测轨 `v2.9.28 (Build 71)`**（Tag `android-free-v2.9.28-b71`，`--latest=false`）：`Ag47-Android-free-v2.9.28-Build71.apk`（`16,029,729 B`，APK SHA-256 `b9e9cf2b92860395c33286fe95ec7c5a11fda570ca58b7991e89d36aed4e933d`，含 `b60–b64/b66–b70 → b71` 10 档增量补丁），北京 TOS `ag47/ota/latest.json(.sig)` 与 Cloudflare `/ota/android/latest.json` 隔离同步。
+  - **官网 `https://ag47.foxlaoy.com/`** 及主干 `scripts/android_public.json` 同步切换至正式收费版 `v2.9.28 Build 71`。
+
 ## [iOS 1.0 (Build 62) · Android v2.9.27 (Build 70)] - 2026-12-14（`5784ea1` · Tag `android-v2.9.27-b70` / `android-free-v2.9.27-b70`）
 
 ### 快拍模式 `2:3`（横屏 `3:2`）光学取景窗与所见即所得出片、Android 底部焦段滑轨对齐修复
