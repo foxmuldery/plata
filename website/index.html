@@ -341,7 +341,11 @@
       width: 100%;
       aspect-ratio: 4 / 3;
       object-fit: cover;
-      filter: grayscale(100%) contrast(1.22) brightness(0.96);
+      filter: grayscale(100%) contrast(1.18) brightness(0.98);
+    }
+
+    .hero-frame img.ag47-rendered {
+      filter: none;
     }
 
     .plate-caption {
@@ -570,6 +574,8 @@
       overflow: hidden;
       background: var(--chassis);
       aspect-ratio: 4 / 3;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     .preview-aperture img {
@@ -577,6 +583,21 @@
       height: 100%;
       object-fit: cover;
       transition: filter 260ms var(--ease);
+    }
+
+    .preview-aperture canvas.specimen-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      opacity: 0;
+      transition: opacity 180ms var(--ease);
+      pointer-events: none;
+    }
+
+    .preview-aperture canvas.specimen-canvas.is-ready {
+      opacity: 1;
     }
 
     .preview-meta {
@@ -806,6 +827,9 @@
     .tone-mono { filter: grayscale(100%) contrast(1.24) brightness(0.97); }
     .tone-grit { filter: grayscale(100%) contrast(1.36) brightness(0.92); }
     .tone-infra { filter: grayscale(100%) contrast(1.42) brightness(1.03); }
+    .tone-mono.ag47-rendered,
+    .tone-grit.ag47-rendered,
+    .tone-infra.ag47-rendered { filter: none; }
 
     .print-foot {
       margin-top: 16px;
@@ -1338,7 +1362,7 @@
 
           <figure class="hero-plate">
             <div class="hero-frame">
-              <img src="assets/arch.jpg" alt="Ag47 黑白建筑银盐摄影" width="1440" height="960" fetchpriority="high" />
+              <img id="heroPlateImg" src="assets/arch.jpg" data-ag47-src="assets/arch.jpg" data-ag47-stock="MONO125" data-ag47-filter="UV" data-ag47-w="1280" data-ag47-h="960" alt="Ag47 黑白建筑银盐摄影" width="1440" height="960" fetchpriority="high" />
             </div>
             <figcaption class="plate-caption tnum">
               <span>MONO 125</span>
@@ -1479,12 +1503,13 @@
         <div class="specimen-stage">
           <div class="specimen-preview">
             <div class="preview-mount">
-              <div class="preview-aperture">
+              <div id="specimenAperture" class="preview-aperture">
                 <img id="specimenImg" src="assets/arch.jpg" alt="Ag47 胶卷与滤镜实时影调预览" width="1440" height="960" />
+                <canvas id="specimenCanvas" class="specimen-canvas" width="1280" height="960" aria-hidden="true"></canvas>
               </div>
               <div class="preview-meta tnum">
                 <span id="specimenReadout" class="preview-recipe">MONO 125 / UV</span>
-                <span id="specimenMood" class="film-mood">裸硅微雕 · 无粒油润</span>
+                <span id="specimenMood" class="film-mood">裸硅微雕 · 油润灰阶</span>
               </div>
               <div class="preview-controls">
                 <div class="sample-tabs" role="tablist" aria-label="切换样片">
@@ -1524,7 +1549,7 @@
         <div class="prints-gallery">
           <figure class="print-work w1" data-zoom-src="assets/arch.jpg" data-zoom-cap="光影阶梯 · MONO 125 / R25" data-zoom-tone="tone-mono">
             <div class="print-mat">
-              <img class="tone-mono" src="assets/arch.jpg" alt="黑白建筑光影阶梯" width="1440" height="960" loading="lazy" />
+              <img class="tone-mono" src="assets/arch.jpg" data-ag47-src="assets/arch.jpg" data-ag47-stock="MONO125" data-ag47-filter="R25" data-ag47-w="1440" data-ag47-h="960" alt="黑白建筑光影阶梯" width="1440" height="960" loading="lazy" />
               <figcaption class="print-foot tnum">
                 <span class="print-title" data-i18n="pr1_t">光影阶梯</span>
                 <span>MONO 125 / R25</span>
@@ -1534,7 +1559,7 @@
 
           <figure class="print-work w2" data-zoom-src="assets/craftsman.jpg" data-zoom-cap="旧城晚照 · GRIT 3200 / BM" data-zoom-tone="tone-grit">
             <div class="print-mat">
-              <img class="tone-grit" src="assets/craftsman.jpg" alt="旧城拱门与工坊人像" width="1440" height="960" loading="lazy" />
+              <img class="tone-grit" src="assets/craftsman.jpg" data-ag47-src="assets/craftsman.jpg" data-ag47-stock="GRIT3200" data-ag47-filter="BM" data-ag47-w="1440" data-ag47-h="960" alt="旧城拱门与工坊人像" width="1440" height="960" loading="lazy" />
               <figcaption class="print-foot tnum">
                 <span class="print-title" data-i18n="pr2_t">旧城晚照</span>
                 <span>GRIT 3200 / BM</span>
@@ -1544,7 +1569,7 @@
 
           <figure class="print-work w3" data-zoom-src="assets/botanical.jpg" data-zoom-cap="红外蕨影 · INFRA 400 / UV" data-zoom-tone="tone-infra">
             <div class="print-mat">
-              <img class="tone-infra" src="assets/botanical.jpg" alt="720nm 红外蕨叶黑白摄影" width="1440" height="960" loading="lazy" />
+              <img class="tone-infra" src="assets/botanical.jpg" data-ag47-src="assets/botanical.jpg" data-ag47-stock="INFRA400" data-ag47-filter="UV" data-ag47-w="1440" data-ag47-h="960" alt="720nm 红外蕨叶黑白摄影" width="1440" height="960" loading="lazy" />
               <figcaption class="print-foot tnum">
                 <span class="print-title" data-i18n="pr3_t">红外蕨影</span>
                 <span>INFRA 400 / UV</span>
@@ -1687,6 +1712,7 @@
     </div>
   </div>
 
+  <script src="emulsion-engine.js?v=1"></script>
   <script>
     (function () {
       "use strict";
@@ -1824,24 +1850,24 @@
       };
 
       const FILMS = [
-        { id: "MONO125",    code: "MONO 125",    free: true,  img: "assets/films/mono125.jpg",    mood: { zh: "裸硅微雕 · 无粒油润", en: "Bare Mono · Silky clarity", ja: "無垢の解像 · 極微粒子" }, css: "grayscale(100%) contrast(1.18) brightness(0.99)" },
+        { id: "MONO125",    code: "MONO 125",    free: true,  img: "assets/films/mono125.jpg",    mood: { zh: "裸硅微雕 · 油润灰阶", en: "Bare Mono · Silky baryta", ja: "無垢の解像 · 潤いの階調" }, css: "grayscale(100%) contrast(1.18) brightness(0.99)" },
         { id: "HICON400",   code: "HI-CON 400",  free: true,  img: "assets/films/hicon400.jpg",   mood: { zh: "暗巷高反差 · 粗砺街头", en: "Hi-Con · Gritty street black", ja: "暗巷の硬調 · 深いコントラスト" }, css: "grayscale(100%) contrast(1.52) brightness(0.91)" },
-        { id: "STREET400",  code: "STREET 400",  free: true,  img: "assets/films/street400.jpg",  mood: { zh: "纪实全色 · 耐拉中灰", en: "Reportage · Balanced tones", ja: "紀実の基準 · 豊かな中間調" }, css: "grayscale(100%) contrast(1.24) brightness(1.01)" },
+        { id: "STREET400",  code: "STREET 400",  free: true,  img: "assets/films/street400.jpg",  mood: { zh: "纪实全色 · 耐拉中灰", en: "Reportage · Pure neutral silver", ja: "紀実の基準 · 純銀の中間調" }, css: "grayscale(100%) contrast(1.24) brightness(1.01)" },
         { id: "INSTANT640", code: "INSTANT 640", free: false, img: "assets/films/instant640.jpg", mood: { zh: "暖雾相纸 · 奶油微晕", en: "Instant · Warm cream bloom", ja: "暖霧の印画 · 柔らかな光暈" }, css: "grayscale(100%) sepia(18%) contrast(1.05) brightness(1.05)" },
-        { id: "FROST100",   code: "FROST 100",   free: false, img: "assets/films/frost100.jpg",   mood: { zh: "冷银微霜 · 瓷白清冷", en: "Frost · Cool porcelain", ja: "冷銀の霜 · 磁器の白" }, css: "grayscale(100%) sepia(10%) hue-rotate(185deg) saturate(1.2) contrast(1.22) brightness(1.03)" },
-        { id: "CINE250",    code: "CINE 250",    free: false, img: "assets/films/cine250.jpg",    mood: { zh: "银幕柔肩 · 幽深硒底", en: "Cine · Filmic shoulder", ja: "銀幕の肩 · 静かな溢光" }, css: "grayscale(100%) sepia(12%) hue-rotate(190deg) contrast(1.12) brightness(0.96)" },
+        { id: "FROST100",   code: "FROST 100",   free: false, img: "assets/films/frost100.jpg",   mood: { zh: "冷银微霜 · 瓷白清冷", en: "Frost · Cool silver porcelain", ja: "冷銀の霜 · 磁器の白" }, css: "grayscale(100%) sepia(10%) hue-rotate(185deg) saturate(1.2) contrast(1.22) brightness(1.03)" },
+        { id: "CINE250",    code: "CINE 250",    free: false, img: "assets/films/cine250.jpg",    mood: { zh: "银幕柔肩 · 幽深硒底", en: "Cine · Tungsten shoulder", ja: "銀幕の肩 · 深いセレン調" }, css: "grayscale(100%) sepia(12%) hue-rotate(190deg) contrast(1.12) brightness(0.96)" },
         { id: "GRIT3200",   code: "GRIT 3200",   free: false, img: "assets/films/grit3200.jpg",   mood: { zh: "夜航迫冲 · 烟熏粗粒", en: "Grit · Smoky pushed grain", ja: "夜の増感 · 煙る銀粒子" }, css: "grayscale(100%) contrast(1.36) brightness(0.89)" },
         { id: "INFRA400",   code: "INFRA 400",   free: false, img: "assets/films/infra400.jpg",   mood: { zh: "红外梦境 · 720nm 雪叶", en: "Infrared · 720nm snow foliage", ja: "赤外夢境 · 720nm の雪葉" }, css: "grayscale(100%) contrast(1.44) brightness(1.04)" }
       ];
 
       const FILTERS = [
-        { id: "ST",  code: "ST",  free: false, img: "assets/filters/st.png",  mod: " brightness(1.06)" },
-        { id: "BM",  code: "BM",  free: false, img: "assets/filters/bm.png",  mod: " contrast(0.92) brightness(1.05)" },
-        { id: "G11", code: "G11", free: true,  img: "assets/filters/g11.png", mod: " brightness(1.02)" },
-        { id: "UV",  code: "UV",  free: true,  img: "assets/filters/uv.png",  mod: "" },
-        { id: "Y2",  code: "Y2",  free: true,  img: "assets/filters/y2.png",  mod: " contrast(1.06)" },
-        { id: "O2",  code: "O2",  free: true,  img: "assets/filters/o2.png",  mod: " contrast(1.14) brightness(0.97)" },
-        { id: "R25", code: "R25", free: false, img: "assets/filters/r25.png", mod: " contrast(1.26) brightness(0.93)" }
+        { id: "ST",  code: "ST",  free: false, img: "assets/filters/st.png",  mod: " brightness(1.06)",              mood: { zh: "四芒星光", en: "4-pt starlight", ja: "十字光芒" } },
+        { id: "BM",  code: "BM",  free: false, img: "assets/filters/bm.png",  mod: " contrast(0.92) brightness(1.05)", mood: { zh: "电影黑柔", en: "Black-mist bloom", ja: "映画の光暈" } },
+        { id: "G11", code: "G11", free: true,  img: "assets/filters/g11.png", mod: " brightness(1.02)",              mood: { zh: "葱郁枝叶", en: "Foliage & skin", ja: "新緑の階調" } },
+        { id: "UV",  code: "UV",  free: true,  img: "assets/filters/uv.png",  mod: "",                               mood: { zh: "原色直通", en: "Pure visible", ja: "原色透過" } },
+        { id: "Y2",  code: "Y2",  free: true,  img: "assets/filters/y2.png",  mod: " contrast(1.06)",                mood: { zh: "轻压蓝天", en: "Crisp clouds", ja: "青空の抑制" } },
+        { id: "O2",  code: "O2",  free: true,  img: "assets/filters/o2.png",  mod: " contrast(1.14) brightness(0.97)", mood: { zh: "立体砖云", en: "Sculpted stone", ja: "雲と石肌" } },
+        { id: "R25", code: "R25", free: false, img: "assets/filters/r25.png", mod: " contrast(1.26) brightness(0.93)", mood: { zh: "暴风暗天", en: "Storm-black sky", ja: "嵐の暗天" } }
       ];
 
       const SAMPLE_SRC = {
@@ -1860,6 +1886,7 @@
       let activeFilm = FILMS[0];
       let activeFilter = FILTERS[3]; // UV
       let activeSample = "arch";
+      let specimenRenderSeq = 0;
 
       function renderCatalog() {
         const freeLabel = I18N[lang].free;
@@ -1885,13 +1912,63 @@
 
       function syncSpecimen(showColor) {
         const img = document.getElementById("specimenImg");
-        img.src = SAMPLE_SRC[activeSample];
-        img.style.filter = showColor ? "none" : (activeFilm.css + activeFilter.mod);
+        const canvas = document.getElementById("specimenCanvas");
+        const src = SAMPLE_SRC[activeSample];
+        if (img.getAttribute("src") !== src) {
+          img.setAttribute("src", src);
+        }
+
+        const engine = window.Ag47EmulsionEngine;
+        if (engine && canvas) {
+          const seq = ++specimenRenderSeq;
+          const filmId = activeFilm.id;
+          const filterId = activeFilter.id;
+          const bypass = Boolean(showColor);
+          if (!canvas.classList.contains("is-ready")) {
+            img.style.filter = bypass ? "none" : (activeFilm.css + activeFilter.mod);
+          }
+          engine.loadImage(src).then((loadedImg) => {
+            if (seq !== specimenRenderSeq) return;
+            engine.renderImageToCanvas(canvas, src, loadedImg, 1280, 960, filmId, filterId, bypass);
+            canvas.classList.add("is-ready");
+            img.style.filter = "none";
+          }).catch(() => {
+            canvas.classList.remove("is-ready");
+            img.style.filter = bypass ? "none" : (activeFilm.css + activeFilter.mod);
+          });
+        } else {
+          img.style.filter = showColor ? "none" : (activeFilm.css + activeFilter.mod);
+        }
+
         document.getElementById("specimenReadout").textContent = `${activeFilm.code} / ${activeFilter.code}`;
-        document.getElementById("specimenMood").textContent = activeFilm.mood[lang];
+        const filterNote = activeFilter.id !== "UV" && activeFilter.mood ? ` · ${activeFilter.mood[lang]}` : "";
+        document.getElementById("specimenMood").textContent = `${activeFilm.mood[lang]}${filterNote}`;
         document.querySelectorAll(".film-card").forEach((el) => el.classList.toggle("active", el.dataset.film === activeFilm.id));
         document.querySelectorAll(".filter-item").forEach((el) => el.classList.toggle("active", el.dataset.filter === activeFilter.id));
         document.querySelectorAll(".sample-tab").forEach((el) => el.classList.toggle("active", el.dataset.sample === activeSample));
+      }
+
+      function hydrateExhibitionPlates() {
+        const engine = window.Ag47EmulsionEngine;
+        if (!engine) return;
+        const plates = Array.from(document.querySelectorAll("img[data-ag47-stock]"));
+        plates.forEach((plateImg) => {
+          const srcUrl = plateImg.dataset.ag47Src || plateImg.getAttribute("src");
+          const stockId = plateImg.dataset.ag47Stock;
+          const filterId = plateImg.dataset.ag47Filter || "UV";
+          const outW = parseInt(plateImg.dataset.ag47W || "1440", 10);
+          const outH = parseInt(plateImg.dataset.ag47H || "960", 10);
+          engine.renderUrlToBlobUrl(srcUrl, outW, outH, stockId, filterId).then((renderedUrl) => {
+            plateImg.src = renderedUrl;
+            plateImg.classList.add("ag47-rendered");
+            const zoomHost = plateImg.closest("[data-zoom-src]");
+            if (zoomHost) {
+              zoomHost.dataset.zoomSrc = renderedUrl;
+              zoomHost.dataset.zoomTone = "";
+            }
+          }).catch(() => {});
+        });
+        Object.values(SAMPLE_SRC).forEach((s) => { engine.loadImage(s).catch(() => {}); });
       }
 
       function applyLang(next) {
@@ -1940,10 +2017,32 @@
       });
 
       const holdBtn = document.getElementById("holdColorBtn");
-      holdBtn.addEventListener("pointerdown", () => syncSpecimen(true));
-      holdBtn.addEventListener("pointerup", () => syncSpecimen(false));
-      holdBtn.addEventListener("pointerleave", () => syncSpecimen(false));
-      holdBtn.addEventListener("pointercancel", () => syncSpecimen(false));
+      const startHoldOriginal = () => syncSpecimen(true);
+      const endHoldOriginal = () => syncSpecimen(false);
+      holdBtn.addEventListener("pointerdown", startHoldOriginal);
+      holdBtn.addEventListener("pointerup", endHoldOriginal);
+      holdBtn.addEventListener("pointerleave", endHoldOriginal);
+      holdBtn.addEventListener("pointercancel", endHoldOriginal);
+      holdBtn.addEventListener("keydown", (e) => {
+        if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+          e.preventDefault();
+          startHoldOriginal();
+        }
+      });
+      holdBtn.addEventListener("keyup", (e) => {
+        if (e.key === " " || e.key === "Enter") endHoldOriginal();
+      });
+      holdBtn.addEventListener("blur", endHoldOriginal);
+
+      const apertureEl = document.getElementById("specimenAperture");
+      if (apertureEl) {
+        apertureEl.addEventListener("pointerdown", (e) => {
+          if (e.pointerType === "mouse" && e.button === 0) startHoldOriginal();
+        });
+        apertureEl.addEventListener("pointerup", endHoldOriginal);
+        apertureEl.addEventListener("pointerleave", endHoldOriginal);
+        apertureEl.addEventListener("pointercancel", endHoldOriginal);
+      }
 
       // Zoom modal for real screenshots & prints
       const zoomModal = document.getElementById("zoomModal");
@@ -2009,6 +2108,11 @@
       }
 
       applyLang(lang);
+      if ("requestIdleCallback" in window) {
+        window.requestIdleCallback(hydrateExhibitionPlates, { timeout: 1200 });
+      } else {
+        window.setTimeout(hydrateExhibitionPlates, 120);
+      }
     })();
   </script>
   <script src="app.js?v=3"></script>
