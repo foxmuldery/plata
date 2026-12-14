@@ -421,9 +421,36 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
     func endQuickSnapCapture() { quickSnapCaptureActive = false }
 
+    /// Pure testable rear-lens resolver for QuickSnap (`24 / 28 / 35 / 50 mm`):
+    /// prefers a true physical optical constituent lens within ±6mm (e.g. 26mm wide for 24mm, 52mm 2× tele for 50mm),
+    /// otherwise selects the exact classic stop backed by the nearest capable physical lens.
+    nonisolated static func resolveQuickSnapRearStop(
+        targetMM: Int,
+        nativeStops: [AdaptiveFocalStop],
+        classicStops: [AdaptiveFocalStop]
+    ) -> AdaptiveFocalStop? {
+        if let nearestOptical = nativeStops
+            .filter({ $0.isNativeOptical })
+            .min(by: { abs($0.mm - targetMM) < abs($1.mm - targetMM) }),
+           abs(nearestOptical.mm - targetMM) <= 6 {
+            return nearestOptical
+        }
+        return (classicStops + nativeStops)
+            .min(by: {
+                let d0 = abs($0.mm - targetMM)
+                let d1 = abs($1.mm - targetMM)
+                if d0 != d1 { return d0 < d1 }
+                return $0.isNativeOptical && !$1.isNativeOptical
+            })
+    }
+
     func selectQuickSnapRearFocal(_ mm: Int) {
-        guard !isFrontCamera, let stop = (classicFocalStops + nativeFocalStops)
-            .min(by: { abs($0.mm - mm) < abs($1.mm - mm) }) else { return }
+        guard !isFrontCamera,
+              let stop = Self.resolveQuickSnapRearStop(
+                targetMM: mm,
+                nativeStops: nativeFocalStops,
+                classicStops: classicFocalStops
+              ) else { return }
         setAdaptiveFocalStop(stop)
     }
 

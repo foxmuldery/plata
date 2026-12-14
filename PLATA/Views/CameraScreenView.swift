@@ -232,6 +232,11 @@ struct CameraScreenView: View {
             .onChange(of: showFilmCatalog) { _, isOpen in
                 if !isOpen { camera.ensureRunning() }
             }
+            .onAppear {
+                if showQuickSnap && !quickSwitching {
+                    applyQuickSnapCamera(quickSelection)
+                }
+            }
             .onChange(of: camera.classicFocalStops) { _, _ in
                 if showQuickSnap && !quickSwitching && !camera.isFrontCamera {
                     camera.selectQuickSnapRearFocal(quickStore.state.lastRearFocal)
@@ -1963,11 +1968,22 @@ struct CameraScreenView: View {
             ?? negativeVault.latestNegative
         let image = recent.flatMap { negativeVault.loadImage(for: $0) }
         let format = recent?.capturedFormat ?? (isLandscapeLayout ? .threeTwo : .twoThree)
+        let unreadCount = quickStore.state.unreviewedQuickSnapCount
         quickStore.mutate { $0.openLatest() }
-        HapticEngine.shared.switchSnap()
-        SoundEngine.shared.playSwitchSnap()
-        exitQuickSnap()
-        onOpenDarkroom(image, quickSnapStock, .off, format)
+        HapticEngine.shared.counterReset(fromCount: unreadCount)
+        SoundEngine.shared.playCounterReset(fromCount: unreadCount)
+        if unreadCount > 0 {
+            quickSwitching = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(120))
+                quickSwitching = false
+                exitQuickSnap()
+                onOpenDarkroom(image, quickSnapStock, .off, format)
+            }
+        } else {
+            exitQuickSnap()
+            onOpenDarkroom(image, quickSnapStock, .off, format)
+        }
     }
 
     private func selectQuickSnapDetent(_ index: Int) {
@@ -2070,7 +2086,7 @@ struct CameraScreenView: View {
         Task {
             defer { if quickSnap { quickCapturing = false } }
             let started = CFAbsoluteTimeGetCurrent()
-            guard let bundle = await camera.captureFullResolutionNegative(mode: captureMode, quickSnap: quickSnap) else {
+            guard let bundle = await camera.captureFullResolutionNegative(mode: captureMode, suppressSystemSound: true, quickSnap: quickSnap) else {
                 showStatus(l10n.tr("底片保存失败，请重试"))
                 return
             }

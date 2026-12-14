@@ -293,73 +293,64 @@ internal object QuickSnapHardwareShaders {
             float dGlass = sdRoundBox(dPos, openHalf, uRGlass);
             if (dGlass >= 0.5) { return half4(0.0); }
 
-            float insideAA = 1.0 - smoothstep(-0.8, 0.35, dGlass);
+            float insideAA = 1.0 - smoothstep(-0.9, 0.35, dGlass);
             float distIn = max(0.0, -dGlass);
-            float2 p = dPos / openHalf;
-            float pr = length(p);
-            float g = clamp(uGain, 0.45, 1.0);
+            float tight = min(uOpeningRect.z, uOpeningRect.w);
+            float g = clamp(uGain, 0.55, 1.0);
 
             float dTop   = max(0.0, position.y - uOpeningRect.y);
             float dBot   = max(0.0, (uOpeningRect.y + uOpeningRect.w) - position.y);
             float dLeft  = max(0.0, position.x - uOpeningRect.x);
             float dRight = max(0.0, (uOpeningRect.x + uOpeningRect.z) - position.x);
 
-            float shTop   = exp(-dTop / 8.0) * 0.42;
-            float shLeft  = exp(-dLeft / 6.5) * 0.32;
-            float shBot   = exp(-dBot / 4.2) * 0.18;
-            float shRight = exp(-dRight / 4.2) * 0.16;
-            float seatCrevice = exp(-distIn / 1.15) * 0.38;
-            float cornerMaskAll = smoothstep(0.32, 0.90, abs(p.x) * abs(p.y) * 1.48);
-            float cornerVig = smoothstep(0.82, 1.38, pr) * 0.22;
-            float darkAlpha = clamp(max(max(shTop, shLeft), max(shBot, shRight)) + seatCrevice * 0.48 + cornerVig, 0.0, 0.68);
+            float seatCrevice = exp(-distIn / 2.2) * 0.34;
+            float topOverhang  = exp(-dTop / 5.5) * 0.14;
+            float leftOverhang = exp(-dLeft / 5.0) * 0.10;
+            float botOverhang  = exp(-dBot / 3.8) * 0.08;
+            float rightOverhang = exp(-dRight / 3.8) * 0.08;
+            float darkAlpha = clamp(seatCrevice + max(max(topOverhang, leftOverhang), max(botOverhang, rightOverhang)) * 0.65, 0.0, 0.44);
 
-            float bowlCurve = 0.55;
-            float2 lensSlope = -p * (bowlCurve * (0.45 + 0.55 * smoothstep(0.25, 1.0, pr)));
-            float nz = sqrt(max(0.20, 1.0 - dot(lensSlope, lensSlope)));
-            float3 Nlens = normalize(float3(lensSlope.x, lensSlope.y, nz));
-            float3 V = float3(0.0, 0.0, 1.0);
-            float3 Lkey = normalize(float3(-0.52 + uTiltX * 0.30, -0.60, 0.61));
-            float3 R = reflect(-V, Nlens);
+            float2 ulPt = float2(dLeft, dTop) / max(tight, 48.0);
+            float ulR = length(ulPt);
+            float ulOuterLip = smoothstep(0.8, 3.8, distIn);
+            float ulDiagShift = (ulPt.x * 0.80 + ulPt.y * 1.12) - (0.34 + uTiltX * 0.045);
+            float ulBow = ulDiagShift + 0.28 * pow(ulPt.x * 0.90 - ulPt.y, 2.0);
+            float ulVeilMask = ulOuterLip
+                             * (1.0 - smoothstep(-0.015, 0.095, ulBow))
+                             * exp(-pow(ulR / 0.48, 1.75));
+            float ulCornerProx = exp(-pow(length(float2(dLeft, dTop)) / (tight * 0.30), 1.85));
+            float ulRimGlow = exp(-pow((distIn - 3.6) / 3.0, 2.0)) * ulCornerProx * ulOuterLip;
 
-            float rimZone = smoothstep(0.76, 1.18, pr);
-            float fresnel = pow(1.0 - max(dot(Nlens, V), 0.0), 2.3);
+            float3 rosePink   = float3(0.97, 0.65, 0.76);
+            float3 pearlGlass = float3(0.96, 0.95, 0.97);
+            float3 mintTrail  = float3(0.42, 0.85, 0.74);
+            float ulEdgeBlend = smoothstep(0.02, 0.28, ulPt.x - ulPt.y * 0.45);
+            float ulTrailBand = exp(-pow((ulBow - 0.015) / 0.085, 2.0)) * ulOuterLip * exp(-pow(ulR / 0.50, 1.75));
+            float3 ulTint = mix(rosePink, pearlGlass, ulEdgeBlend * 0.52);
+            float3 ulCol = ulTint * (ulVeilMask * 0.215 + ulRimGlow * 0.135) * g
+                         + mintTrail * (ulTrailBand * 0.088) * g;
 
-            // Subtle corner-weighted glass refraction bevel (NOT a bright full-perimeter ring!)
+            float lrApexDist = length(float2(dRight, dBot));
+            float lrCornerMask = exp(-pow(lrApexDist / (tight * 0.23), 2.0));
+            float lrEdgeMask = smoothstep(0.8, 3.6, distIn) * exp(-pow((distIn - 4.8) / 5.2, 2.0));
+            float lrSoftBloom = smoothstep(1.5, 6.0, distIn) * exp(-pow(lrApexDist / (tight * 0.19), 1.75));
+
+            float3 warmAmber = float3(0.99, 0.68, 0.43);
+            float3 softRose  = float3(0.94, 0.60, 0.68);
+            float3 softJade  = float3(0.44, 0.84, 0.74);
+            float lrPhase = clamp((lrApexDist / max(tight * 0.23, 24.0)) - uTiltX * 0.12, 0.0, 1.0);
+            float3 lrTint = mix(warmAmber, mix(softRose, softJade, smoothstep(0.32, 0.88, lrPhase)), smoothstep(0.24, 0.82, lrPhase));
+            float3 lrCol = lrTint * (lrCornerMask * lrEdgeMask * 0.285 + lrSoftBloom * 0.098) * g;
+
             float2 gOut = gradRoundBox(dPos, openHalf, uRGlass);
-            float edgeBand = exp(-pow((distIn - 1.8) / 0.95, 2.0));
-            float cornerRimGate = 0.10 + 0.90 * cornerMaskAll;
-            float lowerRightCatch = smoothstep(-0.10, 0.85, dot(gOut, normalize(float2(0.55 - uTiltX * 0.22, 0.82))));
-            float upperLeftCatch  = smoothstep(0.20, 0.92, dot(gOut, normalize(float2(-0.62 + uTiltX * 0.20, -0.78))));
-            float3 thickGlassRim = float3(0.86, 0.95, 1.00) * (edgeBand * cornerRimGate * (0.14 * lowerRightCatch + 0.09 * upperLeftCatch) * g);
-            float innerRefractLine = exp(-pow((distIn - 3.6) / 0.72, 2.0)) * cornerMaskAll * lowerRightCatch * 0.055 * g;
-            thickGlassRim += float3(0.76, 0.91, 1.00) * innerRefractLine;
+            float cornerFillet = smoothstep(0.10, 0.65, abs(gOut.x * gOut.y) * 2.15);
+            float subtleCrystalRim = exp(-pow((distIn - 1.6) / 1.4, 2.0)) * cornerFillet * 0.032 * g;
+            float3 crystalRimCol = float3(0.86, 0.92, 0.96) * subtleCrystalRim;
 
-            // Whisper-light curved upper-left meniscus reflection confined strictly to corners
-            float2 ulFocus = float2(-1.14 + uTiltX * 0.14, -1.18);
-            float ulDist = length((p - ulFocus) * float2(0.88, 1.02));
-            float ulCornerMask = smoothstep(0.42, 0.98, -(p.x * 0.65 + p.y * 0.75)) * cornerMaskAll;
-            float ulArc = smoothstep(0.72, 0.48, ulDist) * smoothstep(0.26, 0.48, ulDist);
-            float ulMeniscus = ulArc * ulCornerMask * (0.065 * g);
-            float ulGlint = exp(-pow((ulDist - 0.46) / 0.062, 2.0)) * ulCornerMask * (0.085 * g);
-            float3 meniscusCol = float3(0.93, 0.97, 1.00) * (ulMeniscus + ulGlint);
-
-            // Subtle 4-corner multi-coated AR interference sheen
-            float concaveSpec = pow(max(dot(R, Lkey), 0.0), 6.5) * rimZone * cornerMaskAll * 0.11 * g;
-            float3 arTintUL = mix(float3(0.95, 0.40, 0.70), float3(0.32, 0.88, 0.75), smoothstep(0.78, 1.20, pr));
-            float3 arTintLR = mix(float3(0.34, 0.86, 0.76), float3(1.00, 0.68, 0.38), smoothstep(0.80, 1.22, pr));
-            float3 arTintURLL = float3(0.42, 0.76, 0.96);
-            float ulCorner = smoothstep(0.44, 0.98, -p.x) * smoothstep(0.44, 0.98, -p.y);
-            float lrCorner = smoothstep(0.42, 0.98,  p.x) * smoothstep(0.42, 0.98,  p.y);
-            float urCorner = smoothstep(0.48, 0.99,  p.x) * smoothstep(0.48, 0.99, -p.y);
-            float llCorner = smoothstep(0.48, 0.99, -p.x) * smoothstep(0.48, 0.99,  p.y);
-            float arArcUL = exp(-pow((pr - 1.06 + uTiltX * 0.05) / 0.12, 2.0)) * ulCorner * 0.105 * g;
-            float arArcLR = exp(-pow((pr - 1.04 - uTiltX * 0.05) / 0.13, 2.0)) * lrCorner * 0.120 * g;
-            float arArcOpp = exp(-pow((pr - 1.08) / 0.11, 2.0)) * (urCorner + llCorner) * 0.055 * g;
-            float3 arCol = arTintUL * arArcUL + arTintLR * (arArcLR + concaveSpec * 0.70) + arTintURLL * arArcOpp + float3(0.88, 0.95, 1.00) * (concaveSpec * 0.32 * fresnel);
-
-            float3 lightRGB = clamp(thickGlassRim + meniscusCol + arCol, 0.0, 0.85);
+            float3 lightRGB = clamp(ulCol + lrCol + crystalRimCol, 0.0, 0.65);
             float lightLuma = max(lightRGB.r, max(lightRGB.g, lightRGB.b));
-            float outAlpha = clamp(darkAlpha + lightLuma * (1.0 - darkAlpha * 0.55), 0.0, 0.92) * insideAA;
+            float effectiveDark = darkAlpha * (1.0 - clamp(lightLuma * 1.4, 0.0, 0.55));
+            float outAlpha = clamp(effectiveDark + lightLuma * 0.92, 0.0, 0.72) * insideAA;
             return half4(half3(lightRGB * insideAA), half(outAlpha));
         }
     """

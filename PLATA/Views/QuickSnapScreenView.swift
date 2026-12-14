@@ -42,11 +42,24 @@ struct QuickSnapFocalSelection: Equatable {
 }
 
 struct QuickSnapShutterGesture {
+    /// Authentic ~2.8 full turns of fine-pitch M3 helical thread travel (supports continuous swirl or multi-stroke thumb twisting).
+    static let requiredTravel: CGFloat = 260
+    static let threadPitchPt: CGFloat = 11
+    static let fullRotationDegrees: Double = 1008 // 2.8 full 360° revolutions
+
     private(set) var screw = false
     private(set) var travel: CGFloat = 0
     private var location = CGPoint.zero
     private var detents = 0
     private var toggled = false
+
+    init(carriedTravel: CGFloat = 0) {
+        let clamped = carriedTravel.isFinite ? min(max(carriedTravel, 0), Self.requiredTravel) : 0
+        self.travel = clamped
+        self.detents = Int(clamped / Self.threadPitchPt)
+    }
+
+    var progress: CGFloat { min(1, max(0, travel / Self.requiredTravel)) }
 
     mutating func update(translation: CGSize) -> (ticks: Int, toggleCap: Bool) {
         let point = CGPoint(x: translation.width, y: translation.height)
@@ -56,13 +69,13 @@ struct QuickSnapShutterGesture {
             travel = min(10_000, travel + hypot(point.x - location.x, point.y - location.y))
         } else if radial >= 10 {
             screw = true
-            travel = min(10_000, radial)
+            travel = min(10_000, travel + radial)
         }
         location = point
-        let steps = Int(travel / 10)
-        let newTicks = steps - detents
-        detents = steps
-        let toggle = travel >= 42 && !toggled
+        let steps = Int(travel / Self.threadPitchPt)
+        let newTicks = max(0, steps - detents)
+        detents = max(detents, steps)
+        let toggle = travel >= Self.requiredTravel && !toggled
         toggled = toggled || toggle
         return (newTicks, toggle)
     }
@@ -185,6 +198,8 @@ struct QuickSnapScreenView: View {
     @State private var shutter = QuickSnapShutterGesture()
     @GestureState private var shutterTouched = false
     @State private var turns = 0.0
+    @State private var carriedScrewTravel: CGFloat = 0
+    @State private var screwResetTask: Task<Void, Never>?
 
     private var liveTiltX: Float {
         guard !reduceMotion, let r = opticalMotion.roll, r.isFinite else { return 0 }
@@ -510,52 +525,85 @@ struct QuickSnapScreenView: View {
 
     private func shutterButton(diameter: CGFloat, canvasSize: CGFloat) -> some View {
         let capOn = store.state.shutterCapInstalled
+        let screwFrac = min(1.0, max(0.0, Double(max(shutter.travel, carriedScrewTravel) / QuickSnapShutterGesture.requiredTravel)))
+        // Subtle 3D axial thread lift while unscrewing (1.00 -> 1.042) vs seating down while tightening (1.032 -> 1.00).
+        let threadLiftScale: CGFloat = (shutter.screw || carriedScrewTravel > 0) && !reduceMotion
+            ? (capOn ? (1.0 + 0.042 * screwFrac) : (1.0 + 0.032 * (1.0 - screwFrac)))
+            : (shutterTouched && !shutter.screw && !reduceMotion ? 0.975 : 1.0)
         return Image(capOn ? "qs_shutter_state_a_3d" : "qs_shutter_state_b_3d")
             .resizable()
             .interpolation(.high)
             .frame(width: canvasSize, height: canvasSize)
-            .rotationEffect(.degrees(turns * 0.35))
-            .scaleEffect(shutterTouched && !shutter.screw && !reduceMotion ? 0.975 : 1)
+            .rotationEffect(.degrees(turns))
+            .scaleEffect(threadLiftScale)
+            .animation(reduceMotion ? nil : .interactiveSpring(response: 0.16, dampingFraction: 0.82), value: threadLiftScale)
             .contentShape(Circle().inset(by: (canvasSize - diameter) * 0.5))
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .updating($shutterTouched) { _, state, _ in state = true }
                     .onChanged { value in
+                        screwResetTask?.cancel()
+                        if !shutter.screw && shutter.travel == 0 && carriedScrewTravel > 0 {
+                            shutter = QuickSnapShutterGesture(carriedTravel: carriedScrewTravel)
+                        }
                         let result = shutter.update(translation: value.translation)
                         if shutter.screw {
-                            turns = min(Double(shutter.travel) * 4.7, 200) * (store.state.shutterCapInstalled ? -1 : 1)
+                            let frac = Double(shutter.progress)
+                            turns = frac * QuickSnapShutterGesture.fullRotationDegrees * (store.state.shutterCapInstalled ? -1.0 : 1.0)
                         }
-                        react(ticks: result.ticks, toggle: result.toggleCap)
+                        react(ticks: result.ticks, toggle: result.toggleCap, progress: Float(shutter.progress))
                     }
                     .onEnded { value in
                         let result = shutter.release(translation: value.translation)
-                        react(ticks: result.ticks, toggle: result.toggleCap)
-                        if result.fire, canFire { onShutter() }
+                        react(ticks: result.ticks, toggle: result.toggleCap, progress: Float(shutter.progress))
+                        if result.fire, canFire {
+                            carriedScrewTravel = 0
+                            turns = 0
+                            onShutter()
+                        } else if result.toggleCap || shutter.travel >= QuickSnapShutterGesture.requiredTravel {
+                            carriedScrewTravel = 0
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.72)) {
+                                turns = 0
+                            }
+                        } else if shutter.screw {
+                            // Preserve multi-turn progress across consecutive thumb twists (auto-resets after 2.6s idle).
+                            carriedScrewTravel = shutter.travel
+                            screwResetTask?.cancel()
+                            screwResetTask = Task { @MainActor in
+                                try? await Task.sleep(for: .milliseconds(2600))
+                                guard !Task.isCancelled else { return }
+                                carriedScrewTravel = 0
+                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) {
+                                    turns = 0
+                                }
+                            }
+                        }
                         shutter = QuickSnapShutterGesture()
-                        turns = 0
                     }
             )
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(l10n.tr("快门"))
             .accessibilityAction { if canFire { onShutter() } }
             .accessibilityAction(named: Text(l10n.tr(capOn ? "卸下红帽" : "装上红帽"))) {
-                react(ticks: 0, toggle: true)
+                react(ticks: 0, toggle: true, progress: 1.0)
             }
     }
 
-    private func react(ticks: Int, toggle: Bool) {
+    private func react(ticks: Int, toggle: Bool, progress: Float) {
+        let tightening = !store.state.shutterCapInstalled
         if ticks > 0 {
-            for _ in 0..<min(ticks, 5) { HapticEngine.shared.dialTick() }
-            SoundEngine.shared.playDetentTick()
+            HapticEngine.shared.screwThreadStep(progress: progress, tightening: tightening)
+            SoundEngine.shared.playScrewThreadTick(progress: progress, tightening: tightening)
         }
         if toggle {
             store.mutate { $0.shutterCapInstalled.toggle() }
             if store.state.shutterCapInstalled {
-                HapticEngine.shared.filmLoadConfirm()
+                HapticEngine.shared.screwCapSeatLock()
+                SoundEngine.shared.playScrewCapToggle(installed: true)
             } else {
-                HapticEngine.shared.switchSnap()
+                HapticEngine.shared.screwCapPopOff()
+                SoundEngine.shared.playScrewCapToggle(installed: false)
             }
-            SoundEngine.shared.playSwitchSnap()
         }
     }
 

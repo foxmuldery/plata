@@ -774,8 +774,15 @@ private fun PlataAppRoot(
 
     fun applyQuickSnapFocal(focal: QuickSnapFocalState) {
         val rear = quickSnapRearStops.ifEmpty { classicFocalStops }
+        val targetMm = focal.lastRearFocal
+        // Prefer a true physical optical rear lens within ±6mm (e.g. 23-26mm wide for 24mm, 48-55mm 2x tele for 50mm)
+        val nearestOptical = rear.filter { it.isNativeOptical }
+            .minByOrNull { kotlin.math.abs(it.mm - targetMm) }
+            ?.takeIf { kotlin.math.abs(it.mm - targetMm) <= 6 }
+        val matched = nearestOptical
+            ?: rear.minByOrNull { kotlin.math.abs(it.mm - targetMm) }
         val baseMm = rear.minByOrNull { kotlin.math.abs(it.zoomRatio - 1f) }?.mm ?: 24
-        val ratio = rear.firstOrNull { it.mm == focal.lastRearFocal }?.zoomRatio ?: focal.lastRearFocal.toFloat() / baseMm
+        val ratio = matched?.zoomRatio ?: (targetMm.toFloat() / baseMm)
         cameraController.setQuickSnap(true, if (focal.front) 1f else ratio)
     }
 

@@ -138,13 +138,19 @@ internal data class QuickSnapFocalState(val front: Boolean = false, val lastRear
 }
 
 internal data class QuickSnapCapDrag(val maxDistance: Float = 0f, val travel: Float = 0f) {
+    companion object {
+        const val REQUIRED_TRAVEL = 260f
+        const val THREAD_PITCH_DP = 11f
+        const val FULL_ROTATION_DEG = 1008f
+    }
     val mayFire: Boolean get() = maxDistance < 10f
-    val unscrewed: Boolean get() = !mayFire && travel >= 42f
-    val toothCount: Int get() = if (mayFire) 0 else floor(travel.coerceAtMost(42f) / 10f).toInt()
+    val unscrewed: Boolean get() = !mayFire && travel >= REQUIRED_TRAVEL
+    val progress: Float get() = (travel / REQUIRED_TRAVEL).coerceIn(0f, 1f)
+    val toothCount: Int get() = if (mayFire) 0 else floor(travel.coerceAtMost(REQUIRED_TRAVEL) / THREAD_PITCH_DP).toInt()
     fun move(distance: Float, segment: Float): QuickSnapCapDrag =
         if (distance.isFinite() && segment.isFinite()) copy(
             maxDistance = maxOf(maxDistance, distance),
-            travel = (travel + segment.coerceAtLeast(0f)).coerceAtMost(42f)
+            travel = (travel + segment.coerceAtLeast(0f)).coerceAtMost(REQUIRED_TRAVEL)
         ) else this
 }
 
@@ -654,13 +660,20 @@ private fun QuickSnapShutter(
     onToggleCap: () -> Unit
 ) {
     var rotation by remember { mutableFloatStateOf(0f) }
+    var carriedTravel by remember { mutableFloatStateOf(0f) }
     var pressed by remember { mutableStateOf(false) }
     val latestShutter by rememberUpdatedState(onShutter)
     val latestTooth by rememberUpdatedState(onRotateTooth)
     val latestToggle by rememberUpdatedState(onToggleCap)
     val shutterLabel = tr("快门")
     val capAction = tr(if (capOn) "卸下红帽" else "装上红帽")
-    val scale by animateFloatAsState(if (pressed) 0.975f else 1f, tween(70), label = "shutter-press")
+    val screwFrac = (carriedTravel / QuickSnapCapDrag.REQUIRED_TRAVEL).coerceIn(0f, 1f)
+    val targetScale = when {
+        carriedTravel > 0f -> if (capOn) (1f + 0.042f * screwFrac) else (1f + 0.032f * (1f - screwFrac))
+        pressed -> 0.975f
+        else -> 1f
+    }
+    val scale by animateFloatAsState(targetScale, tween(70), label = "shutter-press")
 
     Box(
         Modifier
@@ -668,7 +681,7 @@ private fun QuickSnapShutter(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                rotationZ = rotation * 0.35f
+                rotationZ = rotation
             }
             .semantics {
                 contentDescription = shutterLabel
@@ -678,14 +691,14 @@ private fun QuickSnapShutter(
                     latestToggle(); true
                 })
             }
-            .pointerInput(Unit) {
+            .pointerInput(capOn) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val touchRadius = diameter.toPx() * 0.56f
                     val c = Offset(size.width * 0.5f, size.height * 0.5f)
                     if ((down.position - c).getDistance() > touchRadius) return@awaitEachGesture
                     pressed = true
-                    var drag = QuickSnapCapDrag()
+                    var drag = QuickSnapCapDrag(travel = carriedTravel)
                     var previous = down.position
                     var toggled = false
                     var cancelled = false
@@ -705,7 +718,8 @@ private fun QuickSnapShutter(
                         previous = change.position
                         if (!next.mayFire) {
                             pressed = false
-                            rotation = (next.travel * 4.7f).coerceAtMost(200f)
+                            carriedTravel = next.travel
+                            rotation = next.progress * QuickSnapCapDrag.FULL_ROTATION_DEG * (if (capOn) -1f else 1f)
                             if (next.toothCount > drag.toothCount) latestTooth()
                             if (next.unscrewed && !toggled) {
                                 toggled = true; latestToggle()
@@ -715,8 +729,14 @@ private fun QuickSnapShutter(
                         drag = next
                     }
                     pressed = false
-                    rotation = 0f
-                    if (!cancelled && drag.mayFire) latestShutter()
+                    if (!cancelled && drag.mayFire) {
+                        carriedTravel = 0f
+                        rotation = 0f
+                        latestShutter()
+                    } else if (toggled || drag.unscrewed) {
+                        carriedTravel = 0f
+                        rotation = 0f
+                    }
                 }
             },
         contentAlignment = Alignment.Center

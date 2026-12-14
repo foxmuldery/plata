@@ -37,17 +37,33 @@ final class PlataEngineTests: XCTestCase {
         var tap = QuickSnapShutterGesture()
         XCTAssertTrue(tap.release(translation: .init(width: 9.99, height: 0)).fire)
         var canceled = QuickSnapShutterGesture()
-        XCTAssertEqual(canceled.update(translation: .init(width: 10, height: 0)).ticks, 1)
+        XCTAssertEqual(canceled.update(translation: .init(width: 11, height: 0)).ticks, 1)
         XCTAssertFalse(canceled.release(translation: .zero).fire)
         var boundary = QuickSnapShutterGesture()
-        XCTAssertFalse(boundary.update(translation: .init(width: 41.99, height: 0)).toggleCap)
-        XCTAssertTrue(boundary.update(translation: .init(width: 42, height: 0)).toggleCap)
-        XCTAssertFalse(boundary.release(translation: .init(width: 55, height: 0)).toggleCap)
-        var arc = QuickSnapShutterGesture()
-        XCTAssertFalse(arc.update(translation: .init(width: 14, height: 0)).toggleCap)
-        XCTAssertFalse(arc.update(translation: .init(width: 14, height: 14)).toggleCap)
-        XCTAssertTrue(arc.update(translation: .init(width: 0, height: 14)).toggleCap)
-        XCTAssertFalse(arc.release(translation: .zero).fire)
+        XCTAssertFalse(boundary.update(translation: .init(width: 259.99, height: 0)).toggleCap)
+        XCTAssertTrue(boundary.update(translation: .init(width: 260, height: 0)).toggleCap)
+        XCTAssertFalse(boundary.release(translation: .init(width: 280, height: 0)).toggleCap)
+        // Multi-stroke persistence across thumb twists (~2.8 turns total)
+        var stroke1 = QuickSnapShutterGesture()
+        XCTAssertFalse(stroke1.update(translation: .init(width: 130, height: 0)).toggleCap)
+        var stroke2 = QuickSnapShutterGesture(carriedTravel: stroke1.travel)
+        XCTAssertFalse(stroke2.update(translation: .init(width: 120, height: 0)).toggleCap)
+        XCTAssertTrue(stroke2.update(translation: .init(width: 120, height: 15)).toggleCap)
+        XCTAssertFalse(stroke2.release(translation: .zero).fire)
+
+        // Nearest physical optical rear lens snap within ±6mm
+        let native = [
+            AdaptiveFocalStop(id: "native_13", mm: 13, zoomFactor: 1.0, lensTag: "0.5×", isNativeOptical: true),
+            AdaptiveFocalStop(id: "native_26", mm: 26, zoomFactor: 2.0, lensTag: "1×", isNativeOptical: true),
+            AdaptiveFocalStop(id: "native_52", mm: 52, zoomFactor: 4.0, lensTag: "2×", isNativeOptical: true)
+        ]
+        let classic = native + [
+            AdaptiveFocalStop(id: "classic_28", mm: 28, zoomFactor: 2.15, lensTag: "1.1×", isNativeOptical: false),
+            AdaptiveFocalStop(id: "classic_35", mm: 35, zoomFactor: 2.69, lensTag: "1.3×", isNativeOptical: false)
+        ]
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 24, nativeStops: native, classicStops: classic)?.mm, 26)
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 50, nativeStops: native, classicStops: classic)?.mm, 52)
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 35, nativeStops: native, classicStops: classic)?.mm, 35)
     }
 
     func testQuickSnapLensRailAndDoubleTapShareTheLastRearDetent() {

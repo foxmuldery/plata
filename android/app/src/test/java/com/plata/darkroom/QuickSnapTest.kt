@@ -24,18 +24,18 @@ class QuickSnapTest {
         assertEquals(QuickSnapLedger(3, 0, 100L), ledger.openReview())
     }
 
-    @Test fun pressCancelsAtTenAndCurvedThreadTravelReleasesAtFortyTwo() {
+    @Test fun pressCancelsAtTenAndMultiTurnThreadTravelReleasesAtTwoSixty() {
         val tap = QuickSnapCapDrag().move(9.99f, 9.99f)
         assertTrue(tap.mayFire)
-        val dragged = tap.move(10f, .01f)
+        val dragged = tap.move(11f, 1.01f)
         assertFalse(dragged.mayFire)
         assertEquals(1, dragged.toothCount)
-        val near = dragged.move(2f, 31.99f)
+        val near = dragged.move(2f, 248.99f)
         assertFalse(near.mayFire)
         assertFalse(near.unscrewed)
         val released = near.move(2f, .02f)
         assertTrue(released.unscrewed)
-        assertEquals(4, released.toothCount)
+        assertEquals(23, released.toothCount)
     }
 
     @Test fun lensRailAndGlassFlipResolveSamePersistentRearChoice() {

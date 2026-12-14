@@ -60,16 +60,26 @@ final class SoundEngine: ObservableObject {
 
     private struct PlayerPool {
         let players: [AVAudioPlayer]
+        let baseVolume: Float
         var nextIndex: Int = 0
 
-        mutating func playNext(microPitchVariance: Bool = false) {
+        mutating func playNext(
+            microPitchVariance: Bool = false,
+            rateOverride: Float? = nil,
+            volumeScale: Float = 1.0
+        ) {
             guard !players.isEmpty else { return }
             let player = players[nextIndex]
             nextIndex = (nextIndex + 1) % players.count
-            if microPitchVariance {
-                player.enableRate = true
+            player.enableRate = true
+            if let rateOverride {
+                player.rate = min(max(rateOverride, 0.5), 2.0)
+            } else if microPitchVariance {
                 player.rate = Float.random(in: 0.985...1.015)
+            } else {
+                player.rate = 1.0
             }
+            player.volume = min(max(baseVolume * volumeScale, 0.0), 1.0)
             player.currentTime = 0
             player.play()
         }
@@ -137,6 +147,54 @@ final class SoundEngine: ObservableObject {
         play(.switchSnap)
     }
 
+    /// Mechanical film-counter spring-flyback ratchet + brass stop-pin clack when resetting to `00`.
+    func playCounterReset(fromCount: Int) {
+        guard isSoundEnabled else { return }
+        let clicks = min(max(fromCount, 0), 4)
+        if clicks > 0 {
+            for i in 0..<clicks {
+                let delay = Double(i) * 0.023
+                let rate: Float = 1.30 + Float(i) * 0.055
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    self?.play(.detentTick, rateOverride: rate, volumeScale: 0.72)
+                }
+            }
+            let stopDelay = Double(clicks) * 0.023 + 0.014
+            DispatchQueue.main.asyncAfter(deadline: .now() + stopDelay) { [weak self] in
+                self?.play(.vernierZero, rateOverride: 1.24, volumeScale: 1.0)
+                self?.play(.switchSnap, rateOverride: 1.15, volumeScale: 0.90)
+            }
+        } else {
+            play(.vernierZero, rateOverride: 1.22, volumeScale: 0.84)
+            play(.switchSnap, rateOverride: 1.14, volumeScale: 0.78)
+        }
+    }
+
+    /// Ultra-fine M3 metallic screw-thread micro-click synchronized with rotary cap twisting.
+    func playScrewThreadTick(progress: Float, tightening: Bool) {
+        guard isSoundEnabled else { return }
+        let p = min(max(progress, 0.0), 1.0)
+        let rate: Float = tightening ? (1.36 + p * 0.16) : (1.50 - p * 0.16)
+        let vol: Float = tightening ? (0.44 + p * 0.20) : (0.60 - p * 0.18)
+        play(.detentTick, rateOverride: rate, volumeScale: vol)
+    }
+
+    /// Distinct mechanical release pop (unscrewed) vs authoritative bottom-out lock (tightened).
+    func playScrewCapToggle(installed: Bool) {
+        guard isSoundEnabled else { return }
+        if installed {
+            play(.vernierZero, rateOverride: 0.94, volumeScale: 1.0)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.032) { [weak self] in
+                self?.play(.switchSnap, rateOverride: 0.92, volumeScale: 0.96)
+            }
+        } else {
+            play(.filterClick, rateOverride: 1.20, volumeScale: 0.88)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.036) { [weak self] in
+                self?.play(.switchSnap, rateOverride: 1.16, volumeScale: 0.82)
+            }
+        }
+    }
+
     /// Solid mechanical cassette / latch click when loading a film stock.
     /// Authentic 35mm film-loading latch thud + 4-tooth mechanical film-advance lever wind & spring return clack.
     func playFilmLoad() {
@@ -165,12 +223,21 @@ final class SoundEngine: ObservableObject {
 
     // MARK: - Private Audio Session & Preloaded Pools
 
-    private func play(_ cue: Cue, microPitchVariance: Bool = false) {
+    private func play(
+        _ cue: Cue,
+        microPitchVariance: Bool = false,
+        rateOverride: Float? = nil,
+        volumeScale: Float = 1.0
+    ) {
         guard isSoundEnabled else { return }
         if pools[cue] == nil {
             loadPool(for: cue)
         }
-        pools[cue]?.playNext(microPitchVariance: microPitchVariance)
+        pools[cue]?.playNext(
+            microPitchVariance: microPitchVariance,
+            rateOverride: rateOverride,
+            volumeScale: volumeScale
+        )
     }
 
     private func configureAudioSession() {
@@ -203,7 +270,7 @@ final class SoundEngine: ObservableObject {
         }
 
         if !players.isEmpty {
-            pools[cue] = PlayerPool(players: players)
+            pools[cue] = PlayerPool(players: players, baseVolume: cue.volume)
         }
     }
 

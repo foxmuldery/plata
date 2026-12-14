@@ -31,6 +31,9 @@ final class HapticEngine: ObservableObject {
         case superSnapDiskConfirm
         case superSnapBlurWarning
         case superSnapRollRewind
+        case counterResetSnap
+        case screwCapPopOff
+        case screwCapSeatLock
     }
 
     @Published var isHapticsEnabled: Bool {
@@ -61,6 +64,7 @@ final class HapticEngine: ObservableObject {
     private var activeTask: Task<Void, Never>?
     /// Angular-velocity throttle (>= 22ms) to prevent Pacinian corpuscle numbness during fast 120Hz wheel spins.
     private var lastDialTickTime: CFTimeInterval = 0
+    private var lastScrewTickTime: CFTimeInterval = 0
 
     private init() {
         let stored = UserDefaults.standard.object(forKey: Self.hapticsEnabledKey) as? Bool
@@ -221,6 +225,80 @@ final class HapticEngine: ObservableObject {
         guard isHapticsEnabled else { return }
         if !playPattern(.superSnapRollRewind) {
             notificationGen.notificationOccurred(.success)
+        }
+    }
+
+    // MARK: - QuickSnap Mechanical Counter Reset & M3 Helical Screw-Thread Haptics
+
+    /// Crisp spring-flyback odometer teeth + brass stop-pin snap when QuickSnap counter resets to `00`.
+    func counterReset(fromCount: Int) {
+        guard isHapticsEnabled else { return }
+        if fromCount > 0 {
+            if !playPattern(.counterResetSnap) {
+                rigidImpact.impactOccurred(intensity: 0.88)
+                rigidImpact.prepare()
+            }
+        } else {
+            if !playPattern(.vernierZeroDetent) {
+                mediumImpact.impactOccurred(intensity: 0.78)
+                mediumImpact.prepare()
+            }
+        }
+    }
+
+    /// Tactile M3 helical metal screw-thread step: short textured micro-friction buzz + sharp metallic thread ridge
+    /// with realistic torque curve (breakaway resistance when unscrewing; seating torque ramp when tightening).
+    func screwThreadStep(progress: Float, tightening: Bool) {
+        guard isHapticsEnabled else { return }
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - lastScrewTickTime >= 0.024 else { return }
+        lastScrewTickTime = now
+
+        let p = min(max(progress, 0.0), 1.0)
+        // Torque curve: unscrewing starts snug then eases; tightening glides then ramps snug on final turn.
+        let ridgeIntensity: Float = tightening
+            ? (0.40 + 0.36 * p * p)
+            : (0.64 - 0.26 * p)
+        let frictionIntensity: Float = tightening
+            ? (0.20 + 0.20 * p)
+            : (0.34 - 0.14 * p)
+        let sharpness: Float = tightening ? (0.88 + 0.08 * p) : (0.94 - 0.08 * p)
+
+        if supportsCoreHaptics {
+            if !isEngineRunning || engine == nil { startEngineIfNeeded() }
+            if let engine, isEngineRunning,
+               let pattern = makePattern([
+                   continuous(at: 0.0, duration: 0.026, intensity: frictionIntensity, sharpness: 0.90),
+                   transient(at: 0.004, intensity: ridgeIntensity, sharpness: sharpness)
+               ]) {
+                do {
+                    let player = try engine.makePlayer(with: pattern)
+                    try player.start(atTime: CHHapticTimeImmediate)
+                    return
+                } catch {
+                    isEngineRunning = false
+                }
+            }
+        }
+        rigidImpact.impactOccurred(intensity: CGFloat(ridgeIntensity))
+        rigidImpact.prepare()
+    }
+
+    /// Clean thread-exit release pop when soft-shutter cap finishes unscrewing.
+    func screwCapPopOff() {
+        guard isHapticsEnabled else { return }
+        if !playPattern(.screwCapPopOff) {
+            mediumImpact.impactOccurred(intensity: 0.82)
+            mediumImpact.prepare()
+        }
+    }
+
+    /// Authoritative metal bottom-out & final snug torque lock when screwing soft-shutter cap back on.
+    func screwCapSeatLock() {
+        guard isHapticsEnabled else { return }
+        if !playPattern(.screwCapSeatLock) {
+            rigidImpact.impactOccurred(intensity: 0.96)
+            rigidImpact.prepare()
         }
     }
 
@@ -449,6 +527,25 @@ final class HapticEngine: ObservableObject {
         patterns[.superSnapRollRewind] = makePattern([
             continuous(at: 0.0, duration: 0.180, intensity: 0.65, sharpness: 0.30),
             transient(at: 0.260, intensity: 0.95, sharpness: 0.25)
+        ])
+
+        // 11. QuickSnap mechanical odometer spring-flyback reset + brass stop-pin clack
+        patterns[.counterResetSnap] = makePattern([
+            transient(at: 0.000, intensity: 0.42, sharpness: 0.92),
+            transient(at: 0.023, intensity: 0.48, sharpness: 0.93),
+            transient(at: 0.046, intensity: 0.54, sharpness: 0.94),
+            transient(at: 0.080, intensity: 0.90, sharpness: 0.84)
+        ])
+
+        // 12. QuickSnap M3 cap thread-exit release pop vs solid bottom-out seat lock
+        patterns[.screwCapPopOff] = makePattern([
+            transient(at: 0.000, intensity: 0.72, sharpness: 0.88),
+            transient(at: 0.044, intensity: 0.44, sharpness: 0.68)
+        ])
+        patterns[.screwCapSeatLock] = makePattern([
+            transient(at: 0.000, intensity: 0.62, sharpness: 0.86),
+            transient(at: 0.036, intensity: 0.98, sharpness: 0.92),
+            continuous(at: 0.052, duration: 0.034, intensity: 0.34, sharpness: 0.62)
         ])
     }
 

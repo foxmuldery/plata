@@ -350,80 +350,77 @@ inline float latheBrushedFactor(float2 d, float radius, float twistRad, float li
     float dGlass = sdRoundBox(dPos, openHalf, rGlass);
     if (dGlass >= 0.5f) { return half4(0.0h); }
 
-    float insideAA = 1.0f - smoothstep(-0.8f, 0.35f, dGlass);
-    float distIn = max(0.0f, -dGlass); // inward distance in pt from inner metal baffle rim
+    float insideAA = 1.0f - smoothstep(-0.9f, 0.35f, dGlass);
+    float distIn = max(0.0f, -dGlass); // physical pt inward from inner anodized metal baffle
     float tight = min(openingRect.z, openingRect.w);
-    float2 p = dPos / openHalf;        // [-1, 1] normalized lens plane coordinates
-    float pr = length(p);
-    float g = clamp(gain, 0.45f, 1.0f);
+    float g = clamp(gain, 0.55f, 1.0f);
 
-    // 1. DEEP RECESSED BAFFLE DROP SHADOW (seats the glass physically BELOW the metal bezel!)
+    // Physical distances in pt from each of the 4 glass walls (aspect-invariant for 2:3 & 3:2!)
     float dTop   = max(0.0f, position.y - openingRect.y);
     float dBot   = max(0.0f, (openingRect.y + openingRect.w) - position.y);
     float dLeft  = max(0.0f, position.x - openingRect.x);
     float dRight = max(0.0f, (openingRect.x + openingRect.z) - position.x);
 
-    float shTop   = exp(-dTop / 8.0f) * 0.42f;
-    float shLeft  = exp(-dLeft / 6.5f) * 0.32f;
-    float shBot   = exp(-dBot / 4.2f) * 0.18f;
-    float shRight = exp(-dRight / 4.2f) * 0.16f;
-    // Crisp contact occlusion groove right where glass edge seats into anodized bezel
-    float seatCrevice = exp(-distIn / 1.15f) * 0.38f;
-    // Gentle corner optical barrel depth (4 corners slightly deeper, straight sides & center completely clean!)
-    float cornerMaskAll = smoothstep(0.32f, 0.90f, abs(p.x) * abs(p.y) * 1.48f);
-    float cornerVig = smoothstep(0.82f, 1.38f, pr) * 0.22f;
-    float darkAlpha = clamp(max(max(shTop, shLeft), max(shBot, shRight)) + seatCrevice * 0.48f + cornerVig, 0.0f, 0.68f);
+    // 1. CRISP RECESSED GLASS-SEAT CREVICE (seats glass cleanly below metal rim WITHOUT muddying the bright AR corners!)
+    float seatCrevice = exp(-distIn / 2.2f) * 0.34f;
+    float topOverhang  = exp(-dTop / 5.5f) * 0.14f;
+    float leftOverhang = exp(-dLeft / 5.0f) * 0.10f;
+    float botOverhang  = exp(-dBot / 3.8f) * 0.08f;
+    float rightOverhang = exp(-dRight / 3.8f) * 0.08f;
+    float darkAlpha = clamp(seatCrevice + max(max(topOverhang, leftOverhang), max(botOverhang, rightOverhang)) * 0.65f, 0.0f, 0.44f);
 
-    // 2. TRUE 3D CONCAVE SPHERICAL MENISCUS LENS NORMAL FIELD
-    float bowlCurve = 0.55f;
-    float2 lensSlope = -p * (bowlCurve * (0.45f + 0.55f * smoothstep(0.25f, 1.0f, pr)));
-    float nz = sqrt(max(0.20f, 1.0f - dot(lensSlope, lensSlope)));
-    float3 Nlens = normalize(float3(lensSlope.x, lensSlope.y, nz));
-    float3 V = float3(0.0f, 0.0f, 1.0f);
-    float3 Lkey = normalize(float3(-0.52f + tiltX * 0.30f, -0.60f, 0.61f));
-    float3 R = reflect(-V, Nlens);
+    // 2. UPPER-LEFT LUMINOUS CURVED MENISCUS REFLECTION (soft rose-magenta rim -> pearl curve -> whisper emerald inner trail)
+    // Exact physical coordinates relative to UL glass corner in units of `tight`
+    float2 ulPt = float2(dLeft, dTop) / max(tight, 48.0f);
+    float ulR = length(ulPt);
+    // Soft curved studio-window crescent wrapping smoothly around the UL corner (~42% across top & ~36% down left)
+    float ulOuterLip = smoothstep(0.8f, 3.8f, distIn);
+    float ulDiagShift = (ulPt.x * 0.80f + ulPt.y * 1.12f) - (0.34f + tiltX * 0.045f);
+    // Smooth concave curved cutoff (real optical glass meniscus reflection edge: crisp yet silky, never foggy!)
+    float ulBow = ulDiagShift + 0.28f * pow(ulPt.x * 0.90f - ulPt.y, 2.0f);
+    float ulVeilMask = ulOuterLip
+                     * (1.0f - smoothstep(-0.015f, 0.095f, ulBow))
+                     * exp(-pow(ulR / 0.48f, 1.75f));
+    // Soft luminous rounded-corner glass bevel highlight hugging the UL curve (silky 3.0pt feather, zero hard wire)
+    float ulCornerProx = exp(-pow(length(float2(dLeft, dTop)) / (tight * 0.30f), 1.85f));
+    float ulRimGlow = exp(-pow((distIn - 3.6f) / 3.0f, 2.0f)) * ulCornerProx * ulOuterLip;
 
-    float rimZone = smoothstep(0.76f, 1.18f, pr);
-    float fresnel = pow(1.0f - max(dot(Nlens, V), 0.0f), 2.3f);
+    // Rose-magenta -> pearl -> subtle emerald-mint AR gradient matching authentic multi-coated eyepiece glass
+    float3 rosePink   = float3(0.97f, 0.65f, 0.76f);
+    float3 pearlGlass = float3(0.96f, 0.95f, 0.97f);
+    float3 mintTrail  = float3(0.42f, 0.85f, 0.74f);
+    // Left-edge rose-pink shifting smoothly to top-edge luminous pearl & inner-edge emerald-mint!
+    float ulEdgeBlend = smoothstep(0.02f, 0.28f, ulPt.x - ulPt.y * 0.45f);
+    float ulTrailBand = exp(-pow((ulBow - 0.015f) / 0.085f, 2.0f)) * ulOuterLip * exp(-pow(ulR / 0.50f, 1.75f));
+    float3 ulTint = mix(rosePink, pearlGlass, ulEdgeBlend * 0.52f);
+    float3 ulCol = ulTint * (ulVeilMask * 0.215f + ulRimGlow * 0.135f) * g
+                 + mintTrail * (ulTrailBand * 0.088f) * g;
 
-    // 3. SUBTLE CORNER-WEIGHTED GLASS REFRACTION BEVEL (NOT a full-perimeter bright ring — whispers cleanly at the 4 corners!)
+    // 3. LOWER-RIGHT CURVED WARM AMBER-GOLD -> ROSE -> JADE INTERNAL GLASS FILLET GLOW (hugs exact rounded-rect LR corner!)
+    float lrApexDist = length(float2(dRight, dBot));
+    float lrCornerMask = exp(-pow(lrApexDist / (tight * 0.23f), 2.0f));
+    float lrEdgeMask = smoothstep(0.8f, 3.6f, distIn) * exp(-pow((distIn - 4.8f) / 5.2f, 2.0f));
+    float lrSoftBloom = smoothstep(1.5f, 6.0f, distIn) * exp(-pow(lrApexDist / (tight * 0.19f), 1.75f));
+
+    float3 warmAmber = float3(0.99f, 0.68f, 0.43f);
+    float3 softRose  = float3(0.94f, 0.60f, 0.68f);
+    float3 softJade  = float3(0.44f, 0.84f, 0.74f);
+    float lrPhase = clamp((lrApexDist / max(tight * 0.23f, 24.0f)) - tiltX * 0.12f, 0.0f, 1.0f);
+    float3 lrTint = mix(warmAmber, mix(softRose, softJade, smoothstep(0.32f, 0.88f, lrPhase)), smoothstep(0.24f, 0.82f, lrPhase));
+    float3 lrCol = lrTint * (lrCornerMask * lrEdgeMask * 0.285f + lrSoftBloom * 0.098f) * g;
+
+    // 4. ULTRA-CLEAN CRYSTAL RIM WHISPER ON OPPOSITE CORNERS (keeps UR & LL 98% crystal clear just like real optics)
     float2 gOut = gradRoundBox(dPos, openHalf, rGlass);
-    float edgeBand = exp(-pow((distIn - 1.8f) / 0.95f, 2.0f));
-    // Strongest at the 4 curved corners, fading nearly to zero along the 4 straight edges!
-    float cornerRimGate = 0.10f + 0.90f * cornerMaskAll;
-    float lowerRightCatch = smoothstep(-0.10f, 0.85f, dot(gOut, normalize(float2(0.55f - tiltX * 0.22f, 0.82f))));
-    float upperLeftCatch  = smoothstep(0.20f, 0.92f, dot(gOut, normalize(float2(-0.62f + tiltX * 0.20f, -0.78f))));
-    float3 thickGlassRim = float3(0.86f, 0.95f, 1.00f) * (edgeBand * cornerRimGate * (0.14f * lowerRightCatch + 0.09f * upperLeftCatch) * g);
-    float innerRefractLine = exp(-pow((distIn - 3.6f) / 0.72f, 2.0f)) * cornerMaskAll * lowerRightCatch * 0.055f * g;
-    thickGlassRim += float3(0.76f, 0.91f, 1.00f) * innerRefractLine;
+    float cornerFillet = smoothstep(0.10f, 0.65f, abs(gOut.x * gOut.y) * 2.15f);
+    float subtleCrystalRim = exp(-pow((distIn - 1.6f) / 1.4f, 2.0f)) * cornerFillet * 0.032f * g;
+    float3 crystalRimCol = float3(0.86f, 0.92f, 0.96f) * subtleCrystalRim;
 
-    // 4. WHISPER-LIGHT CURVED MENISCUS REFLECTION CONFINED TO CORNERS
-    float2 ulFocus = float2(-1.14f + tiltX * 0.14f, -1.18f);
-    float ulDist = length((p - ulFocus) * float2(0.88f, 1.02f));
-    float ulCornerMask = smoothstep(0.42f, 0.98f, -(p.x * 0.65f + p.y * 0.75f)) * cornerMaskAll;
-    float ulArc = smoothstep(0.72f, 0.48f, ulDist) * smoothstep(0.26f, 0.48f, ulDist);
-    float ulMeniscus = ulArc * ulCornerMask * (0.065f * g);
-    float ulGlint = exp(-pow((ulDist - 0.46f) / 0.062f, 2.0f)) * ulCornerMask * (0.085f * g);
-    float3 meniscusCol = float3(0.93f, 0.97f, 1.00f) * (ulMeniscus + ulGlint);
-
-    // 5. SUBTLE 4-CORNER MULTI-COATED AR INTERFERENCE SHEEN (gentle optical elegance, strongest in corners!)
-    float concaveSpec = pow(max(dot(R, Lkey), 0.0f), 6.5f) * rimZone * cornerMaskAll * 0.11f * g;
-    float3 arTintUL = mix(float3(0.95f, 0.40f, 0.70f), float3(0.32f, 0.88f, 0.75f), smoothstep(0.78f, 1.20f, pr));
-    float3 arTintLR = mix(float3(0.34f, 0.86f, 0.76f), float3(1.00f, 0.68f, 0.38f), smoothstep(0.80f, 1.22f, pr));
-    float3 arTintURLL = float3(0.42f, 0.76f, 0.96f); // ultra-delicate cool sapphire whisper on opposite two corners
-    float ulCorner = smoothstep(0.44f, 0.98f, -p.x) * smoothstep(0.44f, 0.98f, -p.y);
-    float lrCorner = smoothstep(0.42f, 0.98f,  p.x) * smoothstep(0.42f, 0.98f,  p.y);
-    float urCorner = smoothstep(0.48f, 0.99f,  p.x) * smoothstep(0.48f, 0.99f, -p.y);
-    float llCorner = smoothstep(0.48f, 0.99f, -p.x) * smoothstep(0.48f, 0.99f,  p.y);
-    float arArcUL = exp(-pow((pr - 1.06f + tiltX * 0.05f) / 0.12f, 2.0f)) * ulCorner * 0.105f * g;
-    float arArcLR = exp(-pow((pr - 1.04f - tiltX * 0.05f) / 0.13f, 2.0f)) * lrCorner * 0.120f * g;
-    float arArcOpp = exp(-pow((pr - 1.08f) / 0.11f, 2.0f)) * (urCorner + llCorner) * 0.055f * g;
-    float3 arCol = arTintUL * arArcUL + arTintLR * (arArcLR + concaveSpec * 0.70f) + arTintURLL * arArcOpp + float3(0.88f, 0.95f, 1.00f) * (concaveSpec * 0.32f * fresnel);
-
-    // Combine optical light reflections cleanly (premultiplied source-over: darkens baffle shadows AND adds crisp glass sheen!)
-    float3 lightRGB = clamp(thickGlassRim + meniscusCol + arCol, 0.0f, 0.85f);
+    // Premultiplied source-over: crisp recessed metal seat + luminous translucent multi-coated glass reflections!
+    float3 lightRGB = clamp(ulCol + lrCol + crystalRimCol, 0.0f, 0.65f);
     float lightLuma = max(lightRGB.r, max(lightRGB.g, lightRGB.b));
-    float outAlpha = clamp(darkAlpha + lightLuma * (1.0f - darkAlpha * 0.55f), 0.0f, 0.92f) * insideAA;
+    // Reduce dark shadow slightly where luminous glass reflection sits so reflections stay airy & never muddy!
+    float effectiveDark = darkAlpha * (1.0f - clamp(lightLuma * 1.4f, 0.0f, 0.55f));
+    float outAlpha = clamp(effectiveDark + lightLuma * 0.92f, 0.0f, 0.72f) * insideAA;
     return half4(half3(lightRGB * insideAA), half(outAlpha));
 }
 
