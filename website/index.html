@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-Hans">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Ag47 — 本地成像的黑白相机与独立机械暗房</title>
-  <meta name="description" content="Ag47：零广告、零订阅、纯离线黑白胶片相机与独立机械银盐暗房（iOS / Android）。" />
+  <title>Ag47 — 纯离线黑白相机与独立机械暗房</title>
+  <meta name="description" content="Ag47：100% 本地离线、零广告、零订阅、纯离线黑白胶片相机与独立机械银盐暗房（iOS / Android）。" />
   <meta name="theme-color" content="#F4F3EE" />
   <link rel="canonical" href="https://ag47.foxlaoy.com/" />
   <meta property="og:site_name" content="Ag47" />
-  <meta property="og:title" content="Ag47 — 本地成像的黑白相机与独立机械暗房" />
-  <meta property="og:description" content="光影落纸，只留银盐。零广告、零订阅的黑白胶片相机与机械暗房。" />
+  <meta property="og:title" content="Ag47 — 纯离线黑白相机与独立机械暗房" />
+  <meta property="og:description" content="光影落纸，只留银盐。100% 本地离线、零广告、零订阅的黑白胶片相机与机械暗房。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ag47.foxlaoy.com/" />
   <meta property="og:image" content="https://ag47.foxlaoy.com/assets/arch.jpg" />
@@ -19,7 +19,7 @@
   <meta property="og:locale:alternate" content="en_US" />
   <meta property="og:locale:alternate" content="ja_JP" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Ag47 — 本地成像的黑白相机与独立机械暗房" />
+  <meta name="twitter:title" content="Ag47 — 纯离线黑白相机与独立机械暗房" />
   <meta name="twitter:description" content="光影落纸，只留银盐。100% 本地离线黑白相机与独立机械暗房。" />
   <meta name="twitter:image" content="https://ag47.foxlaoy.com/assets/arch.jpg" />
   <link rel="icon" type="image/png" href="assets/ag47-logo.png" />
@@ -165,28 +165,44 @@
     .top-right {
       display: flex;
       align-items: center;
-      gap: 22px;
+      gap: 16px;
     }
 
-    .lang-group {
+    .language-picker {
+      position: relative;
       display: inline-flex;
       align-items: center;
-      gap: 10px;
+      flex: none;
     }
 
-    .lang-btn {
-      background: none;
-      border: none;
-      padding: 4px 2px;
-      font-size: 12px;
-      color: var(--ink-3);
+    .language-icon {
+      position: absolute;
+      inset-inline-start: 8px;
+      color: var(--ink);
+      pointer-events: none;
+    }
+
+    .language-select {
+      min-inline-size: 0;
+      max-inline-size: 100%;
+      min-block-size: 36px;
+      padding: 4px 5px;
+      padding-inline-start: 29px;
+      border: 1px solid var(--line-strong);
+      background: var(--paper);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
       cursor: pointer;
-      border-bottom: 1px solid transparent;
-      transition: color 160ms var(--ease), border-color 160ms var(--ease);
     }
 
-    .lang-btn:hover { color: var(--ink); }
-    .lang-btn.active { color: var(--ink); border-bottom-color: var(--ink); }
+    [dir="rtl"] .scroll-progress { transform-origin: right center; }
+    [lang="ar"] .chapter-heading,
+    [lang="ar"] .hero-title { letter-spacing: normal; }
+    [lang="zh-Hant"] {
+      --font-sans: "PingFang TC", "Microsoft JhengHei", "Inter", sans-serif;
+      --font-serif: "Songti TC", "PMingLiU", "Newsreader", serif;
+    }
 
     .top-cta {
       background: none;
@@ -418,14 +434,14 @@
 
     .ethos-item {
       padding: 8px clamp(18px, 2vw, 26px);
-      border-right: 1px solid var(--line);
+      border-inline-end: 1px solid var(--line);
       min-width: 0;
       display: flex;
       flex-direction: column;
     }
 
-    .ethos-item:first-child { padding-left: 0; }
-    .ethos-item:last-child { padding-right: 0; border-right: none; }
+    .ethos-item:first-child { padding-inline-start: 0; }
+    .ethos-item:last-child { padding-inline-end: 0; border-inline-end: none; }
 
     .ethos-icon {
       width: 22px;
@@ -682,7 +698,7 @@
       background: none;
       border: none;
       padding: 0 0 14px;
-      text-align: left;
+      text-align: start;
       cursor: pointer;
       border-bottom: 1px solid var(--line);
       transition: border-color 180ms var(--ease);
@@ -1023,6 +1039,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 12px;
       margin-bottom: 22px;
     }
 
@@ -1059,6 +1076,14 @@
       color: var(--ink-3);
     }
 
+    .dl-links {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      text-align: end;
+    }
+
     .dl-foot {
       font-size: 11.5px;
       color: var(--ink-3);
@@ -1087,13 +1112,9 @@
 
     .buy-actions {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr;
       gap: 10px;
       margin-bottom: 10px;
-    }
-
-    @media (max-width: 520px) {
-      .buy-actions { grid-template-columns: 1fr; }
     }
 
     .buy-btn {
@@ -1160,7 +1181,7 @@
       margin-top: 10px;
       padding: 10px 12px;
       background: var(--paper-soft);
-      border-left: 2px solid var(--seal);
+      border-inline-start: 2px solid var(--seal);
       font-size: 12px;
       color: var(--ink-2);
       line-height: 1.6;
@@ -1201,6 +1222,8 @@
       background: var(--paper-card);
       border: 1px solid var(--line-strong);
     }
+
+    [dir="rtl"] .redeem-input:placeholder-shown { text-align: right; }
 
     .redeem-submit {
       appearance: none;
@@ -1272,8 +1295,8 @@
       .hero-spread { grid-template-columns: 1fr; gap: 40px; }
       .ethos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .ethos-item { padding: 28px 24px; border-bottom: 1px solid var(--line); }
-      .ethos-item:nth-child(odd) { padding-left: 0; }
-      .ethos-item:nth-child(even) { padding-right: 0; border-right: none; }
+      .ethos-item:nth-child(odd) { padding-inline-start: 0; }
+      .ethos-item:nth-child(even) { padding-inline-end: 0; border-inline-end: none; }
       .ethos-item:nth-last-child(-n+2) { border-bottom: none; }
       .specimen-stage { grid-template-columns: 1fr; gap: 44px; }
       .specimen-preview { position: static; }
@@ -1288,7 +1311,8 @@
     }
 
     @media (max-width: 640px) {
-      .topbar-inner { height: 60px; }
+      .topbar-inner { height: 60px; gap: 8px; }
+      .top-right { gap: 8px; }
       .top-cta { padding: 6px 12px; font-size: 12px; }
       .hero { padding: 28px 0 60px; }
       .hero-emblem-row { margin-bottom: 20px; }
@@ -1296,13 +1320,20 @@
       .ethos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .ethos-item,
       .ethos-item:nth-child(odd),
-      .ethos-item:nth-child(even) { padding: 20px 14px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-      .ethos-item:nth-child(odd) { padding-left: 0; }
-      .ethos-item:nth-child(even) { padding-right: 0; border-right: none; }
+      .ethos-item:nth-child(even) { padding: 20px 14px; border-inline-end: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+      .ethos-item:nth-child(odd) { padding-inline-start: 0; }
+      .ethos-item:nth-child(even) { padding-inline-end: 0; border-inline-end: none; }
       .ethos-item:nth-last-child(-n+2) { border-bottom: none; }
       .filters-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .pledge-row { grid-template-columns: 1fr; gap: 6px; padding: 20px 0; }
       .device-trigger { max-width: 236px; }
+    }
+
+    @media (max-width: 360px) {
+      .topbar .container { padding-inline: 16px; }
+      .topbar .brand { gap: 6px; }
+      .top-cta { padding-inline: 8px; }
+      [dir="rtl"] .language-select { max-inline-size: 108px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1320,7 +1351,7 @@
         <span>Ag47</span>
       </a>
 
-      <nav class="chapters" aria-label="章节导航">
+      <nav class="chapters" data-i18n-label="nav_label" aria-label="章节导航">
         <a href="#prologue" data-i18n="nav_1">序</a>
         <a href="#ethos" data-i18n="nav_2">念</a>
         <a href="#instrument" data-i18n="nav_3">器</a>
@@ -1330,11 +1361,34 @@
       </nav>
 
       <div class="top-right">
-        <div class="lang-group" role="group" aria-label="Language">
-          <button class="lang-btn active" type="button" data-lang="zh">中</button>
-          <button class="lang-btn" type="button" data-lang="en">EN</button>
-          <button class="lang-btn" type="button" data-lang="ja">日</button>
-        </div>
+        <label class="language-picker">
+          <svg class="language-icon" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <ellipse cx="12" cy="12" rx="4" ry="9" />
+            <path d="M3 12h18" />
+          </svg>
+          <select id="languageSelect" class="language-select" data-i18n-label="language" aria-label="语言 / Language">
+            <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+            <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+            <option value="en" lang="en">English</option>
+            <option value="ja" lang="ja">日本語</option>
+            <option value="ko" lang="ko">한국어</option>
+            <option value="de" lang="de">Deutsch</option>
+            <option value="fr" lang="fr">Français</option>
+            <option value="es" lang="es">Español</option>
+            <option value="it" lang="it">Italiano</option>
+            <option value="pt" lang="pt">Português</option>
+            <option value="ru" lang="ru">Русский</option>
+            <option value="tr" lang="tr">Türkçe</option>
+            <option value="th" lang="th">ไทย</option>
+            <option value="id" lang="id">Indonesia</option>
+            <option value="vi" lang="vi">Tiếng Việt</option>
+            <option value="nl" lang="nl">Nederlands</option>
+            <option value="pl" lang="pl">Polski</option>
+            <option value="sv" lang="sv">Svenska</option>
+            <option value="ar" lang="ar">العربية</option>
+          </select>
+        </label>
         <button id="openDlTop" class="top-cta" type="button" data-i18n="cta">获取 Ag47</button>
       </div>
     </div>
@@ -1349,11 +1403,11 @@
           <div class="hero-copy">
             <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span data-i18n="ch1">01  序</span></div>
             <div class="hero-emblem-row">
-              <img class="hero-logo" src="assets/ag47-logo.png" alt="Ag47 定稿徽章" width="56" height="56" />
+              <img class="hero-logo" src="assets/ag47-logo.png" alt="" width="56" height="56" />
               <span class="hero-brand-name">Ag47</span>
             </div>
             <h1 class="hero-title" data-i18n="hero_title">光影落纸，<br />只留银盐。</h1>
-            <p class="hero-line" data-i18n="hero_line">本地成像的黑白相机，与独立机械暗房。</p>
+            <p class="hero-line" data-i18n="hero_line">纯离线黑白相机，与独立机械暗房。</p>
             <div class="hero-actions">
               <button id="openDlHero" class="btn-ink" type="button" data-i18n="cta">获取 Ag47</button>
               <a href="#ethos" class="link-quiet" data-i18n="hero_read">翻阅画册</a>
@@ -1362,7 +1416,7 @@
 
           <figure class="hero-plate">
             <div class="hero-frame">
-              <img id="heroPlateImg" src="assets/arch.jpg" data-ag47-src="assets/arch.jpg" data-ag47-stock="MONO125" data-ag47-filter="UV" data-ag47-w="1280" data-ag47-h="960" alt="Ag47 黑白建筑银盐摄影" width="1440" height="960" fetchpriority="high" />
+              <img id="heroPlateImg" src="assets/arch.jpg" data-ag47-src="assets/arch.jpg" data-ag47-stock="MONO125" data-ag47-filter="UV" data-ag47-w="1280" data-ag47-h="960" data-i18n-alt="hero_alt" alt="Ag47 黑白建筑银盐摄影" width="1440" height="960" fetchpriority="high" />
             </div>
             <figcaption class="plate-caption tnum">
               <span>MONO 125</span>
@@ -1418,9 +1472,9 @@
         <div class="bench-diptych">
           <article class="bench-card">
             <div class="bench-visual">
-              <button class="device-trigger" type="button" data-zoom-src="assets/screens/camera.jpg" data-zoom-cap="一 · A 面快拍相机" data-zoom-device="1">
+              <button class="device-trigger" type="button" data-zoom-src="assets/screens/camera.jpg" data-zoom-title="b1_t" data-zoom-device="1">
                 <div class="device-shell">
-                  <img src="assets/screens/camera.jpg" alt="Ag47 A 面黑白快拍相机实机界面" width="718" height="1560" />
+                  <img src="assets/screens/camera.jpg" data-i18n-alt="b1_t" alt="Ag47 A 面黑白快拍相机实机界面" width="718" height="1560" />
                 </div>
               </button>
             </div>
@@ -1436,9 +1490,9 @@
 
           <article class="bench-card">
             <div class="bench-visual">
-              <button class="device-trigger" type="button" data-zoom-src="assets/screens/cabinet.jpg" data-zoom-cap="二 · 胡桃木陈列柜" data-zoom-device="1">
+              <button class="device-trigger" type="button" data-zoom-src="assets/screens/cabinet.jpg" data-zoom-title="b2_t" data-zoom-device="1">
                 <div class="device-shell">
-                  <img src="assets/screens/cabinet.jpg" alt="Ag47 胡桃木胶卷与滤镜陈列柜实机界面" width="718" height="1560" />
+                  <img src="assets/screens/cabinet.jpg" data-i18n-alt="b2_t" alt="Ag47 胡桃木胶卷与滤镜陈列柜实机界面" width="718" height="1560" />
                 </div>
               </button>
             </div>
@@ -1454,9 +1508,9 @@
 
           <article class="bench-card">
             <div class="bench-visual">
-              <button class="device-trigger" type="button" data-zoom-src="assets/screens/darkroom.jpg" data-zoom-cap="三 · B 面机械暗房" data-zoom-device="1">
+              <button class="device-trigger" type="button" data-zoom-src="assets/screens/darkroom.jpg" data-zoom-title="b3_t" data-zoom-device="1">
                 <div class="device-shell">
-                  <img src="assets/screens/darkroom.jpg" alt="Ag47 B 面独立机械银盐暗房与 R1–R3 快捷调色卡" width="718" height="1560" />
+                  <img src="assets/screens/darkroom.jpg" data-i18n-alt="b3_t" alt="Ag47 B 面独立机械银盐暗房与 R1–R3 快捷调色卡" width="718" height="1560" />
                 </div>
               </button>
             </div>
@@ -1472,9 +1526,9 @@
 
           <article class="bench-card">
             <div class="bench-visual">
-              <button class="device-trigger" type="button" data-zoom-src="assets/screens/printroom.jpg" data-zoom-cap="四 · C 面装裱打印室" data-zoom-device="1">
+              <button class="device-trigger" type="button" data-zoom-src="assets/screens/printroom.jpg" data-zoom-title="b4_t" data-zoom-device="1">
                 <div class="device-shell">
-                  <img src="assets/screens/printroom.jpg" alt="Ag47 C 面画廊装裱打印室实机界面" width="718" height="1560" />
+                  <img src="assets/screens/printroom.jpg" data-i18n-alt="b4_t" alt="Ag47 C 面画廊装裱打印室实机界面" width="718" height="1560" />
                 </div>
               </button>
             </div>
@@ -1504,15 +1558,15 @@
           <div class="specimen-preview">
             <div class="preview-mount">
               <div id="specimenAperture" class="preview-aperture">
-                <img id="specimenImg" src="assets/arch.jpg" alt="Ag47 胶卷与滤镜实时影调预览" width="1440" height="960" />
+                <img id="specimenImg" src="assets/arch.jpg" data-i18n-alt="specimen_alt" alt="Ag47 胶卷与滤镜实时影调预览" width="1440" height="960" />
                 <canvas id="specimenCanvas" class="specimen-canvas" width="1280" height="960" aria-hidden="true"></canvas>
               </div>
               <div class="preview-meta tnum">
-                <span id="specimenReadout" class="preview-recipe">MONO 125 / UV</span>
+                <span id="specimenReadout" dir="ltr" class="preview-recipe">MONO 125 / UV</span>
                 <span id="specimenMood" class="film-mood">裸硅微雕 · 油润灰阶</span>
               </div>
               <div class="preview-controls">
-                <div class="sample-tabs" role="tablist" aria-label="切换样片">
+                <div class="sample-tabs" role="tablist" data-i18n-label="specimen_alt" aria-label="切换样片">
                   <button class="sample-tab active" type="button" data-sample="arch" data-i18n="s_arch">建筑</button>
                   <button class="sample-tab" type="button" data-sample="craftsman" data-i18n="s_craft">匠人</button>
                   <button class="sample-tab" type="button" data-sample="botanical" data-i18n="s_bot">蕨影</button>
@@ -1547,9 +1601,9 @@
         <p class="prints-verse" data-i18n="prints_verse">在暗房克制雕琢，<br />只为日光下经得起凝视。</p>
 
         <div class="prints-gallery">
-          <figure class="print-work w1" data-zoom-src="assets/arch.jpg" data-zoom-cap="光影阶梯 · MONO 125 / R25" data-zoom-tone="tone-mono">
+          <figure class="print-work w1" data-zoom-src="assets/arch.jpg" data-zoom-title="pr1_t" data-zoom-film="MONO 125 / R25" data-zoom-tone="tone-mono">
             <div class="print-mat">
-              <img class="tone-mono" src="assets/arch.jpg" data-ag47-src="assets/arch.jpg" data-ag47-stock="MONO125" data-ag47-filter="R25" data-ag47-w="1440" data-ag47-h="960" alt="黑白建筑光影阶梯" width="1440" height="960" loading="lazy" />
+              <img class="tone-mono" src="assets/arch.jpg" data-ag47-src="assets/arch.jpg" data-ag47-stock="MONO125" data-ag47-filter="R25" data-ag47-w="1440" data-ag47-h="960" data-i18n-alt="pr1_t" alt="黑白建筑光影阶梯" width="1440" height="960" loading="lazy" />
               <figcaption class="print-foot tnum">
                 <span class="print-title" data-i18n="pr1_t">光影阶梯</span>
                 <span>MONO 125 / R25</span>
@@ -1557,9 +1611,9 @@
             </div>
           </figure>
 
-          <figure class="print-work w2" data-zoom-src="assets/craftsman.jpg" data-zoom-cap="旧城晚照 · GRIT 3200 / BM" data-zoom-tone="tone-grit">
+          <figure class="print-work w2" data-zoom-src="assets/craftsman.jpg" data-zoom-title="pr2_t" data-zoom-film="GRIT 3200 / BM" data-zoom-tone="tone-grit">
             <div class="print-mat">
-              <img class="tone-grit" src="assets/craftsman.jpg" data-ag47-src="assets/craftsman.jpg" data-ag47-stock="GRIT3200" data-ag47-filter="BM" data-ag47-w="1440" data-ag47-h="960" alt="旧城拱门与工坊人像" width="1440" height="960" loading="lazy" />
+              <img class="tone-grit" src="assets/craftsman.jpg" data-ag47-src="assets/craftsman.jpg" data-ag47-stock="GRIT3200" data-ag47-filter="BM" data-ag47-w="1440" data-ag47-h="960" data-i18n-alt="pr2_t" alt="旧城拱门与工坊人像" width="1440" height="960" loading="lazy" />
               <figcaption class="print-foot tnum">
                 <span class="print-title" data-i18n="pr2_t">旧城晚照</span>
                 <span>GRIT 3200 / BM</span>
@@ -1567,9 +1621,9 @@
             </div>
           </figure>
 
-          <figure class="print-work w3" data-zoom-src="assets/botanical.jpg" data-zoom-cap="红外蕨影 · INFRA 400 / UV" data-zoom-tone="tone-infra">
+          <figure class="print-work w3" data-zoom-src="assets/botanical.jpg" data-zoom-title="pr3_t" data-zoom-film="INFRA 400 / UV" data-zoom-tone="tone-infra">
             <div class="print-mat">
-              <img class="tone-infra" src="assets/botanical.jpg" data-ag47-src="assets/botanical.jpg" data-ag47-stock="INFRA400" data-ag47-filter="UV" data-ag47-w="1440" data-ag47-h="960" alt="720nm 红外蕨叶黑白摄影" width="1440" height="960" loading="lazy" />
+              <img class="tone-infra" src="assets/botanical.jpg" data-ag47-src="assets/botanical.jpg" data-ag47-stock="INFRA400" data-ag47-filter="UV" data-ag47-w="1440" data-ag47-h="960" data-i18n-alt="pr3_t" alt="720nm 红外蕨叶黑白摄影" width="1440" height="960" loading="lazy" />
               <figcaption class="print-foot tnum">
                 <span class="print-title" data-i18n="pr3_t">红外蕨影</span>
                 <span>INFRA 400 / UV</span>
@@ -1600,22 +1654,22 @@
             </div>
             <div class="pledge-row">
               <div class="pledge-key" data-i18n="r3_k">Ag47+ 买断</div>
-              <p class="pledge-val tnum" data-i18n="r3_v">一次买断，价格以所选渠道结账页为准。iOS 通过 App Store 购买，Android 官网直装版通过激活码永久解锁 Ag47+ 全部权益。</p>
+              <p class="pledge-val tnum" data-i18n="r3_v">首发早鸟 $9.99（常规 $14.99），一次买断，彻底零订阅，终身解锁全部胶片、滤镜、无限暗房、个人署名与 M1–M3。</p>
             </div>
             <div class="pledge-row">
-              <div class="pledge-key" data-i18n="r4_k">本地处理</div>
-              <p class="pledge-val" data-i18n="r4_v">照片处理和配方生成在本机完成。更新、激活、续签等操作需要联网。</p>
+              <div class="pledge-key" data-i18n="r4_k">纯离线承诺</div>
+              <p class="pledge-val" data-i18n="r4_v">零账号、零广告、零追踪，底片保险库与离线二维码配方 100% 留存本机。</p>
             </div>
             <div class="pledge-row">
               <div class="pledge-key" data-i18n="r5_k">双端原生</div>
-              <p class="pledge-val" data-i18n="r5_v">iOS 17+ 与 Android 原生管线 1:1 对齐，内置 19 国专业摄影语言。</p>
+              <p class="pledge-val" data-i18n="r5_v">iOS 17+ 与 Android 原生管线 1:1 对齐，内置 19 种专业摄影语言。</p>
             </div>
           </div>
 
           <div class="pledge-actions">
             <button id="openDlBottom" class="btn-ink" type="button" data-i18n="cta">获取 Ag47</button>
             <button id="openRedeemBottom" class="link-quiet" type="button" style="background:none;border:none;border-bottom:1px solid var(--line-strong);padding:0 0 2px;font:inherit;cursor:pointer;" data-i18n="redeem_link">订单领码 / 找回激活码</button>
-            <span class="pledge-meta tnum">Ag47</span>
+            <span class="pledge-meta tnum">Ag47 v2.9.27</span>
           </div>
         </div>
       </div>
@@ -1643,9 +1697,9 @@
   </footer>
 
   <!-- CLEAN ZOOM MODAL -->
-  <div id="zoomModal" class="modal" role="dialog" aria-modal="true" aria-label="大图检视">
+  <div id="zoomModal" class="modal" role="dialog" aria-modal="true" data-i18n-label="zoom_label" aria-label="大图检视">
     <div class="zoom-box">
-      <img id="zoomImg" src="assets/arch.jpg" alt="大图预览" />
+      <img id="zoomImg" src="assets/arch.jpg" data-i18n-alt="zoom_alt" alt="大图预览" />
       <div class="zoom-bar">
         <span id="zoomCap"></span>
         <button id="zoomClose" class="modal-close" type="button" data-i18n="close">关闭</button>
@@ -1654,7 +1708,7 @@
   </div>
 
   <!-- CLEAN DOWNLOAD MODAL -->
-  <div id="dlModal" class="modal" role="dialog" aria-modal="true" aria-label="获取 Ag47">
+  <div id="dlModal" class="modal" role="dialog" aria-modal="true" data-i18n-label="cta" aria-label="获取 Ag47">
     <div class="dl-card">
       <div class="dl-head">
         <div class="brand">
@@ -1663,7 +1717,7 @@
         </div>
         <button id="dlClose" class="modal-close" type="button" data-i18n="close">关闭</button>
       </div>
-      <p class="dl-copy" data-i18n="dl_copy">拍摄和冲印可离线使用。iOS 通过 App Store 购买，Android 官网直装版使用激活码。Google Play 暂未开放购买和恢复。</p>
+      <p class="dl-copy" data-i18n="dl_copy">纯离线、零广告、零订阅。前 3 卷胶片与 4 枚光学滤镜永久免费；Ag47+ 早鸟买断价 $9.99。</p>
       <div class="dl-list">
         <div class="dl-item">
           <div>
@@ -1677,7 +1731,10 @@
             <strong data-i18n="dl_and">Android 官方签名版</strong>
             <span class="tnum">v2.9.27 Build 70 / 16.0 MB</span>
           </div>
-          <a href="support.html" class="link-quiet" data-i18n="dl_verify">校验指纹</a>
+          <div class="dl-links">
+            <a href="https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.27-b70/Ag47-Android-v2.9.27-Build70.apk" class="link-quiet" data-i18n="dl_apk">下载 APK</a>
+            <a href="support.html" class="link-quiet" data-i18n="dl_verify">校验指纹</a>
+          </div>
         </div>
       </div>
 
@@ -1685,8 +1742,7 @@
         <div id="buySectionLabel" class="buy-title">Android 直购版 Ag47+ 永久买断</div>
         <p id="buySectionHint" class="buy-hint">一次付款，彻底零订阅。支持最多 2 台 Android 设备并可自助换绑；14 天无理由退款保障。</p>
         <div class="buy-actions">
-          <button id="buyCnBtn" class="buy-btn buy-btn--ink tnum" type="button">中国大陆早鸟 · $6.99（约 ¥48）</button>
-          <button id="buyGlobalBtn" class="buy-btn tnum" type="button">全球早鸟 · $9.99</button>
+          <button id="buyCheckoutBtn" class="buy-btn buy-btn--ink tnum" type="button">早鸟永久买断 · $9.99</button>
         </div>
         <div class="buy-subrow">
           <button id="buyRedeemToggle" class="buy-text-btn" type="button">已付款？订单号 / 邮箱领码</button>
@@ -1701,10 +1757,10 @@
         <div id="redeemPanel" class="redeem-panel" hidden>
           <p id="redeemHint" class="redeem-hint">输入 Creem 订单号（如 ord_...）或下单邮箱，即刻找回 18 位 Ed25519 永久激活码。</p>
           <form id="redeemForm" class="redeem-form">
-            <input id="redeemQueryInput" class="redeem-input" type="text" autocomplete="email" placeholder="订单号 ord_... 或下单邮箱" />
-            <button id="redeemSubmitBtn" class="redeem-submit" type="submit">查询激活码</button>
+            <input id="redeemQueryInput" dir="ltr" class="redeem-input" type="text" autocomplete="email" placeholder="订单号 ord_... 或下单邮箱" />
+            <button id="redeemSubmitBtn" disabled class="redeem-submit" type="submit">查询激活码</button>
           </form>
-          <div id="redeemResult" class="redeem-result" hidden></div>
+          <div id="redeemResult" class="redeem-result" role="status" hidden></div>
         </div>
       </div>
 
@@ -1713,161 +1769,30 @@
   </div>
 
   <script src="emulsion-engine.js?v=1"></script>
+  <script src="app.js?v=6"></script>
   <script>
     (function () {
       "use strict";
 
-      const I18N = {
-        zh: {
-          title: "Ag47 — 本地成像的黑白相机与独立机械暗房",
-          nav_1: "序", nav_2: "念", nav_3: "器", nav_4: "卷", nav_5: "印", nav_6: "约",
-          cta: "获取 Ag47",
-          ch1: "01  序", ch2: "02  念", ch3: "03  器", ch4: "04  卷", ch5: "05  印", ch6: "06  约",
-          hero_title: "光影落纸，\n只留银盐。",
-          hero_line: "本地成像的黑白相机，与独立机械暗房。",
-          hero_read: "翻阅画册",
-          eth_h: "克制、专注、完全归你。",
-          e1_t: "专注黑白", e1_d: "只雕琢银盐灰阶微粒。",
-          e2_t: "简洁优雅", e2_d: "界面退隐，只留光影。",
-          e3_t: "本地安全", e3_d: "完全离线，永留本机。",
-          e4_t: "零广告零订阅", e4_d: "无广告，一次买断。",
-          inst_h: "四座工作台",
-          inst_sub: "以实机作答，把界面让位给光影。",
-          b1_n: "一", b1_t: "A 面 · 快拍相机", b1_p: "炭黑藏身，拉丝银落指。", b1_m: "80/20 极简拟物材质，静默留存全彩无损底片。",
-          b2_n: "二", b2_t: "胡桃木陈列柜", b2_p: "胶卷、滤镜、调色卡，各自安位。", b2_m: "正交四层架构，长按暗盒拖入 35mm 机械片仓。",
-          b3_n: "三", b3_t: "B 面 · 机械暗房", b3_p: "在零色偏灰里，听见棘轮轻响。", b3_m: "#111111 中性审片画布，R1 至 R3 调色卡一触即得。",
-          b4_n: "四", b4_t: "C 面 · 装裱打印室", b4_p: "七款画廊卡纸，满幅永无水印。", b4_m: "支持个人署名与 1440×1920 离线二维码配方卡。",
-          em_h: "八卷银盐，七片光学玻璃。",
-          em_sub: "轻点实物，静看影调之变。",
-          s_arch: "建筑", s_craft: "匠人", s_bot: "蕨影", s_rain: "雨夜",
-          hold_orig: "按住看原色",
-          cat_films: "实体银盐胶卷（前 3 卷永久免费）",
-          cat_filters: "光学玻璃滤镜（UV / Y2 / O2 / G11 永久免费）",
-          free: "免费",
-          prints_verse: "在暗房克制雕琢，\n只为日光下经得起凝视。",
-          pr1_t: "光影阶梯", pr2_t: "旧城晚照", pr3_t: "红外蕨影",
-          pl_h: "先试看，再决定是否拥有。",
-          r1_k: "永久免费", r1_v: "前 3 卷胶片（MONO 125 / HI-CON 400 / STREET 400）、4 枚滤镜（UV / Y2 / O2 / G11）、满幅零水印、画廊白卡与 M1 记忆档。",
-          r2_k: "暗房与试看", r2_v: "全部 8 卷胶片、7 枚滤镜与 7 款装裱均可免费实时预览；含 5 次暗房精印，扫码导入好友离线调色卡并钉选 R1 至 R3 永久免费。",
-          r3_k: "Ag47+ 买断", r3_v: "一次买断，价格以所选渠道结账页为准。iOS 通过 App Store 购买，Android 官网直装版通过激活码永久解锁 Ag47+ 全部权益。",
-          r4_k: "本地处理", r4_v: "照片处理和配方生成在本机完成。更新、激活、续签等操作需要联网。",
-          r5_k: "双端原生", r5_v: "iOS 17+ 与 Android 原生管线 1:1 对齐，内置 19 国专业摄影语言。",
-          foot_verse: "为安静的黑白而生。",
-          foot_privacy: "隐私政策", foot_terms: "服务条款", foot_refund: "退款政策", foot_support: "技术支持",
-          redeem_link: "订单领码 / 找回激活码",
-          close: "关闭",
-          dl_copy: "拍摄和冲印可离线使用。iOS 通过 App Store 购买，Android 官网直装版使用激活码。Google Play 暂未开放购买和恢复。",
-          dl_ios: "iOS 17+ 原生版", dl_and: "Android 官方签名版",
-          dl_guide: "获取说明", dl_verify: "校验指纹",
-          dl_foot: "联系与反馈：ag47@foxlaoy.com"
-        },
-        en: {
-          title: "Ag47 — Offline Monochrome Camera & Mechanical Darkroom",
-          nav_1: "Prologue", nav_2: "Ethos", nav_3: "Craft", nav_4: "Film", nav_5: "Prints", nav_6: "Pledge",
-          cta: "Get Ag47",
-          ch1: "01  Prologue", ch2: "02  Ethos", ch3: "03  Craft", ch4: "04  Film", ch5: "05  Prints", ch6: "06  Pledge",
-          hero_title: "Light on paper,\nonly silver remains.",
-          hero_line: "A monochrome camera and mechanical darkroom with on-device processing.",
-          hero_read: "Read the monograph",
-          eth_h: "Quiet, focused, wholly yours.",
-          e1_t: "Monochrome Only", e1_d: "Silver tone and grain only.",
-          e2_t: "Quiet Craft", e2_d: "Interface recedes to light.",
-          e3_t: "Private On-Device", e3_d: "100% offline, never uploaded.",
-          e4_t: "No Ads, No Rent", e4_d: "Zero ads. Own it once.",
-          inst_h: "Four Benches",
-          inst_sub: "Real hardware screens. Nothing in the way of light.",
-          b1_n: "I", b1_t: "Side A · Camera", b1_p: "Charcoal recedes, brushed silver meets touch.", b1_m: "80/20 anodized craft, silently keeping full-color negatives.",
-          b2_n: "II", b2_t: "Walnut Vault", b2_p: "Film, glass, and toning cards—each in its place.", b2_m: "Four orthogonal layers. Drag a canister into the 35mm chamber.",
-          b3_n: "III", b3_t: "Side B · Darkroom", b3_p: "True neutral gray, with the quiet click of steel.", b3_m: "#111111 viewing canvas with instant R1–R3 toning cards.",
-          b4_n: "IV", b4_t: "Side C · Print Room", b4_p: "Seven gallery mats. Full bleed forever unmarked.", b4_m: "Custom signature and 1440×1920 offline QR recipe cards.",
-          em_h: "Eight emulsions, seven pieces of glass.",
-          em_sub: "Touch an object to feel its tone.",
-          s_arch: "Concrete", s_craft: "Dusk", s_bot: "Ferns", s_rain: "Rain",
-          hold_orig: "Hold for original",
-          cat_films: "Silver-Halide Stocks (First 3 free forever)",
-          cat_filters: "Optical Glass Filters (UV / Y2 / O2 / G11 free forever)",
-          free: "Free",
-          prints_verse: "Restrained in darkness,\nto endure daylight.",
-          pr1_t: "Shadow Steps", pr2_t: "Archway & Dusk", pr3_t: "Infrared Ferns",
-          pl_h: "Preview freely. Own it once.",
-          r1_k: "Free Forever", r1_v: "First 3 stocks (MONO 125 / HI-CON 400 / STREET 400), 4 filters (UV / Y2 / O2 / G11), watermark-free Full Bleed, Gallery Mat, and M1 slot.",
-          r2_k: "Trial & QR", r2_v: "Live-preview every stock, filter, and mount free; 5 full darkroom exports included, and scanning friends' offline QR toning cards to R1–R3 is free forever.",
-          r3_k: "Ag47+ Buyout", r3_v: "One-time purchase; see your channel's checkout for pricing. Unlock Ag47+ permanently via the App Store on iOS or an activation code on the direct Android edition.",
-          r4_k: "On-device processing", r4_v: "Photos and recipes are processed locally. Updates, activation and license refreshes use the network.",
-          r5_k: "Native", r5_v: "iOS 17+ and Android 1:1 optical parity across 19 photography languages.",
-          foot_verse: "Made for quiet monochrome.",
-          foot_privacy: "Privacy", foot_terms: "Terms", foot_refund: "Refund", foot_support: "Support",
-          redeem_link: "Recover License Key",
-          close: "Close",
-          dl_copy: "Capture and print offline. Use the App Store on iOS or an activation code for direct Android downloads. Purchases and restores are unavailable on Google Play.",
-          dl_ios: "iOS 17+ Native", dl_and: "Android Official Signed APK",
-          dl_guide: "Install Guide", dl_verify: "Verify SHA-256",
-          dl_foot: "Contact: ag47@foxlaoy.com"
-        },
-        ja: {
-          title: "Ag47 — 端末内処理白黒カメラと機械式暗室",
-          nav_1: "序", nav_2: "念", nav_3: "器", nav_4: "巻", nav_5: "印", nav_6: "約",
-          cta: "Ag47 を入手",
-          ch1: "01  序", ch2: "02  念", ch3: "03  器", ch4: "04  巻", ch5: "05  印", ch6: "06  約",
-          hero_title: "光が紙に落ち、\n銀塩だけが残る。",
-          hero_line: "端末内処理の白黒カメラと、独立した機械式暗室。",
-          hero_read: "画集をめくる",
-          eth_h: "静かに、ただ白黒を、手元に。",
-          e1_t: "白黒への専念", e1_d: "銀塩の階調と粒子だけ。",
-          e2_t: "端正な佇まい", e2_d: "界面を退け、光だけを見る。",
-          e3_t: "端末内完結", e3_d: "端末内処理、端末に留まる。",
-          e4_t: "広告ゼロ・買い切り", e4_d: "追跡も月額もない。",
-          inst_h: "四つの作業台",
-          inst_sub: "実機で語り、余計な装飾を削ぐ。",
-          b1_n: "一", b1_t: "A面 · カメラ", b1_p: "炭黒に沈め、切削の銀に触れる。", b1_m: "80/20 の質感比率。カラー原板を静かに保管。",
-          b2_n: "二", b2_t: "胡桃木の棚", b2_p: "フィルム・硝子・調色カード、各々の座へ。", b2_m: "直交4レイヤー設計。長押しで35mm暗室へ装填。",
-          b3_n: "三", b3_t: "B面 · 機械式暗室", b3_p: "無彩色グレーの中で、静かなクリック音を聞く。", b3_m: "#111111 基準画布。R1〜R3 調色カードをワンタップ。",
-          b4_n: "四", b4_t: "C面 · 額装室", b4_p: "七種の美術館台紙、全面出力は永久ロゴなし。", b4_m: "個人署名とオフラインQR処方カード出力に対応。",
-          em_h: "八本の銀塩、七枚の光学硝子。",
-          em_sub: "触れて、階調の変化を見る。",
-          s_arch: "建築", s_craft: "夕光", s_bot: "シダ", s_rain: "雨夜",
-          hold_orig: "長押しで原画",
-          cat_films: "実体フィルム（最初の3本は永久無料）",
-          cat_filters: "光学硝子フィルター（UV / Y2 / O2 / G11 永久無料）",
-          free: "無料",
-          prints_verse: "暗室で削ぎ、\n陽の下で残る。",
-          pr1_t: "光影の階段", pr2_t: "旧市街の夕光", pr3_t: "赤外線シダ",
-          pl_h: "まず試写し、気に入れば買い切り。",
-          r1_k: "永久無料", r1_v: "最初の3フィルム（MONO 125 / HI-CON 400 / STREET 400）、4濾鏡（UV / Y2 / O2 / G11）、ロゴなし全面、白台紙、M1枠。",
-          r2_k: "試写とQR", r2_v: "全8フィルム・7濾鏡・7額装を無料で試写可能。暗室5回試印付き、友人のオフラインQRカード取込とR1〜R3登録は永久無料。",
-          r3_k: "Ag47+ 買い切り", r3_v: "買い切りです。価格は各決済画面でご確認ください。iOS は App Store、Android 直販版は認証コードで Ag47+ の全機能を永久に解放できます。",
-          r4_k: "端末内処理", r4_v: "写真とレシピは端末内で処理します。更新やライセンス認証には通信が必要です。",
-          r5_k: "両OSネイティブ", r5_v: "iOS 17+ と Android で1:1の光学再現、19言語対応。",
-          foot_verse: "静かな白黒のために。",
-          foot_privacy: "プライバシー", foot_terms: "利用規約", foot_refund: "返金ポリシー", foot_support: "サポート",
-          redeem_link: "注文番号でコード取得",
-          close: "閉じる",
-          dl_copy: "撮影とプリントはオフラインで利用できます。iOS は App Store、Android 直販版は認証コードに対応しています。Google Play での購入と復元は未対応です。",
-          dl_ios: "iOS 17+ ネイティブ版", dl_and: "Android 公式署名版",
-          dl_guide: "導入ガイド", dl_verify: "SHA-256 検証",
-          dl_foot: "お問い合わせ：ag47@foxlaoy.com"
-        }
-      };
-
       const FILMS = [
-        { id: "MONO125",    code: "MONO 125",    free: true,  img: "assets/films/mono125.jpg",    mood: { zh: "裸硅微雕 · 油润灰阶", en: "Bare Mono · Silky baryta", ja: "無垢の解像 · 潤いの階調" }, css: "grayscale(100%) contrast(1.18) brightness(0.99)" },
-        { id: "HICON400",   code: "HI-CON 400",  free: true,  img: "assets/films/hicon400.jpg",   mood: { zh: "暗巷高反差 · 粗砺街头", en: "Hi-Con · Gritty street black", ja: "暗巷の硬調 · 深いコントラスト" }, css: "grayscale(100%) contrast(1.52) brightness(0.91)" },
-        { id: "STREET400",  code: "STREET 400",  free: true,  img: "assets/films/street400.jpg",  mood: { zh: "纪实全色 · 耐拉中灰", en: "Reportage · Pure neutral silver", ja: "紀実の基準 · 純銀の中間調" }, css: "grayscale(100%) contrast(1.24) brightness(1.01)" },
-        { id: "INSTANT640", code: "INSTANT 640", free: false, img: "assets/films/instant640.jpg", mood: { zh: "暖雾相纸 · 奶油微晕", en: "Instant · Warm cream bloom", ja: "暖霧の印画 · 柔らかな光暈" }, css: "grayscale(100%) sepia(18%) contrast(1.05) brightness(1.05)" },
-        { id: "FROST100",   code: "FROST 100",   free: false, img: "assets/films/frost100.jpg",   mood: { zh: "冷银微霜 · 瓷白清冷", en: "Frost · Cool silver porcelain", ja: "冷銀の霜 · 磁器の白" }, css: "grayscale(100%) sepia(10%) hue-rotate(185deg) saturate(1.2) contrast(1.22) brightness(1.03)" },
-        { id: "CINE250",    code: "CINE 250",    free: false, img: "assets/films/cine250.jpg",    mood: { zh: "银幕柔肩 · 幽深硒底", en: "Cine · Tungsten shoulder", ja: "銀幕の肩 · 深いセレン調" }, css: "grayscale(100%) sepia(12%) hue-rotate(190deg) contrast(1.12) brightness(0.96)" },
-        { id: "GRIT3200",   code: "GRIT 3200",   free: false, img: "assets/films/grit3200.jpg",   mood: { zh: "夜航迫冲 · 烟熏粗粒", en: "Grit · Smoky pushed grain", ja: "夜の増感 · 煙る銀粒子" }, css: "grayscale(100%) contrast(1.36) brightness(0.89)" },
-        { id: "INFRA400",   code: "INFRA 400",   free: false, img: "assets/films/infra400.jpg",   mood: { zh: "红外梦境 · 720nm 雪叶", en: "Infrared · 720nm snow foliage", ja: "赤外夢境 · 720nm の雪葉" }, css: "grayscale(100%) contrast(1.44) brightness(1.04)" }
+        { id: "MONO125",    code: "MONO 125",    free: true,  img: "assets/films/mono125.jpg", css: "grayscale(100%) contrast(1.18) brightness(0.99)" },
+        { id: "HICON400",   code: "HI-CON 400",  free: true,  img: "assets/films/hicon400.jpg", css: "grayscale(100%) contrast(1.52) brightness(0.91)" },
+        { id: "STREET400",  code: "STREET 400",  free: true,  img: "assets/films/street400.jpg", css: "grayscale(100%) contrast(1.24) brightness(1.01)" },
+        { id: "INSTANT640", code: "INSTANT 640", free: false, img: "assets/films/instant640.jpg", css: "grayscale(100%) sepia(18%) contrast(1.05) brightness(1.05)" },
+        { id: "FROST100",   code: "FROST 100",   free: false, img: "assets/films/frost100.jpg", css: "grayscale(100%) sepia(10%) hue-rotate(185deg) saturate(1.2) contrast(1.22) brightness(1.03)" },
+        { id: "CINE250",    code: "CINE 250",    free: false, img: "assets/films/cine250.jpg", css: "grayscale(100%) sepia(12%) hue-rotate(190deg) contrast(1.12) brightness(0.96)" },
+        { id: "GRIT3200",   code: "GRIT 3200",   free: false, img: "assets/films/grit3200.jpg", css: "grayscale(100%) contrast(1.36) brightness(0.89)" },
+        { id: "INFRA400",   code: "INFRA 400",   free: false, img: "assets/films/infra400.jpg", css: "grayscale(100%) contrast(1.44) brightness(1.04)" }
       ];
 
       const FILTERS = [
-        { id: "ST",  code: "ST",  free: false, img: "assets/filters/st.png",  mod: " brightness(1.06)",              mood: { zh: "四芒星光", en: "4-pt starlight", ja: "十字光芒" } },
-        { id: "BM",  code: "BM",  free: false, img: "assets/filters/bm.png",  mod: " contrast(0.92) brightness(1.05)", mood: { zh: "电影黑柔", en: "Black-mist bloom", ja: "映画の光暈" } },
-        { id: "G11", code: "G11", free: true,  img: "assets/filters/g11.png", mod: " brightness(1.02)",              mood: { zh: "葱郁枝叶", en: "Foliage & skin", ja: "新緑の階調" } },
-        { id: "UV",  code: "UV",  free: true,  img: "assets/filters/uv.png",  mod: "",                               mood: { zh: "原色直通", en: "Pure visible", ja: "原色透過" } },
-        { id: "Y2",  code: "Y2",  free: true,  img: "assets/filters/y2.png",  mod: " contrast(1.06)",                mood: { zh: "轻压蓝天", en: "Crisp clouds", ja: "青空の抑制" } },
-        { id: "O2",  code: "O2",  free: true,  img: "assets/filters/o2.png",  mod: " contrast(1.14) brightness(0.97)", mood: { zh: "立体砖云", en: "Sculpted stone", ja: "雲と石肌" } },
-        { id: "R25", code: "R25", free: false, img: "assets/filters/r25.png", mod: " contrast(1.26) brightness(0.93)", mood: { zh: "暴风暗天", en: "Storm-black sky", ja: "嵐の暗天" } }
+        { id: "ST",  code: "ST",  free: false, img: "assets/filters/st.png",  mod: " brightness(1.06)",              mood: { "zh-Hans": "四芒星光", "zh-Hant": "四芒星光", en: "4-pt starlight", ja: "十字光芒" } },
+        { id: "BM",  code: "BM",  free: false, img: "assets/filters/bm.png",  mod: " contrast(0.92) brightness(1.05)", mood: { "zh-Hans": "电影黑柔", "zh-Hant": "電影黑柔", en: "Black-mist bloom", ja: "映画の光暈" } },
+        { id: "G11", code: "G11", free: true,  img: "assets/filters/g11.png", mod: " brightness(1.02)",              mood: { "zh-Hans": "葱郁枝叶", "zh-Hant": "蔥鬱枝葉", en: "Foliage & skin", ja: "新緑の階調" } },
+        { id: "UV",  code: "UV",  free: true,  img: "assets/filters/uv.png",  mod: "",                               mood: { "zh-Hans": "原色直通", "zh-Hant": "原色直通", en: "Pure visible", ja: "原色透過" } },
+        { id: "Y2",  code: "Y2",  free: true,  img: "assets/filters/y2.png",  mod: " contrast(1.06)",                mood: { "zh-Hans": "轻压蓝天", "zh-Hant": "輕壓藍天", en: "Crisp clouds", ja: "青空の抑制" } },
+        { id: "O2",  code: "O2",  free: true,  img: "assets/filters/o2.png",  mod: " contrast(1.14) brightness(0.97)", mood: { "zh-Hans": "立体砖云", "zh-Hant": "立體磚雲", en: "Sculpted stone", ja: "雲と石肌" } },
+        { id: "R25", code: "R25", free: false, img: "assets/filters/r25.png", mod: " contrast(1.26) brightness(0.93)", mood: { "zh-Hans": "暴风暗天", "zh-Hant": "暴風暗天", en: "Storm-black sky", ja: "嵐の暗天" } }
       ];
 
       const SAMPLE_SRC = {
@@ -1877,11 +1802,33 @@
         rain: "assets/rain.jpg"
       };
 
-      let lang = "zh";
-      try {
-        const saved = localStorage.getItem("ag47_lang");
-        if (saved && I18N[saved]) lang = saved;
-      } catch (_) {}
+      const picker = document.getElementById("languageSelect");
+      const locales = new Set(Array.from(picker.options, option => option.value));
+      const localeFiles = new Map();
+      let lang = document.documentElement.lang;
+      let copy;
+      let languageRequest = 0;
+
+      function matchLocale(tag) {
+        if (typeof tag !== "string") return;
+        const [language, ...subtags] = tag.toLowerCase().split("-");
+        if (language === "zh") {
+          if (subtags.includes("hans")) return "zh-Hans";
+          return subtags.some(part => ["hant", "tw", "hk", "mo"].includes(part)) ? "zh-Hant" : "zh-Hans";
+        }
+        if (language === "in") return "id";
+        if (locales.has(language)) return language;
+      }
+
+      function initialLocale() {
+        const fromLink = matchLocale(new URLSearchParams(location.search).get("lang"));
+        if (fromLink) return fromLink;
+        try {
+          const saved = matchLocale(localStorage.getItem("ag47_lang"));
+          if (saved) return saved;
+        } catch (_) {}
+        return (navigator.languages || []).map(matchLocale).find(Boolean) || matchLocale(navigator.language) || "en";
+      }
 
       let activeFilm = FILMS[0];
       let activeFilter = FILTERS[3]; // UV
@@ -1889,15 +1836,15 @@
       let specimenRenderSeq = 0;
 
       function renderCatalog() {
-        const freeLabel = I18N[lang].free;
+        const freeLabel = copy.free;
         document.getElementById("filmsGrid").innerHTML = FILMS.map((f) => `
           <button class="film-card ${f.id === activeFilm.id ? "active" : ""}" type="button" data-film="${f.id}">
             <div class="film-photo"><img src="${f.img}" alt="${f.code}" width="360" height="270" /></div>
             <div class="film-top tnum">
               <span class="film-code">${f.code}</span>
-              <span class="film-tier ${f.free ? "" : "plus"}">${f.free ? freeLabel : "Ag+"}</span>
+              <span class="film-tier ${f.free ? "" : "plus"}">${f.free ? "" : "Ag+"}</span>
             </div>
-            <div class="film-mood">${f.mood[lang]}</div>
+            <div class="film-mood"></div>
           </button>
         `).join("");
 
@@ -1905,9 +1852,16 @@
           <button class="filter-item ${fl.id === activeFilter.id ? "active" : ""}" type="button" data-filter="${fl.id}">
             <img src="${fl.img}" alt="${fl.code}" width="36" height="48" />
             <span class="filter-code tnum">${fl.code}</span>
-            <span class="filter-note ${fl.free ? "" : "plus"}">${fl.free ? freeLabel : "Ag+"}</span>
+            <span class="filter-note ${fl.free ? "" : "plus"}">${fl.free ? "" : "Ag+"}</span>
           </button>
         `).join("");
+
+        document.querySelectorAll(".film-card .film-mood").forEach((node, i) => {
+          node.textContent = copy.moods[i];
+        });
+        document.querySelectorAll(".film-tier:not(.plus), .filter-note:not(.plus)").forEach(node => {
+          node.textContent = freeLabel;
+        });
       }
 
       function syncSpecimen(showColor) {
@@ -1941,8 +1895,11 @@
         }
 
         document.getElementById("specimenReadout").textContent = `${activeFilm.code} / ${activeFilter.code}`;
-        const filterNote = activeFilter.id !== "UV" && activeFilter.mood ? ` · ${activeFilter.mood[lang]}` : "";
-        document.getElementById("specimenMood").textContent = `${activeFilm.mood[lang]}${filterNote}`;
+        if (copy) {
+          const filterMood = activeFilter.id !== "UV" && activeFilter.mood ? activeFilter.mood[lang] : "";
+          const filterNote = filterMood ? ` · ${filterMood}` : "";
+          document.getElementById("specimenMood").textContent = `${copy.moods[FILMS.indexOf(activeFilm)]}${filterNote}`;
+        }
         document.querySelectorAll(".film-card").forEach((el) => el.classList.toggle("active", el.dataset.film === activeFilm.id));
         document.querySelectorAll(".filter-item").forEach((el) => el.classList.toggle("active", el.dataset.filter === activeFilter.id));
         document.querySelectorAll(".sample-tab").forEach((el) => el.classList.toggle("active", el.dataset.sample === activeSample));
@@ -1971,29 +1928,54 @@
         Object.values(SAMPLE_SRC).forEach((s) => { engine.loadImage(s).catch(() => {}); });
       }
 
-      function applyLang(next) {
-        if (!I18N[next]) return;
-        lang = next;
-        try { localStorage.setItem("ag47_lang", lang); } catch (_) {}
-        document.documentElement.lang = lang === "zh" ? "zh-CN" : lang;
-        document.title = I18N[lang].title;
-        document.querySelectorAll(".lang-btn").forEach((b) => b.classList.toggle("active", b.dataset.lang === lang));
-        document.querySelectorAll("[data-i18n]").forEach((el) => {
-          const val = I18N[lang][el.dataset.i18n];
-          if (!val) return;
-          if (val.includes("\n")) {
-            el.innerHTML = val.replace(/\n/g, "<br />");
-          } else {
-            el.textContent = val;
+      async function applyLang(next, persist = false) {
+        const request = ++languageRequest;
+        let nextCopy = localeFiles.get(next);
+        if (!nextCopy) {
+          try {
+            const response = await fetch(`locales/${next}.json?v=2`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            nextCopy = await response.json();
+            localeFiles.set(next, nextCopy);
+          } catch (_) {
+            if (request === languageRequest) picker.value = lang;
+            if (request === languageRequest && !copy && next !== "zh-Hans") {
+              await applyLang("zh-Hans");
+            }
+            return;
           }
+        }
+        if (request !== languageRequest) return;
+
+        lang = next;
+        copy = nextCopy;
+        document.documentElement.lang = lang;
+        document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+        document.title = copy.title;
+        picker.value = lang;
+        if (persist) {
+          try { localStorage.setItem("ag47_lang", lang); } catch (_) {}
+          const url = new URL(location.href);
+          url.searchParams.set("lang", lang);
+          history.replaceState(history.state, "", url);
+        }
+
+        document.querySelectorAll("[data-i18n]").forEach(el => {
+          const lines = copy[el.dataset.i18n].split("\n");
+          el.replaceChildren(...lines.flatMap((line, i) => i ? [document.createElement("br"), line] : [line]));
+        });
+        document.querySelectorAll("[data-i18n-label]").forEach(el => {
+          el.setAttribute("aria-label", copy[el.dataset.i18nLabel]);
+        });
+        document.querySelectorAll("[data-i18n-alt]").forEach(el => {
+          el.alt = copy[el.dataset.i18nAlt];
         });
         renderCatalog();
         syncSpecimen(false);
+        document.dispatchEvent(new CustomEvent("ag47:locale", { detail: copy }));
       }
 
-      document.querySelectorAll(".lang-btn").forEach((btn) => {
-        btn.addEventListener("click", () => applyLang(btn.dataset.lang));
-      });
+      picker.addEventListener("change", () => applyLang(picker.value, true));
 
       document.getElementById("filmsGrid").addEventListener("click", (e) => {
         const btn = e.target.closest(".film-card");
@@ -2054,7 +2036,9 @@
         el.addEventListener("click", () => {
           zoomImg.src = el.dataset.zoomSrc;
           zoomImg.className = (el.dataset.zoomTone || "") + (el.dataset.zoomDevice ? " is-device" : "");
-          zoomCap.textContent = el.dataset.zoomCap || "";
+          const title = copy?.[el.dataset.zoomTitle] || el.querySelector("img").alt;
+          zoomCap.textContent = el.dataset.zoomFilm ? `${title} · ${el.dataset.zoomFilm}` : title;
+          zoomImg.alt = title;
           zoomModal.classList.add("open");
         });
       });
@@ -2107,7 +2091,7 @@
         sections.forEach((s) => io.observe(s));
       }
 
-      applyLang(lang);
+      applyLang(initialLocale());
       if ("requestIdleCallback" in window) {
         window.requestIdleCallback(hydrateExhibitionPlates, { timeout: 1200 });
       } else {
@@ -2115,6 +2099,5 @@
       }
     })();
   </script>
-  <script src="app.js?v=3"></script>
 </body>
 </html>
