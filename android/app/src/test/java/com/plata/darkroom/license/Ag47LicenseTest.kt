@@ -855,4 +855,27 @@ class Ag47LicenseTest {
             worker.join(2000)
         }
     }
+
+    @Test
+    fun officialBuyAndRedeemUrlsPinnedAndPlayIsolated() {
+        assertEquals("https://ag47.foxlaoy.com/#buy", Ag47LicenseCore.OFFICIAL_BUY_URL)
+        assertEquals("https://ag47.foxlaoy.com/#redeem", Ag47LicenseCore.OFFICIAL_REDEEM_URL)
+        assertTrue(Ag47LicenseCore.OFFICIAL_BUY_URL.startsWith("https://ag47.foxlaoy.com/"))
+        assertTrue(Ag47LicenseCore.OFFICIAL_REDEEM_URL.startsWith("https://ag47.foxlaoy.com/"))
+
+        when (com.plata.darkroom.BuildConfig.DISTRIBUTION_CHANNEL) {
+            "direct" -> {
+                assertTrue(com.plata.darkroom.BuildConfig.PAYWALL_ENABLED)
+                assertTrue(com.plata.darkroom.BuildConfig.ENABLE_LICENSE_CODE)
+            }
+            "direct-free" -> {
+                assertFalse(com.plata.darkroom.BuildConfig.PAYWALL_ENABLED)
+                assertTrue(com.plata.darkroom.BuildConfig.ENABLE_LICENSE_CODE)
+            }
+            "play" -> {
+                assertFalse(com.plata.darkroom.BuildConfig.ENABLE_LICENSE_CODE)
+                assertFalse(com.plata.darkroom.BuildConfig.ENABLE_SELF_UPDATER)
+            }
+        }
+    }
 }

@@ -362,7 +362,7 @@ fun DiagnosticsSheet(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(if (licenseSnapshot.isLicensed) Color.White.copy(alpha = 0.10f) else PlataColors.MechanicalRed)
+                                            .background(Color.White.copy(alpha = 0.10f))
                                             .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                                             .clickable {
                                                 audio.playFilterClick()
@@ -381,7 +381,7 @@ fun DiagnosticsSheet(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(if (hasProAccess || BuildConfig.ENABLE_LICENSE_CODE) Color.White.copy(alpha = 0.10f) else PlataColors.MechanicalRed)
+                                        .background(if (hasProAccess) Color.White.copy(alpha = 0.10f) else PlataColors.MechanicalRed)
                                         .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                                         .clickable {
                                             audio.playFilterClick()

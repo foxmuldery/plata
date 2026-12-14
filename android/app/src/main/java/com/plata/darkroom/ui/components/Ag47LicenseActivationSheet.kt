@@ -1,5 +1,7 @@
 package com.plata.darkroom.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -42,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.plata.darkroom.BuildConfig
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.license.ActivateResult
 import com.plata.darkroom.license.Ag47AndroidLicenseManager
@@ -81,6 +85,7 @@ fun Ag47LicenseActivationSheet(
 
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val androidContext = LocalContext.current
     val appLanguage = LocalAppLanguage.current
     val fp = remember(licenseManager) { licenseManager.fingerprint() }
     fun t(key: String): String = PlataL10n.tr(key, appLanguage)
@@ -565,6 +570,69 @@ fun Ag47LicenseActivationSheet(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
+                }
+
+                // Direct-distribution only: quick links to official website checkout (#buy) and order recovery (#redeem)
+                if (BuildConfig.ENABLE_LICENSE_CODE && !snapshot.isLicensed) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(LicenseGold.copy(alpha = 0.12f))
+                                .border(0.6.dp, LicenseGold.copy(alpha = 0.36f), RoundedCornerShape(8.dp))
+                                .clickable(enabled = !isBusy) {
+                                    audio.playFilterClick()
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(Ag47LicenseCore.OFFICIAL_BUY_URL)).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        androidContext.startActivity(intent)
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = tr("前往官网购买激活码"),
+                                color = LicenseGold,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                                .clickable(enabled = !isBusy) {
+                                    audio.playFilterClick()
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(Ag47LicenseCore.OFFICIAL_REDEEM_URL)).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        androidContext.startActivity(intent)
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = tr("已付款？找回激活码"),
+                                color = PlataColors.BrushedSilver,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 

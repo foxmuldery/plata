@@ -17,6 +17,8 @@ object Ag47LicenseCore {
 
     const val APP_ID: String = "ag47"
     const val LICENSE_API_BASE: String = "https://license.foxlaoy.com"
+    const val OFFICIAL_BUY_URL: String = "https://ag47.foxlaoy.com/#buy"
+    const val OFFICIAL_REDEEM_URL: String = "https://ag47.foxlaoy.com/#redeem"
 
     /**
      * Compile-time pinned 32-byte Ed25519 public key (Base64) for `app_id = "ag47"`.

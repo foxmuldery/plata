@@ -1,7 +1,9 @@
 package com.plata.darkroom.ui.components
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -50,6 +52,7 @@ import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.data.DarkroomRecipeCardRenderer
 import com.plata.darkroom.data.PlataRecipePayload
 import com.plata.darkroom.data.RecipeRepository
+import com.plata.darkroom.license.Ag47LicenseCore
 import com.plata.darkroom.model.BuiltInFilms
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.OpticalColorFilter
@@ -465,6 +468,7 @@ fun Ag47PaywallSheet(
         }
 
         // Bottom Fixed Purchase CTA Dock
+        val androidContext = LocalContext.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -485,7 +489,12 @@ fun Ag47PaywallSheet(
                     .border(0.7.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp))
                     .clickable {
                         audio.playFilmLoad()
-                        onActivate()
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(Ag47LicenseCore.OFFICIAL_BUY_URL)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            androidContext.startActivity(intent)
+                        }
                     },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
@@ -493,7 +502,7 @@ fun Ag47PaywallSheet(
                 CrimsonPilotDot(size = 6.dp, glow = false)
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(
-                    text = tr("输入激活码 · 永久解锁 Ag47+"),
+                    text = tr("前往官网永久买断 · 获取激活码"),
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -501,13 +510,14 @@ fun Ag47PaywallSheet(
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (useLicenseCodeFlow) Text(
-                    text = tr("已有激活码？验证 / 换绑"),
-                    color = PlataColors.TextMuted,
+                    text = tr("已有激活码？输入激活 / 换绑"),
+                    color = WarmTitaniumGold.copy(alpha = 0.92f),
                     fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable {
                         audio.playFilterClick()
                         onActivate()
