@@ -2,6 +2,23 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0 (Build 62) · Android v2.9.27 (Build 70)] - 2026-12-14（`5784ea1` · Tag `android-v2.9.27-b70` / `android-free-v2.9.27-b70`）
+
+### 快拍模式 `2:3`（横屏 `3:2`）光学取景窗与所见即所得出片、Android 底部焦段滑轨对齐修复
+
+- **快拍模式取景窗与成片比例统一升级为经典 `2:3`（横屏 `3:2`）**
+  - Blender Cycles 5.1.1 按精确内窗比例重渲竖幅 `2:3`（`qs_bezel_3d.png`，`790×1186`）与横幅 `3:2`（`qs_bezel_3d_land.png`，`1186×790`）三阶微距露铜边框并落盘 iOS / Android 双端。
+  - iOS `EaselFormat` 与 Android `EaselAspectRatio` 新增 `2:3` 画幅，快拍模式预览视窗与实际成片同步切换为 `2:3`（横屏自动 `3:2`），做到所见即所得；同步对齐四边内壁与底部刻字露台坐标。
+- **Android 底部焦段滑轨居中对齐与顶部安全留白修复**
+  - 移除 `QuickSnapFocalRail` 对超出容器宽度的滑槽图片叠加的重复水平偏移，S22 Ultra 真机实测滑槽中心与 `👤 | 24 · 28 · 35 · 50` 居中误差从 `-16.5px` 收敛至 `±0.5px`；同步补足 `18dp` 顶部防切角安全留白。
+- **验证门禁全绿（`5784ea1`）**
+  - iOS `PLATATests` **74/74 PASS**；Android 三风味单元测试 + `lintVitalDirectFreeRelease` 全部通过；交付回归测试 `scripts/test_delivery.py` **7/7 PASS**；全量 diff 零第三方品牌词命中。
+- **双端正式发版与三源同步**
+  - **iOS `1.0 (Build 62)`**（Build ID `131310d3-0849-496f-966a-33ba5813d965`，`Ag47.ipa` `9,294,517 B`）：已进入 TestFlight 内部测试组「PLATA 内部测试」（`VALID` / `IN_BETA_TESTING`），已更新中英文更新日志、过期旧内测 Build 61 并将 Build 62 送入外部「公测」组 Beta 审核（`WAITING_FOR_BETA_REVIEW`）；App Store 首发 `1.0 (Build 56)` 保持 `PENDING_DEVELOPER_RELEASE` 未触碰。
+  - **Android 收费正式轨 `v2.9.27 (Build 70)`**（Tag `android-v2.9.27-b70`，GitHub `Latest`）：`Ag47-Android-v2.9.27-Build70.apk`（`15,998,037 B`，APK SHA-256 `89e5d5be76582d4c3ac193dcc01770ac4e4323279d49639532e8de55b3e27861`，含 `b65/b66/b69 → b70` 3 档增量补丁），北京 TOS `ag47/ota/pro/` + GitHub + Cloudflare 三源同步。
+  - **Android 免费内测/公测轨 `v2.9.27 (Build 70)`**（Tag `android-free-v2.9.27-b70`，`--latest=false`）：`Ag47-Android-free-v2.9.27-Build70.apk`（`15,998,037 B`，APK SHA-256 `1c7601b8aabbe33a638c132ba540983ccfd5339d242db57bfdcf94d312bb9aac`，含 `b59–b64/b66–b69 → b70` 10 档增量补丁），北京 TOS `ag47/ota/latest.json(.sig)` 与 Cloudflare `/ota/android/latest.json` 隔离同步。
+  - **官网 `https://ag47.foxlaoy.com/`**（Worker `a15e4311-26da-4c8b-94c4-1acfb5e92cce`）及主干 `scripts/android_public.json` 同步切换至正式收费版 `v2.9.27 Build 70`。
+
 ## [iOS 1.0 (Build 61) · Android v2.9.26 (Build 69)] - 2026-12-13（`b7a3f8b` · Tag `android-v2.9.26-b69` / `android-free-v2.9.26-b69`）
 
 ### 极简快拍模式 v2.0、5 层镀膜光学视窗、8 支银盐胶卷深度风格化与设置模式持久化

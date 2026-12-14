@@ -1,13 +1,13 @@
 {
-  "tag_name": "android-v2.9.26-b69",
+  "tag_name": "android-v2.9.27-b70",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-12-13T09:20:30Z",
+  "published_at": "2026-12-13T23:17:49Z",
   "assets": [
     {
-      "name": "Ag47-Android-v2.9.26-Build69.apk",
-      "size": 15477801,
-      "digest": "sha256:54fade05a0fdddd25490ca5e49717ebe813a0191eb5fb53f8331065d0e007729"
+      "name": "Ag47-Android-v2.9.27-Build70.apk",
+      "size": 15998037,
+      "digest": "sha256:89e5d5be76582d4c3ac193dcc01770ac4e4323279d49639532e8de55b3e27861"
     }
   ]
 }
