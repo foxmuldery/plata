@@ -2,6 +2,19 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.29 (Build 72)] - 2026-12-15（`84bbab1` · Tag `android-v2.9.29-b72` / `android-free-v2.9.29-b72`）
+
+### 安卓官网直装版付费墙与激活码页直连官网买断 / 找回激活码（Google Play 风味零侵入）
+
+- **付费墙与激活码页官网购买闭环（严格仅限 `direct` / `directFree`，`play` 风味编译期隔离）**
+  - `Ag47PaywallSheet` 红色主按钮升级为「前往官网永久买断 · 获取激活码」（调用系统浏览器直达 `https://ag47.foxlaoy.com/#buy` 自动弹出买断收银台），下方保留「已有激活码？输入激活 / 换绑」与「继续免费试看」。
+  - `Ag47LicenseActivationSheet` 新增「前往官网购买激活码（`#buy`）」与「已付款？找回激活码（`#redeem`）」双直达入口；设置页未解锁状态改为高亮「解锁 Ag47+」主入口。
+  - 全部 4 条新增 UI 文案已补齐 19 语种（`PLATA/Resources/plata_l10n_9lang.json` 与 `android/app/src/main/assets/plata_l10n_9lang.json` 同步 `943 phrases / 16,974 translations`），`Ag47LicenseTest` 新增官网链接锁定与 Google Play 隔离断言。
+- **验证门禁与双轨发布**
+  - Android 三风味单元测试（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`）全量通过；`scripts/test_delivery.py` **7/7 PASS**；商标词扫描 0 命中。
+  - **Android 收费正式轨 `v2.9.29 (Build 72)`**（Tag `android-v2.9.29-b72`，GitHub `Latest`）：`Ag47-Android-v2.9.29-Build72.apk`（`16,031,129 B`，APK SHA-256 `9e7a530b104200939a08e4d594e4b90496dae2e58e0d88653bd0937ca1761eb8`，含 `b71/b70/b69/b66/b65 → b72` 增量补丁），北京 TOS + Cloudflare + GitHub 三源同步；官网 `https://ag47.foxlaoy.com/`（Worker `60d35780-5efc-47e6-9b5c-06daf9ffd506`）同步切换至 `v2.9.29 Build 72`。
+  - **Android 免费公测轨 `v2.9.29 (Build 72)`**（Tag `android-free-v2.9.29-b72`，`--latest=false`）：`Ag47-Android-free-v2.9.29-Build72.apk`（`16,031,129 B`，APK SHA-256 `1c7d2edde88018fa5e895b167ff6739709814d1b27057c8f6832df03193952ee`，含 `b61–b71 → b72` 10 档增量补丁），北京 TOS + Cloudflare + GitHub 隔离同步。
+
 ## [iOS 1.0 (Build 63) · Android v2.9.28 (Build 71)] - 2026-12-14（`55dcd28` · Tag `android-v2.9.28-b71` / `android-free-v2.9.28-b71`）
 
 ### 快拍模式三层实体快门、曲面玻璃多镀膜光影、M3 螺纹旋钮拆装与原生物理镜头自动路由
