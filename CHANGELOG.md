@@ -2,6 +2,24 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0 (Build 66) · Android v2.9.32 (Build 75)] - 2026-12-15（`76d7807` · Tag `android-v2.9.32-b75` / `android-free-v2.9.32-b75`）
+
+### QuickSnap 全机型统一 5 档焦段轨（合并 `24/28` 为主摄原生焦段 + 全机型保留 `75mm`）与设置主页精简（独立「诊断与日志 ›」二级页）
+
+- **QuickSnap 全机型统一 5 档经典焦段轨（`54f4f37`，iOS & Android 1:1 同步）**
+  - 合并重合度较高的 `24/28` 档位为当前设备后置 1× 主摄原生等效焦段（`20..30mm`，如 `24` 或 `26`），并在**全部机型**统一保留 `75mm` 档位——底部回归统一 5 档 5 钢珠精密滑槽 **`👤 | <主摄原生焦段> · 35 · 50 · 75`**（`qs_focal_groove_3d.png`）。
+  - 具备 `56..85mm` 原生 3× 物理长焦的机型（如 Galaxy Z Fold 8 `72mm`、S22 Ultra `70mm`、iPhone 15 Pro `77mm`）直连原生物理长焦；无长焦机型精准合成真实 `75mm` 变焦档位（彻底杜绝静默回落 `50mm`）；老版本已保存的 `28mm` 偏好平滑迁移至主摄原生广角档。
+- **设置主页精简与独立「诊断与日志 ›」二级页（`3f0e5ea`，iOS & Android 1:1 同步）**
+  - [DiagnosticsAboutSheet.swift](file:///private/tmp/ag47-beta-b60-b68/PLATA/Views/DiagnosticsAboutSheet.swift) 与 [DiagnosticsSheet.kt](file:///private/tmp/ag47-beta-b60-b68/android/app/src/main/java/com/plata/darkroom/ui/diagnostics/DiagnosticsSheet.kt) 移除设置主页底部大段内嵌启动日志墙、异常自动上报开关及常驻底部导出/上报操作栏，收口为底部单行低调入口 **`诊断与日志 ›`**；点击后进入独立二级页（iOS 独立 Sheet / Android 带返回键二级面板），完整保留异常自动上报开关、近 10 次启动记录、导出记录与一键云端上报。
+  - 新增 2 条 UI 文案补齐 19 语种（双端 `plata_l10n_9lang.json` 同步至 `962 phrases / 17,316 translations`）。
+- **OTA 发布链路鲁棒性加固（`76d7807`）**
+  - [publish_android_ota.sh](file:///private/tmp/ag47-beta-b60-b68/scripts/publish_android_ota.sh) 新增 `tos_cp_with_retry()` 封装（单文件 `75s` 断流超时 + 5 次自动重试），消除北京 TOS 上传单连接 TCP 假死风险。
+- **验证门禁与双端发布**
+  - iOS `PLATATests` **74/74 PASS** + iPhone 16 Pro 模拟器实拍验图通过（5 档焦段轨 + 设置主页底部 + 独立「诊断与日志」二级页）；Android 三风味单元测试（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`）全量通过；`scripts/test_delivery.py` **7/7 PASS**；商标词扫描 0 命中。
+  - **iOS `1.0 (Build 66)`**（Build ID `42854f51-9d7c-4aa7-9271-1c73220d98e9`，`Ag47.ipa` `9,640,742 B`）：TestFlight 内部组（`VALID`）与外部「公测」组（`4dacec6e-b11f-4e73-8fbb-53f759d1d887`，`BETA_APPROVED`）均已生效；App Store 首发 `1.0 (Build 56)` 保持 `PENDING_DEVELOPER_RELEASE` 未触碰。
+  - **Android 收费正式轨 `v2.9.32 (Build 75)`**（Tag `android-v2.9.32-b75`，GitHub `Latest`）：`Ag47-Android-v2.9.32-Build75.apk`（`16,348,541 B`，APK SHA-256 `bf5cbfbcf1ddb20115ce1a5e81dbdb2118c96848e981fa75eb01af4a951aad9b`，含 `b74 → b75` `4.70 MB` 及 `b65–b73 → b75` 8 档增量补丁），北京 TOS + Cloudflare + GitHub 三源逐字节一致（`0fe29923ed841856...`）+ ECDSA P-256 `Verified OK`；GitHub `Latest` 免费清单保持 `HTTP 404`；官网 `https://ag47.foxlaoy.com/`（Worker `44a671fe-e226-4f36-9096-f39c9a79e436`）同步切换至 `v2.9.32 Build 75`（直连 APK `HEAD HTTP 200`）。
+  - **Android 免费公测轨 `v2.9.32 (Build 75)`**（Tag `android-free-v2.9.32-b75`，`--latest=false`）：`Ag47-Android-free-v2.9.32-Build75.apk`（`16,348,541 B`，APK SHA-256 `c68fac3505e30a384eb8c2e40b7b1836c669cc588487307ae0a01ff119c19a88`，含 `b64–b74 → b75` 10 档增量补丁），北京 TOS + Cloudflare + GitHub 三源逐字节一致（`b020b56ae8638ce1...`）+ ECDSA P-256 `Verified OK`。
+
 ## [iOS 1.0 (Build 65) · Android v2.9.31 (Build 74)] - 2026-12-15（`339e327` · Tag `android-v2.9.31-b74` / `android-free-v2.9.31-b74`）
 
 ### Ag47+ 已激活权益视图（香槟黄铜金铭牌）、首次激活胜利音效、双侧金属彩带与上手指引（双端 1:1 同步）
