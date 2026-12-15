@@ -11,6 +11,8 @@ android/local.properties
 android/*.apk
 android/plata-android-latest.json
 android/plata-android-latest.json.sig
+android/plata-android-pro-latest.json
+android/plata-android-pro-latest.json.sig
 
 # Python bytecode & local signing / release credentials
 __pycache__/
