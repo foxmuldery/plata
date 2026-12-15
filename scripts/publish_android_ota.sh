@@ -606,6 +606,7 @@ if [[ "$IS_PRODUCTION" == "true" ]]; then
     echo "==> [TOS Phase 1] Hard-verifying immutable TOS HTTPS assets (HTTP 200/206, exact size & SHA-256 of each asset) BEFORE promoting..."
     python3 - "$AG47_TOS_BASE_URL" "$TAG" "$TEMP_WORK_DIR" "${TOS_STAGED_FILES[@]}" <<'PY'
 import hashlib, os, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 
 base_url, tag, tmp_dir = sys.argv[1:4]
 local_files = sys.argv[4:]
@@ -617,21 +618,33 @@ def sha256_file(path):
             h.update(chunk)
     return h.hexdigest()
 
-for path in local_files:
+curl = [
+    "curl", "-fsSL", "--http1.1", "--connect-timeout", "12", "--max-time", "600",
+    "--speed-limit", "1024", "--speed-time", "30",
+    "--retry", "5", "--retry-delay", "2", "--retry-all-errors",
+]
+
+def verify_asset(path):
     name = os.path.basename(path)
     url = f"{base_url}/{tag}/{name}"
     local_size = os.path.getsize(path)
     dl_path = os.path.join(tmp_dir, f"tos_verify_{name}")
-    subprocess.run(["curl", "-fsSL", "--http1.1", "--retry", "5", "--retry-delay", "2", "--retry-all-errors", "-o", dl_path, url], check=True)
+    subprocess.run([*curl, "-o", dl_path, url], check=True)
     if os.path.getsize(dl_path) != local_size or sha256_file(dl_path) != sha256_file(path):
         raise SystemExit(f"ERROR: TOS content mismatch for {url}")
     if name.endswith((".agdelta", ".apk")):
         r_code = subprocess.run(
-            ["curl", "-fsSL", "--http1.1", "--retry", "5", "--retry-delay", "2", "--retry-all-errors", "-r", "0-1023", "-o", "/dev/null", "-w", "%{http_code}", url],
+            [*curl, "-r", "0-1023", "-o", "/dev/null", "-w", "%{http_code}", url],
             check=True, capture_output=True, text=True
         ).stdout.strip()
         if r_code != "206":
             raise SystemExit(f"ERROR: TOS Range check failed for {url}: expected 206, got {r_code}")
+
+    print(f"    Verified {name} ({local_size} bytes)", flush=True)
+
+# Give each object its own file and propagate any failure before promoting the draft.
+with ThreadPoolExecutor(max_workers=8) as pool:
+    list(pool.map(verify_asset, local_files))
 
 print(f"==> Hard-verified all {len(local_files)} immutable TOS assets at {base_url}/{tag}/")
 PY

@@ -48,29 +48,33 @@ const wrong = JSON.parse(new TextDecoder().decode(manifest));
 wrong.versionCode = 62;
 globalThis.fetch = async () => Response.json(wrong);
 ok("internal version mismatch", (await call('/ota/android/v/android-v2.9.20-b63/manifest.json')).status, 502);
-const releaseTag = "android-v2.9.22-b65";
-const freeReleaseTag = "android-free-v2.9.22-b65";
-const fixture = (tag, channel) => JSON.stringify({
+const releaseTag = "android-v2.9.33-b76";
+const freeReleaseTag = "android-free-v2.9.33-b76";
+const fixture = (tag, channel, versionCode = 76, versionName = "2.9.33") => JSON.stringify({
   apkUrl: "https://github.com/foxmuldery/plata/releases/download/" + tag + "/test.apk",
   sha256: "c".repeat(64),
-  versionCode: 65,
-  versionName: "2.9.22",
+  versionCode,
+  versionName,
   channel
 });
-for (const [label, url, tag, channel, status] of [
+for (const [label, url, tag, channel, status, code, version] of [
   ["pro accepts production-pro", "/ota/android/pro/latest.json", releaseTag, "production-pro", 200],
   ["free accepts production", "/ota/android/latest.json", freeReleaseTag, "production", 200],
   ["pro rejects production", "/ota/android/pro/latest.json", releaseTag, "production", 502],
   ["free rejects production-pro", "/ota/android/latest.json", freeReleaseTag, "production-pro", 502],
   ["free rejects beta-debug", "/ota/android/latest.json", freeReleaseTag, "beta-debug", 502],
-  ["free B65 requires free tag", "/ota/android/latest.json", releaseTag, "production", 502],
+  // The free track accepted the legacy unprefixed tag through Build 67.
+  ["free B65 accepts legacy tag", "/ota/android/latest.json", "android-v2.9.22-b65", "production", 200, 65, "2.9.22"],
+  ["free B67 accepts legacy tag", "/ota/android/latest.json", "android-v2.9.24-b67", "production", 200, 67, "2.9.24"],
+  ["free B68 rejects legacy tag", "/ota/android/latest.json", "android-v2.9.25-b68", "production", 502, 68, "2.9.25"],
+  ["free B76 requires free tag", "/ota/android/latest.json", releaseTag, "production", 502],
   ["pro requires pro tag", "/ota/android/pro/latest.json", freeReleaseTag, "production-pro", 502],
   ["pro immutable accepts production-pro", `/ota/android/v/${releaseTag}/pro-manifest.json`, releaseTag, "production-pro", 200],
   ["pro immutable rejects production", `/ota/android/v/${releaseTag}/pro-manifest.json`, releaseTag, "production", 502],
   ["free immutable accepts absent channel", `/ota/android/v/${freeReleaseTag}/manifest.json`, freeReleaseTag, undefined, 200],
   ["free immutable rejects production-pro", `/ota/android/v/${freeReleaseTag}/manifest.json`, freeReleaseTag, "production-pro", 502]
 ]) {
-  const body = fixture(tag, channel);
+  const body = fixture(tag, channel, code, version);
   globalThis.fetch = async () => new Response(body);
   const response = await call(url);
   if (status === 200) {
