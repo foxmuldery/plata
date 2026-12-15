@@ -421,24 +421,52 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
     func endQuickSnapCapture() { quickSnapCaptureActive = false }
 
-    /// Pure testable rear-lens resolver for QuickSnap (`24 / 28 / 35 / 50 mm`):
-    /// prefers a true physical optical constituent lens within ±6mm (e.g. 26mm wide for 24mm, 52mm 2× tele for 50mm),
-    /// otherwise selects the exact classic stop backed by the nearest capable physical lens.
+    var hasRearTelephotoOver50: Bool {
+        Self.hasTelephotoOver50(nativeStops: nativeFocalStops)
+    }
+
+    nonisolated static func hasTelephotoOver50(nativeStops: [AdaptiveFocalStop]) -> Bool {
+        nativeStops.contains { $0.isNativeOptical && $0.mm > 55 }
+    }
+
+    /// Pure testable rear-lens resolver for QuickSnap (`24 / 28 / 35 / 50`, plus `75` when a >55mm physical tele exists):
+    /// - Wide/mid stops (`24/28/35/50`) snap to a physical optical lens ONLY within ±2mm AND when `targetMM` is the
+    ///   unique closest stop in `availableRearStops` (prevents 24mm wide from stealing 28mm!).
+    /// - Telephoto `75` snaps to the closest physical optical telephoto lens in `56...85mm` (e.g. 65/70/72/77mm 2.5×–3×),
+    ///   otherwise falls back cleanly to the nearest classic stop to 75mm (e.g. 75mm on 120mm 5× devices).
     nonisolated static func resolveQuickSnapRearStop(
         targetMM: Int,
         nativeStops: [AdaptiveFocalStop],
-        classicStops: [AdaptiveFocalStop]
+        classicStops: [AdaptiveFocalStop],
+        hasTele75: Bool? = nil
     ) -> AdaptiveFocalStop? {
-        if let nearestOptical = nativeStops
-            .filter({ $0.isNativeOptical })
-            .min(by: { abs($0.mm - targetMM) < abs($1.mm - targetMM) }),
-           abs(nearestOptical.mm - targetMM) <= 6 {
-            return nearestOptical
+        let teleEnabled = hasTele75 ?? hasTelephotoOver50(nativeStops: nativeStops)
+        let available = teleEnabled ? [24, 28, 35, 50, 75] : [24, 28, 35, 50]
+        let effectiveTarget = (!teleEnabled && targetMM == 75) ? 50 : targetMM
+        let opticals = nativeStops.filter(\.isNativeOptical)
+
+        if effectiveTarget == 75 {
+            if let teleOptical = opticals
+                .filter({ (56...85).contains($0.mm) })
+                .min(by: { abs($0.mm - 75) < abs($1.mm - 75) }) {
+                return teleOptical
+            }
+        } else {
+            if let snapped = opticals
+                .filter({ abs($0.mm - effectiveTarget) <= 2 })
+                .filter({ opt in
+                    let owner = available.min(by: { abs(opt.mm - $0) < abs(opt.mm - $1) })
+                    return owner == effectiveTarget
+                })
+                .min(by: { abs($0.mm - effectiveTarget) < abs($1.mm - effectiveTarget) }) {
+                return snapped
+            }
         }
+
         return (classicStops + nativeStops)
             .min(by: {
-                let d0 = abs($0.mm - targetMM)
-                let d1 = abs($1.mm - targetMM)
+                let d0 = abs($0.mm - effectiveTarget)
+                let d1 = abs($1.mm - effectiveTarget)
                 if d0 != d1 { return d0 < d1 }
                 return $0.isNativeOptical && !$1.isNativeOptical
             })
@@ -449,7 +477,8 @@ final class CameraSessionManager: NSObject, ObservableObject {
               let stop = Self.resolveQuickSnapRearStop(
                 targetMM: mm,
                 nativeStops: nativeFocalStops,
-                classicStops: classicFocalStops
+                classicStops: classicFocalStops,
+                hasTele75: hasRearTelephotoOver50
               ) else { return }
         setAdaptiveFocalStop(stop)
     }

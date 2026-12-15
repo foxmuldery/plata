@@ -62,4 +62,33 @@ class QuickSnapTest {
         assertFalse(CoatedOpticsMath.levelLock(true, 1.21f, false))
         assertFalse(CoatedOpticsMath.levelLock(true, 0f, true))
     }
+
+    @Test fun adaptiveTele75AndStrictNo2428CollisionAcrossFold8AndBaseDevices() {
+        val fold8 = listOf(
+            com.plata.darkroom.model.AdaptiveFocalStop("c_14", 14, 0.5f, "0.5×", true),
+            com.plata.darkroom.model.AdaptiveFocalStop("c_24", 24, 1.0f, "1×", true),
+            com.plata.darkroom.model.AdaptiveFocalStop("c_28", 28, 1.17f, "1.2×", false),
+            com.plata.darkroom.model.AdaptiveFocalStop("c_35", 35, 1.46f, "1.5×", false),
+            com.plata.darkroom.model.AdaptiveFocalStop("c_50", 50, 2.08f, "2.1×", false),
+            com.plata.darkroom.model.AdaptiveFocalStop("c_72", 72, 3.0f, "3×", true)
+        )
+        assertTrue(QuickSnapFocalState.hasTelephotoOver50(fold8))
+        assertEquals(24, QuickSnapFocalState.resolveRearStop(24, fold8, true)?.mm)
+        assertEquals(28, QuickSnapFocalState.resolveRearStop(28, fold8, true)?.mm)
+        assertEquals(35, QuickSnapFocalState.resolveRearStop(35, fold8, true)?.mm)
+        assertEquals(50, QuickSnapFocalState.resolveRearStop(50, fold8, true)?.mm)
+        // 75mm detent snaps straight to Fold 8's native 72mm 3× optical telephoto!
+        val tele = QuickSnapFocalState.resolveRearStop(75, fold8, true)
+        assertEquals(72, tele?.mm)
+        assertEquals(3.0f, tele?.zoomRatio ?: 0f, 0.01f)
+        assertEquals(5, QuickSnapFocalState(false, 75).slotIndex(hasTele75 = true))
+        assertEquals(5, QuickSnapFocalState.slotAt(1f, slotCount = 6))
+
+        // Base phone without >55mm telephoto stays 5-stop and 24 never steals 28
+        val base24 = fold8.filter { it.mm <= 50 }
+        assertFalse(QuickSnapFocalState.hasTelephotoOver50(base24))
+        assertEquals(24, QuickSnapFocalState.resolveRearStop(24, base24, false)?.mm)
+        assertEquals(28, QuickSnapFocalState.resolveRearStop(28, base24, false)?.mm)
+        assertEquals(50, QuickSnapFocalState.resolveRearStop(50, base24, false)?.mm)
+    }
 }

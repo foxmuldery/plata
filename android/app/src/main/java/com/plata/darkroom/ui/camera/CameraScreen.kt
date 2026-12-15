@@ -68,6 +68,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -546,9 +549,9 @@ fun CameraScreen(
                                 .height(48.dp)
                                 .widthIn(min = 48.dp)
                                 .combinedClickable(
-                                    onClickLabel = tr("快拍模式"),
-                                    onLongClickLabel = tr("设置与诊断"),
-                                    onClick = { audio.playFilterClick(); onOpenQuickSnap() },
+                                    onClickLabel = tr("设置与诊断"),
+                                    onLongClickLabel = tr("快拍模式"),
+                                    onClick = { audio.playFilterClick(); onOpenDiagnostics() },
                                     onLongClick = { showCameraModeSelector = true }
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
@@ -688,6 +691,22 @@ fun CameraScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 44.dp, height = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            audio.playFilterClick()
+                                            onOpenQuickSnap()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    QuickSnapApertureIcon(
+                                        tint = darkEngraving,
+                                        size = 16.5.dp
+                                    )
+                                }
+
                                 Box(
                                     modifier = Modifier
                                         .size(width = 44.dp, height = 48.dp)
@@ -1067,9 +1086,9 @@ fun CameraScreen(
                     modifier = Modifier
                         .height(48.dp).widthIn(min = 48.dp)
                         .combinedClickable(
-                            onClickLabel = tr("快拍模式"),
-                            onLongClickLabel = tr("设置与诊断"),
-                            onClick = { audio.playFilterClick(); onOpenQuickSnap() },
+                            onClickLabel = tr("设置与诊断"),
+                            onLongClickLabel = tr("快拍模式"),
+                            onClick = { audio.playFilterClick(); onOpenDiagnostics() },
                             onLongClick = { showCameraModeSelector = true }
                         ),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1090,14 +1109,30 @@ fun CameraScreen(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // Right: Pure clean 2-icon engraved utility pair ([Sliders] [Info] — >=48dp ergonomic hit targets)
+                // Right: Engraved utility trio ([QuickSnap Aperture] [Sliders] [Info] — 1:1 with iOS)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 48.dp, height = 48.dp)
+                            .size(width = 44.dp, height = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                audio.playFilterClick()
+                                onOpenQuickSnap()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        QuickSnapApertureIcon(
+                            tint = darkEngraving,
+                            size = 16.5.dp
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(width = 44.dp, height = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (isEvVernierOpen) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable { toggleEvVernier() },
@@ -1916,6 +1951,47 @@ private fun OpticalHorizonReticleOverlay(
                         .background(PlataColors.WarmGoldHighlight)
                 )
             }
+        }
+    }
+}
+
+/** Minimal engraved 6-blade optical aperture icon matching iOS SF Symbol `camera.aperture` for QuickSnap shortcut. */
+@Composable
+private fun QuickSnapApertureIcon(
+    tint: Color,
+    size: Dp = 16.5.dp,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val strokeW = 1.45.dp.toPx()
+        val cx = this.size.width * 0.5f
+        val cy = this.size.height * 0.5f
+        val outerR = (minOf(this.size.width, this.size.height) - strokeW) * 0.5f
+        val innerR = outerR * 0.36f
+        drawCircle(
+            color = tint,
+            radius = outerR,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeW)
+        )
+        for (i in 0 until 6) {
+            val angle = Math.toRadians(i * 60.0 - 30.0)
+            val endAngle = Math.toRadians(i * 60.0 + 36.0)
+            val start = Offset(
+                cx + (innerR * kotlin.math.cos(angle)).toFloat(),
+                cy + (innerR * kotlin.math.sin(angle)).toFloat()
+            )
+            val end = Offset(
+                cx + (outerR * kotlin.math.cos(endAngle)).toFloat(),
+                cy + (outerR * kotlin.math.sin(endAngle)).toFloat()
+            )
+            drawLine(
+                color = tint,
+                start = start,
+                end = end,
+                strokeWidth = 1.2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
         }
     }
 }

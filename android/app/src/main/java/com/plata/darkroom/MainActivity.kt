@@ -464,9 +464,10 @@ private fun PlataAppRoot(
     val uiPrefs = remember { context.getSharedPreferences("ag47_camera_ui_prefs", android.content.Context.MODE_PRIVATE) }
     var showQuickSnap by remember { mutableStateOf(uiPrefs.getBoolean("quickSnapMode", false)) }
     var quickSnapRearStops by remember { mutableStateOf<List<com.plata.darkroom.model.AdaptiveFocalStop>>(emptyList()) }
+    var quickSnapHasTele75 by remember { mutableStateOf(uiPrefs.getBoolean("quickSnapHasTele75", false)) }
     var quickSnapFocal by remember {
         mutableStateOf(QuickSnapFocalState(lastRearFocal = uiPrefs.getInt("quickSnapLastRearFocal", 35)
-            .takeIf { it in listOf(24, 28, 35, 50) } ?: 35))
+            .takeIf { it in listOf(24, 28, 35, 50, 75) } ?: 35))
     }
     var beforeQuickSnapFront by remember { mutableStateOf(false) }
     var restoreQuickSnapFocalPending by remember { mutableStateOf(false) }
@@ -750,7 +751,17 @@ private fun PlataAppRoot(
             },
             onFocalCapabilitiesDetected = { nativeList, classicList, summary ->
                 scope.launch {
-                    if (classicList.any { it.mm in listOf(28, 35, 50) }) quickSnapRearStops = classicList
+                    if (classicList.any { it.mm in listOf(28, 35, 50) }) {
+                        quickSnapRearStops = classicList
+                        val hasTele = QuickSnapFocalState.hasTelephotoOver50(nativeList) ||
+                            QuickSnapFocalState.hasTelephotoOver50(classicList)
+                        quickSnapHasTele75 = hasTele
+                        uiPrefs.edit().putBoolean("quickSnapHasTele75", hasTele).apply()
+                        if (!hasTele && quickSnapFocal.lastRearFocal == 75) {
+                            quickSnapFocal = quickSnapFocal.copy(lastRearFocal = 50)
+                            uiPrefs.edit().putInt("quickSnapLastRearFocal", 50).apply()
+                        }
+                    }
                     if (!showQuickSnap && nativeList.isNotEmpty()) nativeFocalStops = nativeList
                     if (!showQuickSnap && classicList.isNotEmpty()) classicFocalStops = classicList
                     detectedLensSummary = summary
@@ -774,13 +785,8 @@ private fun PlataAppRoot(
 
     fun applyQuickSnapFocal(focal: QuickSnapFocalState) {
         val rear = quickSnapRearStops.ifEmpty { classicFocalStops }
-        val targetMm = focal.lastRearFocal
-        // Prefer a true physical optical rear lens within ±6mm (e.g. 23-26mm wide for 24mm, 48-55mm 2x tele for 50mm)
-        val nearestOptical = rear.filter { it.isNativeOptical }
-            .minByOrNull { kotlin.math.abs(it.mm - targetMm) }
-            ?.takeIf { kotlin.math.abs(it.mm - targetMm) <= 6 }
-        val matched = nearestOptical
-            ?: rear.minByOrNull { kotlin.math.abs(it.mm - targetMm) }
+        val targetMm = if (!quickSnapHasTele75 && focal.lastRearFocal == 75) 50 else focal.lastRearFocal
+        val matched = QuickSnapFocalState.resolveRearStop(targetMm, rear, quickSnapHasTele75)
         val baseMm = rear.minByOrNull { kotlin.math.abs(it.zoomRatio - 1f) }?.mm ?: 24
         val ratio = matched?.zoomRatio ?: (targetMm.toFloat() / baseMm)
         cameraController.setQuickSnap(true, if (focal.front) 1f else ratio)
@@ -1965,7 +1971,8 @@ private fun PlataAppRoot(
             showQuickSnap && surfaceMode == AppSurfaceMode.CAMERA -> {
                 QuickSnapScreen(
                     bitmap = currentNegative, params = quickSnapParams, live = isLiveCameraActive,
-                    hasCameraPermission = hasCameraPermission, focal = quickSnapFocal, ledger = quickSnapLedger,
+                    hasCameraPermission = hasCameraPermission, focal = quickSnapFocal,
+                    hasTele75 = quickSnapHasTele75, ledger = quickSnapLedger,
                     capOn = quickSnapCapOn, blackout = quickSnapExposureFlash || quickSnapLensFlash, serial = quickSnapSerial,
                     statusBanner = statusBanner,
                     roll = { horizonRollDegrees }, isPreciseLevel = { coatedFinderLevel }, exposureValue = { meteredEv },

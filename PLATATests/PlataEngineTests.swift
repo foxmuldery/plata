@@ -51,19 +51,49 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertTrue(stroke2.update(translation: .init(width: 120, height: 15)).toggleCap)
         XCTAssertFalse(stroke2.release(translation: .zero).fire)
 
-        // Nearest physical optical rear lens snap within ±6mm
-        let native = [
+        // 26mm + 52mm 2x device (e.g. XS Max): stays 5-stop, 24->26 native, 28 stays 28 (zero collision!), 50->52 native
+        let native52 = [
             AdaptiveFocalStop(id: "native_13", mm: 13, zoomFactor: 1.0, lensTag: "0.5×", isNativeOptical: true),
             AdaptiveFocalStop(id: "native_26", mm: 26, zoomFactor: 2.0, lensTag: "1×", isNativeOptical: true),
             AdaptiveFocalStop(id: "native_52", mm: 52, zoomFactor: 4.0, lensTag: "2×", isNativeOptical: true)
         ]
-        let classic = native + [
+        let classic52 = native52 + [
             AdaptiveFocalStop(id: "classic_28", mm: 28, zoomFactor: 2.15, lensTag: "1.1×", isNativeOptical: false),
             AdaptiveFocalStop(id: "classic_35", mm: 35, zoomFactor: 2.69, lensTag: "1.3×", isNativeOptical: false)
         ]
-        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 24, nativeStops: native, classicStops: classic)?.mm, 26)
-        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 50, nativeStops: native, classicStops: classic)?.mm, 52)
-        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 35, nativeStops: native, classicStops: classic)?.mm, 35)
+        XCTAssertFalse(CameraSessionManager.hasTelephotoOver50(nativeStops: native52))
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 24, nativeStops: native52, classicStops: classic52)?.mm, 26)
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 28, nativeStops: native52, classicStops: classic52)?.mm, 28)
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 50, nativeStops: native52, classicStops: classic52)?.mm, 52)
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 35, nativeStops: native52, classicStops: classic52)?.mm, 35)
+
+        // >55mm telephoto device (e.g. 24mm + 72mm/77mm 3x): unlocks 75 stop, 28 never collides with 24, 75 snaps to 72/77 native!
+        let native72 = [
+            AdaptiveFocalStop(id: "native_14", mm: 14, zoomFactor: 0.5, lensTag: "0.5×", isNativeOptical: true),
+            AdaptiveFocalStop(id: "native_24", mm: 24, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true),
+            AdaptiveFocalStop(id: "native_72", mm: 72, zoomFactor: 3.0, lensTag: "3×", isNativeOptical: true)
+        ]
+        let classic72 = native72 + [
+            AdaptiveFocalStop(id: "classic_28", mm: 28, zoomFactor: 1.17, lensTag: "1.2×", isNativeOptical: false),
+            AdaptiveFocalStop(id: "classic_35", mm: 35, zoomFactor: 1.46, lensTag: "1.5×", isNativeOptical: false),
+            AdaptiveFocalStop(id: "classic_50", mm: 50, zoomFactor: 2.08, lensTag: "2.1×", isNativeOptical: false)
+        ]
+        XCTAssertTrue(CameraSessionManager.hasTelephotoOver50(nativeStops: native72))
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 24, nativeStops: native72, classicStops: classic72)?.mm, 24)
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 28, nativeStops: native72, classicStops: classic72)?.mm, 28)
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 50, nativeStops: native72, classicStops: classic72)?.mm, 50)
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 75, nativeStops: native72, classicStops: classic72)?.mm, 72)
+
+        // 6-detent selection state (with 75mm) & graceful clamp when switching to 5-detent
+        var teleSel = QuickSnapFocalSelection(isFront: false, lastRear: 75, hasTele75: true)
+        XCTAssertEqual(teleSel.slotCount, 6)
+        XCTAssertEqual(teleSel.detent, 5)
+        XCTAssertEqual(teleSel.rearTarget, 75)
+        teleSel.select(5)
+        XCTAssertEqual(teleSel.rearTarget, 75)
+        let clampedSel = QuickSnapFocalSelection(isFront: false, lastRear: 75, hasTele75: false)
+        XCTAssertEqual(clampedSel.slotCount, 5)
+        XCTAssertEqual(clampedSel.rearTarget, 50)
     }
 
     func testQuickSnapLensRailAndDoubleTapShareTheLastRearDetent() {

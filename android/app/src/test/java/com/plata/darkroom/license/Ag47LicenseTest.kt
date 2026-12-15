@@ -858,7 +858,7 @@ class Ag47LicenseTest {
 
     @Test
     fun officialBuyAndRedeemUrlsPinnedAndPlayIsolated() {
-        assertEquals("https://ag47.foxlaoy.com/#buy", Ag47LicenseCore.OFFICIAL_BUY_URL)
+        assertEquals("https://ag47.foxlaoy.com/buy", Ag47LicenseCore.OFFICIAL_BUY_URL)
         assertEquals("https://ag47.foxlaoy.com/#redeem", Ag47LicenseCore.OFFICIAL_REDEEM_URL)
         assertTrue(Ag47LicenseCore.OFFICIAL_BUY_URL.startsWith("https://ag47.foxlaoy.com/"))
         assertTrue(Ag47LicenseCore.OFFICIAL_REDEEM_URL.startsWith("https://ag47.foxlaoy.com/"))

@@ -1903,7 +1903,11 @@ struct CameraScreenView: View {
     }
 
     private var quickSelection: QuickSnapFocalSelection {
-        .init(isFront: camera.isFrontCamera, lastRear: quickStore.state.lastRearFocal)
+        .init(
+            isFront: camera.isFrontCamera,
+            lastRear: quickStore.state.lastRearFocal,
+            hasTele75: camera.hasRearTelephotoOver50
+        )
     }
 
     private var quickSnapBody: some View {

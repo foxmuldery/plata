@@ -22,20 +22,38 @@ struct QuickSnapState: Codable, Equatable {
 
 struct QuickSnapFocalSelection: Equatable {
     static let rearStops = [24, 28, 35, 50]
+    static let rearStopsWithTele75 = [24, 28, 35, 50, 75]
+    let hasTele75: Bool
     private(set) var isFront: Bool
     private(set) var lastRear: Int
-    var detent: Int { isFront ? 0 : (Self.rearStops.firstIndex(of: lastRear) ?? 2) + 1 }
-    var rearTarget: Int? { isFront ? nil : lastRear }
+    var availableRearStops: [Int] { hasTele75 ? Self.rearStopsWithTele75 : Self.rearStops }
+    var slotCount: Int { availableRearStops.count + 1 }
+    var detent: Int {
+        if isFront { return 0 }
+        let idx = availableRearStops.firstIndex(of: lastRear)
+            ?? availableRearStops.firstIndex(of: 50)
+            ?? 2
+        return idx + 1
+    }
+    var rearTarget: Int? { isFront ? nil : (availableRearStops.contains(lastRear) ? lastRear : 50) }
 
-    init(isFront: Bool, lastRear: Int) {
+    init(isFront: Bool, lastRear: Int, hasTele75: Bool = false) {
+        self.hasTele75 = hasTele75
         self.isFront = isFront
-        self.lastRear = Self.rearStops.contains(lastRear) ? lastRear : 35
+        let allowed = hasTele75 ? Self.rearStopsWithTele75 : Self.rearStops
+        if allowed.contains(lastRear) {
+            self.lastRear = lastRear
+        } else if !hasTele75 && lastRear == 75 {
+            self.lastRear = 50
+        } else {
+            self.lastRear = 35
+        }
     }
 
     mutating func select(_ detent: Int) {
-        guard (0...Self.rearStops.count).contains(detent) else { return }
+        guard (0...availableRearStops.count).contains(detent) else { return }
         isFront = detent == 0
-        if !isFront { lastRear = Self.rearStops[detent - 1] }
+        if !isFront { lastRear = availableRearStops[detent - 1] }
     }
 
     mutating func flip() { isFront.toggle() }
@@ -214,7 +232,10 @@ struct QuickSnapScreenView: View {
             // Bold, physical mechanical shutter centerpiece (94pt portrait / 72pt landscape inside 1.56x raytraced shadow canvas).
             let shutterSize: CGFloat = landscape ? 72 : (g.size.width < 350 ? 84 : 94)
             let shutterPad: CGFloat = shutterSize * 1.56
-            let railWidth: CGFloat = min(contentWidth, g.size.width < 350 ? 212 : 228)
+            let railWidth: CGFloat = min(
+                contentWidth,
+                selected.hasTele75 ? (g.size.width < 350 ? 240 : 258) : (g.size.width < 350 ? 212 : 228)
+            )
             let railHeight: CGFloat = 68
             let topOffset: CGFloat = landscape ? 4 : 6
             let shoulderRowHeight: CGFloat = 44
@@ -607,34 +628,38 @@ struct QuickSnapScreenView: View {
         }
     }
 
-    // MARK: - Panel 04: Blender Cycles 3D Milled Groove + 5 Chrome Steel Bearings + Sliding Brushed Stainless Sphere
+    // MARK: - Panel 04: Blender Cycles 3D Milled Groove + 5 or 6 Chrome Steel Bearings + Sliding Brushed Stainless Sphere
 
     private var lensRail: some View {
         GeometryReader { proxy in
             let w = proxy.size.width
             let h = proxy.size.height
-            let step = w / 5
+            let stops = selected.availableRearStops
+            let count = stops.count + 1
+            let step = w / CGFloat(count)
             let labelRowHeight: CGFloat = 20.0
             let grooveCenterY: CGFloat = labelRowHeight + 21.5
             let targetBeadX: CGFloat = (CGFloat(selected.detent) + 0.5) * step
-            // Cycles groove canvas is 248x52pt (224pt sculpted 22pt-tall pill slot + bold chrome bearings)
-            let grooveImgW = w * (248.0 / 224.0)
-            let grooveImgH = grooveImgW * (52.0 / 248.0)
+            // Cycles groove canvas is 248x52pt (224pt 5-detent) or 280x52pt (256pt 6-detent)
+            let slotSpan: CGFloat = selected.hasTele75 ? 256.0 : 224.0
+            let canvasSpan: CGFloat = selected.hasTele75 ? 280.0 : 248.0
+            let grooveImgW = w * (canvasSpan / slotSpan)
+            let grooveImgH = grooveImgW * (52.0 / canvasSpan)
             // Cycles silver sphere canvas is 64x64pt (22.6pt snug lathe-turned sphere + unclipped raytraced shadow)
-            let beadImgSize = w * (64.0 / 224.0)
+            let beadImgSize = w * (64.0 / slotSpan)
 
             ZStack(alignment: .topLeading) {
-                // Blender Cycles 3D deep CNC-milled capsule groove + 5 glossy black-chrome steel bearing spheres
-                Image("qs_focal_groove_3d")
+                // Blender Cycles 3D deep CNC-milled capsule groove + 5 or 6 glossy black-chrome steel bearing spheres
+                Image(selected.hasTele75 ? "qs_focal_groove_6_3d" : "qs_focal_groove_3d")
                     .resizable()
                     .interpolation(.high)
                     .frame(width: grooveImgW, height: grooveImgH)
                     .position(x: w * 0.5, y: grooveCenterY)
                     .allowsHitTesting(false)
 
-                // Engraved label row: [hand-drawn 1.35pt geometric bust] | 24 · 28 · 35 · 50
+                // Engraved label row: [hand-drawn 1.35pt geometric bust] | 24 · 28 · 35 · 50 (· 75)
                 HStack(spacing: 0) {
-                    ForEach(0..<5) { i in
+                    ForEach(0..<count, id: \.self) { i in
                         let isActive = selected.detent == i
                         let labelColor = isActive ? QuickSnapMetalPalette.opticWhite : QuickSnapMetalPalette.mutedScale
                         Button { onSetDetent(i) } label: {
@@ -644,8 +669,8 @@ struct QuickSnapScreenView: View {
                                         selfieBustGlyph(color: labelColor)
                                             .frame(width: 16, height: 13.5)
                                     } else {
-                                        Text(verbatim: String(QuickSnapFocalSelection.rearStops[i - 1]))
-                                            .font(.system(size: 16.5, weight: isActive ? .regular : .light, design: .rounded).monospacedDigit())
+                                        Text(verbatim: String(stops[i - 1]))
+                                            .font(.system(size: selected.hasTele75 ? 15.5 : 16.5, weight: isActive ? .regular : .light, design: .rounded).monospacedDigit())
                                             .foregroundStyle(labelColor)
                                             .shadow(color: .black.opacity(0.9), radius: 0.4, y: -0.6)
                                     }
@@ -657,12 +682,12 @@ struct QuickSnapScreenView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(i == 0 ? l10n.tr("前置自拍") : "\(QuickSnapFocalSelection.rearStops[i - 1]) mm")
+                        .accessibilityLabel(i == 0 ? l10n.tr("前置自拍") : "\(stops[i - 1]) mm")
                         .accessibilityAddTraits(isActive ? .isSelected : [])
                     }
                 }
 
-                // Vertical `|` separator + engraved `·` dots between 24 · 28 · 35 · 50.
+                // Vertical `|` separator + engraved `·` dots between focal labels.
                 Canvas { ctx, _ in
                     var vbar = Path()
                     vbar.move(to: CGPoint(x: step, y: 2.5))
@@ -672,7 +697,7 @@ struct QuickSnapScreenView: View {
                         with: .color(QuickSnapMetalPalette.mutedScale.opacity(0.62)),
                         style: StrokeStyle(lineWidth: 1.15, lineCap: .round)
                     )
-                    for idx in 2...4 {
+                    for idx in 2..<count {
                         let dotX = CGFloat(idx) * step
                         let dotRect = CGRect(x: dotX - 1.0, y: labelRowHeight * 0.5 - 1.0, width: 2.0, height: 2.0)
                         ctx.fill(Path(ellipseIn: dotRect), with: .color(QuickSnapMetalPalette.mutedScale.opacity(0.62)))
@@ -692,7 +717,7 @@ struct QuickSnapScreenView: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 6, coordinateSpace: .local)
                     .onChanged { value in
-                        onSetDetent(min(4, max(0, Int(value.location.x / max(step, 1)))))
+                        onSetDetent(min(count - 1, max(0, Int(value.location.x / max(step, 1)))))
                     }
             )
         }
