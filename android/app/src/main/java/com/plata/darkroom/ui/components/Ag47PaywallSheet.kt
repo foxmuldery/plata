@@ -76,7 +76,8 @@ import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.theme.PlataColors
 
 private val WarmTitaniumGold = Color(0xFFE2C894)
-private val UnlockedEmerald = Color(0xFF5CC48B)
+private val ChampagneBrassAccent = Color(0xFFD8B878)
+private val BrushedPlatinum = Color(0xFFE6E4DE)
 
 enum class Ag47FeatureShowcaseKind {
     FILMS_AND_FILTERS,
@@ -271,7 +272,7 @@ fun Ag47PaywallSheet(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (showUnlockedState) {
-                    Box(modifier = Modifier.size(6.5.dp).clip(CircleShape).background(UnlockedEmerald))
+                    Box(modifier = Modifier.size(6.5.dp).clip(CircleShape).background(WarmTitaniumGold))
                 } else {
                     CrimsonPilotDot(size = 6.5.dp, glow = true)
                 }
@@ -310,7 +311,7 @@ fun Ag47PaywallSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Context-Aware Hero Plaque (Switches cleanly to Celebration Welcome or Activated Benefits when unlocked)
-            val accentPillColor = if (showUnlockedState) UnlockedEmerald else WarmTitaniumGold
+            val accentPillColor = WarmTitaniumGold
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(7.dp)
@@ -318,8 +319,8 @@ fun Ag47PaywallSheet(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (showUnlockedState) Color(0xFF0E1A14) else Color.Black.copy(alpha = 0.55f))
-                        .border(0.7.dp, accentPillColor.copy(alpha = 0.48f), RoundedCornerShape(50))
+                        .background(if (showUnlockedState) Color(0xFF1F1B14) else Color.Black.copy(alpha = 0.55f))
+                        .border(0.7.dp, accentPillColor.copy(alpha = if (showUnlockedState) 0.56f else 0.42f), RoundedCornerShape(50))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -365,7 +366,7 @@ fun Ag47PaywallSheet(
                 )
             }
 
-            // Status / Price Card: Unlocked Certificate Plaque vs Free Trial Box
+            // Status / Price Card: Unlocked Brass Plaque vs Free Trial Box
             if (showUnlockedState) {
                 Column(
                     modifier = Modifier
@@ -373,10 +374,10 @@ fun Ag47PaywallSheet(
                         .clip(RoundedCornerShape(13.dp))
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xCC11241A), Color(0xFF15171A))
+                                listOf(Color(0xD6262016), Color(0xFF151517))
                             )
                         )
-                        .border(0.9.dp, UnlockedEmerald.copy(alpha = 0.46f), RoundedCornerShape(13.dp))
+                        .border(0.9.dp, ChampagneBrassAccent.copy(alpha = 0.48f), RoundedCornerShape(13.dp))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
@@ -389,12 +390,12 @@ fun Ag47PaywallSheet(
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
                             text = "✓ ${tr("已永久解锁")}",
-                            color = Color(0xFF0A140F),
+                            color = Color(0xFF16130E),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(UnlockedEmerald)
+                                .background(WarmTitaniumGold)
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         )
                     }
@@ -403,12 +404,12 @@ fun Ag47PaywallSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black.copy(alpha = 0.40f))
+                            .background(Color.Black.copy(alpha = 0.42f))
                             .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(modifier = Modifier.size(5.5.dp).clip(CircleShape).background(UnlockedEmerald))
+                        Box(modifier = Modifier.size(5.5.dp).clip(CircleShape).background(WarmTitaniumGold))
                         Text(
                             text = if (!activeLicenseId.isNullOrBlank()) {
                                 "$activeLicenseId · ${tr("离线证书已生效 · 永久有效")}"
@@ -494,7 +495,7 @@ fun Ag47PaywallSheet(
                     .background(Color(0xFF0A0B0D))
                     .border(
                         0.8.dp,
-                        if (showUnlockedState) UnlockedEmerald.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.11f),
+                        if (showUnlockedState) ChampagneBrassAccent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.11f),
                         RoundedCornerShape(13.dp)
                     )
             ) {
@@ -511,7 +512,7 @@ fun Ag47PaywallSheet(
                             showUnlockedState -> tr("你已解锁以下全部功能")
                             else -> tr("升级完整版包含以下功能")
                         },
-                        color = if (showUnlockedState) UnlockedEmerald else PlataColors.BrushedSilverMid,
+                        color = if (showUnlockedState) WarmTitaniumGold else PlataColors.BrushedSilverMid,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -621,12 +622,12 @@ fun Ag47PaywallSheet(
                             if (showCelebrationWelcome) {
                                 Brush.verticalGradient(listOf(PlataColors.MechanicalRed, Color(0xFF9E1820)))
                             } else {
-                                Brush.verticalGradient(listOf(Color(0xFF20342A), Color(0xFF15221B)))
+                                Brush.verticalGradient(listOf(Color(0xFF282520), Color(0xFF1A191B)))
                             }
                         )
                         .border(
                             0.7.dp,
-                            if (showCelebrationWelcome) Color.White.copy(alpha = 0.24f) else UnlockedEmerald.copy(alpha = 0.45f),
+                            if (showCelebrationWelcome) Color.White.copy(alpha = 0.24f) else ChampagneBrassAccent.copy(alpha = 0.45f),
                             RoundedCornerShape(12.dp)
                         )
                         .clickable {
@@ -751,8 +752,8 @@ private fun Ag47CelebrationConfettiOverlay(modifier: Modifier = Modifier) {
         val palette = listOf(
             WarmTitaniumGold,
             PlataColors.MechanicalRed,
-            UnlockedEmerald,
-            Color(0xFFE5E7EC),
+            ChampagneBrassAccent,
+            BrushedPlatinum,
             Color(0xFFF3DDB0)
         )
         List(52) { idx ->
@@ -841,17 +842,17 @@ private fun TappablePaywallFeatureRow(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (isUnlocked) UnlockedEmerald.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
+                    .background(if (isUnlocked) WarmTitaniumGold.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.06f))
                     .border(
                         0.5.dp,
-                        if (isUnlocked) UnlockedEmerald.copy(alpha = 0.42f) else WarmTitaniumGold.copy(alpha = 0.30f),
+                        if (isUnlocked) WarmTitaniumGold.copy(alpha = 0.46f) else WarmTitaniumGold.copy(alpha = 0.30f),
                         RoundedCornerShape(6.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = badge,
-                    color = if (isUnlocked) UnlockedEmerald else WarmTitaniumGold,
+                    color = WarmTitaniumGold,
                     fontSize = 8.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
@@ -863,13 +864,13 @@ private fun TappablePaywallFeatureRow(
                         .align(Alignment.BottomEnd)
                         .size(11.dp)
                         .clip(CircleShape)
-                        .background(UnlockedEmerald)
+                        .background(WarmTitaniumGold)
                         .border(1.dp, Color(0xFF0A0B0D), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "✓",
-                        color = Color(0xFF0A140F),
+                        color = Color(0xFF16130E),
                         fontSize = 7.sp,
                         fontWeight = FontWeight.Black,
                         lineHeight = 7.sp

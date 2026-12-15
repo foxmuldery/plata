@@ -98,7 +98,7 @@ struct DarkroomPaywallSheet: View {
     @State private var showCelebrationWelcome = false
 
     private let warmTitanium = Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0)
-    private let unlockedEmerald = Color(red: 92.0 / 255.0, green: 196.0 / 255.0, blue: 139.0 / 255.0)
+    private let champagneBrass = Color(red: 216.0 / 255.0, green: 184.0 / 255.0, blue: 120.0 / 255.0)
 
     private var showUnlockedState: Bool {
         storeManager.hasProAccess || showCelebrationWelcome
@@ -127,7 +127,7 @@ struct DarkroomPaywallSheet: View {
                     HStack(spacing: 6) {
                         if showUnlockedState {
                             Circle()
-                                .fill(unlockedEmerald)
+                                .fill(warmTitanium)
                                 .frame(width: 6.5, height: 6.5)
                         } else {
                             CrimsonPilotDot(size: 6.5, glow: true)
@@ -163,7 +163,7 @@ struct DarkroomPaywallSheet: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 13) {
                         // Context-Aware Hero Plaque (Switches cleanly to Celebration Welcome or Activated Benefits when unlocked)
-                        let accentPill = showUnlockedState ? unlockedEmerald : warmTitanium
+                        let accentPill = warmTitanium
                         VStack(spacing: 7) {
                             HStack(spacing: 5) {
                                 Circle()
@@ -182,10 +182,10 @@ struct DarkroomPaywallSheet: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                             .background(
-                                (showUnlockedState ? Color(red: 14.0 / 255.0, green: 26.0 / 255.0, blue: 20.0 / 255.0) : Color.black.opacity(0.55)),
+                                (showUnlockedState ? Color(red: 31.0 / 255.0, green: 27.0 / 255.0, blue: 20.0 / 255.0) : Color.black.opacity(0.55)),
                                 in: Capsule()
                             )
-                            .overlay(Capsule().stroke(accentPill.opacity(0.46), lineWidth: 0.7))
+                            .overlay(Capsule().stroke(accentPill.opacity(showUnlockedState ? 0.56 : 0.42), lineWidth: 0.7))
 
                             Text(
                                 showCelebrationWelcome
@@ -221,15 +221,15 @@ struct DarkroomPaywallSheet: View {
                                     Spacer()
                                     Text("✓ \(l10n.tr("已永久解锁"))")
                                         .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(Color(red: 10.0 / 255.0, green: 20.0 / 255.0, blue: 15.0 / 255.0))
+                                        .foregroundStyle(Color(red: 22.0 / 255.0, green: 19.0 / 255.0, blue: 14.0 / 255.0))
                                         .padding(.horizontal, 9)
                                         .padding(.vertical, 4)
-                                        .background(unlockedEmerald, in: Capsule())
+                                        .background(warmTitanium, in: Capsule())
                                 }
 
                                 HStack(spacing: 8) {
                                     Circle()
-                                        .fill(unlockedEmerald)
+                                        .fill(warmTitanium)
                                         .frame(width: 5.5, height: 5.5)
                                     Text(l10n.tr("全系 8 卷胶卷 · 6 片光学镜 · 无限暗房与装裱已启用"))
                                         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
@@ -240,14 +240,14 @@ struct DarkroomPaywallSheet: View {
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 7)
-                                .background(Color.black.opacity(0.40), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                             }
                             .padding(14)
                             .background(
                                 LinearGradient(
                                     colors: [
-                                        Color(red: 17.0 / 255.0, green: 36.0 / 255.0, blue: 26.0 / 255.0).opacity(0.80),
-                                        Color(red: 21.0 / 255.0, green: 23.0 / 255.0, blue: 26.0 / 255.0)
+                                        Color(red: 38.0 / 255.0, green: 32.0 / 255.0, blue: 22.0 / 255.0).opacity(0.84),
+                                        Color(red: 21.0 / 255.0, green: 21.0 / 255.0, blue: 23.0 / 255.0)
                                     ],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
@@ -256,7 +256,7 @@ struct DarkroomPaywallSheet: View {
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                    .stroke(unlockedEmerald.opacity(0.46), lineWidth: 0.9)
+                                    .stroke(champagneBrass.opacity(0.48), lineWidth: 0.9)
                             )
                         } else {
                             VStack(spacing: 9) {
@@ -313,7 +313,7 @@ struct DarkroomPaywallSheet: View {
                                         : (showUnlockedState ? l10n.tr("你已解锁以下全部功能") : l10n.tr("升级完整版包含以下功能"))
                                 )
                                 .font(.system(size: 10.5, weight: .bold))
-                                .foregroundStyle(showUnlockedState ? unlockedEmerald : PlataColors.satinSilverMid)
+                                .foregroundStyle(showUnlockedState ? warmTitanium : PlataColors.satinSilverMid)
                                 Spacer()
                                 Text(l10n.tr("点击任意项查看实拍图"))
                                     .font(.system(size: 10, weight: .medium))
@@ -364,7 +364,7 @@ struct DarkroomPaywallSheet: View {
                         .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .stroke(showUnlockedState ? unlockedEmerald.opacity(0.24) : Color.white.opacity(0.11), lineWidth: 0.8)
+                                .stroke(showUnlockedState ? champagneBrass.opacity(0.28) : Color.white.opacity(0.11), lineWidth: 0.8)
                         )
 
                         if !showUnlockedState && storeManager.simulateFreeTierPreview && !StoreManager.paywallEnabled {
@@ -405,8 +405,8 @@ struct DarkroomPaywallSheet: View {
                                                 Color(red: 158.0 / 255.0, green: 24.0 / 255.0, blue: 32.0 / 255.0)
                                             ]
                                             : [
-                                                Color(red: 32.0 / 255.0, green: 52.0 / 255.0, blue: 42.0 / 255.0),
-                                                Color(red: 21.0 / 255.0, green: 34.0 / 255.0, blue: 27.0 / 255.0)
+                                                Color(red: 40.0 / 255.0, green: 37.0 / 255.0, blue: 32.0 / 255.0),
+                                                Color(red: 26.0 / 255.0, green: 25.0 / 255.0, blue: 27.0 / 255.0)
                                             ],
                                         startPoint: .top,
                                         endPoint: .bottom
@@ -416,7 +416,7 @@ struct DarkroomPaywallSheet: View {
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                                         .stroke(
-                                            showCelebrationWelcome ? Color.white.opacity(0.24) : unlockedEmerald.opacity(0.45),
+                                            showCelebrationWelcome ? Color.white.opacity(0.24) : champagneBrass.opacity(0.45),
                                             lineWidth: 0.7
                                         )
                                 )
@@ -562,22 +562,22 @@ struct DarkroomPaywallSheet: View {
                 ZStack(alignment: .bottomTrailing) {
                     Image(systemName: icon)
                         .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundStyle(showUnlockedState ? unlockedEmerald : warmTitanium)
+                        .foregroundStyle(warmTitanium)
                         .frame(width: 26, height: 26)
                         .background(
-                            (showUnlockedState ? unlockedEmerald.opacity(0.12) : Color.white.opacity(0.05)),
+                            (showUnlockedState ? warmTitanium.opacity(0.13) : Color.white.opacity(0.05)),
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .stroke((showUnlockedState ? unlockedEmerald : warmTitanium).opacity(0.32), lineWidth: 0.6)
+                                .stroke(warmTitanium.opacity(showUnlockedState ? 0.44 : 0.24), lineWidth: 0.6)
                         )
                     if showUnlockedState {
                         Image(systemName: "checkmark")
                             .font(.system(size: 6.5, weight: .black))
-                            .foregroundStyle(Color(red: 10.0 / 255.0, green: 20.0 / 255.0, blue: 15.0 / 255.0))
+                            .foregroundStyle(Color(red: 22.0 / 255.0, green: 19.0 / 255.0, blue: 14.0 / 255.0))
                             .frame(width: 11, height: 11)
-                            .background(unlockedEmerald, in: Circle())
+                            .background(warmTitanium, in: Circle())
                             .overlay(Circle().stroke(PlataColors.recessedWell, lineWidth: 1.2))
                             .offset(x: 3, y: 3)
                     }
@@ -639,8 +639,8 @@ private struct Ag47CelebrationConfettiView: View {
         let palette: [Color] = [
             Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0),
             PlataColors.crimsonAccent,
-            Color(red: 92.0 / 255.0, green: 196.0 / 255.0, blue: 139.0 / 255.0),
-            Color(red: 229.0 / 255.0, green: 231.0 / 255.0, blue: 236.0 / 255.0),
+            Color(red: 216.0 / 255.0, green: 184.0 / 255.0, blue: 120.0 / 255.0),
+            Color(red: 230.0 / 255.0, green: 228.0 / 255.0, blue: 222.0 / 255.0),
             Color(red: 243.0 / 255.0, green: 221.0 / 255.0, blue: 176.0 / 255.0)
         ]
         var seed: UInt64 = 47073
