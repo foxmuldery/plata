@@ -12,7 +12,7 @@
   <meta property="og:description" content="光影落纸，只留银盐。100% 本地离线、零广告、零订阅的黑白胶片相机与机械暗房。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ag47.foxlaoy.com/" />
-  <meta property="og:image" content="https://ag47.foxlaoy.com/assets/arch.jpg" />
+  <meta property="og:image" content="https://ag47.foxlaoy.com/assets/cards-v2/hero_c22_02_carrier.jpg" />
   <meta property="og:image:width" content="1440" />
   <meta property="og:image:height" content="960" />
   <meta property="og:locale" content="zh_CN" />
@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Ag47 — 纯离线黑白相机与独立机械暗房" />
   <meta name="twitter:description" content="光影落纸，只留银盐。100% 本地离线黑白相机与独立机械暗房。" />
-  <meta name="twitter:image" content="https://ag47.foxlaoy.com/assets/arch.jpg" />
+  <meta name="twitter:image" content="https://ag47.foxlaoy.com/assets/cards-v2/hero_c22_02_carrier.jpg" />
   <link rel="icon" type="image/png" href="assets/ag47-logo.png" />
   <link rel="apple-touch-icon" href="assets/ag47-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -840,6 +840,83 @@
       object-fit: cover;
     }
 
+
+    .hero-sharecard-wrap {
+      cursor: zoom-in;
+      background: transparent;
+      padding: 0;
+      border: 1px solid rgba(24, 24, 23, 0.08);
+      box-shadow: 0 28px 64px rgba(24, 24, 23, 0.11), 0 2px 8px rgba(24, 24, 23, 0.05);
+      transition: transform 280ms var(--ease), box-shadow 280ms var(--ease);
+    }
+    .hero-sharecard-wrap:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 34px 72px rgba(24, 24, 23, 0.14), 0 4px 12px rgba(24, 24, 23, 0.06);
+    }
+    .hero-sharecard-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: auto !important;
+      filter: none !important;
+    }
+
+    /* 05 印 · 8-work Official Ag47 Share Cards Salon (4 rows, 0px ratio-matched alignment) */
+    .prints-gallery.salon-8 {
+      display: flex;
+      flex-direction: column;
+      gap: clamp(22px, 2.8vw, 34px);
+    }
+    .prints-gallery.salon-8 .salon-row {
+      display: grid;
+      gap: clamp(22px, 2.8vw, 34px);
+      align-items: start;
+    }
+    .prints-gallery.salon-8 .salon-row-1 {
+      grid-template-columns: 0.8866fr 0.8073fr;
+    }
+    .prints-gallery.salon-8 .salon-row-2 {
+      grid-template-columns: 0.7601fr 0.7379fr 1.2fr;
+    }
+    .prints-gallery.salon-8 .salon-row-3 {
+      grid-template-columns: 1.2877fr 1.2877fr;
+    }
+    .prints-gallery.salon-8 .salon-row-4 {
+      grid-template-columns: 1fr;
+    }
+    .prints-gallery.salon-8 .print-work {
+      margin: 0;
+      min-width: 0;
+      cursor: zoom-in;
+    }
+    .prints-gallery.salon-8 .share-card-frame {
+      background: transparent;
+      padding: 0;
+      border: 1px solid rgba(24, 24, 23, 0.08);
+      box-shadow: 0 22px 54px rgba(24, 24, 23, 0.08), 0 2px 8px rgba(24, 24, 23, 0.04);
+      transition: transform 280ms var(--ease), box-shadow 280ms var(--ease);
+    }
+    .prints-gallery.salon-8 .print-work:hover .share-card-frame {
+      transform: translateY(-4px);
+      box-shadow: 0 28px 66px rgba(24, 24, 23, 0.12), 0 4px 12px rgba(24, 24, 23, 0.05);
+    }
+    .prints-gallery.salon-8 .share-card-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: auto !important;
+      filter: none !important;
+    }
+    @media (max-width: 860px) {
+      .prints-gallery.salon-8 .salon-row-1,
+      .prints-gallery.salon-8 .salon-row-2,
+      .prints-gallery.salon-8 .salon-row-3,
+      .prints-gallery.salon-8 .salon-row-4 {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+    }
+
     .tone-mono { filter: grayscale(100%) contrast(1.24) brightness(0.97); }
     .tone-grit { filter: grayscale(100%) contrast(1.36) brightness(0.92); }
     .tone-infra { filter: grayscale(100%) contrast(1.42) brightness(1.03); }
@@ -1414,14 +1491,10 @@
             </div>
           </div>
 
-          <figure class="hero-plate">
-            <div class="hero-frame">
-              <img id="heroPlateImg" src="assets/arch.jpg" data-ag47-src="assets/arch.jpg" data-ag47-stock="MONO125" data-ag47-filter="UV" data-ag47-w="1280" data-ag47-h="960" data-i18n-alt="hero_alt" alt="Ag47 黑白建筑银盐摄影" width="1440" height="960" fetchpriority="high" />
+          <figure class="hero-plate" data-zoom-src="assets/cards-v2/hero_c22_02_carrier.jpg" data-zoom-title="Chris · iPhone 16 Pro" data-zoom-film="STREET 400 / Y2 · SILVER">
+            <div class="hero-sharecard-wrap">
+              <img id="heroShareCardImg" src="assets/cards-v2/hero_c22_02_carrier.jpg" alt="Chris · iPhone 16 Pro · STREET 400 / Y2" width="1536" height="1328" fetchpriority="high" />
             </div>
-            <figcaption class="plate-caption tnum">
-              <span>MONO 125</span>
-              <span>iOS &amp; Android</span>
-            </figcaption>
           </figure>
         </div>
       </div>
@@ -1558,7 +1631,7 @@
           <div class="specimen-preview">
             <div class="preview-mount">
               <div id="specimenAperture" class="preview-aperture">
-                <img id="specimenImg" src="assets/arch.jpg" data-i18n-alt="specimen_alt" alt="Ag47 胶卷与滤镜实时影调预览" width="1440" height="960" />
+                <img id="specimenImg" src="assets/specimens-v2/arch.jpg" data-i18n-alt="specimen_alt" alt="Ag47 胶卷与滤镜实时影调预览" width="1440" height="960" />
                 <canvas id="specimenCanvas" class="specimen-canvas" width="1280" height="960" aria-hidden="true"></canvas>
               </div>
               <div class="preview-meta tnum">
@@ -1600,36 +1673,58 @@
         </div>
         <p class="prints-verse" data-i18n="prints_verse">在暗房克制雕琢，<br />只为日光下经得起凝视。</p>
 
-        <div class="prints-gallery">
-          <figure class="print-work w1" data-zoom-src="assets/arch.jpg" data-zoom-title="pr1_t" data-zoom-film="MONO 125 / R25" data-zoom-tone="tone-mono">
-            <div class="print-mat">
-              <img class="tone-mono" src="assets/arch.jpg" data-ag47-src="assets/arch.jpg" data-ag47-stock="MONO125" data-ag47-filter="R25" data-ag47-w="1440" data-ag47-h="960" data-i18n-alt="pr1_t" alt="黑白建筑光影阶梯" width="1440" height="960" loading="lazy" />
-              <figcaption class="print-foot tnum">
-                <span class="print-title" data-i18n="pr1_t">光影阶梯</span>
-                <span>MONO 125 / R25</span>
-              </figcaption>
-            </div>
-          </figure>
+        <div class="prints-gallery salon-8">
+          <div class="salon-row salon-row-1">
+            <figure class="print-work g1" data-zoom-src="assets/cards-v2/g1_c22_13_instant.jpg" data-zoom-title="Lloyd · Xiaomi 18 Pro Max" data-zoom-film="STREET400 / Y2 · INSTANT">
+              <div class="share-card-frame">
+                <img src="assets/cards-v2/g1_c22_13_instant.jpg" alt="Lloyd · Xiaomi 18 Pro Max · STREET400 / Y2 · INSTANT" width="1376" height="1552" loading="lazy" />
+              </div>
+            </figure>
+            <figure class="print-work g2" data-zoom-src="assets/cards-v2/g2_c22_08_doublerule.jpg" data-zoom-title="Tigerski · iPhone 14 Pro Max" data-zoom-film="MONO125 / G11 · DOUBLERULE">
+              <div class="share-card-frame">
+                <img src="assets/cards-v2/g2_c22_08_doublerule.jpg" alt="Tigerski · iPhone 14 Pro Max · MONO125 / G11 · DOUBLERULE" width="1408" height="1744" loading="lazy" />
+              </div>
+            </figure>
+          </div>
 
-          <figure class="print-work w2" data-zoom-src="assets/craftsman.jpg" data-zoom-title="pr2_t" data-zoom-film="GRIT 3200 / BM" data-zoom-tone="tone-grit">
-            <div class="print-mat">
-              <img class="tone-grit" src="assets/craftsman.jpg" data-ag47-src="assets/craftsman.jpg" data-ag47-stock="GRIT3200" data-ag47-filter="BM" data-ag47-w="1440" data-ag47-h="960" data-i18n-alt="pr2_t" alt="旧城拱门与工坊人像" width="1440" height="960" loading="lazy" />
-              <figcaption class="print-foot tnum">
-                <span class="print-title" data-i18n="pr2_t">旧城晚照</span>
-                <span>GRIT 3200 / BM</span>
-              </figcaption>
-            </div>
-          </figure>
+          <div class="salon-row salon-row-2">
+            <figure class="print-work cat3" data-zoom-src="assets/cards-v2/cat3_oriental_frame.jpg" data-zoom-title="Foxlaoy · Samsung Galaxy Z Fold8" data-zoom-film="STREET400 / UV · MAT">
+              <div class="share-card-frame">
+                <img src="assets/cards-v2/cat3_oriental_frame.jpg" alt="Foxlaoy · Samsung Galaxy Z Fold8 · STREET400 / UV · MAT" width="1280" height="1684" loading="lazy" />
+              </div>
+            </figure>
+            <figure class="print-work g_corridor" data-zoom-src="assets/cards-v2/g_corridor_c22_04_obsidian.jpg" data-zoom-title="Chris · iPhone 16 Pro" data-zoom-film="MONO125 / BM · OBSIDIAN">
+              <div class="share-card-frame">
+                <img src="assets/cards-v2/g_corridor_c22_04_obsidian.jpg" alt="Chris · iPhone 16 Pro · MONO125 / BM · OBSIDIAN" width="1216" height="1648" loading="lazy" />
+              </div>
+            </figure>
+            <figure class="print-work cat1" data-zoom-src="assets/cards-v2/cat1_orange_whiskers.jpg" data-zoom-title="Foxlaoy · Samsung Galaxy Z Fold8" data-zoom-film="STREET400 / UV · MAT">
+              <div class="share-card-frame">
+                <img src="assets/cards-v2/cat1_orange_whiskers.jpg" alt="Foxlaoy · Samsung Galaxy Z Fold8 · STREET400 / UV · MAT" width="1536" height="1280" loading="lazy" />
+              </div>
+            </figure>
+          </div>
 
-          <figure class="print-work w3" data-zoom-src="assets/botanical.jpg" data-zoom-title="pr3_t" data-zoom-film="INFRA 400 / UV" data-zoom-tone="tone-infra">
-            <div class="print-mat">
-              <img class="tone-infra" src="assets/botanical.jpg" data-ag47-src="assets/botanical.jpg" data-ag47-stock="INFRA400" data-ag47-filter="UV" data-ag47-w="1440" data-ag47-h="960" data-i18n-alt="pr3_t" alt="720nm 红外蕨叶黑白摄影" width="1440" height="960" loading="lazy" />
-              <figcaption class="print-foot tnum">
-                <span class="print-title" data-i18n="pr3_t">红外蕨影</span>
-                <span>INFRA 400 / UV</span>
-              </figcaption>
-            </div>
-          </figure>
+          <div class="salon-row salon-row-3">
+            <figure class="print-work g_shark" data-zoom-src="assets/cards-v2/g_shark_c22_16_obsidian.jpg" data-zoom-title="Lloyd · Xiaomi 18 Pro Max" data-zoom-film="HICON400 / Y2 · OBSIDIAN">
+              <div class="share-card-frame">
+                <img src="assets/cards-v2/g_shark_c22_16_obsidian.jpg" alt="Lloyd · Xiaomi 18 Pro Max · HICON400 / Y2 · OBSIDIAN" width="1504" height="1168" loading="lazy" />
+              </div>
+            </figure>
+            <figure class="print-work g_ice_mat" data-zoom-src="assets/cards-v2/g_ice_mat_c22_06_mat.jpg" data-zoom-title="Chris · iPhone 16 Pro" data-zoom-film="FROST100 / ST · MAT">
+              <div class="share-card-frame">
+                <img src="assets/cards-v2/g_ice_mat_c22_06_mat.jpg" alt="Chris · iPhone 16 Pro · FROST100 / ST · MAT" width="1504" height="1168" loading="lazy" />
+              </div>
+            </figure>
+          </div>
+
+          <div class="salon-row salon-row-4">
+            <figure class="print-work g8" data-zoom-src="assets/cards-v2/g8_c22_18_mat.jpg" data-zoom-title="Andata · REDMI K90" data-zoom-film="MONO125 / O2 · MAT">
+              <div class="share-card-frame">
+                <img src="assets/cards-v2/g8_c22_18_mat.jpg" alt="Andata · REDMI K90 · MONO125 / O2 · MAT" width="1472" height="992" loading="lazy" />
+              </div>
+            </figure>
+          </div>
         </div>
       </div>
     </section>
@@ -1699,7 +1794,7 @@
   <!-- CLEAN ZOOM MODAL -->
   <div id="zoomModal" class="modal" role="dialog" aria-modal="true" data-i18n-label="zoom_label" aria-label="大图检视">
     <div class="zoom-box">
-      <img id="zoomImg" src="assets/arch.jpg" data-i18n-alt="zoom_alt" alt="大图预览" />
+      <img id="zoomImg" src="assets/cards-v2/hero_c22_02_carrier.jpg" data-i18n-alt="zoom_alt" alt="大图预览" />
       <div class="zoom-bar">
         <span id="zoomCap"></span>
         <button id="zoomClose" class="modal-close" type="button" data-i18n="close">关闭</button>
@@ -1796,10 +1891,10 @@
       ];
 
       const SAMPLE_SRC = {
-        arch: "assets/arch.jpg",
-        craftsman: "assets/craftsman.jpg",
-        botanical: "assets/botanical.jpg",
-        rain: "assets/rain.jpg"
+        arch: "assets/specimens-v2/arch.jpg",
+        craftsman: "assets/specimens-v2/craftsman.jpg",
+        botanical: "assets/specimens-v2/botanical.jpg",
+        rain: "assets/specimens-v2/rain.jpg"
       };
 
       const picker = document.getElementById("languageSelect");
