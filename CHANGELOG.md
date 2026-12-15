@@ -2,6 +2,24 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0 (Build 65) · Android v2.9.31 (Build 74)] - 2026-12-15（`339e327` · Tag `android-v2.9.31-b74` / `android-free-v2.9.31-b74`）
+
+### Ag47+ 已激活权益视图（香槟黄铜金铭牌）、首次激活胜利音效、双侧金属彩带与上手指引（双端 1:1 同步）
+
+- **修复已激活用户点「查看权益」误显未购付费墙的问题（iOS & Android 1:1 同步）**
+  - [Ag47PaywallSheet.kt](file:///private/tmp/ag47-beta-b60-b68/android/app/src/main/java/com/plata/darkroom/ui/components/Ag47PaywallSheet.kt) 与 [DarkroomPaywallSheet.swift](file:///private/tmp/ag47-beta-b60-b68/PLATA/Views/DarkroomPaywallSheet.swift) 新增已解锁权益态：已激活用户点进「查看权益」彻底隐藏「免费版含 5 张暗房试印」「前往官网永久买断」「继续免费试看」，改为 Ag47 原生 **香槟黄铜金（`#E2C894`）+ 暗房黑曜石** 永久解锁铭牌（Android 展示离线证书 ID 与永久有效），每项功能图标右下角叠加香槟金 `✓` 徽章，底部仅保留「返回拍摄」与「查看证书与授权管理」。
+- **首次激活 / 买断成功专属欢迎体验（真实单轨胜利音效 + 金属彩带 + 4 大权益上手指引）**
+  - 首次输入激活码成功（Android）或完成买断 / 兑换优惠码（iOS）时，立即触发：
+    1. **实录奖杯胜利音效（选定方案 D）**：基于 Mixkit 真实无损单轨（`mixkit_2016_magic_sweep_trophy.mp3`，`2.53s / 44.1kHz 16-bit mono`，零 DSP 合成）接入 [SoundEngine.swift](file:///private/tmp/ag47-beta-b60-b68/PLATA/Models/SoundEngine.swift)、[HapticEngine.swift](file:///private/tmp/ag47-beta-b60-b68/PLATA/Models/HapticEngine.swift) 与 [PlataAudioHaptics.kt](file:///private/tmp/ag47-beta-b60-b68/android/app/src/main/java/com/plata/darkroom/audio/PlataAudioHaptics.kt) 配套庆贺震动脉冲；
+    2. **双侧金属礼炮彩带动画**：左右双角喷射香槟黄铜金、暗红与铂银金属彩带（不遮挡标题，自动遵循系统减弱动态效果）；
+    3. **「恭喜！欢迎加入 Ag47+」上手指引**：逐条指引立刻可用的 4 大已解锁能力（胶卷轮/滤镜、无限暗房+M1–M3 记忆档、5 款新画廊装裱+自定义署名、暗房配方分享卡与 7 阶色卡），主按钮「开始创作」直回取景器。
+  - 全部 18 条新增 UI 文案已补齐 19 语种（双端 `plata_l10n_9lang.json` 同步至 `960 phrases / 17,280 translations`）。
+- **验证门禁与双端发布**
+  - iOS `PLATATests` 全绿 + iPhone 16 Pro 模拟器实拍验图通过；Android 三风味单元测试（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`）全量通过；`scripts/test_delivery.py` **7/7 PASS**；商标词扫描 0 命中。
+  - **iOS `1.0 (Build 65)`**（Build ID `36b7ab7d-30c4-4a2a-84e7-de1334824c9b`，`Ag47.ipa` `9,618,100 B`）：TestFlight 内部组（`VALID` / `IN_BETA_TESTING`）与外部「公测」组（`BETA_APPROVED`）均已生效；App Store 首发 `1.0 (Build 56)` 保持 `PENDING_DEVELOPER_RELEASE` 未触碰。
+  - **Android 收费正式轨 `v2.9.31 (Build 74)`**（Tag `android-v2.9.31-b74`，GitHub `Latest`）：`Ag47-Android-v2.9.31-Build74.apk`（`16,331,237 B`，APK SHA-256 `1c6ea03b42293b03a8159b8ddf6a81f8c39e8e7c408b866d4e9964468d933483`，含 `b73 → b74` `5.05 MB` 及 `b65–b72 → b74` 7 档增量补丁），北京 TOS + Cloudflare + GitHub 三源一致（`8a2f4a0ea5a441cc...`）+ ECDSA `Verified OK`；GitHub `Latest` 免费清单保持 `HTTP 404`；官网 `https://ag47.foxlaoy.com/`（Worker `62bfc2b3-0262-48f9-bc6c-ab7fe5f058e5`）同步切换至 `v2.9.31 Build 74`。
+  - **Android 免费公测轨 `v2.9.31 (Build 74)`**（Tag `android-free-v2.9.31-b74`，`--latest=false`）：`Ag47-Android-free-v2.9.31-Build74.apk`（`16,331,237 B`，APK SHA-256 `1f03acc63d4ed0a546e76ac8b967ad1303fed210d8f9f31df85920c348b9e0b3`，含 `b63–b73 → b74` 10 档增量补丁），北京 TOS + Cloudflare + GitHub 三源一致（`679d5c4da07159c3...`）+ ECDSA `Verified OK`。
+
 ## [iOS 1.0 (Build 64) · Android v2.9.30 (Build 73)] - 2026-12-15（`1251dd3` · Tag `android-v2.9.30-b73` / `android-free-v2.9.30-b73`）
 
 ### 快拍自适应 `75mm` 长焦档位（修复 `24/28` 吸附重合）、Android 主界面光圈快拍入口与官网直达买断收银台

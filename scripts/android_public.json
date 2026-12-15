@@ -1,13 +1,13 @@
 {
-  "tag_name": "android-v2.9.30-b73",
+  "tag_name": "android-v2.9.31-b74",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-12-15T03:18:17Z",
+  "published_at": "2026-12-15T10:31:48Z",
   "assets": [
     {
-      "name": "Ag47-Android-v2.9.30-Build73.apk",
-      "size": 16097681,
-      "digest": "sha256:68c8b9c9c349dea238cb5d5b74cf00e280ad1220fbe5826a9976f54230a4e745"
+      "name": "Ag47-Android-v2.9.31-Build74.apk",
+      "size": 16331237,
+      "digest": "sha256:1c6ea03b42293b03a8159b8ddf6a81f8c39e8e7c408b866d4e9964468d933483"
     }
   ]
 }
