@@ -2108,7 +2108,8 @@ struct CameraScreenView: View {
                 }
             }
             async let savedNegativeTask = negativeVault.saveNegativeAsync(
-                image: rawNegative, stockId: stock.id, filter: filter, format: format, capture: capture
+                image: rawNegative, stockId: stock.id, filter: filter, format: format,
+                cameraJPEG: bundle.cameraJPEG, capture: capture
             )
 
             let config = MonochromeRenderConfig(

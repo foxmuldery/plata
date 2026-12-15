@@ -7,6 +7,7 @@ import UIKit
 struct CapturedNegativeBundle: @unchecked Sendable {
     let negativeImage: UIImage
     let rawDNGData: Data?
+    let cameraJPEG: CameraJPEGVaultPayload?
     let usedRawPipeline: Bool
     let pipelineTag: String
     let fallbackReason: String?
@@ -16,10 +17,12 @@ struct CapturedNegativeBundle: @unchecked Sendable {
         rawDNGData: Data?,
         usedRawPipeline: Bool,
         pipelineTag: String,
-        fallbackReason: String? = nil
+        fallbackReason: String? = nil,
+        cameraJPEG: CameraJPEGVaultPayload? = nil
     ) {
         self.negativeImage = negativeImage
         self.rawDNGData = rawDNGData
+        self.cameraJPEG = usedRawPipeline || rawDNGData != nil ? nil : cameraJPEG
         self.usedRawPipeline = usedRawPipeline
         self.pipelineTag = pipelineTag
         self.fallbackReason = fallbackReason
@@ -1937,7 +1940,8 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
                     rawDNGData: wasRaw ? data : nil,
                     usedRawPipeline: wasRaw,
                     pipelineTag: tag,
-                    fallbackReason: fbReason
+                    fallbackReason: fbReason,
+                    cameraJPEG: wasRaw ? nil : data.flatMap { CameraJPEGVaultPayload(validating: $0) }
                 )
             }
 
@@ -1945,7 +1949,7 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
                 LaunchDiagnosticsLogger.shared.log(
                     category: "Camera",
                     level: .info,
-                    "Photo capture completed #\(captureID) [\(bundle.pipelineTag)] (\(byteCount) bytes, \(Int(bundle.negativeImage.size.width))x\(Int(bundle.negativeImage.size.height)), rawDNG=\(bundle.rawDNGData != nil))"
+                    "Photo capture completed #\(captureID) [\(bundle.pipelineTag)] (\(byteCount) bytes, \(Int(bundle.negativeImage.size.width))x\(Int(bundle.negativeImage.size.height)), rawDNG=\(bundle.rawDNGData != nil), vaultJPEG=\(bundle.cameraJPEG != nil))"
                 )
             } else {
                 LaunchDiagnosticsLogger.shared.log(

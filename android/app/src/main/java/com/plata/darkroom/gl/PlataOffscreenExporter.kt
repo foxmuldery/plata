@@ -270,6 +270,12 @@ object PlataOffscreenExporter {
         }
     }
 
+    private val printWorker = lazy { PrintSessionWorker<PrintSession>() }
+
+    fun releasePrintResources() {
+        if (printWorker.isInitialized()) printWorker.value.trim()
+    }
+
     private fun renderOffscreenGLES30(
         context: Context,
         source: Bitmap,
@@ -277,167 +283,177 @@ object PlataOffscreenExporter {
         outWidth: Int,
         outHeight: Int
     ): Bitmap {
-        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-        if (display == EGL14.EGL_NO_DISPLAY) {
-            error("EGL14.eglGetDisplay failed (EGL_NO_DISPLAY)")
+        val app = context.applicationContext
+        return printWorker.value.render(outWidth, outHeight, { openSession(app, outWidth, outHeight) }) {
+            it.draw(source, params)
         }
-        val version = IntArray(2)
-        if (!EGL14.eglInitialize(display, version, 0, version, 1)) {
-            error("EGL14.eglInitialize failed (err=0x${Integer.toHexString(EGL14.eglGetError())})")
-        }
+    }
 
-        val configs = arrayOfNulls<EGLConfig>(1)
-        val numConfigs = IntArray(1)
-        val es3ConfigAttribs = intArrayOf(
-            EGL14.EGL_RENDERABLE_TYPE, android.opengl.EGLExt.EGL_OPENGL_ES3_BIT_KHR,
-            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
-            EGL14.EGL_RED_SIZE, 8,
-            EGL14.EGL_GREEN_SIZE, 8,
-            EGL14.EGL_BLUE_SIZE, 8,
-            EGL14.EGL_ALPHA_SIZE, 8,
-            EGL14.EGL_NONE
-        )
-        var chosen = EGL14.eglChooseConfig(display, es3ConfigAttribs, 0, configs, 0, 1, numConfigs, 0) &&
-            numConfigs[0] > 0 && configs[0] != null
-        if (!chosen) {
-            val es2ConfigAttribs = intArrayOf(
-                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
-                EGL14.EGL_RED_SIZE, 8,
-                EGL14.EGL_GREEN_SIZE, 8,
-                EGL14.EGL_BLUE_SIZE, 8,
-                EGL14.EGL_ALPHA_SIZE, 8,
-                EGL14.EGL_NONE
-            )
-            chosen = EGL14.eglChooseConfig(display, es2ConfigAttribs, 0, configs, 0, 1, numConfigs, 0) &&
-                numConfigs[0] > 0 && configs[0] != null
-        }
-        val eglConfig = if (chosen) configs[0] else null
-        if (eglConfig == null) {
-            EGL14.eglTerminate(display)
-            error("Unable to find matching EGL ES3/ES2 Pbuffer config")
-        }
-
-        val ctxAttribs = intArrayOf(
-            EGL14.EGL_CONTEXT_CLIENT_VERSION, 3,
-            EGL14.EGL_NONE
-        )
-        val eglContext = EGL14.eglCreateContext(display, eglConfig, EGL14.EGL_NO_CONTEXT, ctxAttribs, 0)
-        if (eglContext == null || eglContext == EGL14.EGL_NO_CONTEXT) {
-            EGL14.eglTerminate(display)
-            error("EGL14.eglCreateContext(ES3) failed (err=0x${Integer.toHexString(EGL14.eglGetError())})")
-        }
-        val surfaceAttribs = intArrayOf(
-            EGL14.EGL_WIDTH, outWidth,
-            EGL14.EGL_HEIGHT, outHeight,
-            EGL14.EGL_NONE
-        )
-        val eglSurface = EGL14.eglCreatePbufferSurface(display, eglConfig, surfaceAttribs, 0)
-        if (eglSurface == null || eglSurface == EGL14.EGL_NO_SURFACE) {
-            EGL14.eglDestroyContext(display, eglContext)
-            EGL14.eglTerminate(display)
-            error("EGL14.eglCreatePbufferSurface(${outWidth}x${outHeight}) failed (err=0x${Integer.toHexString(EGL14.eglGetError())})")
-        }
-        if (!EGL14.eglMakeCurrent(display, eglSurface, eglSurface, eglContext)) {
-            EGL14.eglDestroySurface(display, eglSurface)
-            EGL14.eglDestroyContext(display, eglContext)
-            EGL14.eglTerminate(display)
-            error("EGL14.eglMakeCurrent failed (err=0x${Integer.toHexString(EGL14.eglGetError())})")
-        }
-
-        val pipeline = PlataGLPipeline(supportOes = false)
-        val texIds = IntArray(1)
+    private fun openSession(context: Context, outWidth: Int, outHeight: Int): PrintSession {
+        val session = PrintSession(outWidth, outHeight)
         try {
-            pipeline.initPrograms(context)
+            session.open(context)
+            return session
+        } catch (failure: Throwable) {
+            session.close()
+            throw failure
+        }
+    }
 
-            GLES30.glGenTextures(1, texIds, 0)
-            val texId = texIds[0]
-            if (texId == 0) error("GLES30.glGenTextures failed")
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, source, 0)
+    private class PrintSession(private val outWidth: Int, private val outHeight: Int) : java.io.Closeable {
+        private val pipeline = PlataGLPipeline(supportOes = false)
+        private val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        private var initialized = false
+        private var eglContext = EGL14.EGL_NO_CONTEXT
+        private var eglSurface = EGL14.EGL_NO_SURFACE
+        private val pixelBuffer by lazy {
+            ByteBuffer.allocateDirect(outWidth * outHeight * 4).order(ByteOrder.nativeOrder())
+        }
 
-            val texMatrix = FloatArray(16)
-            Matrix.setIdentityM(texMatrix, 0)
-            val srcAspect = source.width.toFloat() / source.height.coerceAtLeast(1).toFloat()
-            val dstAspect = outWidth.toFloat() / outHeight.coerceAtLeast(1).toFloat()
-            var scaleX = 1f
-            var scaleY = 1f
-            if (srcAspect > dstAspect) {
-                scaleX = dstAspect / srcAspect
-            } else {
-                scaleY = srcAspect / dstAspect
+        private fun eglFailure(operation: String): Nothing =
+            error("$operation failed (EGL 0x${EGL14.eglGetError().toString(16)})")
+
+        fun open(context: Context) {
+            if (display == null || display == EGL14.EGL_NO_DISPLAY) eglFailure("eglGetDisplay")
+            val version = IntArray(2)
+            initialized = EGL14.eglInitialize(display, version, 0, version, 1)
+            if (!initialized) eglFailure("eglInitialize")
+
+            fun chooseConfig(renderable: Int): EGLConfig? {
+                val configs = arrayOfNulls<EGLConfig>(1)
+                val count = IntArray(1)
+                val attribs = intArrayOf(
+                    EGL14.EGL_RENDERABLE_TYPE, renderable,
+                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                    EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8,
+                    EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+                    EGL14.EGL_NONE
+                )
+                return if (EGL14.eglChooseConfig(display, attribs, 0, configs, 0, 1, count, 0) &&
+                    count[0] > 0) configs[0] else null
             }
-            val safeZoom = params.zoom.coerceAtLeast(1f)
-            Matrix.translateM(texMatrix, 0, 0.5f - params.panX, 0.5f - params.panY, 0f)
-            Matrix.scaleM(texMatrix, 0, scaleX / safeZoom, scaleY / safeZoom, 1f)
-            Matrix.translateM(texMatrix, 0, -0.5f, -0.5f, 0f)
 
-            // Direct UVs so glReadPixels produces upright Bitmap directly
-            val quad = ByteBuffer.allocateDirect(16 * 4)
-                .order(ByteOrder.nativeOrder())
-                .asFloatBuffer()
-                .apply {
-                    put(
-                        floatArrayOf(
-                            -1f, -1f, 0f, 0f,
-                             1f, -1f, 1f, 0f,
-                            -1f,  1f, 0f, 1f,
-                             1f,  1f, 1f, 1f
+            // Preserve legacy config discovery. The context itself must always support ES3.
+            val config = chooseConfig(android.opengl.EGLExt.EGL_OPENGL_ES3_BIT_KHR)
+                ?: chooseConfig(EGL14.EGL_OPENGL_ES2_BIT)
+                ?: eglFailure("eglChooseConfig")
+            val attrs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
+            eglContext = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, attrs, 0)
+                ?: EGL14.EGL_NO_CONTEXT
+            if (eglContext == EGL14.EGL_NO_CONTEXT) eglFailure("eglCreateContext")
+            val dims = intArrayOf(EGL14.EGL_WIDTH, outWidth, EGL14.EGL_HEIGHT, outHeight, EGL14.EGL_NONE)
+            eglSurface = EGL14.eglCreatePbufferSurface(display, config, dims, 0) ?: EGL14.EGL_NO_SURFACE
+            if (eglSurface == EGL14.EGL_NO_SURFACE) eglFailure("eglCreatePbufferSurface")
+            bind()
+            pipeline.initPrograms(context)
+        }
+
+        private fun bind() {
+            if (!EGL14.eglMakeCurrent(display, eglSurface, eglSurface, eglContext)) eglFailure("eglMakeCurrent")
+        }
+
+        override fun close() {
+            try {
+                if (eglContext != EGL14.EGL_NO_CONTEXT && EGL14.eglGetCurrentContext() == eglContext) {
+                    pipeline.release()
+                }
+            } finally {
+                if (initialized) {
+                    EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                    if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, eglSurface)
+                    if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, eglContext)
+                    EGL14.eglTerminate(display)
+                }
+                EGL14.eglReleaseThread()
+            }
+        }
+
+        fun draw(source: Bitmap, params: DarkroomParams): Bitmap {
+            bind()
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            val texIds = IntArray(1)
+            try {
+                GLES30.glGenTextures(1, texIds, 0)
+                val texId = texIds[0]
+                if (texId == 0) error("GLES30.glGenTextures failed")
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+                GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, source, 0)
+
+                val texMatrix = FloatArray(16)
+                Matrix.setIdentityM(texMatrix, 0)
+                val srcAspect = source.width.toFloat() / source.height.coerceAtLeast(1).toFloat()
+                val dstAspect = outWidth.toFloat() / outHeight.coerceAtLeast(1).toFloat()
+                var scaleX = 1f
+                var scaleY = 1f
+                if (srcAspect > dstAspect) {
+                    scaleX = dstAspect / srcAspect
+                } else {
+                    scaleY = srcAspect / dstAspect
+                }
+                val safeZoom = params.zoom.coerceAtLeast(1f)
+                Matrix.translateM(texMatrix, 0, 0.5f - params.panX, 0.5f - params.panY, 0f)
+                Matrix.scaleM(texMatrix, 0, scaleX / safeZoom, scaleY / safeZoom, 1f)
+                Matrix.translateM(texMatrix, 0, -0.5f, -0.5f, 0f)
+
+                // Direct UVs so glReadPixels produces upright Bitmap directly
+                val quad = ByteBuffer.allocateDirect(16 * 4)
+                    .order(ByteOrder.nativeOrder())
+                    .asFloatBuffer()
+                    .apply {
+                        put(
+                            floatArrayOf(
+                                -1f, -1f, 0f, 0f,
+                                 1f, -1f, 1f, 0f,
+                                -1f,  1f, 0f, 1f,
+                                 1f,  1f, 1f, 1f
+                            )
                         )
-                    )
-                    position(0)
+                        position(0)
+                    }
+
+                val renderedOk = pipeline.render(
+                    sourceTextureId = texId,
+                    isExternalOes = false,
+                    texMatrix = texMatrix,
+                    quadBuffer = quad,
+                    srcWidth = source.width,
+                    srcHeight = source.height,
+                    targetWidth = outWidth,
+                    targetHeight = outHeight,
+                    params = params,
+                    effectiveGrainSeed = params.grainSeed,
+                    targetFbo = 0
+                )
+                if (!renderedOk) {
+                    error("Offscreen GLES30 pipeline render failed (shader or FBO allocation error)")
                 }
 
-            val renderedOk = pipeline.render(
-                sourceTextureId = texId,
-                isExternalOes = false,
-                texMatrix = texMatrix,
-                quadBuffer = quad,
-                srcWidth = source.width,
-                srcHeight = source.height,
-                targetWidth = outWidth,
-                targetHeight = outHeight,
-                params = params,
-                effectiveGrainSeed = params.grainSeed,
-                targetFbo = 0
-            )
-            if (!renderedOk) {
-                error("Offscreen GLES30 pipeline render failed (shader or FBO allocation error)")
-            }
-            GLES30.glFinish()
+                // Client-memory readback already waits for the draw.
+                pixelBuffer.clear()
+                GLES30.glReadPixels(0, 0, outWidth, outHeight, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixelBuffer)
+                val glErr = GLES30.glGetError()
+                if (glErr != GLES30.GL_NO_ERROR) {
+                    error("GLES30.glReadPixels failed (glErr=0x${Integer.toHexString(glErr)})")
+                }
+                pixelBuffer.rewind()
 
-            val pixelBuffer = ByteBuffer.allocateDirect(outWidth * outHeight * 4)
-                .order(ByteOrder.nativeOrder())
-            GLES30.glReadPixels(0, 0, outWidth, outHeight, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixelBuffer)
-            val glErr = GLES30.glGetError()
-            if (glErr != GLES30.GL_NO_ERROR) {
-                error("GLES30.glReadPixels failed (glErr=0x${Integer.toHexString(glErr)})")
+                // Explicitly tag with sRGB ColorSpace (API 26+) so JPEG export embeds standard sRGB ICC cleanly
+                val outBitmap = Bitmap.createBitmap(
+                    outWidth,
+                    outHeight,
+                    Bitmap.Config.ARGB_8888,
+                    true,
+                    ColorSpace.get(ColorSpace.Named.SRGB)
+                )
+                outBitmap.copyPixelsFromBuffer(pixelBuffer)
+                return outBitmap
+            } finally {
+                if (texIds[0] != 0) GLES30.glDeleteTextures(1, texIds, 0)
             }
-            pixelBuffer.rewind()
-
-            // Explicitly tag with sRGB ColorSpace (API 26+) so JPEG export embeds standard sRGB ICC cleanly
-            val outBitmap = Bitmap.createBitmap(
-                outWidth,
-                outHeight,
-                Bitmap.Config.ARGB_8888,
-                true,
-                ColorSpace.get(ColorSpace.Named.SRGB)
-            )
-            outBitmap.copyPixelsFromBuffer(pixelBuffer)
-            return outBitmap
-        } finally {
-            if (texIds[0] != 0) {
-                GLES30.glDeleteTextures(1, texIds, 0)
-            }
-            pipeline.release()
-            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-            EGL14.eglDestroySurface(display, eglSurface)
-            EGL14.eglDestroyContext(display, eglContext)
-            EGL14.eglTerminate(display)
         }
     }
 

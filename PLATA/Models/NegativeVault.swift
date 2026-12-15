@@ -1,5 +1,94 @@
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import UIKit
+
+/// Only passed from the camera callback, never from a gallery import or a rendered print.
+/// Inspect the JPEG header without forcing a second full-resolution decode.
+struct CameraJPEGVaultPayload: Sendable {
+    let data: Data
+    let pixelWidth: Int
+    let pixelHeight: Int
+    let exifOrientation: Int
+
+    init?(validating data: Data) {
+        guard data.starts(with: [0xff, 0xd8]), data.suffix(2).elementsEqual([0xff, 0xd9]),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetType(source) as String? == UTType.jpeg.identifier,
+              CGImageSourceGetCount(source) == 1,
+              CGImageSourceGetStatus(source) == .statusComplete,
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int, width > 0,
+              let height = props[kCGImagePropertyPixelHeight] as? Int, height > 0,
+              Self.metadataIsEligible(props, source: source) else { return nil }
+
+        guard let value = Self.validatedOrientation(props[kCGImagePropertyOrientation]) else { return nil }
+        self.data = data
+        pixelWidth = width
+        pixelHeight = height
+        exifOrientation = value
+    }
+
+    func matchesDecodedImage(_ image: UIImage) -> Bool {
+        guard let cg = image.cgImage else { return false }
+        return cg.width == pixelWidth && cg.height == pixelHeight &&
+            Self.exifOrientation(for: image.imageOrientation) == exifOrientation
+    }
+
+    static func validatedOrientation(_ raw: Any?) -> Int? {
+        guard let raw else { return 1 }
+        guard let value = raw as? Int, (1...8).contains(value) else { return nil }
+        return value
+    }
+
+    private static func metadataIsEligible(_ props: [CFString: Any], source: CGImageSource) -> Bool {
+        // ImageIO may expose TIFF Artist only as dc:creator, outside the properties dictionary.
+        if let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
+           let tags = CGImageMetadataCopyTags(metadata) as? [CGImageMetadataTag] {
+            for tag in tags {
+                guard let name = CGImageMetadataTagCopyName(tag) as String? else { return false }
+                switch name.lowercased() {
+                case "creator", "artist", "serialnumber", "lensserialnumber", "bodyserialnumber",
+                     "cameraownername", "ownername", "usercomment", "location", "city": return false
+                default: if name.lowercased().hasPrefix("gps") { return false }
+                }
+            }
+        }
+        // Keep location, author and serial-number fields out of the passthrough path.
+        func excludes(_ group: CFString, _ keys: [CFString]) -> Bool {
+            guard let raw = props[group] else { return true }
+            guard let fields = raw as? [CFString: Any] else { return false }
+            return keys.allSatisfy { fields[$0] == nil }
+        }
+        return props[kCGImagePropertyGPSDictionary] == nil &&
+            props[kCGImagePropertyIPTCDictionary] == nil &&
+            excludes(kCGImagePropertyExifDictionary, [
+                kCGImagePropertyExifUserComment, kCGImagePropertyExifImageUniqueID,
+                kCGImagePropertyExifCameraOwnerName, kCGImagePropertyExifBodySerialNumber,
+                kCGImagePropertyExifLensSerialNumber, kCGImagePropertyExifMakerNote
+            ]) &&
+            excludes(kCGImagePropertyExifAuxDictionary, [
+                kCGImagePropertyExifAuxSerialNumber, kCGImagePropertyExifAuxLensSerialNumber,
+                kCGImagePropertyExifAuxOwnerName
+            ]) &&
+            excludes(kCGImagePropertyTIFFDictionary, [kCGImagePropertyTIFFArtist, kCGImagePropertyTIFFCopyright])
+    }
+
+    private static func exifOrientation(for orientation: UIImage.Orientation) -> Int? {
+        switch orientation {
+        case .up: 1
+        case .upMirrored: 2
+        case .down: 3
+        case .downMirrored: 4
+        case .leftMirrored: 5
+        case .right: 6
+        case .rightMirrored: 7
+        case .left: 8
+        @unknown default: nil
+        }
+    }
+}
 
 struct DarkroomNegative: Identifiable, Codable, Equatable, Sendable {
     let id: String
@@ -51,8 +140,11 @@ final class NegativeVault: ObservableObject {
         let url: URL
         let sequence: UInt64
 
-        nonisolated func write(_ image: UIImage, quality: CGFloat) -> String? {
-            guard let data = image.jpegData(compressionQuality: quality), !data.isEmpty else { return "底片编码失败" }
+        nonisolated func write(_ image: UIImage, cameraJPEG: CameraJPEGVaultPayload?, quality: CGFloat) -> String? {
+            let original = cameraJPEG.flatMap { $0.matchesDecodedImage(image) ? $0.data : nil }
+            guard let data = original ?? image.jpegData(compressionQuality: quality), !data.isEmpty else {
+                return "底片编码失败"
+            }
             do {
                 try data.write(to: url, options: .atomic)
                 return nil
@@ -82,13 +174,15 @@ final class NegativeVault: ObservableObject {
 
     func saveNegative(image: UIImage, stockId: String, filter: OpticalColorFilter, format: EaselFormat) -> DarkroomNegative? {
         guard let request = reserve(stockId, filter, format) else { return nil }
-        return finish(request, error: request.write(image, quality: 0.92))
+        return finish(request, error: request.write(image, cameraJPEG: nil, quality: 0.92))
     }
 
     func saveNegativeAsync(image: UIImage, stockId: String, filter: OpticalColorFilter, format: EaselFormat,
-                           capture: Capture? = nil) async -> DarkroomNegative? {
+                           cameraJPEG: CameraJPEGVaultPayload? = nil, capture: Capture? = nil) async -> DarkroomNegative? {
         guard let request = reserve(stockId, filter, format, capture) else { return nil }
-        let error = await Task.detached(priority: .utility) { request.write(image, quality: 0.90) }.value
+        let error = await Task.detached(priority: .utility) {
+            request.write(image, cameraJPEG: cameraJPEG, quality: 0.90)
+        }.value
         return finish(request, error: error)
     }
 

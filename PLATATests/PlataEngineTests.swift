@@ -2,10 +2,134 @@ import AVFoundation
 import ImageIO
 import Metal
 import UIKit
+import UniformTypeIdentifiers
 import XCTest
 @testable import PLATA
 
 final class PlataEngineTests: XCTestCase {
+    private func cameraTestImage(width: Int = 640, height: Int = 480) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: CGFloat(width), height: CGFloat(height))).image { context in
+            UIColor.gray.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
+        }
+    }
+
+    private func cameraTestJPEG(_ image: UIImage, properties: [CFString: Any] = [:]) throws -> Data {
+        let output = NSMutableData()
+        let cgImage = try XCTUnwrap(image.cgImage)
+        let destination = try XCTUnwrap(
+            CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil)
+        )
+        CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        return output as Data
+    }
+
+    func testCameraJPEGVaultPayloadAcceptsNormalExifAndOrientations() throws {
+        let image = cameraTestImage()
+        let jpeg = try cameraTestJPEG(image, properties: [
+            kCGImagePropertyOrientation: 6,
+            kCGImagePropertyExifDictionary: [
+                kCGImagePropertyExifDateTimeOriginal: "2026:12:15 12:34:56",
+                kCGImagePropertyExifExposureTime: 1.0 / 125.0,
+                kCGImagePropertyExifFNumber: 1.8
+            ]
+        ])
+
+        let payload = try XCTUnwrap(CameraJPEGVaultPayload(validating: jpeg))
+        let decoded = try XCTUnwrap(UIImage(data: jpeg))
+        XCTAssertEqual(payload.pixelWidth, image.cgImage?.width)
+        XCTAssertEqual(payload.pixelHeight, image.cgImage?.height)
+        XCTAssertEqual(payload.exifOrientation, 6)
+        XCTAssertEqual(decoded.imageOrientation, .right)
+        XCTAssertTrue(payload.matchesDecodedImage(decoded))
+        XCTAssertFalse(payload.matchesDecodedImage(cameraTestImage(width: 320, height: 240)))
+    }
+
+    func testCameraJPEGVaultPayloadRejectsWrongFormatMalformedDimensionsAndPrivateMetadata() throws {
+        let image = cameraTestImage()
+        let cleanJPEG = try cameraTestJPEG(image)
+        let png = try XCTUnwrap(image.pngData())
+        XCTAssertNil(CameraJPEGVaultPayload(validating: png), "The actual ImageIO container must be JPEG")
+        XCTAssertNil(CameraJPEGVaultPayload(validating: Data(cleanJPEG.dropLast(2))), "A JPEG without EOI is incomplete")
+
+        // ImageIO normalizes an out-of-range orientation to 1 during encoding.
+        // Exercise the parser directly so this test actually presents malformed values.
+        XCTAssertNil(CameraJPEGVaultPayload.validatedOrientation(9))
+        XCTAssertNil(CameraJPEGVaultPayload.validatedOrientation(0))
+        XCTAssertNil(CameraJPEGVaultPayload.validatedOrientation("invalid"))
+        XCTAssertEqual(CameraJPEGVaultPayload.validatedOrientation(nil), 1)
+
+        let privateMetadataCases: [[CFString: Any]] = [
+            [kCGImagePropertyGPSDictionary: [
+                kCGImagePropertyGPSLatitude: 37.3317,
+                kCGImagePropertyGPSLongitude: -122.0301
+            ]],
+            [kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: "private note"]],
+            [kCGImagePropertyExifDictionary: [kCGImagePropertyExifBodySerialNumber: "body-serial"]],
+            [kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFArtist: "Photographer"]],
+            [kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCCity: "Cupertino"]]
+        ]
+        for metadata in privateMetadataCases {
+            let jpeg = try cameraTestJPEG(image, properties: metadata)
+            XCTAssertNil(CameraJPEGVaultPayload(validating: jpeg), "Private metadata must use the sanitized UIImage fallback")
+        }
+    }
+
+    @MainActor
+    func testNegativeVaultReusesValidatedCameraJPEGBytesAndKeepsAtomicIndex() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let image = cameraTestImage()
+        let cameraJPEG = try cameraTestJPEG(image, properties: [
+            kCGImagePropertyExifDictionary: [
+                kCGImagePropertyExifDateTimeOriginal: "2026:12:15 12:34:56",
+                kCGImagePropertyExifExposureTime: 1.0 / 125.0
+            ]
+        ])
+        let payload = try XCTUnwrap(CameraJPEGVaultPayload(validating: cameraJPEG))
+        let vault = NegativeVault(vaultDirectory: directory)
+        let savedResult = await vault.saveNegativeAsync(
+            image: image,
+            stockId: "street_400",
+            filter: .off,
+            format: .threeFour,
+            cameraJPEG: payload
+        )
+        let saved = try XCTUnwrap(savedResult)
+
+        XCTAssertEqual(try Data(contentsOf: vault.imageFileURL(for: saved)), cameraJPEG, "Eligible camera JPEG bytes should be stored unchanged")
+        let indexURL = directory.appendingPathComponent("index.json")
+        XCTAssertFalse(try Data(contentsOf: indexURL).isEmpty, "The existing index is committed after the atomic image write")
+
+        let reopened = NegativeVault(vaultDirectory: directory)
+        XCTAssertEqual(reopened.healthState, .healthy)
+        XCTAssertEqual(reopened.latestNegative, saved)
+        XCTAssertEqual(reopened.loadImage(for: saved)?.cgImage?.width, image.cgImage?.width)
+
+        let other = cameraTestImage(width: 320, height: 240)
+        let differentSize = await reopened.saveNegativeAsync(
+            image: other, stockId: "street_400", filter: .off, format: .threeFour, cameraJPEG: payload
+        )
+        let different = try XCTUnwrap(differentSize)
+        XCTAssertEqual(reopened.loadImage(for: different)?.cgImage?.width, other.cgImage?.width)
+        let raw = CapturedNegativeBundle(negativeImage: image, rawDNGData: Data([1]),
+                                         usedRawPipeline: true, pipelineTag: "RAW", cameraJPEG: payload)
+        XCTAssertNil(raw.cameraJPEG)
+
+        // No validated payload keeps the existing UIImage JPEG encoder as the failure fallback.
+        let fallbackResult = await reopened.saveNegativeAsync(
+            image: image,
+            stockId: "street_400",
+            filter: .off,
+            format: .threeFour
+        )
+        let fallback = try XCTUnwrap(fallbackResult)
+        let fallbackData = try Data(contentsOf: reopened.imageFileURL(for: fallback))
+        XCTAssertEqual(CGImageSourceGetType(try XCTUnwrap(CGImageSourceCreateWithData(fallbackData as CFData, nil))) as String?, UTType.jpeg.identifier)
+    }
+
     @MainActor
     func testQuickSnapDurableCountIsolatedCappedAtomicallyResetAndRestored() throws {
         let suite = "ag47-tests-" + UUID().uuidString

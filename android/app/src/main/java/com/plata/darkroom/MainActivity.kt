@@ -129,6 +129,8 @@ import com.plata.darkroom.updater.UpdateCheckResult
 import com.plata.darkroom.updater.UpdateReleaseInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -165,6 +167,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        PlataOffscreenExporter.releasePrintResources()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        PlataOffscreenExporter.releasePrintResources()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1174,6 +1186,10 @@ private fun PlataAppRoot(
         }
     }
 
+    // Keep at most one decoded capture waiting behind an active print. Additional
+    // shutter events wait with compressed bytes, without blocking the camera thread.
+    val captureSlots = remember { Semaphore(2) }
+
     fun requestStill(blind: Pair<SuperSnapFocusStop, Boolean>? = null, quickSnap: Boolean = false): Boolean {
         if (!isLiveCameraActive || !hasCameraPermission ||
             (blind != null && activeSuperSnapRoll.isAtCapacity)) return false
@@ -1194,61 +1210,63 @@ private fun PlataAppRoot(
                 }
             }
             scope.launch {
-                val bmp = withContext(Dispatchers.IO) {
-                    runCatching { negativeStorage.saveRawJpegNegative(bytes, capturedAtMs) }.getOrNull()
-                }
-                if (bmp == null) {
-                    postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
-                    return@launch
-                }
-                persistQuickSnapLedger(quickSnapLedger.shutterCommitted(quickSnap, capturedAtMs))
-                var accepted = false
-                try {
-                    val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
-                    negativeFiles = files
-                    negativeCount = files.size
-                    accepted = selection.accept(ticket)
-                    if (accepted) {
-                        currentNegative = bmp
-                        activeNegativeIndex = 0
+                captureSlots.withPermit {
+                    val bmp = withContext(Dispatchers.IO) {
+                        runCatching { negativeStorage.saveRawJpegNegative(bytes, capturedAtMs) }.getOrNull()
                     }
-                    if (blind != null) {
-                        val saved = withContext(Dispatchers.IO) {
-                            superSnapRollStore.appendShot(bmp, capturedRecipe, shot.colorFilter, blind.first,
-                                shutter, iso, bias, tilt, blind.second, targetRoll)
-                        }
-                        activeSuperSnapRoll = superSnapRollStore.activeRoll
-                        latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
-                        if (saved == null) {
-                            postBanner(PlataL10n.tr("底片已入库，胶卷写入失败", appLanguage))
-                            return@launch
-                        }
-                        delay(85)
-                        if (blind.second) audio.playSuperSnapBlurWarning() else audio.playSuperSnapDiskConfirm()
-                        saved.developed?.let {
-                            audio.playSuperSnapRollRewind()
-                            activeContactSheetRoll = it
-                            runContactSheetRitual = true
-                        }
+                    if (bmp == null) {
+                        postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         return@launch
                     }
-                    if (!quickSnap) {
-                        rollFrameCounter = (rollFrameCounter % 36) + 1
-                        uiPrefs.edit().putInt("roll_frame_counter", rollFrameCounter).apply()
+                    persistQuickSnapLedger(quickSnapLedger.shutterCommitted(quickSnap, capturedAtMs))
+                    var accepted = false
+                    try {
+                        val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
+                        negativeFiles = files
+                        negativeCount = files.size
+                        accepted = selection.accept(ticket)
+                        if (accepted) {
+                            currentNegative = bmp
+                            activeNegativeIndex = 0
+                        }
+                        if (blind != null) {
+                            val saved = withContext(Dispatchers.IO) {
+                                superSnapRollStore.appendShot(bmp, capturedRecipe, shot.colorFilter, blind.first,
+                                    shutter, iso, bias, tilt, blind.second, targetRoll)
+                            }
+                            activeSuperSnapRoll = superSnapRollStore.activeRoll
+                            latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
+                            if (saved == null) {
+                                postBanner(PlataL10n.tr("底片已入库，胶卷写入失败", appLanguage))
+                                return@launch
+                            }
+                            delay(85)
+                            if (blind.second) audio.playSuperSnapBlurWarning() else audio.playSuperSnapDiskConfirm()
+                            saved.developed?.let {
+                                audio.playSuperSnapRollRewind()
+                                activeContactSheetRoll = it
+                                runContactSheetRitual = true
+                            }
+                            return@launch
+                        }
+                        if (!quickSnap) {
+                            rollFrameCounter = (rollFrameCounter % 36) + 1
+                            uiPrefs.edit().putInt("roll_frame_counter", rollFrameCounter).apply()
+                        }
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching { PlataOffscreenExporter.renderAndExportPrint(context, bmp, shot) }
+                        }
+                        result.onSuccess {
+                            diagnostics.log("Capture", "Saved monochrome print ${shot.baseRecipeName} (${shot.colorFilter.code})")
+                            if (!quickSnap) postBanner(PlataL10n.trf("已保存 · %@", appLanguage, shot.baseRecipeName))
+                        }.onFailure {
+                            diagnostics.log("Capture", "Negative saved, print failed: ${it.message}", level = "ERROR")
+                            postBanner(PlataL10n.tr("底片已入库，但成片渲染失败，请在暗房重冲", appLanguage))
+                        }
+                    } finally {
+                        // Rejected UI selection still owns this bitmap during print/roll work.
+                        if (!accepted) recycleIfUnreferenced(bmp)
                     }
-                    val result = withContext(Dispatchers.IO) {
-                        runCatching { PlataOffscreenExporter.renderAndExportPrint(context, bmp, shot) }
-                    }
-                    result.onSuccess {
-                        diagnostics.log("Capture", "Saved monochrome print ${shot.baseRecipeName} (${shot.colorFilter.code})")
-                        if (!quickSnap) postBanner(PlataL10n.trf("已保存 · %@", appLanguage, shot.baseRecipeName))
-                    }.onFailure {
-                        diagnostics.log("Capture", "Negative saved, print failed: ${it.message}", level = "ERROR")
-                        postBanner(PlataL10n.tr("底片已入库，但成片渲染失败，请在暗房重冲", appLanguage))
-                    }
-                } finally {
-                    // Rejected UI selection still owns this bitmap during print/roll work.
-                    if (!accepted) recycleIfUnreferenced(bmp)
                 }
             }
         }
