@@ -1,3 +1,4 @@
+import Combine
 import ImageIO
 import PhotosUI
 import StoreKit
@@ -180,6 +181,13 @@ final class DarkroomMemoryStore: ObservableObject {
     }
 }
 
+enum DarkroomNegativeSelection {
+    static func index(of negativeID: String?, in negatives: [DarkroomNegative]) -> Int? {
+        guard let negativeID else { return nil }
+        return negatives.firstIndex { $0.id == negativeID }
+    }
+}
+
 /// Screen B — Standalone Classical German Mechanical Silver-Halide Column Enlarger Darkroom.
 /// - Top: Cylindrical column enlarger head descending from top edge, brushed steel carrier, right-side focus rod & dual diamond-knurled wheels,
 ///   pleated matte-black bellows, glowing luminous ring lens aperture & volumetric projection beam.
@@ -224,15 +232,25 @@ struct DarkroomScreenView: View {
     @State var format: EaselFormat
     @State private var params: DarkroomRecipeParams
     @State private var activeNegativeIndex: Int = 0
+    @State private var activeNegativeID: String? = nil
     @State private var navigationCache = NegativeNavigationCache()
     @State private var previewTextures = SourceTextureCache()
 
-    private var neighboringFiles: [URL] {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var navigationDirection = 1
+
+    private var nextPreview: NegativeNavigationCache.Request? {
+        guard scenePhase == .active else { return nil }
         let entries = negativeVault.negatives
-        return [activeNegativeIndex + 1, activeNegativeIndex - 1].compactMap { index in
-            guard entries.indices.contains(index) else { return nil }
-            return negativeVault.imageFileURL(for: entries[index])
-        }
+        let current = activeNegativeIndex
+        let next = current + navigationDirection
+        let index = entries.indices.contains(next) ? next : current - navigationDirection
+        guard entries.indices.contains(index) else { return nil }
+        let tier = opticalPrefs.effectivePerformanceTier
+        let allowTexture = tier != .classic && DevicePerformanceTier.detectedHardwareTier != .classic
+            && NegativeNavigationCache.canPrepareTexture
+        return .init(file: negativeVault.imageFileURL(for: entries[index]),
+                     previewEdge: allowTexture ? tier.darkroomPreviewMaxEdge : nil)
     }
     @State private var negativeRevision: Int = 0
 
@@ -302,6 +320,8 @@ struct DarkroomScreenView: View {
         filter: OpticalColorFilter,
         format: EaselFormat,
         initialOpenPrintRoom: Bool = false,
+        initialNegativeID: String? = nil,
+        initialNegativeIndex: Int = 0,
         onBackToCamera: @escaping () -> Void
     ) {
         var cleanParams = stock.params
@@ -324,6 +344,8 @@ struct DarkroomScreenView: View {
         _filter = State(initialValue: filter)
         _format = State(initialValue: format)
         _params = State(initialValue: cleanParams)
+        _activeNegativeID = State(initialValue: initialNegativeID)
+        _activeNegativeIndex = State(initialValue: max(0, initialNegativeIndex))
         _isPrintRoomActive = State(initialValue: openPrint)
         #if DEBUG
         if ProcessInfo.processInfo.environment["PLATA_DARKROOM_INLINE_STRIP"] == "1" {
@@ -475,6 +497,12 @@ struct DarkroomScreenView: View {
                 }
             }
         }
+        .onAppear {
+            synchronizeActiveNegativeSelection()
+        }
+        .onChange(of: negativeVault.negatives) { _, _ in
+            synchronizeActiveNegativeSelection()
+        }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             importTask?.cancel()
@@ -524,6 +552,7 @@ struct DarkroomScreenView: View {
                     sourceImage = img
                     negativeGrainSeed = Float.random(in: 1.0...999.0)
                     negativeRevision &+= 1
+                    activeNegativeID = nil
                     activeNegativeIndex = 0
                     zoom = 1.0
                     pan = .zero
@@ -551,8 +580,12 @@ struct DarkroomScreenView: View {
                 }
             }
         }
-        .task(id: neighboringFiles) {
-            await navigationCache.warm(neighboringFiles)
+        .task(id: nextPreview, priority: .utility) { [nextPreview] in
+            await navigationCache.warm(nextPreview)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
+            .merge(with: NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange))) { _ in
+            if !NegativeNavigationCache.canPrepareTexture { navigationCache.clear() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             navigationCache.clear()
@@ -2757,6 +2790,17 @@ struct DarkroomScreenView: View {
             ?? saved.stockCode
     }
 
+    private func synchronizeActiveNegativeSelection() {
+        guard let activeNegativeID else { return }
+        let negatives = negativeVault.negatives
+        if let index = DarkroomNegativeSelection.index(of: activeNegativeID, in: negatives) {
+            activeNegativeIndex = index
+        } else {
+            self.activeNegativeID = nil
+            activeNegativeIndex = min(activeNegativeIndex, max(0, negatives.count - 1))
+        }
+    }
+
     private func stepNegative(delta: Int) {
         let count = negativeVault.negatives.count
         guard count > 1 else {
@@ -2781,12 +2825,14 @@ struct DarkroomScreenView: View {
         }
         let target = negativeVault.negatives[nextIdx]
         let file = negativeVault.imageFileURL(for: target)
-        guard let loaded = navigationCache.take(file) ?? negativeVault.loadImage(for: target) else {
+        guard let loaded = navigationCache.take(file, into: previewTextures) ?? negativeVault.loadImage(for: target) else {
             showStatus(l10n.tr("底片读取失败或文件超限"))
             return
         }
         activeNegativeIndex = nextIdx
+        activeNegativeID = target.id
         sourceID = UUID()
+        navigationDirection = delta
         sourceImage = loaded
         negativeGrainSeed = Float.random(in: 1.0...999.0)
         negativeRevision &+= 1

@@ -129,6 +129,7 @@ import com.plata.darkroom.updater.PlataOtaDownloadService
 import com.plata.darkroom.updater.UpdateCheckResult
 import com.plata.darkroom.updater.UpdateReleaseInfo
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.withLock
@@ -560,6 +561,28 @@ private fun PlataAppRoot(
     var negativeFiles by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
     var activeNegativeIndex by remember { mutableIntStateOf(0) }
     val selection = remember { com.plata.darkroom.data.NegativeSelection() }
+    val negativeBrowseRequests = remember { com.plata.darkroom.data.NegativeBrowseRequests() }
+    var negativeBrowseJob by remember { mutableStateOf<Job?>(null) }
+    var displayedNegativeFile by remember { mutableStateOf<java.io.File?>(null) }
+
+    fun beginNegativeSelection(): Long {
+        negativeBrowseRequests.reset()
+        return selection.begin()
+    }
+
+    fun updateNegativeFiles(files: List<java.io.File>) {
+        negativeFiles = files
+        negativeBrowseRequests.remapFiles(files)
+        displayedNegativeFile?.let { displayed ->
+            val updatedIndex = files.indexOf(displayed)
+            if (updatedIndex >= 0) {
+                activeNegativeIndex = updatedIndex
+            } else {
+                displayedNegativeFile = null
+                if (files.isNotEmpty()) activeNegativeIndex = activeNegativeIndex.coerceIn(0, files.lastIndex)
+            }
+        }
+    }
 
     fun postBanner(msg: String) {
         statusBanner = msg
@@ -625,50 +648,86 @@ private fun PlataAppRoot(
     }
 
     fun stepNegative(delta: Int) {
-        val ticket = selection.begin()
-        scope.launch {
-            val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
-            negativeFiles = files
-            if (files.size <= 1) {
-                audio.playDetentTick()
-                postBanner(PlataL10n.tr(if (delta > 0) "已是最早底片" else "已是最新底片", appLanguage))
-                return@launch
+        val files = negativeFiles
+        val request = negativeBrowseRequests.request(activeNegativeIndex, delta, files, selection)
+        if (request == null) {
+            val message = if (delta > 0) "已是最早底片" else "已是最新底片"
+            audio.playDetentTick()
+            postBanner(PlataL10n.tr(message, appLanguage))
+            return
+        }
+
+        val isAlreadyDisplayed = request.index == activeNegativeIndex &&
+            request.file == displayedNegativeFile && currentNegative?.isRecycled == false
+        if (isAlreadyDisplayed) {
+            // This tap cancels any in-flight detour back to the frame already on screen.
+            negativeBrowseRequests.clearIfCurrent(request)
+            return
+        }
+        if (negativeBrowseJob?.isActive == true) return
+
+        negativeBrowseJob = scope.launch {
+            try {
+                while (true) {
+                    val work = negativeBrowseRequests.latest() ?: break
+                    var decodedDuringLoad: Bitmap? = null
+                    try {
+                        withContext(Dispatchers.IO) {
+                            decodedDuringLoad = negativeStorage.loadNegativeFile(work.file)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        decodedDuringLoad?.let { if (!it.isRecycled) it.recycle() }
+                        throw cancelled
+                    }
+
+                    val latest = negativeBrowseRequests.latest()
+                    val loaded = decodedDuringLoad
+                    if (latest == null) {
+                        loaded?.let(::recycleIfUnreferenced)
+                        break
+                    }
+                    if (!selection.isLatest(latest.ticket)) {
+                        loaded?.let(::recycleIfUnreferenced)
+                        negativeBrowseRequests.clearIfCurrent(latest)
+                        continue
+                    }
+                    if (latest.file != work.file) {
+                        loaded?.let(::recycleIfUnreferenced)
+                        continue
+                    }
+                    if (loaded == null) {
+                        negativeBrowseRequests.clearIfCurrent(latest)
+                        postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
+                        continue
+                    }
+                    if (!selection.accept(latest.ticket)) {
+                        recycleIfUnreferenced(loaded)
+                        negativeBrowseRequests.clearIfCurrent(latest)
+                        continue
+                    }
+
+                    val displayIndex = negativeFiles.indexOf(latest.file).takeIf { it >= 0 } ?: latest.index
+                    activeNegativeIndex = displayIndex
+                    displayedNegativeFile = latest.file
+                    currentNegative = loaded
+                    params = params.copy(
+                        zoom = 1.0f,
+                        panX = 0f,
+                        panY = 0f,
+                        grainSeed = Random.nextFloat() * 900f + 10f,
+                        dodgeBurnPrimitives = emptyList(),
+                        showDodgeBurnMask = false
+                    )
+                    printCropTransform = com.plata.darkroom.model.PrintCropTransform()
+                    exportResult = null
+                    printExportCache.invalidate()
+                    audio.playFilmLoad()
+                    postBanner(PlataL10n.trf("底片 %@ / %@", appLanguage, displayIndex + 1, negativeFiles.size))
+                    negativeBrowseRequests.clearIfCurrent(latest)
+                }
+            } finally {
+                negativeBrowseJob = null
             }
-            val nextIdx = activeNegativeIndex + delta
-            if (nextIdx < 0) {
-                audio.playDetentTick()
-                postBanner(PlataL10n.tr("已是最新底片", appLanguage))
-                return@launch
-            }
-            if (nextIdx >= files.size) {
-                audio.playDetentTick()
-                postBanner(PlataL10n.tr("已是最早底片", appLanguage))
-                return@launch
-            }
-            val loaded = withContext(Dispatchers.IO) { negativeStorage.loadNegativeFile(files[nextIdx]) }
-            if (loaded == null) {
-                postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
-                return@launch
-            }
-            if (!selection.accept(ticket)) {
-                recycleIfUnreferenced(loaded)
-                return@launch
-            }
-            activeNegativeIndex = nextIdx
-            currentNegative = loaded
-            params = params.copy(
-                zoom = 1.0f,
-                panX = 0f,
-                panY = 0f,
-                grainSeed = Random.nextFloat() * 900f + 10f,
-                dodgeBurnPrimitives = emptyList(),
-                showDodgeBurnMask = false
-            )
-            printCropTransform = com.plata.darkroom.model.PrintCropTransform()
-            exportResult = null
-            printExportCache.invalidate()
-            audio.playFilmLoad()
-            postBanner(PlataL10n.trf("底片 %@ / %@", appLanguage, nextIdx + 1, files.size))
         }
     }
 
@@ -696,8 +755,9 @@ private fun PlataAppRoot(
         val latest = restored ?: referencePhoto.await().also { samplePhoto = it }
         if (currentNegative == null) {
             currentNegative = latest
-            negativeFiles = files
+            updateNegativeFiles(files)
             activeNegativeIndex = 0
+            displayedNegativeFile = if (restored != null) files.firstOrNull() else null
         }
         diagnostics.log("Storage", "Latest negative loaded (${latest.width}x${latest.height}, vault=${files.size})")
 
@@ -881,7 +941,7 @@ private fun PlataAppRoot(
         quickSnapLensJob?.cancel()
         quickSnapLensFlash = false
         surfaceMode = AppSurfaceMode.DARKROOM
-        val ticket = selection.begin()
+        val ticket = beginNegativeSelection()
         val latestQuickCapture = quickSnapLedger.latestQuickSnapAtMs
         scope.launch {
             val (files, index, latest) = withContext(Dispatchers.IO) {
@@ -893,9 +953,13 @@ private fun PlataAppRoot(
                 latest?.let(::recycleIfUnreferenced)
                 return@launch
             }
-            negativeFiles = files
-            if (latest == null) return@launch
+            updateNegativeFiles(files)
+            if (latest == null) {
+                displayedNegativeFile = null
+                return@launch
+            }
             activeNegativeIndex = index
+            displayedNegativeFile = files.getOrNull(index)
             currentNegative = latest
             params = params.copy(zoom = 1f, panX = 0f, panY = 0f, dodgeBurnPrimitives = emptyList(), showDodgeBurnMask = false)
             printCropTransform = com.plata.darkroom.model.PrintCropTransform()
@@ -1139,7 +1203,7 @@ private fun PlataAppRoot(
     ) { uri ->
         if (uri != null) {
             // Wait-free generation advancement on Main thread; barriers + commits run in FIFO order on NegativeStorage's background serial queue.
-            val ticket = selection.begin()
+            val ticket = beginNegativeSelection()
             val gen = negativeStorage.beginImportGeneration()
             importJob?.cancel()
             importJob = scope.launch {
@@ -1169,8 +1233,9 @@ private fun PlataAppRoot(
                         return@launch
                     }
                     currentNegative = imported
-                    negativeFiles = updatedFiles
+                    updateNegativeFiles(updatedFiles)
                     activeNegativeIndex = 0
+                    displayedNegativeFile = updatedFiles.firstOrNull()
                     printCropTransform = com.plata.darkroom.model.PrintCropTransform()
                     exportResult = null
                     printExportCache.invalidate()
@@ -1199,7 +1264,7 @@ private fun PlataAppRoot(
     fun requestStill(blind: Pair<SuperSnapFocusStop, Boolean>? = null, quickSnap: Boolean = false): Boolean {
         if (!isLiveCameraActive || !hasCameraPermission ||
             (blind != null && activeSuperSnapRoll.isAtCapacity)) return false
-        val ticket = selection.begin()
+        val ticket = beginNegativeSelection()
         val capturedAtMs = System.currentTimeMillis()
         val capturedRecipe = if (quickSnap) com.plata.darkroom.model.BuiltInFilms.STREET_400 else selectedRecipe
         val shot = (if (quickSnap) quickSnapParams else params).copy(grainSeed = Random.nextFloat() * 900f + 10f, showOriginal = false)
@@ -1228,11 +1293,12 @@ private fun PlataAppRoot(
                     var accepted = false
                     try {
                         val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
-                        negativeFiles = files
+                        updateNegativeFiles(files)
                         accepted = selection.accept(ticket)
                         if (accepted) {
                             currentNegative = bmp
                             activeNegativeIndex = 0
+                            displayedNegativeFile = files.firstOrNull()
                         }
                         if (blind != null) {
                             val saved = withContext(Dispatchers.IO) {
@@ -1620,8 +1686,9 @@ private fun PlataAppRoot(
                         }
                     },
                     onSendFrameToDarkroom = { frame, bitmap ->
-                        selection.accept(selection.begin())
+                        selection.accept(beginNegativeSelection())
                         currentNegative = bitmap
+                        displayedNegativeFile = null
                         recipes.firstOrNull { it.id == sheetRoll.stockId }?.let { rec ->
                             selectedRecipe = rec
                         }

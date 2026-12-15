@@ -98,8 +98,14 @@ struct Ag47GalleryPrintItem: Codable, Equatable, Sendable, Identifiable {
 }
 
 struct Ag47GalleryManifest: Codable, Equatable, Sendable {
+    static let visibleItemLimit = 6
+
     var updatedAt: Date
     var items: [Ag47GalleryPrintItem]
+
+    var visibleItems: [Ag47GalleryPrintItem] {
+        Array(items.prefix(Self.visibleItemLimit))
+    }
 
     static let empty = Ag47GalleryManifest(updatedAt: Date(), items: [])
 }

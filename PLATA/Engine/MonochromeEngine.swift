@@ -491,9 +491,21 @@ private final class BackgroundTaskToken: @unchecked Sendable {
 /// Single entry, owned by one editing session or serial showcase renderer.
 /// Only immutable input pixels are shared. Each view keeps its own render targets.
 final class SourceTextureCache {
-    fileprivate weak var image: UIImage?
-    fileprivate var maxEdge: CGFloat?
-    fileprivate var texture: (MTLTexture, Bool)?
+    private weak var image: UIImage?
+    private var maxEdge: CGFloat?
+    private var texture: (MTLTexture, Bool)?
+
+    func lookup(_ source: UIImage, maxLongEdge: CGFloat?, device: MTLDevice?) -> (MTLTexture, Bool)? {
+        guard image === source, maxEdge == maxLongEdge,
+              let texture, texture.0.device === device else { return nil }
+        return texture
+    }
+
+    func store(_ pair: (MTLTexture, Bool), for source: UIImage, maxLongEdge: CGFloat?) {
+        image = source
+        maxEdge = maxLongEdge
+        texture = pair
+    }
 
     func clear() {
         image = nil
@@ -646,15 +658,12 @@ final class MonochromeEngine: @unchecked Sendable {
         from image: UIImage, maxLongEdge: CGFloat? = nil, cache: SourceTextureCache? = nil
     ) -> (MTLTexture, Bool)? {
         guard let cache else { return uploadTexture(image, maxLongEdge: maxLongEdge) }
-        if cache.image === image, cache.maxEdge == maxLongEdge,
-           let pair = cache.texture, pair.0.device === device {
+        if let pair = cache.lookup(image, maxLongEdge: maxLongEdge, device: device) {
             return pair
         }
         cache.clear()
         guard let pair = uploadTexture(image, maxLongEdge: maxLongEdge) else { return nil }
-        cache.image = image
-        cache.maxEdge = maxLongEdge
-        cache.texture = pair
+        cache.store(pair, for: image, maxLongEdge: maxLongEdge)
         return pair
     }
 

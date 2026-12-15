@@ -40,7 +40,7 @@ struct Ag47GalleryEntry: TimelineEntry {
     }
 
     var visibleItems: [Ag47GalleryPrintItem] {
-        Array(manifest.items.prefix(6))
+        manifest.visibleItems
     }
 
     var activeIndex: Int {

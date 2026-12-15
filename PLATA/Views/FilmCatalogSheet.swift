@@ -139,13 +139,15 @@ final class FilmBoxThumbnailCache: @unchecked Sendable {
 
 enum FilmCatalogPreviewImageLoader {
     // NSCache synchronizes access. Only immutable thumbnails are shared between tasks.
-    private final class PreviewCache: NSCache<NSString, UIImage>, @unchecked Sendable {}
-    private static let cache: PreviewCache = {
-        let cache = PreviewCache()
-        cache.countLimit = 8
-        cache.totalCostLimit = 40 * 1024 * 1024
-        return cache
-    }()
+    private final class PreviewCache: @unchecked Sendable {
+        let images = NSCache<NSString, UIImage>()
+
+        init() {
+            images.countLimit = 8
+            images.totalCostLimit = 40 * 1024 * 1024
+        }
+    }
+    private static let cache = PreviewCache()
 
     static func load(
         mode: CatalogPreviewSource,
@@ -196,10 +198,10 @@ enum FilmCatalogPreviewImageLoader {
 
     private static func cached(key: String, create: () -> UIImage?) -> UIImage? {
         let cacheKey = key as NSString
-        if let image = cache.object(forKey: cacheKey) { return image }
+        if let image = cache.images.object(forKey: cacheKey) { return image }
         guard let image = create() else { return nil }
         let cost = Int(max(image.size.width * image.scale, 1) * max(image.size.height * image.scale, 1) * 4)
-        cache.setObject(image, forKey: cacheKey, cost: cost)
+        cache.images.setObject(image, forKey: cacheKey, cost: cost)
         return image
     }
 }

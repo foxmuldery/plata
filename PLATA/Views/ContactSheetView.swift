@@ -1,6 +1,60 @@
 import SwiftUI
 import UIKit
 
+/// One cache per open sheet. Frame files are immutable and marks are separate overlays.
+actor ContactSheetThumbnails {
+    private let images = NSCache<NSString, UIImage>()
+
+    init() {
+        images.countLimit = 36
+        images.totalCostLimit = 24 * 1024 * 1024
+    }
+
+    func image(for frame: SuperSnapFrame, in store: SuperSnapRollStore) -> UIImage? {
+        let key = frame.thumbFileName as NSString
+        if let cached = images.object(forKey: key) { return cached }
+        guard !Task.isCancelled, let source = store.thumbnailImage(for: frame),
+              let cg = source.cgImage else { return nil }
+        // A missing proxy can fall back to the full negative. Never retain that in the grid.
+        let image: UIImage?
+        if max(cg.width, cg.height) > 512 {
+            image = source.preparingThumbnail(of: CGSize(width: 512, height: 512))
+        } else {
+            image = source.preparingForDisplay() ?? source
+        }
+        guard !Task.isCancelled, let image, let pixels = image.cgImage else { return nil }
+        images.setObject(image, forKey: key, cost: pixels.bytesPerRow * pixels.height)
+        return image
+    }
+}
+
+private struct ContactSheetThumbnail: View {
+    let frame: SuperSnapFrame
+    let store: SuperSnapRollStore
+    let cache: ContactSheetThumbnails
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(height: 86)
+                    .clipped()
+                    .opacity(frame.mark == .reject ? 0.36 : 1.0)
+            } else {
+                Rectangle().fill(Color(white: 0.12)).frame(height: 86)
+            }
+        }
+        .task(id: frame.id) {
+            let loaded = await cache.image(for: frame, in: store)
+            if !Task.isCancelled { image = loaded }
+        }
+        .onDisappear { image = nil }
+    }
+}
+
 /// Elastic 15-second Crimson Safelight Developing Ritual + Archival 35mm Red-Chinagraph Contact Sheet.
 /// - Shows a tactile 15s darkroom safelight developing animation (tap anywhere to fast-forward).
 /// - Displays 35mm black-backed film strips with sprocket perforations, 1A..36A frame numbers,
@@ -23,6 +77,7 @@ struct ContactSheetView: View {
     @State private var loupeFrame: SuperSnapFrame? = nil
     @State private var statusToast: String? = nil
     @State private var isExportingPoster: Bool = false
+    @State private var thumbnails = ContactSheetThumbnails()
 
     private let chinagraphRed = Color(red: 217.0 / 255.0, green: 48.0 / 255.0, blue: 37.0 / 255.0)
     private let silverInk = Color(red: 224.0 / 255.0, green: 224.0 / 255.0, blue: 224.0 / 255.0)
@@ -241,7 +296,6 @@ struct ContactSheetView: View {
     }
 
     private func contactFrameCell(roll: SuperSnapRoll, frame: SuperSnapFrame) -> some View {
-        let thumb = rollStore.thumbnailImage(for: frame)
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("▸ \(frame.frameCode)")
@@ -262,18 +316,7 @@ struct ContactSheetView: View {
             }
 
             ZStack {
-                if let thumb {
-                    Image(uiImage: thumb)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(height: 86)
-                        .clipped()
-                        .opacity(frame.mark == .reject ? 0.36 : 1.0)
-                } else {
-                    Rectangle()
-                        .fill(Color(white: 0.12))
-                        .frame(height: 86)
-                }
+                ContactSheetThumbnail(frame: frame, store: rollStore, cache: thumbnails)
 
                 // Red Chinagraph wax pencil overlay
                 if frame.mark == .keeper {

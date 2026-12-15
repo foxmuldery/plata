@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import ImageIO
 import Metal
 import UIKit
@@ -338,6 +339,35 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(reopened.developedRolls.first?.frames.last?.isBlurWarning, true)
     }
 
+
+    @MainActor
+    func testContactSheetMarkReusesProxyAndDoesNotPublishActiveRoll() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SuperSnapRollStore(directory: root)
+        let stock = try XCTUnwrap(FilmStock.builtInStocks.first)
+        let result = await store.appendShot(image: cameraTestImage(), stock: stock, filter: .off,
+            focusStop: .inf, shutterLabel: "1/500", iso: 400, evBias: 0, rollDegrees: 0, isBlurWarning: false)
+        let frame = try XCTUnwrap(result?.frame)
+        let roll = try XCTUnwrap(store.developActiveRoll(nextStock: stock, nextFilter: .off))
+        var changes = 0
+        let subscription = store.$activeRoll.dropFirst().sink { _ in changes += 1 }
+        defer { subscription.cancel() }
+        let cache = ContactSheetThumbnails()
+        let first = await cache.image(for: frame, in: store)
+        XCTAssertNotNil(first)
+        XCTAssertTrue(store.updateMark(rollId: roll.id, frameId: frame.id, mark: .keeper))
+        let marked = try XCTUnwrap(store.roll(by: roll.id)?.frames.first)
+        XCTAssertEqual(marked.mark, .keeper)
+        XCTAssertEqual(changes, 0)
+        let next = await cache.image(for: marked, in: store)
+        XCTAssertTrue(first === next)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("SuperSnapRolls").appendingPathComponent(frame.thumbFileName))
+        let fallback = await ContactSheetThumbnails().image(for: frame, in: store)
+        let cg = try XCTUnwrap(fallback?.cgImage)
+        XCTAssertLessThanOrEqual(max(cg.width, cg.height), 512)
+        XCTAssertEqual(SuperSnapRollStore(directory: root).roll(by: roll.id)?.frames.first?.mark, .keeper)
+    }
 
     func testOpticalColorFilterWeightsSumToOne() {
         for filter in OpticalColorFilter.allCases {
@@ -2702,18 +2732,51 @@ extension PlataEngineTests {
         let jpeg = try cameraTestJPEG(cameraTestImage(), properties: [kCGImagePropertyOrientation: 6])
         try jpeg.write(to: url)
         let source = try XCTUnwrap(UIImage(data: jpeg))
-        await cache.warm([url])
+        await cache.warm(.init(file: url, previewEdge: nil))
         XCTAssertNil(cache.take(url.appendingPathExtension("other")))
         let hit = try XCTUnwrap(cache.take(url))
         XCTAssertEqual(hit.imageOrientation, .right)
         XCTAssertEqual(hit.size, source.size)
         XCTAssertNil(cache.take(url))
-        let pending = Task { await cache.warm([url]) }
+        let pending = Task { await cache.warm(.init(file: url, previewEdge: nil)) }
         pending.cancel()
         await pending.value
         XCTAssertNil(cache.take(url))
-        await cache.warm([url])
+        await cache.warm(.init(file: url, previewEdge: nil))
         cache.clear()
+        XCTAssertNil(cache.take(url))
+    }
+
+    @MainActor
+    func testNegativeNavigationTransfersOnlyTheMatchingPreview() async throws {
+        let engine = MonochromeEngine.shared
+        let device = try XCTUnwrap(engine.device)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try cameraTestJPEG(cameraTestImage(), properties: [kCGImagePropertyOrientation: 6]).write(to: url)
+        let cache = NegativeNavigationCache()
+        let textures = SourceTextureCache()
+        let request = NegativeNavigationCache.Request(file: url, previewEdge: 320)
+        await cache.warm(request)
+        XCTAssertNil(cache.take(url.appendingPathExtension("other"), into: textures))
+        let image = try XCTUnwrap(cache.take(url, into: textures))
+        XCTAssertEqual(image.imageOrientation, .right)
+        XCTAssertEqual(image.cgImage?.width, cameraTestImage().cgImage?.width)
+        let hit = try XCTUnwrap(textures.lookup(image, maxLongEdge: 320, device: device))
+        XCTAssertEqual(hit.0.width, 240)
+        XCTAssertEqual(hit.0.height, 320)
+        let texture = try XCTUnwrap(engine.makeTexture(from: image, maxLongEdge: 320, cache: textures))
+        XCTAssertTrue(hit.0 === texture.0)
+        XCTAssertNil(textures.lookup(image, maxLongEdge: nil, device: device))
+        XCTAssertNil(textures.lookup(image, maxLongEdge: 240, device: device))
+        XCTAssertNil(cache.take(url))
+        await cache.warm(request)
+        await cache.warm(nil)
+        XCTAssertNil(cache.take(url))
+        let pending = Task { await cache.warm(request) }
+        try await Task.sleep(for: .milliseconds(20))
+        cache.clear()
+        await pending.value
         XCTAssertNil(cache.take(url))
     }
 

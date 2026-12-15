@@ -77,6 +77,8 @@ struct DarkroomSessionPayload: Identifiable {
     let filter: OpticalColorFilter
     let format: EaselFormat
     var openInPrintRoom: Bool = false
+    var negativeID: String? = nil
+    var negativeIndex: Int = 0
 }
 
 @main
@@ -142,6 +144,8 @@ struct PLATAApp: App {
                     filter: session.filter,
                     format: session.format,
                     initialOpenPrintRoom: session.openInPrintRoom,
+                    initialNegativeID: session.negativeID,
+                    initialNegativeIndex: session.negativeIndex,
                     onBackToCamera: { activeDarkroomSession = nil }
                 )
                 .environmentObject(recipeStore)
@@ -331,7 +335,16 @@ struct PLATAApp: App {
 
     private func openNegative(_ negId: String?, printRoom: Bool) {
         incomingRecipePayload = nil
-        let target = negId == nil ? negativeVault.latestNegative : negativeVault.negatives.first { $0.id == negId }
+        let negatives = negativeVault.negatives
+        let targetIndex: Int?
+        let target: DarkroomNegative?
+        if let negId {
+            targetIndex = DarkroomNegativeSelection.index(of: negId, in: negatives)
+            target = targetIndex.map { negatives[$0] }
+        } else {
+            target = negativeVault.latestNegative
+            targetIndex = target == nil ? nil : 0
+        }
         let image: UIImage
         if let saved = target.flatMap({ negativeVault.loadImage(for: $0) }) {
             image = saved
@@ -349,7 +362,9 @@ struct PLATAApp: App {
             stock: stock,
             filter: filter,
             format: format,
-            openInPrintRoom: printRoom
+            openInPrintRoom: printRoom,
+            negativeID: target?.id,
+            negativeIndex: targetIndex ?? 0
         )
     }
 }

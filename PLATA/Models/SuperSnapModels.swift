@@ -455,8 +455,8 @@ final class SuperSnapRollStore: ObservableObject {
         pendingCleanup = prior.filter { !keptIDs.contains($0.id) }
         for roll in pendingCleanup { sheetExport.forget(roll.id) }
         let previousActive = activeRoll
-        activeRoll = active
-        developedRolls = developed
+        if active != previousActive { activeRoll = active }
+        if developed != prior { developedRolls = developed }
         guard !obsolete.isEmpty else { return true }
         let kept = Set(([active, previousActive] + prior + developed).flatMap(\.frames).map(\.id))
         for frame in obsolete.flatMap(\.frames) where !kept.contains(frame.id) {

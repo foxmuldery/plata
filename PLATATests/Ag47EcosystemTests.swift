@@ -42,6 +42,28 @@ final class Ag47EcosystemTests: XCTestCase {
         XCTAssertNil(Ag47DeepLink.parse(URL(string: "plata://recipe?d=abc")!))
     }
 
+    func testDarkroomNegativeSelectionResolvesWidgetNegativeByIDAndTracksInsertions() {
+        func negative(_ id: String) -> DarkroomNegative {
+            DarkroomNegative(
+                id: id,
+                createdAt: Date(),
+                filename: "\(id).jpg",
+                capturedStockId: "street_400",
+                capturedFilter: .off,
+                capturedFormat: .threeFour
+            )
+        }
+
+        let negatives = [negative("latest"), negative("middle"), negative("widget-target")]
+        XCTAssertEqual(DarkroomNegativeSelection.index(of: "widget-target", in: negatives), 2)
+        XCTAssertEqual(
+            DarkroomNegativeSelection.index(of: "widget-target", in: [negative("newer")] + negatives),
+            3
+        )
+        XCTAssertNil(DarkroomNegativeSelection.index(of: "missing", in: negatives))
+        XCTAssertNil(DarkroomNegativeSelection.index(of: nil, in: negatives))
+    }
+
     func testPendingActionStoreIsConsumeOnce() {
         let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("ag47_test_pending_\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tmpDir) }
@@ -51,6 +73,48 @@ final class Ag47EcosystemTests: XCTestCase {
         let second = Ag47PendingActionStore.consume(baseURL: tmpDir)
         XCTAssertEqual(first, .shoot(memorySlot: 2))
         XCTAssertNil(second, "Pending deep link must be consumed exactly once")
+    }
+
+    func testGalleryThumbnailBakeCandidatesStopAtVisibleSix() {
+        let negatives = (0..<12).map { index in
+            DarkroomNegative(
+                id: "negative-\(index)",
+                createdAt: Date(timeIntervalSince1970: TimeInterval(index)),
+                filename: "negative-\(index).jpg",
+                capturedStockId: "street_400",
+                capturedFilter: .off,
+                capturedFormat: .threeFour
+            )
+        }
+
+        let candidates = Ag47EcosystemBridge.visibleGalleryBakeCandidates(from: negatives)
+
+        XCTAssertEqual(candidates.count, Ag47GalleryManifest.visibleItemLimit)
+        XCTAssertEqual(candidates.map(\.id), Array(negatives.prefix(Ag47GalleryManifest.visibleItemLimit)).map(\.id))
+    }
+
+    func testGalleryManifestVisibleItemsUseSharedSixItemLimit() {
+        let date = Date(timeIntervalSince1970: 1)
+        let items = (0..<12).map { index in
+            Ag47GalleryPrintItem(
+                id: "print-\(index)",
+                thumbFilename: "print-\(index)_600.jpg",
+                stockCode: "STREET 400",
+                filterCode: "UV",
+                toningCode: "SILVER",
+                formatLabel: "3:4",
+                capturedAt: date,
+                highlights: 0,
+                shadows: 0,
+                grade: 0,
+                grain: 0,
+                noteTitle: nil
+            )
+        }
+        let manifest = Ag47GalleryManifest(updatedAt: date, items: items)
+
+        XCTAssertEqual(manifest.visibleItems.count, Ag47GalleryManifest.visibleItemLimit)
+        XCTAssertEqual(manifest.visibleItems.map(\.id), Array(items.prefix(Ag47GalleryManifest.visibleItemLimit)).map(\.id))
     }
 
     func testMonochromeWidgetThumbnailEnforces600pxMemoryCeiling() {

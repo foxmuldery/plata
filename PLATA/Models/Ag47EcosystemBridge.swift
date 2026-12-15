@@ -29,7 +29,7 @@ final class Ag47EcosystemBridge {
     }
 
     private var debounceTask: Task<Void, Never>?
-    private let maxCachedThumbnails = 16
+    private let maxCachedThumbnails = Ag47GalleryManifest.visibleItemLimit
     private let maxThumbLongEdge: CGFloat = 600
 
     private init() {}
@@ -101,8 +101,8 @@ final class Ag47EcosystemBridge {
         )
         Ag47SharedStore.write(snapshot, to: Ag47AppGroup.snapshotURL(baseURL: rootURL))
 
-        // Build gallery manifest (up to 12 most recent prints) + bake <= 600px monochrome thumbnails off main thread.
-        let recentNegatives = Array(negativeVault.negatives.prefix(12))
+        // Build the visible gallery only + bake <= 600px monochrome thumbnails off main thread.
+        let recentNegatives = Self.visibleGalleryBakeCandidates(from: negativeVault.negatives)
         let thumbsDir = Ag47AppGroup.thumbsDirectoryURL(baseURL: rootURL)
         try? FileManager.default.createDirectory(at: thumbsDir, withIntermediateDirectories: true)
 
@@ -398,5 +398,9 @@ final class Ag47EcosystemBridge {
         case .selenium: return "SELENIUM"
         case .warm: return "WARM"
         }
+    }
+
+    nonisolated static func visibleGalleryBakeCandidates(from negatives: [DarkroomNegative]) -> [DarkroomNegative] {
+        Array(negatives.prefix(Ag47GalleryManifest.visibleItemLimit))
     }
 }

@@ -102,7 +102,7 @@ struct Ag47GalleryStepIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         let manifest = Ag47SharedStore.loadGalleryManifest()
-        let count = max(1, min(6, manifest.items.count))
+        let count = max(1, manifest.visibleItems.count)
         var state = Ag47SharedStore.loadWidgetState()
         let next = ((state.currentPhotoIndex + delta) % count + count) % count
         state.currentPhotoIndex = next

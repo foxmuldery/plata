@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import os
 import UIKit
 
 /// Precision mechanical foley audio engine for PLATA.
@@ -13,7 +14,7 @@ final class SoundEngine: ObservableObject {
 
     private static let soundEnabledKey = "plata_sound_enabled_v1"
 
-    enum Cue: String, CaseIterable {
+    enum Cue: String, CaseIterable, Sendable {
         case shutterRelease = "shutter_release"
         case detentTick = "detent_tick"
         case vernierZero = "vernier_zero"
@@ -97,20 +98,18 @@ final class SoundEngine: ObservableObject {
     @Published var isSoundEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isSoundEnabled, forKey: Self.soundEnabledKey)
-            if isSoundEnabled {
-                configureAudioSession()
-            }
+            playback.setEnabled(isSoundEnabled)
         }
     }
 
-    private var pools: [Cue: PlayerPool] = [:]
+    private let playback = Playback()
     private var lifecycleTask: Task<Void, Never>?
 
     private init() {
         let stored = UserDefaults.standard.object(forKey: Self.soundEnabledKey) as? Bool
         self.isSoundEnabled = stored ?? true
 
-        configureAudioSession()
+        playback.setEnabled(isSoundEnabled)
         observeLifecycle()
     }
 
@@ -234,53 +233,78 @@ final class SoundEngine: ObservableObject {
         volumeScale: Float = 1.0
     ) {
         guard isSoundEnabled else { return }
-        if pools[cue] == nil {
-            loadPool(for: cue)
-        }
-        pools[cue]?.playNext(
-            microPitchVariance: microPitchVariance,
-            rateOverride: rateOverride,
-            volumeScale: volumeScale
-        )
+        playback.enqueue(cue, microPitchVariance: microPitchVariance,
+                         rateOverride: rateOverride, volumeScale: volumeScale)
     }
 
-    private func configureAudioSession() {
-        let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
-            try session.setActive(true, options: [])
-        } catch {
-            // Non-fatal: camera and darkroom UX remain fully functional even if audio session is busy.
+    /// Only the serial queue accesses the audio session and mutable players.
+    /// Muting can invalidate a pending cue while a cold pool is still being prepared.
+    private final class Playback: @unchecked Sendable {
+        private let queue = DispatchQueue(label: "com.plata.darkroom.audio", qos: .userInitiated)
+        private let enabled = OSAllocatedUnfairLock(initialState: false)
+        private var pools: [Cue: PlayerPool] = [:]
+
+        func setEnabled(_ value: Bool) {
+            enabled.withLock { $0 = value }
+            if value { prepare() }
         }
-    }
 
-    private func loadPool(for cue: Cue) {
-        guard let url = resolveURL(for: cue) else { return }
-        var players: [AVAudioPlayer] = []
-        players.reserveCapacity(cue.poolSize)
-
-        for _ in 0..<cue.poolSize {
-            if let player = try? AVAudioPlayer(contentsOf: url) {
-                player.volume = cue.volume
-                player.prepareToPlay()
-                players.append(player)
+        func prepare() {
+            queue.async { [self] in
+                guard enabled.withLock({ $0 }) else { return }
+                configureAudioSession()
+                for pool in pools.values { pool.prepareAll() }
             }
         }
 
-        if !players.isEmpty {
-            pools[cue] = PlayerPool(players: players, baseVolume: cue.volume)
+        func enqueue(_ cue: Cue, microPitchVariance: Bool, rateOverride: Float?, volumeScale: Float) {
+            queue.async { [self] in
+                guard enabled.withLock({ $0 }) else { return }
+                if pools[cue] == nil { loadPool(for: cue) }
+                guard enabled.withLock({ $0 }) else { return }
+                pools[cue]?.playNext(microPitchVariance: microPitchVariance,
+                                    rateOverride: rateOverride, volumeScale: volumeScale)
+            }
         }
-    }
 
-    private func resolveURL(for cue: Cue) -> URL? {
-        if let subdirURL = Bundle.main.url(
-            forResource: cue.rawValue,
-            withExtension: "wav",
-            subdirectory: "Sounds"
-        ) {
-            return subdirURL
+        private func configureAudioSession() {
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+                try session.setActive(true, options: [])
+            } catch {
+                // Non-fatal: camera and darkroom UX remain fully functional even if audio session is busy.
+            }
         }
-        return Bundle.main.url(forResource: cue.rawValue, withExtension: "wav")
+
+        private func loadPool(for cue: Cue) {
+            guard let url = resolveURL(for: cue) else { return }
+            var players: [AVAudioPlayer] = []
+            players.reserveCapacity(cue.poolSize)
+
+            for _ in 0..<cue.poolSize {
+                if let player = try? AVAudioPlayer(contentsOf: url) {
+                    player.volume = cue.volume
+                    player.prepareToPlay()
+                    players.append(player)
+                }
+            }
+
+            if !players.isEmpty {
+                pools[cue] = PlayerPool(players: players, baseVolume: cue.volume)
+            }
+        }
+
+        private func resolveURL(for cue: Cue) -> URL? {
+            if let subdirURL = Bundle.main.url(
+                forResource: cue.rawValue,
+                withExtension: "wav",
+                subdirectory: "Sounds"
+            ) {
+                return subdirURL
+            }
+            return Bundle.main.url(forResource: cue.rawValue, withExtension: "wav")
+        }
     }
 
     private func observeLifecycle() {
@@ -290,10 +314,7 @@ final class SoundEngine: ObservableObject {
             ) {
                 guard let self else { break }
                 if self.isSoundEnabled {
-                    self.configureAudioSession()
-                    for pool in self.pools.values {
-                        pool.prepareAll()
-                    }
+                    self.playback.prepare()
                 }
             }
         }

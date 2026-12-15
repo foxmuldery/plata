@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import Metal
 import UniformTypeIdentifiers
 import UIKit
 
@@ -99,48 +100,70 @@ struct DarkroomNegative: Identifiable, Codable, Equatable, Sendable {
     let capturedFormat: EaselFormat
 }
 
-/// A darkroom session may warm the two neighbors of the selected file.
-/// Cache the original UIImage, never a scaled preview used for editing or export.
+/// Warm only the most likely next negative. The original is always used for export.
 @MainActor
 final class NegativeNavigationCache {
-    private let images = NSCache<NSURL, UIImage>()
-    private var revision = 0
-
-    init() {
-        let classic = DevicePerformanceTier.currentThermalAware == .classic
-        images.countLimit = classic ? 1 : 2
-        images.totalCostLimit = images.countLimit * 50 * 1024 * 1024
+    nonisolated static var canPrepareTexture: Bool {
+        let process = ProcessInfo.processInfo
+        return !process.isLowPowerModeEnabled && process.thermalState != .serious && process.thermalState != .critical
     }
 
-    func warm(_ urls: [URL]) async {
-        revision &+= 1
-        let request = revision
-        // Debounce flicks. A cancelled job must never repopulate a dismissed screen.
-        do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
-        for url in urls.prefix(images.countLimit) {
-            guard !Task.isCancelled, request == revision else { return }
-            if images.object(forKey: url as NSURL) != nil { continue }
-            let image = await Task.detached(priority: .utility) {
-                UIImage(contentsOfFile: url.path)
-            }.value
-            guard !Task.isCancelled, request == revision else { return }
-            guard let image, let cg = image.cgImage else { continue }
-            let cost = max(cg.bytesPerRow, cg.width * 4) * cg.height
-            if cost <= images.totalCostLimit {
-                images.setObject(image, forKey: url as NSURL, cost: cost)
+    struct Request: Equatable, Sendable {
+        let file: URL
+        let previewEdge: CGFloat?
+    }
+
+    private struct Entry {
+        let request: Request
+        let image: UIImage
+        let preview: (MTLTexture, Bool)?
+    }
+
+    // Serialize expensive uploads even if a cancelled page is still decoding.
+    private actor Loader {
+        func load(_ request: Request) -> sending Entry? {
+            guard !Task.isCancelled else { return nil }
+            return autoreleasepool { () -> Entry? in
+                guard let image = UIImage(contentsOfFile: request.file.path), let cg = image.cgImage,
+                      max(cg.bytesPerRow, cg.width * 4) * cg.height <= 50 * 1024 * 1024,
+                      !Task.isCancelled else { return nil }
+                let preview = request.previewEdge.flatMap {
+                    MonochromeEngine.shared.makeTexture(from: image, maxLongEdge: $0)
+                }
+                return Entry(request: request, image: image, preview: preview)
             }
         }
     }
 
-    func take(_ url: URL) -> UIImage? {
-        guard let image = images.object(forKey: url as NSURL) else { return nil }
-        images.removeObject(forKey: url as NSURL)
-        return image
+    private let loader = Loader()
+    private var entry: Entry?
+    private var revision = 0
+
+    func warm(_ request: Request?) async {
+        revision &+= 1
+        let version = revision
+        if request == entry?.request { return }
+        entry = nil
+        guard let request else { return }
+        do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+        guard version == revision, !Task.isCancelled else { return }
+        let prepared = await loader.load(request)
+        guard version == revision, !Task.isCancelled else { return }
+        entry = prepared
+    }
+
+    func take(_ url: URL, into cache: SourceTextureCache? = nil) -> UIImage? {
+        guard let entry, entry.request.file == url else { return nil }
+        self.entry = nil
+        if let preview = entry.preview, let edge = entry.request.previewEdge {
+            cache?.store(preview, for: entry.image, maxLongEdge: edge)
+        }
+        return entry.image
     }
 
     func clear() {
         revision &+= 1
-        images.removeAllObjects()
+        entry = nil
     }
 }
 

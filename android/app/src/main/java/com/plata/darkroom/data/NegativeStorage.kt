@@ -615,14 +615,67 @@ class NegativeStorage(private val context: Context) {
     }
 }
 
-/** Main-thread only. Older completions may still be archived but cannot take over the editor. */
+/** Main-thread ticket ordering; browsing also gates acceptance on [isLatest]. */
 internal class NegativeSelection {
     private var requested = 0L
     private var displayed = 0L
     fun begin(): Long = ++requested
+    fun isLatest(ticket: Long): Boolean = ticket == requested
     fun accept(ticket: Long): Boolean {
         if (ticket <= displayed) return false
         displayed = ticket
         return true
+    }
+}
+
+internal data class NegativeBrowseRequest(
+    val ticket: Long,
+    val index: Int,
+    val file: File
+)
+
+/** Main-thread only; coalesces rapid navigation into one latest target. */
+internal class NegativeBrowseRequests {
+    private var pending: NegativeBrowseRequest? = null
+
+    private fun targetIndex(activeIndex: Int, fileCount: Int): Int? {
+        if (fileCount <= 0) return null
+        return (pending?.index ?: activeIndex).coerceIn(0, fileCount - 1)
+    }
+
+    fun request(
+        activeIndex: Int,
+        delta: Int,
+        files: List<File>,
+        selection: NegativeSelection
+    ): NegativeBrowseRequest? {
+        if (files.isEmpty() || delta == 0) return null
+        val baseIndex = targetIndex(activeIndex, files.size) ?: return null
+        val target = baseIndex.toLong() + delta.toLong()
+        if (target < 0L || target >= files.size.toLong()) return null
+        val index = target.toInt()
+        val request = NegativeBrowseRequest(selection.begin(), index, files[index])
+        pending = request
+        return request
+    }
+
+    fun latest(): NegativeBrowseRequest? = pending
+
+    fun remapFiles(files: List<File>) {
+        val current = pending ?: return
+        val index = files.indexOf(current.file)
+        if (index < 0) {
+            reset()
+            return
+        }
+        pending = current.copy(index = index)
+    }
+
+    fun reset() {
+        pending = null
+    }
+
+    fun clearIfCurrent(request: NegativeBrowseRequest) {
+        if (pending?.ticket == request.ticket) reset()
     }
 }
