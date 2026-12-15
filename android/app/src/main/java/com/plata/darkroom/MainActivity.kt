@@ -465,10 +465,17 @@ private fun PlataAppRoot(
     val uiPrefs = remember { context.getSharedPreferences("ag47_camera_ui_prefs", android.content.Context.MODE_PRIVATE) }
     var showQuickSnap by remember { mutableStateOf(uiPrefs.getBoolean("quickSnapMode", false)) }
     var quickSnapRearStops by remember { mutableStateOf<List<com.plata.darkroom.model.AdaptiveFocalStop>>(emptyList()) }
-    var quickSnapHasTele75 by remember { mutableStateOf(uiPrefs.getBoolean("quickSnapHasTele75", false)) }
+    var quickSnapWideMainMm by remember {
+        mutableStateOf(uiPrefs.getInt("quickSnapWideMainMm", QuickSnapFocalState.DEFAULT_WIDE_MAIN_MM).coerceIn(20, 30))
+    }
     var quickSnapFocal by remember {
-        mutableStateOf(QuickSnapFocalState(lastRearFocal = uiPrefs.getInt("quickSnapLastRearFocal", 35)
-            .takeIf { it in listOf(24, 28, 35, 50, 75) } ?: 35))
+        val saved = uiPrefs.getInt("quickSnapLastRearFocal", 35)
+        val migrated = when {
+            saved in listOf(35, 50, 75) -> saved
+            saved in 20..30 -> quickSnapWideMainMm
+            else -> 35
+        }
+        mutableStateOf(QuickSnapFocalState(lastRearFocal = migrated))
     }
     var beforeQuickSnapFront by remember { mutableStateOf(false) }
     var restoreQuickSnapFocalPending by remember { mutableStateOf(false) }
@@ -752,15 +759,14 @@ private fun PlataAppRoot(
             },
             onFocalCapabilitiesDetected = { nativeList, classicList, summary ->
                 scope.launch {
-                    if (classicList.any { it.mm in listOf(28, 35, 50) }) {
+                    if (classicList.any { it.mm in listOf(24, 26, 28, 35, 50) }) {
                         quickSnapRearStops = classicList
-                        val hasTele = QuickSnapFocalState.hasTelephotoOver50(nativeList) ||
-                            QuickSnapFocalState.hasTelephotoOver50(classicList)
-                        quickSnapHasTele75 = hasTele
-                        uiPrefs.edit().putBoolean("quickSnapHasTele75", hasTele).apply()
-                        if (!hasTele && quickSnapFocal.lastRearFocal == 75) {
-                            quickSnapFocal = quickSnapFocal.copy(lastRearFocal = 50)
-                            uiPrefs.edit().putInt("quickSnapLastRearFocal", 50).apply()
+                        val detectedWide = QuickSnapFocalState.detectWideMainMm(nativeList.ifEmpty { classicList })
+                        quickSnapWideMainMm = detectedWide
+                        uiPrefs.edit().putInt("quickSnapWideMainMm", detectedWide).apply()
+                        if (quickSnapFocal.lastRearFocal in 20..30 && quickSnapFocal.lastRearFocal != detectedWide) {
+                            quickSnapFocal = quickSnapFocal.copy(lastRearFocal = detectedWide)
+                            uiPrefs.edit().putInt("quickSnapLastRearFocal", detectedWide).apply()
                         }
                     }
                     if (!showQuickSnap && nativeList.isNotEmpty()) nativeFocalStops = nativeList
@@ -786,9 +792,9 @@ private fun PlataAppRoot(
 
     fun applyQuickSnapFocal(focal: QuickSnapFocalState) {
         val rear = quickSnapRearStops.ifEmpty { classicFocalStops }
-        val targetMm = if (!quickSnapHasTele75 && focal.lastRearFocal == 75) 50 else focal.lastRearFocal
-        val matched = QuickSnapFocalState.resolveRearStop(targetMm, rear, quickSnapHasTele75)
-        val baseMm = rear.minByOrNull { kotlin.math.abs(it.zoomRatio - 1f) }?.mm ?: 24
+        val targetMm = if (focal.lastRearFocal in 20..30) quickSnapWideMainMm else focal.lastRearFocal
+        val matched = QuickSnapFocalState.resolveRearStop(targetMm, rear, quickSnapWideMainMm)
+        val baseMm = quickSnapWideMainMm.coerceAtLeast(20)
         val ratio = matched?.zoomRatio ?: (targetMm.toFloat() / baseMm)
         cameraController.setQuickSnap(true, if (focal.front) 1f else ratio)
     }
@@ -1994,7 +2000,7 @@ private fun PlataAppRoot(
                 QuickSnapScreen(
                     bitmap = currentNegative, params = quickSnapParams, live = isLiveCameraActive,
                     hasCameraPermission = hasCameraPermission, focal = quickSnapFocal,
-                    hasTele75 = quickSnapHasTele75, ledger = quickSnapLedger,
+                    wideMainMm = quickSnapWideMainMm, ledger = quickSnapLedger,
                     capOn = quickSnapCapOn, blackout = quickSnapExposureFlash || quickSnapLensFlash, serial = quickSnapSerial,
                     statusBanner = statusBanner,
                     roll = { horizonRollDegrees }, isPreciseLevel = { coatedFinderLevel }, exposureValue = { meteredEv },

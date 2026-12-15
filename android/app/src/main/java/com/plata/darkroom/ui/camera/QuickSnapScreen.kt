@@ -124,65 +124,111 @@ internal data class QuickSnapLedger(
 }
 
 internal data class QuickSnapFocalState(val front: Boolean = false, val lastRearFocal: Int = 35) {
-    fun slotIndex(hasTele75: Boolean = false): Int {
+    fun slotIndex(wideMainMm: Int = DEFAULT_WIDE_MAIN_MM): Int {
         if (front) return 0
-        val stops = rearStopsFor(hasTele75)
+        val stops = rearStopsFor(wideMainMm)
         val idx = stops.indexOf(lastRearFocal)
-        return if (idx >= 0) idx + 1 else stops.indexOf(50).coerceAtLeast(2) + 1
+        if (idx >= 0) return idx + 1
+        if (lastRearFocal in 20..30) return 1
+        return 2
     }
 
-    val slotIndex: Int get() = slotIndex(hasTele75 = false)
+    val slotIndex: Int get() = slotIndex(wideMainMm = DEFAULT_WIDE_MAIN_MM)
 
-    fun selectSlot(index: Int, hasTele75: Boolean = false): QuickSnapFocalState = if (index == 0) copy(front = true)
-    else rearStopsFor(hasTele75).getOrNull(index - 1)?.let { QuickSnapFocalState(false, it) } ?: this
+    fun selectSlot(index: Int, wideMainMm: Int = DEFAULT_WIDE_MAIN_MM): QuickSnapFocalState = if (index == 0) copy(front = true)
+    else rearStopsFor(wideMainMm).getOrNull(index - 1)?.let { QuickSnapFocalState(false, it) } ?: this
 
     fun flip(): QuickSnapFocalState = copy(front = !front)
 
     companion object {
-        val rearStops = listOf(24, 28, 35, 50)
-        val rearStopsWithTele75 = listOf(24, 28, 35, 50, 75)
+        const val DEFAULT_WIDE_MAIN_MM = 24
 
-        fun rearStopsFor(hasTele75: Boolean): List<Int> = if (hasTele75) rearStopsWithTele75 else rearStops
+        fun rearStopsFor(wideMainMm: Int = DEFAULT_WIDE_MAIN_MM): List<Int> {
+            val wide = if (wideMainMm in 20..30) wideMainMm else DEFAULT_WIDE_MAIN_MM
+            return listOf(wide, 35, 50, 75)
+        }
 
-        fun hasTelephotoOver50(rearStops: List<com.plata.darkroom.model.AdaptiveFocalStop>): Boolean =
-            rearStops.any { it.isNativeOptical && it.mm > 55 }
+        fun detectWideMainMm(rearStops: List<com.plata.darkroom.model.AdaptiveFocalStop>): Int {
+            val wideOpticals = rearStops.filter { it.isNativeOptical && it.mm in 20..30 }
+            wideOpticals.firstOrNull { it.lensTag.equals("1×", ignoreCase = true) || it.lensTag.equals("1x", ignoreCase = true) }
+                ?.let { return it.mm }
+            wideOpticals.minByOrNull { kotlin.math.abs(it.mm - 24) }
+                ?.let { return it.mm }
+            return DEFAULT_WIDE_MAIN_MM
+        }
 
         fun slotAt(fraction: Float, slotCount: Int = 5): Int =
             if (fraction.isFinite()) (fraction * slotCount).toInt().coerceIn(0, slotCount - 1) else 0
 
         /**
-         * Resolves the best rear lens/zoom stop for QuickSnap (`24 / 28 / 35 / 50` or `+ 75` when a physical >55mm tele exists):
-         * - Wide/mid stops (`24/28/35/50`) snap to a physical optical lens ONLY within ±2mm AND when `targetMm` is the
-         *   unique closest stop in `availableStops` (prevents 24mm main from stealing 28mm!).
-         * - Telephoto `75` snaps to the closest physical optical telephoto in `56..85mm` (e.g. Fold 8 72mm 3×, S22U 70mm 3×),
-         *   else falls back cleanly to the nearest classic stop to 75mm (e.g. 75mm crop on 120mm 5× devices).
+         * Resolves the best rear lens/zoom stop for QuickSnap's universal 5-slot rail (`👤 | <wideMain> · 35 · 50 · 75`):
+         * - Wide main stop (`wideMainMm` or legacy `20..30mm`): routes directly to the device's native 1× physical main lens.
+         * - `35` / `50`: snaps to a physical optical lens within ±3mm (e.g. 52mm 2× → 50) when unique closest owner, else classic zoom.
+         * - `75`: snaps to the closest physical optical telephoto in `56..85mm` (e.g. Fold 8 72mm 3×, S22U 70mm 3×),
+         *   else exact 75mm crop zoom (never falls back to 50mm or 120mm).
          */
         fun resolveRearStop(
             targetMm: Int,
             rearStops: List<com.plata.darkroom.model.AdaptiveFocalStop>,
-            hasTele75: Boolean = hasTelephotoOver50(rearStops)
+            wideMainMm: Int = detectWideMainMm(rearStops)
         ): com.plata.darkroom.model.AdaptiveFocalStop? {
             if (rearStops.isEmpty()) return null
-            val available = rearStopsFor(hasTele75)
+            val wide = if (wideMainMm in 20..30) wideMainMm else DEFAULT_WIDE_MAIN_MM
+            val available = rearStopsFor(wide)
+            val effectiveTarget = if (targetMm in 20..30) wide else targetMm
             val opticals = rearStops.filter { it.isNativeOptical }
-            if (targetMm == 75) {
+            val wideOptical = opticals.firstOrNull {
+                it.mm == wide && (it.lensTag.equals("1×", ignoreCase = true) || it.lensTag.equals("1x", ignoreCase = true))
+            } ?: opticals.firstOrNull { it.mm == wide }
+
+            if (effectiveTarget == wide && wideOptical != null) {
+                return wideOptical
+            }
+
+            if (effectiveTarget == 75) {
                 val teleOptical = opticals
                     .filter { it.mm in 56..85 }
                     .minByOrNull { kotlin.math.abs(it.mm - 75) }
                 if (teleOptical != null) return teleOptical
+                val exactClassic = rearStops
+                    .filter { kotlin.math.abs(it.mm - 75) <= 5 }
+                    .minByOrNull { kotlin.math.abs(it.mm - 75) }
+                if (exactClassic != null) return exactClassic
+                val baseZoom = wideOptical?.zoomRatio ?: 1f
+                val cropZoom = baseZoom * (75f / wide.coerceAtLeast(20).toFloat())
+                return com.plata.darkroom.model.AdaptiveFocalStop(
+                    id = "classic_75",
+                    mm = 75,
+                    zoomRatio = cropZoom,
+                    lensTag = "75mm",
+                    isNativeOptical = false
+                )
             } else {
                 val snapped = opticals
-                    .filter { kotlin.math.abs(it.mm - targetMm) <= 2 }
+                    .filter { kotlin.math.abs(it.mm - effectiveTarget) <= 3 }
                     .filter { opt ->
                         val owner = available.minByOrNull { kotlin.math.abs(opt.mm - it) }
-                        owner == targetMm
+                        owner == effectiveTarget
                     }
-                    .minByOrNull { kotlin.math.abs(it.mm - targetMm) }
+                    .minByOrNull { kotlin.math.abs(it.mm - effectiveTarget) }
                 if (snapped != null) return snapped
             }
-            return rearStops.minWithOrNull(
-                compareBy<com.plata.darkroom.model.AdaptiveFocalStop> { kotlin.math.abs(it.mm - targetMm) }
-                    .thenBy { if (it.isNativeOptical) 0 else 1 }
+
+            rearStops
+                .filter { kotlin.math.abs(it.mm - effectiveTarget) <= 3 }
+                .minWithOrNull(
+                    compareBy<com.plata.darkroom.model.AdaptiveFocalStop> { kotlin.math.abs(it.mm - effectiveTarget) }
+                        .thenBy { if (it.isNativeOptical) 0 else 1 }
+                )?.let { return it }
+
+            val baseZoom = wideOptical?.zoomRatio ?: 1f
+            val cropZoom = baseZoom * (effectiveTarget.toFloat() / wide.coerceAtLeast(20).toFloat())
+            return com.plata.darkroom.model.AdaptiveFocalStop(
+                id = "classic_$effectiveTarget",
+                mm = effectiveTarget,
+                zoomRatio = cropZoom,
+                lensTag = "${effectiveTarget}mm",
+                isNativeOptical = false
             )
         }
     }
@@ -252,7 +298,7 @@ internal fun QuickSnapScreen(
     live: Boolean,
     hasCameraPermission: Boolean,
     focal: QuickSnapFocalState,
-    hasTele75: Boolean = false,
+    wideMainMm: Int = QuickSnapFocalState.DEFAULT_WIDE_MAIN_MM,
     ledger: QuickSnapLedger,
     capOn: Boolean,
     blackout: Boolean,
@@ -339,7 +385,7 @@ internal fun QuickSnapScreen(
         val shutterCanvasSize = shutterDiameter * 1.56f
         val railWidth = minOf(
             contentWidth,
-            if (hasTele75) (if (narrow) 240.dp else 258.dp) else (if (narrow) 212.dp else 228.dp)
+            if (narrow) 212.dp else 228.dp
         )
         val railHeight = 68.dp
         val topOffset = if (landscape) 4.dp else 18.dp
@@ -572,7 +618,7 @@ internal fun QuickSnapScreen(
             // Panel 04: Blender Cycles 3D milled 5- or 6-detent groove + black steel bearings + sliding brushed silver sphere.
             QuickSnapFocalRail(
                 focal = focal,
-                hasTele75 = hasTele75,
+                wideMainMm = wideMainMm,
                 roll = roll,
                 onSelect = onSelectFocal,
                 modifier = Modifier.width(railWidth).height(railHeight)
@@ -806,21 +852,21 @@ private fun QuickSnapShutter(
     }
 }
 
-/** Panel 04: Blender Cycles 3D milled 5- or 6-detent groove + chrome steel bearings + spring-sliding brushed stainless sphere. */
+/** Panel 04: Blender Cycles 3D milled 5-detent groove + 5 chrome steel bearings + spring-sliding brushed stainless sphere. */
 @Composable
 private fun QuickSnapFocalRail(
     focal: QuickSnapFocalState,
-    hasTele75: Boolean = false,
+    wideMainMm: Int = QuickSnapFocalState.DEFAULT_WIDE_MAIN_MM,
     roll: () -> Float,
     onSelect: (QuickSnapFocalState) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val current by rememberUpdatedState(focal)
-    val teleEnabled by rememberUpdatedState(hasTele75)
+    val wideMm by rememberUpdatedState(wideMainMm)
     val choose by rememberUpdatedState(onSelect)
-    val rearStops = QuickSnapFocalState.rearStopsFor(hasTele75)
-    val slotCount = rearStops.size + 1
-    val activeSlot = focal.slotIndex(hasTele75)
+    val rearStops = QuickSnapFocalState.rearStopsFor(wideMainMm)
+    val slotCount = 5
+    val activeSlot = focal.slotIndex(wideMainMm)
     val springAllowed = ValueAnimator.areAnimatorsEnabled()
     val beadFraction by animateFloatAsState(
         (activeSlot + .5f) / slotCount.toFloat(),
@@ -829,10 +875,9 @@ private fun QuickSnapFocalRail(
     )
 
     BoxWithConstraints(
-        modifier.pointerInput(slotCount) {
+        modifier.pointerInput(Unit) {
             fun select(x: Float) {
-                val count = if (teleEnabled) 6 else 5
-                choose(current.selectSlot(QuickSnapFocalState.slotAt(x / size.width.coerceAtLeast(1), count), teleEnabled))
+                choose(current.selectSlot(QuickSnapFocalState.slotAt(x / size.width.coerceAtLeast(1), 5), wideMm))
             }
             detectDragGestures(onDragStart = { select(it.x) }) { c, _ ->
                 select(c.position.x); c.consume()
@@ -841,16 +886,16 @@ private fun QuickSnapFocalRail(
     ) {
         val labelRowHeight = 20.dp
         val grooveCenterY = labelRowHeight + 21.5.dp
-        val grooveSlotSpan = if (hasTele75) 256f else 224f
-        val grooveCanvasSpan = if (hasTele75) 280f else 248f
+        val grooveSlotSpan = 224f
+        val grooveCanvasSpan = 248f
         val grooveImgW = maxWidth * (grooveCanvasSpan / grooveSlotSpan)
         val grooveImgH = grooveImgW * (52f / grooveCanvasSpan)
         val beadImgSize = maxWidth * (64f / grooveSlotSpan)
 
-        // Blender Cycles 3D milled capsule groove + 5 or 6 glossy black-chrome steel bearings
+        // Blender Cycles 3D milled capsule groove + 5 glossy black-chrome steel bearings
         // Center horizontally via Box alignment (requiredSize overflows symmetrically; zero duplicate X offset!).
         Image(
-            painter = painterResource(if (hasTele75) R.drawable.qs_focal_groove_6_3d else R.drawable.qs_focal_groove_3d),
+            painter = painterResource(R.drawable.qs_focal_groove_3d),
             contentDescription = null,
             contentScale = ContentScale.FillBounds,
             modifier = Modifier
@@ -875,7 +920,7 @@ private fun QuickSnapFocalRail(
             }
         }
 
-        // Engraved labels & accessible hit targets for all 5 or 6 slots.
+        // Engraved labels & accessible hit targets for all 5 slots (`👤 | <wideMain> · 35 · 50 · 75`).
         Row(Modifier.fillMaxSize()) {
             (0 until slotCount).forEach { index ->
                 val isActive = activeSlot == index
@@ -889,7 +934,7 @@ private fun QuickSnapFocalRail(
                             contentDescription = label
                             selected = isActive
                         }
-                        .clickable(role = Role.RadioButton) { choose(current.selectSlot(index, hasTele75)) },
+                        .clickable(role = Role.RadioButton) { choose(current.selectSlot(index, wideMainMm)) },
                     contentAlignment = Alignment.TopCenter
                 ) {
                     if (index == 0) {
@@ -911,7 +956,7 @@ private fun QuickSnapFocalRail(
                     } else {
                         Text(
                             text = rearStops[index - 1].toString(),
-                            fontSize = if (hasTele75) 15.5.sp else 16.5.sp,
+                            fontSize = 16.5.sp,
                             fontWeight = if (isActive) FontWeight.Normal else FontWeight.Light,
                             fontFamily = FontFamily.SansSerif,
                             style = TextStyle(fontFeatureSettings = "tnum"),

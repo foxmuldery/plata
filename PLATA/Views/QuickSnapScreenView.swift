@@ -21,30 +21,39 @@ struct QuickSnapState: Codable, Equatable {
 }
 
 struct QuickSnapFocalSelection: Equatable {
-    static let rearStops = [24, 28, 35, 50]
-    static let rearStopsWithTele75 = [24, 28, 35, 50, 75]
-    let hasTele75: Bool
+    static let defaultWideMainMM = 24
+    static let fixedMidTeleStops = [35, 50, 75]
+
+    let wideMainMM: Int
     private(set) var isFront: Bool
     private(set) var lastRear: Int
-    var availableRearStops: [Int] { hasTele75 ? Self.rearStopsWithTele75 : Self.rearStops }
-    var slotCount: Int { availableRearStops.count + 1 }
+
+    /// Universal 4 rear stops (5 total slots with selfie `👤`): `[nativeWideMain, 35, 50, 75]`.
+    var availableRearStops: [Int] { [wideMainMM, 35, 50, 75] }
+    var slotCount: Int { 5 }
     var detent: Int {
         if isFront { return 0 }
         let idx = availableRearStops.firstIndex(of: lastRear)
-            ?? availableRearStops.firstIndex(of: 50)
-            ?? 2
+            ?? (lastRear <= 30 && lastRear > 0 ? 0 : 1)
         return idx + 1
     }
-    var rearTarget: Int? { isFront ? nil : (availableRearStops.contains(lastRear) ? lastRear : 50) }
+    var rearTarget: Int? {
+        guard !isFront else { return nil }
+        if availableRearStops.contains(lastRear) { return lastRear }
+        if lastRear <= 30 && lastRear > 0 { return wideMainMM }
+        return 35
+    }
 
-    init(isFront: Bool, lastRear: Int, hasTele75: Bool = false) {
-        self.hasTele75 = hasTele75
+    init(isFront: Bool, lastRear: Int, wideMainMM: Int = defaultWideMainMM) {
+        let clampedWide = (20...30).contains(wideMainMM) ? wideMainMM : Self.defaultWideMainMM
+        self.wideMainMM = clampedWide
         self.isFront = isFront
-        let allowed = hasTele75 ? Self.rearStopsWithTele75 : Self.rearStops
+        let allowed = [clampedWide, 35, 50, 75]
         if allowed.contains(lastRear) {
             self.lastRear = lastRear
-        } else if !hasTele75 && lastRear == 75 {
-            self.lastRear = 50
+        } else if (20...30).contains(lastRear) {
+            // Migrate legacy 24/28mm persisted values cleanly to the device's native 1× wide main lens.
+            self.lastRear = clampedWide
         } else {
             self.lastRear = 35
         }
@@ -234,7 +243,7 @@ struct QuickSnapScreenView: View {
             let shutterPad: CGFloat = shutterSize * 1.56
             let railWidth: CGFloat = min(
                 contentWidth,
-                selected.hasTele75 ? (g.size.width < 350 ? 240 : 258) : (g.size.width < 350 ? 212 : 228)
+                (g.size.width < 350 ? 212 : 228)
             )
             let railHeight: CGFloat = 68
             let topOffset: CGFloat = landscape ? 4 : 6
@@ -640,24 +649,24 @@ struct QuickSnapScreenView: View {
             let labelRowHeight: CGFloat = 20.0
             let grooveCenterY: CGFloat = labelRowHeight + 21.5
             let targetBeadX: CGFloat = (CGFloat(selected.detent) + 0.5) * step
-            // Cycles groove canvas is 248x52pt (224pt 5-detent) or 280x52pt (256pt 6-detent)
-            let slotSpan: CGFloat = selected.hasTele75 ? 256.0 : 224.0
-            let canvasSpan: CGFloat = selected.hasTele75 ? 280.0 : 248.0
+            // Cycles 5-detent groove canvas is 248x52pt (224pt 5-bearing slot span)
+            let slotSpan: CGFloat = 224.0
+            let canvasSpan: CGFloat = 248.0
             let grooveImgW = w * (canvasSpan / slotSpan)
             let grooveImgH = grooveImgW * (52.0 / canvasSpan)
             // Cycles silver sphere canvas is 64x64pt (22.6pt snug lathe-turned sphere + unclipped raytraced shadow)
             let beadImgSize = w * (64.0 / slotSpan)
 
             ZStack(alignment: .topLeading) {
-                // Blender Cycles 3D deep CNC-milled capsule groove + 5 or 6 glossy black-chrome steel bearing spheres
-                Image(selected.hasTele75 ? "qs_focal_groove_6_3d" : "qs_focal_groove_3d")
+                // Blender Cycles 3D deep CNC-milled capsule groove + 5 glossy black-chrome steel bearing spheres
+                Image("qs_focal_groove_3d")
                     .resizable()
                     .interpolation(.high)
                     .frame(width: grooveImgW, height: grooveImgH)
                     .position(x: w * 0.5, y: grooveCenterY)
                     .allowsHitTesting(false)
 
-                // Engraved label row: [hand-drawn 1.35pt geometric bust] | 24 · 28 · 35 · 50 (· 75)
+                // Engraved label row: [hand-drawn 1.35pt geometric bust] | <wideMain> · 35 · 50 · 75
                 HStack(spacing: 0) {
                     ForEach(0..<count, id: \.self) { i in
                         let isActive = selected.detent == i
@@ -670,7 +679,7 @@ struct QuickSnapScreenView: View {
                                             .frame(width: 16, height: 13.5)
                                     } else {
                                         Text(verbatim: String(stops[i - 1]))
-                                            .font(.system(size: selected.hasTele75 ? 15.5 : 16.5, weight: isActive ? .regular : .light, design: .rounded).monospacedDigit())
+                                            .font(.system(size: 16.5, weight: isActive ? .regular : .light, design: .rounded).monospacedDigit())
                                             .foregroundStyle(labelColor)
                                             .shadow(color: .black.opacity(0.9), radius: 0.4, y: -0.6)
                                     }

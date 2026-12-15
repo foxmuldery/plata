@@ -52,65 +52,67 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertFalse(stroke2.release(translation: .zero).fire)
 
         // 26mm + 52mm 2x device (e.g. XS Max): stays 5-stop, 24->26 native, 28 stays 28 (zero collision!), 50->52 native
+        // 26mm/52mm device (e.g. XS Max): universal 5-slot rail [👤 | 26 · 35 · 50 · 75]
         let native52 = [
             AdaptiveFocalStop(id: "native_13", mm: 13, zoomFactor: 1.0, lensTag: "0.5×", isNativeOptical: true),
             AdaptiveFocalStop(id: "native_26", mm: 26, zoomFactor: 2.0, lensTag: "1×", isNativeOptical: true),
             AdaptiveFocalStop(id: "native_52", mm: 52, zoomFactor: 4.0, lensTag: "2×", isNativeOptical: true)
         ]
         let classic52 = native52 + [
-            AdaptiveFocalStop(id: "classic_28", mm: 28, zoomFactor: 2.15, lensTag: "1.1×", isNativeOptical: false),
             AdaptiveFocalStop(id: "classic_35", mm: 35, zoomFactor: 2.69, lensTag: "1.3×", isNativeOptical: false)
         ]
-        XCTAssertFalse(CameraSessionManager.hasTelephotoOver50(nativeStops: native52))
-        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 24, nativeStops: native52, classicStops: classic52)?.mm, 26)
-        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 28, nativeStops: native52, classicStops: classic52)?.mm, 28)
-        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 50, nativeStops: native52, classicStops: classic52)?.mm, 52)
+        XCTAssertEqual(CameraSessionManager.detectWideMainMM(nativeStops: native52), 26)
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 26, nativeStops: native52, classicStops: classic52)?.mm, 26)
         XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 35, nativeStops: native52, classicStops: classic52)?.mm, 35)
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 50, nativeStops: native52, classicStops: classic52)?.mm, 52)
+        // Non-telephoto device retains true 75mm stop (synthesized zoom from 26mm main, never falls back to 52mm)
+        let crop75 = CameraSessionManager.resolveQuickSnapRearStop(targetMM: 75, nativeStops: native52, classicStops: classic52)
+        XCTAssertEqual(crop75?.mm, 75)
+        XCTAssertEqual(Double(crop75?.zoomFactor ?? 0), 2.0 * (75.0 / 26.0), accuracy: 0.02)
 
-        // >55mm telephoto device (e.g. 24mm + 72mm/77mm 3x): unlocks 75 stop, 28 never collides with 24, 75 snaps to 72/77 native!
+        // 24mm + 72mm 3× telephoto device (e.g. Fold 8 / S22U / iPhone 15 Pro): [👤 | 24 · 35 · 50 · 75] where 75 snaps to 72mm 3× native!
         let native72 = [
             AdaptiveFocalStop(id: "native_14", mm: 14, zoomFactor: 0.5, lensTag: "0.5×", isNativeOptical: true),
             AdaptiveFocalStop(id: "native_24", mm: 24, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true),
             AdaptiveFocalStop(id: "native_72", mm: 72, zoomFactor: 3.0, lensTag: "3×", isNativeOptical: true)
         ]
         let classic72 = native72 + [
-            AdaptiveFocalStop(id: "classic_28", mm: 28, zoomFactor: 1.17, lensTag: "1.2×", isNativeOptical: false),
             AdaptiveFocalStop(id: "classic_35", mm: 35, zoomFactor: 1.46, lensTag: "1.5×", isNativeOptical: false),
             AdaptiveFocalStop(id: "classic_50", mm: 50, zoomFactor: 2.08, lensTag: "2.1×", isNativeOptical: false)
         ]
-        XCTAssertTrue(CameraSessionManager.hasTelephotoOver50(nativeStops: native72))
+        XCTAssertEqual(CameraSessionManager.detectWideMainMM(nativeStops: native72), 24)
         XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 24, nativeStops: native72, classicStops: classic72)?.mm, 24)
-        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 28, nativeStops: native72, classicStops: classic72)?.mm, 28)
+        XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 35, nativeStops: native72, classicStops: classic72)?.mm, 35)
         XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 50, nativeStops: native72, classicStops: classic72)?.mm, 50)
         XCTAssertEqual(CameraSessionManager.resolveQuickSnapRearStop(targetMM: 75, nativeStops: native72, classicStops: classic72)?.mm, 72)
 
-        // 6-detent selection state (with 75mm) & graceful clamp when switching to 5-detent
-        var teleSel = QuickSnapFocalSelection(isFront: false, lastRear: 75, hasTele75: true)
-        XCTAssertEqual(teleSel.slotCount, 6)
-        XCTAssertEqual(teleSel.detent, 5)
+        // Universal 5-slot selection state + legacy 28mm migration -> native wide main
+        let teleSel = QuickSnapFocalSelection(isFront: false, lastRear: 75, wideMainMM: 24)
+        XCTAssertEqual(teleSel.slotCount, 5)
+        XCTAssertEqual(teleSel.detent, 4)
         XCTAssertEqual(teleSel.rearTarget, 75)
-        teleSel.select(5)
-        XCTAssertEqual(teleSel.rearTarget, 75)
-        let clampedSel = QuickSnapFocalSelection(isFront: false, lastRear: 75, hasTele75: false)
-        XCTAssertEqual(clampedSel.slotCount, 5)
-        XCTAssertEqual(clampedSel.rearTarget, 50)
+        let migrated28 = QuickSnapFocalSelection(isFront: false, lastRear: 28, wideMainMM: 26)
+        XCTAssertEqual(migrated28.detent, 1)
+        XCTAssertEqual(migrated28.rearTarget, 26)
     }
 
     func testQuickSnapLensRailAndDoubleTapShareTheLastRearDetent() {
-        var lens = QuickSnapFocalSelection(isFront: false, lastRear: -1)
-        XCTAssertEqual(lens.detent, 3)
-        lens.select(4)
+        var lens = QuickSnapFocalSelection(isFront: false, lastRear: -1, wideMainMM: 24)
+        XCTAssertEqual(lens.detent, 2)
+        lens.select(3)
         XCTAssertEqual(lens.rearTarget, 50)
         lens.select(0)
         XCTAssertTrue(lens.isFront)
         XCTAssertNil(lens.rearTarget)
         lens.flip()
-        XCTAssertEqual(lens.detent, 4)
+        XCTAssertEqual(lens.detent, 3)
         lens.flip()
         XCTAssertEqual(lens.detent, 0)
-        lens.select(2)
+        lens.select(4)
         XCTAssertFalse(lens.isFront)
-        XCTAssertEqual(lens.rearTarget, 28)
+        XCTAssertEqual(lens.rearTarget, 75)
+        lens.select(1)
+        XCTAssertEqual(lens.rearTarget, 24)
     }
 
     @MainActor

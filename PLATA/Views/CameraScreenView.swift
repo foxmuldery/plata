@@ -1906,7 +1906,7 @@ struct CameraScreenView: View {
         .init(
             isFront: camera.isFrontCamera,
             lastRear: quickStore.state.lastRearFocal,
-            hasTele75: camera.hasRearTelephotoOver50
+            wideMainMM: camera.quickSnapWideMainMM
         )
     }
 

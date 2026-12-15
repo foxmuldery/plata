@@ -40,14 +40,18 @@ class QuickSnapTest {
 
     @Test fun lensRailAndGlassFlipResolveSamePersistentRearChoice() {
         val initial = QuickSnapFocalState()
-        assertEquals(3, initial.slotIndex)
-        val rear = initial.selectSlot(4)
+        assertEquals(2, initial.slotIndex)
+        val rear = initial.selectSlot(3)
         val front = rear.selectSlot(0)
         assertEquals(front, rear.flip())
         assertEquals(QuickSnapFocalState(true, 50), front)
         assertEquals(rear, front.flip())
         assertEquals(1, front.selectSlot(1).slotIndex)
+        assertEquals(24, front.selectSlot(1).lastRearFocal)
         assertEquals(4, QuickSnapFocalState.slotAt(1f))
+        assertEquals(75, initial.selectSlot(4).lastRearFocal)
+        // Legacy saved 28mm migrates cleanly to slot 1 (native wide main)
+        assertEquals(1, QuickSnapFocalState(false, 28).slotIndex(wideMainMm = 26))
     }
 
     @Test fun opticalWearDarknessAndHorizonHaveHardBoundaries() {
@@ -63,32 +67,38 @@ class QuickSnapTest {
         assertFalse(CoatedOpticsMath.levelLock(true, 0f, true))
     }
 
-    @Test fun adaptiveTele75AndStrictNo2428CollisionAcrossFold8AndBaseDevices() {
+    @Test fun universal5SlotRailNativeWideAndTele75AcrossFold8AndBaseDevices() {
         val fold8 = listOf(
             com.plata.darkroom.model.AdaptiveFocalStop("c_14", 14, 0.5f, "0.5×", true),
             com.plata.darkroom.model.AdaptiveFocalStop("c_24", 24, 1.0f, "1×", true),
-            com.plata.darkroom.model.AdaptiveFocalStop("c_28", 28, 1.17f, "1.2×", false),
             com.plata.darkroom.model.AdaptiveFocalStop("c_35", 35, 1.46f, "1.5×", false),
             com.plata.darkroom.model.AdaptiveFocalStop("c_50", 50, 2.08f, "2.1×", false),
             com.plata.darkroom.model.AdaptiveFocalStop("c_72", 72, 3.0f, "3×", true)
         )
-        assertTrue(QuickSnapFocalState.hasTelephotoOver50(fold8))
-        assertEquals(24, QuickSnapFocalState.resolveRearStop(24, fold8, true)?.mm)
-        assertEquals(28, QuickSnapFocalState.resolveRearStop(28, fold8, true)?.mm)
-        assertEquals(35, QuickSnapFocalState.resolveRearStop(35, fold8, true)?.mm)
-        assertEquals(50, QuickSnapFocalState.resolveRearStop(50, fold8, true)?.mm)
+        assertEquals(24, QuickSnapFocalState.detectWideMainMm(fold8))
+        assertEquals(listOf(24, 35, 50, 75), QuickSnapFocalState.rearStopsFor(24))
+        assertEquals(24, QuickSnapFocalState.resolveRearStop(24, fold8, 24)?.mm)
+        assertEquals(35, QuickSnapFocalState.resolveRearStop(35, fold8, 24)?.mm)
+        assertEquals(50, QuickSnapFocalState.resolveRearStop(50, fold8, 24)?.mm)
         // 75mm detent snaps straight to Fold 8's native 72mm 3× optical telephoto!
-        val tele = QuickSnapFocalState.resolveRearStop(75, fold8, true)
+        val tele = QuickSnapFocalState.resolveRearStop(75, fold8, 24)
         assertEquals(72, tele?.mm)
         assertEquals(3.0f, tele?.zoomRatio ?: 0f, 0.01f)
-        assertEquals(5, QuickSnapFocalState(false, 75).slotIndex(hasTele75 = true))
-        assertEquals(5, QuickSnapFocalState.slotAt(1f, slotCount = 6))
+        assertEquals(4, QuickSnapFocalState(false, 75).slotIndex(wideMainMm = 24))
 
-        // Base phone without >55mm telephoto stays 5-stop and 24 never steals 28
-        val base24 = fold8.filter { it.mm <= 50 }
-        assertFalse(QuickSnapFocalState.hasTelephotoOver50(base24))
-        assertEquals(24, QuickSnapFocalState.resolveRearStop(24, base24, false)?.mm)
-        assertEquals(28, QuickSnapFocalState.resolveRearStop(28, base24, false)?.mm)
-        assertEquals(50, QuickSnapFocalState.resolveRearStop(50, base24, false)?.mm)
+        // Base 26mm/52mm phone without >55mm telephoto keeps [26, 35, 50, 75] with true 75mm crop!
+        val base26 = listOf(
+            com.plata.darkroom.model.AdaptiveFocalStop("c_13", 13, 0.5f, "0.5×", true),
+            com.plata.darkroom.model.AdaptiveFocalStop("c_26", 26, 1.0f, "1×", true),
+            com.plata.darkroom.model.AdaptiveFocalStop("c_35", 35, 1.35f, "1.3×", false),
+            com.plata.darkroom.model.AdaptiveFocalStop("c_52", 52, 2.0f, "2×", true)
+        )
+        assertEquals(26, QuickSnapFocalState.detectWideMainMm(base26))
+        assertEquals(listOf(26, 35, 50, 75), QuickSnapFocalState.rearStopsFor(26))
+        assertEquals(26, QuickSnapFocalState.resolveRearStop(26, base26, 26)?.mm)
+        assertEquals(52, QuickSnapFocalState.resolveRearStop(50, base26, 26)?.mm)
+        val crop75 = QuickSnapFocalState.resolveRearStop(75, base26, 26)
+        assertEquals(75, crop75?.mm)
+        assertEquals(75f / 26f, crop75?.zoomRatio ?: 0f, 0.02f)
     }
 }
