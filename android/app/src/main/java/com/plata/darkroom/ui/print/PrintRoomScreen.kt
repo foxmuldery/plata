@@ -37,7 +37,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.gl.ExhibitionPlaqueSpec
 import com.plata.darkroom.gl.PlataOffscreenExporter
+import com.plata.darkroom.gl.OrientedPrintSource
 import com.plata.darkroom.gl.PrintExportResult
 import com.plata.darkroom.model.DarkroomParams
 import com.plata.darkroom.model.OpticalColorFilter
@@ -106,7 +106,7 @@ private enum class PrintStudioTab { MOUNT, CROP }
  * collapsed low-frequency spec drawer, pure zero-recipe Film + 7-step Swatch plaque, and permanent 1-tap Share.
  */
 @Composable
-fun PrintRoomScreen(
+internal fun PrintRoomScreen(
     currentNegative: Bitmap?,
     params: DarkroomParams,
     exportPreset: PrintExportPreset,
@@ -134,8 +134,8 @@ fun PrintRoomScreen(
     onArtistNoteChange: (String) -> Unit,
     onSelectExportPreset: (PrintExportPreset) -> Unit,
     onToggleDualCardExport: () -> Unit,
-    onExposePrint: () -> Unit,
-    onShareCurrentPrint: () -> Unit,
+    onExposePrint: (OrientedPrintSource<Bitmap>?) -> Unit,
+    onShareCurrentPrint: (OrientedPrintSource<Bitmap>?) -> Unit,
     onBackToDarkroom: () -> Unit,
     onBackToCamera: () -> Unit,
     activeNegativeIndex: Int = 0,
@@ -166,27 +166,19 @@ fun PrintRoomScreen(
     val activeMat = params.effectiveMatStyle
     val resolvedRatio = cropTransform.resolvedRatio(params.aspectRatio).coerceIn(0.45f, 2.2f)
 
-    // Pre-oriented bitmap when rotated by 90° steps or horizontally flipped
-    val displayNegative = remember(currentNegative, cropTransform.normalizedQuarterTurns, cropTransform.isFlippedHorizontal) {
-        if (currentNegative == null) {
-            null
-        } else if (cropTransform.normalizedQuarterTurns == 0 && !cropTransform.isFlippedHorizontal) {
-            currentNegative
-        } else {
-            PlataOffscreenExporter.applyQuarterRotationAndFlip(
-                currentNegative,
-                cropTransform.normalizedQuarterTurns,
-                cropTransform.isFlippedHorizontal
+    val generation = currentNegative?.generationId
+    val displaySource = remember(
+        currentNegative, generation, cropTransform.normalizedQuarterTurns, cropTransform.isFlippedHorizontal
+    ) {
+        if (currentNegative != null && generation != null &&
+            (cropTransform.normalizedQuarterTurns != 0 || cropTransform.isFlippedHorizontal)
+        ) {
+            OrientedPrintSource(
+                currentNegative, generation, cropTransform, PlataOffscreenExporter::applyQuarterRotationAndFlip
             )
-        }
+        } else null
     }
-    DisposableEffect(displayNegative, currentNegative) {
-        onDispose {
-            if (displayNegative != null && displayNegative !== currentNegative && !displayNegative.isRecycled) {
-                displayNegative.recycle()
-            }
-        }
-    }
+    val displayNegative = displaySource?.image ?: currentNegative
 
     val miniThumbBmp = remember(displayNegative) {
         displayNegative?.let { src ->
@@ -1996,7 +1988,7 @@ fun PrintRoomScreen(
                             .sculptedKeyBackground(cornerRadius = 9.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .clickable(enabled = !isPreparingShare && !isExposing) {
-                                onShareCurrentPrint()
+                                onShareCurrentPrint(displaySource)
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -2038,7 +2030,7 @@ fun PrintRoomScreen(
                                 Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.55f))),
                                 RoundedCornerShape(9.dp)
                             )
-                            .clickable(enabled = !isExposing) { onExposePrint() },
+                            .clickable(enabled = !isExposing) { onExposePrint(displaySource) },
                         contentAlignment = Alignment.Center
                     ) {
                         Row(

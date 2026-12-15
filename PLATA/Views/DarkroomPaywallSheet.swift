@@ -1143,11 +1143,10 @@ struct Ag47FeatureShowcaseSheet: View {
     @MainActor
     private func renderShowcaseAssets() async {
         let day = UIImage(named: "SampleReferencePhoto") ?? PlataStarterPhoto.create()
+        let renderer = ShowcaseRenderer()
         func preview(_ source: UIImage, _ config: MonochromeRenderConfig, edge: Int = 440) async -> UIImage? {
             guard !Task.isCancelled else { return nil }
-            let image = await Task.detached(priority: .userInitiated) {
-                MonochromeEngine.shared.renderFinalPrint(source: source, format: .threeFour, config: config, longEdge: edge)
-            }.value
+            let image = await renderer.preview(source, config, edge: edge)
             return Task.isCancelled ? nil : image
         }
 
@@ -1251,5 +1250,18 @@ struct MountShowcase: Sendable {
         custom.showBrandStamp = false
         custom.artistNote = "EDITION 01/10"
         clean = mount(.museumMat, custom)
+    }
+}
+
+
+/// Consecutive film and filter examples use the same input with different settings.
+actor ShowcaseRenderer {
+    private let cache = SourceTextureCache()
+
+    func preview(_ source: UIImage, _ config: MonochromeRenderConfig, edge: Int) -> UIImage? {
+        guard !Task.isCancelled else { return nil }
+        return MonochromeEngine.shared.renderFinalPrint(
+            source: source, format: .threeFour, config: config, longEdge: edge, sourceCache: cache
+        )
     }
 }

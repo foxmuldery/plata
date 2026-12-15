@@ -488,6 +488,45 @@ private final class BackgroundTaskToken: @unchecked Sendable {
     }
 }
 
+/// Single entry, owned by one editing session or serial showcase renderer.
+/// Only immutable input pixels are shared. Each view keeps its own render targets.
+final class SourceTextureCache {
+    fileprivate weak var image: UIImage?
+    fileprivate var maxEdge: CGFloat?
+    fileprivate var texture: (MTLTexture, Bool)?
+
+    func clear() {
+        image = nil
+        texture = nil
+        maxEdge = nil
+    }
+}
+
+/// An already rotated full-size negative. Fine cropping and output aspect are
+/// deliberately excluded because they are applied later, using the original transform.
+struct OrientedPrintSource: Sendable {
+    private let original: UIImage
+    private let turns: Int
+    private let flipped: Bool
+    private let image: UIImage
+
+    init?(source: UIImage, transform: PrintCropTransform) {
+        guard transform.normalizedQuarterTurns != 0 || transform.isFlippedHorizontal else { return nil }
+        original = source
+        turns = transform.normalizedQuarterTurns
+        flipped = transform.isFlippedHorizontal
+        image = MonochromeEngine.applyQuarterRotationAndFlip(
+            source, quarterTurns: turns, isFlippedHorizontal: flipped
+        )
+    }
+
+    func matching(_ source: UIImage, transform: PrintCropTransform) -> UIImage? {
+        guard original === source, turns == transform.normalizedQuarterTurns,
+              flipped == transform.isFlippedHorizontal else { return nil }
+        return image
+    }
+}
+
 /// Core 3-Pass 16-bit Float Metal monochrome silver-halide engine shared by the live Camera viewfinder,
 /// Film Catalog A/B split comparison, Mechanical Darkroom easel, and full-resolution offscreen print exporter.
 final class MonochromeEngine: @unchecked Sendable {
@@ -603,7 +642,23 @@ final class MonochromeEngine: @unchecked Sendable {
         return (fb, false)
     }
 
-    func makeTexture(from image: UIImage, maxLongEdge: CGFloat? = nil) -> (MTLTexture, Bool)? {
+    func makeTexture(
+        from image: UIImage, maxLongEdge: CGFloat? = nil, cache: SourceTextureCache? = nil
+    ) -> (MTLTexture, Bool)? {
+        guard let cache else { return uploadTexture(image, maxLongEdge: maxLongEdge) }
+        if cache.image === image, cache.maxEdge == maxLongEdge,
+           let pair = cache.texture, pair.0.device === device {
+            return pair
+        }
+        cache.clear()
+        guard let pair = uploadTexture(image, maxLongEdge: maxLongEdge) else { return nil }
+        cache.image = image
+        cache.maxEdge = maxLongEdge
+        cache.texture = pair
+        return pair
+    }
+
+    private func uploadTexture(_ image: UIImage, maxLongEdge: CGFloat?) -> (MTLTexture, Bool)? {
         guard let cgImage = normalizedCGImage(image, maxLongEdge: maxLongEdge) else { return nil }
         let isP3 = (cgImage.colorSpace?.name == CGColorSpace.displayP3)
         if let loader = textureLoader,
@@ -970,13 +1025,15 @@ final class MonochromeEngine: @unchecked Sendable {
         _ source: UIImage,
         baseFormat: EaselFormat,
         transform: PrintCropTransform,
-        targetLongEdge: Int
+        targetLongEdge: Int,
+        orientedSource: OrientedPrintSource? = nil
     ) -> UIImage {
-        let oriented = applyQuarterRotationAndFlip(
-            source,
-            quarterTurns: transform.normalizedQuarterTurns,
-            isFlippedHorizontal: transform.isFlippedHorizontal
-        )
+        let oriented = orientedSource?.matching(source, transform: transform)
+            ?? applyQuarterRotationAndFlip(
+                source,
+                quarterTurns: transform.normalizedQuarterTurns,
+                isFlippedHorizontal: transform.isFlippedHorizontal
+            )
         guard transform.hasFineTransform else {
             return oriented
         }
@@ -1027,17 +1084,20 @@ final class MonochromeEngine: @unchecked Sendable {
         config: MonochromeRenderConfig,
         longEdge: Int = 2400,
         plaque: ExhibitionPlaqueSpec? = nil,
-        cropTransform: PrintCropTransform = PrintCropTransform()
+        cropTransform: PrintCropTransform = PrintCropTransform(),
+        orientedSource: OrientedPrintSource? = nil,
+        sourceCache: SourceTextureCache? = nil
     ) -> UIImage? {
         let preparedSource = Self.transformNegativeForPrint(
             source,
             baseFormat: format,
             transform: cropTransform,
-            targetLongEdge: longEdge
+            targetLongEdge: longEdge,
+            orientedSource: orientedSource
         )
         guard let device,
               let commandQueue,
-              let (srcTex, isP3) = makeTexture(from: preparedSource) else {
+              let (srcTex, isP3) = makeTexture(from: preparedSource, cache: sourceCache) else {
             return nil
         }
 
@@ -2143,6 +2203,7 @@ final class MonochromeEngine: @unchecked Sendable {
 struct MonochromeMetalView: UIViewRepresentable {
     var sourceImage: UIImage?
     var frameBridge: LiveFrameBridge?
+    var sourceCache: SourceTextureCache? = nil
     var config: MonochromeRenderConfig
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -2171,7 +2232,8 @@ struct MonochromeMetalView: UIViewRepresentable {
             frameBridge.attach(view)
         } else if let img = sourceImage {
             context.coordinator.lastImage = img
-            if let pair = MonochromeEngine.shared.makeTexture(from: img, maxLongEdge: tier.darkroomPreviewMaxEdge) {
+            context.coordinator.staticMaxEdge = tier.darkroomPreviewMaxEdge
+            if let pair = MonochromeEngine.shared.makeTexture(from: img, maxLongEdge: tier.darkroomPreviewMaxEdge, cache: sourceCache) {
                 context.coordinator.staticTexture = pair.0
                 context.coordinator.staticIsDisplayP3 = pair.1
             }
@@ -2183,7 +2245,8 @@ struct MonochromeMetalView: UIViewRepresentable {
         // Unrelated SwiftUI changes (banners, counters) do not change a static print.
         // Always honor the first draw, resizing, live frames and texture load retries.
         let coordinator = context.coordinator
-        if frameBridge == nil, coordinator.frameBridge == nil,
+        let edge = frameBridge == nil ? OpticalPreferences.shared.effectivePerformanceTier.darkroomPreviewMaxEdge : nil
+        if frameBridge == nil, coordinator.staticMaxEdge == edge, coordinator.frameBridge == nil,
            let sourceImage, coordinator.lastImage === sourceImage,
            coordinator.staticTexture != nil, coordinator.config == config,
            coordinator.lastStaticDrawSize == uiView.drawableSize {
@@ -2203,11 +2266,12 @@ struct MonochromeMetalView: UIViewRepresentable {
             // An asynchronous source change must not show the previous photo.
             coordinator.lastImage = nil
             coordinator.staticTexture = nil
-        } else if let img = sourceImage, (context.coordinator.lastImage !== img || context.coordinator.staticTexture == nil) {
+        } else if let img = sourceImage, let edge,
+                  coordinator.lastImage !== img || coordinator.staticTexture == nil || coordinator.staticMaxEdge != edge {
             context.coordinator.lastImage = img
             context.coordinator.staticTexture = nil
-            let maxEdge = OpticalPreferences.shared.effectivePerformanceTier.darkroomPreviewMaxEdge
-            if let pair = MonochromeEngine.shared.makeTexture(from: img, maxLongEdge: maxEdge) {
+            coordinator.staticMaxEdge = edge
+            if let pair = MonochromeEngine.shared.makeTexture(from: img, maxLongEdge: edge, cache: sourceCache) {
                 context.coordinator.staticTexture = pair.0
                 context.coordinator.staticIsDisplayP3 = pair.1
             }
@@ -2228,6 +2292,7 @@ struct MonochromeMetalView: UIViewRepresentable {
         var staticTexture: MTLTexture?
         var staticIsDisplayP3: Bool = false
         weak var lastImage: UIImage?
+        var staticMaxEdge: CGFloat?
         var lastStaticDrawSize: CGSize?
         var frameBridge: LiveFrameBridge?
         let scratch = MonochromePassScratch()

@@ -2746,3 +2746,97 @@ extension PlataEngineTests {
         }
     }
 }
+
+extension PlataEngineTests {
+    func testInputTextureReuseRequiresSameImageAndSizeLimit() throws {
+        let engine = MonochromeEngine.shared
+        try XCTSkipUnless(engine.device != nil, "Metal unavailable")
+        let cache = SourceTextureCache()
+        let day = try XCTUnwrap(UIImage(named: "SampleReferencePhoto"))
+        let night = try XCTUnwrap(UIImage(named: "SampleNightReferencePhoto"))
+        let first = try XCTUnwrap(engine.makeTexture(from: day, maxLongEdge: 320, cache: cache))
+        let same = try XCTUnwrap(engine.makeTexture(from: day, maxLongEdge: 320, cache: cache))
+        XCTAssertTrue(first.0 === same.0)
+        XCTAssertEqual(first.1, same.1)
+        let smaller = try XCTUnwrap(engine.makeTexture(from: day, maxLongEdge: 160, cache: cache))
+        XCTAssertFalse(first.0 === smaller.0)
+        XCTAssertEqual(max(smaller.0.width, smaller.0.height), 160)
+        let changed = try XCTUnwrap(engine.makeTexture(from: night, maxLongEdge: 160, cache: cache))
+        XCTAssertFalse(smaller.0 === changed.0)
+        cache.clear()
+        let reloaded = try XCTUnwrap(engine.makeTexture(from: night, maxLongEdge: 160, cache: cache))
+        XCTAssertFalse(changed.0 === reloaded.0)
+        let full = try XCTUnwrap(engine.makeTexture(from: night, cache: cache))
+        XCTAssertEqual(full.0.width, night.cgImage?.width)
+    }
+
+    func testOrientedNegativeRequiresMatchingSourceRotationAndFlip() throws {
+        let source = try XCTUnwrap(UIImage(named: "SampleReferencePhoto"))
+        let other = try XCTUnwrap(UIImage(named: "SampleNightReferencePhoto"))
+        XCTAssertNil(OrientedPrintSource(source: source, transform: PrintCropTransform()))
+        var transform = PrintCropTransform(quarterTurns: -1, isFlippedHorizontal: true)
+        let prepared = try XCTUnwrap(OrientedPrintSource(source: source, transform: transform))
+        XCTAssertNil(prepared.matching(other, transform: transform))
+        transform.quarterTurns = 3
+        let reused = try XCTUnwrap(prepared.matching(source, transform: transform))
+        XCTAssertTrue(reused === MonochromeEngine.transformNegativeForPrint(
+            source, baseFormat: .threeFour, transform: transform, targetLongEdge: 480, orientedSource: prepared
+        ))
+        transform.isFlippedHorizontal = false
+        XCTAssertNil(prepared.matching(source, transform: transform))
+        transform.isFlippedHorizontal = true
+        transform.quarterTurns = 2
+        XCTAssertNil(prepared.matching(source, transform: transform))
+        let fallback = MonochromeEngine.transformNegativeForPrint(
+            source, baseFormat: .threeFour, transform: transform, targetLongEdge: 480, orientedSource: prepared
+        )
+        XCTAssertTrue(fallback.size.width > fallback.size.height)
+    }
+
+    func testExportWithOrientedNegativePreservesFramingAndPixels() throws {
+        let engine = MonochromeEngine.shared
+        try XCTSkipUnless(engine.device != nil, "Metal unavailable")
+        let source = try XCTUnwrap(UIImage(named: "SampleReferencePhoto"))
+        let cfg = MonochromeRenderConfig(params: FilmStock.builtInStocks[0].params, filter: .off, grainSeed: 31)
+        for turns in 0...3 {
+            for flip in [false, true] where turns != 0 || flip {
+                var crop = PrintCropTransform(quarterTurns: turns, isFlippedHorizontal: flip)
+                let prepared = try XCTUnwrap(OrientedPrintSource(source: source, transform: crop))
+                for aspect in [PrintCropAspect.original, .threeTwo] {
+                    crop.aspect = aspect
+                    crop.cropZoom = 1.2
+                    crop.straightenDegrees = 4.5
+                    crop.cropPanX = 0.02
+                    crop.cropPanY = -0.01
+                    let expected = try XCTUnwrap(engine.renderFinalPrint(
+                        source: source, format: .threeFour, config: cfg, longEdge: 320, cropTransform: crop
+                    ))
+                    let actual = try XCTUnwrap(engine.renderFinalPrint(
+                        source: source, format: .threeFour, config: cfg, longEdge: 320,
+                        cropTransform: crop, orientedSource: prepared
+                    ))
+                    XCTAssertEqual(expected.size, actual.size)
+                    XCTAssertEqual(try XCTUnwrap(expected.pngData()), try XCTUnwrap(actual.pngData()))
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testShowcaseTextureReuseKeepsFilmAndFilterOutputsIndependent() async throws {
+        let engine = MonochromeEngine.shared
+        try XCTSkipUnless(engine.device != nil, "Metal unavailable")
+        let renderer = ShowcaseRenderer()
+        let day = try XCTUnwrap(UIImage(named: "SampleReferencePhoto"))
+        let night = try XCTUnwrap(UIImage(named: "SampleNightReferencePhoto"))
+        let stock = try XCTUnwrap(FilmStock.builtInStocks.first { $0.id == "street_400" })
+        for (image, filter) in [(day, OpticalColorFilter.off), (day, .r25), (night, .bm), (night, .st), (day, .off)] {
+            let config = MonochromeRenderConfig(params: stock.params, filter: filter, grainSeed: 23)
+            let result = await renderer.preview(image, config, edge: 440)
+            let reference = try XCTUnwrap(engine.renderFinalPrint(
+                source: image, format: .threeFour, config: config, longEdge: 440
+            ))
+            XCTAssertEqual(try XCTUnwrap(result?.pngData()), try XCTUnwrap(reference.pngData()))
+        }
+    }
+}

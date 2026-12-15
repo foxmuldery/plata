@@ -174,13 +174,16 @@ object PlataOffscreenExporter {
     }
 
     /** Pre-crops and straightens source negative in exact WYSIWYG parity with PrintRoomScreen before GL silver-gelatin pass. */
-    fun transformNegativeForPrint(
+    private fun transformNegativeForPrint(
         source: Bitmap,
         baseAspect: com.plata.darkroom.model.EaselAspectRatio,
         transform: com.plata.darkroom.model.PrintCropTransform,
-        targetLongEdge: Int
+        targetLongEdge: Int,
+        sourceAlreadyOriented: Boolean = false
     ): Bitmap {
-        val oriented = applyQuarterRotationAndFlip(source, transform.normalizedQuarterTurns, transform.isFlippedHorizontal)
+        val oriented = if (sourceAlreadyOriented) source else {
+            applyQuarterRotationAndFlip(source, transform.normalizedQuarterTurns, transform.isFlippedHorizontal)
+        }
         if (!transform.hasFineTransform) return oriented
 
         val ratio = transform.resolvedRatio(baseAspect)
@@ -212,7 +215,7 @@ object PlataOffscreenExporter {
         return dst
     }
 
-    fun renderAndExportPrint(
+    internal fun renderAndExportPrint(
         context: Context,
         sourceBitmap: Bitmap,
         params: DarkroomParams,
@@ -221,10 +224,20 @@ object PlataOffscreenExporter {
         plaque: ExhibitionPlaqueSpec? = null,
         cropTransform: com.plata.darkroom.model.PrintCropTransform = com.plata.darkroom.model.PrintCropTransform(),
         saveToGallery: Boolean = true,
-        allowShareOnGalleryFailure: Boolean = false
+        allowShareOnGalleryFailure: Boolean = false,
+        orientedSource: OrientedPrintSource<Bitmap>? = null
     ): PrintExportResult {
         val targetAspect = cropTransform.resolvedRatio(params.aspectRatio)
-        val prepared = transformNegativeForPrint(sourceBitmap, params.aspectRatio, cropTransform, maxLongEdge)
+        val oriented = orientedSource?.matching(sourceBitmap, sourceBitmap.generationId, cropTransform)
+            ?.takeUnless { it.isRecycled }
+        val exportSource = oriented ?: sourceBitmap
+        val prepared = transformNegativeForPrint(
+            exportSource,
+            params.aspectRatio,
+            cropTransform,
+            maxLongEdge,
+            sourceAlreadyOriented = oriented != null
+        )
         val (rawW, rawH) = if (targetAspect >= 1f) {
             val w = maxLongEdge.coerceAtMost(maxOf(prepared.width, 1600))
             val h = (w / targetAspect).roundToInt().coerceAtLeast(320)
@@ -250,7 +263,7 @@ object PlataOffscreenExporter {
         val rendered = try {
             renderOffscreenGLES30(context, prepared, renderParams, renderW, renderH)
         } finally {
-            if (prepared !== sourceBitmap) prepared.recycle()
+            if (prepared !== exportSource) prepared.recycle()
         }
         val matStyle = params.effectiveMatStyle
         val finalBitmap = if (matStyle != PrintMatStyle.FULL_BLEED) {

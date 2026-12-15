@@ -84,6 +84,7 @@ import com.plata.darkroom.data.SampleNegativeGenerator
 import com.plata.darkroom.data.SuperSnapRollStore
 import com.plata.darkroom.gl.ExhibitionPlaqueSpec
 import com.plata.darkroom.gl.PlataGLRenderer
+import com.plata.darkroom.gl.OrientedPrintSource
 import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.gl.PrintExportResult
 import com.plata.darkroom.model.AppSurfaceMode
@@ -2941,7 +2942,10 @@ private fun PlataAppRoot(
             }
 
             surfaceMode == AppSurfaceMode.PRINT_ROOM -> {
-                fun runUnifiedPrintExport(trigger: com.plata.darkroom.model.PrintExportTriggerSource) {
+                fun runUnifiedPrintExport(
+                    trigger: com.plata.darkroom.model.PrintExportTriggerSource,
+                    orientedSource: OrientedPrintSource<Bitmap>?
+                ) {
                     val source = currentNegative ?: return
                     val cleanParams = params.copy(
                         chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
@@ -3021,6 +3025,7 @@ private fun PlataAppRoot(
                                     exportPreset = snapshotPreset,
                                     plaque = plaque,
                                     cropTransform = snapshotCrop,
+                                    orientedSource = orientedSource,
                                     saveToGallery = true,
                                     allowShareOnGalleryFailure = (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE)
                                 )
@@ -3182,10 +3187,10 @@ private fun PlataAppRoot(
                         recipeRepo.setDualCardExportEnabled(next)
                     },
                     onExposePrint = {
-                        runUnifiedPrintExport(com.plata.darkroom.model.PrintExportTriggerSource.EXPOSE_SAVE)
+                        runUnifiedPrintExport(com.plata.darkroom.model.PrintExportTriggerSource.EXPOSE_SAVE, it)
                     },
                     onShareCurrentPrint = {
-                        runUnifiedPrintExport(com.plata.darkroom.model.PrintExportTriggerSource.SHARE)
+                        runUnifiedPrintExport(com.plata.darkroom.model.PrintExportTriggerSource.SHARE, it)
                     },
                     onBackToDarkroom = {
                         if (printCropTransform.aspect == com.plata.darkroom.model.PrintCropAspect.ORIGINAL &&

@@ -190,6 +190,25 @@ final class DarkroomMemoryStore: ObservableObject {
 ///   * Full-width diamond-knurled horizontal vernier slider (-5..+5)
 ///   * 3-position physical sliding silver toning toggle (SILVER / SELENIUM / WARM), recessed SAVE RECIPE pill, and glowing crimson-ringed silver EXPOSE plunger.
 struct DarkroomScreenView: View {
+    private enum RecipeCardPreviewAccess: Equatable {
+        case saveCustomRecipe
+        case exportCard
+
+        @MainActor func isAllowed(by storeManager: StoreManager) -> Bool {
+            switch self {
+            case .saveCustomRecipe: return storeManager.canSaveCustomRecipe
+            case .exportCard: return storeManager.canExportRecipeCard
+            }
+        }
+
+        var paywallContext: Ag47PaywallContext {
+            switch self {
+            case .saveCustomRecipe: return .customRecipe
+            case .exportCard: return .recipeCard
+            }
+        }
+    }
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var storeManager: StoreManager
@@ -206,6 +225,7 @@ struct DarkroomScreenView: View {
     @State private var params: DarkroomRecipeParams
     @State private var activeNegativeIndex: Int = 0
     @State private var navigationCache = NegativeNavigationCache()
+    @State private var previewTextures = SourceTextureCache()
 
     private var neighboringFiles: [URL] {
         let entries = negativeVault.negatives
@@ -271,6 +291,7 @@ struct DarkroomScreenView: View {
     @State private var showInlineFilmStrip: Bool = false
     @State private var showRecipeShareSheet: Bool = false
     @State private var recipeCardPreviewImage: UIImage?
+    @State private var previewRequest: RecipeCardPreviewAccess?
     @State private var paywallContext: Ag47PaywallContext? = nil
 
     let onBackToCamera: () -> Void
@@ -326,6 +347,7 @@ struct DarkroomScreenView: View {
                 if isPrintRoomActive {
                     PrintRoomScreenView(
                         sourceImage: sourceImage,
+                        previewTextures: previewTextures,
                         baseStock: baseStock,
                         filter: filter,
                         format: format,
@@ -375,8 +397,10 @@ struct DarkroomScreenView: View {
                             }
                         },
                         onBackToCamera: onBackToCamera,
-                        onExposePrint: { triggerDarkroomPrint() },
-                        onRenderForShare: { await renderCurrentPrintForShare() },
+                        onExposePrint: { oriented in
+                            Task { _ = await performUnifiedPrintExport(trigger: .exposeSave, oriented: oriented) }
+                        },
+                        onRenderForShare: { await performUnifiedPrintExport(trigger: .share, oriented: $0) },
                         onRequirePro: { ctx in paywallContext = ctx },
                         onSwitchToFreeEmulsion: {
                             HapticEngine.shared.switchSnap()
@@ -532,12 +556,18 @@ struct DarkroomScreenView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             navigationCache.clear()
+            previewTextures.clear()
         }
         .onDisappear {
             navigationCache.clear()
+            previewTextures.clear()
             AppReviewPrompter.shared.cancelPendingPrompt()
+            previewRequest = nil
             importTask?.cancel()
             importTask = nil
+        }
+        .task(id: previewRequest) { [previewRequest] in
+            if let previewRequest { await prepareRecipeCard(for: previewRequest) }
         }
         .sheet(isPresented: $showRecipeShareSheet) {
             RecipeShareSheet(
@@ -909,28 +939,7 @@ struct DarkroomScreenView: View {
                     Button {
                         HapticEngine.shared.keyClick()
                         SoundEngine.shared.playFilterClick()
-                        if storeManager.canSaveCustomRecipe {
-                            let previewCfg = MonochromeRenderConfig(
-                                params: params,
-                                filter: filter,
-                                bypassRaw: false,
-                                zoom: zoom,
-                                pan: pan,
-                                grainSeed: negativeGrainSeed,
-                                maxAutoGain: opticalPrefs.activeMaxAutoGain,
-                                useSpectralLUT: opticalPrefs.spectralEngineEnabled,
-                                dodgeBurnPrimitives: []
-                            )
-                            recipeCardPreviewImage = MonochromeEngine.shared.renderFinalPrint(
-                                source: sourceImage,
-                                format: format,
-                                config: previewCfg,
-                                longEdge: 640
-                            )
-                            showRecipeShareSheet = true
-                        } else {
-                            paywallContext = .customRecipe
-                        }
+                        previewRequest = .saveCustomRecipe
                     } label: {
                         Image(systemName: "qrcode")
                             .font(.system(size: 13.5, weight: .semibold))
@@ -990,6 +999,7 @@ struct DarkroomScreenView: View {
                                 MonochromeMetalView(
                                     sourceImage: sourceImage,
                                     frameBridge: nil,
+                                    sourceCache: previewTextures,
                                     config: MonochromeRenderConfig(
                                         params: params,
                                         filter: filter,
@@ -2443,30 +2453,7 @@ struct DarkroomScreenView: View {
                         HapticEngine.shared.keyClick()
                         SoundEngine.shared.playFilterClick()
                         showRecipeSlotsConfigurator = false
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                            if storeManager.canExportRecipeCard {
-                                let previewCfg = MonochromeRenderConfig(
-                                    params: params,
-                                    filter: filter,
-                                    bypassRaw: false,
-                                    zoom: zoom,
-                                    pan: pan,
-                                    grainSeed: negativeGrainSeed,
-                                    maxAutoGain: opticalPrefs.activeMaxAutoGain,
-                                    useSpectralLUT: opticalPrefs.spectralEngineEnabled,
-                                    dodgeBurnPrimitives: []
-                                )
-                                recipeCardPreviewImage = MonochromeEngine.shared.renderFinalPrint(
-                                    source: sourceImage,
-                                    format: format,
-                                    config: previewCfg,
-                                    longEdge: 640
-                                )
-                                showRecipeShareSheet = true
-                            } else {
-                                paywallContext = .recipeCard
-                            }
-                        }
+                        previewRequest = .exportCard
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "square.and.arrow.up")
@@ -3007,16 +2994,6 @@ struct DarkroomScreenView: View {
         )
     }
 
-    private func triggerDarkroomPrint() {
-        Task {
-            _ = await performUnifiedPrintExport(trigger: .exposeSave)
-        }
-    }
-
-    private func renderCurrentPrintForShare() async -> UIImage? {
-        await performUnifiedPrintExport(trigger: .share)
-    }
-
     /// Unified Option A Print Room pipeline uniting "冲印保存 · EXPOSE" and "分享":
     /// - If triggered from `.share` and the current parameter signature already matches an exposed &
     ///   saved print in `printExportCache`, returns the cached image in 0ms (zero duplicate render,
@@ -3027,7 +3004,7 @@ struct DarkroomScreenView: View {
     /// - If Photos write fails when triggered from `.share` (e.g. permission denied), logs a warning
     ///   without setting `savedToGallery = true` and still returns the image so sharing is never blocked.
     @MainActor
-    private func performUnifiedPrintExport(trigger: PrintExportTriggerSource) async -> UIImage? {
+    private func performUnifiedPrintExport(trigger: PrintExportTriggerSource, oriented: OrientedPrintSource?) async -> UIImage? {
         var snapshotParams = params
         snapshotParams.chemistryMode = .standard
         let snapshotFilter = filter
@@ -3159,7 +3136,8 @@ struct DarkroomScreenView: View {
                 config: config,
                 longEdge: snapshotPreset.longEdge,
                 plaque: snapshotPlaque,
-                cropTransform: snapshotCrop
+                cropTransform: snapshotCrop,
+                orientedSource: oriented
             )
         }.value
 
@@ -3228,6 +3206,44 @@ struct DarkroomScreenView: View {
                 return nil
             }
         }
+    }
+
+    private var recipePreviewConfig: MonochromeRenderConfig {
+        MonochromeRenderConfig(
+            params: params, filter: filter, zoom: zoom, pan: pan, grainSeed: negativeGrainSeed,
+            maxAutoGain: opticalPrefs.activeMaxAutoGain, useSpectralLUT: opticalPrefs.spectralEngineEnabled
+        )
+    }
+
+    private func prepareRecipeCard(for access: RecipeCardPreviewAccess) async {
+        defer {
+            if !Task.isCancelled && previewRequest == access { previewRequest = nil }
+        }
+        let source = sourceImage
+        let stock = baseStock
+        let crop = format
+        let config = recipePreviewConfig
+        if access == .exportCard {
+            // Allow the recipe slot sheet to dismiss before presenting another sheet.
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        }
+        guard !Task.isCancelled, !isPrintRoomActive, previewRequest == access else { return }
+        guard access.isAllowed(by: storeManager) else {
+            paywallContext = access.paywallContext
+            return
+        }
+        let preview = await Task.detached(priority: .userInitiated) {
+            MonochromeEngine.shared.renderFinalPrint(
+                source: source, format: crop, config: config, longEdge: 640
+            )
+        }.value
+        // Metal work can outlive the request. Do not pair an old preview with a new payload.
+        guard !Task.isCancelled, previewRequest == access, !isPrintRoomActive,
+              !showRecipeSlotsConfigurator, !showFilmCatalog, !showRecipeImportSheet,
+              sourceImage === source, baseStock == stock, format == crop,
+              recipePreviewConfig == config, access.isAllowed(by: storeManager) else { return }
+        recipeCardPreviewImage = preview
+        showRecipeShareSheet = true
     }
 
     private func showStatus(_ msg: String) {
@@ -3573,6 +3589,7 @@ private struct PrintRoomScreenView: View {
     @ObservedObject private var l10n = PlataL10n.shared
 
     let sourceImage: UIImage
+    let previewTextures: SourceTextureCache
     let baseStock: FilmStock
     let filter: OpticalColorFilter
     let format: EaselFormat
@@ -3598,8 +3615,8 @@ private struct PrintRoomScreenView: View {
     let onStepNegative: (Int) -> Void
     let onBackToDarkroom: () -> Void
     let onBackToCamera: () -> Void
-    let onExposePrint: () -> Void
-    let onRenderForShare: () async -> UIImage?
+    let onExposePrint: (OrientedPrintSource?) -> Void
+    let onRenderForShare: (OrientedPrintSource?) async -> UIImage?
     let onRequirePro: (Ag47PaywallContext) -> Void
     var onSwitchToFreeEmulsion: (() -> Void)? = nil
 
@@ -3614,8 +3631,7 @@ private struct PrintRoomScreenView: View {
     @State private var isAdjustingCrop: Bool = false
     @State private var dragStartPan: CGPoint? = nil
     @State private var pinchStartZoom: Float? = nil
-    @State private var cachedOrientedSource: UIImage? = nil
-    @State private var cachedOrientedKey: String = ""
+    @State private var cachedOrientedSource: OrientedPrintSource?
     @State private var miniGrayThumb: UIImage? = nil
 
     // Gallery Studio Palette (Warm European Gallery Plaster Wall + Smoked Walnut / Espresso-Linen Workbench)
@@ -3630,7 +3646,9 @@ private struct PrintRoomScreenView: View {
 
     private var activeMat: PrintMatStyle { params.effectiveMatStyle }
     private var resolvedRatio: CGFloat { cropTransform.resolvedRatio(baseFormat: format) }
-    private var displaySourceImage: UIImage { cachedOrientedSource ?? sourceImage }
+    private var displaySourceImage: UIImage {
+        cachedOrientedSource?.matching(sourceImage, transform: cropTransform) ?? sourceImage
+    }
 
     private var mountPaperColor: Color {
         switch activeMat {
@@ -3760,7 +3778,6 @@ private struct PrintRoomScreenView: View {
             generateMiniGrayThumbIfNeeded()
         }
         .onChange(of: negativeRevision) { _, _ in
-            cachedOrientedKey = ""
             refreshOrientedSourceIfNeeded()
             generateMiniGrayThumbIfNeeded()
         }
@@ -3771,18 +3788,8 @@ private struct PrintRoomScreenView: View {
     }
 
     private func refreshOrientedSourceIfNeeded() {
-        let key = "\(cropTransform.normalizedQuarterTurns)_\(cropTransform.isFlippedHorizontal)"
-        guard key != cachedOrientedKey else { return }
-        cachedOrientedKey = key
-        if cropTransform.normalizedQuarterTurns == 0 && !cropTransform.isFlippedHorizontal {
-            cachedOrientedSource = nil
-        } else {
-            cachedOrientedSource = MonochromeEngine.applyQuarterRotationAndFlip(
-                sourceImage,
-                quarterTurns: cropTransform.normalizedQuarterTurns,
-                isFlippedHorizontal: cropTransform.isFlippedHorizontal
-            )
-        }
+        guard cachedOrientedSource?.matching(sourceImage, transform: cropTransform) == nil else { return }
+        cachedOrientedSource = OrientedPrintSource(source: sourceImage, transform: cropTransform)
     }
 
     private func generateMiniGrayThumbIfNeeded() {
@@ -4353,6 +4360,7 @@ private struct PrintRoomScreenView: View {
                 MonochromeMetalView(
                     sourceImage: displaySourceImage,
                     frameBridge: nil,
+                    sourceCache: previewTextures,
                     config: MonochromeRenderConfig(
                         params: params,
                         filter: filter,
@@ -5030,7 +5038,7 @@ private struct PrintRoomScreenView: View {
                 Button {
                     HapticEngine.shared.keyClick()
                     Task {
-                        if let rendered = await onRenderForShare() {
+                        if let rendered = await onRenderForShare(cachedOrientedSource) {
                             await MainActor.run {
                                 shareImageItem = PrintRoomShareItem(image: rendered)
                             }
@@ -5061,7 +5069,7 @@ private struct PrintRoomScreenView: View {
                 .disabled(isPreparingShare || isExposing)
 
                 Button {
-                    onExposePrint()
+                    onExposePrint(cachedOrientedSource)
                 } label: {
                     HStack(spacing: 8) {
                         if isExposing {

@@ -93,7 +93,6 @@ import com.plata.darkroom.ui.components.Ag47PaywallContext
 import com.plata.darkroom.ui.components.Ag47ProMicroBadge
 import com.plata.darkroom.ui.components.CrimsonPilotDot
 import com.plata.darkroom.ui.components.FilmBoxArtCard
-import com.plata.darkroom.ui.components.FilmBoxThumbnailCache
 import com.plata.darkroom.ui.components.MachinedSlottedScrew
 import com.plata.darkroom.ui.components.OpticalGlassLensBead
 import com.plata.darkroom.ui.components.PlataGLViewport
@@ -101,7 +100,6 @@ import com.plata.darkroom.ui.components.PlataMaterialColors
 import com.plata.darkroom.ui.components.TonalZoneStrip
 import com.plata.darkroom.ui.components.anodizedDeckBackground
 import com.plata.darkroom.ui.components.sculptedKeyBackground
-import com.plata.darkroom.ui.components.studioBoxDrawableFor
 import com.plata.darkroom.ui.theme.PlataColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -189,15 +187,6 @@ fun FilmCatalogSheet(
 
     val appContext = LocalContext.current.applicationContext
     val density = LocalDensity.current
-
-    // Pre-warm all box art thumbnails on background IO thread for 60fps shelf scrolling
-    LaunchedEffect(recipes) {
-        withContext(Dispatchers.IO) {
-            recipes.forEach { r ->
-                FilmBoxThumbnailCache.decodeSync(appContext, studioBoxDrawableFor(r), 220)
-            }
-        }
-    }
 
     val startFilter = if (initialFocus == CatalogInitialFocus.FILTER && activeFilter == OpticalColorFilter.OFF) {
         OpticalColorFilter.R25
