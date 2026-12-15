@@ -33,6 +33,7 @@ struct DiagnosticsAboutSheet: View {
     @State private var uploadErrorText: String?
     @State private var versionTapCount: Int = 0
     @State private var showCalibrationLab: Bool = false
+    @State private var showDiagnosticsSubpage: Bool = false
 
     private var appVersion: String { LaunchDiagnosticsLogger.appVersion }
     private var buildNumber: String { LaunchDiagnosticsLogger.buildNumber }
@@ -46,31 +47,45 @@ struct DiagnosticsAboutSheet: View {
         VStack(spacing: 0) {
             topBrushedTitaniumHeader
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
-                    recessedCameraNameplate
-                    if StoreManager.paywallEnabled || founderProPanelUnlocked || storeManager.simulateFreeTierPreview {
-                        proMembershipPanel
+            ScrollViewReader { scrollProxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        recessedCameraNameplate
+                        if StoreManager.paywallEnabled || founderProPanelUnlocked || storeManager.simulateFreeTierPreview {
+                            proMembershipPanel
+                        }
+                        hardwareControlsPanel
+                        appStoreReviewPanel
+                        diagnosticsSubpageEntryRow
+                            .id("diagnostics_subpage_entry")
                     }
-                    hardwareControlsPanel
-                    launchDiagnosticsPanel
-                    appStoreReviewPanel
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 26)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 22)
+                #if DEBUG
+                .onAppear {
+                    if ProcessInfo.processInfo.environment["PLATA_LAUNCH_SETTINGS_BOTTOM"] == "1" {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            scrollProxy.scrollTo("diagnostics_subpage_entry", anchor: .bottom)
+                        }
+                    }
+                    if ProcessInfo.processInfo.environment["PLATA_LAUNCH_SETTINGS_DIAG"] == "1" {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            showDiagnosticsSubpage = true
+                        }
+                    }
+                }
+                #endif
             }
-
-            bottomMachinedActionDock
         }
         .background(VulcaniteLeatheretteBackground(topSeam: false).ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear {
             reloadSessions()
         }
-        .sheet(item: $shareItem) { item in
-            ActivityShareSheet(fileURL: item.url)
-                .presentationDetents([.medium, .large])
+        .sheet(isPresented: $showDiagnosticsSubpage) {
+            diagnosticsLogsSubpageSheet
         }
         .sheet(isPresented: $showCalibrationLab) {
             ProCalibrationLabSheet()
@@ -647,6 +662,110 @@ struct DiagnosticsAboutSheet: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+    }
+
+    // MARK: - Subtle Single-Line Diagnostics Sub-Page Entry & Dedicated Secondary Sheet
+
+    private var diagnosticsSubpageEntryRow: some View {
+        Button {
+            HapticEngine.shared.keyClick()
+            SoundEngine.shared.playFilterClick()
+            reloadSessions()
+            showDiagnosticsSubpage = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "waveform.path.ecg")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(PlataColors.dimEngraving)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l10n.tr("诊断与日志"))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(PlataColors.satinSilverLight)
+                    Text(l10n.tr("异常自动上报、启动记录与问题上报"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(PlataColors.dimEngraving)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(Color.white.opacity(0.08), lineWidth: 0.7)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var diagnosticsLogsSubpageSheet: some View {
+        let darkEngraving = Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0)
+        return VStack(spacing: 0) {
+            ZStack {
+                Text(l10n.tr("诊断与日志"))
+                    .font(.system(size: 15.5, weight: .bold))
+                    .tracking(-0.3)
+                    .foregroundStyle(darkEngraving)
+                    .shadow(color: Color.white.opacity(0.45), radius: 0.3, y: 0.7)
+
+                HStack {
+                    Spacer()
+                    Button {
+                        HapticEngine.shared.keyClick()
+                        SoundEngine.shared.playFilterClick()
+                        showDiagnosticsSubpage = false
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(white: 0.88), Color(white: 0.68)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .frame(width: 28, height: 28)
+                                .overlay(Circle().stroke(Color.black.opacity(0.45), lineWidth: 0.85))
+                            Image(systemName: "xmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(darkEngraving)
+                        }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(l10n.tr("关闭"))
+                }
+                .padding(.trailing, 8)
+            }
+            .frame(height: 54)
+            .background(SilverChromeTopPlateBackground())
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.black.opacity(0.92)).frame(height: 1.5)
+            }
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    launchDiagnosticsPanel
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 22)
+            }
+
+            bottomMachinedActionDock
+        }
+        .background(VulcaniteLeatheretteBackground(topSeam: false).ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .sheet(item: $shareItem) { item in
+            ActivityShareSheet(fileURL: item.url)
+                .presentationDetents([.medium, .large])
+        }
     }
 
     // MARK: - Beta Launch Diagnostics & Recent 10 Sessions Panel (Recessed Dark Glass Well)

@@ -139,7 +139,6 @@ fun DiagnosticsSheet(
     onOpenLicenseActivation: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    BackHandler { onDismiss() }
     val appContext = LocalContext.current.applicationContext
     val founderPrefs = remember(appContext) {
         appContext.getSharedPreferences("ag47_founder_gate_prefs", android.content.Context.MODE_PRIVATE)
@@ -151,6 +150,15 @@ fun DiagnosticsSheet(
     var lastBrandBadgeTapMs by remember { mutableLongStateOf(0L) }
     var expandedSessionId by remember { mutableStateOf<String?>(null) }
     var versionTapCount by remember { mutableIntStateOf(0) }
+    var showDiagnosticsLogsSubpage by remember { mutableStateOf(false) }
+
+    BackHandler {
+        if (showDiagnosticsLogsSubpage) {
+            showDiagnosticsLogsSubpage = false
+        } else {
+            onDismiss()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -947,199 +955,320 @@ fun DiagnosticsSheet(
                     }
                 }
 
-                // 3. Beta Launch Diagnostics Panel (Retained for Beta Testing)
+                // 3. Subtle Single-Line Entry to Secondary Diagnostics & Logs Sub-Page
                 item {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                Brush.verticalGradient(listOf(Color(0xFF1E2025), Color(0xFF141519)))
-                            )
-                            .border(0.9.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(12.dp))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color.White.copy(alpha = 0.03f))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(11.dp))
+                            .clickable {
+                                audio.playFilterClick()
+                                showDiagnosticsLogsSubpage = true
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = tr("启动诊断记录"),
-                                color = Color.White,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = trf("近 %@ 次", sessions.size),
-                                color = PlataColors.BrushedSilver,
-                                fontSize = 10.5.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-
-                        SkeuomorphicToggleRow(
-                            title = tr("异常自动上报"),
-                            subtitle = tr("可选：仅上传结构化版本、机型、系统大版本、GPU 与报错分类计数（零照片/零定位/零自由日志）"),
-                            checked = autoUploadDiagnosticsEnabled,
-                            onCheckedChange = onToggleAutoUploadDiagnostics,
-                            compactVertical = true
-                        )
-
-                        // Recessed Dark-Glass Session Readout Well
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .cncRecessedWell(cornerRadius = 9.dp)
-                                .padding(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            sessions.take(10).forEach { session ->
-                                val expanded = expandedSessionId == session.sessionId
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (expanded) Color(0xFF1C1E23) else Color(0xFF121317))
-                                        .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
-                                        .clickable {
-                                            audio.playDetentTick()
-                                            expandedSessionId = if (expanded) null else session.sessionId
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = session.startedAtIso.take(19).replace("T", " "),
-                                            color = Color.White,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFamily = FontFamily.Monospace
-                                        )
-                                        Text(
-                                            text = "v${session.appVersion} · E:${session.errorCount} W:${session.warningCount}",
-                                            color = if (session.errorCount > 0) PlataColors.MechanicalRedGlow else PlataColors.TextSecondary,
-                                            fontSize = 10.sp,
-                                            fontFamily = FontFamily.Monospace
-                                        )
-                                    }
-                                    if (expanded) {
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        session.events.takeLast(14).forEach { ev ->
-                                            Text(
-                                                text = "[${ev.level}] [${ev.category}] ${ev.message}",
-                                                color = when (ev.level) {
-                                                    "FATAL", "ERROR" -> PlataColors.MechanicalRedGlow
-                                                    "WARN" -> PlataColors.AmberWarn
-                                                    else -> PlataColors.TextSecondary
-                                                },
-                                                fontSize = 9.5.sp,
-                                                fontFamily = FontFamily.Monospace,
-                                                lineHeight = 13.5.sp
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (diagnosticsUploadReportId != null) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .cncRecessedWell(cornerRadius = 7.dp)
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "✓ " + trf("已匿名上报 · 编号 #%@", diagnosticsUploadReportId),
-                                    color = PlataColors.WarmGoldHighlight,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-                        } else if (diagnosticsUploadError != null) {
                             Text(
-                                text = diagnosticsUploadError,
-                                color = PlataColors.MechanicalRedGlow,
-                                fontSize = 11.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
+                                text = tr("诊断与日志"),
+                                color = PlataColors.BrushedSilver,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = tr("异常自动上报、启动记录与问题上报"),
+                                color = PlataColors.TextMuted,
+                                fontSize = 10.5.sp,
+                                maxLines = 1
                             )
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                                    .sculptedKeyBackground(cornerRadius = 9.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .clickable {
-                                        audio.playFilterClick()
-                                        onExportFullReport()
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = tr("导出近 10 次记录"),
-                                    color = PlataColors.BrushedSilver,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(
-                                        Brush.verticalGradient(listOf(Color(0xFFC8232C), Color(0xFF9F1820)))
-                                    )
-                                    .border(0.9.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(9.dp))
-                                    .clickable(enabled = !isUploadingDiagnostics) {
-                                        audio.playFilmLoad()
-                                        onUploadDiagnostics()
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (isUploadingDiagnostics) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(13.dp),
-                                            color = Color.White,
-                                            strokeWidth = 1.7.dp
-                                        )
-                                    }
-                                    Text(
-                                        text = if (isUploadingDiagnostics) tr("上报中...") else tr("一键云端上报"),
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "›",
+                            color = PlataColors.TextMuted,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Normal
+                        )
                     }
                 }
 
                 item { Spacer(modifier = Modifier.height(16.dp)) }
+            }
+        }
+
+        // Dedicated Secondary Sub-Page: Diagnostics, Error Auto-Upload Toggle & Recent 10 Launch Sessions
+        if (showDiagnosticsLogsSubpage) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF101114))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFFDFDFE3), Color(0xFFC5C7CC), Color(0xFFA9ACB3))
+                            )
+                        )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .padding(horizontal = 10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    audio.playFilterClick()
+                                    showDiagnosticsLogsSubpage = false
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "‹",
+                                color = Color(0xFF141518),
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = tr("诊断与日志"),
+                            color = Color(0xFF141518),
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.verticalGradient(listOf(Color(0xFFE0E0E3), Color(0xFFAEAEB2)))
+                                )
+                                .border(0.85.dp, Color.Black.copy(alpha = 0.45f), CircleShape)
+                                .clickable {
+                                    audio.playFilterClick()
+                                    showDiagnosticsLogsSubpage = false
+                                    onDismiss()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("✕", color = Color(0xFF141518), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(1.5.dp).background(Color.Black.copy(alpha = 0.92f)))
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item { Spacer(modifier = Modifier.height(6.dp)) }
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.verticalGradient(listOf(Color(0xFF1E2025), Color(0xFF141519)))
+                                )
+                                .border(0.9.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(12.dp))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = tr("启动诊断记录"),
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = trf("近 %@ 次", sessions.size),
+                                    color = PlataColors.BrushedSilver,
+                                    fontSize = 10.5.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+
+                            SkeuomorphicToggleRow(
+                                title = tr("异常自动上报"),
+                                subtitle = tr("可选：仅上传结构化版本、机型、系统大版本、GPU 与报错分类计数（零照片/零定位/零自由日志）"),
+                                checked = autoUploadDiagnosticsEnabled,
+                                onCheckedChange = onToggleAutoUploadDiagnostics,
+                                compactVertical = true
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .cncRecessedWell(cornerRadius = 9.dp)
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                sessions.take(10).forEach { session ->
+                                    val expanded = expandedSessionId == session.sessionId
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (expanded) Color(0xFF1C1E23) else Color(0xFF121317))
+                                            .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                audio.playDetentTick()
+                                                expandedSessionId = if (expanded) null else session.sessionId
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = session.startedAtIso.take(19).replace("T", " "),
+                                                color = Color.White,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                            Text(
+                                                text = "v${session.appVersion} · E:${session.errorCount} W:${session.warningCount}",
+                                                color = if (session.errorCount > 0) PlataColors.MechanicalRedGlow else PlataColors.TextSecondary,
+                                                fontSize = 10.sp,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                        }
+                                        if (expanded) {
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            session.events.takeLast(14).forEach { ev ->
+                                                Text(
+                                                    text = "[${ev.level}] [${ev.category}] ${ev.message}",
+                                                    color = when (ev.level) {
+                                                        "FATAL", "ERROR" -> PlataColors.MechanicalRedGlow
+                                                        "WARN" -> PlataColors.AmberWarn
+                                                        else -> PlataColors.TextSecondary
+                                                    },
+                                                    fontSize = 9.5.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    lineHeight = 13.5.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (diagnosticsUploadReportId != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .cncRecessedWell(cornerRadius = 7.dp)
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "✓ " + trf("已匿名上报 · 编号 #%@", diagnosticsUploadReportId),
+                                        color = PlataColors.WarmGoldHighlight,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            } else if (diagnosticsUploadError != null) {
+                                Text(
+                                    text = diagnosticsUploadError,
+                                    color = PlataColors.MechanicalRedGlow,
+                                    fontSize = 11.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .sculptedKeyBackground(cornerRadius = 9.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .clickable {
+                                            audio.playFilterClick()
+                                            onExportFullReport()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = tr("导出近 10 次记录"),
+                                        color = PlataColors.BrushedSilver,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(
+                                            Brush.verticalGradient(listOf(Color(0xFFC8232C), Color(0xFF9F1820)))
+                                        )
+                                        .border(0.9.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(9.dp))
+                                        .clickable(enabled = !isUploadingDiagnostics) {
+                                            audio.playFilmLoad()
+                                            onUploadDiagnostics()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (isUploadingDiagnostics) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(13.dp),
+                                                color = Color.White,
+                                                strokeWidth = 1.7.dp
+                                            )
+                                        }
+                                        Text(
+                                            text = if (isUploadingDiagnostics) tr("上报中...") else tr("一键云端上报"),
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item { Spacer(modifier = Modifier.height(16.dp)) }
+                }
             }
         }
     }
