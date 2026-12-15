@@ -1877,7 +1877,7 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
             guard let self else { return }
             if let isoVal, self.currentISO != isoVal { self.currentISO = isoVal }
             if let shutterText, self.shutterLabel != shutterText { self.shutterLabel = shutterText }
-            if let exposureSec { self.currentExposureSeconds = exposureSec }
+            if let exposureSec, self.currentExposureSeconds != exposureSec { self.currentExposureSeconds = exposureSec }
             if self.opticalMeterEV100 != meter { self.opticalMeterEV100 = meter }
         }
     }

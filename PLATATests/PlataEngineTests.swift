@@ -1364,6 +1364,21 @@ final class PlataEngineTests: XCTestCase {
         let decodedFromCard = try RecipeShareCodec.decodeFromImage(cardImg)
         XCTAssertEqual(decodedFromCard, payload, "Embedded QR code on rendered 1440x1920 Recipe Card must decode losslessly")
 
+        let compactCard = DarkroomRecipeCardRenderer.renderCard(
+            payload: payload,
+            previewPrint: previewPrint,
+            cardWidth: 720,
+            cardHeight: 960
+        )
+        XCTAssertEqual(Int(compactCard.size.width), 720)
+        XCTAssertEqual(Int(compactCard.size.height), 960)
+        let decodedFromCompactCard = try RecipeShareCodec.decodeFromImage(compactCard)
+        XCTAssertEqual(
+            decodedFromCompactCard,
+            payload,
+            "Embedded QR code on the 720x960 scaled preview must decode losslessly"
+        )
+
         if let outPath = ProcessInfo.processInfo.environment["PLATA_RECIPE_CARD_OUT"], !outPath.isEmpty {
             if let png = cardImg.pngData() {
                 try png.write(to: URL(fileURLWithPath: outPath))
@@ -2675,5 +2690,59 @@ final class PlataEngineTests: XCTestCase {
         cache.invalidate()
         XCTAssertNil(cache.reusableForShare(signature: sig))
         XCTAssertTrue(cache.shouldSaveToGallery(for: sig))
+    }
+}
+
+extension PlataEngineTests {
+    @MainActor
+    func testNegativeNavigationCacheKeepsOriginalAndHonorsCancellation() async throws {
+        let cache = NegativeNavigationCache()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let jpeg = try cameraTestJPEG(cameraTestImage(), properties: [kCGImagePropertyOrientation: 6])
+        try jpeg.write(to: url)
+        let source = try XCTUnwrap(UIImage(data: jpeg))
+        await cache.warm([url])
+        XCTAssertNil(cache.take(url.appendingPathExtension("other")))
+        let hit = try XCTUnwrap(cache.take(url))
+        XCTAssertEqual(hit.imageOrientation, .right)
+        XCTAssertEqual(hit.size, source.size)
+        XCTAssertNil(cache.take(url))
+        let pending = Task { await cache.warm([url]) }
+        pending.cancel()
+        await pending.value
+        XCTAssertNil(cache.take(url))
+        await cache.warm([url])
+        cache.clear()
+        XCTAssertNil(cache.take(url))
+    }
+
+    func testMountShowcaseMatchesSevenSeparatePrints() throws {
+        let engine = MonochromeEngine.shared
+        try XCTSkipUnless(engine.device != nil, "Metal unavailable")
+        let source = try XCTUnwrap(UIImage(named: "SampleReferencePhoto"))
+        let batch = try XCTUnwrap(MountShowcase(source: source))
+        let stock = try XCTUnwrap(FilmStock.builtInStocks.first { $0.id == "street_400" })
+        let styles: [PrintMatStyle] = [.filedCarrier, .filmStrip, .obsidianMat, .doubleRule, .instantPlate]
+        XCTAssertEqual(batch.thumbnails.count, styles.count)
+        for (index, style) in (styles + [.museumMat, .museumMat]).enumerated() {
+            let clean = index == 6
+            let plaque = ExhibitionPlaqueSpec(
+                showFilmInfo: true, showTonalSwatches: true, showBrandStamp: !clean,
+                artistNote: clean ? "EDITION 01/10" : "", stockCode: stock.code,
+                filterCode: "UV", toningCode: "SILVER", dateStamp: "2026.12.10"
+            )
+            var params = stock.params
+            params.matStyle = style
+            params.addDarkroomBorder = true
+            let cfg = MonochromeRenderConfig(params: params, filter: .off, grainSeed: 31)
+            let reference = try XCTUnwrap(engine.renderFinalPrint(
+                source: source, format: .threeFour, config: cfg, longEdge: 520, plaque: plaque
+            ))
+            let output = try XCTUnwrap(style == .museumMat
+                ? (clean ? batch.clean : batch.withBrand) : batch.thumbnails[style])
+            XCTAssertEqual(reference.size, output.size)
+            XCTAssertEqual(try XCTUnwrap(reference.pngData()), try XCTUnwrap(output.pngData()), "Example \(index)")
+        }
     }
 }

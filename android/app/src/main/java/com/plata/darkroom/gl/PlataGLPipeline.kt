@@ -41,13 +41,78 @@ class PlataGLPipeline(private val supportOes: Boolean) {
     private var bypassProgramOes = 0
     private var baseProgram2D = 0
     private var baseProgramOes = 0
-    // 每个链接程序有各自的 location；只在链接后查找，不在取景的每帧做字符串查询。
-    private var inputSampling2D = -1
-    private var inputUvBounds2D = -1
-    private var inputSamplingOes = -1
-    private var inputUvBoundsOes = -1
     private var blurProgram = 0
     private var compositeProgram = 0
+
+    // Uniform locations belong to their linked program and GL context. Rebuild them
+    // after every program link; never query by string in the draw path.
+    private var bypassUniforms2D: BypassUniforms? = null
+    private var bypassUniformsOes: BypassUniforms? = null
+    private var baseUniforms2D: BaseUniforms? = null
+    private var baseUniformsOes: BaseUniforms? = null
+    private var blurUniforms: BlurUniforms? = null
+    private var compositeUniforms: CompositeUniforms? = null
+
+    private class DodgeBurnUniforms(program: Int) {
+        val header = GLES30.glGetUniformLocation(program, "uDbHeader")
+        val points0 = GLES30.glGetUniformLocation(program, "uDb0")
+        val points1 = GLES30.glGetUniformLocation(program, "uDb1")
+    }
+
+    private class BypassUniforms(program: Int) {
+        val texture = GLES30.glGetUniformLocation(program, "uTexture")
+        val texMatrix = GLES30.glGetUniformLocation(program, "uTexMatrix")
+    }
+
+    private class BaseUniforms(program: Int) {
+        val texture = GLES30.glGetUniformLocation(program, "uTexture")
+        val spectralAtlas = GLES30.glGetUniformLocation(program, "uSpectralAtlas")
+        val texMatrix = GLES30.glGetUniformLocation(program, "uTexMatrix")
+        val filmWeightsAndGain = GLES30.glGetUniformLocation(program, "uFilmWeightsAndGain")
+        val filterTrans = GLES30.glGetUniformLocation(program, "uFilterTrans")
+        val inputSampling = GLES30.glGetUniformLocation(program, "uInputSampling")
+        val inputUvBounds = GLES30.glGetUniformLocation(program, "uInputUvBounds")
+        val spectralTileAndTau = GLES30.glGetUniformLocation(program, "uSpectralTileAndTau")
+        val hdCore = GLES30.glGetUniformLocation(program, "uHdCore")
+        val hdCurveAndOffsets = GLES30.glGetUniformLocation(program, "uHdCurveAndOffsets")
+        val shadowsAndHalThresh = GLES30.glGetUniformLocation(program, "uShadowsAndHalThresh")
+        val darkroomCraft = GLES30.glGetUniformLocation(program, "uDarkroomCraft")
+        val dodgeBurn = DodgeBurnUniforms(program)
+    }
+
+    private class BlurUniforms(program: Int) {
+        val sourceTexture = GLES30.glGetUniformLocation(program, "uSrcTex")
+        val texelStep = GLES30.glGetUniformLocation(program, "uTexelStep")
+        val useGreenChannel = GLES30.glGetUniformLocation(program, "uUseGreenChannel")
+    }
+
+    private class CompositeUniforms(program: Int) {
+        val baseTexture = GLES30.glGetUniformLocation(program, "uBaseTex")
+        val halationNarrowTexture = GLES30.glGetUniformLocation(program, "uHalNarrowTex")
+        val halationWideTexture = GLES30.glGetUniformLocation(program, "uHalWideTex")
+        val acutanceAndHalation = GLES30.glGetUniformLocation(program, "uAcutanceAndHal")
+        val grainParams = GLES30.glGetUniformLocation(program, "uGrainParams")
+        val grainSeedAndZoom = GLES30.glGetUniformLocation(program, "uGrainSeedAndZoom")
+        val panAndSizes = GLES30.glGetUniformLocation(program, "uPanAndSizes")
+        val viewSize = GLES30.glGetUniformLocation(program, "uViewSize")
+        val toneShadowAndDmax = GLES30.glGetUniformLocation(program, "uToneShadowAndDmax")
+        val toneMid = GLES30.glGetUniformLocation(program, "uToneMid")
+        val toneHigh = GLES30.glGetUniformLocation(program, "uToneHigh")
+        val emulsionCraft = GLES30.glGetUniformLocation(program, "uEmulsionCraft")
+        val darkroomCraft = GLES30.glGetUniformLocation(program, "uDarkroomCraft")
+        val opticalAperture = GLES30.glGetUniformLocation(program, "uOpticalAperture")
+        val spectralTileAndTau = GLES30.glGetUniformLocation(program, "uSpectralTileAndTau")
+        val dodgeBurn = DodgeBurnUniforms(program)
+    }
+
+    private fun clearUniformLocations() {
+        bypassUniforms2D = null
+        bypassUniformsOes = null
+        baseUniforms2D = null
+        baseUniformsOes = null
+        blurUniforms = null
+        compositeUniforms = null
+    }
 
     private var useFloatFbo = false
     private var fboW = 0
@@ -64,11 +129,11 @@ class PlataGLPipeline(private val supportOes: Boolean) {
     private val db0Buf = FloatArray(32 * 4)
     private val db1Buf = FloatArray(32 * 4)
 
-    private fun uploadDodgeBurnUniforms(prog: Int, params: DarkroomParams, showMask: Boolean) {
+    private fun uploadDodgeBurnUniforms(locations: DodgeBurnUniforms, params: DarkroomParams, showMask: Boolean) {
         val prims = params.dodgeBurnPrimitives
         val count = min(prims.size, 32)
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(prog, "uDbHeader"),
+            locations.header,
             count.toFloat(),
             if (showMask && count > 0) 1f else 0f,
             0.90f,
@@ -89,8 +154,8 @@ class PlataGLPipeline(private val supportOes: Boolean) {
                 db1Buf[base + 2] = p.seedLogLuma
                 db1Buf[base + 3] = if (p.edgeLock) 1f else 0f
             }
-            GLES30.glUniform4fv(GLES30.glGetUniformLocation(prog, "uDb0"), count, db0Buf, 0)
-            GLES30.glUniform4fv(GLES30.glGetUniformLocation(prog, "uDb1"), count, db1Buf, 0)
+            GLES30.glUniform4fv(locations.points0, count, db0Buf, 0)
+            GLES30.glUniform4fv(locations.points1, count, db1Buf, 0)
         }
     }
 
@@ -110,6 +175,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         }
 
     fun initPrograms(context: Context? = null): String {
+        clearUniformLocations()
         val rendererName = GLES30.glGetString(GLES30.GL_RENDERER) ?: "OpenGL ES 3.0"
         val extensions = GLES30.glGetString(GLES30.GL_EXTENSIONS) ?: ""
         useFloatFbo = extensions.contains("GL_EXT_color_buffer_float") ||
@@ -121,16 +187,14 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             bypassProgramOes = createProgram(PlataShaders.VERTEX_SHADER, PlataShaders.buildBypassFragmentShader(true))
             baseProgramOes = createProgram(PlataShaders.VERTEX_SHADER, PlataShaders.buildBasePassFragmentShader(true))
         }
-        if (baseProgram2D != 0) {
-            inputSampling2D = GLES30.glGetUniformLocation(baseProgram2D, "uInputSampling")
-            inputUvBounds2D = GLES30.glGetUniformLocation(baseProgram2D, "uInputUvBounds")
-        }
-        if (baseProgramOes != 0) {
-            inputSamplingOes = GLES30.glGetUniformLocation(baseProgramOes, "uInputSampling")
-            inputUvBoundsOes = GLES30.glGetUniformLocation(baseProgramOes, "uInputUvBounds")
-        }
         blurProgram = createProgram(PlataShaders.FULLSCREEN_VERTEX_SHADER, PlataShaders.BLUR_PASS_FRAGMENT_SHADER)
         compositeProgram = createProgram(PlataShaders.FULLSCREEN_VERTEX_SHADER, PlataShaders.COMPOSITE_PASS_FRAGMENT_SHADER)
+        bypassUniforms2D = bypassProgram2D.takeIf { it != 0 }?.let(::BypassUniforms)
+        bypassUniformsOes = bypassProgramOes.takeIf { it != 0 }?.let(::BypassUniforms)
+        baseUniforms2D = baseProgram2D.takeIf { it != 0 }?.let(::BaseUniforms)
+        baseUniformsOes = baseProgramOes.takeIf { it != 0 }?.let(::BaseUniforms)
+        blurUniforms = blurProgram.takeIf { it != 0 }?.let(::BlurUniforms)
+        compositeUniforms = compositeProgram.takeIf { it != 0 }?.let(::CompositeUniforms)
         initSpectralAtlasTexture(context)
         return rendererName
     }
@@ -293,7 +357,8 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         // Fast bypass for long-press RAW color comparison
         if (params.showOriginal) {
             val prog = if (isExternalOes) bypassProgramOes else bypassProgram2D
-            if (prog == 0) return false
+            val uniforms = if (isExternalOes) bypassUniformsOes else bypassUniforms2D
+            if (prog == 0 || uniforms == null) return false
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetFbo)
             GLES30.glViewport(0, 0, safeW, safeH)
             GLES30.glUseProgram(prog)
@@ -302,13 +367,16 @@ class PlataGLPipeline(private val supportOes: Boolean) {
                 if (isExternalOes) GLES11Ext.GL_TEXTURE_EXTERNAL_OES else GLES30.GL_TEXTURE_2D,
                 sourceTextureId
             )
-            GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uTexture"), 0)
-            GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(prog, "uTexMatrix"), 1, false, texMatrix, 0)
+            GLES30.glUniform1i(uniforms.texture, 0)
+            GLES30.glUniformMatrix4fv(uniforms.texMatrix, 1, false, texMatrix, 0)
             drawQuad(quadBuffer)
             return true
         }
 
         val baseProg = if (isExternalOes) baseProgramOes else baseProgram2D
+        val baseUniforms = (if (isExternalOes) baseUniformsOes else baseUniforms2D) ?: return false
+        val blurLocations = blurUniforms ?: return false
+        val compositeLocations = compositeUniforms ?: return false
         if (baseProg == 0 || blurProgram == 0 || compositeProgram == 0) return false
         if (!ensureFbos(safeW, safeH)) return false
 
@@ -321,17 +389,17 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             if (isExternalOes) GLES11Ext.GL_TEXTURE_EXTERNAL_OES else GLES30.GL_TEXTURE_2D,
             sourceTextureId
         )
-        GLES30.glUniform1i(GLES30.glGetUniformLocation(baseProg, "uTexture"), 0)
+        GLES30.glUniform1i(baseUniforms.texture, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, spectralAtlasTexId)
-        GLES30.glUniform1i(GLES30.glGetUniformLocation(baseProg, "uSpectralAtlas"), 1)
-        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(baseProg, "uTexMatrix"), 1, false, texMatrix, 0)
+        GLES30.glUniform1i(baseUniforms.spectralAtlas, 1)
+        GLES30.glUniformMatrix4fv(baseUniforms.texMatrix, 1, false, texMatrix, 0)
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(baseProg, "uFilmWeightsAndGain"),
+            baseUniforms.filmWeightsAndGain,
             params.filmWeightR, params.filmWeightG, params.filmWeightB, params.maxAutoGain
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(baseProg, "uFilterTrans"),
+            baseUniforms.filterTrans,
             params.colorFilter.transR, params.colorFilter.transG, params.colorFilter.transB, 0f
         )
         val stockIdx = params.spectralProfileIndex
@@ -371,7 +439,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         val sourceStepX = 1f / max(texW, 1)
         val sourceStepY = 1f / max(texH, 1)
         GLES30.glUniform4f(
-            if (isExternalOes) inputSamplingOes else inputSampling2D,
+            baseUniforms.inputSampling,
             sourceStepX, sourceStepY,
             if (isLivePreview && isExternalOes) params.isoNoiseFactor.coerceIn(0f, 1f) else 0f,
             if (halActive) 1f else 0f
@@ -395,38 +463,38 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             // 极窄有效窗最多收缩至中点，保证 clamp 的上下限不倒置。
             val insetU = min(halfX, (maxU - minU) * 0.5f)
             val insetV = min(halfY, (maxV - minV) * 0.5f)
-            GLES30.glUniform4f(inputUvBoundsOes, minU + insetU, minV + insetV, maxU - insetU, maxV - insetV)
+            GLES30.glUniform4f(baseUniforms.inputUvBounds, minU + insetU, minV + insetV, maxU - insetU, maxV - insetV)
         } else {
-            GLES30.glUniform4f(inputUvBounds2D, halfX, halfY, 1f - halfX, 1f - halfY)
+            GLES30.glUniform4f(baseUniforms.inputUvBounds, halfX, halfY, 1f - halfX, 1f - halfY)
         }
 
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(baseProg, "uSpectralTileAndTau"),
+            baseUniforms.spectralTileAndTau,
             stockIdx.toFloat(),
             params.colorFilter.spectralRowIndex.toFloat(),
             tau81,
             if (use81WL) 1f else 0f
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(baseProg, "uHdCore"),
+            baseUniforms.hdCore,
             params.blackFloor, params.whiteCeil, params.pivotEV, params.baseContrast
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(baseProg, "uHdCurveAndOffsets"),
+            baseUniforms.hdCurveAndOffsets,
             params.nu, params.eps, params.grade, params.highlights
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(baseProg, "uShadowsAndHalThresh"),
+            baseUniforms.shadowsAndHalThresh,
             params.shadows, effHalThresh, 0f, 0f
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(baseProg, "uDarkroomCraft"),
+            baseUniforms.darkroomCraft,
             params.chemistryMode.shaderIndex,
             if (params.showZoneMap) 1f else 0f,
             1f,
             params.grainLumaMode.shaderIndex
         )
-        uploadDodgeBurnUniforms(baseProg, params, showMask = false)
+        uploadDodgeBurnUniforms(baseUniforms.dodgeBurn, params, showMask = false)
         drawQuad(quadBuffer)
 
         // PASS 2: Dual-Radius Separable 9-Tap Gaussian Halation Pyramid (1/4 narrow + 1/8 wide)
@@ -453,9 +521,9 @@ class PlataGLPipeline(private val supportOes: Boolean) {
                 GLES30.glUseProgram(blurProgram)
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, srcTex)
-                GLES30.glUniform1i(GLES30.glGetUniformLocation(blurProgram, "uSrcTex"), 0)
-                GLES30.glUniform2f(GLES30.glGetUniformLocation(blurProgram, "uTexelStep"), stepX, stepY)
-                GLES30.glUniform1f(GLES30.glGetUniformLocation(blurProgram, "uUseGreenChannel"), if (useGreen) 1f else 0f)
+                GLES30.glUniform1i(blurLocations.sourceTexture, 0)
+                GLES30.glUniform2f(blurLocations.texelStep, stepX, stepY)
+                GLES30.glUniform1f(blurLocations.useGreenChannel, if (useGreen) 1f else 0f)
                 drawQuad(screenQuad)
             }
 
@@ -489,51 +557,51 @@ class PlataGLPipeline(private val supportOes: Boolean) {
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texs[0])
-        GLES30.glUniform1i(GLES30.glGetUniformLocation(compositeProgram, "uBaseTex"), 0)
+        GLES30.glUniform1i(compositeLocations.baseTexture, 0)
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texs[2])
-        GLES30.glUniform1i(GLES30.glGetUniformLocation(compositeProgram, "uHalNarrowTex"), 1)
+        GLES30.glUniform1i(compositeLocations.halationNarrowTexture, 1)
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texs[4])
-        GLES30.glUniform1i(GLES30.glGetUniformLocation(compositeProgram, "uHalWideTex"), 2)
+        GLES30.glUniform1i(compositeLocations.halationWideTexture, 2)
 
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(compositeProgram, "uAcutanceAndHal"),
+            compositeLocations.acutanceAndHalation,
             effAcutance, params.acutanceRadius, effHalGlow, if (halActive) 1f else 0f
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(compositeProgram, "uGrainParams"),
+            compositeLocations.grainParams,
             params.grainStrength,
             params.grainSize * max(params.exportGrainScaleBoost, 0.5f),
             params.grainClumpMix,
             params.grainShadowFloor
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(compositeProgram, "uGrainSeedAndZoom"),
+            compositeLocations.grainSeedAndZoom,
             params.grain, effectiveGrainSeed, params.zoom, params.vignetteStrength
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(compositeProgram, "uPanAndSizes"),
+            compositeLocations.panAndSizes,
             params.panX, params.panY, max(srcWidth, 1).toFloat(), max(srcHeight, 1).toFloat()
         )
         GLES30.glUniform2f(
-            GLES30.glGetUniformLocation(compositeProgram, "uViewSize"),
+            compositeLocations.viewSize,
             safeW.toFloat(), safeH.toFloat()
         )
         val t = params.paperTone
         val bt = params.baseTint
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(compositeProgram, "uToneShadowAndDmax"),
+            compositeLocations.toneShadowAndDmax,
             t.shadowR * bt.shadowR, t.shadowG * bt.shadowG, t.shadowB * bt.shadowB, t.seleniumDmaxBoost
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(compositeProgram, "uToneMid"),
+            compositeLocations.toneMid,
             t.midR * bt.midR, t.midG * bt.midG, t.midB * bt.midB, 0f
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(compositeProgram, "uToneHigh"),
+            compositeLocations.toneHigh,
             t.highR * bt.highR, t.highG * bt.highG, t.highB * bt.highB, 0f
         )
         val baseSoftness = if (params.isRawOpticalSource) {
@@ -547,34 +615,34 @@ class PlataGLPipeline(private val supportOes: Boolean) {
             baseSoftness
         }
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(compositeProgram, "uEmulsionCraft"),
+            compositeLocations.emulsionCraft,
             effectiveSoftness,
             params.callierQ,
             params.grainMorphology,
             if (params.showHighlightZebra) 1f else 0f
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(compositeProgram, "uDarkroomCraft"),
+            compositeLocations.darkroomCraft,
             params.chemistryMode.shaderIndex,
             if (params.showZoneMap) 1f else 0f,
             if (isLivePreview) 2f else 1f,
             params.grainLumaMode.shaderIndex
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(compositeProgram, "uOpticalAperture"),
+            compositeLocations.opticalAperture,
             params.opticalApertureMode.bokehStrength,
             params.opticalFocusX,
             params.opticalFocusY,
             params.opticalApertureMode.deepClarityBoost
         )
         GLES30.glUniform4f(
-            GLES30.glGetUniformLocation(compositeProgram, "uSpectralTileAndTau"),
+            compositeLocations.spectralTileAndTau,
             stockIdx.toFloat(),
             params.colorFilter.spectralRowIndex.toFloat(),
             tau81,
             if (use81WL) 1f else 0f
         )
-        uploadDodgeBurnUniforms(compositeProgram, params, showMask = params.showDodgeBurnMask)
+        uploadDodgeBurnUniforms(compositeLocations.dodgeBurn, params, showMask = params.showDodgeBurnMask)
         drawQuad(screenQuad)
         return true
     }
@@ -621,10 +689,7 @@ class PlataGLPipeline(private val supportOes: Boolean) {
         bypassProgramOes = 0
         baseProgram2D = 0
         baseProgramOes = 0
-        inputSampling2D = -1
-        inputUvBounds2D = -1
-        inputSamplingOes = -1
-        inputUvBoundsOes = -1
+        clearUniformLocations()
         blurProgram = 0
         compositeProgram = 0
     }

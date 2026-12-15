@@ -53,6 +53,11 @@ class PlataGLRenderer(
 
     private val texMatrix = FloatArray(16)
     private val cropMatrix = FloatArray(16)
+    // GL-thread-only scratch matrices for composing SurfaceTexture, rotation, and cover transforms.
+    private val cameraInputMatrix = FloatArray(16)
+    private val cameraRotationMatrix = FloatArray(16)
+    private val rotatedCropMatrix = FloatArray(16)
+    private var cachedCameraRotationDegrees = -1
 
     private val bitmapQuadVertices: FloatBuffer = ByteBuffer
         .allocateDirect(BITMAP_QUAD_DATA.size * 4)
@@ -209,15 +214,15 @@ class PlataGLRenderer(
         val params = paramsRef.get()
         val drawOes = useExternalCamera && cameraSurfaceTexture != null && cameraSurfaceTexture?.isReleased == false
 
+        val rotDeg = if (drawOes) displayRotationDegrees else 0
+        val isLandscapeOes = drawOes && ((rotDeg % 180) == 90)
         if (drawOes) {
             val st = cameraSurfaceTexture ?: return
             if (hasNewCameraFrame.getAndSet(false)) {
                 runCatching { st.updateTexImage() }
             }
-            st.getTransformMatrix(texMatrix)
-            val rotDeg = displayRotationDegrees
-            val isLandscapeRot = (rotDeg % 180) == 90
-            val srcAspect = if (isLandscapeRot) {
+            st.getTransformMatrix(cameraInputMatrix)
+            val srcAspect = if (isLandscapeOes) {
                 cameraWidth.toFloat() / cameraHeight.coerceAtLeast(1).toFloat()
             } else {
                 cameraHeight.toFloat() / cameraWidth.coerceAtLeast(1).toFloat()
@@ -231,22 +236,18 @@ class PlataGLRenderer(
                 outMatrix = cropMatrix
             )
             if (rotDeg != 0) {
-                val rotMat = FloatArray(16)
-                Matrix.setIdentityM(rotMat, 0)
-                Matrix.translateM(rotMat, 0, 0.5f, 0.5f, 0f)
-                // SurfaceTexture.getTransformMatrix already produces Portrait (ROTATION_0) UV space.
-                // Rotating the screen CCW by +rotDeg requires inverse UV rotation by -rotDeg so top-of-screen stays upright!
-                Matrix.rotateM(rotMat, 0, -rotDeg.toFloat(), 0f, 0f, 1f)
-                Matrix.translateM(rotMat, 0, -0.5f, -0.5f, 0f)
-                val rotCrop = FloatArray(16)
-                Matrix.multiplyMM(rotCrop, 0, rotMat, 0, cropMatrix, 0)
-                val combined = FloatArray(16)
-                Matrix.multiplyMM(combined, 0, texMatrix, 0, rotCrop, 0)
-                System.arraycopy(combined, 0, texMatrix, 0, 16)
+                if (cachedCameraRotationDegrees != rotDeg) {
+                    Matrix.setIdentityM(cameraRotationMatrix, 0)
+                    Matrix.translateM(cameraRotationMatrix, 0, 0.5f, 0.5f, 0f)
+                    // SurfaceTexture.getTransformMatrix already produces portrait UV space.
+                    Matrix.rotateM(cameraRotationMatrix, 0, -rotDeg.toFloat(), 0f, 0f, 1f)
+                    Matrix.translateM(cameraRotationMatrix, 0, -0.5f, -0.5f, 0f)
+                    cachedCameraRotationDegrees = rotDeg
+                }
+                Matrix.multiplyMM(rotatedCropMatrix, 0, cameraRotationMatrix, 0, cropMatrix, 0)
+                Matrix.multiplyMM(texMatrix, 0, cameraInputMatrix, 0, rotatedCropMatrix, 0)
             } else {
-                val combined = FloatArray(16)
-                Matrix.multiplyMM(combined, 0, texMatrix, 0, cropMatrix, 0)
-                System.arraycopy(combined, 0, texMatrix, 0, 16)
+                Matrix.multiplyMM(texMatrix, 0, cameraInputMatrix, 0, cropMatrix, 0)
             }
         } else {
             computeCoverTransformMatrix(
@@ -267,7 +268,6 @@ class PlataGLRenderer(
             params.grainSeed
         }
 
-        val isLandscapeOes = drawOes && ((displayRotationDegrees % 180) == 90)
         pipeline.render(
             sourceTextureId = if (drawOes) textureOesId else texture2DId,
             isExternalOes = drawOes,

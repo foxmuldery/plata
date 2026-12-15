@@ -113,6 +113,74 @@ final class Ag47EcosystemTests: XCTestCase {
         }
     }
 
+    func testFilmCatalogPreviewPoliciesKeepUserSourceAndAutoSwitchDayNight() {
+        XCTAssertEqual(CatalogPreviewSource.available(hasUserPhoto: true), [.daylight, .night, .myShot])
+        XCTAssertEqual(CatalogPreviewSource.available(hasUserPhoto: false), [.daylight, .night])
+        XCTAssertEqual(
+            CatalogPreviewSource.initial(defaultToUserPhoto: true, hasUserPhoto: true, filter: .bm),
+            .myShot
+        )
+        XCTAssertEqual(
+            CatalogPreviewSource.initial(defaultToUserPhoto: true, hasUserPhoto: false, filter: .bm),
+            .night
+        )
+        XCTAssertEqual(CatalogPreviewSource.autoSwitching(from: .daylight, for: .bm), .night)
+        XCTAssertEqual(CatalogPreviewSource.autoSwitching(from: .night, for: .y2), .daylight)
+        XCTAssertEqual(CatalogPreviewSource.autoSwitching(from: .night, for: .off), .night)
+        XCTAssertEqual(CatalogPreviewSource.autoSwitching(from: .myShot, for: .bm), .myShot)
+    }
+
+    func testFilmCatalogPreviewDownsampleCapsPortraitAndLandscapeWithoutStretching() {
+        let fixtures = [(2400, 1600), (1600, 2400)]
+        for (width, height) in fixtures {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let source = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+                UIColor.systemBlue.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+                UIColor.systemRed.setFill()
+                context.fill(CGRect(x: width / 3, y: height / 3, width: width / 3, height: height / 3))
+            }
+
+            let preview = FilmCatalogPreviewImageLoader.downsample(source, maxLongEdge: 768)
+            let cgImage = preview.cgImage
+            XCTAssertNotNil(cgImage)
+            guard let cgImage else { continue }
+            XCTAssertLessThanOrEqual(max(cgImage.width, cgImage.height), 768)
+            XCTAssertEqual(max(cgImage.width, cgImage.height), 768)
+            XCTAssertEqual(Double(cgImage.width) / Double(cgImage.height), Double(width) / Double(height), accuracy: 0.005)
+            XCTAssertEqual(preview.imageOrientation, .up)
+        }
+    }
+
+    func testFilmCatalogUserFilePreviewUsesBoundedImageIODownsample() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ag47_catalog_preview_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 2400, height: 1600), format: format).image { context in
+            UIColor.systemBlue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 2400, height: 1600))
+        }
+        let url = folder.appendingPathComponent("negative.jpg")
+        try XCTUnwrap(source.jpegData(compressionQuality: 0.9)).write(to: url)
+
+        let preview = try XCTUnwrap(FilmCatalogPreviewImageLoader.load(
+            mode: .myShot,
+            userImage: nil,
+            userURL: url,
+            maxLongEdge: 768
+        ))
+        let cgImage = try XCTUnwrap(preview.cgImage)
+        XCTAssertLessThanOrEqual(max(cgImage.width, cgImage.height), 768)
+        XCTAssertEqual(max(cgImage.width, cgImage.height), 768)
+        XCTAssertEqual(preview.imageOrientation, .up)
+        XCTAssertGreaterThan(cgImage.width, cgImage.height)
+    }
+
     func testWidgetL10nCoversAll19LanguagesWithZeroForbiddenBrands() {
         XCTAssertEqual(Ag47WidgetL10n.supportedLanguageCodes.count, 19)
         let forbidden = ["AG47", "PLATA", "PRO", "Kodak", "Ilford", "Fujifilm", "Leica", "Braun", "Focomat", "Ricoh", "Polaroid"]

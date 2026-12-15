@@ -1423,7 +1423,7 @@ final class MonochromeEngine: @unchecked Sendable {
     /// - Exact 16px MCU multiples on inner photo, margins, and outer canvas for artifact-free social compression.
     /// Supports all 7 curated exhibition mounts (Museum Mat, Filed Carrier, 35mm Sprocket Film Strip,
     /// Obsidian Dark Mat, Double-Rule Fine Art, Instant Exhibition Plate).
-    private func applyExhibitionMount(
+    func applyExhibitionMount(
         _ image: UIImage,
         ratio: CGFloat,
         toning: PaperToning,
@@ -2180,7 +2180,17 @@ struct MonochromeMetalView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: MTKView, context: Context) {
-        context.coordinator.config = config
+        // Unrelated SwiftUI changes (banners, counters) do not change a static print.
+        // Always honor the first draw, resizing, live frames and texture load retries.
+        let coordinator = context.coordinator
+        if frameBridge == nil, coordinator.frameBridge == nil,
+           let sourceImage, coordinator.lastImage === sourceImage,
+           coordinator.staticTexture != nil, coordinator.config == config,
+           coordinator.lastStaticDrawSize == uiView.drawableSize {
+            return
+        }
+        coordinator.lastStaticDrawSize = nil
+        coordinator.config = config
         if context.coordinator.frameBridge !== frameBridge {
             context.coordinator.frameBridge?.detach(uiView)
             context.coordinator.frameBridge = frameBridge
@@ -2189,8 +2199,13 @@ struct MonochromeMetalView: UIViewRepresentable {
         if let frameBridge {
             frameBridge.attach(uiView)
             context.coordinator.staticTexture = nil
+        } else if sourceImage == nil {
+            // An asynchronous source change must not show the previous photo.
+            coordinator.lastImage = nil
+            coordinator.staticTexture = nil
         } else if let img = sourceImage, (context.coordinator.lastImage !== img || context.coordinator.staticTexture == nil) {
             context.coordinator.lastImage = img
+            context.coordinator.staticTexture = nil
             let maxEdge = OpticalPreferences.shared.effectivePerformanceTier.darkroomPreviewMaxEdge
             if let pair = MonochromeEngine.shared.makeTexture(from: img, maxLongEdge: maxEdge) {
                 context.coordinator.staticTexture = pair.0
@@ -2213,6 +2228,7 @@ struct MonochromeMetalView: UIViewRepresentable {
         var staticTexture: MTLTexture?
         var staticIsDisplayP3: Bool = false
         weak var lastImage: UIImage?
+        var lastStaticDrawSize: CGSize?
         var frameBridge: LiveFrameBridge?
         let scratch = MonochromePassScratch()
 
@@ -2247,7 +2263,7 @@ struct MonochromeMetalView: UIViewRepresentable {
             }
 
             if let tex = activeTex {
-                MonochromeEngine.shared.encodePipeline(
+                let encoded = MonochromeEngine.shared.encodePipeline(
                     commandBuffer: cmdBuf,
                     finalPass: pass,
                     sourceTexture: tex,
@@ -2257,6 +2273,7 @@ struct MonochromeMetalView: UIViewRepresentable {
                     scratch: scratch,
                     isLivePreview: (frameBridge != nil)
                 )
+                lastStaticDrawSize = encoded && frameBridge == nil ? view.drawableSize : nil
             } else if let enc = cmdBuf.makeRenderCommandEncoder(descriptor: pass) {
                 enc.endEncoding()
             }

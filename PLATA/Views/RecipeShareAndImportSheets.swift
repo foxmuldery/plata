@@ -21,9 +21,11 @@ struct RecipeShareSheet: View {
 
     @State private var recipeName: String
     @State private var renderedCard: UIImage?
+    @State private var hasStartedPreviewRender = false
     @State private var toastMessage: String?
     @State private var shareItem: ShareableImage?
     @State private var writingCard: (signature: String, image: UIImage)?
+    @State private var renderingExportSignature: String?
     @State private var cardExportCache = PrintExportIdempotencyCache<UIImage>()
 
     init(
@@ -73,9 +75,6 @@ struct RecipeShareSheet: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 12)
                             .cncRecessedWell(cornerRadius: 10)
-                            .onChange(of: recipeName) { _, _ in
-                                rebuildCardPreview()
-                            }
                     }
 
                     // Live rendered archival recipe card preview
@@ -135,7 +134,7 @@ struct RecipeShareSheet: View {
                             .background(SculptedKeyBackground(cornerRadius: 10))
                         }
                         .buttonStyle(MachinedButtonStyle())
-                        .disabled(writingCard != nil)
+                        .disabled(writingCard != nil || renderingExportSignature != nil)
 
                         Button {
                             let code = RecipeShareCodec.encodeShortCode(currentPayload)
@@ -173,7 +172,10 @@ struct RecipeShareSheet: View {
                         .cncRecessedWell(cornerRadius: 10)
                     }
                     .buttonStyle(.plain)
-                    .disabled(writingCard != nil && writingCard?.signature != currentCardSignature)
+                    .disabled(
+                        renderingExportSignature != nil
+                            || (writingCard != nil && writingCard?.signature != currentCardSignature)
+                    )
 
                     if let toastMessage {
                         Text(toastMessage)
@@ -195,8 +197,9 @@ struct RecipeShareSheet: View {
                         .foregroundStyle(PlataColors.satinSilverLight)
                 }
             }
-            .onAppear {
-                rebuildCardPreview()
+            .task(id: currentCardSignature) {
+                let signature = currentCardSignature
+                await rebuildCardPreview(for: signature)
             }
             .sheet(item: $shareItem) { item in
                 ActivityShareController(items: [item.image])
@@ -206,15 +209,34 @@ struct RecipeShareSheet: View {
         .preferredColorScheme(.dark)
     }
 
-    private func rebuildCardPreview() {
+    private func rebuildCardPreview(for signature: String) async {
         let payload = currentPayload
         let thumb = previewPrint
-        renderedCard = DarkroomRecipeCardRenderer.renderCard(
-            payload: payload,
-            previewPrint: thumb,
-            cardWidth: 720,
-            cardHeight: 960
-        )
+        let shouldDebounce = hasStartedPreviewRender
+        hasStartedPreviewRender = true
+        if shouldDebounce {
+            do {
+                // Coalesce rapid title edits while keeping the initial preview immediate.
+                try await Task.sleep(nanoseconds: 140_000_000)
+            } catch {
+                return
+            }
+        }
+        guard !Task.isCancelled else { return }
+
+        let card = await Task.detached(priority: .userInitiated) {
+            DarkroomRecipeCardRenderer.renderCard(
+                payload: payload,
+                previewPrint: thumb,
+                cardWidth: 720,
+                cardHeight: 960
+            )
+        }.value
+
+        // Detached rendering cannot be stopped mid-draw; never let a stale task replace the
+        // preview for a newer title or recipe snapshot.
+        guard !Task.isCancelled, currentCardSignature == signature else { return }
+        renderedCard = card
     }
 
     private func exportCard(sharing: Bool) {
@@ -227,14 +249,28 @@ struct RecipeShareSheet: View {
             shareItem = ShareableImage(image: cached)
             return
         }
+        guard renderingExportSignature == nil else { return }
+
         let payload = currentPayload
-        let card = DarkroomRecipeCardRenderer.renderCard(payload: payload, previewPrint: previewPrint)
+        let thumb = previewPrint
         let meta = PrintExportMetadata(stockCode: payload.displayTitle, filterCode: activeFilter.rawValue,
                                        toningCode: params.toning.rawValue, preset: .social1440)
-        writingCard = (sig, card)
-        if sharing { shareItem = ShareableImage(image: card) }
+        renderingExportSignature = sig
         Task { @MainActor in
-            defer { writingCard = nil }
+            defer {
+                if renderingExportSignature == sig { renderingExportSignature = nil }
+                if writingCard?.signature == sig { writingCard = nil }
+            }
+
+            let card = await Task.detached(priority: .userInitiated) {
+                DarkroomRecipeCardRenderer.renderCard(payload: payload, previewPrint: thumb)
+            }.value
+            guard !Task.isCancelled else { return }
+            guard renderingExportSignature == sig else { return }
+
+            renderingExportSignature = nil
+            writingCard = (sig, card)
+            if sharing { shareItem = ShareableImage(image: card) }
             do {
                 try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
                 cardExportCache.recordExport(signature: sig, artifact: card, savedToGallery: true)

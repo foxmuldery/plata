@@ -3011,7 +3011,7 @@ private fun PlataAppRoot(
                     val snapshotPreset = exportPreset
                     val snapshotRecipe = selectedRecipe
                     scope.launch {
-                        delay(420)
+                        // Start rendering while the exposure feedback is visible.
                         val result = withContext(Dispatchers.IO) {
                             runCatching {
                                 val res = if (retryCard) checkNotNull(cached) else PlataOffscreenExporter.renderAndExportPrint(

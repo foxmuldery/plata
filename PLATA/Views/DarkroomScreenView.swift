@@ -205,6 +205,15 @@ struct DarkroomScreenView: View {
     @State var format: EaselFormat
     @State private var params: DarkroomRecipeParams
     @State private var activeNegativeIndex: Int = 0
+    @State private var navigationCache = NegativeNavigationCache()
+
+    private var neighboringFiles: [URL] {
+        let entries = negativeVault.negatives
+        return [activeNegativeIndex + 1, activeNegativeIndex - 1].compactMap { index in
+            guard entries.indices.contains(index) else { return nil }
+            return negativeVault.imageFileURL(for: entries[index])
+        }
+    }
     @State private var negativeRevision: Int = 0
 
     @State private var activeKey: DarkroomDialKey = .shadows
@@ -518,7 +527,14 @@ struct DarkroomScreenView: View {
                 }
             }
         }
+        .task(id: neighboringFiles) {
+            await navigationCache.warm(neighboringFiles)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            navigationCache.clear()
+        }
         .onDisappear {
+            navigationCache.clear()
             AppReviewPrompter.shared.cancelPendingPrompt()
             importTask?.cancel()
             importTask = nil
@@ -2777,7 +2793,8 @@ struct DarkroomScreenView: View {
             return
         }
         let target = negativeVault.negatives[nextIdx]
-        guard let loaded = negativeVault.loadImage(for: target) else {
+        let file = negativeVault.imageFileURL(for: target)
+        guard let loaded = navigationCache.take(file) ?? negativeVault.loadImage(for: target) else {
             showStatus(l10n.tr("底片读取失败或文件超限"))
             return
         }
@@ -3060,7 +3077,9 @@ struct DarkroomScreenView: View {
             let payload = PlataRecipePayload(name: cardTitle,
                 baseStockId: snapshotStock.isCustom ? PlataRecipePayload.inferBaseStockId(from: snapshotParams) : snapshotStock.id,
                 filter: snapshotFilter, params: snapshotParams)
-            let card = DarkroomRecipeCardRenderer.renderCard(payload: payload, previewPrint: printImg, cardWidth: 1440, cardHeight: 1920)
+            let card = await Task.detached(priority: .userInitiated) {
+                DarkroomRecipeCardRenderer.renderCard(payload: payload, previewPrint: printImg)
+            }.value
             let meta = PrintExportMetadata(stockCode: snapshotStockCode + " RECIPE", filterCode: snapshotFilter.rawValue,
                                            toningCode: snapshotParams.toning.rawValue, preset: .social1440)
             do {
@@ -3118,18 +3137,7 @@ struct DarkroomScreenView: View {
         }
 
         let started = CFAbsoluteTimeGetCurrent()
-        try? await Task.sleep(nanoseconds: 520_000_000)
-
-        withAnimation(.easeOut(duration: 0.24)) {
-            enlargerLampFlare = 0.28
-        }
-        if !reduceMotion {
-            developingVeilOpacity = 0.22
-            withAnimation(.easeOut(duration: 0.42)) {
-                developingVeilOpacity = 0.0
-            }
-        }
-
+        // Start work with the lamp. Clear the developing veil when the print is ready.
         let config = MonochromeRenderConfig(
             params: snapshotParams,
             filter: snapshotFilter,
@@ -3154,6 +3162,16 @@ struct DarkroomScreenView: View {
                 cropTransform: snapshotCrop
             )
         }.value
+
+        withAnimation(.easeOut(duration: 0.24)) {
+            enlargerLampFlare = 0.28
+        }
+        if !reduceMotion {
+            developingVeilOpacity = 0.22
+            withAnimation(.easeOut(duration: 0.42)) {
+                developingVeilOpacity = 0.0
+            }
+        }
 
         guard let printImg else {
             LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom offscreen renderFinalPrint returned nil")

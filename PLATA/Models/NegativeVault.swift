@@ -99,6 +99,51 @@ struct DarkroomNegative: Identifiable, Codable, Equatable, Sendable {
     let capturedFormat: EaselFormat
 }
 
+/// A darkroom session may warm the two neighbors of the selected file.
+/// Cache the original UIImage, never a scaled preview used for editing or export.
+@MainActor
+final class NegativeNavigationCache {
+    private let images = NSCache<NSURL, UIImage>()
+    private var revision = 0
+
+    init() {
+        let classic = DevicePerformanceTier.currentThermalAware == .classic
+        images.countLimit = classic ? 1 : 2
+        images.totalCostLimit = images.countLimit * 50 * 1024 * 1024
+    }
+
+    func warm(_ urls: [URL]) async {
+        revision &+= 1
+        let request = revision
+        // Debounce flicks. A cancelled job must never repopulate a dismissed screen.
+        do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+        for url in urls.prefix(images.countLimit) {
+            guard !Task.isCancelled, request == revision else { return }
+            if images.object(forKey: url as NSURL) != nil { continue }
+            let image = await Task.detached(priority: .utility) {
+                UIImage(contentsOfFile: url.path)
+            }.value
+            guard !Task.isCancelled, request == revision else { return }
+            guard let image, let cg = image.cgImage else { continue }
+            let cost = max(cg.bytesPerRow, cg.width * 4) * cg.height
+            if cost <= images.totalCostLimit {
+                images.setObject(image, forKey: url as NSURL, cost: cost)
+            }
+        }
+    }
+
+    func take(_ url: URL) -> UIImage? {
+        guard let image = images.object(forKey: url as NSURL) else { return nil }
+        images.removeObject(forKey: url as NSURL)
+        return image
+    }
+
+    func clear() {
+        revision &+= 1
+        images.removeAllObjects()
+    }
+}
+
 enum NegativeVaultHealthState: Equatable, Sendable {
     case healthy
     case corruptIndexPreserved(String)

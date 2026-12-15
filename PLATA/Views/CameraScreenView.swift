@@ -327,7 +327,10 @@ struct CameraScreenView: View {
         .ignoresSafeArea(edges: isLandscapeLayout ? [.horizontal, .bottom] : [])
         .fullScreenCover(isPresented: $showFilmCatalog) {
             FilmCatalogSheet(
-                userLatestPhoto: latestOriginalForEditing(),
+                userLatestPhoto: latestThumb,
+                userLatestPhotoURL: latestThumb == nil
+                    ? negativeVault.latestNegative.map { negativeVault.imageFileURL(for: $0) }
+                    : nil,
                 initialStockId: recipeStore.selectedStockId,
                 activeFilter: activeFilter,
                 initialFocus: catalogInitialFocus,

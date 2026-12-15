@@ -716,8 +716,7 @@ struct Ag47FeatureShowcaseSheet: View {
     @State private var renderedFilmThumbs: [String: UIImage] = [:]
     @State private var renderedFilterThumbs: [OpticalColorFilter: UIImage] = [:]
     @State private var renderedToneThumbs: [PaperToning: UIImage] = [:]
-    @State private var renderedMountThumbs: [PrintMatStyle: UIImage] = [:]
-    @State private var renderedPlaqueCompare: (withBrand: UIImage, clean: UIImage)? = nil
+    @State private var mounts: MountShowcase?
     @State private var renderedRecipeCard: UIImage? = nil
     @State private var renderedPrintThumb: UIImage? = nil
 
@@ -1006,15 +1005,13 @@ struct Ag47FeatureShowcaseSheet: View {
     // MARK: - 3. 5 Gallery Mounts + Brand Plaque ON/OFF Comparison
 
     private var galleryMountsContent: some View {
-        let proMats: [PrintMatStyle] = [.filedCarrier, .filmStrip, .obsidianMat, .doubleRule, .instantPlate]
-
-        return VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 16) {
             sectionHeader(l10n.tr("5 款 Ag47+ 博物馆展陈装裱"))
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(proMats) { mat in
+                ForEach(MountShowcase.styles) { mat in
                     VStack(spacing: 5) {
-                        if let img = renderedMountThumbs[mat] {
+                        if let img = mounts?.thumbnails[mat] {
                             Image(uiImage: img)
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
@@ -1044,8 +1041,8 @@ struct Ag47FeatureShowcaseSheet: View {
             sectionHeader(l10n.tr("边框个人署名与隐藏落款对比（满幅原图始终无水印）"))
 
             HStack(spacing: 10) {
-                plaqueCompareCard(image: renderedPlaqueCompare?.withBrand, title: l10n.tr("免费版 · 保留 • Ag47 落款"))
-                plaqueCompareCard(image: renderedPlaqueCompare?.clean, title: l10n.tr("Ag47+ · 添加个人署名 / 隐藏落款"))
+                plaqueCompareCard(image: mounts?.withBrand, title: l10n.tr("免费版 · 保留 • Ag47 落款"))
+                plaqueCompareCard(image: mounts?.clean, title: l10n.tr("Ag47+ · 添加个人署名 / 隐藏落款"))
             }
         }
     }
@@ -1146,16 +1143,22 @@ struct Ag47FeatureShowcaseSheet: View {
     @MainActor
     private func renderShowcaseAssets() async {
         let day = UIImage(named: "SampleReferencePhoto") ?? PlataStarterPhoto.create()
-        let night = UIImage(named: "SampleNightReferencePhoto") ?? day
-        let engine = MonochromeEngine.shared
+        func preview(_ source: UIImage, _ config: MonochromeRenderConfig, edge: Int = 440) async -> UIImage? {
+            guard !Task.isCancelled else { return nil }
+            let image = await Task.detached(priority: .userInitiated) {
+                MonochromeEngine.shared.renderFinalPrint(source: source, format: .threeFour, config: config, longEdge: edge)
+            }.value
+            return Task.isCancelled ? nil : image
+        }
 
         switch kind {
         case .filmsAndFilters:
+            let night = UIImage(named: "SampleNightReferencePhoto") ?? day
             let proStocks = FilmStock.builtInStocks.filter { !StoreManager.freeBuiltInStockIds.contains($0.id) }
             for stock in proStocks {
                 if renderedFilmThumbs[stock.id] == nil {
                     let cfg = MonochromeRenderConfig(params: stock.params, filter: .off, grainSeed: 19.0)
-                    if let img = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 440) {
+                    if let img = await preview(day, cfg) {
                         renderedFilmThumbs[stock.id] = img
                     }
                 }
@@ -1164,7 +1167,7 @@ struct Ag47FeatureShowcaseSheet: View {
             for (flt, src) in [(OpticalColorFilter.r25, day), (.bm, night), (.st, night)] {
                 if renderedFilterThumbs[flt] == nil {
                     let cfg = MonochromeRenderConfig(params: baseStock.params, filter: flt, grainSeed: 23.0)
-                    if let img = engine.renderFinalPrint(source: src, format: .threeFour, config: cfg, longEdge: 440) {
+                    if let img = await preview(src, cfg) {
                         renderedFilterThumbs[flt] = img
                     }
                 }
@@ -1179,63 +1182,24 @@ struct Ag47FeatureShowcaseSheet: View {
                     if tone == .selenium { p.grade = 1.2; p.shadows = -0.8 }
                     if tone == .warm { p.highlights = 0.6; p.shadows = 0.5 }
                     let cfg = MonochromeRenderConfig(params: p, filter: .off, grainSeed: 29.0)
-                    if let img = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 440) {
+                    if let img = await preview(day, cfg) {
                         renderedToneThumbs[tone] = img
                     }
                 }
             }
 
         case .galleryMounts:
-            let baseStock = FilmStock.builtInStocks.first(where: { $0.id == "street_400" }) ?? FilmStock.builtInStocks[0]
-            let plaque = ExhibitionPlaqueSpec(
-                showFilmInfo: true,
-                showTonalSwatches: true,
-                showBrandStamp: true,
-                artistNote: "",
-                stockCode: baseStock.code,
-                filterCode: "UV",
-                toningCode: "SILVER",
-                paramsReadout: "",
-                dateStamp: "2026.12.10"
-            )
-            for mat in [PrintMatStyle.filedCarrier, .filmStrip, .obsidianMat, .doubleRule, .instantPlate] {
-                if renderedMountThumbs[mat] == nil {
-                    var p = baseStock.params
-                    p.matStyle = mat
-                    p.addDarkroomBorder = (mat != .fullBleed)
-                    let cfg = MonochromeRenderConfig(params: p, filter: .off, grainSeed: 31.0)
-                    if let img = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 520, plaque: plaque) {
-                        renderedMountThumbs[mat] = img
-                    }
-                }
-            }
-            if renderedPlaqueCompare == nil {
-                var p = baseStock.params
-                p.matStyle = .museumMat
-                p.addDarkroomBorder = true
-                let cfg = MonochromeRenderConfig(params: p, filter: .off, grainSeed: 31.0)
-                let cleanPlaque = ExhibitionPlaqueSpec(
-                    showFilmInfo: true,
-                    showTonalSwatches: true,
-                    showBrandStamp: false,
-                    artistNote: "EDITION 01/10",
-                    stockCode: baseStock.code,
-                    filterCode: "UV",
-                    toningCode: "SILVER",
-                    paramsReadout: "",
-                    dateStamp: "2026.12.10"
-                )
-                if let imgA = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 520, plaque: plaque),
-                   let imgB = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 520, plaque: cleanPlaque) {
-                    renderedPlaqueCompare = (imgA, imgB)
-                }
-            }
+            guard mounts == nil else { return }
+            let result = await Task.detached(priority: .userInitiated) {
+                MountShowcase(source: day)
+            }.value
+            if !Task.isCancelled { mounts = result }
 
         case .recipeCard:
             let baseStock = FilmStock.builtInStocks.first(where: { $0.id == "infra_400" }) ?? FilmStock.builtInStocks[0]
             let cfg = MonochromeRenderConfig(params: baseStock.params, filter: .off, grainSeed: 37.0)
             if renderedPrintThumb == nil {
-                renderedPrintThumb = engine.renderFinalPrint(source: day, format: .threeFour, config: cfg, longEdge: 540)
+                renderedPrintThumb = await preview(day, cfg, edge: 540)
             }
             if renderedRecipeCard == nil {
                 let payload = PlataRecipePayload(
@@ -1244,11 +1208,48 @@ struct Ag47FeatureShowcaseSheet: View {
                     filter: .off,
                     params: baseStock.params
                 )
-                renderedRecipeCard = DarkroomRecipeCardRenderer.renderCard(
-                    payload: payload,
-                    previewPrint: renderedPrintThumb ?? day
-                )
+                guard !Task.isCancelled else { return }
+                let print = renderedPrintThumb ?? day
+                let card = await Task.detached(priority: .userInitiated) {
+                    DarkroomRecipeCardRenderer.renderCard(payload: payload, previewPrint: print)
+                }.value
+                if !Task.isCancelled { renderedRecipeCard = card }
             }
         }
+    }
+}
+
+/// The seven examples differ only in their paper and plaque. Keep the shared
+/// full-bleed image local so reopening a showcase never reuses another recipe.
+struct MountShowcase: Sendable {
+    static let styles: [PrintMatStyle] = [.filedCarrier, .filmStrip, .obsidianMat, .doubleRule, .instantPlate]
+    let thumbnails: [PrintMatStyle: UIImage]
+    let withBrand: UIImage
+    let clean: UIImage
+
+    init?(source: UIImage) {
+        let stock = FilmStock.builtInStocks.first { $0.id == "street_400" } ?? FilmStock.builtInStocks[0]
+        var params = stock.params
+        params.matStyle = .fullBleed
+        params.addDarkroomBorder = false
+        let config = MonochromeRenderConfig(params: params, filter: .off, grainSeed: 31)
+        let engine = MonochromeEngine.shared
+        guard let print = engine.renderFinalPrint(source: source, format: .threeFour, config: config, longEdge: 520) else {
+            return nil
+        }
+        let plaque = ExhibitionPlaqueSpec(
+            showFilmInfo: true, showTonalSwatches: true, showBrandStamp: true,
+            stockCode: stock.code, filterCode: "UV", toningCode: "SILVER", dateStamp: "2026.12.10"
+        )
+        func mount(_ style: PrintMatStyle, _ spec: ExhibitionPlaqueSpec) -> UIImage {
+            engine.applyExhibitionMount(print, ratio: EaselFormat.threeFour.ratio, toning: params.toning,
+                                        matStyle: style, plaque: spec)
+        }
+        thumbnails = Dictionary(uniqueKeysWithValues: Self.styles.map { ($0, mount($0, plaque)) })
+        withBrand = mount(.museumMat, plaque)
+        var custom = plaque
+        custom.showBrandStamp = false
+        custom.artistNote = "EDITION 01/10"
+        clean = mount(.museumMat, custom)
     }
 }

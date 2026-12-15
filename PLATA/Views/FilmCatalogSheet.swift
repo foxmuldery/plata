@@ -25,7 +25,7 @@ enum CatalogCompareBaseline: String, CaseIterable, Identifiable {
     }
 }
 
-enum CatalogPreviewSource: String, CaseIterable, Identifiable {
+enum CatalogPreviewSource: String, CaseIterable, Identifiable, Sendable {
     case daylight = "日景"
     case night    = "夜景"
     case myShot   = "底片"
@@ -34,6 +34,22 @@ enum CatalogPreviewSource: String, CaseIterable, Identifiable {
 
     var localizedLabel: String {
         PlataL10n.translate(rawValue)
+    }
+
+    static func initial(defaultToUserPhoto: Bool, hasUserPhoto: Bool, filter: OpticalColorFilter) -> CatalogPreviewSource {
+        if defaultToUserPhoto && hasUserPhoto { return .myShot }
+        return filter.prefersNightSample ? .night : .daylight
+    }
+
+    static func available(hasUserPhoto: Bool) -> [CatalogPreviewSource] {
+        hasUserPhoto ? [.daylight, .night, .myShot] : [.daylight, .night]
+    }
+
+    static func autoSwitching(from current: CatalogPreviewSource, for filter: OpticalColorFilter) -> CatalogPreviewSource {
+        guard current != .myShot else { return current }
+        if filter.prefersNightSample && current == .daylight { return .night }
+        if !filter.prefersNightSample && filter != .off && current == .night { return .daylight }
+        return current
     }
 }
 
@@ -121,6 +137,73 @@ final class FilmBoxThumbnailCache: @unchecked Sendable {
     }
 }
 
+enum FilmCatalogPreviewImageLoader {
+    // NSCache synchronizes access. Only immutable thumbnails are shared between tasks.
+    private final class PreviewCache: NSCache<NSString, UIImage>, @unchecked Sendable {}
+    private static let cache: PreviewCache = {
+        let cache = PreviewCache()
+        cache.countLimit = 8
+        cache.totalCostLimit = 40 * 1024 * 1024
+        return cache
+    }()
+
+    static func load(
+        mode: CatalogPreviewSource,
+        userImage: UIImage?,
+        userURL: URL?,
+        maxLongEdge: CGFloat
+    ) -> UIImage? {
+        let maxPixel = max(1, Int(maxLongEdge.rounded()))
+        switch mode {
+        case .daylight:
+            return cached(key: "asset:SampleReferencePhoto:\(maxPixel)") {
+                let source = UIImage(named: "SampleReferencePhoto") ?? PlataStarterPhoto.create()
+                return downsample(source, maxLongEdge: maxLongEdge)
+            }
+        case .night:
+            return cached(key: "asset:SampleNightReferencePhoto:\(maxPixel)") {
+                let source = UIImage(named: "SampleNightReferencePhoto")
+                    ?? UIImage(named: "SampleReferencePhoto") ?? PlataStarterPhoto.create()
+                return downsample(source, maxLongEdge: maxLongEdge)
+            }
+        case .myShot:
+            if let userImage {
+                return downsample(userImage, maxLongEdge: maxLongEdge)
+            }
+            guard let userURL else { return nil }
+            return cached(key: "file:\(userURL.standardizedFileURL.path):\(maxPixel)") {
+                CameraMiniThumbnail.makeFastMiniThumb(fileAt: userURL, maxEdge: maxPixel)
+            }
+        }
+    }
+
+    static func downsample(_ source: UIImage, maxLongEdge: CGFloat) -> UIImage {
+        let width = source.size.width * source.scale
+        let height = source.size.height * source.scale
+        let longest = max(width, height)
+        guard longest > maxLongEdge, longest > 0 else { return source }
+        let scale = maxLongEdge / longest
+        let target = CGSize(
+            width: max(1, (width * scale).rounded()),
+            height: max(1, (height * scale).rounded())
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            source.draw(in: CGRect(origin: .zero, size: target))
+        }
+    }
+
+    private static func cached(key: String, create: () -> UIImage?) -> UIImage? {
+        let cacheKey = key as NSString
+        if let image = cache.object(forKey: cacheKey) { return image }
+        guard let image = create() else { return nil }
+        let cost = Int(max(image.size.width * image.scale, 1) * max(image.size.height * image.scale, 1) * 4)
+        cache.setObject(image, forKey: cacheKey, cost: cost)
+        return image
+    }
+}
+
 private struct CabinetDropZoneKey: PreferenceKey {
     static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
@@ -145,7 +228,9 @@ struct FilmCatalogSheet: View {
     @State private var paywallContext: Ag47PaywallContext? = nil
 
     let userLatestPhoto: UIImage?
+    let userLatestPhotoURL: URL?
     let activeFilter: OpticalColorFilter
+    private let previewMaxEdge: CGFloat
     let initialFocus: CatalogInitialFocus
     let defaultToUserPhoto: Bool
     let onSelectStock: (FilmStock) -> Void
@@ -167,9 +252,14 @@ struct FilmCatalogSheet: View {
     @State private var splitRatio: CGFloat = 0.50
     @State private var dragStartRatio: CGFloat?
     @State private var didHitCenterDetent: Bool = true
-    @State private var daylightPreviewImage: UIImage
-    @State private var nightPreviewImage: UIImage
-    @State private var userPreviewImage: UIImage?
+    private struct PreviewKey: Equatable {
+        let mode: CatalogPreviewSource
+        let maxEdge: CGFloat
+        let photo: ObjectIdentifier?
+        let file: URL?
+    }
+    @State private var previews: [CatalogPreviewSource: (key: PreviewKey, image: UIImage)] = [:]
+    @State private var unavailableFile: URL?
     @State private var metalRefreshToken: Int = 0
     @State private var showRecipeImportSheet: Bool = false
 
@@ -183,6 +273,7 @@ struct FilmCatalogSheet: View {
 
     init(
         userLatestPhoto: UIImage?,
+        userLatestPhotoURL: URL? = nil,
         initialStockId: String,
         activeFilter: OpticalColorFilter,
         initialFocus: CatalogInitialFocus = .film,
@@ -192,12 +283,15 @@ struct FilmCatalogSheet: View {
         onSelectFilter: ((OpticalColorFilter) -> Void)? = nil
     ) {
         self.userLatestPhoto = userLatestPhoto
+        self.userLatestPhotoURL = userLatestPhotoURL
         self.activeFilter = activeFilter
         self.initialFocus = initialFocus
         self.defaultToUserPhoto = defaultToUserPhoto
         self.onSelectStock = onSelectStock
         self.onSelectFilter = onSelectFilter
         let startFilter = initialFilter ?? activeFilter
+        let hasUserPhoto = userLatestPhoto != nil || userLatestPhotoURL != nil
+        previewMaxEdge = OpticalPreferences.shared.effectivePerformanceTier.catalogPreviewMaxEdge
         _candidateStockId = State(initialValue: initialStockId)
         #if DEBUG
         if let detailId = ProcessInfo.processInfo.environment["PLATA_LAUNCH_DETAIL_STOCK"], !detailId.isEmpty {
@@ -211,33 +305,55 @@ struct FilmCatalogSheet: View {
         _isFilmSectionExpanded = State(initialValue: initialFocus == .film)
         _compareBaseline = State(initialValue: initialFocus == .filter ? .bareLens : .neutral)
 
-        let previewMaxEdge = OpticalPreferences.shared.effectivePerformanceTier.catalogPreviewMaxEdge
-        let day = UIImage(named: "SampleReferencePhoto") ?? PlataStarterPhoto.create()
-        let night = UIImage(named: "SampleNightReferencePhoto") ?? day
-        _daylightPreviewImage = State(initialValue: Self.makeFastPreviewImage(day, maxLongEdge: previewMaxEdge))
-        _nightPreviewImage = State(initialValue: Self.makeFastPreviewImage(night, maxLongEdge: previewMaxEdge))
-        _userPreviewImage = State(initialValue: userLatestPhoto.map { Self.makeFastPreviewImage($0, maxLongEdge: previewMaxEdge) })
-
-        if defaultToUserPhoto && userLatestPhoto != nil {
-            _previewSourceMode = State(initialValue: .myShot)
-        } else {
-            _previewSourceMode = State(initialValue: startFilter.prefersNightSample ? .night : .daylight)
-        }
+        _previewSourceMode = State(initialValue: CatalogPreviewSource.initial(
+            defaultToUserPhoto: defaultToUserPhoto,
+            hasUserPhoto: hasUserPhoto,
+            filter: startFilter
+        ))
     }
 
-    private var activePreviewImage: UIImage {
-        switch previewSourceMode {
-        case .daylight:
-            return daylightPreviewImage
-        case .night:
-            return nightPreviewImage
-        case .myShot:
-            return userPreviewImage ?? daylightPreviewImage
-        }
+    private var previewKey: PreviewKey {
+        let isUser = previewSourceMode == .myShot
+        return PreviewKey(mode: previewSourceMode, maxEdge: previewMaxEdge,
+                          photo: isUser ? userLatestPhoto.map(ObjectIdentifier.init) : nil,
+                          file: isUser ? userLatestPhotoURL : nil)
+    }
+
+    private var activePreviewImage: UIImage? {
+        guard let entry = previews[previewSourceMode], entry.key == previewKey else { return nil }
+        return entry.image
+    }
+
+    private var hasUserPreviewSource: Bool {
+        userLatestPhoto != nil || (userLatestPhotoURL != nil && userLatestPhotoURL != unavailableFile)
     }
 
     private var availablePreviewSources: [CatalogPreviewSource] {
-        userPreviewImage != nil ? [.daylight, .night, .myShot] : [.daylight, .night]
+        CatalogPreviewSource.available(hasUserPhoto: hasUserPreviewSource)
+    }
+
+    @MainActor
+    private func loadPreview(for key: PreviewKey) async {
+        guard activePreviewImage == nil, !Task.isCancelled else { return }
+        let mode = key.mode
+        let userImage = userLatestPhoto
+        let userURL = userLatestPhotoURL
+        let maxEdge = previewMaxEdge
+        let preview = await Task.detached(priority: .userInitiated) {
+            FilmCatalogPreviewImageLoader.load(
+                mode: mode,
+                userImage: userImage,
+                userURL: userURL,
+                maxLongEdge: maxEdge
+            )
+        }.value
+        guard !Task.isCancelled, key == previewKey else { return }
+        if let preview {
+            previews[mode] = (key, preview)
+        } else if mode == .myShot {
+            unavailableFile = userURL
+            previewSourceMode = candidateFilter.prefersNightSample ? .night : .daylight
+        }
     }
 
     private var candidateStock: FilmStock {
@@ -319,13 +435,7 @@ struct FilmCatalogSheet: View {
         withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
             candidateFilter = chosen
             didUserOverrideFilter = true
-            if previewSourceMode != .myShot {
-                if chosen.prefersNightSample && previewSourceMode == .daylight {
-                    previewSourceMode = .night
-                } else if !chosen.prefersNightSample && chosen != .off && previewSourceMode == .night {
-                    previewSourceMode = .daylight
-                }
-            }
+            previewSourceMode = CatalogPreviewSource.autoSwitching(from: previewSourceMode, for: chosen)
         }
         metalRefreshToken += 1
     }
@@ -467,6 +577,9 @@ struct FilmCatalogSheet: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                 metalRefreshToken += 1
             }
+        }
+        .task(id: previewKey) { [previewKey] in
+            await loadPreview(for: previewKey)
         }
         .onDisappear {
             draggingStock = nil
@@ -1812,20 +1925,7 @@ struct FilmCatalogSheet: View {
         }
     }
 
-    private static func makeFastPreviewImage(_ source: UIImage, maxLongEdge: CGFloat) -> UIImage {
-        let w = source.size.width * source.scale
-        let h = source.size.height * source.scale
-        let longest = max(w, h)
-        guard longest > maxLongEdge, longest > 0 else { return source }
-        let ratio = maxLongEdge / longest
-        let target = CGSize(width: max(1, (w * ratio).rounded()), height: max(1, (h * ratio).rounded()))
-        let fmt = UIGraphicsImageRendererFormat()
-        fmt.scale = 1.0
-        let renderer = UIGraphicsImageRenderer(size: target, format: fmt)
-        return renderer.image { _ in
-            source.draw(in: CGRect(origin: .zero, size: target))
-        }
-    }
+
 }
 
 /// Proposal D: Photorealistic True-RGBA Translucent Standing 3/4 CNC Optical Glass Filter Disc

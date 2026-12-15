@@ -64,6 +64,7 @@ import com.plata.darkroom.model.tr
 import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.theme.PlataColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.pow
@@ -97,6 +98,9 @@ fun RecipeShareSheet(
     }
 
     LaunchedEffect(payload, previewPrint) {
+        // Keep the first render immediate. New keystrokes cancel a pending preview,
+        // while save/share below always use the current payload.
+        if (cardPreview != null) delay(120)
         val rendered = withContext(Dispatchers.Default) {
             DarkroomRecipeCardRenderer.renderCard(
                 payload = payload,

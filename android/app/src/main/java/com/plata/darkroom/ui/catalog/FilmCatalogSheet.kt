@@ -190,13 +190,6 @@ fun FilmCatalogSheet(
     val appContext = LocalContext.current.applicationContext
     val density = LocalDensity.current
 
-    val nightSamplePhoto = remember(appContext) {
-        runCatching {
-            val opts = BitmapFactory.Options().apply { inSampleSize = 1 }
-            BitmapFactory.decodeResource(appContext.resources, R.drawable.sample_night_reference, opts)
-        }.getOrNull() ?: samplePhoto
-    }
-
     // Pre-warm all box art thumbnails on background IO thread for 60fps shelf scrolling
     LaunchedEffect(recipes) {
         withContext(Dispatchers.IO) {
@@ -229,6 +222,17 @@ fun FilmCatalogSheet(
                 else -> CatalogSceneMode.DAYLIGHT
             }
         )
+    }
+    // Decode once per open catalog, only if the night scene is requested.
+    var nightSamplePhoto by remember(appContext) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(appContext, sceneMode) {
+        if (sceneMode == CatalogSceneMode.NIGHT && nightSamplePhoto == null) {
+            nightSamplePhoto = withContext(Dispatchers.IO) {
+                runCatching {
+                    BitmapFactory.decodeResource(appContext.resources, R.drawable.sample_night_reference)
+                }.getOrNull()
+            }
+        }
     }
     var baselineMode by remember(initialFocus) {
         mutableStateOf(

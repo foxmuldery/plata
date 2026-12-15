@@ -134,6 +134,8 @@ struct PlataRecipePayload: Codable, Equatable, Sendable, Identifiable {
 }
 
 enum RecipeShareCodec {
+    private static let qrRenderContext = CIContext(options: [.useSoftwareRenderer: false])
+
     enum CodecError: LocalizedError {
         case invalidPayload
         case unsupportedVersion(Int)
@@ -233,8 +235,7 @@ enum RecipeShareCodec {
         guard extent.width > 0, extent.height > 0 else { return nil }
         let scale = max(1.0, floor(size / max(extent.width, extent.height)))
         let transformed = output.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let ctx = CIContext(options: [.useSoftwareRenderer: false])
-        guard let cg = ctx.createCGImage(transformed, from: transformed.extent) else { return nil }
+        guard let cg = qrRenderContext.createCGImage(transformed, from: transformed.extent) else { return nil }
         return UIImage(cgImage: cg)
     }
 
@@ -318,18 +319,27 @@ enum DarkroomRecipeCardRenderer {
         let params = payload.toDarkroomParams()
         let baseStock = payload.resolvedBaseStock
         let filter = payload.resolvedFilter
-        let qrImage = RecipeShareCodec.generateQRCodeImage(for: payload, size: 360)
 
         return renderer.image { ctx in
             let cg = ctx.cgContext
-            let w = size.width
-            let h = size.height
+            let designSize = CGSize(width: 1440, height: 1920)
+            let scale = min(size.width / designSize.width, size.height / designSize.height)
+            let offsetX = (size.width - designSize.width * scale) * 0.5
+            let offsetY = (size.height - designSize.height * scale) * 0.5
+
+            // All card elements use the same 1440×1920 design coordinates; smaller previews
+            // are a uniform downscale of that composition rather than a clipped full-size layout.
+            UIColor(red: 19.0 / 255.0, green: 20.0 / 255.0, blue: 23.0 / 255.0, alpha: 1.0).setFill()
+            cg.fill(CGRect(origin: .zero, size: size))
+            cg.saveGState()
+            cg.translateBy(x: offsetX, y: offsetY)
+            cg.scaleBy(x: scale, y: scale)
+
+            let w = designSize.width
+            let h = designSize.height
             let pad: CGFloat = 88
 
             // 1. Matte anodized charcoal archival plate (#131417)
-            UIColor(red: 19.0 / 255.0, green: 20.0 / 255.0, blue: 23.0 / 255.0, alpha: 1.0).setFill()
-            cg.fill(CGRect(origin: .zero, size: size))
-
             // Subtle machined outer hairline frame
             let outerFrame = CGRect(x: 40, y: 40, width: w - 80, height: h - 80)
             cg.setStrokeColor(UIColor(white: 1.0, alpha: 0.14).cgColor)
@@ -459,8 +469,17 @@ enum DarkroomRecipeCardRenderer {
             UIColor(red: 244.0 / 255.0, green: 242.0 / 255.0, blue: 238.0 / 255.0, alpha: 1.0).setFill()
             cg.fill(qrBox)
 
-            if let qrImage {
-                qrImage.draw(in: qrBox.insetBy(dx: 18, dy: 18))
+            // Draw at whole pixels per module. Fractional scaling blurs dense codes
+            // enough to make some 720px previews unreadable.
+            if let qr = RecipeShareCodec.generateQRCodeImage(for: payload, size: 272 * scale) {
+                let side = min(qr.size.width, qrBox.width * scale)
+                let x = (offsetX + qrBox.midX * scale - side / 2).rounded()
+                let y = (offsetY + qrBox.midY * scale - side / 2).rounded()
+                cg.saveGState()
+                cg.interpolationQuality = .none
+                qr.draw(in: CGRect(x: (x - offsetX) / scale, y: (y - offsetY) / scale,
+                                   width: side / scale, height: side / scale))
+                cg.restoreGState()
             }
 
             let infoX = pad + qrBoxSize + 48
@@ -506,6 +525,7 @@ enum DarkroomRecipeCardRenderer {
                 color: UIColor(white: 0.46, alpha: 1.0),
                 kern: 1.8
             )
+            cg.restoreGState()
         }
     }
 
