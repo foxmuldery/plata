@@ -544,6 +544,40 @@ for path in local_files:
 print(f"==> Hard-verified targetCommitish={actual_commit} and all {len(local_files)} staged draft assets (exact set, size & SHA-256).")
 PY
 
+tos_cp_with_retry() {
+  local src="$1"
+  local dst="$2"
+  local ctype="$3"
+  local cache_ctrl="$4"
+  local base
+  base="$(basename "$src")"
+  local tos_cmd=()
+  if command -v tosutil >/dev/null 2>&1; then
+    tos_cmd=(tosutil cp "$src" "$dst" -acl=public-read -contentType="$ctype" -cacheControl="$cache_ctrl" -conf="$AG47_TOS_CONFIG")
+  else
+    tos_cmd=(ve tosutil cp "$src" "$dst" -acl=public-read -contentType="$ctype" -cacheControl="$cache_ctrl" -conf="$AG47_TOS_CONFIG")
+  fi
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if "${TOS_VE_ENV[@]}" python3 - "${tos_cmd[@]}" <<'PY'
+import subprocess, sys
+try:
+    p = subprocess.run(sys.argv[1:], stdout=subprocess.DEVNULL, timeout=75)
+    sys.exit(p.returncode)
+except subprocess.TimeoutExpired:
+    sys.stderr.write("ERROR: tosutil cp timed out after 75s\n")
+    sys.exit(124)
+PY
+    then
+      return 0
+    fi
+    echo "    [retry ${attempt}/5] TOS upload ${base} failed/stalled; retrying in 3s..." >&2
+    sleep 3
+  done
+  echo "ERROR: TOS upload failed after 5 attempts for ${base}" >&2
+  return 1
+}
+
 if [[ "$IS_PRODUCTION" == "true" ]]; then
   if [[ "$AG47_TOS_SKIP" != "1" ]]; then
     echo "==> [TOS Phase 1] Uploading immutable versioned non-APK assets (.agdelta, manifest, .sig) to tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/${TAG}/ ..."
@@ -563,12 +597,10 @@ if [[ "$IS_PRODUCTION" == "true" ]]; then
         *.json) ctype="application/json; charset=utf-8" ;;
         *.sig) ctype="text/plain; charset=utf-8" ;;
       esac
-      "${TOS_VE_ENV[@]}" ve tosutil cp "$f" \
+      tos_cp_with_retry "$f" \
         "tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/${TAG}/${base}" \
-        -acl=public-read \
-        -contentType="$ctype" \
-        -cacheControl="public, max-age=31536000, immutable" \
-        -conf="$AG47_TOS_CONFIG" >/dev/null
+        "$ctype" \
+        "public, max-age=31536000, immutable"
     done
 
     echo "==> [TOS Phase 1] Hard-verifying immutable TOS HTTPS assets (HTTP 200/206, exact size & SHA-256 of each asset) BEFORE promoting..."
@@ -612,18 +644,14 @@ PY
   if [[ "$AG47_TOS_SKIP" != "1" ]]; then
     echo "==> [TOS Phase 2] Publishing mutable ${TOS_MUTABLE_REL}.sig & ${TOS_MUTABLE_REL} to tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/ ..."
     TOS_VE_ENV=(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY VE_CALLER_TYPE=ai_agent VE_CALLER_NAME=antigravity VE_SKILL_NAME=volcengine-cli)
-    "${TOS_VE_ENV[@]}" ve tosutil cp "$MANIFEST_SIG_OUT" \
+    tos_cp_with_retry "$MANIFEST_SIG_OUT" \
       "tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/${TOS_MUTABLE_REL}.sig" \
-      -acl=public-read \
-      -contentType="text/plain; charset=utf-8" \
-      -cacheControl="no-cache, max-age=30" \
-      -conf="$AG47_TOS_CONFIG" >/dev/null
-    "${TOS_VE_ENV[@]}" ve tosutil cp "$MANIFEST_OUT" \
+      "text/plain; charset=utf-8" \
+      "no-cache, max-age=30"
+    tos_cp_with_retry "$MANIFEST_OUT" \
       "tos://${AG47_TOS_BUCKET}/${AG47_TOS_PREFIX}/${TOS_MUTABLE_REL}" \
-      -acl=public-read \
-      -contentType="application/json; charset=utf-8" \
-      -cacheControl="no-cache, max-age=30" \
-      -conf="$AG47_TOS_CONFIG" >/dev/null
+      "application/json; charset=utf-8" \
+      "no-cache, max-age=30"
 
     echo "==> Verifying live TOS ${TOS_MUTABLE_REL} & .sig byte-exact SHA-256..."
     python3 - "$AG47_TOS_BASE_URL" "$TOS_MUTABLE_REL" "$MANIFEST_OUT" "$MANIFEST_SIG_OUT" "$TEMP_WORK_DIR" <<'PY'
