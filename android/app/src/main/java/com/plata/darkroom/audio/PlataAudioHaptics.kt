@@ -68,6 +68,7 @@ class PlataAudioHaptics(private val context: Context) {
     private val sFilmLoad: Int = soundPool.load(context, R.raw.film_load, 1)
     private val sExpose: Int = soundPool.load(context, R.raw.darkroom_expose, 1)
     private val sExposeDone: Int = soundPool.load(context, R.raw.darkroom_done, 1)
+    private val sCelebrationPopper: Int = soundPool.load(context, R.raw.celebration_popper, 1)
 
     private fun playSample(soundId: Int, volume: Float = 0.72f, microPitchVariance: Boolean = false) {
         if (!isSoundEnabled) return
@@ -211,6 +212,30 @@ class PlataAudioHaptics(private val context: Context) {
         ) { comp ->
             comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.7f, 0)
             comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f, 90)
+        }
+    }
+
+    /** Real-recorded party-popper burst + paper confetti shimmer + tactile celebration pulse on Ag47+ activation. */
+    fun playCelebrationPopper() {
+        playSample(sCelebrationPopper, 0.92f)
+        val thud = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibrationEffect.Composition.PRIMITIVE_THUD
+        } else {
+            VibrationEffect.Composition.PRIMITIVE_CLICK
+        }
+        vibratePrimitives(
+            intArrayOf(
+                VibrationEffect.Composition.PRIMITIVE_CLICK,
+                thud,
+                VibrationEffect.Composition.PRIMITIVE_TICK
+            ),
+            VibrationEffect.EFFECT_DOUBLE_CLICK
+        ) { comp ->
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f, 0)
+            comp.addPrimitive(thud, 0.78f, 80)
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.45f, 85)
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.52f, 80)
+            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.34f, 85)
         }
     }
 

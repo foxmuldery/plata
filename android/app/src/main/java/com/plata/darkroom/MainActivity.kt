@@ -409,6 +409,7 @@ private fun PlataAppRoot(
     var simulateFreeTier by remember { mutableStateOf(recipeRepo.isSimulateFreeTierEnabled()) }
     var proStateNonce by remember { mutableIntStateOf(0) }
     var paywallContext by remember { mutableStateOf<Ag47PaywallContext?>(null) }
+    var showUnlockCelebration by remember { mutableStateOf(false) }
     var showLicenseActivationSheet by remember { mutableStateOf(false) }
 
     val licenseSnapshot = remember(proStateNonce) {
@@ -1349,13 +1350,20 @@ private fun PlataAppRoot(
                     licenseManager = licenseManager,
                     initialSnapshot = licenseSnapshot,
                     audio = audio,
-                    onLicenseChanged = { updated, bannerMsg ->
+                    onLicenseChanged = { updated, bannerMsg, isFreshActivation ->
                         proStateNonce += 1
                         if (updated.isLicensed) {
-                            paywallContext = null
                             showLicenseActivationSheet = false
-                        }
-                        if (!bannerMsg.isNullOrBlank()) {
+                            if (isFreshActivation) {
+                                showUnlockCelebration = true
+                                paywallContext = Ag47PaywallContext.General
+                            } else {
+                                paywallContext = null
+                                if (!bannerMsg.isNullOrBlank()) {
+                                    postBanner(bannerMsg)
+                                }
+                            }
+                        } else if (!bannerMsg.isNullOrBlank()) {
                             postBanner(bannerMsg)
                         }
                     },
@@ -1370,7 +1378,20 @@ private fun PlataAppRoot(
                     isSimulatedFreeTier = simulateFreeTier,
                     audio = audio,
                     onActivate = { if (BuildConfig.ENABLE_LICENSE_CODE) showLicenseActivationSheet = true },
-                    onDismiss = { paywallContext = null }
+                    onDismiss = {
+                        showUnlockCelebration = false
+                        paywallContext = null
+                    },
+                    isUnlocked = hasProAccess,
+                    showCelebrationWelcome = showUnlockCelebration,
+                    activeLicenseId = licenseSnapshot.payload?.licId,
+                    onOpenLicenseManage = if (BuildConfig.ENABLE_LICENSE_CODE) {
+                        {
+                            showUnlockCelebration = false
+                            paywallContext = null
+                            showLicenseActivationSheet = true
+                        }
+                    } else null
                 )
             }
 
@@ -1957,6 +1978,7 @@ private fun PlataAppRoot(
                     },
                     onOpenPaywallPreview = {
                         showDiagnostics = false
+                        showUnlockCelebration = false
                         paywallContext = Ag47PaywallContext.General
                     },
                     onOpenLicenseActivation = {

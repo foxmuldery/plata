@@ -11,6 +11,7 @@
 		0B6A6B4525A9962E5863D433 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92CA069EFD1FCDA577C6E8E1 /* MetalKit.framework */; };
 		0B77D7EA555C5703FD4F415C /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F7843FEDD108E66DCD8D4353 /* AppIntents.framework */; };
 		0C18E7ABD9AB97BD5CAC1D5E /* film_load.wav in Resources */ = {isa = PBXBuildFile; fileRef = 2F05F2B82BCCEEBE010C3FF4 /* film_load.wav */; };
+		A7CE1E01B2064F9A8E3D4701 /* celebration_popper.wav in Resources */ = {isa = PBXBuildFile; fileRef = A7CE1E02B2064F9A8E3D4702 /* celebration_popper.wav */; };
 		119C6E60F9F50420A83D572D /* SuperSnapModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5550BA0B9F1B319B2EABEDBD /* SuperSnapModels.swift */; };
 		14C4DE93ED2252A44EB3EDAF /* Ag47WidgetL10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 480CB2C8796744364069F239 /* Ag47WidgetL10n.swift */; };
 		16EB58BD926AEF9B914C04FB /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B32A549AD3B3B9EA0E9AEC8E /* AVFoundation.framework */; };
@@ -132,6 +133,7 @@
 		2BE9A5E48AED823598A056B0 /* HorizonLevelMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonLevelMonitor.swift; sourceTree = "<group>"; };
 		2C559671C150E6073ECA741A /* FilmStock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmStock.swift; sourceTree = "<group>"; };
 		2F05F2B82BCCEEBE010C3FF4 /* film_load.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = film_load.wav; sourceTree = "<group>"; };
+		A7CE1E02B2064F9A8E3D4702 /* celebration_popper.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = celebration_popper.wav; sourceTree = "<group>"; };
 		338FB4565A0F301B1CD5DB3D /* shutter_release.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = shutter_release.wav; sourceTree = "<group>"; };
 		352C450A3407E592029BEAD4 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		36DF3A6550F018A3896C5DB7 /* plata_l10n_9lang.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = plata_l10n_9lang.json; sourceTree = "<group>"; };
@@ -394,6 +396,7 @@
 			children = (
 				FF043759CA25AC7467D05E70 /* darkroom_done.wav */,
 				9E4E35A9CE1342145DE96529 /* darkroom_expose.wav */,
+				A7CE1E02B2064F9A8E3D4702 /* celebration_popper.wav */,
 				D374D287EDF7F8A2ECFA54D4 /* detent_tick.wav */,
 				2F05F2B82BCCEEBE010C3FF4 /* film_load.wav */,
 				EFBF76A11026B10A89A1C028 /* filter_click.wav */,
@@ -531,6 +534,7 @@
 				C16605B6DD7B941FED2CE378 /* darkroom_expose.wav in Resources */,
 				4056511E884911F9869F2CC6 /* detent_tick.wav in Resources */,
 				0C18E7ABD9AB97BD5CAC1D5E /* film_load.wav in Resources */,
+				A7CE1E01B2064F9A8E3D4701 /* celebration_popper.wav in Resources */,
 				D3EBCD6F834EA1B9D10CCC7A /* filter_click.wav in Resources */,
 				CC2CD2A47086F6AF20CABD41 /* plata_l10n_9lang.json in Resources */,
 				6D72AE1844BCE2F7492CECDC /* plata_spectral_81wl_384x320_f16.bin in Resources */,

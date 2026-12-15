@@ -78,7 +78,7 @@ fun Ag47LicenseActivationSheet(
     licenseManager: Ag47AndroidLicenseManager,
     initialSnapshot: OfflineLicenseSnapshot,
     audio: PlataAudioHaptics,
-    onLicenseChanged: (OfflineLicenseSnapshot, String?) -> Unit,
+    onLicenseChanged: (OfflineLicenseSnapshot, String?, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
@@ -118,8 +118,7 @@ fun Ag47LicenseActivationSheet(
                 errorMessage = null
                 showContactSupportHint = false
                 statusMessage = t("Ag47+ 离线证书已通过 Ed25519 验签并生效")
-                audio.playFilmLoad()
-                onLicenseChanged(updated, t("Ag47+ 激活成功 · 离线证书已生效"))
+                onLicenseChanged(updated, t("Ag47+ 激活成功 · 离线证书已生效"), true)
             }
             is ActivateResult.DeviceFull -> {
                 deviceFullState = result
@@ -280,11 +279,11 @@ fun Ag47LicenseActivationSheet(
                                             isBusy = false
                                             if (ok && updated.isLicensed) {
                                                 statusMessage = t("离线证书已刷新并延长宽限期")
-                                                onLicenseChanged(updated, t("离线证书已续租"))
+                                                onLicenseChanged(updated, t("离线证书已续租"), false)
                                             } else if (!updated.isLicensed) {
                                                 statusMessage = null
                                                 errorMessage = updated.errorReason ?: t("授权已失效或被封禁，请重新激活")
-                                                onLicenseChanged(updated, null)
+                                                onLicenseChanged(updated, null, false)
                                             } else {
                                                 statusMessage = null
                                                 errorMessage = t("当前网络不可用，原有离线证书在宽限期内仍可正常使用")

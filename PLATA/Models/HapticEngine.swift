@@ -34,6 +34,7 @@ final class HapticEngine: ObservableObject {
         case counterResetSnap
         case screwCapPopOff
         case screwCapSeatLock
+        case celebrationBurst
     }
 
     @Published var isHapticsEnabled: Bool {
@@ -169,6 +170,15 @@ final class HapticEngine: ObservableObject {
     func darkroomExposeComplete() {
         guard isHapticsEnabled else { return }
         if !playPattern(.darkroomExposeComplete) {
+            notificationGen.notificationOccurred(.success)
+            notificationGen.prepare()
+        }
+    }
+
+    /// Celebratory party-popper burst + sparkling tactile decay for Ag47+ activation.
+    func celebrationBurst() {
+        guard isHapticsEnabled else { return }
+        if !playPattern(.celebrationBurst) {
             notificationGen.notificationOccurred(.success)
             notificationGen.prepare()
         }
@@ -546,6 +556,15 @@ final class HapticEngine: ObservableObject {
             transient(at: 0.000, intensity: 0.62, sharpness: 0.86),
             transient(at: 0.036, intensity: 0.98, sharpness: 0.92),
             continuous(at: 0.052, duration: 0.034, intensity: 0.34, sharpness: 0.62)
+        ])
+
+        // 13. Celebratory party-popper pop + rising micro-confetti sparkle ticks
+        patterns[.celebrationBurst] = makePattern([
+            transient(at: 0.000, intensity: 1.00, sharpness: 0.92),
+            transient(at: 0.085, intensity: 0.76, sharpness: 0.80),
+            transient(at: 0.175, intensity: 0.42, sharpness: 0.90),
+            transient(at: 0.255, intensity: 0.48, sharpness: 0.92),
+            transient(at: 0.340, intensity: 0.32, sharpness: 0.88)
         ])
     }
 

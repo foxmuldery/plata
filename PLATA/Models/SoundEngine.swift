@@ -22,6 +22,7 @@ final class SoundEngine: ObservableObject {
         case filmLoad = "film_load"
         case darkroomExpose = "darkroom_expose"
         case darkroomDone = "darkroom_done"
+        case celebrationPopper = "celebration_popper"
 
         /// Rotating player pool size tuned per cue's peak firing rate.
         var poolSize: Int {
@@ -30,7 +31,7 @@ final class SoundEngine: ObservableObject {
                 return 6
             case .vernierZero, .filterClick, .switchSnap, .shutterRelease:
                 return 3
-            case .filmLoad, .darkroomExpose, .darkroomDone:
+            case .filmLoad, .darkroomExpose, .darkroomDone, .celebrationPopper:
                 return 2
             }
         }
@@ -54,6 +55,8 @@ final class SoundEngine: ObservableObject {
                 return 0.82
             case .darkroomDone:
                 return 0.85
+            case .celebrationPopper:
+                return 0.92
             }
         }
     }
@@ -219,6 +222,11 @@ final class SoundEngine: ObservableObject {
     /// Subtle crisp mechanical darkroom timer completion ping/click.
     func playDarkroomComplete() {
         play(.darkroomDone)
+    }
+
+    /// Real-recorded party-popper burst + paper confetti shimmer for Ag47+ activation celebration.
+    func playCelebrationPopper() {
+        play(.celebrationPopper)
     }
 
     // MARK: - Private Audio Session & Preloaded Pools

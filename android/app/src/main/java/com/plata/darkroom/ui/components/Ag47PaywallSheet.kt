@@ -4,7 +4,12 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,9 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -46,6 +55,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 import com.plata.darkroom.BuildConfig
 import com.plata.darkroom.R
 import com.plata.darkroom.audio.PlataAudioHaptics
@@ -63,6 +76,7 @@ import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.theme.PlataColors
 
 private val WarmTitaniumGold = Color(0xFFE2C894)
+private val UnlockedEmerald = Color(0xFF5CC48B)
 
 enum class Ag47FeatureShowcaseKind {
     FILMS_AND_FILTERS,
@@ -211,9 +225,20 @@ fun Ag47PaywallSheet(
     audio: PlataAudioHaptics,
     onActivate: () -> Unit,
     onDismiss: () -> Unit,
-    useLicenseCodeFlow: Boolean = BuildConfig.ENABLE_LICENSE_CODE
+    useLicenseCodeFlow: Boolean = BuildConfig.ENABLE_LICENSE_CODE,
+    isUnlocked: Boolean = false,
+    showCelebrationWelcome: Boolean = false,
+    activeLicenseId: String? = null,
+    onOpenLicenseManage: (() -> Unit)? = null
 ) {
     var activeShowcase by remember { mutableStateOf<Ag47FeatureShowcaseKind?>(null) }
+    val showUnlockedState = isUnlocked || showCelebrationWelcome
+
+    LaunchedEffect(showCelebrationWelcome) {
+        if (showCelebrationWelcome) {
+            audio.playCelebrationPopper()
+        }
+    }
 
     if (activeShowcase != null) {
         Ag47FeatureShowcaseModal(
@@ -225,10 +250,13 @@ fun Ag47PaywallSheet(
     }
 
     BackHandler { onDismiss() }
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF141518))
+    ) {
+    Column(
+        modifier = Modifier.fillMaxSize()
     ) {
         // Top header bar
         Row(
@@ -242,7 +270,11 @@ fun Ag47PaywallSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                CrimsonPilotDot(size = 6.5.dp, glow = true)
+                if (showUnlockedState) {
+                    Box(modifier = Modifier.size(6.5.dp).clip(CircleShape).background(UnlockedEmerald))
+                } else {
+                    CrimsonPilotDot(size = 6.5.dp, glow = true)
+                }
                 Text(
                     text = "Ag47+",
                     color = PlataMaterialColors.EngravedLabel,
@@ -277,7 +309,8 @@ fun Ag47PaywallSheet(
             verticalArrangement = Arrangement.spacedBy(13.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Context-Aware Hero Plaque
+            // Context-Aware Hero Plaque (Switches cleanly to Celebration Welcome or Activated Benefits when unlocked)
+            val accentPillColor = if (showUnlockedState) UnlockedEmerald else WarmTitaniumGold
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(7.dp)
@@ -285,16 +318,20 @@ fun Ag47PaywallSheet(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .border(0.7.dp, WarmTitaniumGold.copy(alpha = 0.42f), RoundedCornerShape(50))
+                        .background(if (showUnlockedState) Color(0xFF0E1A14) else Color.Black.copy(alpha = 0.55f))
+                        .border(0.7.dp, accentPillColor.copy(alpha = 0.48f), RoundedCornerShape(50))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Box(modifier = Modifier.size(4.5.dp).clip(CircleShape).background(WarmTitaniumGold))
+                    Box(modifier = Modifier.size(4.5.dp).clip(CircleShape).background(accentPillColor))
                     Text(
-                        text = context.pillTag(),
-                        color = WarmTitaniumGold,
+                        text = when {
+                            showCelebrationWelcome -> tr("Ag47+ · 激活成功")
+                            showUnlockedState -> tr("Ag47+ · 已永久激活")
+                            else -> context.pillTag()
+                        },
+                        color = accentPillColor,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
@@ -304,7 +341,11 @@ fun Ag47PaywallSheet(
                 }
 
                 Text(
-                    text = context.headline(),
+                    text = when {
+                        showCelebrationWelcome -> tr("恭喜！欢迎加入 Ag47+")
+                        showUnlockedState -> tr("Ag47+ 全部权益已永久启用")
+                        else -> context.headline()
+                    },
                     color = Color.White,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
@@ -313,81 +354,149 @@ fun Ag47PaywallSheet(
                 )
 
                 Text(
-                    text = tr("一次付款永久使用 · 零订阅 · 无月费 · 纯本地离线处理"),
+                    text = when {
+                        showCelebrationWelcome -> tr("全部高阶胶卷、光学滤镜与暗房装裱已永久解锁，现在即可直接体验：")
+                        showUnlockedState -> tr("无需再付款 · 零订阅 · 全部功能永久可用")
+                        else -> tr("一次付款永久使用 · 零订阅 · 无月费 · 纯本地离线处理")
+                    },
                     color = PlataColors.TextMuted,
                     fontSize = 11.sp,
                     textAlign = TextAlign.Center
                 )
             }
 
-            // Price & Trial Paper Box Card (clear separation: One-Time Permanent vs 5 Trial Prints)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xB82E1416), Color(0xFF161517))
-                        )
-                    )
-                    .border(0.9.dp, PlataColors.MechanicalRed.copy(alpha = 0.45f), RoundedCornerShape(13.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Ag47+", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (useLicenseCodeFlow) Text(
-                        text = tr("一次买断 · 永久有效"),
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .padding(bottom = 4.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(PlataColors.MechanicalRed)
-                            .padding(horizontal = 8.5.dp, vertical = 4.dp)
-                    )
-                }
-
-                Row(
+            // Status / Price Card: Unlocked Certificate Plaque vs Free Trial Box
+            if (showUnlockedState) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xCC11241A), Color(0xFF15171A))
+                            )
+                        )
+                        .border(0.9.dp, UnlockedEmerald.copy(alpha = 0.46f), RoundedCornerShape(13.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    CrimsonPilotDot(size = 5.5.dp, glow = false)
-                    Text(
-                        text = trf(
-                            "免费版含 %d 张暗房试印（当前剩余 %d / %d 张）",
-                            RecipeRepository.MAX_FREE_PRINTS,
-                            remainingFreePrints,
-                            RecipeRepository.MAX_FREE_PRINTS
-                        ),
-                        color = PlataColors.BrushedSilver,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Ag47+", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = "✓ ${tr("已永久解锁")}",
+                            color = Color(0xFF0A140F),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(UnlockedEmerald)
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.40f))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(modifier = Modifier.size(5.5.dp).clip(CircleShape).background(UnlockedEmerald))
+                        Text(
+                            text = if (!activeLicenseId.isNullOrBlank()) {
+                                "$activeLicenseId · ${tr("离线证书已生效 · 永久有效")}"
+                            } else {
+                                tr("全系 8 卷胶卷 · 6 片光学镜 · 无限暗房与装裱已启用")
+                            },
+                            color = PlataColors.BrushedSilver,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xB82E1416), Color(0xFF161517))
+                            )
+                        )
+                        .border(0.9.dp, PlataColors.MechanicalRed.copy(alpha = 0.45f), RoundedCornerShape(13.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Ag47+", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                        Spacer(modifier = Modifier.weight(1f))
+                        if (useLicenseCodeFlow) Text(
+                            text = tr("一次买断 · 永久有效"),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .padding(bottom = 4.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(PlataColors.MechanicalRed)
+                                .padding(horizontal = 8.5.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CrimsonPilotDot(size = 5.5.dp, glow = false)
+                        Text(
+                            text = trf(
+                                "免费版含 %d 张暗房试印（当前剩余 %d / %d 张）",
+                                RecipeRepository.MAX_FREE_PRINTS,
+                                remainingFreePrints,
+                                RecipeRepository.MAX_FREE_PRINTS
+                            ),
+                            color = PlataColors.BrushedSilver,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
-            // 4 Tappable Plain-Language Feature Rows — each opens a real visual showcase modal!
+            // 4 Tappable Plain-Language Feature Rows — actionable quick-start copy when unlocked/welcomed!
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(13.dp))
                     .background(Color(0xFF0A0B0D))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(13.dp))
+                    .border(
+                        0.8.dp,
+                        if (showUnlockedState) UnlockedEmerald.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.11f),
+                        RoundedCornerShape(13.dp)
+                    )
             ) {
                 Row(
                     modifier = Modifier
@@ -397,8 +506,12 @@ fun Ag47PaywallSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = tr("升级完整版包含以下功能"),
-                        color = PlataColors.BrushedSilverMid,
+                        text = when {
+                            showCelebrationWelcome -> tr("立刻试试这些已解锁功能")
+                            showUnlockedState -> tr("你已解锁以下全部功能")
+                            else -> tr("升级完整版包含以下功能")
+                        },
+                        color = if (showUnlockedState) UnlockedEmerald else PlataColors.BrushedSilverMid,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -414,7 +527,12 @@ fun Ag47PaywallSheet(
                 TappablePaywallFeatureRow(
                     badge = "FILM",
                     title = tr("解锁全部 8 款黑白胶卷 + 6 片光学滤镜"),
-                    detail = tr("免费版含 3 卷 3 镜；升级新增 5 款高阶胶卷（含红外 INFRA 400、粗粒 GRIT 3200）与 3 片特效滤镜（R25 红镜 / BM 黑柔 / ST 星芒）"),
+                    detail = if (showUnlockedState) {
+                        tr("回取景器滑动胶卷轮或滤镜拨盘，立刻拍下红外 INFRA 400、粗粒 GRIT 3200 与 R25 红镜 / BM 黑柔 / ST 星芒")
+                    } else {
+                        tr("免费版含 3 卷 3 镜；升级新增 5 款高阶胶卷（含红外 INFRA 400、粗粒 GRIT 3200）与 3 片特效滤镜（R25 红镜 / BM 黑柔 / ST 星芒）")
+                    },
+                    isUnlocked = showUnlockedState,
                     onClick = {
                         audio.playFilterClick()
                         activeShowcase = Ag47FeatureShowcaseKind.FILMS_AND_FILTERS
@@ -424,7 +542,12 @@ fun Ag47PaywallSheet(
                 TappablePaywallFeatureRow(
                     badge = "M3",
                     title = tr("无限暗房精修 · 暗房调色配方 · M1–M3 记忆档"),
-                    detail = tr("解除 5 张试印上限，不限次数精修导出；支持在暗房内无限保存个人调色配方一键复用，并解锁全部 3 组机身快捷记忆档"),
+                    detail = if (showUnlockedState) {
+                        tr("5 张试印限制已解除，可不限次数精修导出；在暗房保存专属配方，或长按机身 M1–M3 存下常用配置")
+                    } else {
+                        tr("解除 5 张试印上限，不限次数精修导出；支持在暗房内无限保存个人调色配方一键复用，并解锁全部 3 组机身快捷记忆档")
+                    },
+                    isUnlocked = showUnlockedState,
                     onClick = {
                         audio.playFilterClick()
                         activeShowcase = Ag47FeatureShowcaseKind.DARKROOM_AND_MEMORY
@@ -434,7 +557,12 @@ fun Ag47PaywallSheet(
                 TappablePaywallFeatureRow(
                     badge = "MAT",
                     title = tr("解锁全部 7 款画廊装裱 · 自定义个人署名"),
-                    detail = tr("在满幅与画廊白卡之外，新增 5 款展陈边框（手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片）；可在展签区添加个人署名与作品留言，也可一键隐藏边框 • Ag47 落款（满幅原图始终无水印）"),
+                    detail = if (showUnlockedState) {
+                        tr("导出时任选手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片 5 款新装裱，并可自定义署名或隐藏落款")
+                    } else {
+                        tr("在满幅与画廊白卡之外，新增 5 款展陈边框（手工锉边、135 齿孔、暗房黑卡、典藏双线、即影展片）；可在展签区添加个人署名与作品留言，也可一键隐藏边框 • Ag47 落款（满幅原图始终无水印）")
+                    },
+                    isUnlocked = showUnlockedState,
                     onClick = {
                         audio.playFilterClick()
                         activeShowcase = Ag47FeatureShowcaseKind.GALLERY_MOUNTS
@@ -444,7 +572,12 @@ fun Ag47PaywallSheet(
                 TappablePaywallFeatureRow(
                     badge = "QR",
                     title = tr("生成暗房配方分享卡与 7 阶影调色卡"),
-                    detail = tr("导出照片时可同步生成带二维码的配方分享卡与色卡，方便分享参数给好友（扫码导入他人配方始终免费）"),
+                    detail = if (showUnlockedState) {
+                        tr("在暗房导出页开启「配方分享卡」开关，随片生成带二维码的专属调色配方与 7 阶色卡分享给好友")
+                    } else {
+                        tr("导出照片时可同步生成带二维码的配方分享卡与色卡，方便分享参数给好友（扫码导入他人配方始终免费）")
+                    },
+                    isUnlocked = showUnlockedState,
                     onClick = {
                         audio.playFilterClick()
                         activeShowcase = Ag47FeatureShowcaseKind.RECIPE_CARD
@@ -452,7 +585,7 @@ fun Ag47PaywallSheet(
                 )
             }
 
-            if (isSimulatedFreeTier && !RecipeRepository.PAYWALL_ENABLED) {
+            if (!showUnlockedState && isSimulatedFreeTier && !RecipeRepository.PAYWALL_ENABLED) {
                 Text(
                     text = if (useLicenseCodeFlow) {
                         tr("当前为测试版「模拟免费视角」· 点下方按钮可输入真实激活码实测 Ed25519 离线验签与 409 换绑")
@@ -467,7 +600,7 @@ fun Ag47PaywallSheet(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Bottom Fixed Purchase CTA Dock
+        // Bottom Fixed CTA Dock: Actionable Return/Start Shooting when unlocked, Purchase CTA when locked
         val androidContext = LocalContext.current
         Column(
             modifier = Modifier
@@ -478,59 +611,206 @@ fun Ag47PaywallSheet(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (useLicenseCodeFlow) Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.verticalGradient(listOf(PlataColors.MechanicalRed, Color(0xFF9E1820)))
-                    )
-                    .border(0.7.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp))
-                    .clickable {
-                        audio.playFilmLoad()
-                        runCatching {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(Ag47LicenseCore.OFFICIAL_BUY_URL)).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (showUnlockedState) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (showCelebrationWelcome) {
+                                Brush.verticalGradient(listOf(PlataColors.MechanicalRed, Color(0xFF9E1820)))
+                            } else {
+                                Brush.verticalGradient(listOf(Color(0xFF20342A), Color(0xFF15221B)))
                             }
-                            androidContext.startActivity(intent)
-                        }
-                    },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CrimsonPilotDot(size = 6.dp, glow = false)
-                Spacer(modifier = Modifier.size(8.dp))
-                Text(
-                    text = tr("前往官网永久买断 · 获取激活码"),
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                        )
+                        .border(
+                            0.7.dp,
+                            if (showCelebrationWelcome) Color.White.copy(alpha = 0.24f) else UnlockedEmerald.copy(alpha = 0.45f),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable {
+                            audio.playFilterClick()
+                            onDismiss()
+                        },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (showCelebrationWelcome) tr("开始创作") else tr("返回拍摄"),
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (useLicenseCodeFlow) Text(
-                    text = tr("已有激活码？输入激活 / 换绑"),
-                    color = WarmTitaniumGold.copy(alpha = 0.92f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable {
-                        audio.playFilterClick()
-                        onActivate()
-                    }
-                )
-                Text(
-                    text = tr("继续免费试看"),
-                    color = PlataColors.TextMuted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.clickable {
-                        audio.playFilterClick()
-                        onDismiss()
-                    }
+                if (useLicenseCodeFlow && onOpenLicenseManage != null) {
+                    Text(
+                        text = tr("查看证书与授权管理"),
+                        color = PlataColors.TextMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clickable {
+                            audio.playFilterClick()
+                            onOpenLicenseManage()
+                        }
+                    )
+                }
+            } else {
+                if (useLicenseCodeFlow) Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.verticalGradient(listOf(PlataColors.MechanicalRed, Color(0xFF9E1820)))
+                        )
+                        .border(0.7.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp))
+                        .clickable {
+                            audio.playFilmLoad()
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(Ag47LicenseCore.OFFICIAL_BUY_URL)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                androidContext.startActivity(intent)
+                            }
+                        },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CrimsonPilotDot(size = 6.dp, glow = false)
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = tr("前往官网永久买断 · 获取激活码"),
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (useLicenseCodeFlow) Text(
+                        text = tr("已有激活码？输入激活 / 换绑"),
+                        color = WarmTitaniumGold.copy(alpha = 0.92f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            audio.playFilterClick()
+                            onActivate()
+                        }
+                    )
+                    Text(
+                        text = tr("继续免费试看"),
+                        color = PlataColors.TextMuted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable {
+                            audio.playFilterClick()
+                            onDismiss()
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showCelebrationWelcome) {
+        Ag47CelebrationConfettiOverlay(modifier = Modifier.fillMaxSize())
+    }
+    }
+}
+
+private data class ConfettiFoilParticle(
+    val startXFrac: Float,
+    val vx: Float,
+    val vy: Float,
+    val gravity: Float,
+    val drag: Float,
+    val widthDp: Float,
+    val heightDp: Float,
+    val baseAngle: Float,
+    val spinDegPerSec: Float,
+    val color: Color,
+    val delaySec: Float
+)
+
+@Composable
+private fun Ag47CelebrationConfettiOverlay(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val animScale = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+    }
+    if (animScale <= 0f) return
+
+    val particles = remember {
+        val rng = Random(47073)
+        val palette = listOf(
+            WarmTitaniumGold,
+            PlataColors.MechanicalRed,
+            UnlockedEmerald,
+            Color(0xFFE5E7EC),
+            Color(0xFFF3DDB0)
+        )
+        List(52) { idx ->
+            val fromLeft = idx % 2 == 0
+            val spreadAngle = if (fromLeft) {
+                (-66.0 + rng.nextDouble() * 52.0) * PI / 180.0
+            } else {
+                (-166.0 + rng.nextDouble() * 52.0) * PI / 180.0
+            }
+            val speed = 460f + rng.nextFloat() * 560f
+            ConfettiFoilParticle(
+                startXFrac = if (fromLeft) 0.05f + rng.nextFloat() * 0.08f else 0.87f + rng.nextFloat() * 0.08f,
+                vx = (cos(spreadAngle) * speed).toFloat(),
+                vy = (sin(spreadAngle) * speed).toFloat(),
+                gravity = 640f + rng.nextFloat() * 260f,
+                drag = 0.72f + rng.nextFloat() * 0.35f,
+                widthDp = 4.5f + rng.nextFloat() * 5.0f,
+                heightDp = 8.5f + rng.nextFloat() * 7.5f,
+                baseAngle = rng.nextFloat() * 360f,
+                spinDegPerSec = (if (rng.nextBoolean()) 1f else -1f) * (160f + rng.nextFloat() * 300f),
+                color = palette[idx % palette.size],
+                delaySec = rng.nextFloat() * 0.12f
+            )
+        }
+    }
+
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 2400, easing = LinearEasing)
+        )
+    }
+
+    val tTotal = progress.value * 2.4f
+    if (progress.value >= 1f) return
+
+    Canvas(modifier = modifier) {
+        val originY = size.height * 0.15f
+        for (p in particles) {
+            val t = tTotal - p.delaySec
+            if (t <= 0f) continue
+            val damp = 1f / (1f + p.drag * t)
+            val dx = p.vx * t * damp
+            val dy = p.vy * t * damp + 0.5f * p.gravity * t * t
+            val x = size.width * p.startXFrac + dx
+            val y = originY + dy
+            if (y > size.height + 40f) continue
+            val fade = (1f - ((t - 1.45f) / 0.90f).coerceIn(0f, 1f))
+            if (fade <= 0.01f) continue
+            val wPx = p.widthDp.dp.toPx()
+            val tumble = cos(t * 7.5f + p.baseAngle).coerceIn(-1f, 1f)
+            val hPx = (p.heightDp.dp.toPx() * (0.28f + 0.72f * kotlin.math.abs(tumble)))
+            rotate(degrees = p.baseAngle + p.spinDegPerSec * t, pivot = Offset(x, y)) {
+                drawRect(
+                    color = p.color.copy(alpha = fade * 0.92f),
+                    topLeft = Offset(x - wPx / 2f, y - hPx / 2f),
+                    size = Size(wPx, hPx)
                 )
             }
         }
@@ -542,6 +822,7 @@ private fun TappablePaywallFeatureRow(
     badge: String,
     title: String,
     detail: String,
+    isUnlocked: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
@@ -553,20 +834,48 @@ private fun TappablePaywallFeatureRow(
         verticalAlignment = Alignment.Top
     ) {
         Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color.White.copy(alpha = 0.06f))
-                .border(0.5.dp, WarmTitaniumGold.copy(alpha = 0.30f), RoundedCornerShape(6.dp)),
+            modifier = Modifier.size(30.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = badge,
-                color = WarmTitaniumGold,
-                fontSize = 8.5.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
-            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (isUnlocked) UnlockedEmerald.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
+                    .border(
+                        0.5.dp,
+                        if (isUnlocked) UnlockedEmerald.copy(alpha = 0.42f) else WarmTitaniumGold.copy(alpha = 0.30f),
+                        RoundedCornerShape(6.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = badge,
+                    color = if (isUnlocked) UnlockedEmerald else WarmTitaniumGold,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            if (isUnlocked) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(11.dp)
+                        .clip(CircleShape)
+                        .background(UnlockedEmerald)
+                        .border(1.dp, Color(0xFF0A0B0D), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "✓",
+                        color = Color(0xFF0A140F),
+                        fontSize = 7.sp,
+                        fontWeight = FontWeight.Black,
+                        lineHeight = 7.sp
+                    )
+                }
+            }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(
