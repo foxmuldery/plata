@@ -472,7 +472,19 @@ fi
 
 if [[ "$RESUME_DRAFT" == "0" ]]; then
   for f in "${STAGED_FILES[@]}"; do
-    gh release upload "$TAG" "$f" --repo "$REPO"
+    uploaded=0
+    for attempt in 1 2 3 4 5; do
+      if gh release upload "$TAG" "$f" --repo "$REPO" --clobber; then
+        uploaded=1
+        break
+      fi
+      echo "    [retry $attempt/5] gh release upload $(basename "$f") failed; retrying in 3s..." >&2
+      sleep 3
+    done
+    if [[ "$uploaded" != "1" ]]; then
+      echo "ERROR: Failed to upload draft asset $(basename "$f") after 5 attempts." >&2
+      exit 1
+    fi
   done
 fi
 

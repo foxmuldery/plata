@@ -2,6 +2,25 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0 (Build 64) · Android v2.9.30 (Build 73)] - 2026-12-15（`1251dd3` · Tag `android-v2.9.30-b73` / `android-free-v2.9.30-b73`）
+
+### 快拍自适应 `75mm` 长焦档位（修复 `24/28` 吸附重合）、Android 主界面光圈快拍入口与官网直达买断收银台
+
+- **快拍模式自适应 6 档焦段滑轨 + 紧致物理镜头吸附（iOS & Android 1:1 同步）**
+  - 当设备后置具备 `> 55mm` 原生物理长焦镜头（如 Galaxy Z Fold 8 `14/24/72mm`、S22 Ultra `13/24/70/230mm`、iPhone 15 Pro `13/24/77mm`、iPhone 16 Pro `13/24/120mm`）时，快拍底部焦段滑轨自动由 5 档扩展为 **6 档（`👤 | 24 · 28 · 35 · 50 · 75`）**，并配用 Blender Cycles 5.1.1 光追重渲的 6 钢珠滑槽资产（`qs_focal_groove_6_3d.png`，`840×156`）；无 `> 55mm` 原生长焦机型继续保持经典 5 档（`👤 | 24 · 28 · 35 · 50`）。
+  - 修复旧版 `±6mm` 吸附阈值导致 `24mm` 主摄机型上 `28mm` 档位误吸附回 `24mm (1.0×)` 的重合问题：广角/中焦档（`24 / 28 / 35 / 50`）收紧为 `±2mm` 且唯一最近物理镜头归属；新增 `75` 档优先直连 `56–85mm` 原生物理 3× 长焦（如 Fold 8 `72mm 3×`、S22 Ultra `70mm 3×`、iPhone 15 Pro `77mm 3×`），超出范围时平滑落回最近 `75mm` 焦段。
+- **Android 主相机右上角补齐可见「光圈」快拍快捷入口（竖屏 + 横屏/折叠屏双布局）**
+  - 在 `CameraScreen.kt` 竖屏与横屏/折叠屏右上角工具栏补齐与 iOS `camera.aperture` 1:1 对齐的 6 叶片光学光圈矢量图标（`QuickSnapApertureIcon`），点击即刻切换快拍模式；左上角 `• Ag47` 徽标同步恢复为与 iOS 一致的「单击进设置与诊断 / 长按弹模式菜单」。
+- **官网直装版点击买断 302 直达收银台（Google Play 风味零侵入）**
+  - 官网边缘新增 `website/_redirects`（`https://ag47.foxlaoy.com/buy` → **`HTTP/2 302`** 直达 Creem 买断收银台），Android `direct` / `directFree` 付费墙与激活码页购买主入口直指 `/buy`，省去中转落地页且保留自有域名灵活切换能力；`play` 风味编译期 `ENABLE_LICENSE_CODE = false` 维持零侵入。
+- **发布脚本鲁棒性加固**
+  - `scripts/publish_android_ota.sh` 补强北京 TOS Phase 1 回读 `--http1.1 --retry 5 --retry-delay 2 --retry-all-errors` 及 GitHub Draft 上传 `--clobber` 自动重试，抵御跨境弱网断流。
+- **验证门禁与双端发布**
+  - iOS `PLATATests` 全绿 + iPhone 16 Pro 模拟器实机视觉验图通过（6 钢珠滑轨对齐）；Android 三风味单元测试（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`）全量通过；`scripts/test_delivery.py` **7/7 PASS**；商标词扫描 0 命中。
+  - **iOS `1.0 (Build 64)`**（Build ID `8bea723e-8c39-4cb5-ae31-1903193081c6`，`Ag47.ipa` `9,372,387 B`）：TestFlight 内部组（`VALID` / `IN_BETA_TESTING`）与外部「公测」组（`BETA_APPROVED`）均已生效；App Store 首发 `1.0 (Build 56)` 保持 `PENDING_DEVELOPER_RELEASE` 未触碰。
+  - **Android 收费正式轨 `v2.9.30 (Build 73)`**（Tag `android-v2.9.30-b73`，GitHub `Latest`）：`Ag47-Android-v2.9.30-Build73.apk`（`16,097,681 B`，APK SHA-256 `68c8b9c9c349dea238cb5d5b74cf00e280ad1220fbe5826a9976f54230a4e745`，含 `b72 → b73` `4.53 MB` 及 `b65–b71 → b73` 6 档增量补丁），北京 TOS + Cloudflare + GitHub 三源同步；官网 `https://ag47.foxlaoy.com/` 同步切换至 `v2.9.30 Build 73`。
+  - **Android 免费公测轨 `v2.9.30 (Build 73)`**（Tag `android-free-v2.9.30-b73`，`--latest=false`）：`Ag47-Android-free-v2.9.30-Build73.apk`（`16,097,681 B`，APK SHA-256 `ebbf4d0d57fc6b1f3779bce3fed8b150fbef96348648caa98d54d4a9a649a36e`，含 `b62–b72 → b73` 10 档增量补丁），北京 TOS + Cloudflare + GitHub 隔离同步。
+
 ## [Android v2.9.29 (Build 72)] - 2026-12-15（`84bbab1` · Tag `android-v2.9.29-b72` / `android-free-v2.9.29-b72`）
 
 ### 安卓官网直装版付费墙与激活码页直连官网买断 / 找回激活码（Google Play 风味零侵入）
