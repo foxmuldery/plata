@@ -578,12 +578,12 @@ for path in local_files:
     url = f"{base_url}/{tag}/{name}"
     local_size = os.path.getsize(path)
     dl_path = os.path.join(tmp_dir, f"tos_verify_{name}")
-    subprocess.run(["curl", "-fsSL", "-o", dl_path, url], check=True)
+    subprocess.run(["curl", "-fsSL", "--http1.1", "--retry", "5", "--retry-delay", "2", "--retry-all-errors", "-o", dl_path, url], check=True)
     if os.path.getsize(dl_path) != local_size or sha256_file(dl_path) != sha256_file(path):
         raise SystemExit(f"ERROR: TOS content mismatch for {url}")
     if name.endswith((".agdelta", ".apk")):
         r_code = subprocess.run(
-            ["curl", "-fsSL", "-r", "0-1023", "-o", "/dev/null", "-w", "%{http_code}", url],
+            ["curl", "-fsSL", "--http1.1", "--retry", "5", "--retry-delay", "2", "--retry-all-errors", "-r", "0-1023", "-o", "/dev/null", "-w", "%{http_code}", url],
             check=True, capture_output=True, text=True
         ).stdout.strip()
         if r_code != "206":
