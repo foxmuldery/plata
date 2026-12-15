@@ -78,6 +78,41 @@ final class Ag47EcosystemTests: XCTestCase {
         XCTAssertLessThan(data.count, 160_000, "Baked widget thumbnail should stay compact for 30 MB WidgetKit ceiling")
     }
 
+    func testCameraMiniThumbnailDownsamplesPortraitAndLandscapeFilesTo220Pixels() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ag47_camera_mini_thumb_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        func writeJPEG(width: Int, height: Int, name: String) throws -> URL {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+                UIColor.systemBlue.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+                UIColor.systemRed.setFill()
+                context.fill(CGRect(x: width / 3, y: height / 3, width: width / 3, height: height / 3))
+            }
+            let data = try XCTUnwrap(image.jpegData(compressionQuality: 0.9))
+            let url = folder.appendingPathComponent(name)
+            try data.write(to: url)
+            return url
+        }
+
+        let fixtures = [
+            ("portrait.jpg", 1200, 1800, true),
+            ("landscape.jpg", 1800, 1200, false)
+        ]
+        for (name, width, height, isPortrait) in fixtures {
+            let url = try writeJPEG(width: width, height: height, name: name)
+            let thumb = try XCTUnwrap(CameraMiniThumbnail.makeFastMiniThumb(fileAt: url, maxEdge: 220))
+            let cgImage = try XCTUnwrap(thumb.cgImage)
+            XCTAssertEqual(max(cgImage.width, cgImage.height), 220)
+            XCTAssertEqual(thumb.imageOrientation, .up)
+            XCTAssertEqual(cgImage.height > cgImage.width, isPortrait)
+        }
+    }
+
     func testWidgetL10nCoversAll19LanguagesWithZeroForbiddenBrands() {
         XCTAssertEqual(Ag47WidgetL10n.supportedLanguageCodes.count, 19)
         let forbidden = ["AG47", "PLATA", "PRO", "Kodak", "Ilford", "Fujifilm", "Leica", "Braun", "Focomat", "Ricoh", "Polaroid"]

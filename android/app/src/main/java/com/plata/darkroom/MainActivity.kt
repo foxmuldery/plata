@@ -127,7 +127,9 @@ import com.plata.darkroom.updater.PlataAppUpdater
 import com.plata.darkroom.updater.PlataOtaDownloadService
 import com.plata.darkroom.updater.UpdateCheckResult
 import com.plata.darkroom.updater.UpdateReleaseInfo
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -379,7 +381,6 @@ private fun PlataAppRoot(
     var samplePhoto by remember { mutableStateOf<Bitmap?>(null) }
     var currentNegative by remember { mutableStateOf<Bitmap?>(null) }
     val sourceID = remember(currentNegative) { java.util.UUID.randomUUID().toString() }
-    var negativeCount by remember { mutableIntStateOf(negativeStorage.loadNegativeCount()) }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -627,7 +628,6 @@ private fun PlataAppRoot(
         scope.launch {
             val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
             negativeFiles = files
-            negativeCount = files.size
             if (files.size <= 1) {
                 audio.playDetentTick()
                 postBanner(PlataL10n.tr(if (delta > 0) "已是最早底片" else "已是最新底片", appLanguage))
@@ -677,21 +677,28 @@ private fun PlataAppRoot(
         return matched?.let { PlataL10n.tr(it.displayNameZh, appLanguage) } ?: fallbackName
     }
 
-    LaunchedEffect(Unit) {
-        val (ref, latest, files) = withContext(Dispatchers.IO) {
-            val r = SampleNegativeGenerator.loadReferencePhoto(context)
-            val fList = negativeStorage.listCommittedNegativeFiles()
-            val l = fList.firstOrNull()?.let { negativeStorage.loadNegativeFile(it) } ?: r
-            Triple(r, l, fList)
+    // Both the first-run fallback and the catalog share one decode. Opening a camera
+    // with an existing negative does not need the bundled reference at all.
+    val referencePhoto = remember {
+        scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            SampleNegativeGenerator.loadReferencePhoto(context.applicationContext)
         }
-        samplePhoto = ref
+    }
+    LaunchedEffect(showFilmCatalog, showCalibrationLab) {
+        if (showFilmCatalog || showCalibrationLab) samplePhoto = referencePhoto.await()
+    }
+    LaunchedEffect(Unit) {
+        val (files, restored) = withContext(Dispatchers.IO) {
+            val files = negativeStorage.listCommittedNegativeFiles()
+            files to files.firstOrNull()?.let { negativeStorage.loadNegativeFile(it) }
+        }
+        val latest = restored ?: referencePhoto.await().also { samplePhoto = it }
         if (currentNegative == null) {
             currentNegative = latest
             negativeFiles = files
-            negativeCount = files.size
             activeNegativeIndex = 0
         }
-        diagnostics.log("Storage", "Reference & latest negative loaded (${latest.width}x${latest.height}, vault=${files.size})")
+        diagnostics.log("Storage", "Latest negative loaded (${latest.width}x${latest.height}, vault=${files.size})")
 
         // Silent non-blocking startup license grace renewal (<3d remaining) (direct web-purchase flavor only)
         if (BuildConfig.ENABLE_LICENSE_CODE) {
@@ -886,7 +893,6 @@ private fun PlataAppRoot(
                 return@launch
             }
             negativeFiles = files
-            negativeCount = files.size
             if (latest == null) return@launch
             activeNegativeIndex = index
             currentNegative = latest
@@ -1163,7 +1169,6 @@ private fun PlataAppRoot(
                     }
                     currentNegative = imported
                     negativeFiles = updatedFiles
-                    negativeCount = updatedFiles.size
                     activeNegativeIndex = 0
                     printCropTransform = com.plata.darkroom.model.PrintCropTransform()
                     exportResult = null
@@ -1223,7 +1228,6 @@ private fun PlataAppRoot(
                     try {
                         val files = withContext(Dispatchers.IO) { negativeStorage.listCommittedNegativeFiles() }
                         negativeFiles = files
-                        negativeCount = files.size
                         accepted = selection.accept(ticket)
                         if (accepted) {
                             currentNegative = bmp
@@ -2054,7 +2058,7 @@ private fun PlataAppRoot(
                         isoNoiseFactor = liveIsoNoiseFactor
                     ),
                     currentNegative = currentNegative,
-                    negativeCount = negativeCount,
+                    negativeCount = negativeFiles.size,
                     isLiveCameraActive = isLiveCameraActive,
                     hasCameraPermission = hasCameraPermission,
                     flashMode = flashMode,

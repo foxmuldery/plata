@@ -3,9 +3,9 @@ import Foundation
 import UIKit
 
 /// Precision mechanical foley audio engine for PLATA.
-/// Plays preloaded, real-recorded mechanical camera and darkroom WAV cues using
-/// rotating AVAudioPlayer pools so rapid dial/vernier detents never clip or allocate
-/// on gesture hot paths. Configures AVAudioSession with `.ambient` + `.mixWithOthers`
+/// Creates one rotating AVAudioPlayer pool per cue on first use and reuses it
+/// for repeated dial/vernier detents. Reading the sound preference in QuickSnap
+/// must not prepare all 26 players. Configures AVAudioSession with `.ambient` + `.mixWithOthers`
 /// to respect the hardware mute switch and never interrupt background audio.
 @MainActor
 final class SoundEngine: ObservableObject {
@@ -99,9 +99,6 @@ final class SoundEngine: ObservableObject {
             UserDefaults.standard.set(isSoundEnabled, forKey: Self.soundEnabledKey)
             if isSoundEnabled {
                 configureAudioSession()
-                if pools.isEmpty {
-                    preloadAllCues()
-                }
             }
         }
     }
@@ -114,7 +111,6 @@ final class SoundEngine: ObservableObject {
         self.isSoundEnabled = stored ?? true
 
         configureAudioSession()
-        preloadAllCues()
         observeLifecycle()
     }
 
@@ -229,7 +225,7 @@ final class SoundEngine: ObservableObject {
         play(.celebrationPopper)
     }
 
-    // MARK: - Private Audio Session & Preloaded Pools
+    // MARK: - Private Audio Session & Player Pools
 
     private func play(
         _ cue: Cue,
@@ -255,12 +251,6 @@ final class SoundEngine: ObservableObject {
             try session.setActive(true, options: [])
         } catch {
             // Non-fatal: camera and darkroom UX remain fully functional even if audio session is busy.
-        }
-    }
-
-    private func preloadAllCues() {
-        for cue in Cue.allCases {
-            loadPool(for: cue)
         }
     }
 

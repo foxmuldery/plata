@@ -545,10 +545,6 @@ class NegativeStorage(private val context: Context) {
         return decodeOrientedBitmap(latest.absolutePath, maxEdge = 2048)
     }
 
-    fun loadNegativeCount(): Int {
-        return listCommittedNegativeFiles().size
-    }
-
     private fun trimOldNegativesIfNeeded(maxKeep: Int = 40) {
         trimCommittedNegativesInDir(negativesDir, maxKeep)
     }

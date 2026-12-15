@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 
 /// Screen A — Photo-Realistic Classical German Monochrome Rangefinder Camera (100% Free Forever).
 /// Faithfully embodies the sculpted anodized aluminum reference architecture:
@@ -26,7 +27,7 @@ struct CameraScreenView: View {
     @ObservedObject private var cameraMemory = CameraMemoryStore.shared
     @Namespace private var filterRingNS
 
-    private static let serialPrintQueue = DispatchQueue(label: "com.ag47.print.serial", qos: .userInitiated)
+    private nonisolated static let serialPrintQueue = DispatchQueue(label: "com.ag47.print.serial", qos: .userInitiated)
     @State private var activeFilter: OpticalColorFilter = .off
     @State private var activeFormat: EaselFormat = .threeFour
     @State private var framelineFocal: FramelineFocal = .mm28
@@ -50,6 +51,7 @@ struct CameraScreenView: View {
     @State private var latestThumb: UIImage?
     @State private var previewSequence: UInt64 = 0
     @State private var latestMiniThumb: UIImage?
+    @State private var restoredThumbnailID: String?
     @State private var isLandscapeLayout: Bool = false
 
     @State private var isEVVernierOpen: Bool = false
@@ -65,7 +67,10 @@ struct CameraScreenView: View {
     @AppStorage(QuickSnapStore.coatingKey) private var opticalCoatingEnabled = true
     @AppStorage("ag47_quick_snap_mode_v1") private var showQuickSnap = false
     @State private var quickSwitching = false
-    @State private var quickCapturing = false
+    @State private var quickGate = QuickSnapCaptureGate()
+    @State private var quickPrintTail: Task<Void, Never>?
+    @State private var quickLastPress: (sequence: UInt64, time: TimeInterval)?
+    private var quickCapturing: Bool { !quickGate.canStart(tier: .currentThermalAware) }
     @State private var quickBlackout = false
     @State private var quickBlackoutTask: Task<Void, Never>?
     @State private var quickReturnSettings: QuickSnapReturnSettings?
@@ -162,13 +167,7 @@ struct CameraScreenView: View {
                 syncHorizonMonitorState()
                 if showQuickSnap {
                     _ = QuickSnapShutterAudio.shared
-                    applyQuickSnapCamera(quickSelection)
-                }
-                if let latest = negativeVault.latestNegative {
-                    if let loaded = negativeVault.loadImage(for: latest) {
-                        latestThumb = loaded
-                        latestMiniThumb = Self.makeFastMiniThumb(loaded, maxEdge: 220)
-                    }
+                    if !quickSwitching { applyQuickSnapCamera(quickSelection) }
                 }
                 #if DEBUG
                 let args = ProcessInfo.processInfo.arguments
@@ -209,7 +208,7 @@ struct CameraScreenView: View {
                 } else if env["PLATA_LAUNCH_SETTINGS"] == "1" {
                     showDiagnosticsSheet = true
                 } else if args.contains("-PLATA_PREVIEW_DARKROOM") {
-                    onOpenDarkroom(latestThumb ?? resolvedFallbackImage(), recipeStore.selectedStock, activeFilter, effectiveFormat)
+                    onOpenDarkroom(latestOriginalForEditing() ?? resolvedFallbackImage(), recipeStore.selectedStock, activeFilter, effectiveFormat)
                 }
                 #endif
             }
@@ -232,11 +231,6 @@ struct CameraScreenView: View {
             .onChange(of: showFilmCatalog) { _, isOpen in
                 if !isOpen { camera.ensureRunning() }
             }
-            .onAppear {
-                if showQuickSnap && !quickSwitching {
-                    applyQuickSnapCamera(quickSelection)
-                }
-            }
             .onChange(of: camera.classicFocalStops) { _, _ in
                 if showQuickSnap && !quickSwitching && !camera.isFrontCamera {
                     camera.selectQuickSnapRearFocal(quickStore.state.lastRearFocal)
@@ -248,6 +242,9 @@ struct CameraScreenView: View {
             }
             .onChange(of: isCameraFrontmost) { _, front in
                 if front { camera.ensureRunning() }
+            }
+            .task(id: recentThumbnailID) {
+                await restoreRecentThumbnail()
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
@@ -330,7 +327,7 @@ struct CameraScreenView: View {
         .ignoresSafeArea(edges: isLandscapeLayout ? [.horizontal, .bottom] : [])
         .fullScreenCover(isPresented: $showFilmCatalog) {
             FilmCatalogSheet(
-                userLatestPhoto: latestThumb,
+                userLatestPhoto: latestOriginalForEditing(),
                 initialStockId: recipeStore.selectedStockId,
                 activeFilter: activeFilter,
                 initialFocus: catalogInitialFocus,
@@ -628,13 +625,13 @@ struct CameraScreenView: View {
 
                 // Large Left-Thumb Print Room / Darkroom Switch
                 UnifiedPrintLabSwitch(
-                    thumbImage: latestMiniThumb ?? latestThumb,
+                    thumbImage: latestMiniThumb,
                     fallbackImage: starterPreview,
                     negativeCount: negativeVault.negatives.count,
                     pulseActive: printQuickPulseActive,
                     outerSize: printButtonSize,
                     onOpenPrintRoom: {
-                        let img = latestThumb ?? resolvedFallbackImage()
+                        let img = latestOriginalForEditing() ?? resolvedFallbackImage()
                         LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from landscape camera")
                         if let onOpenPrintRoom {
                             onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
@@ -643,7 +640,7 @@ struct CameraScreenView: View {
                         }
                     },
                     onOpenDarkroom: {
-                        let img = latestThumb ?? resolvedFallbackImage()
+                        let img = latestOriginalForEditing() ?? resolvedFallbackImage()
                         LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from landscape camera")
                         onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
                     }
@@ -1291,12 +1288,12 @@ struct CameraScreenView: View {
                         : min(148.0, availableCenter)
 
                     let printSwitch = UnifiedPrintLabSwitch(
-                        thumbImage: latestThumb,
+                        thumbImage: latestMiniThumb,
                         fallbackImage: starterPreview,
                         negativeCount: negativeVault.negatives.count,
                         pulseActive: printQuickPulseActive,
                         onOpenPrintRoom: {
-                            let img = latestThumb ?? resolvedFallbackImage()
+                            let img = latestOriginalForEditing() ?? resolvedFallbackImage()
                             LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from unified switch")
                             if let onOpenPrintRoom {
                                 onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
@@ -1305,7 +1302,7 @@ struct CameraScreenView: View {
                             }
                         },
                         onOpenDarkroom: {
-                            let img = latestThumb ?? resolvedFallbackImage()
+                            let img = latestOriginalForEditing() ?? resolvedFallbackImage()
                             LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from unified switch")
                             onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
                         }
@@ -2041,7 +2038,9 @@ struct CameraScreenView: View {
 
     private func triggerQuickSnap() {
         guard quickCanFire else { return }
-        quickCapturing = true
+        let capture = negativeVault.beginCapture()
+        guard quickGate.begin(capture.sequence, tier: .currentThermalAware) else { return }
+        quickLastPress = (capture.sequence, ProcessInfo.processInfo.systemUptime)
         pulseQuickBlackout(milliseconds: 55)
         if quickStore.state.shutterCapInstalled {
             HapticEngine.shared.shutterRelease(isSlowShutter: false)
@@ -2050,10 +2049,20 @@ struct CameraScreenView: View {
         }
         QuickSnapShutterAudio.shared.play(capped: quickStore.state.shutterCapInstalled,
                                          systemEnforcesShutterSound: camera.systemEnforcesShutterSound)
-        triggerShutter(quickSnap: true)
+        triggerShutter(quickCapture: capture)
     }
 
-    private func triggerShutter(quickSnap: Bool = false) {
+    // On a burst the older print may be the last thing blocking another press.
+    private func recordQuickSnapReadiness() {
+        guard let press = quickLastPress, !quickCapturing else { return }
+        quickLastPress = nil
+        let elapsed = ProcessInfo.processInfo.systemUptime - press.time
+        LaunchDiagnosticsLogger.shared.log(category: "Capture",
+            "QuickSnap #\(press.sequence) gate open after \(Int((elapsed * 1000).rounded()))ms, slots=\(quickGate.outstanding.count)")
+    }
+
+    private func triggerShutter(quickCapture: NegativeVault.Capture? = nil) {
+        let quickSnap = quickCapture != nil
         if !quickSnap {
             HapticEngine.shared.shutterRelease(isSlowShutter: camera.isSlowShutter)
             SoundEngine.shared.playShutter(systemEnforcesShutterSound: camera.systemEnforcesShutterSound)
@@ -2084,13 +2093,23 @@ struct CameraScreenView: View {
         let useSpectral = opticalPrefs.spectralEngineEnabled
         let captureMode = opticalPrefs.captureSourceMode
         let keepColorOriginal = opticalPrefs.saveRawDNGToPhotos
-        let capture = negativeVault.beginCapture()
+        let capture = quickCapture ?? negativeVault.beginCapture()
         let activeFocusPt = quickSnap ? SIMD2<Float>(0.5, 0.5) : opticalFocusPoint
 
-        Task {
-            defer { if quickSnap { quickCapturing = false } }
-            let started = CFAbsoluteTimeGetCurrent()
+        let previousPrint = quickSnap ? quickPrintTail : nil
+        let quickStarted = quickSnap ? quickLastPress?.time : nil
+        let work = Task { @MainActor in
+            defer {
+                if quickSnap {
+                    quickGate.finish(capture.sequence)
+                    recordQuickSnapReadiness()
+                    if quickGate.outstanding.isEmpty { quickPrintTail = nil }
+                }
+            }
+            let started = quickStarted ?? ProcessInfo.processInfo.systemUptime
             guard let bundle = await camera.captureFullResolutionNegative(mode: captureMode, suppressSystemSound: true, quickSnap: quickSnap) else {
+                // No print was queued. Preserve a still-running predecessor for the next tap.
+                if quickSnap { quickPrintTail = previousPrint }
                 showStatus(l10n.tr("底片保存失败，请重试"))
                 return
             }
@@ -2122,22 +2141,25 @@ struct CameraScreenView: View {
                 opticalApertureMode: .balanced,
                 opticalFocusPoint: activeFocusPt
             )
-            // Strict serial 1-at-a-time Metal print queue + autoreleasepool prevents Jetsam OOM on rapid bursts!
-            let printImage: UIImage? = await withCheckedContinuation { cont in
-                Self.serialPrintQueue.async {
-                    let rendered: UIImage? = autoreleasepool {
-                        MonochromeEngine.shared.renderFinalPrint(source: rawNegative, format: format, config: config)
-                    }
-                    cont.resume(returning: rendered)
-                }
-            }
-
+            // Start the print in parallel with the vault. Only the print waits for
+            // the previous QuickSnap's PhotoKit write, so album order stays stable.
+            async let rendered = Self.renderCapture(
+                rawNegative, format: format, config: config, after: previousPrint
+            )
             let savedNegative = await savedNegativeTask
             let vaultOk = savedNegative != nil
             if let savedNegative {
                 quickStore.mutate { $0.recordDurableCapture(quickSnap: quickSnap, id: savedNegative.id) }
-                if !quickSnap { confirmCapture(capture) }
+                if quickSnap {
+                    quickGate.didCommitNegative(capture.sequence)
+                    let vaultMS = Int(((ProcessInfo.processInfo.systemUptime - started) * 1000).rounded())
+                    LaunchDiagnosticsLogger.shared.log(category: "Capture",
+                        "QuickSnap #\(capture.sequence) durable in \(vaultMS)ms, slots=\(quickGate.outstanding.count)")
+                    recordQuickSnapReadiness()
+                }
             }
+            let printImage = await rendered
+            if !quickSnap && vaultOk { confirmCapture(capture) }
             let meta = PrintExportMetadata(stockCode: stock.code, filterCode: filter.rawValue,
                                            toningCode: stock.params.toning.rawValue, preset: .archiveFull)
             let result = await MonochromeEngine.shared.saveCameraCapture(
@@ -2146,7 +2168,7 @@ struct CameraScreenView: View {
                 rawDNG: keepColorOriginal ? bundle.rawDNGData : nil
             )
             if !quickSnap && !vaultOk && result.print == .saved { confirmCapture(capture) }
-            let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
+            let ms = Int(((ProcessInfo.processInfo.systemUptime - started) * 1000).rounded())
             LaunchDiagnosticsLogger.shared.log(category: "Capture",
                 level: result.print == .saved && vaultOk && result.original != .failed ? .info : .warning,
                 "Capture \(stock.code) [\(bundle.pipelineTag)] vault=\(vaultOk) print=\(result.print) original=\(result.original) in \(ms)ms")
@@ -2177,11 +2199,50 @@ struct CameraScreenView: View {
                 showStatus(l10n.tr("底片保存失败，请重试"))
             }
         }
+        if quickSnap { quickPrintTail = work }
+    }
+
+    private nonisolated static func renderCapture(
+        _ source: UIImage, format: EaselFormat, config: MonochromeRenderConfig,
+        after previous: Task<Void, Never>?
+    ) async -> UIImage? {
+        await previous?.value
+        return await withCheckedContinuation { continuation in
+            serialPrintQueue.async {
+                let image = autoreleasepool {
+                    MonochromeEngine.shared.renderFinalPrint(source: source, format: format, config: config)
+                }
+                continuation.resume(returning: image)
+            }
+        }
     }
 
     private func confirmCapture(_ capture: NegativeVault.Capture) {
         rollFrameCounter = rollFrameCounter % 36 + 1
         if previewSequence == capture.sequence { triggerPrintQuickPulse() }
+    }
+
+    // Keep the original off the launch path. Opening an editor before the small
+    // preview arrives must still use the original, never the starter or a 220px file.
+    private func latestOriginalForEditing() -> UIImage? {
+        latestThumb ?? negativeVault.latestNegative.flatMap { negativeVault.loadImage(for: $0) }
+    }
+
+    private var recentThumbnailID: String? {
+        guard isCameraFrontmost, previewSequence == 0 else { return nil }
+        return negativeVault.latestNegative?.id
+    }
+
+    private func restoreRecentThumbnail() async {
+        guard let id = recentThumbnailID, id != restoredThumbnailID,
+              let latest = negativeVault.latestNegative, latest.id == id else { return }
+        let fileURL = negativeVault.imageFileURL(for: latest)
+        let mini = await Task.detached(priority: .utility) {
+            CameraMiniThumbnail.makeFastMiniThumb(fileAt: fileURL, maxEdge: 220)
+        }.value
+        guard !Task.isCancelled, recentThumbnailID == id, let mini else { return }
+        latestMiniThumb = mini
+        restoredThumbnailID = id
     }
 
     private nonisolated static func makeFastMiniThumb(_ source: UIImage, maxEdge: CGFloat) -> UIImage {
@@ -2210,6 +2271,25 @@ struct CameraScreenView: View {
                 }
             }
         }
+    }
+}
+
+enum CameraMiniThumbnail {
+    static func makeFastMiniThumb(fileAt url: URL, maxEdge: Int) -> UIImage? {
+        guard maxEdge > 0,
+              let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxEdge
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: image, scale: 1, orientation: .up)
     }
 }
 

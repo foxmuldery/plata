@@ -3,6 +3,32 @@ import AVKit
 import SwiftUI
 import UIKit
 
+/// Only the owner of the current exposure can release it. A durable negative
+/// may overlap the next shutter, but the old print still occupies a slot.
+struct QuickSnapCaptureGate {
+    private(set) var pendingNegative: UInt64?
+    private(set) var outstanding = Set<UInt64>()
+
+    func canStart(tier: DevicePerformanceTier) -> Bool {
+        pendingNegative == nil && outstanding.count < min(2, tier.maxConcurrentCaptures)
+    }
+
+    mutating func begin(_ sequence: UInt64, tier: DevicePerformanceTier) -> Bool {
+        guard canStart(tier: tier), outstanding.insert(sequence).inserted else { return false }
+        pendingNegative = sequence
+        return true
+    }
+
+    mutating func didCommitNegative(_ sequence: UInt64) {
+        if pendingNegative == sequence { pendingNegative = nil }
+    }
+
+    mutating func finish(_ sequence: UInt64) {
+        outstanding.remove(sequence)
+        if pendingNegative == sequence { pendingNegative = nil }
+    }
+}
+
 struct QuickSnapState: Codable, Equatable {
     var unreviewedQuickSnapCount = 0
     var totalShutterCount = 0

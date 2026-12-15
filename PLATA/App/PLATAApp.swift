@@ -93,9 +93,16 @@ struct PLATAApp: App {
 
     init() {
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-        LaunchDiagnosticsLogger.shared.startNewLaunchSession(
-            metalDeviceName: MonochromeEngine.shared.device?.name
-        )
+        // Getting the engine just for its name used to synchronously load the LUT
+        // and compile all four pipelines before SwiftUI could start the camera.
+        LaunchDiagnosticsLogger.shared.startNewLaunchSession()
+        Task.detached(priority: .userInitiated) {
+            let started = CFAbsoluteTimeGetCurrent()
+            let engine = MonochromeEngine.shared
+            let ms = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
+            LaunchDiagnosticsLogger.shared.log(category: "Metal",
+                "Engine initialized in \(ms)ms, composite=\(engine.compositePipeline != nil)")
+        }
         LaunchDiagnosticsLogger.shared.log(category: "App", "PLATAApp initialized (orientation=\(OpticalPreferences.shared.screenOrientationMode.rawValue))")
         AppReviewPrompter.shared.recordActiveDay()
     }

@@ -7,6 +7,40 @@ import XCTest
 @testable import PLATA
 
 final class PlataEngineTests: XCTestCase {
+    func testQuickSnapOverlapsOnlyAfterDurabilityAndNeverExceedsTwoSlots() {
+        var gate = QuickSnapCaptureGate()
+        XCTAssertTrue(gate.begin(1, tier: .flagship))
+        XCTAssertFalse(gate.begin(2, tier: .flagship))
+        gate.didCommitNegative(1)
+        XCTAssertTrue(gate.canStart(tier: .balanced))
+        XCTAssertFalse(gate.canStart(tier: .classic))
+        XCTAssertTrue(gate.begin(2, tier: .flagship))
+        gate.didCommitNegative(2)
+        XCTAssertFalse(gate.begin(3, tier: .flagship))
+        gate.finish(1)
+        XCTAssertTrue(gate.begin(3, tier: .flagship))
+        gate.finish(2)
+        XCTAssertEqual(gate.pendingNegative, 3)
+        XCTAssertFalse(gate.canStart(tier: .flagship))
+        gate.finish(3)
+        XCTAssertTrue(gate.outstanding.isEmpty)
+    }
+
+    func testQuickSnapFailedExposureAndStaleCompletionNeverUnlockNextCapture() {
+        var gate = QuickSnapCaptureGate()
+        XCTAssertTrue(gate.begin(7, tier: .balanced))
+        gate.finish(7) // Failed sensor or failed vault plus completed fallback.
+        XCTAssertTrue(gate.begin(8, tier: .balanced))
+        gate.didCommitNegative(7)
+        gate.finish(7)
+        XCTAssertFalse(gate.canStart(tier: .balanced))
+        gate.didCommitNegative(8)
+        XCTAssertFalse(gate.begin(8, tier: .balanced))
+        XCTAssertTrue(gate.canStart(tier: .balanced))
+        gate.finish(8)
+        XCTAssertTrue(gate.canStart(tier: .classic))
+    }
+
     private func cameraTestImage(width: Int = 640, height: Int = 480) -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: CGFloat(width), height: CGFloat(height))).image { context in
             UIColor.gray.setFill()
@@ -23,6 +57,18 @@ final class PlataEngineTests: XCTestCase {
         CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         return output as Data
+    }
+
+    func testCameraMiniThumbnailAppliesExifRotationAndRejectsInvalidFiles() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let jpeg = try cameraTestJPEG(cameraTestImage(), properties: [kCGImagePropertyOrientation: 6])
+        try jpeg.write(to: url)
+        let mini = try XCTUnwrap(CameraMiniThumbnail.makeFastMiniThumb(fileAt: url, maxEdge: 220))
+        XCTAssertEqual(mini.imageOrientation, .up)
+        XCTAssertEqual(mini.size, CGSize(width: 165, height: 220))
+        try Data([0xff, 0xd8]).write(to: url)
+        XCTAssertNil(CameraMiniThumbnail.makeFastMiniThumb(fileAt: url, maxEdge: 220))
     }
 
     func testCameraJPEGVaultPayloadAcceptsNormalExifAndOrientations() throws {
