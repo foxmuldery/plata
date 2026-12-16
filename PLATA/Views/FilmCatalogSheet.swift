@@ -265,13 +265,29 @@ struct FilmCatalogSheet: View {
     @State private var metalRefreshToken: Int = 0
     @State private var showRecipeImportSheet: Bool = false
 
-    // Physical Drag-to-Load state (global coordinate mapping + ScrollView lock prevents any scroll/drag inversion!)
-    @State private var draggingStock: FilmStock? = nil
-    @State private var dragFingerLocation: CGPoint? = nil
+    // Physical Drag-to-Load state (@GestureState guarantees automatic reset on gesture cancel/interrupt so ScrollView can NEVER deadlock!)
+    private struct FilmDragSession: Equatable {
+        let stockId: String
+        let globalLocation: CGPoint?
+    }
+    @GestureState private var activeFilmDrag: FilmDragSession? = nil
     @State private var cabinetRootFrame: CGRect = .zero
     @State private var dropZoneFrame: CGRect = .zero
-    @State private var isHoveringDropZone: Bool = false
-    @State private var chamberHintPulse: Bool = false
+
+    private var draggingStock: FilmStock? {
+        guard let id = activeFilmDrag?.stockId else { return nil }
+        return recipeStore.stocks.first(where: { $0.id == id })
+    }
+
+    private var dragFingerLocation: CGPoint? {
+        guard let g = activeFilmDrag?.globalLocation else { return nil }
+        return CGPoint(x: g.x - cabinetRootFrame.minX, y: g.y - cabinetRootFrame.minY)
+    }
+
+    private var isHoveringDropZone: Bool {
+        guard let g = activeFilmDrag?.globalLocation else { return false }
+        return dropZoneFrame.insetBy(dx: -18, dy: -36).contains(g)
+    }
 
     init(
         userLatestPhoto: UIImage?,
@@ -583,10 +599,18 @@ struct FilmCatalogSheet: View {
         .task(id: previewKey) { [previewKey] in
             await loadPreview(for: previewKey)
         }
-        .onDisappear {
-            draggingStock = nil
-            dragFingerLocation = nil
-            isHoveringDropZone = false
+        .onChange(of: activeFilmDrag?.stockId) { oldId, newId in
+            if oldId == nil, let startedId = newId {
+                HapticEngine.shared.longPressEngage()
+                SoundEngine.shared.playDetentTick()
+                candidateStockId = startedId
+            }
+        }
+        .onChange(of: isHoveringDropZone) { _, hovering in
+            if hovering {
+                HapticEngine.shared.vernierZeroDetent()
+                SoundEngine.shared.playSwitchSnap()
+            }
         }
         .sheet(isPresented: $showRecipeImportSheet) {
             RecipeImportSheet(initialPayload: nil) { imported in
@@ -1519,59 +1543,33 @@ struct FilmCatalogSheet: View {
         .accessibilityLabel("\(stock.code)，轻点查看详情并对比，长按拖入底部 35mm 片仓上膛")
     }
 
+    private func loadStockAndDismiss(_ stock: FilmStock) {
+        HapticEngine.shared.filmLoadConfirm()
+        SoundEngine.shared.playFilmLoad()
+        onSelectStock(stock)
+        if didUserOverrideFilter || candidateFilter != activeFilter {
+            onSelectFilter?(candidateFilter)
+        }
+        dismiss()
+    }
+
     private func filmDragToLoadGesture(for stock: FilmStock) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.22)
+        LongPressGesture(minimumDuration: 0.38, maximumDistance: 10)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .onChanged { value in
+            .updating($activeFilmDrag) { value, state, _ in
                 switch value {
                 case .first(true):
-                    break
+                    state = FilmDragSession(stockId: stock.id, globalLocation: nil)
                 case .second(true, let drag):
-                    if draggingStock == nil {
-                        HapticEngine.shared.longPressEngage()
-                        SoundEngine.shared.playDetentTick()
-                        draggingStock = stock
-                        candidateStockId = stock.id
-                    }
-                    if let globalLoc = drag?.location {
-                        dragFingerLocation = CGPoint(
-                            x: globalLoc.x - cabinetRootFrame.minX,
-                            y: globalLoc.y - cabinetRootFrame.minY
-                        )
-                        let hovering = dropZoneFrame.insetBy(dx: -18, dy: -36).contains(globalLoc)
-                        if hovering != isHoveringDropZone {
-                            isHoveringDropZone = hovering
-                            if hovering {
-                                HapticEngine.shared.vernierZeroDetent()
-                                SoundEngine.shared.playSwitchSnap()
-                            }
-                        }
-                    }
+                    state = FilmDragSession(stockId: stock.id, globalLocation: drag?.location)
                 default:
-                    break
+                    state = nil
                 }
             }
             .onEnded { value in
-                var droppedOnTarget = isHoveringDropZone
-                if case .second(true, let drag?) = value {
-                    if dropZoneFrame.insetBy(dx: -18, dy: -36).contains(drag.location) {
-                        droppedOnTarget = true
-                    }
-                }
-                let dragged = draggingStock
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
-                    draggingStock = nil
-                    dragFingerLocation = nil
-                    isHoveringDropZone = false
-                }
-                if droppedOnTarget, let loadStock = dragged {
-                    HapticEngine.shared.filmLoadConfirm()
-                    SoundEngine.shared.playFilmLoad()
-                    onSelectStock(loadStock)
-                    if didUserOverrideFilter || candidateFilter != activeFilter {
-                        onSelectFilter?(candidateFilter)
-                    }
-                    dismiss()
+                if case .second(true, let drag?) = value,
+                   dropZoneFrame.insetBy(dx: -18, dy: -36).contains(drag.location) {
+                    loadStockAndDismiss(stock)
                 }
             }
     }
@@ -1629,9 +1627,17 @@ struct FilmCatalogSheet: View {
                             .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(PlataColors.crimsonReadout)
                     } else {
-                        Text(stock.params.toning.localizedTitle)
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(PlataColors.satinSilverMid)
+                        Button {
+                            loadStockAndDismiss(stock)
+                        } label: {
+                            Text(l10n.tr("装入胶卷"))
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3.5)
+                                .background(PlataColors.crimsonAccent.opacity(0.92), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 Text("\(stock.displayName) · \(stock.summary)")
@@ -1736,19 +1742,22 @@ struct FilmCatalogSheet: View {
 
     private func filmDatasheetDetailCard(stock: FilmStock) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Text(stock.code)
                     .font(.system(size: 13.5, weight: .black, design: .monospaced))
                     .foregroundStyle(PlataColors.engravedLabel)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Text(stock.isoDINStamp)
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundStyle(PlataColors.dimEngraving)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 Text("· \(stock.params.toning.localizedTitle)")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(PlataColors.satinSilverMid)
-                if !storeManager.isStockUnlocked(stock.id) {
-                    Ag47ProMicroBadge(compact: true, showLock: true)
-                }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Spacer(minLength: 2)
                 if !storeManager.isStockUnlocked(stock.id) {
                     Button {
@@ -1756,14 +1765,44 @@ struct FilmCatalogSheet: View {
                         SoundEngine.shared.playFilterClick()
                         paywallContext = .proFilm(code: stock.code)
                     } label: {
-                        Text(l10n.tr("解锁 Ag47+"))
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3.5)
-                            .background(PlataColors.crimsonAccent.opacity(0.92), in: Capsule())
+                        HStack(spacing: 3) {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 8, weight: .bold))
+                            Text(l10n.tr("Ag47+"))
+                                .font(.system(size: 9.8, weight: .bold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0))
+                        .padding(.horizontal, 7.5)
+                        .padding(.vertical, 3.5)
+                        .background(Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0).opacity(0.14), in: Capsule())
+                        .overlay(
+                            Capsule().stroke(Color(red: 226.0 / 255.0, green: 200.0 / 255.0, blue: 148.0 / 255.0).opacity(0.45), lineWidth: 0.7)
+                        )
                     }
                     .buttonStyle(.plain)
+                    .fixedSize(horizontal: true, vertical: false)
+                }
+                if stock.id == recipeStore.selectedStockId {
+                    Text(l10n.tr("• 已装入"))
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(PlataColors.crimsonReadout)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                } else {
+                    Button {
+                        loadStockAndDismiss(stock)
+                    } label: {
+                        Text(l10n.tr("装入胶卷"))
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3.5)
+                            .background(PlataColors.crimsonAccent.opacity(0.94), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
                 Button {
                     withAnimation(.easeInOut(duration: 0.16)) {
@@ -1805,6 +1844,7 @@ struct FilmCatalogSheet: View {
     private func bottomActionBarView(chamberHeight: CGFloat) -> some View {
         let isDragging = (draggingStock != nil)
         let activeTarget = draggingStock ?? candidateStock
+        let isCandidateNew = activeTarget.id != recipeStore.selectedStockId
         return ZStack {
             VulcaniteLeatheretteBackground()
 
@@ -1848,32 +1888,32 @@ struct FilmCatalogSheet: View {
                         .allowsHitTesting(false)
                     }
 
-                    // Minimal engraved shutter-gate status micro-pill (sits cleanly over dark center shutter curtain, leaving rewind fork, rails, sprocket & spool 100% unobstructed!)
+                    // Minimal engraved shutter-gate status micro-pill (tap chamber to load immediately, or long-press drag roll into bay!)
                     HStack(spacing: 5) {
-                        CrimsonPilotDot(size: isHoveringDropZone ? 7.0 : 5.0, glow: isHoveringDropZone || isDragging)
+                        CrimsonPilotDot(size: isHoveringDropZone ? 7.0 : 5.0, glow: isHoveringDropZone || isDragging || isCandidateNew)
                         Text(
                             isHoveringDropZone
                                 ? l10n.trf("松手咔嗒上膛 · %@", activeTarget.code)
-                                : chamberHintPulse
-                                    ? l10n.tr("长按胶卷盒拖入此处上膛")
-                                    : isDragging
-                                        ? l10n.trf("拖入 35mm 片仓 · %@", activeTarget.code)
-                                        : l10n.tr("长按拖入上膛")
+                                : isDragging
+                                    ? l10n.trf("拖入 35mm 片仓 · %@", activeTarget.code)
+                                    : isCandidateNew
+                                        ? l10n.trf("装入胶卷 · %@", activeTarget.code)
+                                        : l10n.trf("已装入 · %@", activeTarget.code)
                         )
-                        .font(.system(size: isHoveringDropZone ? 10.5 : 9.2, weight: .bold, design: .monospaced))
-                        .foregroundStyle(isHoveringDropZone || chamberHintPulse ? Color.white : Color(white: 0.88))
+                        .font(.system(size: isHoveringDropZone || isCandidateNew ? 10.2 : 9.4, weight: .bold, design: .monospaced))
+                        .foregroundStyle(isHoveringDropZone || isCandidateNew ? Color.white : Color(white: 0.88))
                         .lineLimit(1)
                     }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4.5)
                     .background(
-                        (isHoveringDropZone ? PlataColors.crimsonAccent.opacity(0.92) : Color.black.opacity(0.74)),
+                        (isHoveringDropZone || isCandidateNew ? PlataColors.crimsonAccent.opacity(0.92) : Color.black.opacity(0.76)),
                         in: Capsule()
                     )
                     .overlay(
                         Capsule()
                             .stroke(
-                                isHoveringDropZone ? Color.white.opacity(0.85) : Color.white.opacity(0.20),
+                                isHoveringDropZone || isCandidateNew ? Color.white.opacity(0.78) : Color.white.opacity(0.20),
                                 lineWidth: 0.7
                             )
                     )
@@ -1888,7 +1928,7 @@ struct FilmCatalogSheet: View {
                         .stroke(
                             isHoveringDropZone
                                 ? PlataColors.crimsonAccent
-                                : (isDragging || chamberHintPulse)
+                                : (isDragging || isCandidateNew)
                                     ? PlataColors.crimsonAccent.opacity(0.78)
                                     : Color.white.opacity(0.22),
                             lineWidth: isHoveringDropZone ? 2.0 : 1.0
@@ -1903,12 +1943,7 @@ struct FilmCatalogSheet: View {
                 .animation(.spring(response: 0.2, dampingFraction: 0.78), value: isHoveringDropZone)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    HapticEngine.shared.dialTick()
-                    SoundEngine.shared.playDetentTick()
-                    withAnimation(.easeInOut(duration: 0.18)) { chamberHintPulse = true }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                        withAnimation(.easeInOut(duration: 0.25)) { chamberHintPulse = false }
-                    }
+                    loadStockAndDismiss(candidateStock)
                 }
                 .background(
                     GeometryReader { g in

@@ -13,8 +13,8 @@ android {
         applicationId = "com.plata.darkroom"
         minSdk = 26
         targetSdk = 35
-        versionCode = 76
-        versionName = "2.9.33"
+        versionCode = 77
+        versionName = "2.9.34"
 
         val otaPubKeyB64 = (System.getenv("AG47_OTA_PUBKEY_B64") ?: "").replace("\"", "").trim()
         buildConfigField("String", "OTA_MANIFEST_PUBKEY_B64", "\"$otaPubKeyB64\"")

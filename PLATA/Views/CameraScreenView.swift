@@ -815,7 +815,7 @@ struct CameraScreenView: View {
 
                 Spacer(minLength: 10)
 
-                // BOTTOM ROW: Full-Width Machined-Steel 35mm Film Memo Window
+                // BOTTOM ROW: Full-Width Machined-Steel 35mm Film Memo Window (Tap: Film Cabinet; Swipe Left/Right: Quick Cycle Film)
                 VintageFilmMemoWindow(
                     stockCode: recipeStore.selectedStock.code,
                     iso: recipeStore.selectedStock.iso,
@@ -833,7 +833,8 @@ struct CameraScreenView: View {
                     filterCatalogInitial = nil
                     showFilmCatalog = true
                 }
-                .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
+                .simultaneousGesture(filmMemoSwipeGesture)
+                .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜，左右轻滑切换胶卷")
                 .padding(.bottom, 18)
             }
             .padding(.trailing, 14)
@@ -1329,9 +1330,12 @@ struct CameraScreenView: View {
                         HapticEngine.shared.switchSnap()
                         SoundEngine.shared.playFilmLoad()
                         isEVVernierOpen = false
+                        catalogInitialFocus = .film
+                        filterCatalogInitial = nil
                         showFilmCatalog = true
                     }
-                    .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜")
+                    .simultaneousGesture(filmMemoSwipeGesture)
+                    .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜，左右轻滑切换胶卷")
 
                     if shouldStack {
                         VStack(spacing: 6) {
@@ -1522,6 +1526,27 @@ struct CameraScreenView: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.black.opacity(0.95)).frame(height: 1.5)
         }
+    }
+
+    private var filmMemoSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 22)
+            .onEnded { val in
+                guard abs(val.translation.width) > abs(val.translation.height) * 1.35 else { return }
+                let builtIns = FilmStock.builtInStocks
+                guard !builtIns.isEmpty else { return }
+                let curIdx = builtIns.firstIndex(where: { $0.id == recipeStore.selectedStockId }) ?? 0
+                let step = val.translation.width < 0 ? 1 : -1
+                let nextIdx = (curIdx + step + builtIns.count) % builtIns.count
+                let chosen = builtIns[nextIdx]
+                HapticEngine.shared.filmLoadConfirm()
+                SoundEngine.shared.playFilmLoad()
+                recipeStore.selectStock(chosen.id)
+                if chosen.params.defaultFilter != .off {
+                    activeFilter = chosen.params.defaultFilter
+                }
+                LaunchDiagnosticsLogger.shared.log(category: "Camera", "Swiped film memo window to \(chosen.code)")
+                showStatus(l10n.trf("已装入 · %@", chosen.code))
+            }
     }
 
     private func captureCurrentMemorySnapshot(slotIndex: Int) -> CameraMemoryPreset {

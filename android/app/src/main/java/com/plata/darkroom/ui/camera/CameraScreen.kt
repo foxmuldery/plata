@@ -1037,8 +1037,9 @@ fun CameraScreen(
                             }
                         )
 
-                        // Bottom Row: Full-Width Machined-Steel 35mm Film Memo Window
+                        // Bottom Row: Full-Width Machined-Steel 35mm Film Memo Window (Tap: Film Cabinet; Swipe Left/Right: Quick Cycle Film)
                         val landscapeFilmInteraction = remember { MutableInteractionSource() }
+                        val builtInFilmsLandscape = remember(recipes) { recipes.filter { !it.isCustom } }
                         VintageFilmMemoWindow(
                             stockCode = selectedRecipe.name,
                             iso = selectedRecipe.iso,
@@ -1047,15 +1048,32 @@ fun CameraScreen(
                             width = (gripW - 40.dp).coerceAtLeast(152.dp),
                             height = 46.dp,
                             onDarkVulcanite = true,
-                            modifier = Modifier.clickable(
-                                interactionSource = landscapeFilmInteraction,
-                                indication = null
-                            ) {
-                                audio.playFilmLoad()
-                                isDrawerOpen = false
-                                isEvVernierOpen = false
-                                onOpenFilmCatalog()
-                            }
+                            modifier = Modifier
+                                .pointerInput(selectedRecipe.id, builtInFilmsLandscape) {
+                                    var totalDragX = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { totalDragX = 0f },
+                                        onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
+                                        onDragEnd = {
+                                            if (kotlin.math.abs(totalDragX) > 48f && builtInFilmsLandscape.isNotEmpty()) {
+                                                val idx = builtInFilmsLandscape.indexOfFirst { it.id == selectedRecipe.id }.coerceAtLeast(0)
+                                                val step = if (totalDragX < 0f) 1 else -1
+                                                val next = builtInFilmsLandscape[(idx + step + builtInFilmsLandscape.size) % builtInFilmsLandscape.size]
+                                                audio.playFilmLoad()
+                                                onSelectRecipe(next)
+                                            }
+                                        }
+                                    )
+                                }
+                                .clickable(
+                                    interactionSource = landscapeFilmInteraction,
+                                    indication = null
+                                ) {
+                                    audio.playFilmLoad()
+                                    isDrawerOpen = false
+                                    isEvVernierOpen = false
+                                    onOpenFilmCatalog()
+                                }
                         )
                     }
                 }
@@ -1525,6 +1543,7 @@ fun CameraScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val builtInFilmsStacked = remember(recipes) { recipes.filter { !it.isCustom } }
                             VintageFilmMemoWindow(
                                 stockCode = selectedRecipe.name,
                                 iso = selectedRecipe.iso,
@@ -1533,15 +1552,32 @@ fun CameraScreen(
                                 width = portraitMemoWidth,
                                 height = 44.dp,
                                 onDarkVulcanite = true,
-                                modifier = Modifier.clickable(
-                                    interactionSource = bottomFilmInteraction,
-                                    indication = null
-                                ) {
-                                    audio.playFilmLoad()
-                                    isDrawerOpen = false
-                                    isEvVernierOpen = false
-                                    onOpenFilmCatalog()
-                                }
+                                modifier = Modifier
+                                    .pointerInput(selectedRecipe.id, builtInFilmsStacked) {
+                                        var totalDragX = 0f
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { totalDragX = 0f },
+                                            onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
+                                            onDragEnd = {
+                                                if (kotlin.math.abs(totalDragX) > 48f && builtInFilmsStacked.isNotEmpty()) {
+                                                    val idx = builtInFilmsStacked.indexOfFirst { it.id == selectedRecipe.id }.coerceAtLeast(0)
+                                                    val step = if (totalDragX < 0f) 1 else -1
+                                                    val next = builtInFilmsStacked[(idx + step + builtInFilmsStacked.size) % builtInFilmsStacked.size]
+                                                    audio.playFilmLoad()
+                                                    onSelectRecipe(next)
+                                                }
+                                            }
+                                        )
+                                    }
+                                    .clickable(
+                                        interactionSource = bottomFilmInteraction,
+                                        indication = null
+                                    ) {
+                                        audio.playFilmLoad()
+                                        isDrawerOpen = false
+                                        isEvVernierOpen = false
+                                        onOpenFilmCatalog()
+                                    }
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1574,6 +1610,7 @@ fun CameraScreen(
                             modifier = Modifier.align(Alignment.CenterStart)
                         )
 
+                        val builtInFilmsPortrait = remember(recipes) { recipes.filter { !it.isCustom } }
                         VintageFilmMemoWindow(
                             stockCode = selectedRecipe.name,
                             iso = selectedRecipe.iso,
@@ -1584,6 +1621,22 @@ fun CameraScreen(
                             onDarkVulcanite = true,
                             modifier = Modifier
                                 .align(Alignment.Center)
+                                .pointerInput(selectedRecipe.id, builtInFilmsPortrait) {
+                                    var totalDragX = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { totalDragX = 0f },
+                                        onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
+                                        onDragEnd = {
+                                            if (kotlin.math.abs(totalDragX) > 48f && builtInFilmsPortrait.isNotEmpty()) {
+                                                val idx = builtInFilmsPortrait.indexOfFirst { it.id == selectedRecipe.id }.coerceAtLeast(0)
+                                                val step = if (totalDragX < 0f) 1 else -1
+                                                val next = builtInFilmsPortrait[(idx + step + builtInFilmsPortrait.size) % builtInFilmsPortrait.size]
+                                                audio.playFilmLoad()
+                                                onSelectRecipe(next)
+                                            }
+                                        }
+                                    )
+                                }
                                 .clickable(
                                     interactionSource = bottomFilmInteraction,
                                     indication = null

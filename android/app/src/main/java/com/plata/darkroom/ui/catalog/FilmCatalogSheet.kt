@@ -917,6 +917,15 @@ fun FilmCatalogSheet(
         }
     }
 
+    val loadRecipeAndDismiss: (FilmRecipe) -> Unit = { chosen ->
+        audio.playFilmLoad()
+        onSelectRecipe(chosen)
+        if (didUserOverrideFilter || candidateFilter != activeFilter) {
+            onSelectFilter?.invoke(candidateFilter)
+        }
+        onDismiss()
+    }
+
     val cabinetShelves: @Composable (Modifier) -> Unit = { listMod ->
         // Unified Collapsible Smoked-Walnut Cabinet (Filter Drawer + Film Drawer, both independently openable!)
         Box(
@@ -1035,12 +1044,7 @@ fun FilmCatalogSheet(
                                                 draggingRecipe = null
                                                 isHoveringDropBay = false
                                                 if (shouldLoad && dragged != null) {
-                                                    audio.playFilmLoad()
-                                                    onSelectRecipe(dragged)
-                                                    if (didUserOverrideFilter || candidateFilter != activeFilter) {
-                                                        onSelectFilter?.invoke(candidateFilter)
-                                                    }
-                                                    onDismiss()
+                                                    loadRecipeAndDismiss(dragged)
                                                 }
                                             },
                                             onDragCancel = {
@@ -1086,21 +1090,37 @@ fun FilmCatalogSheet(
                                                 fontFamily = FontFamily.Monospace
                                             )
                                         }
-                                        if (!isStockUnlocked(stock.id)) {
-                                            Ag47ProMicroBadge(compact = true)
-                                        } else if (isLoaded) {
-                                            Text(
-                                                text = tr("• 已装入"),
-                                                color = PlataColors.MechanicalRedGlow,
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        } else {
-                                            Text(
-                                                text = tr(stock.paperTone.labelZh),
-                                                color = PlataColors.BrushedSilverMid,
-                                                fontSize = 9.5.sp
-                                            )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (!isStockUnlocked(stock.id)) {
+                                                Ag47ProMicroBadge(compact = true)
+                                            }
+                                            if (isLoaded) {
+                                                Text(
+                                                    text = tr("• 已装入"),
+                                                    color = PlataColors.MechanicalRedGlow,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            } else {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(50))
+                                                        .background(PlataColors.MechanicalRed.copy(alpha = 0.92f))
+                                                        .clickable { loadRecipeAndDismiss(stock) }
+                                                        .padding(horizontal = 8.dp, vertical = 3.5.dp)
+                                                ) {
+                                                    Text(
+                                                        text = tr("装入胶卷"),
+                                                        color = Color.White,
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                     Text(
@@ -1244,29 +1264,78 @@ fun FilmCatalogSheet(
                 TonalZoneStrip(params = previewParams, modifier = Modifier.fillMaxWidth())
             }
 
-            // Clean close icon on the right (NO redundant tap-to-load button — drag any roll into the 35mm chamber below!)
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .clickable {
-                        audio.playFilterClick()
-                        inspectedRecipeId = null
-                    },
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text("✕", color = PlataColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                if (!isStockUnlocked(stock.id)) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0x24E2C894))
+                            .border(0.7.dp, Color(0x73E2C894), RoundedCornerShape(50))
+                            .clickable {
+                                audio.playFilterClick()
+                                onRequirePro(Ag47PaywallContext.ProFilm(stock.name))
+                            }
+                            .padding(horizontal = 7.5.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "Ag47+",
+                            color = Color(0xFFE2C894),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (stock.id == currentLoadedRecipe.id) {
+                    Text(
+                        text = tr("• 已装入"),
+                        color = PlataColors.MechanicalRedGlow,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(PlataColors.MechanicalRed.copy(alpha = 0.94f))
+                            .clickable { loadRecipeAndDismiss(stock) }
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = tr("装入胶卷"),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable {
+                            audio.playFilterClick()
+                            inspectedRecipeId = null
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("✕", color = PlataColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
-
-    var chamberHintPulse by remember { mutableStateOf(false) }
 
     val bottomActionBar: @Composable () -> Unit = {
         val activeDropTarget = draggingRecipe != null
         val bayHighlighted = isHoveringDropBay && activeDropTarget
         val targetStock = draggingRecipe ?: candidate
+        val isCandidateNew = targetStock.id != currentLoadedRecipe.id
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1286,7 +1355,7 @@ fun FilmCatalogSheet(
             ) {
                 MachinedSlottedScrew(diameter = 8.5.dp, angleDegrees = -28f)
 
-                // Full uncropped photorealistic opened 35mm German camera back film chamber
+                // Full uncropped photorealistic opened 35mm German camera back film chamber (Tap to Load immediately, or Drag roll into bay!)
                 Box(
                     modifier = Modifier
                         .height(118.dp)
@@ -1296,13 +1365,12 @@ fun FilmCatalogSheet(
                         .border(
                             width = if (bayHighlighted) 2.dp else 1.dp,
                             color = if (bayHighlighted) PlataColors.MechanicalRed
-                            else if (activeDropTarget || chamberHintPulse) PlataColors.MechanicalRed.copy(alpha = 0.78f)
+                            else if (activeDropTarget || isCandidateNew) PlataColors.MechanicalRed.copy(alpha = 0.78f)
                             else Color.White.copy(alpha = 0.22f),
                             shape = RoundedCornerShape(9.dp)
                         )
                         .clickable {
-                            audio.playDetentTick()
-                            chamberHintPulse = true
+                            loadRecipeAndDismiss(candidate)
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -1333,35 +1401,35 @@ fun FilmCatalogSheet(
                         )
                     }
 
-                    // Minimal engraved shutter-gate status micro-pill (leaves rewind fork, rails, sprocket & spool 100% unobstructed!)
+                    // Minimal engraved shutter-gate status micro-pill (tap chamber to load immediately or drag roll in!)
                     Row(
                         modifier = Modifier
                             .offset(x = (-10).dp, y = 2.dp)
                             .clip(RoundedCornerShape(50))
                             .background(
-                                if (bayHighlighted) PlataColors.MechanicalRed.copy(alpha = 0.92f)
-                                else Color.Black.copy(alpha = 0.74f)
+                                if (bayHighlighted || isCandidateNew) PlataColors.MechanicalRed.copy(alpha = 0.92f)
+                                else Color.Black.copy(alpha = 0.76f)
                             )
                             .border(
                                 0.7.dp,
-                                if (bayHighlighted) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.20f),
+                                if (bayHighlighted || isCandidateNew) Color.White.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.20f),
                                 RoundedCornerShape(50)
                             )
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = 4.5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         CrimsonPilotDot(
                             size = if (bayHighlighted) 7.dp else 5.dp,
-                            glow = bayHighlighted || activeDropTarget
+                            glow = bayHighlighted || activeDropTarget || isCandidateNew
                         )
                         Text(
                             text = if (bayHighlighted) trf("松手咔嗒上膛 · %@", targetStock.name)
-                            else if (chamberHintPulse) tr("长按胶卷盒拖入此处上膛")
                             else if (activeDropTarget) trf("拖入 35mm 片仓 · %@", targetStock.name)
-                            else tr("长按拖入上膛"),
-                            color = if (bayHighlighted || chamberHintPulse) Color.White else Color(0xFFE0E0E4),
-                            fontSize = if (bayHighlighted) 10.sp else 9.sp,
+                            else if (isCandidateNew) trf("装入胶卷 · %@", targetStock.name)
+                            else trf("已装入 · %@", targetStock.name),
+                            color = if (bayHighlighted || isCandidateNew) Color.White else Color(0xFFE0E0E4),
+                            fontSize = if (bayHighlighted || isCandidateNew) 10.sp else 9.2.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1

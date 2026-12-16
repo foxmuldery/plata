@@ -258,9 +258,29 @@ struct DarkroomScreenView: View {
     @State private var activeMemorySlot: Int? = nil
     @State private var activeToningCardId: String? = nil
     @State private var assigningQuickSlot: Int? = nil
-    @State private var draggingToningCard: FilmStock? = nil
-    @State private var dragToningPoint: CGPoint = .zero
-    @State private var hoveredQuickSlot: Int? = nil
+    private struct ToningDragSession: Equatable {
+        let cardId: String
+        let globalLocation: CGPoint?
+    }
+    @GestureState private var activeToningDrag: ToningDragSession? = nil
+
+    private var draggingToningCard: FilmStock? {
+        guard let id = activeToningDrag?.cardId else { return nil }
+        return recipeStore.stocks.first(where: { $0.id == id })
+    }
+
+    private var dragToningPoint: CGPoint {
+        guard let g = activeToningDrag?.globalLocation else { return .zero }
+        return CGPoint(x: g.x - toningSheetRootFrame.minX, y: g.y - toningSheetRootFrame.minY)
+    }
+
+    private var hoveredQuickSlot: Int? {
+        guard let g = activeToningDrag?.globalLocation else { return nil }
+        return (1...3).first { slot in
+            guard let rect = quickSlotFrames[slot] else { return false }
+            return rect.insetBy(dx: -6, dy: -18).contains(g)
+        }
+    }
     @State private var toningSheetRootFrame: CGRect = .zero
     @State private var quickSlotFrames: [Int: CGRect] = [:]
     @State private var renamingToningCardId: String? = nil
@@ -2567,50 +2587,29 @@ struct DarkroomScreenView: View {
             Double(card.params.grain)
         )
 
-        let dragToQuickSlotGesture = LongPressGesture(minimumDuration: 0.22)
+        let dragToQuickSlotGesture = LongPressGesture(minimumDuration: 0.38, maximumDistance: 10)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .onChanged { value in
+            .updating($activeToningDrag) { value, state, _ in
                 switch value {
                 case .first(true):
-                    break
+                    state = ToningDragSession(cardId: card.id, globalLocation: nil)
                 case .second(true, let drag):
-                    if draggingToningCard == nil {
-                        HapticEngine.shared.longPressEngage()
-                        SoundEngine.shared.playDetentTick()
-                        draggingToningCard = card
-                    }
-                    if let globalLoc = drag?.location {
-                        dragToningPoint = CGPoint(
-                            x: globalLoc.x - toningSheetRootFrame.minX,
-                            y: globalLoc.y - toningSheetRootFrame.minY
-                        )
-                        let hit = (1...3).first { slot in
-                            guard let rect = quickSlotFrames[slot] else { return false }
-                            return rect.insetBy(dx: -6, dy: -18).contains(globalLoc)
-                        }
-                        if hit != hoveredQuickSlot {
-                            hoveredQuickSlot = hit
-                            if hit != nil {
-                                HapticEngine.shared.dialTick()
-                                SoundEngine.shared.playDetentTick()
-                            }
-                        }
-                    }
+                    state = ToningDragSession(cardId: card.id, globalLocation: drag?.location)
                 default:
-                    break
+                    state = nil
                 }
             }
-            .onEnded { _ in
-                let droppedCard = draggingToningCard
-                let droppedSlot = hoveredQuickSlot
-                draggingToningCard = nil
-                hoveredQuickSlot = nil
-                if let cardToPin = droppedCard, let slot = droppedSlot {
+            .onEnded { value in
+                if case .second(true, let drag?) = value,
+                   let slot = (1...3).first(where: { s in
+                       guard let rect = quickSlotFrames[s] else { return false }
+                       return rect.insetBy(dx: -6, dy: -18).contains(drag.location)
+                   }) {
                     HapticEngine.shared.filmLoadConfirm()
                     SoundEngine.shared.playFilmLoad()
-                    recipeStore.pinToningCard(cardToPin.id, toSlot: slot)
+                    recipeStore.pinToningCard(card.id, toSlot: slot)
                     assigningQuickSlot = nil
-                    showStatus(l10n.trf("已设为快捷位 R%d · %@", slot, cardToPin.displayName))
+                    showStatus(l10n.trf("已设为快捷位 R%d · %@", slot, card.displayName))
                 }
             }
 
