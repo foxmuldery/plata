@@ -2,6 +2,23 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0.1 (Build 69) · Android v2.9.34 (Build 77)] - 2026-12-16（`1e469c6` · Tag `android-v2.9.34-b77` / `android-free-v2.9.34-b77`）
+
+### 修复胶卷陈列柜滚动锁死与选卷交互（补齐 3 处点击装入 + 底部胶卷窗左右轻滑切卷）并更新 App Store 19 语种副标题
+
+- **根治 iOS 胶卷陈列柜与暗房配方箱 ScrollView 滚动锁死（`1e469c6`）**
+  - [FilmCatalogSheet.swift](file:///private/tmp/ag47-beta-b60-b68/PLATA/Views/FilmCatalogSheet.swift) 与 [DarkroomScreenView.swift](file:///private/tmp/ag47-beta-b60-b68/PLATA/Views/DarkroomScreenView.swift) 将原 `@State` 拖拽变量全面改为自动复位的 `@GestureState`（`activeFilmDrag` / `activeToningDrag`），彻底消除手势被系统/滚动/边缘返回打断时 `.onEnded` 未回调导致 `ScrollView` 永久 `.scrollDisabled(true)` 的死锁 Bug；同时将长按拖拽阈值由 `0.22s` 调整为 `LongPressGesture(minimumDuration: 0.38, maximumDistance: 10)`，确保日常上下滑动零误触、零阻力。
+- **补齐 3 处零门槛点击装入入口（iOS & Android 1:1 同步，完整保留长按拖入片仓仪式感）**
+  - [FilmCatalogSheet.swift](file:///private/tmp/ag47-beta-b60-b68/PLATA/Views/FilmCatalogSheet.swift) 与 [FilmCatalogSheet.kt](file:///private/tmp/ag47-beta-b60-b68/android/app/src/main/java/com/plata/darkroom/ui/catalog/FilmCatalogSheet.kt) 同步新增：① 底部 35mm 片仓支持直接点击上膛（显示 `装入胶卷 · <胶卷名>` / `已装入 · <胶卷名>`）；② 胶卷详情卡右侧新增单行排版的红色「装入胶卷」按钮（未解锁 Ag+ 胶卷并排保留香槟金 `🔒 Ag47+` 入口）；③ 「数据」列表每行右侧新增「装入胶卷」快捷按钮。
+- **主界面底部胶卷窗左右轻滑切卷 + 竖屏入口复位（iOS & Android 1:1 同步）**
+  - [CameraScreenView.swift](file:///private/tmp/ag47-beta-b60-b68/PLATA/Views/CameraScreenView.swift) 与 [CameraScreen.kt](file:///private/tmp/ag47-beta-b60-b68/android/app/src/main/java/com/plata/darkroom/ui/camera/CameraScreen.kt) 为竖屏及横屏底部 `VintageFilmMemoWindow` 增加左右轻滑快速切换内置胶卷手势（轻点依然打开完整陈列柜）；同步修复 iOS 竖屏点击底部胶卷窗漏复位 `catalogInitialFocus = .film` 导致此前点过滤镜后胶卷抽屉默认折叠的问题。
+- **App Store Connect 19 语种副标题更新与双端全渠道发布**
+  - App Store `1.0.1`（`AppInfo 362b6634-326a-455f-882a-10b26711c4fc`）19 个区服副标题全部精修同步（简中：`黑白胶片街拍 · 影展装帧分享`；英文：`B&W Street Film & Print Frames`；均 ≤30 字符）。
+  - 验证门禁：iOS `PLATATests` **95/95 PASS** + iPhone 16 Pro 模拟器实拍验图通过；Android 三风味单元测试（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`）全量通过；`scripts/test_delivery.py` **7/7 PASS**。
+  - **iOS `1.0.1 (Build 69)`**（Build ID `b042c596-d43f-4d4f-91f3-62e4a5408b88`，`Ag47.ipa` `9,818,452 B`，`VALID`）：TestFlight 内部组「PLATA 内部测试」（`IN_BETA_TESTING`）已生效、外部「公测」组已挂载并提交 Beta 审核（`WAITING_FOR_BETA_REVIEW`）；App Store `1.0.1` 已由 Build 68 替换为 Build 69 并重新提交审核（提交单 `50b130a4-e892-4a9b-a4ce-22c3f64d891b`，`WAITING_FOR_REVIEW`，`AFTER_APPROVAL`）；在售 `1.0`（Build 56）保持 `READY_FOR_SALE`。
+  - **Android 收费正式轨 `v2.9.34 (Build 77)`**（Tag `android-v2.9.34-b77`，GitHub `Latest`）：`Ag47-Android-v2.9.34-Build77.apk`（`16,364,925 B`，APK SHA-256 `28e77ee5bf35ceace030101dda9a620700cf8e4f7cd9d2c1612ff641dfdcfbdd`，含 9 档 `.agdelta` 增量补丁），北京 TOS + Cloudflare + GitHub 三源清单逐字节一致（`3dbe26b59a512e24...`）+ ECDSA P-256 `Verified OK`；GitHub `Latest` 免费清单保持 `HTTP 404`；官网 `https://ag47.foxlaoy.com/`（Worker `57b4e75e-8997-4189-9834-f451dee69483`）同步切换至 `v2.9.34 Build 77`（0 免费包泄漏，直连 APK `HEAD HTTP 200`）。
+  - **Android 免费公测轨 `v2.9.34 (Build 77)`**（Tag `android-free-v2.9.34-b77`，`--latest=false`）：`Ag47-Android-free-v2.9.34-Build77.apk`（`16,364,925 B`，APK SHA-256 `2a7246f4cbb624ead77151f5084cf9b66c029cdad15a0bbd3e9e2493e6b32a8c`，含 10 档 `.agdelta` 增量补丁），北京 TOS + Cloudflare + GitHub 三源清单逐字节一致（`06fb31ff71bcf3e8...`）+ ECDSA P-256 `Verified OK`。
+
 ## [iOS 1.0 (Build 67) · Android v2.9.33 (Build 76)] - 2026-12-16（`f062132` · Tag `android-v2.9.33-b76` / `android-free-v2.9.33-b76`）
 
 ### 快拍、暗房预览与连续翻片

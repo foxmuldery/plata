@@ -1,13 +1,13 @@
 {
-  "tag_name": "android-v2.9.33-b76",
+  "tag_name": "android-v2.9.34-b77",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-12-15T18:04:18Z",
+  "published_at": "2026-12-16T04:00:27Z",
   "assets": [
     {
-      "name": "Ag47-Android-v2.9.33-Build76.apk",
-      "size": 16348541,
-      "digest": "sha256:5cebf154c962c389e1c3a7945f2d69b1cc69fdd73862b32a85de4d392b0dd4b7"
+      "name": "Ag47-Android-v2.9.34-Build77.apk",
+      "size": 16364925,
+      "digest": "sha256:28e77ee5bf35ceace030101dda9a620700cf8e4f7cd9d2c1612ff641dfdcfbdd"
     }
   ]
 }
