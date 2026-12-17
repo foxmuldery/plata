@@ -1,48 +1,65 @@
 # Ag47 — App Store Connect Editorial Featuring Nomination & 9-Language Launch Pack
 
 > **Prepared for**: Apple App Store Editorial ("App of the Day" / Photography Craft) & Apple Design Award Nomination
-> **Bundle ID**: `com.plata.darkroom` | **App ID**: `6843315705` | **Version**: `v1.0+` (Android `v2.9.33+`)
-> **Business Model**: Free Monochrome Camera Forever (3 classic emulsions + core darkroom tools) + **5 Complimentary Free Darkroom Trial Prints** + One-Time Permanent **Ag47+** Buyout (**¥48 / $9.99 early-bird**, **¥68 / $14.99 regular**, **strictly ZERO subscription**)
+> **Brand**: **Ag47** (`Ag47 Film` / 中文：`Ag47：黑白胶片相机` / Recipe Standard：`Ag47-R1`)
+> **Bundle ID**: `com.plata.darkroom` | **App ID**: `6843315705` | **Version**: `iOS v1.0.1+` / `Android v2.9.34+`
+> **Consumables Matrix**: **8 Silver-Halide Emulsions × 7 Front Optical Filters = 56 Orthogonal Combinations**
+> **Business Model**: **3 Core Silver-Halide Emulsions (`MONO 125 / HI-CON 400 / STREET 400`) + 4 Front Optical Filters (`UV / Y2 / O2 / G11`) + Gallery White Mat Framing + Full-Bleed Export 100% Permanently Watermark-Free**, Unlimited Real-Time Preview of All 8 Emulsions × 7 Filters, plus **5 Complimentary Watermark-Free Trial Prints** Using **Ag47+** Pro Consumables → Optional One-Time Permanent **Ag47+** Buyout (**CN ¥48 / Overseas $9.99 Launch Early-Bird**; **CN ¥68 / Overseas $14.99 Regular**; strictly zero subscription).
 
 ---
 
 ## 1. App Store Connect Featuring Nomination Story (Submit at `T-8W` to `T-6W`)
 
 ### Core Editorial Pitch (English — Ready to Paste)
-> **Title**: Ag47 — A True Physical Silver-Halide Monochrome Camera & Mechanical Darkroom (Zero AI, Zero Subscription)
+> **Title**: Ag47 Film — Physical Silver-Halide Monochrome Camera & Mechanical Darkroom (One-Time Ownership, Zero Subscription)
 >
-> **Why Now (The Anti-AI Craft Movement)**:
-> Smartphone cameras increasingly flatten real light with aggressive multi-frame oversharpening and synthetic HDR. **Ag47** (named after silver, atomic number 47) takes the opposite stance: built as a precision monochrome optical instrument, it bypasses smartphone ISP sharpening via native 12MP Bayer RAW, maps real light through an **81-wavelength (380–780 nm) spectral emulsion engine** with **8 silver-halide emulsions** and **7 physical optical contrast filters** (`UV / Y2 / O2 / R25 / G11 / ST / BM`), and pairs it with a standalone mechanical column-enlarger darkroom featuring linear-domain **Dodge & Burn** (`L' = L · 2^ΔEV`), 4 classical silver-gelatin chemical processes (Standard, Two-Bath Compensating, Two-Tray Deep Blacks, Split-Grade), 3 archival paper tones, 7 museum mat borders, and offline `Ag47-R1` QR recipe cards.
+> **Why Now (Photography Craft Without Computational Oversharpening)**:
+> Smartphone cameras routinely flatten real light with heavy multi-frame sharpening and synthetic tone mapping. **Ag47** (named after silver, atomic number 47) takes a quieter, optical-first path: built like a precision monochrome rangefinder instrument, it works directly from native Bayer RAW and maps light through an **81-wavelength (380–780 nm) spectral emulsion model** across **8 silver-halide emulsions** (`MONO 125`, `HI-CON 400`, `STREET 400`, `INSTANT 640`, `FROST 100`, `CINE 250`, `GRIT 3200`, and `INFRA 400` modeled for daytime sunlit infrared Wood effect) and **7 front optical filter positions** (`UV / Y2 / O2 / G11 / R25 / BM / ST`) — **56 orthogonal film-and-filter combinations** in real time. Every frame moves cleanly into a standalone mechanical enlarger darkroom with linear-domain **Dodge & Burn** (`L' = L · 2^ΔEV`), classical silver-gelatin split-grade/toning controls, archival print borders, and offline `Ag47-R1` QR recipe cards.
 >
 > **Deep Apple Platform Craft**:
-> - **Metal 3-Pass Photochemical Pipeline** running at 60fps in linear light with zero third-party SDK bloat or GPL code.
-> - **iOS 18+ Camera Control Hardware Dial**: Native `AVCaptureIndexPicker` (switch silver-halide emulsions) + `AVCaptureSlider` (exposure compensation EV) + M1–M3 body memory banks and 36-frame contact sheet export.
-> - **CoreHaptics Precision Mechanical Detents & Real Mechanical Foley**: Custom transient waveforms for knurled EV rollers, center-zero vernier snaps, leaf-shutter dual curtains, and `±1.0°` gyroscope horizon lock.
-> - **Accessibility-First Photography**: Full VoiceOver callouts, audio-announced optical horizon level, **30-second accessibility self-timer**, hardware Volume-Button shutter (`AVCaptureEventInteraction`), and Differentiate Without Color Alone dual-coded badges.
-> - **Honest, Zero-Subscription Ownership**: Core camera shooting (3 classic emulsions: `MONO 125`, `HI-CON 400`, `STREET 400`) and essential darkroom controls are permanently free; every photographer receives **5 complimentary trial darkroom prints** before an optional single one-time **Ag47+** buyout (`¥48 / $9.99` early-bird; `¥68 / $14.99` regular).
+> - **Metal Linear-Light Photochemical Pipeline** running at 60fps on-device with zero cloud accounts, zero ads, and zero third-party tracking SDKs.
+> - **iOS 18+ Camera Control Hardware Dial**: Native `AVCaptureIndexPicker` (switch silver-halide emulsions) + `AVCaptureSlider` (exposure compensation EV), paired with M1–M3 body memory presets and 36-frame contact sheet export.
+> - **CoreHaptics Mechanical Detents & Real Foley**: Custom transient tactile feedback for knurled dials, center-zero detents, dual-curtain shutter clicks, and `±1.0°` horizon lock.
+> - **Accessibility-First Photography**: Full VoiceOver callouts, audio-announced optical horizon level, **30-second accessibility self-timer**, hardware Volume-Button shutter (`AVCaptureEventInteraction`), and Differentiate Without Color Alone dual-coded indicators.
+> - **Honest, Zero-Subscription Ownership**: **3 core films (`MONO 125 / HI-CON 400 / STREET 400`) + 4 optical filters (`UV / Y2 / O2 / G11`) + Gallery White Mat framing + Full-Bleed export are permanently 100% watermark-free**, with unlimited live preview across all 56 emulsion-filter combinations and **5 complimentary watermark-free trial prints** using **Ag47+** pro consumables before an optional one-time buyout (**¥48 / $9.99 launch early-bird**; **¥68 / $14.99 regular**).
 
 ---
 
 ## 2. 9-Language Terminology-Grade App Store Storefront Metadata
 
-| Locale | App Name & Subtitle (≤30 chars) | Promotional Text | Core Keywords (Zero 3rd-Party Trademarks) |
-|---|---|---|---|
-| **zh-Hans** | **Ag47 - 黑白相机与银盐暗房** | 纯物理 81 波段银盐黑白相机与独立机械暗房。绕开手机算法锐化，含 5 次免费暗房试印，Ag47+ 一次买断绝无订阅。 | 黑白相机,银盐暗房,胶片摄影,单色滤镜,街拍,RAW相机,局部加减光,复古胶卷,黑白滤镜,暗房冲印 |
-| **zh-Hant** | **Ag47 - 黑白相機與銀鹽暗房** | 純物理 81 波段銀鹽黑白相機與獨立機械暗房。繞開手機演算法銳化，含 5 次免費暗房試印，Ag47+ 一次買斷絕無訂閱。 | 黑白相機,銀鹽暗房,底片攝影,單色濾鏡,街拍,RAW相機,局部加減光,復古底片,黑白濾鏡,暗房沖印 |
-| **en** | **Ag47 Film: B&W Camera & Lab** | Anti-AI physical monochrome camera & standalone mechanical darkroom. Native Bayer RAW, 81-wavelength film physics, 5 free trial prints, zero subscription. | monochrome,bw camera,black white,film camera,darkroom,dodge burn,raw camera,street photography,grain,analog |
-| **ja** | **Ag47 — 銀塩モノクロカメラ＆暗室** | AI過強調を排した物理光学モノクロカメラ＆独立銀塩暗室。純正Bayer RAW、81波長分光設計、覆い焼き・焼き込み対応。5回無料試印付・Ag47+買い切り。 | モノクロカメラ,白黒写真,銀塩暗室,フィルムカメラ,ストリートスナップ,RAW撮影,覆い焼き,粒状感,セレン調色 |
-| **ko** | **Ag47 — 아날로그 흑백 카메라 & 암실** | 과도한 AI 샤프닝을 배제한 물리 광학 흑백 카메라와 독립 은염 암실. 네이티브 Bayer RAW, 닷지 & 번 지원. 5회 무료 시범 인화 · Ag47+ 일회성 구매. | 흑백카메라,은염암실,필름카메라,스트릿사진,RAW촬영,닷지앤번,흑백필터,필름그레인,아날로그 |
-| **de** | **Ag47 — Schwarzweiß & Labor** | Physikalische Monochrom-Kamera & eigenständige mechanische Dunkelkammer. Nativ-RAW, 81-Wellenlängen-Optik, Abwedeln & Nachbelichten. 5 Testabzüge, kein Abo. | schwarzweiss,monochrom,dunkelkammer,analog,raw kamera,streetfotografie,film,korn,abwedeln,silbergelatine |
-| **fr** | **Ag47 — Noir & Blanc Argentique** | Appareil monochrome physique & chambre noire mécanique. RAW natif, optique 81 longueurs d'onde, maquillage linéaire. 5 tirages d'essai, achat unique Ag47+. | noir et blanc,monochrome,chambre noire,argentique,photo de rue,camera raw,grain,pellicule,analogique |
-| **es** | **Ag47 — Cámara B&N y Cuarto Oscuro** | Cámara monocroma física y cuarto oscuro mecánico sin exceso de IA. RAW nativo, óptica de 81 longitudes de onda, 5 copias de prueba gratis y pago único Ag47+. | blanco y negro,monocromo,cuarto oscuro,fotografia callejera,camara raw,grano,analogico,pelicula |
-| **it** | **Ag47 — Bianco e Nero & Camera Oscura** | Fotocamera monocromatica fisica e camera oscura meccanica senza artefatti IA. RAW nativo, 81 lunghezze d'onda, scherma e brucia. 5 stampe di prova, acquisto unico Ag47+. | bianco e nero,monocromatico,camera oscura,street photography,raw,grana,analogico,pellicola,selenio |
+| Locale | App Name (≤30 chars) | Subtitle (≤30 chars) | Promotional Text | Core Keywords (Zero 3rd-Party Trademarks) |
+|---|---|---|---|---|
+| **zh-Hans** | **Ag47：黑白胶片相机** | 8 款银盐乳剂与 7 片光学滤镜 | 8 款银盐乳剂 × 7 片光学滤镜，56 种黑白组合。3 款主力胶卷、4 片滤镜与画廊白卡/满幅导出永久零水印免费，另赠 5 次 Ag47+ 高阶试印，一次买断无订阅。 | 黑白相机,黑白胶片,银盐暗房,胶片模拟,单色摄影,街拍,RAW相机,红镜,黑柔,颗粒,光晕,白边装裱,接触印样,买断 |
+| **zh-Hant** | **Ag47：黑白底片相機** | 8 款銀鹽乳劑與 7 片光學濾鏡 | 8 款銀鹽乳劑 × 7 片光學濾鏡，56 種黑白組合。3 款主力底片、4 片濾鏡與畫廊白卡/滿幅匯出永久零浮水印免費，另贈 5 次 Ag47+ 進階試印，一次買斷無訂閱。 | 黑白相機,黑白底片,銀鹽暗房,底片模擬,單色攝影,街拍,RAW相機,紅鏡,黑柔,顆粒,光暈,白邊裝裱,接觸印樣,買斷 |
+| **en** | **Ag47 Film: B&W Camera & Lab** | 8 Silver Films & 7 Filters | 8 silver-halide emulsions × 7 optical filters (56 combinations). 3 core films, 4 filters, gallery white mat & full-bleed export stay watermark-free forever, plus 5 Ag47+ trial prints. | monochrome,bw camera,black white,film camera,silver halide,raw camera,street photography,grain,halation,optical filter,contact sheet,print frames |
+| **ja** | **Ag47 — 銀塩モノクロカメラ** | 8種銀塩フィルム×7種光学フィルタ | 8種の銀塩乳剤×7枚の光学フィルタによる56通りの白黒表現。主力3フィルム・4フィルタ・白枠装丁・満幅書出しは透かし無しで永久無料、Ag47+高階試印5回付。 | モノクロカメラ,白黒写真,銀塩写真,フィルムカメラ,ストリートスナップ,RAW撮影,粒状感,赤フィルター,ブラックミスト,コンタクトシート,買い切り |
+| **ko** | **Ag47 — 흑백 은염 필름 카메라** | 8종 은염 필름 × 7종 광학 필터 | 8종 은염 유제 × 7종 광학 필터, 56가지 흑백 조합. 주력 3종 필름·4종 필터·갤러리 화이트 매트 및 풀블리드 내보내기 워터마크 없이 영구 무료, Ag47+ 시범 인화 5회 제공. | 흑백카메라,은염필름,필름카메라,스트릿사진,RAW촬영,흑백필터,필름그레인,할레이션,접촉인화,단색사진,일회성구매 |
+| **de** | **Ag47 Film: Schwarzweiß-Kamera** | 8 Emulsionen & 7 Optikfilter | 8 Silberhalogenid-Emulsionen × 7 optische Filter (56 Kombinationen). 3 Hauptfilme, 4 Filter, Galerie-Passepartout & randloser Export dauerhaft ohne Wasserzeichen, plus 5 Ag47+ Testabzüge. | schwarzweiss,monochrom,silberhalogenid,analog,raw kamera,streetfotografie,filmkorn,rotfilter,kontaktabzug,rahmen,einmalkauf |
+| **fr** | **Ag47 : Photo N&B Argentique** | 8 émulsions × 7 filtres | 8 émulsions argentiques × 7 filtres optiques (56 combinaisons). 3 pellicules, 4 filtres, passe-partout blanc et export plein cadre gratuits sans filigrane, plus 5 tirages d'essai Ag47+. | noir et blanc,monochrome,argentique,pellicule,photo de rue,camera raw,grain,filtre rouge,planche contact,cadre photo,achat unique |
+| **es** | **Ag47: Cámara B&N Argéntica** | 8 emulsiones × 7 filtros | 8 emulsiones argénticas × 7 filtros ópticos (56 combinaciones). 3 películas, 4 filtros, marco blanco y exportación a sangre gratis sin marca de agua, más 5 copias de prueba Ag47+. | blanco y negro,monocromo,pelicula,fotografia callejera,camara raw,grano,filtro rojo,hoja de contactos,marcos,pago unico |
+| **it** | **Ag47 Film: Fotocamera B&N** | 8 emulsioni × 7 filtri ottici | 8 emulsioni ai sali d'argento × 7 filtri ottici (56 combinazioni). 3 pellicole, 4 filtri, cornice bianca ed export senza margini gratis senza filigrana, più 5 stampe di prova Ag47+. | bianco e nero,monocromatico,pellicola,street photography,raw,grana,filtro rosso,provino a contatto,cornici,acquisto unico |
 
 ---
 
-## 3. 20-Week Launch & Growth Execution Checklist (Aligned with Deep Research #6)
+## 3. Compliance Redlines & Product Truth Guardrails
 
-- **`T-8W` to `T-6W`**: Submit App Store Connect Featuring Nomination with TestFlight link, 30s hardware-tactile preview video (showing Camera Control dial + Darkroom Dodge & Burn + Offline `Ag47-R1` Recipe Card QR import), and Accessibility Nutrition Labels checklist.
-- **`T-3W`**: Enable **App Store Pre-Order**; seed 30–50 authentic street & film photographers on Xiaohongshu / IG / Threads with TestFlight + `Ag47-R1` Recipe Cards (dual-image flow: Photo 1 clean museum print + Photo 2 archival darkroom recipe card).
-- **`Launch Week (Day 1–14)`**: Activate **Early-Bird One-Time Unlock (`¥48 / $9.99`)** with transparent upfront disclosure of regular lifetime price (`¥68 / $14.99`), **5 complimentary trial darkroom prints**, and strictly zero subscription.
-- **`Reddit Compliance`**: Never post watermarked images or unsolicited promo on `r/iPhoneography` (use Weekly Megathread only; default single-image export has 0 watermark); share community recipes cleanly with `Ag47-R1` cards.
-- **`T+4W` & Recurring**: Schedule App Store **In-App Events** (e.g., *"Night Street Monochrome Challenge · GRIT 3200"*) and re-nominate every 6 weeks with major craft updates (M1–M3 body memory presets, 36-frame contact sheet workflows, and new darkroom print borders).
+- **Naming Consistency**: Always write **`Ag47`** / **`Ag47 Film`** / **`Ag47：黑白胶片相机`** / **`Ag47-R1`** (strict mixed-case `Ag47`; never uppercase the second letter, never use legacy codenames, and never collide with the standalone `Darkroom` app in the English App Name).
+- **Exact Consumables & Commercial Truth**:
+  - **8 Emulsions**: `MONO 125`, `HI-CON 400`, `STREET 400` (permanently free) + `INSTANT 640`, `FROST 100`, `CINE 250`, `GRIT 3200`, `INFRA 400` (`Ag47+`).
+  - **7 Front Optical Filters**: `UV`, `Y2`, `O2`, `G11` (permanently free) + `R25`, `BM`, `ST` (`Ag47+`).
+  - **Free Forever vs. Trial vs. Buyout**: 3 core films + 4 filters + Gallery White Mat + Full-Bleed export are 100% watermark-free forever; all 56 combinations support unlimited real-time live preview; **5 complimentary watermark-free trial prints** allow trying `Ag47+` consumables before buyout (**CN ¥48 / Overseas $9.99 early-bird**; **CN ¥68 / Overseas $14.99 regular**, one-time permanent unlock, zero subscription).
+- **Strict Redlines (Zero Hits)**:
+  - **Zero third-party camera or film brand trademarks** across all 9 locales.
+  - **No AI filter, beauty retouching, or video recording claims** (Ag47 is a still monochrome optical camera & print darkroom).
+  - **`INFRA 400` Scope**: Describe strictly as a **daytime sunlit infrared Wood-effect** monochrome simulation (bright foliage, deep sky) — never describe or imply night vision.
+  - **No deprecated modes**: Do not reference any removed blind-shoot mode in editorial pitches, storefront copy, or App Store In-App Events.
+
+---
+
+## 4. Launch & Editorial Rhythm Checklist
+
+- **`T-8W` to `T-6W`**: Submit App Store Connect Featuring Nomination with TestFlight link, 30s hardware-tactile preview video (Camera Control dial + 56-combination optical preview + Darkroom Dodge & Burn + Offline `Ag47-R1` QR recipe card import), and Accessibility Nutrition Labels checklist.
+- **`T-3W`**: Seed authentic street & monochrome photographers with TestFlight + `Ag47-R1` recipe cards (dual-image flow: Photo 1 clean watermark-free print + Photo 2 archival `Ag47-R1` recipe card).
+- **`Launch Window`**: Offer **Early-Bird One-Time Unlock (`¥48 / $9.99`)** with transparent upfront disclosure of regular lifetime price (`¥68 / $14.99`), 3 free films + 4 free filters + 5 free watermark-free `Ag47+` trial prints, and zero subscription.
+- **`Community Etiquette`**: Share clean, watermark-free monochrome photographs and `Ag47-R1` recipe cards respectfully in photography communities; never post unsolicited ads or watermarked promo banners.
+- **`Recurring Updates`**: Schedule App Store **In-App Events** (e.g., *"Night Street Monochrome Study · GRIT 3200"* or *"Daylight Wood-Effect Infrared · INFRA 400"*) and re-nominate around craft milestones (M1–M3 memory presets, 36-frame contact sheets, and optical darkroom refinements).
