@@ -2,6 +2,24 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.35 (Build 78)] - 2026-12-18（`110d303` / `0f8563a` · Tag `android-v2.9.35-b78` / `android-free-v2.9.35-b78` · Google Play AAB）
+
+### 修复 Google Pixel 及原生安卓逻辑多摄长焦切镜阈值与成像画质劣化（三渠道同步发版）
+
+- **修复原生安卓逻辑多摄长焦切镜识别与硬件切镜阈值（`110d303`）**
+  - [Camera2Controller.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/Camera2Controller.kt) 优化 `selectCameraId` 与 `discoverPhysicalRearLenses`：优先选择包含完整 `physicalCameraIds` 且变焦范围最宽的后置 `LOGICAL_MULTI_CAMERA`；基于 `ACTIVE_ARRAY / PIXEL_ARRAY` 比例校正 35mm 等效焦距，过滤非主成像辅助传感器（`MONO` / `NIR`），并在 OEM 隐藏 `physicalCameraIds` 时回退至逻辑镜头焦距表。
+  - 新增 `buildAdaptiveFocalStopsPure` 与 `snapOpticalTeleZoomRatio`：支持最多 2 颗物理光学长焦（如 `3× + 5×` / `3× + 10×`），并将物理光学推算倍率（如 Pixel 5× 潜望镜原始 `4.4–4.8×` 或 3× 长焦 `2.7–2.95×`）向上吸附对齐至标准硬件切镜阈值（`2.0× / 3.0× / 3.5× / 4.0× / 5.0× / 10.0×`），解决 Pixel 等机型 UI 显示 5× 但 HAL 停留在 1× 主摄数码裁切的问题。
+- **修复原生安卓高画质 JPEG 成片流与底片解码上限（`110d303`）**
+  - [Camera2Controller.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/Camera2Controller.kt) 将拍照 JPEG 尺寸上限由 `3264×2448` 提升至 `4200×3200`（解锁 Google Pixel 原生 `4080×3072` 12.5MP 输出，避免退回 2–3MP 小图），预览上限提升至 `1920×1440`。
+  - 在多摄设备默认 `AUTO_RAW` 模式下改用纯净 `PREVIEW + JPEG` 会话（恢复 Pixel HDR+、Super Res Zoom 与物理长焦切镜能力；仅显式 `FORCE_RAW` 挂载 `RAW_SENSOR`，且变焦/长焦/超广角拍摄自动绕过 RAW 流）。
+  - 移除 `TEMPLATE_STILL_CAPTURE` 中错误关闭 JPEG 管线的 `EDGE_MODE_OFF` 与 `NOISE_REDUCTION_MODE_OFF`，改为显式启用 `NOISE_REDUCTION_MODE_HIGH_QUALITY`、`EDGE_MODE_HIGH_QUALITY`、`COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY` 与 `JPEG_QUALITY = 97`；新增 `onDiagnosticsLog` 实时记录物理摄像头及 API 29+ `ACTIVE_PHYSICAL_ID` 切镜事件。
+  - [NegativeStorage.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/data/NegativeStorage.kt) 将底片最大长边解码上限由 `2400px` 提升至 `3200px`；[MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt) 启动默认焦段锁定至原生 1× 光学主摄。
+- **验证门禁与三渠道产物**
+  - 新增 [Camera2TelephotoAndQualityTest.kt](file:///Users/tusun/Downloads/plata/android/app/src/test/java/com/plata/darkroom/camera/Camera2TelephotoAndQualityTest.kt) 6 项核心回归单测；Android 三风味单元测试（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`）各 **113/113 PASS**；`scripts/test_delivery.py` **7/7 PASS**。
+  - **Android 收费正式轨 `v2.9.35 (Build 78)`**（Tag `android-v2.9.35-b78`，GitHub `Latest`）：`Ag47-Android-v2.9.35-Build78.apk`（`16,364,921 B`，APK SHA-256 `9a45693689b43ea91fd0ccff739a478860d45a94710318e4b39156624f9cfbf0`，含 8 档 `.agdelta` 增量补丁），北京 TOS + Cloudflare + GitHub 三源清单逐字节一致（`beb742b305d8ceca...`）+ ECDSA P-256 `Verified OK`；GitHub `Latest` 免费清单保持 `HTTP 404`；官网 `https://ag47.foxlaoy.com/`（Worker `9b98eccf-9e26-4246-9a5d-0b9ee12e2896`）同步切换至 `v2.9.35 Build 78`（0 免费包泄漏，GitHub/Cloudflare 直连 APK 均 `HEAD HTTP 200`）。
+  - **Android 免费公测轨 `v2.9.35 (Build 78)`**（Tag `android-free-v2.9.35-b78`，`--latest=false`）：`Ag47-Android-free-v2.9.35-Build78.apk`（`16,364,921 B`，APK SHA-256 `be32b0ffde0b6efb9072674ea9055173e458e47037164a80b1cdcd9b436771ee`，含 10 档 `.agdelta` 增量补丁），北京 TOS + Cloudflare + GitHub 三源清单逐字节一致（`e7c7bff93d1741c3...`）+ ECDSA P-256 `Verified OK`。
+  - **Google Play 封闭测试轨签名 AAB**：`Ag47-v2.9.35-b78-play-release.aab`（`15,932,314 B`，SHA-256 `811cfa03ab45c4e959a1522a8e0a1a93c2826fe93b6616ecfdac3ba154ff8dbd`，`jarsigner -verify` 签名验证通过，`PAYWALL_ENABLED=false` / `ENABLE_SELF_UPDATER=false` / `ENABLE_LICENSE_CODE=false`）。
+
 ## [iOS 1.0.1 (Build 69) · Android v2.9.34 (Build 77)] - 2026-12-16（`1e469c6` · Tag `android-v2.9.34-b77` / `android-free-v2.9.34-b77`）
 
 ### 修复胶卷陈列柜滚动锁死与选卷交互（补齐 3 处点击装入 + 底部胶卷窗左右轻滑切卷）并更新 App Store 19 语种副标题
