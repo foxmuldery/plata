@@ -242,6 +242,28 @@ enum EaselFormat: String, CaseIterable, Identifiable, Codable, Sendable {
         let idx = all.firstIndex(of: self) ?? 0
         return all[(idx + 1) % all.count]
     }
+
+    /// Flips portrait-native formats (`3:4 -> 4:3`, `2:3 -> 3:2`) when framing or capturing in
+    /// landscape so horizontal framing never gets center-cropped into a vertical strip.
+    func orientedForLandscape(_ isLandscape: Bool) -> EaselFormat {
+        guard isLandscape else { return self }
+        switch self {
+        case .threeFour: return .fourThree
+        case .twoThree:  return .threeTwo
+        default:         return self
+        }
+    }
+
+    /// Cycles formats cleanly without repeating equivalent landscape labels in landscape UI.
+    func next(isLandscape: Bool) -> EaselFormat {
+        guard isLandscape else { return next() }
+        let landscapeCycle: [EaselFormat] = [.fourThree, .threeTwo, .square, .cinemaWide]
+        let effective = orientedForLandscape(true)
+        if let idx = landscapeCycle.firstIndex(of: effective) {
+            return landscapeCycle[(idx + 1) % landscapeCycle.count]
+        }
+        return .fourThree
+    }
 }
 
 /// Rangefinder optical bright-line frameline focal lengths (full-frame negative always stored).

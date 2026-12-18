@@ -280,6 +280,46 @@ enum class EaselAspectRatio(
         val all = entries
         return all[(all.indexOf(this) + 1) % all.size]
     }
+
+    /**
+     * Flips portrait-native formats (`3:4 -> 4:3`, `2:3 -> 3:2`) when capturing or framing in
+     * landscape so horizontal framing never gets center-cropped into a vertical strip.
+     */
+    fun orientedForLandscape(isLandscape: Boolean): EaselAspectRatio =
+        if (!isLandscape) this else when (this) {
+            RATIO_3_4 -> RATIO_4_3
+            RATIO_2_3 -> RATIO_3_2
+            else -> this
+        }
+
+    /**
+     * Aligns portrait/landscape pair (`3:4 <-> 4:3`, `2:3 <-> 3:2`) to match a loaded negative's
+     * natural image orientation while keeping `1:1` and `16:9` intact.
+     */
+    fun orientedForDimensions(width: Int, height: Int): EaselAspectRatio = when {
+        width > height -> when (this) {
+            RATIO_3_4 -> RATIO_4_3
+            RATIO_2_3 -> RATIO_3_2
+            else -> this
+        }
+        height > width -> when (this) {
+            RATIO_4_3 -> RATIO_3_4
+            RATIO_3_2 -> RATIO_2_3
+            else -> this
+        }
+        else -> this
+    }
+
+    /**
+     * Cycles aspect ratio without repeating already-equivalent landscape labels when in landscape UI.
+     */
+    fun nextForOrientation(isLandscape: Boolean): EaselAspectRatio {
+        if (!isLandscape) return next()
+        val landscapeCycle = listOf(RATIO_4_3, RATIO_3_2, RATIO_1_1, RATIO_16_9)
+        val effective = orientedForLandscape(true)
+        val idx = landscapeCycle.indexOf(effective)
+        return if (idx >= 0) landscapeCycle[(idx + 1) % landscapeCycle.size] else RATIO_4_3
+    }
 }
 
 enum class FramelineFocal(

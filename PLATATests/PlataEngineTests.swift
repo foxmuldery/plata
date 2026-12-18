@@ -2902,4 +2902,88 @@ extension PlataEngineTests {
             XCTAssertEqual(try XCTUnwrap(result?.pngData()), try XCTUnwrap(reference.pngData()))
         }
     }
+
+    func testLandscapeCaptureGravityOrientationAndAspectResolution() {
+        // 1) Gravity vector -> UIInterfaceOrientation with hysteresis & flat-table guard
+        XCTAssertEqual(
+            CameraSessionManager.resolveGravityOrientation(x: -0.96, y: 0.05, z: -0.1, previous: .portrait),
+            .landscapeRight
+        )
+        XCTAssertEqual(
+            CameraSessionManager.resolveGravityOrientation(x: 0.96, y: -0.04, z: -0.1, previous: .portrait),
+            .landscapeLeft
+        )
+        XCTAssertEqual(
+            CameraSessionManager.resolveGravityOrientation(x: 0.02, y: -0.97, z: -0.1, previous: .landscapeRight),
+            .portrait
+        )
+        XCTAssertEqual(
+            CameraSessionManager.resolveGravityOrientation(x: 0.01, y: 0.95, z: -0.1, previous: .portrait),
+            .portraitUpsideDown
+        )
+        // Flat on table preserves previous orientation
+        XCTAssertEqual(
+            CameraSessionManager.resolveGravityOrientation(x: 0.0, y: 0.0, z: -0.96, previous: .landscapeRight),
+            .landscapeRight
+        )
+        // Diagonal dead zone preserves previous orientation
+        XCTAssertEqual(
+            CameraSessionManager.resolveGravityOrientation(x: -0.58, y: -0.58, z: -0.2, previous: .portrait),
+            .portrait
+        )
+
+        // 2) Portrait-locked UI held physically sideways captures landscape aspect (no portrait center crop!)
+        XCTAssertEqual(
+            CameraSessionManager.resolveCaptureFormat(
+                baseFormat: .threeFour,
+                isQuickSnap: false,
+                interfaceIsLandscape: false,
+                physicalOrientation: .landscapeRight
+            ),
+            .fourThree
+        )
+        XCTAssertEqual(
+            CameraSessionManager.resolveCaptureFormat(
+                baseFormat: .twoThree,
+                isQuickSnap: false,
+                interfaceIsLandscape: false,
+                physicalOrientation: .landscapeLeft
+            ),
+            .threeTwo
+        )
+        XCTAssertEqual(
+            CameraSessionManager.resolveCaptureFormat(
+                baseFormat: .threeFour,
+                isQuickSnap: true,
+                interfaceIsLandscape: false,
+                physicalOrientation: .landscapeRight
+            ),
+            .threeTwo
+        )
+        // Square & 16:9 stay intact
+        XCTAssertEqual(
+            CameraSessionManager.resolveCaptureFormat(
+                baseFormat: .square,
+                isQuickSnap: false,
+                interfaceIsLandscape: false,
+                physicalOrientation: .landscapeRight
+            ),
+            .square
+        )
+        XCTAssertEqual(
+            CameraSessionManager.resolveCaptureFormat(
+                baseFormat: .cinemaWide,
+                isQuickSnap: false,
+                interfaceIsLandscape: false,
+                physicalOrientation: .landscapeRight
+            ),
+            .cinemaWide
+        )
+
+        // 3) Landscape format cycling has no duplicate labels
+        XCTAssertEqual(EaselFormat.threeFour.next(isLandscape: true), .threeTwo)
+        XCTAssertEqual(EaselFormat.threeTwo.next(isLandscape: true), .square)
+        XCTAssertEqual(EaselFormat.square.next(isLandscape: true), .cinemaWide)
+        XCTAssertEqual(EaselFormat.cinemaWide.next(isLandscape: true), .fourThree)
+    }
 }

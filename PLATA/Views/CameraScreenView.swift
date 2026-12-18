@@ -90,7 +90,7 @@ struct CameraScreenView: View {
     var onOpenPrintRoom: ((UIImage?, FilmStock, OpticalColorFilter, EaselFormat) -> Void)? = nil
 
     private var effectiveFormat: EaselFormat {
-        (isLandscapeLayout && activeFormat == .threeFour) ? .fourThree : activeFormat
+        activeFormat.orientedForLandscape(isLandscapeLayout)
     }
 
     private func resolvedFallbackImage() -> UIImage {
@@ -1382,11 +1382,7 @@ struct CameraScreenView: View {
                 HapticEngine.shared.switchSnap()
                 SoundEngine.shared.playSwitchSnap()
                 withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                    var next = activeFormat.next()
-                    if isLandscapeLayout && next == .threeFour {
-                        next = next.next()
-                    }
-                    activeFormat = next
+                    activeFormat = activeFormat.next(isLandscape: isLandscapeLayout)
                 }
                 LaunchDiagnosticsLogger.shared.log(category: "Camera", "Aspect format cycled to \(effectiveFormat.rawValue)")
                 showStatus(l10n.trf("画幅 · %@", effectiveFormat.rawValue))
@@ -2116,7 +2112,12 @@ struct CameraScreenView: View {
 
         let stock = quickSnap ? quickSnapStock : recipeStore.selectedStock
         let filter: OpticalColorFilter = quickSnap ? .off : activeFilter
-        let format: EaselFormat = quickSnap ? (isLandscapeLayout ? .threeTwo : .twoThree) : effectiveFormat
+        let format = CameraSessionManager.resolveCaptureFormat(
+            baseFormat: activeFormat,
+            isQuickSnap: quickSnap,
+            interfaceIsLandscape: isLandscapeLayout,
+            physicalOrientation: camera.physicalCaptureOrientation
+        )
         let maxAutoGain = opticalPrefs.activeMaxAutoGain
         let useSpectral = opticalPrefs.spectralEngineEnabled
         let captureMode = opticalPrefs.captureSourceMode

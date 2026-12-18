@@ -332,11 +332,7 @@ fun CameraScreen(
         val isTwoColumn = isTrueLandscape || isUnfoldedSquareInner
         val leftPlateW = if (maxWidth < 620.dp) 76.dp else 82.dp
         val rightGripW = if (maxWidth < 620.dp) 216.dp else 226.dp
-        val effectiveAspectRatio = if (isTrueLandscape && params.aspectRatio == com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4) {
-            com.plata.darkroom.model.EaselAspectRatio.RATIO_4_3
-        } else {
-            params.aspectRatio
-        }
+        val effectiveAspectRatio = params.aspectRatio.orientedForLandscape(isTrueLandscape)
         val hasActiveProOverride = flashMode == CameraFlashMode.ON ||
             selfTimerMode != SelfTimerMode.OFF ||
             snapFocusMode != SnapFocusMode.AF
