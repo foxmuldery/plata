@@ -732,7 +732,7 @@ class RecipeRepository(context: Context) {
         val FREE_BUILTIN_STOCK_IDS = setOf("mono_m", "street_400", "street_hc")
         val FREE_FILTER_CODES = setOf("OFF", "Y2", "O2", "G11")
         val FREE_MAT_STYLES = setOf(PrintMatStyle.FULL_BLEED, PrintMatStyle.MUSEUM_MAT)
-        const val PRO_PRODUCT_ID = "com.plata.darkroom.pro"
+        const val PRO_PRODUCT_ID = "com.plata.darkroom.ag47plus"
 
         private fun jsonEsc(s: String): String = buildString(s.length + 8) {
             append('"')
