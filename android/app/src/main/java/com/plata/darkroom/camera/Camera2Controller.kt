@@ -382,7 +382,7 @@ class Camera2Controller(
             val frontStop = AdaptiveFocalStop("front_24", 24, 1.0f, "1×", true)
             Triple(listOf(frontStop), listOf(frontStop), "24mm (1×)")
         } else {
-            buildAdaptiveFocalStopsFromSpecs(zoomRatioRange, physicalLenses)
+            buildAdaptiveFocalStopsFromSpecs(zoomRatioRange, physicalLenses, Build.MANUFACTURER ?: "")
         }
         onFocalCapabilitiesDetected(nativeStops, classicStops, lensSummary)
         isFlashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
@@ -406,29 +406,43 @@ class Camera2Controller(
         isRawSupported = (hardwareTier == HardwarePipelineTier.FLAGSHIP_ADAPTIVE) && hasRawCapability && largestRawSize != null
         onCapabilitiesDetected(isRawSupported, minFocusDistanceDiopters)
 
-        val previewSize = chooseOptimalSize(
-            map?.getOutputSizes(SurfaceTexture::class.java) ?: arrayOf(Size(1280, 960)),
-            maxWidth = 1920,
-            maxHeight = 1440
+        val rawPreviewSizes = (map?.getOutputSizes(SurfaceTexture::class.java) ?: arrayOf(Size(1280, 960)))
+            .map { it.width to it.height }
+        val chosenPreview = OemCameraQuirks.selectSafe43PreviewDimensions(rawPreviewSizes)
+        val previewSize = Size(chosenPreview.first, chosenPreview.second)
+
+        val regularJpegSizes = (map?.getOutputSizes(ImageFormat.JPEG) ?: arrayOf(Size(4000, 3000)))
+            .map { it.width to it.height }
+        val highResJpegSizes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            map?.getHighResolutionOutputSizes(ImageFormat.JPEG)?.map { it.width to it.height }.orEmpty()
+        } else {
+            emptyList()
+        }
+        val chosenCapture = OemCameraQuirks.selectGolden43JpegDimensions(
+            regularSizes = regularJpegSizes,
+            highResSizes = highResJpegSizes,
+            deviceName = Build.DEVICE ?: ""
         )
-        val captureSize = chooseOptimalSize(
-            map?.getOutputSizes(ImageFormat.JPEG) ?: arrayOf(Size(4000, 3000)),
-            maxWidth = 4200,
-            maxHeight = 3200
-        )
+        val captureSize = Size(chosenCapture.first, chosenCapture.second)
 
         val configureRawStream = shouldConfigureRawStreamInSession(
             isRawSupported = isRawSupported,
             saveRawDngToGallery = saveRawDngToGallery,
             captureSourceMode = captureSourceMode,
-            isLogicalMultiCamera = isLogicalMultiCamera
+            isLogicalMultiCamera = isLogicalMultiCamera,
+            manufacturer = Build.MANUFACTURER ?: ""
         )
         rawStreamConfiguredInSession = configureRawStream
-        onDiagnosticsLog(
-            "Camera2 open id=$cameraId logicalMulti=$isLogicalMultiCamera " +
-                "zoom=[${"%.2f".format(Locale.US, zoomRatioRange.lower)}..${"%.2f".format(Locale.US, zoomRatioRange.upper)}] " +
-                "preview=${previewSize.width}x${previewSize.height} capture=${captureSize.width}x${captureSize.height} " +
-                "rawStream=$configureRawStream phys=[${physicalLenses.joinToString { "${it.id}:${"%.1f".format(Locale.US, it.eq35mmExact)}mm" }}]"
+        emitCamera2HardwareFingerprint(
+            manager = manager,
+            cameraId = cameraId,
+            characteristics = characteristics,
+            physicalLenses = physicalLenses,
+            regularJpegSizes = regularJpegSizes,
+            highResJpegSizes = highResJpegSizes,
+            previewSize = previewSize,
+            captureSize = captureSize,
+            configureRawStream = configureRawStream
         )
 
         surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
@@ -702,7 +716,8 @@ class Camera2Controller(
             isRawSupported = isRawSupported,
             saveRawDngToGallery = saveDng,
             captureSourceMode = mode,
-            isLogicalMultiCamera = isLogicalMultiCamera
+            isLogicalMultiCamera = isLogicalMultiCamera,
+            manufacturer = Build.MANUFACTURER ?: ""
         )
         if (shouldHaveRaw != rawStreamConfiguredInSession) {
             val st = lifecycle.currentActiveSurfaceToken() as? SurfaceTexture
@@ -863,7 +878,15 @@ class Camera2Controller(
                     if (!activePhys.isNullOrEmpty() && activePhys != lastActivePhysicalCameraId) {
                         lastActivePhysicalCameraId = activePhys
                         val effZoom = if (quickSnapEnabled) quickSnapZoom else activeZoomRatio
-                        onDiagnosticsLog("Active physical lens -> id=$activePhys @ zoom=${"%.2f".format(Locale.US, effZoom)}x")
+                        val focalMm = result.get(android.hardware.camera2.CaptureResult.LENS_FOCAL_LENGTH)
+                        val focusD = result.get(android.hardware.camera2.CaptureResult.LENS_FOCUS_DISTANCE)
+                        val isoNow = result.get(TotalCaptureResult.SENSOR_SENSITIVITY)
+                        onDiagnosticsLog(
+                            "Active physical lens -> id=$activePhys reqZoom=${"%.2f".format(Locale.US, effZoom)}x " +
+                                "focalMm=${focalMm?.let { "%.2f".format(Locale.US, it) } ?: "-"} " +
+                                "focusD=${focusD?.let { "%.2f".format(Locale.US, it) } ?: "-"} " +
+                                "iso=${isoNow ?: "-"}"
+                        )
                     }
                 }
 
@@ -1060,8 +1083,17 @@ class Camera2Controller(
                 if (supportsHighQualityAberration) {
                     set(CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE, CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY)
                 }
+                // Preserve Pixel HDR+ / modern multi-frame ZSL on standard TEMPLATE_STILL_CAPTURE
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    set(CaptureRequest.CONTROL_ENABLE_ZSL, true)
+                }
                 configureAeAndFlash(this, forStillCapture = true)
-                set(CaptureRequest.JPEG_QUALITY, 97.toByte())
+                // Tensor / Exynos / Snapdragon 3A redline: never trigger AE precapture while AE is locked
+                if (isAeLocked) {
+                    set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_IDLE)
+                }
+                val shotZoom = if (quickSnapEnabled) quickSnapZoom else activeZoomRatio
+                set(CaptureRequest.JPEG_QUALITY, OemCameraQuirks.stillCaptureJpegQuality(shotZoom))
                 set(CaptureRequest.JPEG_ORIENTATION, shot.angle)
             }.build()
             session.capture(
@@ -1297,6 +1329,74 @@ class Camera2Controller(
         disposeResources(stopOutcome.resourcesToDispose, stopOutcome.cancelledRetry)
     }
 
+    /**
+     * Emits a compact, anonymized `camera2_diag_v2026_12` hardware fingerprint to diagnostics on open
+     * so any Android device report can be diagnosed deterministically from a single log.
+     */
+    private fun emitCamera2HardwareFingerprint(
+        manager: CameraManager,
+        cameraId: String,
+        characteristics: CameraCharacteristics,
+        physicalLenses: List<PhysicalLensSpec>,
+        regularJpegSizes: List<Pair<Int, Int>>,
+        highResJpegSizes: List<Pair<Int, Int>>,
+        previewSize: Size,
+        captureSize: Size,
+        configureRawStream: Boolean
+    ) {
+        runCatching {
+            val topIds = runCatching { manager.cameraIdList.joinToString(",") }.getOrDefault("")
+            val hwLevel = when (characteristics.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)) {
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "LEVEL_3"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "FULL"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "LIMITED"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL -> "EXTERNAL"
+                else -> "LEGACY"
+            }
+            val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else Build.HARDWARE
+            val physSize = characteristics.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+            val pixArr = characteristics.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+            val actArr = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+            val topJpeg = regularJpegSizes
+                .sortedByDescending { (w, h) -> w.toLong() * h.toLong() }
+                .take(5)
+                .joinToString(",") { (w, h) -> "${w}x${h}" }
+            val hiResJpeg = highResJpegSizes
+                .sortedByDescending { (w, h) -> w.toLong() * h.toLong() }
+                .take(3)
+                .joinToString(",") { (w, h) -> "${w}x${h}" }
+            val extSummary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching {
+                    val extChars = manager.getCameraExtensionCharacteristics(cameraId)
+                    extChars.supportedExtensions.joinToString(",") { ext ->
+                        when (ext) {
+                            android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_AUTOMATIC -> "AUTO"
+                            android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_HDR -> "HDR"
+                            android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_NIGHT -> "NIGHT"
+                            android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_BOKEH -> "BOKEH"
+                            android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH -> "RETOUCH"
+                            else -> ext.toString()
+                        }
+                    }
+                }.getOrDefault("")
+            } else {
+                ""
+            }
+            onDiagnosticsLog(
+                "Camera2[v2026_12] mfg=${Build.MANUFACTURER} model=${Build.MODEL} dev=${Build.DEVICE} " +
+                    "soc=$soc sdk=${Build.VERSION.SDK_INT} topIds=[$topIds] openId=$cameraId hw=$hwLevel " +
+                    "logicalMulti=$isLogicalMultiCamera zoom=[${"%.2f".format(Locale.US, zoomRatioRange.lower)}..${"%.2f".format(Locale.US, zoomRatioRange.upper)}] " +
+                    "sensorMm=${physSize?.let { "${"%.2f".format(Locale.US, it.width)}x${"%.2f".format(Locale.US, it.height)}" } ?: "-"} " +
+                    "pix=${pixArr?.let { "${it.width}x${it.height}" } ?: "-"} " +
+                    "act=${actArr?.let { "${it.width()}x${it.height()}" } ?: "-"} " +
+                    "preview=${previewSize.width}x${previewSize.height} capture=${captureSize.width}x${captureSize.height} " +
+                    "rawStream=$configureRawStream ext=[$extSummary] " +
+                    "topJpeg=[$topJpeg] hiResJpeg=[$hiResJpeg] " +
+                    "phys=[${physicalLenses.joinToString { "${it.id}:${"%.1f".format(Locale.US, it.eq35mmExact)}mm" }}]"
+            )
+        }
+    }
+
     private fun selectCameraId(manager: CameraManager, front: Boolean): String? {
         val targetFacing = if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
         return runCatching {
@@ -1304,9 +1404,33 @@ class Camera2Controller(
                 val chars = runCatching { manager.getCameraCharacteristics(id) }.getOrNull() ?: return@filter false
                 val facing = chars.get(CameraCharacteristics.LENS_FACING)
                 val caps = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
-                facing == targetFacing && caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE)
+                if (facing != targetFacing || !caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE)) {
+                    return@filter false
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                    caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MONOCHROME)
+                ) {
+                    return@filter false
+                }
+                val pix = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+                val mp = if (pix != null) pix.width.toLong() * pix.height.toLong() else 0L
+                val minFocus = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
+                // Reject <=2.3MP macro/depth filler nodes and <=5.2MP fixed-focus filler nodes on rear array
+                if (!front && (mp in 1L..2_300_000L || (mp in 1L..5_200_000L && minFocus == 0f))) {
+                    return@filter false
+                }
+                true
             }
-            if (!front && matching.size > 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (front && matching.size > 1) {
+                // On Samsung etc., front ID "3" is a center-cropped virtual node of physical "1";
+                // pick the front sensor with the largest physical sensor area!
+                matching.maxByOrNull { id ->
+                    val s = runCatching {
+                        manager.getCameraCharacteristics(id).get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+                    }.getOrNull()
+                    if (s != null) s.width * s.height else 0f
+                }
+            } else if (!front && matching.size > 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 // Prefer logical multi-camera with the richest physical rear lens array & widest optical zoom span
                 matching.maxByOrNull { id ->
                     val chars = manager.getCameraCharacteristics(id)
@@ -1429,24 +1553,17 @@ class Camera2Controller(
         }
 
         /**
-         * Maps a raw physical telephoto magnification ratio (teleEq / wideEq) to the canonical Camera2 logical
-         * multi-camera switch threshold so Android/Pixel HAL reliably switches to the physical telephoto sensor
-         * instead of staying on 1x wide digital crop (e.g. Pixel 5x periscope: 112mm/25mm = 4.48x -> 5.0x!).
+         * Maps a raw physical telephoto magnification ratio (`teleEq / wideEq`) to the OEM HAL's
+         * canonical `CONTROL_ZOOM_RATIO` optical switch threshold via [OemCameraQuirks].
          */
-        internal fun snapOpticalTeleZoomRatio(rawRatio: Float, maxZoom: Float): Pair<Float, String> {
-            val canonical = when {
-                rawRatio in 1.80f..2.22f -> 2.0f
-                rawRatio in 2.60f..3.32f -> 3.0f
-                rawRatio in 3.33f..3.85f -> 3.5f
-                rawRatio in 3.86f..4.28f -> 4.0f
-                rawRatio in 4.29f..5.45f -> 5.0f
-                rawRatio in 8.80f..10.80f -> 10.0f
-                else -> rawRatio
-            }
-            val targetZoom = maxOf(rawRatio, canonical).coerceIn(1.8f, maxZoom.coerceAtLeast(1.8f))
-            val tag = if (kotlin.math.abs(canonical - canonical.roundToInt()) < 0.05f && targetZoom >= canonical - 0.15f) {
-                "${canonical.roundToInt()}×"
-            } else if (kotlin.math.abs(targetZoom - targetZoom.roundToInt()) < 0.12f) {
+        internal fun snapOpticalTeleZoomRatio(
+            rawRatio: Float,
+            maxZoom: Float,
+            manufacturer: String = ""
+        ): Pair<Float, String> {
+            val aligned = OemCameraQuirks.alignToHalSwitchThreshold(manufacturer, rawRatio)
+            val targetZoom = maxOf(rawRatio, aligned).coerceIn(1.8f, maxZoom.coerceAtLeast(1.8f))
+            val tag = if (kotlin.math.abs(targetZoom - targetZoom.roundToInt()) < 0.12f) {
                 "${targetZoom.roundToInt()}×"
             } else {
                 String.format(Locale.US, "%.1f×", targetZoom)
@@ -1457,16 +1574,18 @@ class Camera2Controller(
         /**
          * On logical multi-camera devices (e.g. Google Pixel Pro / Pro Fold, Galaxy S-Ultra), configuring a
          * logical RAW_SENSOR stream inside the CameraCaptureSession locks Tensor/OEM HAL out of HDR+,
-         * Super Res Zoom, and physical telephoto sensor switching. Only attach RAW_SENSOR to the session on
-         * multi-camera devices when the user explicitly selects FORCE_RAW (single-camera phones keep AUTO_RAW).
+         * Super Res Zoom, and physical telephoto sensor switching. On OPPO/OnePlus/Realme CamX HAL,
+         * simultaneous Preview + RAW_SENSOR + JPEG causes `-38` session rejection and is always disabled.
          */
         internal fun shouldConfigureRawStreamInSession(
             isRawSupported: Boolean,
             saveRawDngToGallery: Boolean,
             captureSourceMode: CaptureSourceMode,
-            isLogicalMultiCamera: Boolean
+            isLogicalMultiCamera: Boolean,
+            manufacturer: String = ""
         ): Boolean {
             if (!isRawSupported || !saveRawDngToGallery) return false
+            if (OemCameraQuirks.forbidSimultaneousRawAndJpeg(manufacturer)) return false
             return when (captureSourceMode) {
                 CaptureSourceMode.PROCESSED -> false
                 CaptureSourceMode.FORCE_RAW -> true
@@ -1513,7 +1632,7 @@ class Camera2Controller(
             logicalChars: CameraCharacteristics
         ): List<PhysicalLensSpec> {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return emptyList()
-            val rawSpecs = mutableListOf<Pair<PhysicalLensSpec, Boolean>>() // (spec, isColorRgb)
+            val rawCandidates = mutableListOf<OemCameraQuirks.RawPhysicalLensCandidate>()
             val candidateIds = logicalChars.physicalCameraIds
             for (pid in candidateIds) {
                 runCatching {
@@ -1524,6 +1643,7 @@ class Camera2Controller(
                     if (caps.isNotEmpty() && !caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE)) {
                         return@runCatching
                     }
+                    val isMonoCap = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MONOCHROME)
                     val focals = pc.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
                     val sensor = pc.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
                     if (focals == null || focals.isEmpty() || sensor == null || sensor.width <= 0f || sensor.height <= 0f) {
@@ -1531,6 +1651,8 @@ class Camera2Controller(
                     }
                     val active = pc.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
                     val pixel = pc.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+                    val pixelCount = if (pixel != null) pixel.width.toLong() * pixel.height.toLong() else 12_000_000L
+                    val minFocus = pc.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 1f
                     val eq = computeEquivalent35mm(
                         focalLengthMm = focals[0],
                         sensorWidthMm = sensor.width,
@@ -1540,24 +1662,29 @@ class Camera2Controller(
                         pixelArrayWidth = pixel?.width ?: 0,
                         pixelArrayHeight = pixel?.height ?: 0
                     )
-                    if (eq in 10f..280f) {
-                        val cfa = pc.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT)
-                        val isColor = cfa != CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_MONO &&
-                            cfa != CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_NIR
-                        rawSpecs.add(PhysicalLensSpec(pid, eq) to isColor)
-                    }
+                    val cfa = pc.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT)
+                    val isColor = !isMonoCap &&
+                        cfa != CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_MONO &&
+                        cfa != CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_NIR
+                    rawCandidates.add(
+                        OemCameraQuirks.RawPhysicalLensCandidate(
+                            id = pid,
+                            focalLengthMm = focals[0],
+                            sensorAreaMm2 = sensor.width * sensor.height,
+                            pixelCount = pixelCount,
+                            minFocusDistanceDiopters = minFocus,
+                            eq35mmExact = eq,
+                            isColorRgb = isColor,
+                            isSubSensor = true
+                        )
+                    )
                 }
             }
-            val preferred = if (rawSpecs.any { it.second }) rawSpecs.filter { it.second }.map { it.first } else rawSpecs.map { it.first }
-            val deduped = mutableListOf<PhysicalLensSpec>()
-            for (spec in preferred.sortedBy { it.eq35mmExact }) {
-                if (deduped.none { kotlin.math.abs(it.eq35mmExact - spec.eq35mmExact) <= 3.5f }) {
-                    deduped.add(spec)
-                }
-            }
-            if (deduped.isNotEmpty()) return deduped
+            val cleaned = OemCameraQuirks.filterAndClusterOpticalLenses(rawCandidates)
+            if (cleaned.isNotEmpty()) return cleaned
 
             // Fallback: inspect logical camera's own focal lengths if OEM hid physicalCameraIds
+            val deduped = mutableListOf<PhysicalLensSpec>()
             runCatching {
                 val focals = logicalChars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
                 val sensor = logicalChars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
@@ -1593,21 +1720,23 @@ class Camera2Controller(
 
         internal fun buildAdaptiveFocalStopsFromSpecs(
             zoomRange: Range<Float>,
-            physicalLenses: List<PhysicalLensSpec>
+            physicalLenses: List<PhysicalLensSpec>,
+            manufacturer: String = ""
         ): Triple<List<AdaptiveFocalStop>, List<AdaptiveFocalStop>, String> =
-            buildAdaptiveFocalStopsPure(zoomRange.lower, zoomRange.upper, physicalLenses)
+            buildAdaptiveFocalStopsPure(zoomRange.lower, zoomRange.upper, physicalLenses, manufacturer)
 
         internal fun buildAdaptiveFocalStopsPure(
             minZ: Float,
             maxZ: Float,
-            physicalLenses: List<PhysicalLensSpec>
+            physicalLenses: List<PhysicalLensSpec>,
+            manufacturer: String = ""
         ): Triple<List<AdaptiveFocalStop>, List<AdaptiveFocalStop>, String> {
             val hasUltraWide = minZ <= 0.65f
             val wideSpec = physicalLenses
-                .filter { it.eq35mmExact in 20f..30f }
+                .filter { it.eq35mmExact in 20f..36f }
                 .minByOrNull { kotlin.math.abs(it.eq35mmExact - 24f) }
             val wideExact = wideSpec?.eq35mmExact ?: 24f
-            val wideMM = wideExact.roundToInt().coerceIn(20, 30)
+            val wideMM = wideExact.roundToInt().coerceIn(20, 36)
 
             // Discover up to 2 distinct optical telephoto lenses (e.g. 3x + 5x or 3x + 10x) confirmed by physical specs
             val teleSpecs = physicalLenses
@@ -1619,7 +1748,7 @@ class Camera2Controller(
 
             val nativeStops = buildList {
                 if (hasUltraWide) {
-                    val uwRatio = minZ.coerceIn(0.45f, 0.65f)
+                    val uwRatio = minZ.coerceIn(0.40f, 0.68f)
                     val uwSpec = physicalLenses
                         .filter { it.eq35mmExact in 10f..(wideExact - 4f) }
                         .minByOrNull { kotlin.math.abs(it.eq35mmExact - wideExact * uwRatio) }
@@ -1629,9 +1758,8 @@ class Camera2Controller(
                 add(AdaptiveFocalStop("native_$wideMM", wideMM, 1.0f, "1×", true))
                 for (tele in teleSpecs) {
                     val rawRatio = tele.eq35mmExact / wideExact
-                    val (snappedRatio, tag) = snapOpticalTeleZoomRatio(rawRatio, maxZ.coerceAtMost(10.0f))
+                    val (snappedRatio, tag) = snapOpticalTeleZoomRatio(rawRatio, maxZ.coerceAtMost(10.0f), manufacturer)
                     val displayMM = maxOf(tele.eq35mmRounded, (wideMM * snappedRatio).roundToInt()).let {
-                        // Prefer exact physical eq when already close; if canonical snap nudged ratio up to switch threshold, display clean rounded mm
                         if (kotlin.math.abs(tele.eq35mmExact - wideMM * snappedRatio) <= 12f) {
                             (wideMM * snappedRatio).roundToInt()
                         } else {
