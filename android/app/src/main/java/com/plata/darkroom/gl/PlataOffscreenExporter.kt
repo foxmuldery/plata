@@ -258,6 +258,7 @@ object PlataOffscreenExporter {
             zoom = if (cropTransform.hasFineTransform) 1.0f else params.zoom,
             panX = if (cropTransform.hasFineTransform) 0f else params.panX,
             panY = if (cropTransform.hasFineTransform) 0f else params.panY,
+            straightenDegrees = 0f,
             exportGrainScaleBoost = exportPreset.grainScaleBoost
         )
         val rendered = try {

@@ -256,6 +256,7 @@ class PlataGLRenderer(
                 zoom = params.zoom,
                 panX = params.panX,
                 panY = params.panY,
+                straightenDegrees = params.straightenDegrees,
                 outMatrix = texMatrix
             )
         }
@@ -300,23 +301,60 @@ class PlataGLRenderer(
         zoom: Float,
         panX: Float,
         panY: Float,
+        straightenDegrees: Float = 0f,
         outMatrix: FloatArray
     ) {
-        Matrix.setIdentityM(outMatrix, 0)
-        var scaleX = 1f
-        var scaleY = 1f
-        if (sourceAspect > targetAspect) {
-            scaleX = targetAspect / sourceAspect
-        } else {
-            scaleY = sourceAspect / targetAspect
-        }
-        val safeZoom = zoom.coerceAtLeast(1f)
-        Matrix.translateM(outMatrix, 0, 0.5f - panX, 0.5f - panY, 0f)
-        Matrix.scaleM(outMatrix, 0, scaleX / safeZoom, scaleY / safeZoom, 1f)
-        Matrix.translateM(outMatrix, 0, -0.5f, -0.5f, 0f)
+        fillCoverTransformMatrix(
+            sourceAspect = sourceAspect,
+            targetAspect = targetAspect,
+            zoom = zoom,
+            panX = panX,
+            panY = panY,
+            straightenDegrees = straightenDegrees,
+            outMatrix = outMatrix
+        )
     }
 
     companion object {
+        /**
+         * Pure OpenGL column-major 4×4 UV transform matrix supporting cover-crop, zoom, pan, AND
+         * in-shader straighten rotation (required because Android `GLSurfaceView`/`SurfaceView`
+         * silently ignores Compose `Modifier.graphicsLayer { rotationZ; scaleX; scaleY }`).
+         * Matches `PrintCropTransform.inverseMapViewportPoint` & `PlataOffscreenExporter.transformNegativeForPrint` 1:1.
+         */
+        internal fun fillCoverTransformMatrix(
+            sourceAspect: Float,
+            targetAspect: Float,
+            zoom: Float,
+            panX: Float,
+            panY: Float,
+            straightenDegrees: Float = 0f,
+            outMatrix: FloatArray
+        ) {
+            val safeSrc = sourceAspect.coerceAtLeast(0.01f)
+            val rv = targetAspect.coerceAtLeast(0.01f)
+            val scaleX = if (safeSrc > rv) rv / safeSrc else 1f
+            val scaleY = if (safeSrc < rv) safeSrc / rv else 1f
+            val safeZoom = zoom.coerceAtLeast(1f)
+
+            val rad = straightenDegrees.toDouble() * kotlin.math.PI / 180.0
+            val c = kotlin.math.cos(rad).toFloat()
+            val s = kotlin.math.sin(rad).toFloat()
+
+            val sxz = scaleX / safeZoom
+            val syz = scaleY / safeZoom
+            val m00 = sxz * c
+            val m01 = sxz * (s / rv)
+            val m10 = syz * (-s * rv)
+            val m11 = syz * c
+            val tx = (0.5f - panX) - 0.5f * (m00 + m01)
+            val ty = (0.5f - panY) - 0.5f * (m10 + m11)
+
+            outMatrix[0] = m00; outMatrix[1] = m10; outMatrix[2] = 0f;  outMatrix[3] = 0f
+            outMatrix[4] = m01; outMatrix[5] = m11; outMatrix[6] = 0f;  outMatrix[7] = 0f
+            outMatrix[8] = 0f;  outMatrix[9] = 0f;  outMatrix[10] = 1f; outMatrix[11] = 0f
+            outMatrix[12] = tx; outMatrix[13] = ty; outMatrix[14] = 0f; outMatrix[15] = 1f
+        }
         /**
          * Pure UV rotation verification helper matching `Matrix.rotateM(..., -displayRotationDegrees, 0, 0, 1)`
          * around (0.5, 0.5) so portrait SurfaceTexture UVs stay 100% upright in ROTATION_0 / 90 / 180 / 270.

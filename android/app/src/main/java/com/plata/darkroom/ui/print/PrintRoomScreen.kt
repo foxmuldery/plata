@@ -61,7 +61,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -325,8 +324,7 @@ internal fun PrintRoomScreen(
 
     @Composable
     fun CroppedPhotoViewport(modifier: Modifier) {
-        val effZoom = cropTransform.cropZoom.coerceIn(1f, 3f)
-        val rotScale = cropTransform.straightenAutoScale(resolvedRatio)
+        val effScale = cropTransform.effectiveScale(resolvedRatio)
         val srcAspect = displayNegative?.let { it.width.toFloat() / it.height.coerceAtLeast(1).toFloat() } ?: resolvedRatio
         val canDragPhoto = (activeTab == PrintStudioTab.CROP)
         val (glPanX, glPanY) = cropTransform.previewShaderPan(srcAspect, resolvedRatio)
@@ -337,9 +335,10 @@ internal fun PrintRoomScreen(
             showZoneMap = false,
             showDodgeBurnMask = false,
             dodgeBurnPrimitives = emptyList(),
-            zoom = effZoom,
+            zoom = effScale,
             panX = glPanX,
-            panY = glPanY
+            panY = glPanY,
+            straightenDegrees = cropTransform.straightenDegrees
         )
         var boxW by remember { mutableFloatStateOf(200f) }
         var boxH by remember { mutableFloatStateOf(200f) }
@@ -403,13 +402,7 @@ internal fun PrintRoomScreen(
                 bitmap = displayNegative,
                 params = cleanRenderParams,
                 useExternalCamera = false,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = rotScale
-                        scaleY = rotScale
-                        rotationZ = cropTransform.straightenDegrees
-                    }
+                modifier = Modifier.fillMaxSize()
             )
             if (isAdjustingCrop || (activeTab == PrintStudioTab.CROP && abs(cropTransform.straightenDegrees) > 0.05f)) {
                 Canvas(modifier = Modifier.fillMaxSize()) {

@@ -931,6 +931,7 @@ data class DarkroomParams(
     val zoom: Float = 1.0f,
     val panX: Float = 0.0f,
     val panY: Float = 0.0f,
+    val straightenDegrees: Float = 0.0f,
     val grainSeed: Float = 17.3f,
     val maxAutoGain: Float = 12.0f,
     val showHighlightZebra: Boolean = false,
