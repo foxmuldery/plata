@@ -2,6 +2,22 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.36 (Build 79)] - 2026-12-18（`9ac0eb2` / `180ee1f` · Tag `android-v2.9.36-b79` / `android-free-v2.9.36-b79` · Google Play `alpha`）
+
+### 修复横屏拍摄出图仍按竖画幅中部裁切并接入双端物理重力方向感应（三渠道统一 API 36）
+
+- **根治 Android 横屏出图被按竖画幅中部裁切（`9ac0eb2`）**
+  - [PlataModels.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/model/PlataModels.kt) 新增 `EaselAspectRatio.orientedForLandscape()`、`orientedForDimensions()` 与 `nextForOrientation()`，将 `3:4 → 4:3`、`2:3 → 3:2` 的横竖画幅转换统一收口，并消除横屏下画幅切换按钮重复标签。
+  - [MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt) 与 [CameraScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/camera/CameraScreen.kt) 修复 `requestStill` 快门导出漏用 `effectiveAspectRatio` 导致横屏正立成片仍按默认 `3:4` 竖画幅从中部裁切的 P1 缺陷；同步修复暗房/冲印室打开横图底片及翻片切换时的画幅方向对齐。
+- **双端接入物理重力方向感应（iOS & Android 1:1 同步，锁系统竖屏也能横拍出横图）**
+  - **Android**（[Camera2Controller.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/Camera2Controller.kt) / [MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt)）：接入 `OrientationEventListener`（带 ±15° 对角滞回与平放保护）分离预览显示方向（`displayRotationDegrees`）与拍照物理方向（`captureRotationDegrees`），并兼容竖屏原生手机与横屏原生折叠屏/平板。
+  - **iOS**（[FilmStock.swift](file:///Users/tusun/Downloads/plata/PLATA/Models/FilmStock.swift) / [CameraSessionManager.swift](file:///Users/tusun/Downloads/plata/PLATA/Engine/CameraSessionManager.swift) / [CameraScreenView.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/CameraScreenView.swift)）：接入 5 Hz 轻量级 `CMMotionManager` 物理重力方向检测（独立于预览方向），锁系统竖屏横握拍摄时同样输出正立横图与 `4:3`/`3:2` 横画幅；iOS 代码已合入 `main` 待下周周迭代发版（在售 `1.0.1 Build 69` 保持不变）。
+- **验证门禁与三渠道产物（全渠道统一 `compileSdk = 36` / `targetSdk = 36`）**
+  - 新增 Android [LandscapeCaptureOrientationTest.kt](file:///Users/tusun/Downloads/plata/android/app/src/test/java/com/plata/darkroom/camera/LandscapeCaptureOrientationTest.kt) 与 iOS `testLandscapeCaptureGravityOrientationAndAspectResolution` 回归单测；Android 三风味单测 **118×3 PASS**、iOS `PLATATests` **96/96 PASS**、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Google Play 封闭测试轨（`alpha`）**：`Ag47-v2.9.36-b79-play-release.aab`（`15,934,920 B`，SHA-256 `b7e483d5729000db53c680325c5efe68e473529bcabcc02baf16c323c6f7b894`，16 KB 页对齐 `0x4000` 与 `jarsigner -verify` 通过），经 Play API Edit `14135114242237239224` 以 `status = completed` 提交并只读回读确认 `versionCodes: ["79"]`。
+  - **Android 收费正式轨 `v2.9.36 (Build 79)`**（Tag `android-v2.9.36-b79`，GitHub `Latest`）：`Ag47-Android-v2.9.36-Build79.apk`（`16,364,925 B`，SHA-256 `8a6462e0241ec806a258870bfa5eab9ef626afebdf70723402ddc2c62873f8e1`），北京 TOS + Cloudflare + GitHub 三源清单逐字节一致（`39050615749b1a54...`）+ ECDSA P-256 `Verified OK`，GitHub `Latest` 免费清单保持 `HTTP 404`；官网 Worker `4d1107bd-c6a9-4ee6-947b-97504116c7a5` 已部署，GitHub 与 Cloudflare 直连 APK 均 `HEAD HTTP 200`。
+  - **Android 免费公测轨 `v2.9.36 (Build 79)`**（Tag `android-free-v2.9.36-b79`，`--latest=false`）：`Ag47-Android-free-v2.9.36-Build79.apk`（`16,364,925 B`，SHA-256 `e8f3de163c82f208ad60c42377a235a2b6f34a282827e460225d3355401085ce`），三源清单逐字节一致（`ec55ff918b23981d...`）+ ECDSA P-256 `Verified OK`。
+
 ## [Android v2.9.35 (Build 78)] - 2026-12-18（`110d303` / `0f8563a` · Tag `android-v2.9.35-b78` / `android-free-v2.9.35-b78` · Google Play AAB）
 
 ### 修复 Google Pixel 及原生安卓逻辑多摄长焦切镜阈值与成像画质劣化（三渠道同步发版）
