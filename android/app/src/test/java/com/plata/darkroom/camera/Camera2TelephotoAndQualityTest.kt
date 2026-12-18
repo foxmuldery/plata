@@ -1,0 +1,147 @@
+package com.plata.darkroom.camera
+
+import com.plata.darkroom.model.CaptureSourceMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Unit tests for Android Camera2 telephoto detection, HAL optical switch threshold snapping,
+ * 12MP capture stream selection, and logical multi-camera RAW stream gating
+ * (verified against Google Pixel Pro Fold / Pixel Pro & Samsung Ultra hardware profiles).
+ */
+class Camera2TelephotoAndQualityTest {
+
+    @Test
+    fun pixelProFold5xPeriscopeSnapsZoomRatioToHardware5xSwitchThreshold() {
+        // Google Pixel Pro Fold realistic sensor geometry:
+        // Ultrawide ~13.6mm, Wide 1x ~24.5mm, 5x periscope ~112mm (raw ratio 4.57x < 5.0x HAL switch point!)
+        val uwEq = Camera2Controller.computeEquivalent35mm(1.65f, 4.2f, 3.15f)
+        val wideEq = Camera2Controller.computeEquivalent35mm(4.53f, 6.4f, 4.8f)
+        val teleEq = Camera2Controller.computeEquivalent35mm(14.7f, 4.54f, 3.42f)
+
+        assertTrue("Expected ultrawide ~13-14mm, got $uwEq", uwEq in 12.5f..15.0f)
+        assertTrue("Expected wide ~24-25mm, got $wideEq", wideEq in 23.5f..26.0f)
+        assertTrue("Expected 5x tele ~110-115mm, got $teleEq", teleEq in 108f..118f)
+
+        val specs = listOf(
+            Camera2Controller.Companion.PhysicalLensSpec("2", uwEq),
+            Camera2Controller.Companion.PhysicalLensSpec("3", wideEq),
+            Camera2Controller.Companion.PhysicalLensSpec("4", teleEq),
+        )
+        val (nativeStops, classicStops, summary) = Camera2Controller.buildAdaptiveFocalStopsPure(
+            minZ = 0.5f,
+            maxZ = 20.0f,
+            physicalLenses = specs
+        )
+
+        val teleNative = nativeStops.firstOrNull { it.mm >= 100 }
+        assertNotNull("Pixel 5x periscope must be discovered in nativeStops: $nativeStops", teleNative)
+        assertEquals("5×", teleNative!!.lensTag)
+        assertTrue(
+            "Pixel 5x telephoto zoomRatio MUST be >= 5.0f so Pixel HAL switches to physical periscope (was ${teleNative.zoomRatio})",
+            teleNative.zoomRatio >= 5.0f
+        )
+        assertTrue("Telephoto stop must be marked native optical", teleNative.isNativeOptical)
+        assertTrue("Summary must report 5× telephoto: $summary", summary.contains("5×"))
+        assertTrue("Classic stops must include the native 5× telephoto", classicStops.any { it.isNativeOptical && it.zoomRatio >= 5.0f })
+    }
+
+    @Test
+    fun samsungUltraDualTelephotosPreservesBoth3xAnd10xAboveHardwareThresholds() {
+        // S22 Ultra / multi-telephoto profile: 13mm UW, 24mm Wide, 70mm 3x (raw 2.91x), 230mm 10x (raw 9.58x)
+        val (nativeStops, _, _) = Camera2Controller.buildAdaptiveFocalStopsPure(
+            minZ = 0.6f,
+            maxZ = 100.0f,
+            physicalLenses = listOf(13, 24, 70, 230).mapIndexed { i, mm ->
+                Camera2Controller.Companion.PhysicalLensSpec("s$i", mm.toFloat())
+            }
+        )
+        val tele3x = nativeStops.firstOrNull { it.lensTag == "3×" }
+        val tele10x = nativeStops.firstOrNull { it.lensTag == "10×" }
+        assertNotNull("Expected 3× optical telephoto in $nativeStops", tele3x)
+        assertNotNull("Expected 10× optical telephoto in $nativeStops", tele10x)
+        assertTrue("3× optical stop must be >= 3.0f to engage 3× lens", tele3x!!.zoomRatio >= 3.0f)
+        assertTrue("10× optical stop must be >= 10.0f to engage 10× lens", tele10x!!.zoomRatio >= 10.0f)
+    }
+
+    @Test
+    fun activeArrayCropScalesEquivalentFocalLengthAccurately() {
+        val fullSensor = Camera2Controller.computeEquivalent35mm(
+            focalLengthMm = 6.81f,
+            sensorWidthMm = 8.19f,
+            sensorHeightMm = 6.14f,
+            activeArrayWidth = 4080,
+            activeArrayHeight = 3072,
+            pixelArrayWidth = 4080,
+            pixelArrayHeight = 3072
+        )
+        val croppedSensor = Camera2Controller.computeEquivalent35mm(
+            focalLengthMm = 6.81f,
+            sensorWidthMm = 8.19f,
+            sensorHeightMm = 6.14f,
+            activeArrayWidth = 3264,
+            activeArrayHeight = 2448,
+            pixelArrayWidth = 4080,
+            pixelArrayHeight = 3072
+        )
+        assertTrue("Cropped active array must yield longer equivalent focal length ($croppedSensor > $fullSensor)", croppedSensor > fullSensor * 1.2f)
+    }
+
+    @Test
+    fun chooseOptimalSizeSelectsPixelNative12MpInsteadOfFallingBackTo2Mp() {
+        // Google Pixel StreamConfigurationMap typical 4:3 JPEG list (no 3264x2448 8MP entry!)
+        val pixelJpegSizes = listOf(
+            4080 to 3072, // 12.5MP native
+            2048 to 1536, // 3.1MP
+            1600 to 1200, // 1.9MP
+            1280 to 960,
+            4080 to 2296, // 16:9
+        )
+        val (w, h) = Camera2Controller.chooseOptimalDimensionsPure(pixelJpegSizes, maxWidth = 4200, maxHeight = 3200)
+        assertEquals(4080, w)
+        assertEquals(3072, h)
+    }
+
+    @Test
+    fun logicalMultiCameraDoesNotLockSessionWithRawStreamInAutoRawMode() {
+        // Logical multi-camera (Pixel Pro Fold / S-Ultra): keep session pure JPEG+Preview in AUTO_RAW
+        // so HAL runs full HDR+, Super Res Zoom, and physical telephoto switching
+        assertFalse(
+            Camera2Controller.shouldConfigureRawStreamInSession(
+                isRawSupported = true,
+                saveRawDngToGallery = true,
+                captureSourceMode = CaptureSourceMode.AUTO_RAW,
+                isLogicalMultiCamera = true
+            )
+        )
+        // Explicit FORCE_RAW still configures RAW stream
+        assertTrue(
+            Camera2Controller.shouldConfigureRawStreamInSession(
+                isRawSupported = true,
+                saveRawDngToGallery = true,
+                captureSourceMode = CaptureSourceMode.FORCE_RAW,
+                isLogicalMultiCamera = true
+            )
+        )
+        // Single-camera flagship keeps AUTO_RAW enabled
+        assertTrue(
+            Camera2Controller.shouldConfigureRawStreamInSession(
+                isRawSupported = true,
+                saveRawDngToGallery = true,
+                captureSourceMode = CaptureSourceMode.AUTO_RAW,
+                isLogicalMultiCamera = false
+            )
+        )
+    }
+
+    @Test
+    fun zoomedAndTelephotoShotsOnLogicalMultiCameraAlwaysBypassRawTarget() {
+        assertTrue(Camera2Controller.shouldUseRawForShotContext(isLogicalMultiCamera = true, activeZoomRatio = 1.0f, quickSnapEnabled = false))
+        assertFalse(Camera2Controller.shouldUseRawForShotContext(isLogicalMultiCamera = true, activeZoomRatio = 5.0f, quickSnapEnabled = false))
+        assertFalse(Camera2Controller.shouldUseRawForShotContext(isLogicalMultiCamera = true, activeZoomRatio = 0.5f, quickSnapEnabled = false))
+        assertFalse(Camera2Controller.shouldUseRawForShotContext(isLogicalMultiCamera = true, activeZoomRatio = 1.0f, quickSnapEnabled = true))
+    }
+}

@@ -481,7 +481,7 @@ class NegativeStorage(private val context: Context) {
         val raw = File(stage, "stage_raw_${UUID.randomUUID()}.tmp")
         return try {
             raw.writeBytes(jpegBytes)
-            val image = decodeOrientedBitmap(raw.absolutePath, maxEdge = 2400) ?: return null
+            val image = decodeOrientedBitmap(raw.absolutePath, maxEdge = 3200) ?: return null
             if (saveSilentNegative(image, capturedAtMs = capturedAtMs) != null) image
             else { image.recycle(); null }
         } catch (_: Exception) { null } finally { raw.delete() }

@@ -839,7 +839,7 @@ private fun PlataAppRoot(
             },
             onFocalCapabilitiesDetected = { nativeList, classicList, summary ->
                 scope.launch {
-                    if (classicList.any { it.mm in listOf(24, 26, 28, 35, 50) }) {
+                    if (classicList.any { it.mm in 20..50 }) {
                         quickSnapRearStops = classicList
                         val detectedWide = QuickSnapFocalState.detectWideMainMm(nativeList.ifEmpty { classicList })
                         quickSnapWideMainMm = detectedWide
@@ -853,7 +853,8 @@ private fun PlataAppRoot(
                     if (!showQuickSnap && classicList.isNotEmpty()) classicFocalStops = classicList
                     detectedLensSummary = summary
                     val currentList = if (focalLengthMode == com.plata.darkroom.model.FocalLengthMode.NATIVE) nativeList else classicList
-                    val initial = currentList.firstOrNull { it.mm == 28 }
+                    val initial = currentList.firstOrNull { it.isNativeOptical && it.mm in 20..30 }
+                        ?: currentList.firstOrNull { it.mm == 28 }
                         ?: currentList.firstOrNull { it.mm == 24 }
                         ?: currentList.firstOrNull()
                     if (!showQuickSnap && initial != null) {
@@ -862,6 +863,11 @@ private fun PlataAppRoot(
                         restoreQuickSnapFocalPending = false
                     }
                     diagnostics.log("Camera2", "Adaptive lenses detected: $summary")
+                }
+            },
+            onDiagnosticsLog = { line ->
+                scope.launch {
+                    diagnostics.log("Camera2", line)
                 }
             },
         ).also {
