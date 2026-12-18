@@ -117,5 +117,7 @@
   "zoom_label": "Image preview",
   "zoom_alt": "Preview of the selected image",
   "purchase_notFound": "No matching license yet. If you just paid, wait one minute and try again, or check your order ID or email. For help, email",
-  "purchase_pending": "Checkout is being finalized. For early-bird assistance, email"
+  "purchase_pending": "Checkout is being finalized. For early-bird assistance, email",
+  "dl_play_beta": "Google Play 14-Day Closed Beta",
+  "dl_play_join": "Join Group ↗"
 }
