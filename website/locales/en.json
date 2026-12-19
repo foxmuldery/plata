@@ -123,7 +123,7 @@
   "hero_ios_link": "iOS App Store ↗",
   "hero_play_link": "Google Play Beta ↗",
   "hero_apk_link": "Android Direct APK ↓",
-  "dl_ios_note": "SwiftUI / Metal · Mainland China coming soon",
+  "dl_ios_note": "SwiftUI / Metal · iOS 17+",
   "dl_appstore": "Download on App Store ↗",
   "dl_play_sub": "14-Day Closed Test · foxlaoy-lab-testers@googlegroups.com"
 }

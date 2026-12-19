@@ -121,7 +121,7 @@
   "hero_ios_link": "iOS App Store ↗",
   "hero_play_link": "Google Play テスト参加 ↗",
   "hero_apk_link": "Android 単独版 APK ↓",
-  "dl_ios_note": "SwiftUI / Metal · 中国本土ストア後日公開",
+  "dl_ios_note": "SwiftUI / Metal · iOS 17+",
   "dl_appstore": "App Store で入手 ↗",
   "dl_play_beta": "Android Google Play 版（クローズドテスト）",
   "dl_play_sub": "14日間テスト · foxlaoy-lab-testers@googlegroups.com",

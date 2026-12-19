@@ -121,7 +121,7 @@
   "hero_ios_link": "iOS App Store ↗",
   "hero_play_link": "Google Play Beta ↗",
   "hero_apk_link": "Android Doğrudan APK ↓",
-  "dl_ios_note": "SwiftUI / Metal · Çin anakarası yakında",
+  "dl_ios_note": "SwiftUI / Metal · iOS 17+",
   "dl_appstore": "App Store’dan İndir ↗",
   "dl_play_beta": "Android Google Play (Kapalı Beta)",
   "dl_play_sub": "14 günlük test · foxlaoy-lab-testers@googlegroups.com",
