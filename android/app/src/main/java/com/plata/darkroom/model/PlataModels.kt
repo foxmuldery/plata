@@ -312,13 +312,20 @@ enum class EaselAspectRatio(
 
     /**
      * Cycles aspect ratio without repeating already-equivalent landscape labels when in landscape UI.
+     * In landscape, stores the canonical portrait-paired base (`3:4`, `2:3`, `1:1`, `16:9`) so
+     * [orientedForLandscape] renders `4:3`/`3:2` in landscape and automatically restores portrait
+     * `3:4`/`2:3` when returning to portrait without sticking horizontal.
      */
     fun nextForOrientation(isLandscape: Boolean): EaselAspectRatio {
         if (!isLandscape) return next()
-        val landscapeCycle = listOf(RATIO_4_3, RATIO_3_2, RATIO_1_1, RATIO_16_9)
-        val effective = orientedForLandscape(true)
-        val idx = landscapeCycle.indexOf(effective)
-        return if (idx >= 0) landscapeCycle[(idx + 1) % landscapeCycle.size] else RATIO_4_3
+        val canonicalCycle = listOf(RATIO_3_4, RATIO_2_3, RATIO_1_1, RATIO_16_9)
+        val canonical = when (this) {
+            RATIO_4_3 -> RATIO_3_4
+            RATIO_3_2 -> RATIO_2_3
+            else -> this
+        }
+        val idx = canonicalCycle.indexOf(canonical)
+        return if (idx >= 0) canonicalCycle[(idx + 1) % canonicalCycle.size] else RATIO_3_4
     }
 }
 

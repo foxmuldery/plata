@@ -33,11 +33,30 @@ class LandscapeCaptureOrientationTest {
     }
 
     @Test
-    fun aspectRatio_cyclesWithoutDuplicateLabelsInLandscape() {
-        assertEquals(EaselAspectRatio.RATIO_3_2, EaselAspectRatio.RATIO_3_4.nextForOrientation(true))
+    fun aspectRatio_cyclesWithoutDuplicateLabelsInLandscape_andReturnsToPortraitCleanly() {
+        // Cycling in landscape stores canonical portrait-paired bases so returning to portrait
+        // never leaves the viewfinder stuck in horizontal 4:3 or 3:2.
+        val step1 = EaselAspectRatio.RATIO_3_4.nextForOrientation(true)
+        assertEquals(EaselAspectRatio.RATIO_2_3, step1)
+        assertEquals(EaselAspectRatio.RATIO_3_2, step1.orientedForLandscape(true))
+        assertEquals(EaselAspectRatio.RATIO_2_3, step1.orientedForLandscape(false))
+
+        val step2 = step1.nextForOrientation(true)
+        assertEquals(EaselAspectRatio.RATIO_1_1, step2)
+
+        val step3 = step2.nextForOrientation(true)
+        assertEquals(EaselAspectRatio.RATIO_16_9, step3)
+
+        val step4 = step3.nextForOrientation(true)
+        assertEquals(EaselAspectRatio.RATIO_3_4, step4)
+        assertEquals(EaselAspectRatio.RATIO_4_3, step4.orientedForLandscape(true))
+        assertEquals(EaselAspectRatio.RATIO_3_4, step4.orientedForLandscape(false))
+
+        // Starting from an already-landscape value (e.g. RATIO_4_3) also normalizes cleanly
+        assertEquals(EaselAspectRatio.RATIO_2_3, EaselAspectRatio.RATIO_4_3.nextForOrientation(true))
         assertEquals(EaselAspectRatio.RATIO_1_1, EaselAspectRatio.RATIO_3_2.nextForOrientation(true))
-        assertEquals(EaselAspectRatio.RATIO_16_9, EaselAspectRatio.RATIO_1_1.nextForOrientation(true))
-        assertEquals(EaselAspectRatio.RATIO_4_3, EaselAspectRatio.RATIO_16_9.nextForOrientation(true))
+
+        // Portrait cycling remains unchanged so users can still explicitly choose any format
         assertEquals(EaselAspectRatio.RATIO_2_3, EaselAspectRatio.RATIO_3_4.nextForOrientation(false))
     }
 }

@@ -310,6 +310,10 @@ private fun PlataAppRoot(
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
     var updateStatusText by remember { mutableStateOf<String?>(null) }
+    var lastOtaCheckElapsedMs by remember { mutableStateOf(0L) }
+    var cameraAspectRatioBeforeEditor by remember {
+        mutableStateOf<com.plata.darkroom.model.EaselAspectRatio?>(null)
+    }
     val otaServiceState by PlataOtaDownloadService.state.collectAsState()
     val effectiveUpdateStatusText = otaServiceState.statusText ?: updateStatusText
     val effectiveDownloadProgress = otaServiceState.progress
@@ -780,6 +784,7 @@ private fun PlataAppRoot(
 
         // Silent non-blocking startup OTA check against GitHub Releases feed (direct flavor only)
         if (BuildConfig.ENABLE_SELF_UPDATER) {
+            lastOtaCheckElapsedMs = android.os.SystemClock.elapsedRealtime()
             runCatching {
                 when (val res = PlataAppUpdater.checkForUpdate(currentVersionCode)) {
                     is UpdateCheckResult.UpdateAvailable -> {
@@ -996,6 +1001,31 @@ private fun PlataAppRoot(
                         isLiveCameraActive = false
                         cameraController.stop()
                     }
+                    // Throttled silent foreground OTA re-check (>=10 min cooldown) so users see new
+                    // updates without force-closing and cold-relaunching the app.
+                    if (BuildConfig.ENABLE_SELF_UPDATER && availableUpdate == null && !isCheckingUpdate) {
+                        val nowMs = android.os.SystemClock.elapsedRealtime()
+                        if (lastOtaCheckElapsedMs > 0L && (nowMs - lastOtaCheckElapsedMs) >= 10 * 60 * 1000L) {
+                            lastOtaCheckElapsedMs = nowMs
+                            scope.launch {
+                                runCatching {
+                                    when (val res = PlataAppUpdater.checkForUpdate(currentVersionCode)) {
+                                        is UpdateCheckResult.UpdateAvailable -> {
+                                            availableUpdate = res.release
+                                            updateStatusText = PlataL10n.trf(
+                                                "发现新版本 v%@ (Build %@)",
+                                                appLanguage,
+                                                res.release.versionName,
+                                                res.release.versionCode
+                                            )
+                                            diagnostics.log("Updater", "Resume check found update: v${res.release.versionName} (b${res.release.versionCode})")
+                                        }
+                                        else -> Unit
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     isActivityResumed = false
@@ -1077,9 +1107,11 @@ private fun PlataAppRoot(
     }
 
     LaunchedEffect(
+        isActivityResumed,
         configuration.orientation,
         configuration.screenWidthDp,
         configuration.screenHeightDp,
+        cameraRestartNonce,
         glRendererRef
     ) {
         syncDisplayRotationNow()
@@ -1868,6 +1900,10 @@ private fun PlataAppRoot(
             showDiagnostics -> {
                 DiagnosticsQuickSnapHost(showQuickSnap, appLanguage, onSelect = { quick ->
                     if (quick) openQuickSnap() else if (showQuickSnap) closeQuickSnap()
+                    cameraAspectRatioBeforeEditor?.let { saved ->
+                        if (params.aspectRatio != saved) params = params.copy(aspectRatio = saved)
+                        cameraAspectRatioBeforeEditor = null
+                    }
                     surfaceMode = AppSurfaceMode.CAMERA
                     showDiagnostics = false
                 }) {
@@ -2132,7 +2168,10 @@ private fun PlataAppRoot(
                             cameraSurfaceTexture = null
                         }
                     },
-                    onRendererCreated = { glRendererRef = it }
+                    onRendererCreated = {
+                        glRendererRef = it
+                        syncDisplayRotationNow()
+                    }
                 )
             }
 
@@ -2523,6 +2562,9 @@ private fun PlataAppRoot(
                         )
                     },
                     onOpenDarkroom = {
+                        if (cameraAspectRatioBeforeEditor == null) {
+                            cameraAspectRatioBeforeEditor = params.aspectRatio
+                        }
                         currentNegative?.let { neg ->
                             val aligned = params.aspectRatio.orientedForDimensions(neg.width, neg.height)
                             if (aligned != params.aspectRatio) {
@@ -2532,6 +2574,9 @@ private fun PlataAppRoot(
                         surfaceMode = AppSurfaceMode.DARKROOM
                     },
                     onOpenPrintRoom = {
+                        if (cameraAspectRatioBeforeEditor == null) {
+                            cameraAspectRatioBeforeEditor = params.aspectRatio
+                        }
                         currentNegative?.let { neg ->
                             val aligned = params.aspectRatio.orientedForDimensions(neg.width, neg.height)
                             if (aligned != params.aspectRatio) {
@@ -2552,6 +2597,7 @@ private fun PlataAppRoot(
                     },
                     onRendererCreated = { renderer ->
                         glRendererRef = renderer
+                        syncDisplayRotationNow()
                     },
                     onGpuRendererDetected = { name ->
                         gpuRenderer = name
@@ -2574,6 +2620,10 @@ private fun PlataAppRoot(
                     statusBanner = statusBanner,
                     audio = audio,
                     onBackToCamera = {
+                        cameraAspectRatioBeforeEditor?.let { saved ->
+                            if (params.aspectRatio != saved) params = params.copy(aspectRatio = saved)
+                            cameraAspectRatioBeforeEditor = null
+                        }
                         surfaceMode = AppSurfaceMode.CAMERA
                     },
                     onSelectParameter = { param ->
@@ -3320,6 +3370,10 @@ private fun PlataAppRoot(
                     },
                     onBackToCamera = {
                         enteredPrintRoomFromDarkroom = false
+                        cameraAspectRatioBeforeEditor?.let { saved ->
+                            if (params.aspectRatio != saved) params = params.copy(aspectRatio = saved)
+                            cameraAspectRatioBeforeEditor = null
+                        }
                         surfaceMode = AppSurfaceMode.CAMERA
                     }
                 )
