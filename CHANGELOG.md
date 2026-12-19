@@ -2,6 +2,29 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.37 (Build 80)] - 2026-12-19（`50c609f` / `157ac17` / `ec9dae0` / `0439ee0` · Tag `android-v2.9.37-b80` / `android-free-v2.9.37-b80` · Google Play `alpha`）
+
+### 修复装裱室「水平」旋转预览、严格遵循旋转锁定并落地 Android Camera2 多摄与画质全量升级
+
+- **修复 Android 装裱室「水平」游标旋转预览不动（`50c609f`）**
+  - 根因定位：`PlataGLViewport` 底层为 `GLSurfaceView`（`SurfaceView`），Compose 的 `Modifier.graphicsLayer { rotationZ; scaleX; scaleY }` 对其静默失效，导致拖动「水平」滑块时仅导出端旋转、预览画面纹丝不动。
+  - 修复方案：将 `straightenDegrees` 与防黑边自动放大系数（`effectiveScale`）迁入 OpenGL ES 3.0 着色器 `uTexMatrix` 4×4 变换矩阵（[PlataGLRenderer.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/gl/PlataGLRenderer.kt) / [PlataModels.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/model/PlataModels.kt) / [PrintRoomScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/print/PrintRoomScreen.kt)），离线导出端显式锁定 `straightenDegrees = 0f` 防双重旋转（[PlataOffscreenExporter.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/gl/PlataOffscreenExporter.kt)），并新增 [PrintRoomStraightenMatrixTest.kt](file:///Users/tusun/Downloads/plata/android/app/src/test/java/com/plata/darkroom/gl/PrintRoomStraightenMatrixTest.kt) 校验四角与导出端几何误差 `< 1e-4`。
+- **严格遵循系统与应用内旋转锁定（Android & iOS 1:1 对齐，`ec9dae0`）**
+  - 按产品拍板移除锁屏旋转时的物理重力强转（Android 移除 `OrientationEventListener`，iOS 移除 5 Hz `CMMotionManager`）：用户锁定竖屏或横屏时 100% 所见即所得，不再违背用户意图强行旋转。
+  - 完整保留真横屏模式下的所见即所得横画幅裁切（`4:3` / `3:2`）、QuickSnap 横屏 `3:2`、画幅切换无重名与 Android 暗房/装裱室按底片尺寸自动对齐（iOS 在售 `1.0.1 Build 69` 本轮保持不变，改动已合入 `main` 待下次 iOS 发版）。
+- **落地《Android Camera2 多摄与画质调研》5 项工程升级（`157ac17`）**
+  - 新增纯 Kotlin OEM 适配模块 [OemCameraQuirks.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/OemCameraQuirks.kt) 与单测 [OemCameraQuirksTest.kt](file:///Users/tusun/Downloads/plata/android/app/src/test/java/com/plata/darkroom/camera/OemCameraQuirksTest.kt)，并在 [Camera2Controller.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/Camera2Controller.kt) 全量接入：
+    1. 三阶 `[3400, 4700]` 黄金四合一 JPEG 分辨率选择 + `getHighResolutionOutputSizes` 并集 + `±0.015` 4:3 容差（覆盖 Pixel `4080×3072`、OPPO/Realme `4624×3468`），规避 50/64/200MP 慢帧与 `joyeuse` `9280×6944` 崩溃，安全预览上限 `≤ 1600×1200` 避开 AOSP `1920×1440` 卡死坑。
+    2. 5 步假镜头与虚拟 ISZ 清洗（0.1 mm 焦距聚类保留最大物理面积主摄、剔除 Pixel 2× 虚拟子 ID、剔除 `≤2.3MP` 微距/景深及 `MONO`/`NIR` 辅助传感器，前置优先最大传感器面积避开三星裁剪节点）。
+    3. 多 OEM HAL 切镜阈值对齐（Google `4.20–4.99 → 5.0`、Sony `3.45–3.67 → 3.68`、OPPO/OnePlus/Realme `3.0× / 6.0×`、Samsung `3× / 5× / 10×`，并将主摄等效焦距范围放宽至 `20..36mm` 兼容 vivo X200 Ultra `35mm + 85mm`）。
+    4. ISP 与多流稳定红线（`AE_LOCK=true` 显式保持 `AE_PRECAPTURE_TRIGGER_IDLE` 防死锁；OPlus 机型禁止 Preview+RAW+JPEG 三流防 `-38` 崩溃；变焦 `>1.01×` 提升 `JPEG_QUALITY=100`；显式启用 `CONTROL_ENABLE_ZSL=true`）。
+    5. 结构化 `camera2_diag_v2026_12` 开机硬件指纹与实时切镜遥测日志（SOC、传感器数组、前 5 JPEG / HighRes、API 31+ Extensions、实时物理镜头切换参数）。
+- **验证门禁与三渠道产物（全渠道统一 `compileSdk = 36` / `targetSdk = 36`）**
+  - Android 三风味单测（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`）**124×3 PASS**、iOS `PLATATests` **96/96 PASS**、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Google Play 封闭测试轨（`alpha`）**：`Ag47-v2.9.37-b80-play-release.aab`（`15,947,041 B`，SHA-256 `4c5149214b31038d8a7bc05b942811e500650d5e7b2f92b2958af61407d0e8fd`，`jarsigner -verify` 与 16 KB ELF 页对齐 `0x4000` 全通过），经 Play API Edit `07252348440790097273` 以 `status = completed` 提交并线上只读回读确认 `versionCodes: ["80"]`。
+  - **Android 收费正式轨 `v2.9.37 (Build 80)`**（Tag `android-v2.9.37-b80`，GitHub `Latest`）：`Ag47-Android-v2.9.37-Build80.apk`（`16,381,309 B`，SHA-256 `0f1e40fd21cb939eb772043ae9a72692c867fb2327bdac243ab574d9049d8e7f`，含 10 档 `.agdelta` 增量补丁），北京 TOS + Cloudflare + GitHub 三源清单逐字节一致（`e3ca72fdfd0c6510...`）+ ECDSA P-256 `Verified OK`，GitHub `Latest` `plata-android-latest.json` 保持 `HTTP 404`（Fail-Closed）；官网 `https://ag47.foxlaoy.com/` 同步热更新至 `v2.9.37 Build 80`，Cloudflare 与 GitHub 直连 APK 均 `HEAD HTTP 200`。
+  - **Android 免费公测轨 `v2.9.37 (Build 80)`**（Tag `android-free-v2.9.37-b80`，`--latest=false`）：`Ag47-Android-free-v2.9.37-Build80.apk`（`16,381,309 B`，SHA-256 `280c93d8713f0c867d7a1c5a0a135bff87723a5db4faf64cf05a1418e58e6d9d`，含 10 档 `.agdelta` 增量补丁），三源清单逐字节一致（`fb7146f525ded684...`）+ ECDSA P-256 `Verified OK`。
+
 ## [Android v2.9.36 (Build 79)] - 2026-12-18（`9ac0eb2` / `180ee1f` · Tag `android-v2.9.36-b79` / `android-free-v2.9.36-b79` · Google Play `alpha`）
 
 ### 修复横屏拍摄出图仍按竖画幅中部裁切并接入双端物理重力方向感应（三渠道统一 API 36）
