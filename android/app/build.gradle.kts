@@ -55,6 +55,8 @@ android {
             buildConfigField("boolean", "ENABLE_LICENSE_CODE", "false")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play\"")
             buildConfigField("String", "OTA_TRACK", "\"\"")
+            buildConfigField("String", "LICENSE_API_BASE", "\"\"")
+            buildConfigField("String", "LICENSE_API_FALLBACKS", "\"\"")
         }
     }
 
@@ -89,7 +91,8 @@ android {
     buildTypes {
         release {
             isDebuggable = false
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -153,10 +156,9 @@ dependencies {
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
 
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation(files("libs/zxing-core-3.5.3.jar"))

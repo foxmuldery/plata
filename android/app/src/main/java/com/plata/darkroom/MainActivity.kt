@@ -310,11 +310,16 @@ private fun PlataAppRoot(
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
     var updateStatusText by remember { mutableStateOf<String?>(null) }
-    val otaServiceState by PlataOtaDownloadService.state.collectAsState()
-    val effectiveUpdateStatusText = otaServiceState.statusText ?: updateStatusText
-    val effectiveDownloadProgress = otaServiceState.progress
-    LaunchedEffect(otaServiceState.completedNonce) {
-        val outcome = otaServiceState.completedOutcome ?: return@LaunchedEffect
+    val otaServiceState = if (BuildConfig.ENABLE_SELF_UPDATER) {
+        PlataOtaDownloadService.state.collectAsState().value
+    } else {
+        null
+    }
+    val effectiveUpdateStatusText = otaServiceState?.statusText ?: updateStatusText
+    val effectiveDownloadProgress = otaServiceState?.progress
+    LaunchedEffect(otaServiceState?.completedNonce ?: 0) {
+        if (!BuildConfig.ENABLE_SELF_UPDATER) return@LaunchedEffect
+        val outcome = otaServiceState?.completedOutcome ?: return@LaunchedEffect
         val dlMb = String.format(java.util.Locale.US, "%.1f", outcome.downloadedBytes / (1024.0 * 1024.0))
         val modeTag = if (outcome.usedDelta) "DELTA ($dlMb MB)" else "FULL ($dlMb MB)"
         diagnostics.log("Updater", "Foreground service verified [$modeTag] ${outcome.apkFile.name}")
@@ -420,7 +425,9 @@ private fun PlataAppRoot(
     var pinnedToningCardSlots by remember { mutableStateOf(recipeRepo.loadPinnedToningCardSlots()) }
 
     // Ag47 PRO 7-point entitlement, Ed25519 offline license verification & Free-Tier QA simulation state
-    val licenseManager = remember { Ag47AndroidLicenseManager(context) }
+    val licenseManager = remember {
+        if (BuildConfig.ENABLE_LICENSE_CODE) Ag47AndroidLicenseManager(context) else null
+    }
     var simulateFreeTier by remember { mutableStateOf(recipeRepo.isSimulateFreeTierEnabled()) }
     var proStateNonce by remember { mutableIntStateOf(0) }
     var paywallContext by remember { mutableStateOf<Ag47PaywallContext?>(null) }
@@ -428,7 +435,11 @@ private fun PlataAppRoot(
     var showLicenseActivationSheet by remember { mutableStateOf(false) }
 
     val licenseSnapshot = remember(proStateNonce) {
-        licenseManager.evaluateOffline()
+        if (BuildConfig.ENABLE_LICENSE_CODE) {
+            licenseManager?.evaluateOffline() ?: com.plata.darkroom.license.OfflineLicenseSnapshot(isLicensed = false)
+        } else {
+            com.plata.darkroom.license.OfflineLicenseSnapshot(isLicensed = false)
+        }
     }
     val hasProAccess = remember(proStateNonce, simulateFreeTier, licenseSnapshot) {
         recipeRepo.isDarkroomProUnlocked(licenseSnapshot.isLicensed)
@@ -765,14 +776,17 @@ private fun PlataAppRoot(
 
         // Silent non-blocking startup license grace renewal (<3d remaining) (direct web-purchase flavor only)
         if (BuildConfig.ENABLE_LICENSE_CODE) {
-            scope.launch {
-                runCatching {
-                    val prevLicensed = licenseManager.isLicensedOffline()
-                    val renewed = licenseManager.silentRenewIfNeeded()
-                    val afterLicensed = licenseManager.isLicensedOffline()
-                    if (renewed || prevLicensed != afterLicensed) {
-                        proStateNonce += 1
-                        diagnostics.log("License", "Background renewal checked (renewed=$renewed, licensed=$afterLicensed)")
+            val mgr = licenseManager
+            if (mgr != null) {
+                scope.launch {
+                    runCatching {
+                        val prevLicensed = mgr.isLicensedOffline()
+                        val renewed = mgr.silentRenewIfNeeded()
+                        val afterLicensed = mgr.isLicensedOffline()
+                        if (renewed || prevLicensed != afterLicensed) {
+                            proStateNonce += 1
+                            diagnostics.log("License", "Background renewal checked (renewed=$renewed, licensed=$afterLicensed)")
+                        }
                     }
                 }
             }
@@ -1461,7 +1475,7 @@ private fun PlataAppRoot(
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
         when {
-            showLicenseActivationSheet -> {
+            BuildConfig.ENABLE_LICENSE_CODE && showLicenseActivationSheet && licenseManager != null -> {
                 Ag47LicenseActivationSheet(
                     licenseManager = licenseManager,
                     initialSnapshot = licenseSnapshot,
@@ -1941,6 +1955,7 @@ private fun PlataAppRoot(
                         PlataOtaDownloadService.startDownload(context, release, currentVersionCode)
                     },
                     onCancelUpdate = {
+                        if (!BuildConfig.ENABLE_SELF_UPDATER) return@DiagnosticsSheet
                         PlataOtaDownloadService.requestPause(context)
                         diagnostics.log("Updater", "User paused Foreground Service OTA download (chunks preserved)")
                     },
@@ -2099,6 +2114,7 @@ private fun PlataAppRoot(
                         paywallContext = Ag47PaywallContext.General
                     },
                     onOpenLicenseActivation = {
+                        if (!BuildConfig.ENABLE_LICENSE_CODE) return@DiagnosticsSheet
                         showDiagnostics = false
                         showLicenseActivationSheet = true
                     },

@@ -43,10 +43,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FlashAuto
-import androidx.compose.material.icons.filled.FlashOff
-import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.outlined.Info
+import com.plata.darkroom.ui.components.PlataSystemIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -401,10 +399,10 @@ fun CameraScreen(
                                 }
                             ) {
                                 val flashIcon = when {
-                                    isFrontCamera -> Icons.Filled.FlashOff
-                                    flashMode == CameraFlashMode.AUTO -> Icons.Filled.FlashAuto
-                                    flashMode == CameraFlashMode.ON -> Icons.Filled.FlashOn
-                                    else -> Icons.Filled.FlashOff
+                                    isFrontCamera -> PlataSystemIcons.FlashOff
+                                    flashMode == CameraFlashMode.AUTO -> PlataSystemIcons.FlashAuto
+                                    flashMode == CameraFlashMode.ON -> PlataSystemIcons.FlashOn
+                                    else -> PlataSystemIcons.FlashOff
                                 }
                                 Icon(
                                     imageVector = flashIcon,

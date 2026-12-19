@@ -174,6 +174,7 @@ else
     TOS_MUTABLE_REL="pro/latest.json"
     BUILD_TASK="assembleDirectRelease"
     BUILT_APK="$ANDROID_DIR/app/build/outputs/apk/direct/release/app-direct-release.apk"
+    MAPPING_SRC="$ANDROID_DIR/app/build/outputs/mapping/directRelease/mapping.txt"
     GH_PROMOTE_LATEST_FLAG="--latest"
     echo "==> Mode: PRODUCTION SIGNED PAID RELEASE (directRelease, track=pro, commit=${GIT_COMMIT}, tag=${TAG})"
   else
@@ -188,6 +189,7 @@ else
     TOS_MUTABLE_REL="latest.json"
     BUILD_TASK="assembleDirectFreeRelease"
     BUILT_APK="$ANDROID_DIR/app/build/outputs/apk/directFree/release/app-directFree-release.apk"
+    MAPPING_SRC="$ANDROID_DIR/app/build/outputs/mapping/directFreeRelease/mapping.txt"
     GH_PROMOTE_LATEST_FLAG="--latest=false"
     echo "==> Mode: PRODUCTION SIGNED FREE-TRACK RELEASE (directFreeRelease, track=free, legacyTag=${LEGACY_FREE_TAG}, commit=${GIT_COMMIT}, tag=${TAG})"
   fi
@@ -229,17 +231,33 @@ fi
 
 echo "==> Running unit tests (direct + directFree + play) and building Ag47 Android v${VER_NAME} (Build ${VER_CODE})..."
 cd "$ANDROID_DIR"
+if [[ -n "${AG47_GRADLE_BIN:-}" && -x "${AG47_GRADLE_BIN}" ]]; then
+  GRADLE_BIN="$AG47_GRADLE_BIN"
+elif [[ -x "$ANDROID_DIR/gradlew" ]]; then
+  GRADLE_BIN="$ANDROID_DIR/gradlew"
+else
+  GRADLE_BIN="$(ls -1 "$HOME"/.gradle/wrapper/dists/gradle-8.14-*/**/gradle-8.14/bin/gradle "$HOME/.gradle/tools/gradle-8.7/bin/gradle" 2>/dev/null | head -n 1 || true)"
+fi
+if [[ -z "$GRADLE_BIN" || ! -x "$GRADLE_BIN" ]]; then
+  echo "ERROR: Missing Gradle executable (expected $ANDROID_DIR/gradlew or AG47_GRADLE_BIN)" >&2
+  exit 1
+fi
 GRADLE_BASE_ARGS=(--no-daemon --max-workers=2 -Dkotlin.daemon.jvmargs=-Xmx3g)
 if [[ "${AG47_GRADLE_OFFLINE:-0}" == "1" ]]; then
   GRADLE_BASE_ARGS+=(--offline)
 fi
 for gtask in testDirectDebugUnitTest testDirectFreeDebugUnitTest testPlayDebugUnitTest "$BUILD_TASK"; do
-  "$HOME/.gradle/tools/gradle-8.7/bin/gradle" "$gtask" "${GRADLE_BASE_ARGS[@]}"
+  "$GRADLE_BIN" "$gtask" "${GRADLE_BASE_ARGS[@]}"
 done
 
 if [[ ! -f "$BUILT_APK" ]]; then
   echo "ERROR: Built APK not found at $BUILT_APK" >&2
   exit 1
+fi
+if [[ "$IS_PRODUCTION" == "true" && -n "${MAPPING_SRC:-}" && -f "$MAPPING_SRC" ]]; then
+  mkdir -p "$ANDROID_DIR/.mappings"
+  cp "$MAPPING_SRC" "$ANDROID_DIR/.mappings/mapping-b${VER_CODE}-${OTA_TRACK}.txt"
+  echo "==> Archived local R8 mapping to android/.mappings/mapping-b${VER_CODE}-${OTA_TRACK}.txt (not uploaded publicly)"
 fi
 if [[ "$RESUME_DRAFT" == 1 ]]; then
   [[ "$IS_PRODUCTION" == "true" ]] || { echo "Only signed drafts can resume" >&2; exit 1; }
