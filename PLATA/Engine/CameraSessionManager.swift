@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreImage
-import CoreMotion
 import Foundation
 import UIKit
 
@@ -155,11 +154,6 @@ final class CameraSessionManager: NSObject, ObservableObject {
     private nonisolated(unsafe) var isFrontCameraUnsafe: Bool = false
     private nonisolated(unsafe) var activeInterfaceOrientation: UIInterfaceOrientation = .portrait
     private nonisolated(unsafe) var activeRotationAngle: CGFloat = 90
-    /// Gravity-derived physical device orientation (works even when iOS Control Center Portrait Lock is enabled).
-    @Published private(set) var physicalCaptureOrientation: UIInterfaceOrientation? = nil
-    private nonisolated(unsafe) var physicalCaptureOrientationUnsafe: UIInterfaceOrientation? = nil
-    private let gravityMotionManager = CMMotionManager()
-    private var isGravityTrackingActive: Bool = false
     private nonisolated(unsafe) var lastTelemetryTimestamp: CFTimeInterval = 0
     private nonisolated(unsafe) var lastTvMeterTimestamp: CFTimeInterval = 0
     private nonisolated(unsafe) var activeShutterModeUnsafe: ShutterSpeedMode = .auto
@@ -723,76 +717,17 @@ final class CameraSessionManager: NSObject, ObservableObject {
         }
     }
 
-    /// Maps normalized CoreMotion gravity/acceleration components into a discrete `UIInterfaceOrientation`
-    /// with dead-zone hysteresis (`±15°` around diagonals) and flat-table guard (`|z| > 0.85`).
-    /// Note: notch on left (`gravity.x ≈ -1`) is `.landscapeRight` (rear `videoRotationAngle = 0°`);
-    /// notch on right (`gravity.x ≈ +1`) is `.landscapeLeft` (rear `videoRotationAngle = 180°`).
-    nonisolated static func resolveGravityOrientation(
-        x: Double,
-        y: Double,
-        z: Double,
-        previous: UIInterfaceOrientation?
-    ) -> UIInterfaceOrientation? {
-        if abs(z) > 0.85 {
-            return previous
-        }
-        if x < -0.65 && abs(y) < 0.55 {
-            return .landscapeRight
-        }
-        if x > 0.65 && abs(y) < 0.55 {
-            return .landscapeLeft
-        }
-        if y < -0.65 && abs(x) < 0.55 {
-            return .portrait
-        }
-        if y > 0.65 && abs(x) < 0.55 {
-            return .portraitUpsideDown
-        }
-        return previous
-    }
-
-    /// Resolves the final print aspect ratio for a shutter press, honoring physical landscape hold
-    /// even when iOS Portrait Orientation Lock keeps `interfaceIsLandscape == false`.
+    /// Resolves the final print aspect ratio for a shutter press strictly matching the active UI
+    /// orientation so system Portrait Lock and in-app orientation locks are always respected 1:1.
     nonisolated static func resolveCaptureFormat(
         baseFormat: EaselFormat,
         isQuickSnap: Bool,
-        interfaceIsLandscape: Bool,
-        physicalOrientation: UIInterfaceOrientation?
+        interfaceIsLandscape: Bool
     ) -> EaselFormat {
-        let isPhysicalLandscape = physicalOrientation?.isLandscape ?? interfaceIsLandscape
         if isQuickSnap {
-            return isPhysicalLandscape ? .threeTwo : .twoThree
+            return interfaceIsLandscape ? .threeTwo : .twoThree
         }
-        return baseFormat.orientedForLandscape(isPhysicalLandscape)
-    }
-
-    private func startGravityOrientationTracking() {
-        #if targetEnvironment(simulator)
-        return
-        #else
-        guard !isGravityTrackingActive, gravityMotionManager.isAccelerometerAvailable else { return }
-        isGravityTrackingActive = true
-        gravityMotionManager.accelerometerUpdateInterval = 0.20
-        gravityMotionManager.startAccelerometerUpdates(to: .main) { [weak self] data, _ in
-            guard let self, let a = data?.acceleration else { return }
-            Task { @MainActor in
-                let next = Self.resolveGravityOrientation(
-                    x: a.x, y: a.y, z: a.z,
-                    previous: self.physicalCaptureOrientation
-                )
-                if next != self.physicalCaptureOrientation {
-                    self.physicalCaptureOrientation = next
-                    self.physicalCaptureOrientationUnsafe = next
-                }
-            }
-        }
-        #endif
-    }
-
-    private func stopGravityOrientationTracking() {
-        guard isGravityTrackingActive else { return }
-        isGravityTrackingActive = false
-        gravityMotionManager.stopAccelerometerUpdates()
+        return baseFormat.orientedForLandscape(interfaceIsLandscape)
     }
 
     /// Synchronizes both live Metal video feed and still photo output rotation with the active UI orientation
@@ -803,10 +738,6 @@ final class CameraSessionManager: NSObject, ObservableObject {
             break
         default:
             return
-        }
-        if !isGravityTrackingActive || physicalCaptureOrientation == nil {
-            physicalCaptureOrientation = orientation
-            physicalCaptureOrientationUnsafe = orientation
         }
         sessionQueue.async { [weak self] in
             guard let self else { return }
@@ -823,12 +754,10 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     vConn.isVideoMirrored = self.isFrontCameraUnsafe
                 }
             }
-            let photoOrientation = self.physicalCaptureOrientationUnsafe ?? orientation
-            let photoAngle = Self.videoRotationAngle(for: photoOrientation, isFrontCamera: self.isFrontCameraUnsafe)
             if let pConn = self.photoOutput.connection(with: .video),
-               pConn.isVideoRotationAngleSupported(photoAngle),
-               pConn.videoRotationAngle != photoAngle {
-                pConn.videoRotationAngle = photoAngle
+               pConn.isVideoRotationAngleSupported(targetAngle),
+               pConn.videoRotationAngle != targetAngle {
+                pConn.videoRotationAngle = targetAngle
             }
         }
     }
@@ -1009,7 +938,6 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 "Camera authorization status: authorized (flash=\(flashMode.rawValue))"
             )
             configureAndRunIfNeeded()
-            startGravityOrientationTracking()
         case .notDetermined:
             LaunchDiagnosticsLogger.shared.log(
                 category: "Camera",
@@ -1025,10 +953,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 Task { @MainActor in
                     self?.isAuthorized = granted
                     self?.authorizationDenied = !granted
-                    if granted {
-                        self?.configureAndRunIfNeeded()
-                        self?.startGravityOrientationTracking()
-                    }
+                    if granted { self?.configureAndRunIfNeeded() }
                 }
             }
         default:
@@ -1048,7 +973,6 @@ final class CameraSessionManager: NSObject, ObservableObject {
         return
         #else
         guard isAuthorized else { return }
-        startGravityOrientationTracking()
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.desiredRunning = true
@@ -1065,7 +989,6 @@ final class CameraSessionManager: NSObject, ObservableObject {
     }
 
     func stop() {
-        stopGravityOrientationTracking()
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.desiredRunning = false
@@ -1408,8 +1331,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     }
                 }
 
-                let captureOrientation = self.physicalCaptureOrientationUnsafe ?? self.activeInterfaceOrientation
-                let captureAngle = Self.videoRotationAngle(for: captureOrientation, isFrontCamera: self.isFrontCameraUnsafe)
+                let captureAngle = self.activeRotationAngle
                 if let conn = output.connection(with: .video), conn.isVideoRotationAngleSupported(captureAngle) {
                     conn.videoRotationAngle = captureAngle
                 }

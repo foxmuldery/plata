@@ -2115,8 +2115,7 @@ struct CameraScreenView: View {
         let format = CameraSessionManager.resolveCaptureFormat(
             baseFormat: activeFormat,
             isQuickSnap: quickSnap,
-            interfaceIsLandscape: isLandscapeLayout,
-            physicalOrientation: camera.physicalCaptureOrientation
+            interfaceIsLandscape: isLandscapeLayout
         )
         let maxAutoGain = opticalPrefs.activeMaxAutoGain
         let useSpectral = opticalPrefs.spectralEngineEnabled

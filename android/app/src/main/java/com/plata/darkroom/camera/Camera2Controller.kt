@@ -130,22 +130,12 @@ class Camera2Controller(
     @Volatile
     var displayRotationDegrees: Int = 0
 
-    /**
-     * Physical gravity-derived rotation in the same coordinate frame as `displayRotationDegrees`
-     * (0 / 90 / 180 / 270). When non-null, still captures use this rotation even if system
-     * Portrait Orientation Lock keeps UI `displayRotationDegrees == 0`.
-     */
-    @Volatile
-    var captureRotationDegrees: Int? = null
-
-    fun effectiveCaptureOrientationDegrees(): Int {
-        val rot = captureRotationDegrees ?: displayRotationDegrees
-        return if (isFrontCamera) {
-            ((sensorOrientation + rot) % 360 + 360) % 360
+    fun effectiveCaptureOrientationDegrees(): Int =
+        if (isFrontCamera) {
+            ((sensorOrientation + displayRotationDegrees) % 360 + 360) % 360
         } else {
-            ((sensorOrientation - rot) % 360 + 360) % 360
+            ((sensorOrientation - displayRotationDegrees) % 360 + 360) % 360
         }
-    }
 
     fun toggleCameraPosition(): Boolean {
         val st = lifecycle.currentActiveSurfaceToken() as? SurfaceTexture
@@ -1462,46 +1452,6 @@ class Camera2Controller(
             val eq35mmExact: Float
         ) {
             val eq35mmRounded: Int get() = eq35mmExact.roundToInt()
-        }
-
-        /**
-         * Maps Android `OrientationEventListener` clockwise angle (`0..359`, or `-1` when flat)
-         * into the equivalent `Surface.ROTATION_*` display rotation degrees (`0 / 90 / 180 / 270`)
-         * with `±15°` hysteresis around diagonals so holding near 45° never jitters.
-         *
-         * Mapping verification (rear `sensorOrientation = 90`):
-         * - Portrait upright (`0°`) -> `0°` (`ROTATION_0`) -> JPEG `90°`
-         * - Top left / landscape left (`270°`) -> `90°` (`ROTATION_90`) -> JPEG `0°`
-         * - Upside down (`180°`) -> `180°` (`ROTATION_180`) -> JPEG `270°`
-         * - Top right / landscape right (`90°`) -> `270°` (`ROTATION_270`) -> JPEG `180°`
-         */
-        internal fun quantizeGravityToDisplayRotation(
-            orientationDeg: Int,
-            currentDisplayRotationDeg: Int
-        ): Int {
-            if (orientationDeg < 0) return currentDisplayRotationDeg
-            val norm = ((orientationDeg % 360) + 360) % 360
-            return when {
-                norm <= 30 || norm >= 330 -> 0
-                norm in 60..120 -> 270
-                norm in 150..210 -> 180
-                norm in 240..300 -> 90
-                else -> currentDisplayRotationDeg
-            }
-        }
-
-        /**
-         * Determines whether the physical capture frame is landscape across both portrait-natural
-         * phones and landscape-natural foldables/tablets, including when Portrait Lock is enabled.
-         */
-        internal fun isPhysicalLandscapeCapture(
-            isUiLandscape: Boolean,
-            displayRotationDeg: Int,
-            captureRotationDeg: Int
-        ): Boolean {
-            val delta = ((captureRotationDeg - displayRotationDeg) % 360 + 360) % 360
-            val rotated90RelativeToUi = (delta == 90 || delta == 270)
-            return if (rotated90RelativeToUi) !isUiLandscape else isUiLandscape
         }
 
         /**

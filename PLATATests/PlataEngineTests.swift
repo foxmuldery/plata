@@ -2903,42 +2903,39 @@ extension PlataEngineTests {
         }
     }
 
-    func testLandscapeCaptureGravityOrientationAndAspectResolution() {
-        // 1) Gravity vector -> UIInterfaceOrientation with hysteresis & flat-table guard
-        XCTAssertEqual(
-            CameraSessionManager.resolveGravityOrientation(x: -0.96, y: 0.05, z: -0.1, previous: .portrait),
-            .landscapeRight
-        )
-        XCTAssertEqual(
-            CameraSessionManager.resolveGravityOrientation(x: 0.96, y: -0.04, z: -0.1, previous: .portrait),
-            .landscapeLeft
-        )
-        XCTAssertEqual(
-            CameraSessionManager.resolveGravityOrientation(x: 0.02, y: -0.97, z: -0.1, previous: .landscapeRight),
-            .portrait
-        )
-        XCTAssertEqual(
-            CameraSessionManager.resolveGravityOrientation(x: 0.01, y: 0.95, z: -0.1, previous: .portrait),
-            .portraitUpsideDown
-        )
-        // Flat on table preserves previous orientation
-        XCTAssertEqual(
-            CameraSessionManager.resolveGravityOrientation(x: 0.0, y: 0.0, z: -0.96, previous: .landscapeRight),
-            .landscapeRight
-        )
-        // Diagonal dead zone preserves previous orientation
-        XCTAssertEqual(
-            CameraSessionManager.resolveGravityOrientation(x: -0.58, y: -0.58, z: -0.2, previous: .portrait),
-            .portrait
-        )
-
-        // 2) Portrait-locked UI held physically sideways captures landscape aspect (no portrait center crop!)
+    func testLandscapeCaptureFormatStrictlyRespectsInterfaceOrientationLock() {
+        // 1) Portrait UI (including when Portrait Lock is enabled) stays portrait 1:1 with viewfinder
         XCTAssertEqual(
             CameraSessionManager.resolveCaptureFormat(
                 baseFormat: .threeFour,
                 isQuickSnap: false,
-                interfaceIsLandscape: false,
-                physicalOrientation: .landscapeRight
+                interfaceIsLandscape: false
+            ),
+            .threeFour
+        )
+        XCTAssertEqual(
+            CameraSessionManager.resolveCaptureFormat(
+                baseFormat: .twoThree,
+                isQuickSnap: false,
+                interfaceIsLandscape: false
+            ),
+            .twoThree
+        )
+        XCTAssertEqual(
+            CameraSessionManager.resolveCaptureFormat(
+                baseFormat: .threeFour,
+                isQuickSnap: true,
+                interfaceIsLandscape: false
+            ),
+            .twoThree
+        )
+
+        // 2) Landscape UI flips 3:4 -> 4:3, 2:3 -> 3:2, QuickSnap -> 3:2; keeps 1:1 & 16:9 intact
+        XCTAssertEqual(
+            CameraSessionManager.resolveCaptureFormat(
+                baseFormat: .threeFour,
+                isQuickSnap: false,
+                interfaceIsLandscape: true
             ),
             .fourThree
         )
@@ -2946,8 +2943,7 @@ extension PlataEngineTests {
             CameraSessionManager.resolveCaptureFormat(
                 baseFormat: .twoThree,
                 isQuickSnap: false,
-                interfaceIsLandscape: false,
-                physicalOrientation: .landscapeLeft
+                interfaceIsLandscape: true
             ),
             .threeTwo
         )
@@ -2955,18 +2951,15 @@ extension PlataEngineTests {
             CameraSessionManager.resolveCaptureFormat(
                 baseFormat: .threeFour,
                 isQuickSnap: true,
-                interfaceIsLandscape: false,
-                physicalOrientation: .landscapeRight
+                interfaceIsLandscape: true
             ),
             .threeTwo
         )
-        // Square & 16:9 stay intact
         XCTAssertEqual(
             CameraSessionManager.resolveCaptureFormat(
                 baseFormat: .square,
                 isQuickSnap: false,
-                interfaceIsLandscape: false,
-                physicalOrientation: .landscapeRight
+                interfaceIsLandscape: true
             ),
             .square
         )
@@ -2974,8 +2967,7 @@ extension PlataEngineTests {
             CameraSessionManager.resolveCaptureFormat(
                 baseFormat: .cinemaWide,
                 isQuickSnap: false,
-                interfaceIsLandscape: false,
-                physicalOrientation: .landscapeRight
+                interfaceIsLandscape: true
             ),
             .cinemaWide
         )

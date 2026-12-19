@@ -510,14 +510,7 @@ private fun PlataAppRoot(
         val installTime = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime }.getOrDefault(0L)
         (installTime % 10_000L).toString().padStart(4, '0')
     }
-    var displayRotationDegreesState by remember { mutableStateOf(0) }
-    var physicalCaptureRotationDegrees by remember { mutableStateOf(0) }
     val isUiTrueLandscape = configuration.screenWidthDp > configuration.screenHeightDp
-    val isPhysicalLandscapeCapture = Camera2Controller.isPhysicalLandscapeCapture(
-        isUiLandscape = isUiTrueLandscape,
-        displayRotationDeg = displayRotationDegreesState,
-        captureRotationDeg = physicalCaptureRotationDegrees
-    )
     val quickSnapAspect = if (isUiTrueLandscape)
         com.plata.darkroom.model.EaselAspectRatio.RATIO_3_2 else com.plata.darkroom.model.EaselAspectRatio.RATIO_2_3
     val quickSnapParams = remember(quickSnapAspect) { DarkroomParams(aspectRatio = quickSnapAspect) }
@@ -1079,42 +1072,8 @@ private fun PlataAppRoot(
             Surface.ROTATION_270 -> 270
             else -> 0
         }
-        displayRotationDegreesState = deg
-        physicalCaptureRotationDegrees = deg
         cameraController.displayRotationDegrees = deg
-        cameraController.captureRotationDegrees = deg
         glRendererRef?.setDisplayRotationDegrees(deg)
-    }
-
-    // Physical gravity orientation sensor: tracks 0°/90°/180°/270° even when Android Portrait
-    // Orientation Lock is enabled so holding the phone horizontally still captures upright
-    // landscape frames with matching landscape aspect ratio (4:3 / 3:2) instead of portrait crop.
-    DisposableEffect(surfaceMode, isLiveCameraActive) {
-        if (surfaceMode != AppSurfaceMode.CAMERA || !isLiveCameraActive) {
-            onDispose {}
-        } else {
-            val orientationListener = object : android.view.OrientationEventListener(
-                context,
-                android.hardware.SensorManager.SENSOR_DELAY_NORMAL
-            ) {
-                override fun onOrientationChanged(orientation: Int) {
-                    val quantized = Camera2Controller.quantizeGravityToDisplayRotation(
-                        orientationDeg = orientation,
-                        currentDisplayRotationDeg = physicalCaptureRotationDegrees
-                    )
-                    if (quantized != physicalCaptureRotationDegrees) {
-                        physicalCaptureRotationDegrees = quantized
-                        cameraController.captureRotationDegrees = quantized
-                    }
-                }
-            }
-            if (orientationListener.canDetectOrientation()) {
-                orientationListener.enable()
-            }
-            onDispose {
-                orientationListener.disable()
-            }
-        }
     }
 
     LaunchedEffect(
@@ -1317,13 +1276,13 @@ private fun PlataAppRoot(
         val capturedAtMs = System.currentTimeMillis()
         val capturedRecipe = if (quickSnap) com.plata.darkroom.model.BuiltInFilms.STREET_400 else selectedRecipe
         val captureAspect = if (quickSnap) {
-            if (isPhysicalLandscapeCapture) {
+            if (isUiTrueLandscape) {
                 com.plata.darkroom.model.EaselAspectRatio.RATIO_3_2
             } else {
                 com.plata.darkroom.model.EaselAspectRatio.RATIO_2_3
             }
         } else {
-            params.aspectRatio.orientedForLandscape(isPhysicalLandscapeCapture)
+            params.aspectRatio.orientedForLandscape(isUiTrueLandscape)
         }
         val shot = (if (quickSnap) quickSnapParams else params).copy(
             aspectRatio = captureAspect,
