@@ -35,8 +35,8 @@ def sync(new=None):
     pages = [index.read_text(), support.read_text()]
     checks = [
         (pages[0], before[0], 1),
-        (pages[0], before[1], 1),
-        (pages[0], before[3], 1),
+        (pages[0], before[1], 2),
+        (pages[0], before[3], 2),
         (pages[0], before[4], 1),
         (pages[1], before[1], 4),
         (pages[1], before[2], 2),
