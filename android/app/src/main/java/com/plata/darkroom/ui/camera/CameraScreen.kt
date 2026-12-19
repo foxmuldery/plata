@@ -1215,7 +1215,7 @@ fun CameraScreen(
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center
         ) {
-            val targetRatio = params.aspectRatio.ratio.coerceAtLeast(0.4f)
+            val targetRatio = effectiveAspectRatio.ratio.coerceAtLeast(0.4f)
             val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
                 (maxHeight * targetRatio).coerceAtMost(maxWidth)
             } else {
@@ -1275,7 +1275,7 @@ fun CameraScreen(
             ) {
                 PlataGLViewport(
                     bitmap = currentNegative,
-                    params = params,
+                    params = params.copy(aspectRatio = effectiveAspectRatio),
                     useExternalCamera = isLiveCameraActive && hasCameraPermission,
                     modifier = Modifier.fillMaxSize(),
                     onSurfaceTextureReady = onSurfaceTextureReady,

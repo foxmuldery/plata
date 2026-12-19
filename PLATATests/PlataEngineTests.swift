@@ -2972,10 +2972,18 @@ extension PlataEngineTests {
             .cinemaWide
         )
 
-        // 3) Landscape format cycling has no duplicate labels
-        XCTAssertEqual(EaselFormat.threeFour.next(isLandscape: true), .threeTwo)
-        XCTAssertEqual(EaselFormat.threeTwo.next(isLandscape: true), .square)
+        // 3) Landscape format cycling has no duplicate labels and returns to portrait cleanly
+        let landStep1 = EaselFormat.threeFour.next(isLandscape: true)
+        XCTAssertEqual(landStep1, .twoThree)
+        XCTAssertEqual(landStep1.orientedForLandscape(true), .threeTwo)
+        XCTAssertEqual(landStep1.orientedForLandscape(false), .twoThree)
+        XCTAssertEqual(landStep1.next(isLandscape: true), .square)
         XCTAssertEqual(EaselFormat.square.next(isLandscape: true), .cinemaWide)
-        XCTAssertEqual(EaselFormat.cinemaWide.next(isLandscape: true), .fourThree)
+        let landWrap = EaselFormat.cinemaWide.next(isLandscape: true)
+        XCTAssertEqual(landWrap, .threeFour)
+        XCTAssertEqual(landWrap.orientedForLandscape(true), .fourThree)
+        XCTAssertEqual(landWrap.orientedForLandscape(false), .threeFour)
+        XCTAssertEqual(EaselFormat.fourThree.next(isLandscape: true), .twoThree)
+        XCTAssertEqual(EaselFormat.threeTwo.next(isLandscape: true), .square)
     }
 }

@@ -255,14 +255,22 @@ enum EaselFormat: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 
     /// Cycles formats cleanly without repeating equivalent landscape labels in landscape UI.
+    /// Stores canonical portrait-paired bases (`.threeFour`, `.twoThree`, `.square`, `.cinemaWide`)
+    /// so `orientedForLandscape(true)` shows `4:3`/`3:2` in landscape and automatically returns to
+    /// portrait `3:4`/`2:3` when rotating back to portrait.
     func next(isLandscape: Bool) -> EaselFormat {
         guard isLandscape else { return next() }
-        let landscapeCycle: [EaselFormat] = [.fourThree, .threeTwo, .square, .cinemaWide]
-        let effective = orientedForLandscape(true)
-        if let idx = landscapeCycle.firstIndex(of: effective) {
-            return landscapeCycle[(idx + 1) % landscapeCycle.count]
+        let canonicalCycle: [EaselFormat] = [.threeFour, .twoThree, .square, .cinemaWide]
+        let canonical: EaselFormat
+        switch self {
+        case .fourThree: canonical = .threeFour
+        case .threeTwo:  canonical = .twoThree
+        default:         canonical = self
         }
-        return .fourThree
+        if let idx = canonicalCycle.firstIndex(of: canonical) {
+            return canonicalCycle[(idx + 1) % canonicalCycle.count]
+        }
+        return .threeFour
     }
 }
 
