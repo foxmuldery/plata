@@ -2,6 +2,23 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.38 (Build 81)] - 2026-12-20（`17d456b` / `b53c271` · Tag `android-v2.9.38-b81` / `android-free-v2.9.38-b81` · Google Play `alpha`）
+
+### 修复竖屏取景器卡在 4:3 横框、优化前台恢复方向同步与直装版前台节流更新复查
+
+- **隔离暗房/装裱室与相机画幅，根治返回竖屏相机后取景器卡横框（`17d456b`）**
+  - [MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt) 新增 `cameraAspectRatioBeforeEditor` 状态：进入暗房（`onOpenDarkroom`）或装裱室（`onOpenPrintRoom`）适配横图底片前备份相机画幅，返回相机（`onBackToCamera`）时无条件还原相机自身画幅（与 iOS 隔离行为 1:1 对齐）。
+  - [PlataModels.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/model/PlataModels.kt) `nextForOrientation(true)` 与 iOS [FilmStock.swift](file:///Users/tusun/Downloads/plata/PLATA/Models/FilmStock.swift) `next(isLandscape: true)` 统一存储规范竖屏基准对（`3:4` / `2:3` / `1:1` / `16:9`）：横屏下仍呈现并拍摄 `4:3` / `3:2`，旋转回竖屏自动恢复竖框；竖屏主动切换仍保留完整 6 画幅选择。
+  - [CameraScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/camera/CameraScreen.kt) 竖屏取景器分支统一采用 `effectiveAspectRatio`。
+- **即时同步屏幕方向与直装版前台节流更新复查（`17d456b`）**
+  - [MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt) 在 `onRendererCreated`、`Lifecycle.Event.ON_RESUME` 及相机重启时立即调用 `syncDisplayRotationNow()`，消除切回前台/冷启动的过期旋转帧。
+  - 直装版（`ENABLE_SELF_UPDATER = true`）新增切回前台 `≥ 10 分钟` 节流静默 OTA 复查，无需划掉后台重启即可及时发现新版红点。
+- **验证门禁与三渠道产物（每晚 00:00 CST 自动批量发布，三渠道统一 API 36；iOS `1.0.1 Build 69` 保持按周发版未触碰）**
+  - Android 三风味单测（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`）全绿、iOS `PLATATests` **96/96 PASS**、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Google Play 封闭测试轨（`alpha`）**：`Ag47-v2.9.38-b81-play-release.aab`（`15,949,168 B`，SHA-256 `13d6d6041d1123b78f8c7d3e1c9e0883541e230c089982891c0e8bdbdaf9a3bc`，`jarsigner -verify` 与 16 KB ELF 页对齐 `0x4000` 全通过），经 Play API Edit `17951156755550875850` 以 `status = completed` 提交并线上只读回读确认 `versionCodes: ["81"]`。
+  - **Android 收费正式轨 `v2.9.38 (Build 81)`**（Tag `android-v2.9.38-b81`，GitHub `Latest`）：`Ag47-Android-v2.9.38-Build81.apk`（`16,381,309 B`，SHA-256 `a6683091f316f25ac8c1225ae056b5625d8778bd0d353feae4a630cca613ab64`，含 10 档 `.agdelta` 增量补丁），北京 TOS + Cloudflare + GitHub 三源清单逐字节一致（`fe19c1636567c5f2...`）+ ECDSA P-256 `Verified OK`，GitHub `Latest` `plata-android-latest.json` 保持 `HTTP 404`（Fail-Closed）；官网 `https://ag47.foxlaoy.com/` 同步热更新至 `v2.9.38 Build 81`，Cloudflare 与 GitHub 直连 APK 均 `HEAD HTTP 200`。
+  - **Android 免费公测轨 `v2.9.38 (Build 81)`**（Tag `android-free-v2.9.38-b81`，`--latest=false`）：`Ag47-Android-free-v2.9.38-Build81.apk`（`16,381,309 B`，SHA-256 `0fd9f773241fa089247781215aa158de42c1e7316e474bf523a4696293be06f2`，含 10 档 `.agdelta` 增量补丁），三源清单逐字节一致（`2eea36e4c2d0e209...`）+ ECDSA P-256 `Verified OK`。
+
 ## [Android v2.9.37 (Build 80)] - 2026-12-19（`50c609f` / `157ac17` / `ec9dae0` / `0439ee0` · Tag `android-v2.9.37-b80` / `android-free-v2.9.37-b80` · Google Play `alpha`）
 
 ### 修复装裱室「水平」旋转预览、严格遵循旋转锁定并落地 Android Camera2 多摄与画质全量升级
