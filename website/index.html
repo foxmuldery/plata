@@ -314,6 +314,25 @@
       flex-wrap: wrap;
     }
 
+    .hero-channels {
+      margin-top: 20px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      font-size: 13px;
+      color: var(--ink-2);
+    }
+
+    .hero-channels .link-quiet {
+      font-size: 13px;
+    }
+
+    .hero-channels-sep {
+      opacity: 0.35;
+      user-select: none;
+    }
+
     .btn-ink {
       background: var(--ink);
       color: var(--white);
@@ -1547,6 +1566,13 @@
               <button id="openDlHero" class="btn-ink" type="button" data-i18n="cta">获取 Ag47</button>
               <a href="#ethos" class="link-quiet" data-i18n="hero_read">翻阅画册</a>
             </div>
+            <div class="hero-channels" aria-label="Download channels">
+              <a href="https://apps.apple.com/app/id6843315705" target="_blank" rel="noopener" class="link-quiet" data-i18n="hero_ios_link">iOS App Store（国区稍后）↗</a>
+              <span class="hero-channels-sep" aria-hidden="true">·</span>
+              <a href="https://groups.google.com/g/foxlaoy-lab-testers" target="_blank" rel="noopener" class="link-quiet" data-i18n="hero_play_link">Google Play 封测加群 ↗</a>
+              <span class="hero-channels-sep" aria-hidden="true">·</span>
+              <a href="https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.37-b80/Ag47-Android-v2.9.37-Build80.apk" class="link-quiet" data-i18n="hero_apk_link">安卓独立版直下 ↓</a>
+            </div>
           </div>
 
           <figure class="hero-plate" data-zoom-src="assets/cards-v2/hero_c22_02_carrier.jpg" data-zoom-title="Chris · iPhone 16 Pro" data-zoom-film="STREET 400 / Y2 · SILVER">
@@ -1874,27 +1900,27 @@
       <div class="dl-list">
         <div class="dl-item">
           <div>
-            <strong data-i18n="dl_ios">iOS 17+ 原生版</strong>
-            <span>SwiftUI / Metal</span>
+            <strong data-i18n="dl_ios">iOS 版（App Store 正式版）</strong>
+            <span data-i18n="dl_ios_note">SwiftUI / Metal · 国区稍后上架</span>
           </div>
-          <a href="support.html" class="link-quiet" data-i18n="dl_guide">获取说明</a>
+          <a href="https://apps.apple.com/app/id6843315705" target="_blank" rel="noopener" class="link-quiet" data-i18n="dl_appstore">前往 App Store ↗</a>
         </div>
         <div class="dl-item">
           <div>
-            <strong data-i18n="dl_and">Android 官方签名版</strong>
+            <strong data-i18n="dl_play_beta">安卓 Google Play 版（加群进封测）</strong>
+            <span data-i18n="dl_play_sub">14 天封闭测试 · foxlaoy-lab-testers@googlegroups.com</span>
+          </div>
+          <a href="https://groups.google.com/g/foxlaoy-lab-testers" target="_blank" rel="noopener" class="link-quiet" data-i18n="dl_play_join">加入 Google 群组进封测 ↗</a>
+        </div>
+        <div class="dl-item">
+          <div>
+            <strong data-i18n="dl_and">安卓独立版（直接下载）</strong>
             <span class="tnum">v2.9.37 Build 80 / 16.4 MB</span>
           </div>
           <div class="dl-links">
-            <a href="https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.37-b80/Ag47-Android-v2.9.37-Build80.apk" class="link-quiet" data-i18n="dl_apk">下载 APK</a>
+            <a href="https://plata-diag.foxlaoy.com/ota/android/apk/android-v2.9.37-b80/Ag47-Android-v2.9.37-Build80.apk" class="link-quiet" data-i18n="dl_apk">直接下载 APK</a>
             <a href="support.html" class="link-quiet" data-i18n="dl_verify">校验指纹</a>
           </div>
-        </div>
-        <div class="dl-item">
-          <div>
-            <strong data-i18n="dl_play_beta">Google Play 14 天封闭测试</strong>
-            <span>foxlaoy-lab-testers@googlegroups.com</span>
-          </div>
-          <a href="https://groups.google.com/g/foxlaoy-lab-testers" target="_blank" rel="noopener" class="link-quiet" data-i18n="dl_play_join">自助加群 ↗</a>
         </div>
       </div>
 
@@ -2093,7 +2119,7 @@
         let nextCopy = localeFiles.get(next);
         if (!nextCopy) {
           try {
-            const response = await fetch(`locales/${next}.json?v=2`);
+            const response = await fetch(`locales/${next}.json?v=3`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             nextCopy = await response.json();
             localeFiles.set(next, nextCopy);

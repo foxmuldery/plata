@@ -77,8 +77,8 @@
   "redeem_link": "Récupérer la clé de licence",
   "close": "Fermer",
   "dl_copy": "100 % hors ligne, sans publicité ni abonnement. Les 3 premiers films et 4 filtres sont gratuits à vie ; Ag47+ est proposé en achat unique au prix de lancement de $9.99.",
-  "dl_ios": "Version native iOS 17+",
-  "dl_and": "APK Android officielle signée",
+  "dl_ios": "Édition iOS (App Store)",
+  "dl_and": "Android Autonome (Téléchargement direct)",
   "dl_guide": "Guide d’installation",
   "dl_verify": "Vérifier le SHA-256",
   "dl_foot": "Contact : ag47@foxlaoy.com",
@@ -117,5 +117,13 @@
   "zoom_label": "Aperçu de l’image",
   "zoom_alt": "Aperçu de l’image sélectionnée",
   "purchase_notFound": "Aucune licence correspondante pour le moment. Si vous venez de payer, attendez une minute puis réessayez, ou vérifiez votre numéro de commande ou votre e-mail. Pour obtenir de l’aide, écrivez à",
-  "purchase_pending": "La finalisation du paiement est en cours. Pour toute aide concernant l’offre de lancement, écrivez à"
+  "purchase_pending": "La finalisation du paiement est en cours. Pour toute aide concernant l’offre de lancement, écrivez à",
+  "hero_ios_link": "App Store iOS ↗",
+  "hero_play_link": "Bêta Google Play ↗",
+  "hero_apk_link": "APK Android direct ↓",
+  "dl_ios_note": "SwiftUI / Metal · Chine continentale bientôt",
+  "dl_appstore": "Ouvrir l’App Store ↗",
+  "dl_play_beta": "Android Google Play (Bêta fermée)",
+  "dl_play_sub": "Test fermé 14 j · foxlaoy-lab-testers@googlegroups.com",
+  "dl_play_join": "Rejoindre le groupe Google ↗"
 }
