@@ -966,6 +966,9 @@ private fun PlataAppRoot(
         audio.playSwitchSnap()
         quickSnapLensJob?.cancel()
         quickSnapLensFlash = false
+        if (cameraAspectRatioBeforeEditor == null) {
+            cameraAspectRatioBeforeEditor = params.aspectRatio
+        }
         surfaceMode = AppSurfaceMode.DARKROOM
         val ticket = beginNegativeSelection()
         val latestQuickCapture = quickSnapLedger.latestQuickSnapAtMs
@@ -2212,7 +2215,11 @@ private fun PlataAppRoot(
                     horizonIsFlat = !horizonLevelEnabled || horizonIsFlat,
                     framelineFocal = framelineFocal,
                     shutterSpeedMode = shutterSpeedMode,
-                    adaptiveFocalStops = classicFocalStops.ifEmpty { nativeFocalStops },
+                    adaptiveFocalStops = if (focalLengthMode == com.plata.darkroom.model.FocalLengthMode.NATIVE) {
+                        nativeFocalStops.ifEmpty { classicFocalStops }
+                    } else {
+                        classicFocalStops.ifEmpty { nativeFocalStops }
+                    },
                     activeFocalStop = activeFocalStop,
                     opticalApertureMode = OpticalApertureMode.BALANCED,
                     rollFrameCounter = rollFrameCounter,
@@ -2253,6 +2260,7 @@ private fun PlataAppRoot(
                         }
                         val nextFront = cameraController.toggleCameraPosition()
                         isFrontCamera = nextFront
+                        isAeLocked = false
                         shutterSpeedMode = com.plata.darkroom.model.ShutterSpeedMode.AUTO
                         diagnostics.log("Camera", "Switched camera -> ${if (nextFront) "FRONT" else "BACK"}")
                         postBanner(PlataL10n.tr(if (nextFront) "前置自拍镜头" else "后置光学镜头", appLanguage))

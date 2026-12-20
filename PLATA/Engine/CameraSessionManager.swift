@@ -247,11 +247,18 @@ final class CameraSessionManager: NSObject, ObservableObject {
         }
     }
 
+    private var savedRearFocalStopBeforeFront: AdaptiveFocalStop? = nil
+
     /// Switches seamlessly between Rear multi-cam and Front selfie camera with proper mirror preview & upright capture.
     func toggleCameraPosition(completion: (@MainActor @Sendable () -> Void)? = nil) {
         let targetFront = !isFrontCamera
+        if targetFront && activeFocalStop.id != "front_24" {
+            savedRearFocalStopBeforeFront = activeFocalStop
+        }
+        let preservedRearStop = savedRearFocalStopBeforeFront
         isFrontCamera = targetFront
         isFrontCameraUnsafe = targetFront
+        isAELocked = false
         LaunchDiagnosticsLogger.shared.log(category: "Camera", "Camera lens switched -> \(targetFront ? "FRONT (Selfie)" : "BACK")")
 
         #if targetEnvironment(simulator)
@@ -260,7 +267,13 @@ final class CameraSessionManager: NSObject, ObservableObject {
             activeFocalStop = AdaptiveFocalStop(id: "front_24", mm: 24, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true)
         } else {
             isFlashSupported = true
-            activeFocalStop = classicFocalStops.first(where: { $0.mm == 28 }) ?? classicFocalStops.first ?? activeFocalStop
+            let restored = preservedRearStop.flatMap { saved in
+                classicFocalStops.first(where: { $0.id == saved.id })
+                    ?? nativeFocalStops.first(where: { $0.id == saved.id })
+                    ?? classicFocalStops.first(where: { $0.mm == saved.mm })
+            }
+            activeFocalStop = restored ?? classicFocalStops.first(where: { $0.mm == 28 }) ?? classicFocalStops.first ?? activeFocalStop
+            savedRearFocalStopBeforeFront = nil
         }
         completion?()
         return
@@ -380,9 +393,22 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 }
             } else {
                 let (builtNative, builtClassic, wideZoomFactor, lensSummary) = Self.buildAdaptiveFocalStops(for: device)
+                let fallbackInitial = builtClassic.first(where: { $0.mm == 28 })
+                    ?? builtClassic.first(where: { $0.mm == 26 })
+                    ?? builtClassic.first(where: { $0.mm == 24 })
+                    ?? builtNative.first
+                    ?? AdaptiveFocalStop(id: "native_26", mm: 26, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true)
+                let restoredStop = preservedRearStop.flatMap { saved in
+                    builtClassic.first(where: { $0.id == saved.id })
+                        ?? builtNative.first(where: { $0.id == saved.id })
+                        ?? builtClassic.first(where: { $0.mm == saved.mm })
+                        ?? builtNative.first(where: { $0.mm == saved.mm })
+                }
+                let targetStop = restoredStop ?? fallbackInitial
+                let desiredZoom = restoredStop?.zoomFactor ?? wideZoomFactor
                 do {
                     try device.lockForConfiguration()
-                    let initZoom = min(max(wideZoomFactor, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
+                    let initZoom = min(max(desiredZoom, device.minAvailableVideoZoomFactor), min(device.maxAvailableVideoZoomFactor, 12.0))
                     device.videoZoomFactor = initZoom
                     if device.isExposureModeSupported(.continuousAutoExposure) {
                         device.exposureMode = .continuousAutoExposure
@@ -391,18 +417,14 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     device.setExposureTargetBias(hwEV, completionHandler: nil)
                     device.unlockForConfiguration()
                 } catch {}
-                let initialStop = builtClassic.first(where: { $0.mm == 28 })
-                    ?? builtClassic.first(where: { $0.mm == 26 })
-                    ?? builtClassic.first(where: { $0.mm == 24 })
-                    ?? builtNative.first
-                    ?? AdaptiveFocalStop(id: "native_26", mm: 26, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true)
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.isFlashSupported = flashAvailable
                     self.nativeFocalStops = builtNative
                     self.classicFocalStops = builtClassic
                     self.detectedLensSummary = lensSummary
-                    self.activeFocalStop = initialStop
+                    self.activeFocalStop = targetStop
+                    self.savedRearFocalStopBeforeFront = nil
                     completion?()
                 }
             }
