@@ -27,6 +27,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.plata.darkroom
+        SWIFT_OBJC_BRIDGING_HEADER: PLATA/PLATA-Bridging-Header.h
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: PLATA/Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: PLATA/Resources/PLATA.entitlements

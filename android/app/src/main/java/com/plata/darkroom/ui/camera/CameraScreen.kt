@@ -326,6 +326,9 @@ fun CameraScreen(
             .background(Color.Black)
     ) {
         val isTrueLandscape = maxWidth > maxHeight
+        LaunchedEffect(isTrueLandscape) {
+            focusReticleNorm = null
+        }
         // Only true landscape or unfolded near-square foldable inner screens (w/h >= 0.72 & width >= 560dp) use two-column layout;
         // tall/high-DPI Fold cover screens (w/h ~ 0.45) strictly remain in full portrait mechanical camera chassis!
         val isUnfoldedSquareInner = maxWidth >= 560.dp && maxHeight > 0.dp && (maxWidth / maxHeight) >= 0.72f

@@ -551,6 +551,10 @@ private fun PlataAppRoot(
     var activeFocalStop by remember {
         mutableStateOf(com.plata.darkroom.model.AdaptiveFocalStop("classic_28", 28, 1.17f, "1.2×", false))
     }
+    var hasInitializedRearFocal by remember { mutableStateOf(false) }
+    var lastRearFocalStopBeforeFront by remember {
+        mutableStateOf<com.plata.darkroom.model.AdaptiveFocalStop?>(null)
+    }
     var detectedLensSummary by remember { mutableStateOf("13mm · 24mm · 72mm") }
     var opticalApertureMode by remember { mutableStateOf(OpticalApertureMode.BALANCED) }
     var rollFrameCounter by remember {
@@ -860,13 +864,22 @@ private fun PlataAppRoot(
                     if (!showQuickSnap && classicList.isNotEmpty()) classicFocalStops = classicList
                     detectedLensSummary = summary
                     val currentList = if (focalLengthMode == com.plata.darkroom.model.FocalLengthMode.NATIVE) nativeList else classicList
-                    val initial = currentList.firstOrNull { it.isNativeOptical && it.mm in 20..30 }
-                        ?: currentList.firstOrNull { it.mm == 28 }
-                        ?: currentList.firstOrNull { it.mm == 24 }
-                        ?: currentList.firstOrNull()
-                    if (!showQuickSnap && initial != null) {
-                        val restored = if (restoreQuickSnapFocalPending) currentList.firstOrNull { it.mm == activeFocalStop.mm } else null
-                        activeFocalStop = restored ?: initial
+                    val isDetectedFront = currentList.size == 1 && currentList.first().id == "front_24"
+                    if (!showQuickSnap && currentList.isNotEmpty()) {
+                        val resolved = com.plata.darkroom.model.AdaptiveFocalStop.resolveDetectedStop(
+                            detectedStops = currentList,
+                            currentStop = activeFocalStop,
+                            hasInitializedRearFocal = hasInitializedRearFocal || restoreQuickSnapFocalPending,
+                            isFrontCamera = isFrontCamera || isDetectedFront,
+                            savedRearStop = lastRearFocalStopBeforeFront
+                        )
+                        if (resolved != null) {
+                            activeFocalStop = resolved
+                            if (!isFrontCamera && !isDetectedFront) {
+                                hasInitializedRearFocal = true
+                                lastRearFocalStopBeforeFront = null
+                            }
+                        }
                         restoreQuickSnapFocalPending = false
                     }
                     diagnostics.log("Camera2", "Adaptive lenses detected: $summary")
@@ -953,6 +966,9 @@ private fun PlataAppRoot(
         audio.playSwitchSnap()
         quickSnapLensJob?.cancel()
         quickSnapLensFlash = false
+        if (cameraAspectRatioBeforeEditor == null) {
+            cameraAspectRatioBeforeEditor = params.aspectRatio
+        }
         surfaceMode = AppSurfaceMode.DARKROOM
         val ticket = beginNegativeSelection()
         val latestQuickCapture = quickSnapLedger.latestQuickSnapAtMs
@@ -2199,7 +2215,11 @@ private fun PlataAppRoot(
                     horizonIsFlat = !horizonLevelEnabled || horizonIsFlat,
                     framelineFocal = framelineFocal,
                     shutterSpeedMode = shutterSpeedMode,
-                    adaptiveFocalStops = classicFocalStops.ifEmpty { nativeFocalStops },
+                    adaptiveFocalStops = if (focalLengthMode == com.plata.darkroom.model.FocalLengthMode.NATIVE) {
+                        nativeFocalStops.ifEmpty { classicFocalStops }
+                    } else {
+                        classicFocalStops.ifEmpty { nativeFocalStops }
+                    },
                     activeFocalStop = activeFocalStop,
                     opticalApertureMode = OpticalApertureMode.BALANCED,
                     rollFrameCounter = rollFrameCounter,
@@ -2235,8 +2255,12 @@ private fun PlataAppRoot(
                         resolveLockedCameraContext()?.let { paywallContext = it }
                     },
                     onToggleCameraPosition = {
+                        if (!isFrontCamera && hasInitializedRearFocal && activeFocalStop.id != "front_24") {
+                            lastRearFocalStopBeforeFront = activeFocalStop
+                        }
                         val nextFront = cameraController.toggleCameraPosition()
                         isFrontCamera = nextFront
+                        isAeLocked = false
                         shutterSpeedMode = com.plata.darkroom.model.ShutterSpeedMode.AUTO
                         diagnostics.log("Camera", "Switched camera -> ${if (nextFront) "FRONT" else "BACK"}")
                         postBanner(PlataL10n.tr(if (nextFront) "前置自拍镜头" else "后置光学镜头", appLanguage))

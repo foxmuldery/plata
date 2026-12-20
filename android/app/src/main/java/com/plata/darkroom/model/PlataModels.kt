@@ -437,6 +437,43 @@ data class AdaptiveFocalStop(
 ) {
     val shortLabel: String get() = "$mm"
     val fullLabel: String get() = "${mm}mm"
+
+    companion object {
+        /**
+         * Resolves the active focal stop whenever Camera2 reports detected lenses (cold start,
+         * Portrait <-> Landscape rotation, Darkroom/PrintRoom return, resume, or Front <-> Rear switch).
+         *
+         * - On first rear-camera cold start ([hasInitializedRearFocal] == false), picks the native 1x
+         *   wide main lens so the dummy launch placeholder never overrides hardware detection.
+         * - On subsequent rear camera restarts (orientation changes, editor return, resume, QuickSnap exit),
+         *   strictly preserves the user's selected focal/zoom stop by matching id -> mm -> zoomRatio.
+         */
+        fun resolveDetectedStop(
+            detectedStops: List<AdaptiveFocalStop>,
+            currentStop: AdaptiveFocalStop,
+            hasInitializedRearFocal: Boolean,
+            isFrontCamera: Boolean,
+            savedRearStop: AdaptiveFocalStop? = null
+        ): AdaptiveFocalStop? {
+            if (detectedStops.isEmpty()) return null
+            val defaultInitial = detectedStops.firstOrNull { it.isNativeOptical && it.mm in 20..30 }
+                ?: detectedStops.firstOrNull { it.mm == 28 }
+                ?: detectedStops.firstOrNull { it.mm == 24 }
+                ?: detectedStops.first()
+            if (isFrontCamera) return detectedStops.first()
+            if (!hasInitializedRearFocal) return defaultInitial
+            val preferred = if (currentStop.id == "front_24") {
+                savedRearStop ?: return defaultInitial
+            } else {
+                currentStop
+            }
+            return detectedStops.firstOrNull { it.id == preferred.id }
+                ?: detectedStops.firstOrNull { it.mm == preferred.mm }
+                ?: detectedStops.minByOrNull { kotlin.math.abs(it.zoomRatio - preferred.zoomRatio) }
+                    ?.takeIf { kotlin.math.abs(it.zoomRatio - preferred.zoomRatio) <= 0.25f }
+                ?: defaultInitial
+        }
+    }
 }
 
 /** Hardware-locked capture pipeline tier determined strictly by device physical RAM. */

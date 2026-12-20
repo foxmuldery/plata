@@ -141,6 +141,8 @@ class Camera2Controller(
         val st = lifecycle.currentActiveSurfaceToken() as? SurfaceTexture
         isFrontCamera = !isFrontCamera
         shutterSpeedMode = ShutterSpeedMode.AUTO
+        isAeLocked = false
+        activeMeteringRect = null
         isVirtualNDActive = false
         if (st != null && !st.isReleased) {
             stop()
@@ -781,6 +783,21 @@ class Camera2Controller(
                 CaptureRequest.CONTROL_ZOOM_RATIO,
                 activeZoomRatio.coerceIn(zoomRatioRange.lower, zoomRatioRange.upper.coerceAtMost(10.0f))
             )
+        } else if (activeZoomRatio > 1.01f) {
+            sensorActiveArray?.let { array ->
+                val safeRatio = activeZoomRatio.coerceIn(1.0f, zoomRatioRange.upper.coerceAtMost(10.0f))
+                val w = (array.width() / safeRatio / 2f).toInt().coerceAtLeast(1)
+                val h = (array.height() / safeRatio / 2f).toInt().coerceAtLeast(1)
+                builder.set(
+                    CaptureRequest.SCALER_CROP_REGION,
+                    Rect(
+                        array.centerX() - w,
+                        array.centerY() - h,
+                        array.centerX() + w,
+                        array.centerY() + h
+                    )
+                )
+            }
         }
         val fixedDurNs = shutterSpeedMode.targetDurationNs
         if (fixedDurNs != null && !isAeLocked && supportsManualAeOff) {
