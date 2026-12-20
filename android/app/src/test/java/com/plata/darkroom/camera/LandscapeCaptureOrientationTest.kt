@@ -1,5 +1,6 @@
 package com.plata.darkroom.camera
 
+import com.plata.darkroom.model.AdaptiveFocalStop
 import com.plata.darkroom.model.EaselAspectRatio
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -58,5 +59,67 @@ class LandscapeCaptureOrientationTest {
 
         // Portrait cycling remains unchanged so users can still explicitly choose any format
         assertEquals(EaselAspectRatio.RATIO_2_3, EaselAspectRatio.RATIO_3_4.nextForOrientation(false))
+    }
+
+    @Test
+    fun adaptiveFocalStop_coldStartUsesNativeWide_andRotationPreservesUserZoom() {
+        val rearStops = listOf(
+            AdaptiveFocalStop("classic_13", 13, 0.5f, "0.5×", true),
+            AdaptiveFocalStop("classic_23", 23, 1.0f, "1×", true),
+            AdaptiveFocalStop("classic_28", 28, 1.22f, "1.2×", false),
+            AdaptiveFocalStop("classic_50", 50, 2.17f, "2.2×", false),
+            AdaptiveFocalStop("classic_115", 115, 5.0f, "5×", true)
+        )
+        val frontStops = listOf(AdaptiveFocalStop("front_24", 24, 1.0f, "1×", true))
+        val launchPlaceholder = AdaptiveFocalStop("classic_28", 28, 1.17f, "1.2×", false)
+
+        // 1) Cold start (not yet initialized): picks native 1x wide main (23mm), not dummy 28mm
+        val onColdStart = AdaptiveFocalStop.resolveDetectedStop(
+            detectedStops = rearStops,
+            currentStop = launchPlaceholder,
+            hasInitializedRearFocal = false,
+            isFrontCamera = false
+        )
+        assertEquals("classic_23", onColdStart?.id)
+
+        // 2) Portrait <-> Landscape rotation (camera re-opens): preserves 5x tele (115mm) and 0.5x ultrawide (13mm)
+        val tele = rearStops.last()
+        val afterRotateTele = AdaptiveFocalStop.resolveDetectedStop(
+            detectedStops = rearStops,
+            currentStop = tele,
+            hasInitializedRearFocal = true,
+            isFrontCamera = false
+        )
+        assertEquals("classic_115", afterRotateTele?.id)
+        assertEquals(5.0f, afterRotateTele?.zoomRatio)
+
+        val uw = rearStops.first()
+        val afterRotateUw = AdaptiveFocalStop.resolveDetectedStop(
+            detectedStops = rearStops,
+            currentStop = uw,
+            hasInitializedRearFocal = true,
+            isFrontCamera = false
+        )
+        assertEquals("classic_13", afterRotateUw?.id)
+
+        // 3) Rear -> Front -> Rear restores previously selected rear stop (50mm)
+        val mid50 = rearStops[3]
+        val onFront = AdaptiveFocalStop.resolveDetectedStop(
+            detectedStops = frontStops,
+            currentStop = mid50,
+            hasInitializedRearFocal = true,
+            isFrontCamera = true,
+            savedRearStop = mid50
+        )
+        assertEquals("front_24", onFront?.id)
+
+        val backToRear = AdaptiveFocalStop.resolveDetectedStop(
+            detectedStops = rearStops,
+            currentStop = frontStops.first(),
+            hasInitializedRearFocal = true,
+            isFrontCamera = false,
+            savedRearStop = mid50
+        )
+        assertEquals("classic_50", backToRear?.id)
     }
 }
