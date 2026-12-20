@@ -1597,31 +1597,31 @@
         "@type": "ListItem",
         "position": 1,
         "name": "Why Modern Phone Photos Look Overprocessed: Oversharpening, HDR, and AI Smoothing",
-        "url": "https://ag47.foxlaoy.com/notes/why-phone-photos-look-oversharpened.html"
+        "url": "https://ag47.foxlaoy.com/notes/why-phone-photos-look-oversharpened"
       },
       {
         "@type": "ListItem",
         "position": 2,
         "name": "Stopping Your Phone from Editing Behind Your Back: Ag47's Zero-Sharpen RAW and De-Halo Pipeline",
-        "url": "https://ag47.foxlaoy.com/notes/zero-sharpen-bayer-raw-pipeline.html"
+        "url": "https://ag47.foxlaoy.com/notes/zero-sharpen-bayer-raw-pipeline"
       },
       {
         "@type": "ListItem",
         "position": 3,
         "name": "Real Film Grain Is Not a Noise Overlay: Crystal Morphology, H&D Slope, and Photographic Presence",
-        "url": "https://ag47.foxlaoy.com/notes/real-film-grain-vs-digital-noise.html"
+        "url": "https://ag47.foxlaoy.com/notes/real-film-grain-vs-digital-noise"
       },
       {
         "@type": "ListItem",
         "position": 4,
         "name": "Black and White Is Not Zero Saturation: 81-Wavelength Spectral Response, Glass Filters, and H&D Curves",
-        "url": "https://ag47.foxlaoy.com/notes/spectral-sensitivity-and-hd-curve.html"
+        "url": "https://ag47.foxlaoy.com/notes/spectral-sensitivity-and-hd-curve"
       },
       {
         "@type": "ListItem",
         "position": 5,
         "name": "Why Unbeautified Photographs Last Longer: Refusing Algorithmic Flattery and Separating Shutter from Darkroom",
-        "url": "https://ag47.foxlaoy.com/notes/unbeautified-photography-and-presence.html"
+        "url": "https://ag47.foxlaoy.com/notes/unbeautified-photography-and-presence"
       }
     ]
   }
@@ -1956,7 +1956,7 @@
           </div>
 
           <div class="notes-list">
-            <a class="note-row" href="notes/why-phone-photos-look-oversharpened.html" data-note-slug="why-phone-photos-look-oversharpened">
+            <a class="note-row" href="notes/why-phone-photos-look-oversharpened" data-note-slug="why-phone-photos-look-oversharpened">
               <span class="note-num tnum">01</span>
               <div class="note-body">
                 <h3 class="note-title" data-i18n="n1_t">Why Modern Phone Photos Look Overprocessed: Oversharpening, HDR, and AI Smoothing</h3>
@@ -1965,7 +1965,7 @@
               <span class="note-arrow" aria-hidden="true">→</span>
             </a>
 
-            <a class="note-row" href="notes/zero-sharpen-bayer-raw-pipeline.html" data-note-slug="zero-sharpen-bayer-raw-pipeline">
+            <a class="note-row" href="notes/zero-sharpen-bayer-raw-pipeline" data-note-slug="zero-sharpen-bayer-raw-pipeline">
               <span class="note-num tnum">02</span>
               <div class="note-body">
                 <h3 class="note-title" data-i18n="n2_t">Stopping Your Phone from Editing Behind Your Back: Ag47's Zero-Sharpen RAW and De-Halo Pipeline</h3>
@@ -1974,7 +1974,7 @@
               <span class="note-arrow" aria-hidden="true">→</span>
             </a>
 
-            <a class="note-row" href="notes/real-film-grain-vs-digital-noise.html" data-note-slug="real-film-grain-vs-digital-noise">
+            <a class="note-row" href="notes/real-film-grain-vs-digital-noise" data-note-slug="real-film-grain-vs-digital-noise">
               <span class="note-num tnum">03</span>
               <div class="note-body">
                 <h3 class="note-title" data-i18n="n3_t">Real Film Grain Is Not a Noise Overlay: Crystal Morphology, H&amp;D Slope, and Presence</h3>
@@ -1983,7 +1983,7 @@
               <span class="note-arrow" aria-hidden="true">→</span>
             </a>
 
-            <a class="note-row" href="notes/spectral-sensitivity-and-hd-curve.html" data-note-slug="spectral-sensitivity-and-hd-curve">
+            <a class="note-row" href="notes/spectral-sensitivity-and-hd-curve" data-note-slug="spectral-sensitivity-and-hd-curve">
               <span class="note-num tnum">04</span>
               <div class="note-body">
                 <h3 class="note-title" data-i18n="n4_t">Black and White Is Not Zero Saturation: 81-Wavelength Spectral Response, Glass Filters, and H&amp;D Curves</h3>
@@ -1992,7 +1992,7 @@
               <span class="note-arrow" aria-hidden="true">→</span>
             </a>
 
-            <a class="note-row" href="notes/unbeautified-photography-and-presence.html" data-note-slug="unbeautified-photography-and-presence">
+            <a class="note-row" href="notes/unbeautified-photography-and-presence" data-note-slug="unbeautified-photography-and-presence">
               <span class="note-num tnum">05</span>
               <div class="note-body">
                 <h3 class="note-title" data-i18n="n5_t">Why Unbeautified Photographs Last Longer: Refusing Algorithmic Flattery and Separating Shutter from Darkroom</h3>
@@ -2364,7 +2364,7 @@
         });
         const notesPrefix = (lang === "zh-Hans" || lang === "zh-Hant") ? "notes/zh/" : "notes/";
         document.querySelectorAll(".note-row[data-note-slug]").forEach(link => {
-          link.setAttribute("href", `${notesPrefix}${link.dataset.noteSlug}.html`);
+          link.setAttribute("href", `${notesPrefix}${link.dataset.noteSlug}`);
         });
         const notesAllLink = document.getElementById("notesAllLink");
         if (notesAllLink) notesAllLink.setAttribute("href", notesPrefix);
