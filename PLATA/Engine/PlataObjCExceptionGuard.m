@@ -33,27 +33,32 @@ static NSError *PlataMakeExceptionError(NSException *exception) {
                              commit:(NS_NOESCAPE void (^)(void))commit
                               error:(NSError * _Nullable * _Nullable)error {
     BOOL didBegin = NO;
+    BOOL succeeded = NO;
+    NSError *capturedError = nil;
     @try {
         begin();
         didBegin = YES;
         body();
-        return YES;
+        succeeded = YES;
     } @catch (NSException *exception) {
-        if (error != NULL) {
-            *error = PlataMakeExceptionError(exception);
-        }
-        return NO;
+        succeeded = NO;
+        capturedError = PlataMakeExceptionError(exception);
     } @finally {
         if (didBegin) {
             @try {
                 commit();
             } @catch (NSException *commitException) {
-                if (error != NULL && *error == nil) {
-                    *error = PlataMakeExceptionError(commitException);
+                succeeded = NO;
+                if (capturedError == nil) {
+                    capturedError = PlataMakeExceptionError(commitException);
                 }
             }
         }
     }
+    if (!succeeded && error != NULL) {
+        *error = capturedError;
+    }
+    return succeeded;
 }
 
 + (BOOL)lockDeviceForConfiguration:(AVCaptureDevice *)device
@@ -280,6 +285,8 @@ static NSError *PlataMakeExceptionError(NSException *exception) {
           delegateQueue:(nullable dispatch_queue_t)queue
                   error:(NSError * _Nullable * _Nullable)error {
     BOOL didBegin = NO;
+    BOOL succeeded = NO;
+    NSError *capturedError = nil;
     @try {
         [session beginConfiguration];
         didBegin = YES;
@@ -292,23 +299,26 @@ static NSError *PlataMakeExceptionError(NSException *exception) {
             }
         }
         [session setControlsDelegate:delegate queue:queue];
-        return YES;
+        succeeded = YES;
     } @catch (NSException *exception) {
-        if (error != NULL) {
-            *error = PlataMakeExceptionError(exception);
-        }
-        return NO;
+        succeeded = NO;
+        capturedError = PlataMakeExceptionError(exception);
     } @finally {
         if (didBegin) {
             @try {
                 [session commitConfiguration];
             } @catch (NSException *commitException) {
-                if (error != NULL && *error == nil) {
-                    *error = PlataMakeExceptionError(commitException);
+                succeeded = NO;
+                if (capturedError == nil) {
+                    capturedError = PlataMakeExceptionError(commitException);
                 }
             }
         }
     }
+    if (!succeeded && error != NULL) {
+        *error = capturedError;
+    }
+    return succeeded;
 }
 
 @end

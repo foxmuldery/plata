@@ -379,8 +379,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
             if targetFront {
                 let frontStop = AdaptiveFocalStop(id: "front_24", mm: 24, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true)
+                let switchedDeviceID = device.uniqueID
                 let (evBias, switchEpoch) = self.exposureStateLock.withLock { state -> (Float, UInt64) in
-                    state.resetForDeviceSwitch(deviceUniqueID: device.uniqueID, resetShutterToAuto: true)
+                    state.resetForDeviceSwitch(deviceUniqueID: switchedDeviceID, resetShutterToAuto: true)
                     return (state.evBias, state.epoch)
                 }
                 Self.withLockedDevice(device, actionLabel: "front lens switch") { dev in
@@ -393,7 +394,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     self.isFlashSupported = flashAvailable
                     self.activeFocalStop = frontStop
                     self.shutterSpeedMode = .auto
-                    self.publishVirtualNDIfCurrent(false, epoch: switchEpoch)
+                    self.publishVirtualNDIfCurrent(false, epoch: switchEpoch, deviceUniqueID: switchedDeviceID)
                     completion?()
                 }
             } else {
@@ -411,8 +412,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 }
                 let targetStop = restoredStop ?? fallbackInitial
                 let desiredZoom = restoredStop?.zoomFactor ?? wideZoomFactor
+                let switchedDeviceID = device.uniqueID
                 let (evBias, switchEpoch) = self.exposureStateLock.withLock { state -> (Float, UInt64) in
-                    state.resetForDeviceSwitch(deviceUniqueID: device.uniqueID, resetShutterToAuto: true)
+                    state.resetForDeviceSwitch(deviceUniqueID: switchedDeviceID, resetShutterToAuto: true)
                     return (state.evBias, state.epoch)
                 }
                 Self.withLockedDevice(device, actionLabel: "back lens switch") { dev in
@@ -429,7 +431,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     self.detectedLensSummary = lensSummary
                     self.activeFocalStop = targetStop
                     self.shutterSpeedMode = .auto
-                    self.publishVirtualNDIfCurrent(false, epoch: switchEpoch)
+                    self.publishVirtualNDIfCurrent(false, epoch: switchEpoch, deviceUniqueID: switchedDeviceID)
                     self.savedRearFocalStopBeforeFront = nil
                     completion?()
                 }
@@ -561,11 +563,49 @@ final class CameraSessionManager: NSObject, ObservableObject {
         videoDeviceLock.withLock { $0 }.device
     }
 
-    private func publishVirtualNDIfCurrent(_ active: Bool, epoch: UInt64) {
-        guard epoch >= latestPublishedExposureEpoch else { return }
+    @discardableResult
+    func publishVirtualNDIfCurrent(_ active: Bool, epoch: UInt64, deviceUniqueID: String) -> Bool {
+        let current = exposureStateLock.withLock { $0 }
+        guard current.epoch == epoch,
+              current.deviceUniqueID == deviceUniqueID,
+              epoch >= latestPublishedExposureEpoch else {
+            return false
+        }
         latestPublishedExposureEpoch = epoch
         if isVirtualNDActive != active {
             isVirtualNDActive = active
+        }
+        return true
+    }
+
+    @discardableResult
+    func publishTelemetryIfCurrent(
+        isoVal: Int?,
+        shutterText: String?,
+        exposureSec: Double?,
+        meter: Double?,
+        epoch: UInt64,
+        deviceUniqueID: String
+    ) -> Bool {
+        let current = exposureStateLock.withLock { $0 }
+        guard current.epoch == epoch,
+              current.deviceUniqueID == deviceUniqueID else {
+            return false
+        }
+        if let isoVal, currentISO != isoVal { currentISO = isoVal }
+        if let shutterText, shutterLabel != shutterText { shutterLabel = shutterText }
+        if let exposureSec, currentExposureSeconds != exposureSec { currentExposureSeconds = exposureSec }
+        if opticalMeterEV100 != meter { opticalMeterEV100 = meter }
+        return true
+    }
+
+    /// Deterministic test hook allowing unit tests to advance `ExposureControlState` and verify MainActor gating.
+    @discardableResult
+    nonisolated func mutateExposureStateForTesting<R: Sendable>(
+        _ mutate: @Sendable (inout ExposureControlState) -> R
+    ) -> R {
+        exposureStateLock.withLock { state in
+            mutate(&state)
         }
     }
 
@@ -972,8 +1012,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
             Self.applySafeExposureTargetBias(device: device, bias: evBias)
         }
         let nextVirtualND = resolution.virtualNDActive
+        let deviceID = device.uniqueID
         Task { @MainActor [weak self] in
-            self?.publishVirtualNDIfCurrent(nextVirtualND, epoch: epoch)
+            self?.publishVirtualNDIfCurrent(nextVirtualND, epoch: epoch, deviceUniqueID: deviceID)
         }
     }
 
@@ -998,7 +1039,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
             }
             guard let dev = self.currentVideoDevice() else {
                 Task { @MainActor [weak self] in
-                    self?.publishVirtualNDIfCurrent(false, epoch: snapshot.epoch)
+                    self?.publishVirtualNDIfCurrent(false, epoch: snapshot.epoch, deviceUniqueID: snapshot.deviceUniqueID)
                 }
                 return
             }
@@ -1053,8 +1094,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 } else {
                     Self.applySafeExposureMode(device: lockedDev, mode: .continuousAutoExposure)
                     Self.applySafeExposureTargetBias(device: lockedDev, bias: snapshot.evBias)
+                    let deviceID = lockedDev.uniqueID
                     Task { @MainActor [weak self] in
-                        self?.publishVirtualNDIfCurrent(false, epoch: snapshot.epoch)
+                        self?.publishVirtualNDIfCurrent(false, epoch: snapshot.epoch, deviceUniqueID: deviceID)
                     }
                 }
             }
@@ -2372,11 +2414,15 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
         guard now - lastTelemetryTimestamp >= 0.25 else { return }
         lastTelemetryTimestamp = now
 
+        let telemetrySnap = exposureStateLock.withLock { $0 }
         let isoVal: Int?
         let shutterText: String?
         let exposureSec: Double?
         let meter: Double?
-        if let dev = self.currentVideoDevice() {
+        let telemetryDeviceID: String
+        if let dev = self.currentVideoDevice(),
+           dev.uniqueID == telemetrySnap.deviceUniqueID {
+            telemetryDeviceID = dev.uniqueID
             let rawISO = dev.iso
             isoVal = (rawISO.isFinite && rawISO > 0 && rawISO < Float(Int.max / 2)) ? Int(rawISO.rounded()) : nil
             let sec = CMTimeGetSeconds(dev.exposureDuration)
@@ -2397,18 +2443,19 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
                 shutterText = nil
             }
         } else {
-            isoVal = nil
-            shutterText = nil
-            exposureSec = nil
-            meter = nil
+            return
         }
 
+        let telemetryEpoch = telemetrySnap.epoch
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            if let isoVal, self.currentISO != isoVal { self.currentISO = isoVal }
-            if let shutterText, self.shutterLabel != shutterText { self.shutterLabel = shutterText }
-            if let exposureSec, self.currentExposureSeconds != exposureSec { self.currentExposureSeconds = exposureSec }
-            if self.opticalMeterEV100 != meter { self.opticalMeterEV100 = meter }
+            self?.publishTelemetryIfCurrent(
+                isoVal: isoVal,
+                shutterText: shutterText,
+                exposureSec: exposureSec,
+                meter: meter,
+                epoch: telemetryEpoch,
+                deviceUniqueID: telemetryDeviceID
+            )
         }
     }
 }

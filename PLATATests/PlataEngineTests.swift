@@ -3261,4 +3261,76 @@ extension PlataEngineTests {
         )
         XCTAssertFalse(blockedState.shouldAcceptMeteringTicket(blockedTicket, currentDeviceUniqueID: "rear-triple-cam"))
     }
+
+    @MainActor
+    func testStaleVirtualNDAndTelemetryCallbacksDroppedAfterEVChangeAndDeviceSwitch() {
+        let manager = CameraSessionManager()
+        let initialEpoch: UInt64 = manager.mutateExposureStateForTesting { state in
+            state.resetForDeviceSwitch(deviceUniqueID: "rear-triple-cam", resetShutterToAuto: true)
+            return state.setShutterMode(.s1_15)
+        }
+
+        // Baseline valid UI writes at initialEpoch succeed:
+        XCTAssertTrue(manager.publishVirtualNDIfCurrent(false, epoch: initialEpoch, deviceUniqueID: "rear-triple-cam"))
+        XCTAssertTrue(manager.publishTelemetryIfCurrent(
+            isoVal: 200,
+            shutterText: "1/15s",
+            exposureSec: 1.0 / 15.0,
+            meter: 9.0,
+            epoch: initialEpoch,
+            deviceUniqueID: "rear-triple-cam"
+        ))
+        XCTAssertFalse(manager.isVirtualNDActive)
+        XCTAssertEqual(manager.currentISO, 200)
+        XCTAssertEqual(manager.shutterLabel, "1/15s")
+
+        // Case A: User updates EV bias (bumps epoch WITHOUT publishing a new ND update yet).
+        // A held stale ND/telemetry callback from initialEpoch must do ZERO UI writes!
+        let postEVEpoch: UInt64 = manager.mutateExposureStateForTesting { state in
+            state.setEVBias(0.7)
+        }
+        XCTAssertGreaterThan(postEVEpoch, initialEpoch)
+        XCTAssertFalse(manager.publishVirtualNDIfCurrent(true, epoch: initialEpoch, deviceUniqueID: "rear-triple-cam"))
+        XCTAssertFalse(manager.isVirtualNDActive, "Stale ND callback after EV bump must not overwrite UI")
+        XCTAssertFalse(manager.publishTelemetryIfCurrent(
+            isoVal: 999,
+            shutterText: "1/4s",
+            exposureSec: 0.25,
+            meter: 3.0,
+            epoch: initialEpoch,
+            deviceUniqueID: "rear-triple-cam"
+        ))
+        XCTAssertEqual(manager.currentISO, 200)
+        XCTAssertEqual(manager.shutterLabel, "1/15s")
+
+        // Case B: User switches to front camera (changes deviceUniqueID + bumps epoch).
+        // Held callbacks from rear camera (postEVEpoch) must do ZERO UI writes!
+        let frontEpoch: UInt64 = manager.mutateExposureStateForTesting { state in
+            state.resetForDeviceSwitch(deviceUniqueID: "front-wide-cam", resetShutterToAuto: true)
+            return state.epoch
+        }
+        XCTAssertFalse(manager.publishVirtualNDIfCurrent(true, epoch: postEVEpoch, deviceUniqueID: "rear-triple-cam"))
+        XCTAssertFalse(manager.publishTelemetryIfCurrent(
+            isoVal: 1600,
+            shutterText: "1/500s",
+            exposureSec: 0.002,
+            meter: 12.0,
+            epoch: postEVEpoch,
+            deviceUniqueID: "rear-triple-cam"
+        ))
+        XCTAssertFalse(manager.isVirtualNDActive)
+        XCTAssertEqual(manager.currentISO, 200)
+
+        // Positive control: fresh callback matching current front camera + frontEpoch updates UI cleanly.
+        XCTAssertTrue(manager.publishTelemetryIfCurrent(
+            isoVal: 320,
+            shutterText: "1/60s",
+            exposureSec: 1.0 / 60.0,
+            meter: 8.5,
+            epoch: frontEpoch,
+            deviceUniqueID: "front-wide-cam"
+        ))
+        XCTAssertEqual(manager.currentISO, 320)
+        XCTAssertEqual(manager.shutterLabel, "1/60s")
+    }
 }

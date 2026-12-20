@@ -79,6 +79,7 @@
 		E444B0A3EFCD6AAEC567A3E0 /* Ag47WidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC094F4A1D5646B4F320EDF9 /* Ag47WidgetsBundle.swift */; };
 		E53388EB0C61222DA0B67641 /* Ag47AppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F93866DBEADA00765A82CBB /* Ag47AppIntents.swift */; };
 		E935D84F45B959CB01A2931C /* shutter_release.wav in Resources */ = {isa = PBXBuildFile; fileRef = 338FB4565A0F301B1CD5DB3D /* shutter_release.wav */; };
+		EEE515BA96D8E7F3557F31CA /* PlataObjCExceptionGuardTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 6ED172AAA36FE873D79BA081 /* PlataObjCExceptionGuardTests.m */; };
 		F03C7493D94D800A76097C31 /* plata_spectral_meta.json in Resources */ = {isa = PBXBuildFile; fileRef = D1F228DB27480245B8AF814B /* plata_spectral_meta.json */; };
 		F34590472752AF25F16725A3 /* Ag47EcosystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EBB1F7639F39135CE41991C /* Ag47EcosystemTests.swift */; };
 		F4EF1A12FACF5B4C5651B8BB /* Ag47EcosystemModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BBBB6089100469729250176 /* Ag47EcosystemModels.swift */; };
@@ -154,6 +155,7 @@
 		68991153A87BE84FB3F2EABD /* ContactSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSheetView.swift; sourceTree = "<group>"; };
 		6AD76B6E78F6CCBC53FF71D3 /* LaunchDiagnosticsLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchDiagnosticsLogger.swift; sourceTree = "<group>"; };
 		6CDCC49A48E76242DDBFA1F7 /* Ag47GalleryFrameWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47GalleryFrameWidget.swift; sourceTree = "<group>"; };
+		6ED172AAA36FE873D79BA081 /* PlataObjCExceptionGuardTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PlataObjCExceptionGuardTests.m; sourceTree = "<group>"; };
 		700C0072F451BFC6389E0613 /* DarkroomPaywallSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarkroomPaywallSheet.swift; sourceTree = "<group>"; };
 		77444DD98F08DB620D99E021 /* CameraSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraSessionManager.swift; sourceTree = "<group>"; };
 		7EC8A22D6955E86F742CDA70 /* RecipeShareCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeShareCodec.swift; sourceTree = "<group>"; };
@@ -392,6 +394,7 @@
 			children = (
 				4EBB1F7639F39135CE41991C /* Ag47EcosystemTests.swift */,
 				05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */,
+				6ED172AAA36FE873D79BA081 /* PlataObjCExceptionGuardTests.m */,
 				5B215D30DAA11C4DC9FBA2D0 /* StoreReviewPolicyTests.swift */,
 			);
 			path = PLATATests;
@@ -560,6 +563,7 @@
 			files = (
 				F34590472752AF25F16725A3 /* Ag47EcosystemTests.swift in Sources */,
 				AA19334097B353075C2DA1A5 /* PlataEngineTests.swift in Sources */,
+				EEE515BA96D8E7F3557F31CA /* PlataObjCExceptionGuardTests.m in Sources */,
 				8BDA71DA341BDE2E4EF09B20 /* StoreReviewPolicyTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
