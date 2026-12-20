@@ -2986,4 +2986,113 @@ extension PlataEngineTests {
         XCTAssertEqual(EaselFormat.fourThree.next(isLandscape: true), .twoThree)
         XCTAssertEqual(EaselFormat.threeTwo.next(isLandscape: true), .square)
     }
+
+    func testObjCExceptionGuardCatchesAVFoundationStyleNSException() {
+        var didRunCleanBlock = false
+        XCTAssertNoThrow(try PlataObjCExceptionGuard.perform {
+            didRunCleanBlock = true
+        })
+        XCTAssertTrue(didRunCleanBlock)
+
+        // Verify NSInvalidArgumentException (as thrown by AVCaptureDevice.setExposureModeCustom on unsupported formats)
+        // is safely converted to a Swift Error instead of aborting the process.
+        do {
+            try PlataObjCExceptionGuard.perform {
+                NSException(
+                    name: .invalidArgumentException,
+                    reason: "setExposureModeCustom unsupported on virtual multi-cam",
+                    userInfo: nil
+                ).raise()
+            }
+            XCTFail("Expected PlataObjCExceptionGuard.perform to throw when NSException is raised")
+        } catch let error as NSError {
+            XCTAssertEqual(error.domain, PlataObjCExceptionErrorDomain)
+            XCTAssertEqual(error.userInfo["NSExceptionName"] as? String, NSExceptionName.invalidArgumentException.rawValue)
+            XCTAssertTrue(error.localizedDescription.contains("virtual multi-cam"))
+        }
+
+        // Verify NSRangeException (as thrown by out-of-range duration/ISO/EV bias) is caught cleanly.
+        do {
+            try PlataObjCExceptionGuard.perform {
+                _ = NSArray().object(at: 0)
+            }
+            XCTFail("Expected NSRangeException to be converted into Swift Error")
+        } catch let error as NSError {
+            XCTAssertEqual(error.domain, PlataObjCExceptionErrorDomain)
+            XCTAssertEqual(error.userInfo["NSExceptionName"] as? String, NSExceptionName.rangeException.rawValue)
+        }
+    }
+
+    func testCustomExposureStrategyRoutingForIOS27AndVirtualMultiCam() {
+        // iOS 27+ variable-aperture Pro device (e.g. iPhone 18 Pro) supporting native Shutter Priority
+        // even when locked currentLensAperture + duration + ISO is unsupported on builtInTripleCamera:
+        XCTAssertEqual(
+            CameraSessionManager.resolveCustomExposureStrategy(
+                supportsCustomMode: true,
+                isBlockedByRuntimeException: false,
+                preferNativeShutterPriority: true,
+                supportsNativeShutterPriority: true,
+                supportsManualDurationAndISO: false
+            ),
+            .nativeShutterPriority
+        )
+
+        // When both native Shutter Priority and manual are supported, honor preference:
+        XCTAssertEqual(
+            CameraSessionManager.resolveCustomExposureStrategy(
+                supportsCustomMode: true,
+                isBlockedByRuntimeException: false,
+                preferNativeShutterPriority: true,
+                supportsNativeShutterPriority: true,
+                supportsManualDurationAndISO: true
+            ),
+            .nativeShutterPriority
+        )
+        XCTAssertEqual(
+            CameraSessionManager.resolveCustomExposureStrategy(
+                supportsCustomMode: true,
+                isBlockedByRuntimeException: false,
+                preferNativeShutterPriority: false,
+                supportsNativeShutterPriority: true,
+                supportsManualDurationAndISO: true
+            ),
+            .manualDurationAndISO
+        )
+
+        // Virtual multi-cam where isExposureModeSupported(.custom) is true, but activeFormat rejects both modes:
+        XCTAssertEqual(
+            CameraSessionManager.resolveCustomExposureStrategy(
+                supportsCustomMode: true,
+                isBlockedByRuntimeException: false,
+                preferNativeShutterPriority: true,
+                supportsNativeShutterPriority: false,
+                supportsManualDurationAndISO: false
+            ),
+            .virtualNDAndAutoExposure
+        )
+
+        // Runtime ObjC exception latch permanently forces safe Virtual ND + AE until lens switch:
+        XCTAssertEqual(
+            CameraSessionManager.resolveCustomExposureStrategy(
+                supportsCustomMode: true,
+                isBlockedByRuntimeException: true,
+                preferNativeShutterPriority: true,
+                supportsNativeShutterPriority: true,
+                supportsManualDurationAndISO: true
+            ),
+            .virtualNDAndAutoExposure
+        )
+
+        // Legacy virtual dual-cam where isExposureModeSupported(.custom) == false:
+        XCTAssertEqual(
+            CameraSessionManager.resolveCustomExposureStrategy(
+                supportsCustomMode: false,
+                isBlockedByRuntimeException: false,
+                preferNativeShutterPriority: true,
+                supportsNativeShutterPriority: true,
+                supportsManualDurationAndISO: true
+            ),
+            .virtualNDAndAutoExposure
+        )
+    }
 }

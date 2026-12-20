@@ -159,6 +159,13 @@ final class CameraSessionManager: NSObject, ObservableObject {
     private nonisolated(unsafe) var activeShutterModeUnsafe: ShutterSpeedMode = .auto
     private nonisolated(unsafe) var targetEVBiasUnsafe: Float = 0.0
     private nonisolated(unsafe) var needsVirtualNDUnsafe: Bool = false
+    /// Latched on `sessionQueue` if hardware custom exposure throws an Objective-C `NSException`
+    /// on the current `AVCaptureDevice` (e.g. virtual multi-cam / variable-aperture constraint).
+    /// Reset when switching rear/front camera devices.
+    private nonisolated(unsafe) var hardwareCustomExposureBlockedUnsafe: Bool = false
+    /// True when iOS 27+ native hardware Shutter Priority (`autoLensAperture` + locked `duration` + `autoISO`)
+    /// is actively managing ISO/aperture and hardware `exposureTargetBias` directly.
+    private nonisolated(unsafe) var nativeShutterPriorityActiveUnsafe: Bool = false
     private nonisolated(unsafe) var lastCaptureTriggerTime: CFTimeInterval = 0
     private nonisolated(unsafe) var lastMemoryWarningTime: CFTimeInterval = 0
     private let vndLock = NSLock()
@@ -373,16 +380,13 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 let frontStop = AdaptiveFocalStop(id: "front_24", mm: 24, zoomFactor: 1.0, lensTag: "1×", isNativeOptical: true)
                 self.activeShutterModeUnsafe = .auto
                 self.needsVirtualNDUnsafe = false
-                do {
-                    try device.lockForConfiguration()
-                    device.videoZoomFactor = device.minAvailableVideoZoomFactor
-                    if device.isExposureModeSupported(.continuousAutoExposure) {
-                        device.exposureMode = .continuousAutoExposure
-                    }
-                    let hwEV = min(max(self.targetEVBiasUnsafe, device.minExposureTargetBias), device.maxExposureTargetBias)
-                    device.setExposureTargetBias(hwEV, completionHandler: nil)
-                    device.unlockForConfiguration()
-                } catch {}
+                self.hardwareCustomExposureBlockedUnsafe = false
+                self.nativeShutterPriorityActiveUnsafe = false
+                Self.withLockedDevice(device, actionLabel: "front lens switch") { dev in
+                    dev.videoZoomFactor = dev.minAvailableVideoZoomFactor
+                    Self.applySafeExposureMode(device: dev, mode: .continuousAutoExposure)
+                    Self.applySafeExposureTargetBias(device: dev, bias: self.targetEVBiasUnsafe)
+                }
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.isFlashSupported = flashAvailable
@@ -406,17 +410,14 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 }
                 let targetStop = restoredStop ?? fallbackInitial
                 let desiredZoom = restoredStop?.zoomFactor ?? wideZoomFactor
-                do {
-                    try device.lockForConfiguration()
-                    let initZoom = min(max(desiredZoom, device.minAvailableVideoZoomFactor), min(device.maxAvailableVideoZoomFactor, 12.0))
-                    device.videoZoomFactor = initZoom
-                    if device.isExposureModeSupported(.continuousAutoExposure) {
-                        device.exposureMode = .continuousAutoExposure
-                    }
-                    let hwEV = min(max(self.targetEVBiasUnsafe, device.minExposureTargetBias), device.maxExposureTargetBias)
-                    device.setExposureTargetBias(hwEV, completionHandler: nil)
-                    device.unlockForConfiguration()
-                } catch {}
+                self.hardwareCustomExposureBlockedUnsafe = false
+                self.nativeShutterPriorityActiveUnsafe = false
+                Self.withLockedDevice(device, actionLabel: "back lens switch") { dev in
+                    let initZoom = min(max(desiredZoom, dev.minAvailableVideoZoomFactor), min(dev.maxAvailableVideoZoomFactor, 12.0))
+                    dev.videoZoomFactor = initZoom
+                    Self.applySafeExposureMode(device: dev, mode: .continuousAutoExposure)
+                    Self.applySafeExposureTargetBias(device: dev, bias: self.targetEVBiasUnsafe)
+                }
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.isFlashSupported = flashAvailable
@@ -554,59 +555,236 @@ final class CameraSessionManager: NSObject, ObservableObject {
         )
         sessionQueue.async { [weak self] in
             guard let dev = self?.videoDevice else { return }
-            let clampedZoom = min(max(stop.zoomFactor, dev.minAvailableVideoZoomFactor), min(dev.maxAvailableVideoZoomFactor, 12.0))
-            do {
-                try dev.lockForConfiguration()
-                dev.videoZoomFactor = clampedZoom
-                dev.unlockForConfiguration()
-            } catch {
-                LaunchDiagnosticsLogger.shared.log(
-                    category: "Camera",
-                    level: .warning,
-                    "Zoom factor update failed: \(error.localizedDescription)"
-                )
+            Self.withLockedDevice(dev, actionLabel: "zoom factor update") { lockedDev in
+                let minZ = lockedDev.minAvailableVideoZoomFactor
+                let maxZ = min(lockedDev.maxAvailableVideoZoomFactor, 12.0)
+                guard minZ.isFinite, maxZ.isFinite, maxZ >= minZ else { return }
+                let clampedZoom = min(max(stop.zoomFactor, minZ), maxZ)
+                lockedDev.videoZoomFactor = clampedZoom
             }
         }
     }
 
-    /// Hardware-safe custom exposure setter: verifies `isExposureModeSupported(.custom)` and clamps
-    /// BOTH `CMTime` (via exact `CMTimeMaximum`/`CMTimeMinimum`, avoiding float-rounding ObjC NSException)
-    /// and `ISO` strictly inside `activeFormat` bounds. Must be called on `sessionQueue` while locked.
+    /// Strategy resolved for applying hardware Shutter Speed Priority (`Tv`) on a given device/format.
+    enum CustomExposureStrategy: Equatable, Sendable {
+        /// iOS 27+ native hardware Shutter Priority (`autoLensAperture` + locked `duration` + `autoISO`).
+        case nativeShutterPriority
+        /// Classic locked `duration` + `ISO` driven by damped auto-ISO metering.
+        case manualDurationAndISO
+        /// Unsupported on active device/format or latched after runtime ObjC exception; use Virtual ND + AE.
+        case virtualNDAndAutoExposure
+    }
+
+    private enum CustomExposureApplyOutcome: Equatable, Sendable {
+        case appliedNativeShutterPriority
+        case appliedManualDurationAndISO
+        case unsupported
+        case failedObjCException(String)
+    }
+
+    /// Pure testable decision helper choosing the safest hardware exposure strategy across iOS 17–27+.
+    nonisolated static func resolveCustomExposureStrategy(
+        supportsCustomMode: Bool,
+        isBlockedByRuntimeException: Bool,
+        preferNativeShutterPriority: Bool,
+        supportsNativeShutterPriority: Bool,
+        supportsManualDurationAndISO: Bool
+    ) -> CustomExposureStrategy {
+        guard supportsCustomMode, !isBlockedByRuntimeException else {
+            return .virtualNDAndAutoExposure
+        }
+        if preferNativeShutterPriority && supportsNativeShutterPriority {
+            return .nativeShutterPriority
+        }
+        if supportsManualDurationAndISO {
+            return .manualDurationAndISO
+        }
+        if supportsNativeShutterPriority {
+            return .nativeShutterPriority
+        }
+        return .virtualNDAndAutoExposure
+    }
+
+    /// Acquires `lockForConfiguration()`, always unlocks via `defer`, and shields Objective-C
+    /// `NSException`s (e.g. `NSInvalidArgumentException` / `NSRangeException` / `NSGenericException`)
+    /// from terminating the process.
+    @discardableResult
+    private nonisolated static func withLockedDevice(
+        _ device: AVCaptureDevice,
+        category: String = "Camera",
+        actionLabel: String,
+        _ body: (AVCaptureDevice) -> Void
+    ) -> Bool {
+        do {
+            try device.lockForConfiguration()
+        } catch {
+            LaunchDiagnosticsLogger.shared.log(
+                category: category,
+                level: .warning,
+                "\(actionLabel) lock failed: \(error.localizedDescription)"
+            )
+            return false
+        }
+        defer { device.unlockForConfiguration() }
+        do {
+            try PlataObjCExceptionGuard.perform {
+                body(device)
+            }
+            return true
+        } catch {
+            LaunchDiagnosticsLogger.shared.log(
+                category: category,
+                level: .warning,
+                "\(actionLabel) caught ObjC exception: \(error.localizedDescription)"
+            )
+            return false
+        }
+    }
+
+    /// Safely sets `exposureMode` only when supported and inside an Objective-C `@try / @catch` guard.
+    private nonisolated static func applySafeExposureMode(
+        device: AVCaptureDevice,
+        mode: AVCaptureDevice.ExposureMode
+    ) {
+        guard device.isExposureModeSupported(mode) else { return }
+        do {
+            try PlataObjCExceptionGuard.perform {
+                device.exposureMode = mode
+            }
+        } catch {
+            LaunchDiagnosticsLogger.shared.log(
+                category: "Camera",
+                level: .warning,
+                "setExposureMode(\(mode.rawValue)) caught ObjC exception: \(error.localizedDescription)"
+            )
+        }
+    }
+
+    /// Clamps EV bias strictly within `[minExposureTargetBias, maxExposureTargetBias]` and guards ObjC exceptions.
+    private nonisolated static func applySafeExposureTargetBias(
+        device: AVCaptureDevice,
+        bias: Float
+    ) {
+        let minB = device.minExposureTargetBias
+        let maxB = device.maxExposureTargetBias
+        guard minB.isFinite, maxB.isFinite, maxB >= minB else { return }
+        let safeBias = min(max(bias.isFinite ? bias : 0, minB), maxB)
+        do {
+            try PlataObjCExceptionGuard.perform {
+                device.setExposureTargetBias(safeBias, completionHandler: nil)
+            }
+        } catch {
+            LaunchDiagnosticsLogger.shared.log(
+                category: "Camera",
+                level: .warning,
+                "setExposureTargetBias(\(safeBias)) caught ObjC exception: \(error.localizedDescription)"
+            )
+        }
+    }
+
+    /// Hardware-safe custom exposure setter:
+    /// - Verifies `isExposureModeSupported(.custom)` and clamps BOTH `CMTime` (via exact
+    ///   `CMTimeMaximum`/`CMTimeMinimum`, avoiding float-rounding `NSRangeException`) and `ISO`
+    ///   strictly inside `activeFormat` bounds.
+    /// - On iOS 27+ (including variable-aperture devices like iPhone 18 Pro), queries
+    ///   `activeFormat.supportsExposureModeCustom(lensAperture:duration:iso:)` BEFORE calling
+    ///   `setExposureModeCustom(...)` and prefers native Shutter Priority (`autoLensAperture` +
+    ///   locked `duration` + `autoISO`), avoiding `NSInvalidArgumentException` on virtual multi-cams.
+    /// - Always executes inside `PlataObjCExceptionGuard.perform` so no hardware/OS edge case can crash.
+    /// Must be called on `sessionQueue` while `device` is locked for configuration.
     @discardableResult
     private nonisolated static func applySafeCustomExposure(
         device: AVCaptureDevice,
         targetSeconds: Double,
-        targetISO: Float
-    ) -> Bool {
+        targetISO: Float,
+        preferNativeShutterPriority: Bool = true
+    ) -> CustomExposureApplyOutcome {
         guard device.isExposureModeSupported(.custom),
               targetSeconds.isFinite, targetSeconds > 0,
               targetISO.isFinite else {
-            return false
+            return .unsupported
         }
-        let minCM = device.activeFormat.minExposureDuration
-        let maxCM = device.activeFormat.maxExposureDuration
+        let format = device.activeFormat
+        let minCM = format.minExposureDuration
+        let maxCM = format.maxExposureDuration
         guard minCM.isNumeric, maxCM.isNumeric,
               CMTimeCompare(maxCM, minCM) >= 0 else {
-            return false
+            return .unsupported
         }
-        let minISO = device.activeFormat.minISO
-        let maxISO = device.activeFormat.maxISO
+        let minISO = format.minISO
+        let maxISO = format.maxISO
         guard minISO.isFinite, maxISO.isFinite, minISO > 0, maxISO >= minISO else {
-            return false
+            return .unsupported
         }
         let rawCM = CMTimeMakeWithSeconds(targetSeconds, preferredTimescale: 1_000_000)
-        guard rawCM.isNumeric else { return false }
+        guard rawCM.isNumeric else { return .unsupported }
         let safeCM = CMTimeMaximum(minCM, CMTimeMinimum(rawCM, maxCM))
         let safeISO = min(max(targetISO, minISO), maxISO)
-        device.setExposureModeCustom(duration: safeCM, iso: safeISO, completionHandler: nil)
-        return true
+
+        if #available(iOS 27.0, *) {
+            let supportsNativeTv = format.supportsExposureModeCustom(
+                lensAperture: AVCaptureDevice.autoLensAperture,
+                duration: safeCM,
+                iso: AVCaptureDevice.autoISO
+            )
+            let supportsManualLocked = format.supportsExposureModeCustom(
+                lensAperture: AVCaptureDevice.currentLensAperture,
+                duration: safeCM,
+                iso: safeISO
+            )
+            let strategy = resolveCustomExposureStrategy(
+                supportsCustomMode: true,
+                isBlockedByRuntimeException: false,
+                preferNativeShutterPriority: preferNativeShutterPriority,
+                supportsNativeShutterPriority: supportsNativeTv,
+                supportsManualDurationAndISO: supportsManualLocked
+            )
+            switch strategy {
+            case .nativeShutterPriority:
+                do {
+                    try PlataObjCExceptionGuard.perform {
+                        device.setExposureModeCustom(
+                            lensAperture: AVCaptureDevice.autoLensAperture,
+                            duration: safeCM,
+                            iso: AVCaptureDevice.autoISO,
+                            completionHandler: nil
+                        )
+                    }
+                    return .appliedNativeShutterPriority
+                } catch {
+                    return .failedObjCException(error.localizedDescription)
+                }
+            case .manualDurationAndISO:
+                do {
+                    try PlataObjCExceptionGuard.perform {
+                        device.setExposureModeCustom(duration: safeCM, iso: safeISO, completionHandler: nil)
+                    }
+                    return .appliedManualDurationAndISO
+                } catch {
+                    return .failedObjCException(error.localizedDescription)
+                }
+            case .virtualNDAndAutoExposure:
+                return .unsupported
+            }
+        } else {
+            do {
+                try PlataObjCExceptionGuard.perform {
+                    device.setExposureModeCustom(duration: safeCM, iso: safeISO, completionHandler: nil)
+                }
+                return .appliedManualDurationAndISO
+            } catch {
+                return .failedObjCException(error.localizedDescription)
+            }
+        }
     }
 
     /// True physical Shutter Speed Priority (Tv) selector:
     /// - `A`: Continuous Auto Exposure with EV bias
-    /// - `1/1000`, `1/250`, `1/15`, `1/4`: Custom hardware exposure duration + live damped auto-ISO metering
-    ///   when `isExposureModeSupported(.custom)` is true; safely falls back to Virtual ND temporal motion-blur
-    ///   stacking (for `1/15` & `1/4`) + continuous AE on virtual multi-cameras that disallow `.custom` exposure.
+    /// - `1/1000`, `1/250`, `1/15`, `1/4`: On iOS 27+ uses native hardware Shutter Priority
+    ///   (`autoLensAperture` + locked `duration` + `autoISO`) when supported by `activeFormat`;
+    ///   otherwise uses locked hardware exposure duration + live damped auto-ISO metering;
+    ///   safely falls back to Virtual ND temporal motion-blur stacking (for `1/15` & `1/4`) +
+    ///   continuous AE on virtual multi-cameras or formats that disallow `.custom` exposure.
     func setShutterSpeedMode(_ mode: ShutterSpeedMode) {
         let prev = shutterSpeedMode
         shutterSpeedMode = mode
@@ -616,48 +794,82 @@ final class CameraSessionManager: NSObject, ObservableObject {
         }
         sessionQueue.async { [weak self] in
             guard let self, let dev = self.videoDevice else { return }
-            do {
-                try dev.lockForConfiguration()
-                defer { dev.unlockForConfiguration() }
-
+            Self.withLockedDevice(dev, actionLabel: "Shutter priority \(mode.rawValue)") { lockedDev in
                 if let targetSec = mode.targetDurationSeconds {
-                    if dev.isExposureModeSupported(.custom) {
-                        let minDur = max(CMTimeGetSeconds(dev.activeFormat.minExposureDuration), 1e-6)
-                        let maxDur = max(CMTimeGetSeconds(dev.activeFormat.maxExposureDuration), minDur)
+                    if lockedDev.isExposureModeSupported(.custom) && !self.hardwareCustomExposureBlockedUnsafe {
+                        let minDur = max(CMTimeGetSeconds(lockedDev.activeFormat.minExposureDuration), 1e-6)
+                        let maxDur = max(CMTimeGetSeconds(lockedDev.activeFormat.maxExposureDuration), minDur)
                         let clampedSec = min(max(targetSec, minDur), maxDur)
-                        let curSec = max(CMTimeGetSeconds(dev.exposureDuration), minDur)
-                        let curISO = max(dev.iso, dev.activeFormat.minISO)
+                        let rawCurSec = CMTimeGetSeconds(lockedDev.exposureDuration)
+                        let curSec = (rawCurSec.isFinite && rawCurSec > 0) ? max(rawCurSec, minDur) : minDur
+                        let minISO = lockedDev.activeFormat.minISO
+                        let maxISO = lockedDev.activeFormat.maxISO
+                        let rawCurISO = lockedDev.iso
+                        let curISO = (rawCurISO.isFinite && rawCurISO > 0) ? max(rawCurISO, minISO) : minISO
                         let evScale = pow(2.0, Double(self.targetEVBiasUnsafe))
                         let estimatedISO = Float((Double(curISO) * (curSec / clampedSec)) * evScale)
-                        let minISO = dev.activeFormat.minISO
-                        let maxISO = dev.activeFormat.maxISO
                         let clampedISO = min(max(estimatedISO.isFinite ? estimatedISO : minISO, minISO), maxISO)
                         let overexposed = mode.isMotionBlurStop && (estimatedISO < minISO * 0.45)
                         self.needsVirtualNDUnsafe = overexposed
                         let appliedDur: Double
                         if overexposed {
-                            appliedDur = min(max((Double(curISO) * curSec / Double(max(minISO, 1))) * evScale, minDur), clampedSec)
+                            let rawApplied = (Double(curISO) * curSec / Double(max(minISO, 1))) * evScale
+                            appliedDur = rawApplied.isFinite ? min(max(rawApplied, minDur), clampedSec) : clampedSec
                         } else {
                             appliedDur = clampedSec
                         }
-                        Self.applySafeCustomExposure(device: dev, targetSeconds: appliedDur, targetISO: clampedISO)
-                        Task { @MainActor [weak self] in
-                            self?.isVirtualNDActive = overexposed
+                        let outcome = Self.applySafeCustomExposure(
+                            device: lockedDev,
+                            targetSeconds: appliedDur,
+                            targetISO: clampedISO,
+                            preferNativeShutterPriority: true
+                        )
+                        switch outcome {
+                        case .appliedNativeShutterPriority:
+                            self.nativeShutterPriorityActiveUnsafe = true
+                            Self.applySafeExposureTargetBias(device: lockedDev, bias: self.targetEVBiasUnsafe)
+                            Task { @MainActor [weak self] in
+                                self?.isVirtualNDActive = overexposed
+                            }
+                        case .appliedManualDurationAndISO:
+                            self.nativeShutterPriorityActiveUnsafe = false
+                            Task { @MainActor [weak self] in
+                                self?.isVirtualNDActive = overexposed
+                            }
+                        case .unsupported, .failedObjCException:
+                            self.nativeShutterPriorityActiveUnsafe = false
+                            if case .failedObjCException(let reason) = outcome {
+                                self.hardwareCustomExposureBlockedUnsafe = true
+                                LaunchDiagnosticsLogger.shared.log(
+                                    category: "Camera",
+                                    level: .warning,
+                                    "Shutter \(mode.rawValue) caught ObjC exception — latching safe Virtual ND fallback: \(reason)"
+                                )
+                            } else {
+                                LaunchDiagnosticsLogger.shared.log(
+                                    category: "Camera",
+                                    "Shutter \(mode.rawValue) unsupported by active format — safe-routed to Virtual ND + AE"
+                                )
+                            }
+                            let useVirtualND = mode.isMotionBlurStop
+                            self.needsVirtualNDUnsafe = useVirtualND
+                            Self.applySafeExposureMode(device: lockedDev, mode: .continuousAutoExposure)
+                            Self.applySafeExposureTargetBias(device: lockedDev, bias: self.targetEVBiasUnsafe)
+                            Task { @MainActor [weak self] in
+                                self?.isVirtualNDActive = useVirtualND
+                            }
                         }
                     } else {
-                        // Virtual multi-cam (e.g. iPhone XS Max DualCamera) does not support `.custom` exposure:
-                        // Never call setExposureModeCustom (would throw ObjC NSInvalidArgumentException!).
-                        // Engage Virtual ND multi-frame linear motion blending for slow shutter stops (`1/15`, `1/4`)
+                        // Virtual multi-cam / blocked device: engage Virtual ND for slow shutter stops (`1/15`, `1/4`)
                         // and keep continuous AE active so shooting works smoothly with zero crashes.
+                        self.nativeShutterPriorityActiveUnsafe = false
                         let useVirtualND = mode.isMotionBlurStop
                         self.needsVirtualNDUnsafe = useVirtualND
-                        if dev.isExposureModeSupported(.continuousAutoExposure) {
-                            dev.exposureMode = .continuousAutoExposure
-                        }
-                        dev.setExposureTargetBias(self.targetEVBiasUnsafe, completionHandler: nil)
+                        Self.applySafeExposureMode(device: lockedDev, mode: .continuousAutoExposure)
+                        Self.applySafeExposureTargetBias(device: lockedDev, bias: self.targetEVBiasUnsafe)
                         LaunchDiagnosticsLogger.shared.log(
                             category: "Camera",
-                            "Shutter \(mode.rawValue) safe-routed on virtual multi-cam (customExp=false, virtualND=\(useVirtualND))"
+                            "Shutter \(mode.rawValue) safe-routed on virtual multi-cam (customExp=\(lockedDev.isExposureModeSupported(.custom)), blocked=\(self.hardwareCustomExposureBlockedUnsafe), virtualND=\(useVirtualND))"
                         )
                         Task { @MainActor [weak self] in
                             self?.isVirtualNDActive = useVirtualND
@@ -665,20 +877,13 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     }
                 } else {
                     self.needsVirtualNDUnsafe = false
-                    if dev.isExposureModeSupported(.continuousAutoExposure) {
-                        dev.exposureMode = .continuousAutoExposure
-                    }
-                    dev.setExposureTargetBias(self.targetEVBiasUnsafe, completionHandler: nil)
+                    self.nativeShutterPriorityActiveUnsafe = false
+                    Self.applySafeExposureMode(device: lockedDev, mode: .continuousAutoExposure)
+                    Self.applySafeExposureTargetBias(device: lockedDev, bias: self.targetEVBiasUnsafe)
                     Task { @MainActor [weak self] in
                         self?.isVirtualNDActive = false
                     }
                 }
-            } catch {
-                LaunchDiagnosticsLogger.shared.log(
-                    category: "Camera",
-                    level: .warning,
-                    "Shutter priority mode \(mode.rawValue) failed: \(error.localizedDescription)"
-                )
             }
         }
     }
@@ -695,12 +900,8 @@ final class CameraSessionManager: NSObject, ObservableObject {
             guard let dev = self?.videoDevice else { return }
             let targetMode: AVCaptureDevice.ExposureMode = nextLocked ? .locked : .continuousAutoExposure
             guard dev.isExposureModeSupported(targetMode) else { return }
-            do {
-                try dev.lockForConfiguration()
-                dev.exposureMode = targetMode
-                dev.unlockForConfiguration()
-            } catch {
-                LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "AE Lock failed: \(error.localizedDescription)")
+            Self.withLockedDevice(dev, actionLabel: "AE Lock") { lockedDev in
+                Self.applySafeExposureMode(device: lockedDev, mode: targetMode)
             }
         }
     }
@@ -791,24 +992,16 @@ final class CameraSessionManager: NSObject, ObservableObject {
         let clamped = min(max(targetPos, 0.0), 1.0)
         sessionQueue.async { [weak self] in
             guard let dev = self?.videoDevice else { return }
-            do {
-                try dev.lockForConfiguration()
-                if dev.isLockingFocusWithCustomLensPositionSupported {
+            Self.withLockedDevice(dev, category: "SuperSnap", actionLabel: "Custom lensPosition lock") { lockedDev in
+                if lockedDev.isLockingFocusWithCustomLensPositionSupported {
                     let prePos = max(0.0, clamped - 0.02)
                     if abs(prePos - clamped) > 0.005 {
-                        dev.setFocusModeLocked(lensPosition: prePos, completionHandler: nil)
+                        lockedDev.setFocusModeLocked(lensPosition: prePos, completionHandler: nil)
                     }
-                    dev.setFocusModeLocked(lensPosition: clamped, completionHandler: nil)
-                } else if dev.isFocusModeSupported(.locked) {
-                    dev.focusMode = .locked
+                    lockedDev.setFocusModeLocked(lensPosition: clamped, completionHandler: nil)
+                } else if lockedDev.isFocusModeSupported(.locked) {
+                    lockedDev.focusMode = .locked
                 }
-                dev.unlockForConfiguration()
-            } catch {
-                LaunchDiagnosticsLogger.shared.log(
-                    category: "SuperSnap",
-                    level: .warning,
-                    "Custom lensPosition lock failed: \(error.localizedDescription)"
-                )
             }
         }
     }
@@ -818,24 +1011,17 @@ final class CameraSessionManager: NSObject, ObservableObject {
         LaunchDiagnosticsLogger.shared.log(category: "Camera", "Snap Focus set to \(mode.rawValue)")
         sessionQueue.async { [weak self] in
             guard let dev = self?.videoDevice else { return }
-            do {
-                try dev.lockForConfiguration()
+            Self.withLockedDevice(dev, actionLabel: "Snap Focus hardware lock") { lockedDev in
                 if let targetPos = mode.targetLensPosition {
-                    if dev.isLockingFocusWithCustomLensPositionSupported {
-                        dev.setFocusModeLocked(lensPosition: targetPos, completionHandler: nil)
-                    } else if dev.isFocusModeSupported(.locked) {
-                        dev.focusMode = .locked
+                    if lockedDev.isLockingFocusWithCustomLensPositionSupported {
+                        let clampedPos = min(max(targetPos, 0.0), 1.0)
+                        lockedDev.setFocusModeLocked(lensPosition: clampedPos, completionHandler: nil)
+                    } else if lockedDev.isFocusModeSupported(.locked) {
+                        lockedDev.focusMode = .locked
                     }
-                } else if dev.isFocusModeSupported(.continuousAutoFocus) {
-                    dev.focusMode = .continuousAutoFocus
+                } else if lockedDev.isFocusModeSupported(.continuousAutoFocus) {
+                    lockedDev.focusMode = .continuousAutoFocus
                 }
-                dev.unlockForConfiguration()
-            } catch {
-                LaunchDiagnosticsLogger.shared.log(
-                    category: "Camera",
-                    level: .warning,
-                    "Snap Focus hardware lock failed: \(error.localizedDescription)"
-                )
             }
         }
     }
@@ -866,36 +1052,33 @@ final class CameraSessionManager: NSObject, ObservableObject {
         sessionQueue.async { [weak self] in
             guard let self, let dev = self.videoDevice else { return }
             let devicePt = Self.mapViewPointToDevicePoint(normalizedViewPoint, rotationAngle: self.activeRotationAngle)
-            do {
-                try dev.lockForConfiguration()
+            let preserveCustomTv = (self.activeShutterModeUnsafe != .auto) &&
+                !self.hardwareCustomExposureBlockedUnsafe &&
+                dev.exposureMode == .custom
+            Self.withLockedDevice(dev, actionLabel: "Spot focus/meter") { lockedDev in
                 if !keepManualFocus {
-                    if dev.isFocusPointOfInterestSupported {
-                        dev.focusPointOfInterest = devicePt
+                    if lockedDev.isFocusPointOfInterestSupported {
+                        lockedDev.focusPointOfInterest = devicePt
                     }
-                    if dev.isFocusModeSupported(.autoFocus) {
-                        dev.focusMode = .autoFocus
-                    } else if dev.isFocusModeSupported(.continuousAutoFocus) {
-                        dev.focusMode = .continuousAutoFocus
+                    if lockedDev.isFocusModeSupported(.autoFocus) {
+                        lockedDev.focusMode = .autoFocus
+                    } else if lockedDev.isFocusModeSupported(.continuousAutoFocus) {
+                        lockedDev.focusMode = .continuousAutoFocus
                     }
                 }
                 if !preserveAELock {
-                    if dev.isExposurePointOfInterestSupported {
-                        dev.exposurePointOfInterest = devicePt
+                    if lockedDev.isExposurePointOfInterestSupported {
+                        lockedDev.exposurePointOfInterest = devicePt
                     }
-                    if dev.isExposureModeSupported(.continuousAutoExposure) {
-                        dev.exposureMode = .continuousAutoExposure
-                    } else if dev.isExposureModeSupported(.autoExpose) {
-                        dev.exposureMode = .autoExpose
+                    if !preserveCustomTv {
+                        if lockedDev.isExposureModeSupported(.continuousAutoExposure) {
+                            lockedDev.exposureMode = .continuousAutoExposure
+                        } else if lockedDev.isExposureModeSupported(.autoExpose) {
+                            lockedDev.exposureMode = .autoExpose
+                        }
                     }
                 }
-                dev.isSubjectAreaChangeMonitoringEnabled = !keepManualFocus
-                dev.unlockForConfiguration()
-            } catch {
-                LaunchDiagnosticsLogger.shared.log(
-                    category: "Camera",
-                    level: .warning,
-                    "Spot focus/meter failed: \(error.localizedDescription)"
-                )
+                lockedDev.isSubjectAreaChangeMonitoringEnabled = !keepManualFocus
             }
         }
     }
@@ -905,34 +1088,29 @@ final class CameraSessionManager: NSObject, ObservableObject {
         let keepManualFocus = (snapFocusMode != .af)
         let preserveAELock = isAELocked
         sessionQueue.async { [weak self] in
-            guard let dev = self?.videoDevice else { return }
+            guard let self, let dev = self.videoDevice else { return }
             let center = CGPoint(x: 0.5, y: 0.5)
-            do {
-                try dev.lockForConfiguration()
+            let preserveCustomTv = (self.activeShutterModeUnsafe != .auto) &&
+                !self.hardwareCustomExposureBlockedUnsafe &&
+                dev.exposureMode == .custom
+            Self.withLockedDevice(dev, actionLabel: "Center AF/AE reset") { lockedDev in
                 if !keepManualFocus {
-                    if dev.isFocusPointOfInterestSupported {
-                        dev.focusPointOfInterest = center
+                    if lockedDev.isFocusPointOfInterestSupported {
+                        lockedDev.focusPointOfInterest = center
                     }
-                    if dev.isFocusModeSupported(.continuousAutoFocus) {
-                        dev.focusMode = .continuousAutoFocus
+                    if lockedDev.isFocusModeSupported(.continuousAutoFocus) {
+                        lockedDev.focusMode = .continuousAutoFocus
                     }
                 }
                 if !preserveAELock {
-                    if dev.isExposurePointOfInterestSupported {
-                        dev.exposurePointOfInterest = center
+                    if lockedDev.isExposurePointOfInterestSupported {
+                        lockedDev.exposurePointOfInterest = center
                     }
-                    if dev.isExposureModeSupported(.continuousAutoExposure) {
-                        dev.exposureMode = .continuousAutoExposure
+                    if !preserveCustomTv && lockedDev.isExposureModeSupported(.continuousAutoExposure) {
+                        lockedDev.exposureMode = .continuousAutoExposure
                     }
                 }
-                dev.isSubjectAreaChangeMonitoringEnabled = false
-                dev.unlockForConfiguration()
-            } catch {
-                LaunchDiagnosticsLogger.shared.log(
-                    category: "Camera",
-                    level: .warning,
-                    "Center AF/AE reset failed: \(error.localizedDescription)"
-                )
+                lockedDev.isSubjectAreaChangeMonitoringEnabled = false
             }
         }
     }
@@ -1042,43 +1220,54 @@ final class CameraSessionManager: NSObject, ObservableObject {
         }
         sessionQueue.async { [weak self] in
             guard let self, let dev = self.videoDevice else { return }
-            do {
-                try dev.lockForConfiguration()
-                defer { dev.unlockForConfiguration() }
-
-                let supportsCustomTv = dev.isExposureModeSupported(.custom)
-                let usesHardwareBias = (self.activeShutterModeUnsafe == .auto) || !supportsCustomTv
-                if usesHardwareBias {
-                    // On devices without `.custom` exposure (e.g. iPhone XS Max DualCamera), Shutter Priority
-                    // runs in continuousAutoExposure — EV bias MUST still be applied directly to hardware!
-                    if !lockedNow && dev.exposureMode != .continuousAutoExposure && dev.isExposureModeSupported(.continuousAutoExposure) {
-                        dev.exposureMode = .continuousAutoExposure
+            Self.withLockedDevice(dev, actionLabel: String(format: "EV bias %+.1f", clamped)) { lockedDev in
+                let supportsCustomTv = lockedDev.isExposureModeSupported(.custom) && !self.hardwareCustomExposureBlockedUnsafe
+                if self.activeShutterModeUnsafe == .auto || !supportsCustomTv {
+                    // In Auto mode or on devices without custom Tv, apply EV bias directly to hardware AE.
+                    if !lockedNow && lockedDev.exposureMode != .continuousAutoExposure {
+                        Self.applySafeExposureMode(device: lockedDev, mode: .continuousAutoExposure)
                     }
-                    let hwBias = min(max(clamped, dev.minExposureTargetBias), dev.maxExposureTargetBias)
-                    dev.setExposureTargetBias(hwBias, completionHandler: nil)
+                    Self.applySafeExposureTargetBias(device: lockedDev, bias: clamped)
+                } else if self.nativeShutterPriorityActiveUnsafe {
+                    // iOS 27+ native Shutter Priority: hardware exposureTargetBias directly adjusts
+                    // auto-ISO & variable lens aperture while keeping shutter duration locked.
+                    Self.applySafeExposureTargetBias(device: lockedDev, bias: clamped)
                 } else if let targetSec = self.activeShutterModeUnsafe.targetDurationSeconds {
-                    // Immediate responsive ISO/duration step when hardware Custom Tv mode is active
+                    // Immediate responsive ISO/duration step when classic manual Tv mode is active
                     let deltaEV = Double(clamped - previous)
                     if abs(deltaEV) > 0.01 {
-                        let minISO = dev.activeFormat.minISO
-                        let maxISO = dev.activeFormat.maxISO
-                        let minDur = max(CMTimeGetSeconds(dev.activeFormat.minExposureDuration), 1e-6)
-                        let maxDur = max(CMTimeGetSeconds(dev.activeFormat.maxExposureDuration), minDur)
+                        let minISO = lockedDev.activeFormat.minISO
+                        let maxISO = lockedDev.activeFormat.maxISO
+                        let minDur = max(CMTimeGetSeconds(lockedDev.activeFormat.minExposureDuration), 1e-6)
+                        let maxDur = max(CMTimeGetSeconds(lockedDev.activeFormat.maxExposureDuration), minDur)
                         let clampedTargetDur = min(max(targetSec, minDur), maxDur)
-                        let curDur = max(CMTimeGetSeconds(dev.exposureDuration), minDur)
-                        let curISO = max(dev.iso, minISO)
+                        let rawCurDur = CMTimeGetSeconds(lockedDev.exposureDuration)
+                        let curDur = (rawCurDur.isFinite && rawCurDur > 0) ? max(rawCurDur, minDur) : minDur
+                        let rawCurISO = lockedDev.iso
+                        let curISO = (rawCurISO.isFinite && rawCurISO > 0) ? max(rawCurISO, minISO) : minISO
                         let factor = pow(2.0, deltaEV)
-                        let nextISO = min(max(Float(Double(curISO) * factor), minISO), maxISO)
+                        let rawNextISO = Float(Double(curISO) * factor)
+                        let nextISO = min(max(rawNextISO.isFinite ? rawNextISO : minISO, minISO), maxISO)
                         let nextDur = self.needsVirtualNDUnsafe ? min(max(curDur * factor, minDur), clampedTargetDur) : clampedTargetDur
-                        Self.applySafeCustomExposure(device: dev, targetSeconds: nextDur, targetISO: nextISO)
+                        let outcome = Self.applySafeCustomExposure(
+                            device: lockedDev,
+                            targetSeconds: nextDur,
+                            targetISO: nextISO,
+                            preferNativeShutterPriority: false
+                        )
+                        if case .failedObjCException(let reason) = outcome {
+                            self.hardwareCustomExposureBlockedUnsafe = true
+                            self.nativeShutterPriorityActiveUnsafe = false
+                            LaunchDiagnosticsLogger.shared.log(
+                                category: "Camera",
+                                level: .warning,
+                                "EV bias custom Tv caught ObjC exception — latching safe AE fallback: \(reason)"
+                            )
+                            Self.applySafeExposureMode(device: lockedDev, mode: .continuousAutoExposure)
+                            Self.applySafeExposureTargetBias(device: lockedDev, bias: clamped)
+                        }
                     }
                 }
-            } catch {
-                LaunchDiagnosticsLogger.shared.log(
-                    category: "Camera",
-                    level: .warning,
-                    String(format: "Failed to apply EV bias %+.1f: %@", clamped, error.localizedDescription)
-                )
             }
         }
     }
@@ -1394,7 +1583,58 @@ final class CameraSessionManager: NSObject, ObservableObject {
                         currentEV
                     )
                 )
-                output.capturePhoto(with: settings, delegate: self)
+                do {
+                    try PlataObjCExceptionGuard.perform {
+                        output.capturePhoto(with: settings, delegate: self)
+                    }
+                } catch {
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "Camera",
+                        level: .warning,
+                        "capturePhoto(#\(id), raw=\(selectedRawFormat != nil)) caught ObjC exception: \(error.localizedDescription)"
+                    )
+                    if selectedRawFormat != nil {
+                        // Retry once with clean processed settings so RAW format transition never crashes or drops the shot.
+                        let fallbackSettings = AVCapturePhotoSettings()
+                        fallbackSettings.photoQualityPrioritization = .speed
+                        if supportedModes.contains(appliedFlashMode) {
+                            fallbackSettings.flashMode = appliedFlashMode
+                        }
+                        if #available(iOS 18.0, *), suppressSystemSound, output.isShutterSoundSuppressionSupported {
+                            fallbackSettings.isShutterSoundSuppressionEnabled = true
+                        }
+                        let fallbackID = fallbackSettings.uniqueID
+                        let fallbackPending = PendingPhotoCapture(
+                            isRaw: false,
+                            isProRaw: false,
+                            iso: liveISO,
+                            pipelineTag: "OPTICAL-SAFE",
+                            fallbackReason: "RAW 管道硬件冲突，本帧自动安全切回标准光学",
+                            continuation: continuation
+                        )
+                        self.pendingLock.withLock {
+                            self.pendingCaptures.removeValue(forKey: id)
+                            self.pendingCaptures[fallbackID] = fallbackPending
+                        }
+                        self.sessionQueue.asyncAfter(deadline: .now() + 45) { [weak self] in
+                            self?.finishPhoto(fallbackID, nil)
+                        }
+                        do {
+                            try PlataObjCExceptionGuard.perform {
+                                output.capturePhoto(with: fallbackSettings, delegate: self)
+                            }
+                        } catch {
+                            LaunchDiagnosticsLogger.shared.log(
+                                category: "Camera",
+                                level: .error,
+                                "capturePhoto fallback(#\(fallbackID)) caught ObjC exception: \(error.localizedDescription)"
+                            )
+                            self.finishPhoto(fallbackID, nil)
+                        }
+                    } else {
+                        self.finishPhoto(id, nil)
+                    }
+                }
             }
         }
         #endif
@@ -1422,7 +1662,10 @@ final class CameraSessionManager: NSObject, ObservableObject {
             }
 
             captureSession.beginConfiguration()
-            captureSession.sessionPreset = ProcessInfo.processInfo.isiOSAppOnMac ? .hd1280x720 : .photo
+            let desiredPreset: AVCaptureSession.Preset = ProcessInfo.processInfo.isiOSAppOnMac ? .hd1280x720 : .photo
+            if captureSession.canSetSessionPreset(desiredPreset) {
+                captureSession.sessionPreset = desiredPreset
+            }
 
             // True Multi-Camera Virtual Device Discovery (v2.7.0):
             // Prefer Triple -> DualWide -> Dual -> Wide so sliding the focal wheel seamlessly switches real physical lenses!
@@ -1457,13 +1700,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
             // Build exact hardware-calibrated Native & Classic adaptive focal stops from virtual switchover zoom factors
             let (builtNative, builtClassic, wideZoomFactor, lensSummary) = Self.buildAdaptiveFocalStops(for: device)
-            do {
-                try device.lockForConfiguration()
-                let initZoom = min(max(wideZoomFactor, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
-                device.videoZoomFactor = initZoom
-                device.unlockForConfiguration()
-            } catch {
-                // Keep default zoom if lock fails
+            Self.withLockedDevice(device, actionLabel: "initial zoom setup") { lockedDev in
+                let initZoom = min(max(wideZoomFactor, lockedDev.minAvailableVideoZoomFactor), lockedDev.maxAvailableVideoZoomFactor)
+                lockedDev.videoZoomFactor = initZoom
             }
 
             vOut.videoSettings = [
@@ -1722,44 +1961,54 @@ final class CameraSessionManager: NSObject, ObservableObject {
         device: AVCaptureDevice
     ) {
         guard captureSession.supportsControls else { return }
-        captureSession.beginConfiguration()
-        for existing in captureSession.controls {
-            captureSession.removeControl(existing)
-        }
-
-        let stockTitles = Self.hardwareFilmStockTitles
-        let filmPicker = AVCaptureIndexPicker("Film Stock", symbolName: "film", localizedIndexTitles: stockTitles)
-        filmPicker.setActionQueue(DispatchQueue.main) { [weak self] index in
-            Task { @MainActor [weak self] in
-                guard let self, !self.quickSnapCaptureActive else { return }
-                HapticEngine.shared.filmLoadConfirm()
-                SoundEngine.shared.playFilmLoad()
-                self.onHardwareFilmIndexSelected?(index)
-            }
-        }
-        if captureSession.canAddControl(filmPicker) {
-            captureSession.addControl(filmPicker)
-        }
-
-        let minEV = max(device.minExposureTargetBias, -2.0)
-        let maxEV = min(device.maxExposureTargetBias, 2.0)
-        if maxEV > minEV {
-            let evSlider = AVCaptureSlider("Exposure EV", symbolName: "plusminus", in: minEV...maxEV)
-            evSlider.setActionQueue(DispatchQueue.main) { [weak self] value in
-                Task { @MainActor [weak self] in
-                    guard let self, !self.quickSnapCaptureActive else { return }
-                    let snapped = ((value * 3.0).rounded() / 3.0)
-                    self.setExposureBias(snapped)
+        do {
+            try PlataObjCExceptionGuard.perform {
+                captureSession.beginConfiguration()
+                defer { captureSession.commitConfiguration() }
+                for existing in captureSession.controls {
+                    captureSession.removeControl(existing)
                 }
-            }
-            if captureSession.canAddControl(evSlider) {
-                captureSession.addControl(evSlider)
-            }
-        }
 
-        captureSession.setControlsDelegate(self, queue: DispatchQueue.main)
-        captureSession.commitConfiguration()
-        LaunchDiagnosticsLogger.shared.log(category: "Camera", "Attached iOS 18+ hardware Camera Control (Film Picker + EV Slider)")
+                let stockTitles = Self.hardwareFilmStockTitles
+                let filmPicker = AVCaptureIndexPicker("Film Stock", symbolName: "film", localizedIndexTitles: stockTitles)
+                filmPicker.setActionQueue(DispatchQueue.main) { [weak self] index in
+                    Task { @MainActor [weak self] in
+                        guard let self, !self.quickSnapCaptureActive else { return }
+                        HapticEngine.shared.filmLoadConfirm()
+                        SoundEngine.shared.playFilmLoad()
+                        self.onHardwareFilmIndexSelected?(index)
+                    }
+                }
+                if captureSession.canAddControl(filmPicker) {
+                    captureSession.addControl(filmPicker)
+                }
+
+                let minEV = max(device.minExposureTargetBias, -2.0)
+                let maxEV = min(device.maxExposureTargetBias, 2.0)
+                if minEV.isFinite, maxEV.isFinite, maxEV > minEV {
+                    let evSlider = AVCaptureSlider("Exposure EV", symbolName: "plusminus", in: minEV...maxEV)
+                    evSlider.setActionQueue(DispatchQueue.main) { [weak self] value in
+                        Task { @MainActor [weak self] in
+                            guard let self, !self.quickSnapCaptureActive else { return }
+                            let snapped = ((value * 3.0).rounded() / 3.0)
+                            self.setExposureBias(snapped)
+                        }
+                    }
+                    if captureSession.canAddControl(evSlider) {
+                        captureSession.addControl(evSlider)
+                    }
+                }
+
+                captureSession.setControlsDelegate(self, queue: DispatchQueue.main)
+            }
+            LaunchDiagnosticsLogger.shared.log(category: "Camera", "Attached iOS 18+ hardware Camera Control (Film Picker + EV Slider)")
+        } catch {
+            LaunchDiagnosticsLogger.shared.log(
+                category: "Camera",
+                level: .warning,
+                "Hardware Camera Control setup caught ObjC exception: \(error.localizedDescription)"
+            )
+        }
     }
 
     private nonisolated static func avFlashModeLabel(_ mode: AVCaptureDevice.FlashMode) -> String {
@@ -1836,10 +2085,13 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         let now = CFAbsoluteTimeGetCurrent()
 
-        // Live damped auto-ISO metering loop when hardware Shutter Speed Priority (Tv != A) is engaged (6 Hz)
-        // Dispatched safely onto sessionQueue + guarded by `isExposureModeSupported(.custom)` + exact CMTime clamp.
+        // Live damped auto-ISO metering loop when classic manual Shutter Speed Priority (Tv != A) is engaged (6 Hz).
+        // Skipped whenever iOS 27+ native Shutter Priority manages ISO/aperture directly, or if custom exposure
+        // was latched as unsupported/blocked on this device.
         let tvMode = activeShutterModeUnsafe
         if let targetSec = tvMode.targetDurationSeconds,
+           !hardwareCustomExposureBlockedUnsafe,
+           !nativeShutterPriorityActiveUnsafe,
            now - lastTvMeterTimestamp >= 0.16,
            let dev = self.videoDevice,
            dev.isExposureModeSupported(.custom) {
@@ -1852,8 +2104,10 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
                 let minDur = max(CMTimeGetSeconds(dev.activeFormat.minExposureDuration), 1e-6)
                 let maxDur = max(CMTimeGetSeconds(dev.activeFormat.maxExposureDuration), minDur)
                 let clampedTargetDur = min(max(targetSec, minDur), maxDur)
-                let curDur = max(CMTimeGetSeconds(dev.exposureDuration), minDur)
-                let curISO = max(dev.iso, minISO)
+                let rawCurDur = CMTimeGetSeconds(dev.exposureDuration)
+                let curDur = (rawCurDur.isFinite && rawCurDur > 0) ? max(rawCurDur, minDur) : minDur
+                let rawCurISO = dev.iso
+                let curISO = (rawCurISO.isFinite && rawCurISO > 0) ? max(rawCurISO, minISO) : minISO
                 let factor = pow(2.0, Double(max(-1.2, min(1.2, desiredError * 0.45))))
                 let idealISOAtTargetDur = Float(Double(curISO) * (curDur / clampedTargetDur) * factor)
                 let overexposed = tvMode.isMotionBlurStop && (idealISOAtTargetDur < minISO * 0.72)
@@ -1865,10 +2119,39 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
                 sessionQueue.async { [weak self] in
                     guard let self, let liveDev = self.videoDevice,
                           self.activeShutterModeUnsafe == tvMode,
+                          !self.hardwareCustomExposureBlockedUnsafe,
+                          !self.nativeShutterPriorityActiveUnsafe,
                           liveDev.isExposureModeSupported(.custom) else { return }
-                    if (try? liveDev.lockForConfiguration()) != nil {
-                        Self.applySafeCustomExposure(device: liveDev, targetSeconds: nextDur, targetISO: nextISO)
-                        liveDev.unlockForConfiguration()
+                    Self.withLockedDevice(liveDev, actionLabel: "Tv auto-ISO loop") { lockedDev in
+                        let outcome = Self.applySafeCustomExposure(
+                            device: lockedDev,
+                            targetSeconds: nextDur,
+                            targetISO: nextISO,
+                            preferNativeShutterPriority: false
+                        )
+                        switch outcome {
+                        case .appliedNativeShutterPriority:
+                            self.nativeShutterPriorityActiveUnsafe = true
+                            Self.applySafeExposureTargetBias(device: lockedDev, bias: self.targetEVBiasUnsafe)
+                        case .appliedManualDurationAndISO:
+                            break
+                        case .unsupported, .failedObjCException:
+                            if case .failedObjCException(let reason) = outcome {
+                                self.hardwareCustomExposureBlockedUnsafe = true
+                                LaunchDiagnosticsLogger.shared.log(
+                                    category: "Camera",
+                                    level: .warning,
+                                    "Tv metering loop caught ObjC exception — latching safe AE fallback: \(reason)"
+                                )
+                            }
+                            let useVirtualND = tvMode.isMotionBlurStop
+                            self.needsVirtualNDUnsafe = useVirtualND
+                            Self.applySafeExposureMode(device: lockedDev, mode: .continuousAutoExposure)
+                            Self.applySafeExposureTargetBias(device: lockedDev, bias: self.targetEVBiasUnsafe)
+                            Task { @MainActor [weak self] in
+                                self?.isVirtualNDActive = useVirtualND
+                            }
+                        }
                     }
                 }
                 Task { @MainActor [weak self] in
@@ -1888,16 +2171,22 @@ extension CameraSessionManager: AVCaptureVideoDataOutputSampleBufferDelegate {
         let exposureSec: Double?
         let meter: Double?
         if let dev = self.videoDevice {
-            isoVal = Int(dev.iso.rounded())
+            let rawISO = dev.iso
+            isoVal = (rawISO.isFinite && rawISO > 0 && rawISO < Float(Int.max / 2)) ? Int(rawISO.rounded()) : nil
             let sec = CMTimeGetSeconds(dev.exposureDuration)
-            exposureSec = sec > 0 ? sec : nil
-            let illumination = Double(dev.lensAperture * dev.lensAperture) * 100 / (sec * Double(dev.iso))
+            let validSec = sec.isFinite && sec > 1e-6
+            exposureSec = validSec ? sec : nil
+            let aperture = Double(dev.lensAperture)
+            let illumination = (validSec && rawISO.isFinite && rawISO > 0 && aperture.isFinite && aperture > 0)
+                ? (aperture * aperture * 100.0 / (sec * Double(rawISO)))
+                : .nan
             // Quantize at the existing telemetry cadence; never drive SwiftUI at camera-frame speed.
             meter = illumination.isFinite && illumination > 0 ? (log2(illumination) * 8).rounded() / 8 : nil
-            if sec > 0 && sec < 1 {
-                shutterText = "1/\(max(1, Int((1.0 / sec).rounded())))s"
-            } else if sec >= 1 {
-                shutterText = String(format: "%.1fs", sec)
+            if validSec && sec < 1.0 {
+                let denom = min(max(1.0, (1.0 / sec).rounded()), 100_000.0)
+                shutterText = "1/\(Int(denom))s"
+            } else if validSec && sec >= 1.0 {
+                shutterText = String(format: "%.1fs", min(sec, 60.0))
             } else {
                 shutterText = nil
             }
