@@ -394,6 +394,184 @@
     }
 
     /* =====================================================================
+       OFFICIAL FILM SHOWCASE (LOCALE-ADAPTIVE 4K UHD THEATER)
+       ===================================================================== */
+    .btn-film-quiet {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: transparent;
+      border: 1px solid var(--line-strong);
+      padding: 12px 20px;
+      font-size: 13.5px;
+      font-weight: 400;
+      color: var(--ink);
+      cursor: pointer;
+      transition: background-color 180ms var(--ease), color 180ms var(--ease), border-color 180ms var(--ease);
+    }
+
+    .btn-film-quiet:hover {
+      background: var(--paper-soft);
+      border-color: var(--ink);
+    }
+
+    .btn-film-quiet svg {
+      flex-shrink: 0;
+      color: var(--seal);
+    }
+
+    .film-band {
+      padding: 0 0 clamp(52px, 6.5vh, 76px);
+    }
+
+    .film-band > .container {
+      padding-top: clamp(44px, 5.5vh, 64px);
+      border-top: 1px solid var(--line);
+    }
+
+    .film-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: clamp(22px, 3vh, 32px);
+      flex-wrap: wrap;
+    }
+
+    .film-head-copy {
+      max-width: 620px;
+    }
+
+    .film-head-copy .chapter-heading {
+      margin-bottom: 8px;
+    }
+
+    .film-head-copy .chapter-sub {
+      margin: 0;
+    }
+
+    .film-frame {
+      background: var(--paper-card);
+      padding: clamp(10px, 1.4vw, 18px);
+      border: 1px solid var(--line);
+      box-shadow: 0 24px 64px rgba(24, 24, 23, 0.07);
+    }
+
+    .film-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #0B0B0B;
+      overflow: hidden;
+    }
+
+    .film-video {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #0B0B0B;
+    }
+
+    .film-play-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: radial-gradient(circle at center, rgba(12, 12, 12, 0.18) 0%, rgba(12, 12, 12, 0.42) 100%);
+      border: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      color: var(--white);
+      transition: opacity 260ms var(--ease), background 260ms var(--ease);
+    }
+
+    .film-play-overlay:hover {
+      background: radial-gradient(circle at center, rgba(12, 12, 12, 0.10) 0%, rgba(12, 12, 12, 0.34) 100%);
+    }
+
+    .film-play-overlay.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .film-play-circle {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(18, 19, 22, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(250, 249, 245, 0.34);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36);
+      transition: transform 220ms var(--ease), background-color 220ms var(--ease), border-color 220ms var(--ease);
+    }
+
+    .film-play-overlay:hover .film-play-circle {
+      transform: scale(1.06);
+      background: rgba(18, 19, 22, 0.88);
+      border-color: rgba(250, 249, 245, 0.65);
+    }
+
+    .film-play-circle svg {
+      margin-inline-start: 3px;
+    }
+
+    .film-play-label {
+      font-size: 12.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(250, 249, 245, 0.92);
+      text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+    }
+
+    .film-meta-bar {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    .film-edition-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--ink-2);
+      font-size: 11.5px;
+      letter-spacing: 0.04em;
+    }
+
+    .film-edition-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--seal);
+    }
+
+    @media (max-width: 640px) {
+      .film-play-circle {
+        width: 54px;
+        height: 54px;
+      }
+      .btn-film-quiet {
+        padding: 11px 16px;
+        font-size: 13px;
+      }
+    }
+
+    /* =====================================================================
        CHAPTER 02 · ETHOS (CORE PHILOSOPHY · COMPACT ICON + SHORT-LINE STRIP)
        ===================================================================== */
     .chapter-band {
@@ -1696,6 +1874,10 @@
             <p class="hero-line" data-i18n="hero_line">纯离线黑白相机，与独立机械暗房。</p>
             <div class="hero-actions">
               <button id="openDlHero" class="btn-ink" type="button" data-i18n="cta">获取 Ag47</button>
+              <button id="heroFilmBtn" class="btn-film-quiet" type="button">
+                <svg width="11" height="12" viewBox="0 0 11 12" fill="currentColor" aria-hidden="true"><path d="M1 1.2v9.6L10 6 1 1.2z"/></svg>
+                <span data-i18n="hero_film">Watch film · 1:14</span>
+              </button>
               <a href="#ethos" class="link-quiet" data-i18n="hero_read">翻阅画册</a>
             </div>
             <div class="hero-channels" aria-label="Download channels">
@@ -1713,6 +1895,40 @@
             </div>
           </figure>
         </div>
+      </div>
+    </section>
+
+    <!-- 官方品牌短片（按语种自动切换 4K UHD） -->
+    <section id="film" class="chapter-band film-band" aria-labelledby="filmHeading">
+      <div class="container">
+        <div class="film-head">
+          <div class="film-head-copy">
+            <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span data-i18n="film_eyebrow">OFFICIAL FILM  ·  01:14  ·  4K</span></div>
+            <h2 id="filmHeading" class="chapter-heading" data-i18n="film_title">Element 47, in motion.</h2>
+            <p class="chapter-sub" data-i18n="film_sub">Choose your film, shoot with seven optical filters, and print in a quiet offline darkroom.</p>
+          </div>
+        </div>
+
+        <figure class="film-frame">
+          <div class="film-stage">
+            <video id="promoVideo" class="film-video" playsinline preload="none" poster="assets/promo/film-poster-en.jpg">
+              <source id="promoVideoSource" src="/media/promo/ag47-v2.10.1-en-4k.mp4" type="video/mp4" />
+            </video>
+            <button id="filmPlayOverlay" class="film-play-overlay" type="button" data-i18n-label="film_play" aria-label="Play 4K film">
+              <span class="film-play-circle" aria-hidden="true">
+                <svg width="20" height="22" viewBox="0 0 20 22" fill="currentColor"><path d="M2 1.8v18.4L18.5 11 2 1.8z"/></svg>
+              </span>
+              <span class="film-play-label" data-i18n="film_play">Play 4K film</span>
+            </button>
+          </div>
+          <figcaption class="film-meta-bar">
+            <span class="tnum" data-i18n="film_meta">4K UHD · Sound on · Original score</span>
+            <span class="film-edition-pill">
+              <span class="film-edition-dot" aria-hidden="true"></span>
+              <span id="filmEditionBadge">English Edition</span>
+            </span>
+          </figcaption>
+        </figure>
       </div>
     </section>
 
@@ -2316,12 +2532,94 @@
         Object.values(SAMPLE_SRC).forEach((s) => { engine.loadImage(s).catch(() => {}); });
       }
 
+      const PROMO_FILMS = {
+        "zh-Hans": {
+          src: "/media/promo/ag47-v2.10-zh-4k.mp4",
+          poster: "assets/promo/film-poster-zh.jpg",
+          editionKey: "film_edition_zh",
+        },
+        "zh-Hant": {
+          src: "/media/promo/ag47-v2.10-zh-4k.mp4",
+          poster: "assets/promo/film-poster-zh.jpg",
+          editionKey: "film_edition_zh",
+        },
+        en: {
+          src: "/media/promo/ag47-v2.10.1-en-4k.mp4",
+          poster: "assets/promo/film-poster-en.jpg",
+          editionKey: "film_edition_en",
+        },
+      };
+
+      const promoVideo = document.getElementById("promoVideo");
+      const promoVideoSource = document.getElementById("promoVideoSource");
+      const filmPlayOverlay = document.getElementById("filmPlayOverlay");
+      const filmEditionBadge = document.getElementById("filmEditionBadge");
+      const heroFilmBtn = document.getElementById("heroFilmBtn");
+      let activeFilmSrc = "";
+
+      function resolvePromoFilm(localeCode) {
+        return PROMO_FILMS[localeCode] || PROMO_FILMS.en;
+      }
+
+      function syncPromoFilm(localeCode) {
+        if (!promoVideo || !promoVideoSource) return;
+        const spec = resolvePromoFilm(localeCode);
+        if (filmEditionBadge && copy) {
+          filmEditionBadge.textContent = copy[spec.editionKey] || (spec.editionKey === "film_edition_zh" ? "中文版" : "English Edition");
+        }
+        promoVideo.setAttribute("poster", spec.poster);
+        if (activeFilmSrc === spec.src) return;
+
+        const wasPlaying = !promoVideo.paused && !promoVideo.ended;
+        const resumeAt = promoVideo.currentTime || 0;
+        activeFilmSrc = spec.src;
+        promoVideoSource.setAttribute("src", spec.src);
+        promoVideo.load();
+        if (wasPlaying) {
+          promoVideo.addEventListener("loadedmetadata", () => {
+            try {
+              if (resumeAt > 0 && resumeAt < promoVideo.duration) {
+                promoVideo.currentTime = resumeAt;
+              }
+            } catch (_) {}
+            promoVideo.play().catch(() => {});
+          }, { once: true });
+        }
+      }
+
+      function startPromoPlayback() {
+        if (!promoVideo) return;
+        promoVideo.controls = true;
+        if (filmPlayOverlay) filmPlayOverlay.classList.add("is-hidden");
+        promoVideo.play().catch(() => {});
+      }
+
+      if (filmPlayOverlay) {
+        filmPlayOverlay.addEventListener("click", startPromoPlayback);
+      }
+      if (promoVideo) {
+        promoVideo.addEventListener("play", () => {
+          promoVideo.controls = true;
+          if (filmPlayOverlay) filmPlayOverlay.classList.add("is-hidden");
+        });
+        promoVideo.addEventListener("ended", () => {
+          if (filmPlayOverlay) filmPlayOverlay.classList.remove("is-hidden");
+        });
+      }
+      if (heroFilmBtn) {
+        heroFilmBtn.addEventListener("click", () => {
+          const filmSection = document.getElementById("film");
+          if (filmSection) filmSection.scrollIntoView({ behavior: "smooth", block: "center" });
+          startPromoPlayback();
+        });
+      }
+
       async function applyLang(next, persist = false) {
         const request = ++languageRequest;
         let nextCopy = localeFiles.get(next);
         if (!nextCopy) {
           try {
-            const response = await fetch(`locales/${next}.json?v=5`);
+            const response = await fetch(`locales/${next}.json?v=6`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             nextCopy = await response.json();
             localeFiles.set(next, nextCopy);
@@ -2372,6 +2670,7 @@
         if (footerNotesLink) footerNotesLink.setAttribute("href", notesPrefix);
         renderCatalog();
         syncSpecimen(false);
+        syncPromoFilm(lang);
         document.dispatchEvent(new CustomEvent("ag47:locale", { detail: copy }));
       }
 

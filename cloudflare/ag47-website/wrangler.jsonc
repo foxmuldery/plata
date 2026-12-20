@@ -1,9 +1,17 @@
 {
   "name": "ag47-website",
+  "main": "src/index.ts",
   "compatibility_date": "2026-12-10",
   "assets": {
-    "directory": "../../website"
+    "directory": "../../website",
+    "binding": "ASSETS"
   },
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "foxlaoy-media"
+    }
+  ],
   "routes": [
     {
       "pattern": "ag47.foxlaoy.com",
