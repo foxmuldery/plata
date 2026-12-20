@@ -2533,31 +2533,25 @@
       }
 
       const PROMO_FILMS = {
-        "zh-Hans": {
-          src: "/media/promo/ag47-v2.10-zh-4k.mp4",
-          poster: "assets/promo/film-poster-zh.jpg",
-          editionKey: "film_edition_zh",
-        },
-        "zh-Hant": {
-          src: "/media/promo/ag47-v2.10.1-zh-hant-4k.mp4",
-          poster: "assets/promo/film-poster-zh-hant.jpg",
-          editionKey: "film_edition_zh_hant",
-        },
-        ja: {
-          src: "/media/promo/ag47-v2.10.1-ja-4k.mp4",
-          poster: "assets/promo/film-poster-ja.jpg",
-          editionKey: "film_edition_ja",
-        },
-        ko: {
-          src: "/media/promo/ag47-v2.10.1-ko-4k.mp4",
-          poster: "assets/promo/film-poster-ko.jpg",
-          editionKey: "film_edition_ko",
-        },
-        en: {
-          src: "/media/promo/ag47-v2.10.1-en-4k.mp4",
-          poster: "assets/promo/film-poster-en.jpg",
-          editionKey: "film_edition_en",
-        },
+        "zh-Hans": { src: "/media/promo/ag47-v2.10-zh-4k.mp4", poster: "assets/promo/film-poster-zh.jpg" },
+        "zh-Hant": { src: "/media/promo/ag47-v2.10.1-zh-hant-4k.mp4", poster: "assets/promo/film-poster-zh-hant.jpg" },
+        en: { src: "/media/promo/ag47-v2.10.1-en-4k.mp4", poster: "assets/promo/film-poster-en.jpg" },
+        ja: { src: "/media/promo/ag47-v2.10.1-ja-4k.mp4", poster: "assets/promo/film-poster-ja.jpg" },
+        ko: { src: "/media/promo/ag47-v2.10.1-ko-4k.mp4", poster: "assets/promo/film-poster-ko.jpg" },
+        de: { src: "/media/promo/ag47-v2.10.1-de-4k.mp4", poster: "assets/promo/film-poster-de.jpg" },
+        fr: { src: "/media/promo/ag47-v2.10.1-fr-4k.mp4", poster: "assets/promo/film-poster-fr.jpg" },
+        es: { src: "/media/promo/ag47-v2.10.1-es-4k.mp4", poster: "assets/promo/film-poster-es.jpg" },
+        it: { src: "/media/promo/ag47-v2.10.1-it-4k.mp4", poster: "assets/promo/film-poster-it.jpg" },
+        pt: { src: "/media/promo/ag47-v2.10.1-pt-4k.mp4", poster: "assets/promo/film-poster-pt.jpg" },
+        ru: { src: "/media/promo/ag47-v2.10.1-ru-4k.mp4", poster: "assets/promo/film-poster-ru.jpg" },
+        tr: { src: "/media/promo/ag47-v2.10.1-tr-4k.mp4", poster: "assets/promo/film-poster-tr.jpg" },
+        th: { src: "/media/promo/ag47-v2.10.1-th-4k.mp4", poster: "assets/promo/film-poster-th.jpg" },
+        id: { src: "/media/promo/ag47-v2.10.1-id-4k.mp4", poster: "assets/promo/film-poster-id.jpg" },
+        vi: { src: "/media/promo/ag47-v2.10.1-vi-4k.mp4", poster: "assets/promo/film-poster-vi.jpg" },
+        nl: { src: "/media/promo/ag47-v2.10.1-nl-4k.mp4", poster: "assets/promo/film-poster-nl.jpg" },
+        pl: { src: "/media/promo/ag47-v2.10.1-pl-4k.mp4", poster: "assets/promo/film-poster-pl.jpg" },
+        sv: { src: "/media/promo/ag47-v2.10.1-sv-4k.mp4", poster: "assets/promo/film-poster-sv.jpg" },
+        ar: { src: "/media/promo/ag47-v2.10.1-ar-4k.mp4", poster: "assets/promo/film-poster-ar.jpg" },
       };
 
       const promoVideo = document.getElementById("promoVideo");
@@ -2575,7 +2569,7 @@
         if (!promoVideo || !promoVideoSource) return;
         const spec = resolvePromoFilm(localeCode);
         if (filmEditionBadge && copy) {
-          filmEditionBadge.textContent = copy[spec.editionKey] || (spec.editionKey === "film_edition_zh" ? "中文版" : "English Edition");
+          filmEditionBadge.textContent = copy.film_edition_native || copy.film_edition_en || "English Edition · 4K";
         }
         promoVideo.setAttribute("poster", spec.poster);
         if (activeFilmSrc === spec.src) return;
@@ -2629,7 +2623,7 @@
         let nextCopy = localeFiles.get(next);
         if (!nextCopy) {
           try {
-            const response = await fetch(`locales/${next}.json?v=7`);
+            const response = await fetch(`locales/${next}.json?v=8`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             nextCopy = await response.json();
             localeFiles.set(next, nextCopy);
