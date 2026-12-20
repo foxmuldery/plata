@@ -6,6 +6,7 @@ install profiles locally, archive Release, export signed IPA, and upload to Appl
 """
 
 import base64
+import hashlib
 import json
 import os
 import plistlib
@@ -21,8 +22,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from testflight_distribute_internal import make_token, DEFAULT_KEY_ID  # noqa: E402
 
 TEAM_ID = "4V3S2T3VFY"
-DIST_CERT_ID = "9Z2LBC6Y4Z"  # Apple Distribution: zhe yuan (exp 2027-12-08, private key in local Keychain)
-DIST_CERT_SHA1 = "FE92F38B20523BC075BC16A30FE28F62638A4C1F"
+DIST_CERT_ID = "UY2U9K6853"  # Apple Distribution: zhe yuan (exp 2027-11-19, unlocked private key in local Keychain)
+DIST_CERT_SHA1 = "9F856427A7B75C21A39FE6C4901289A54CC2F689"
 APP_GROUP = "group.com.plata.darkroom"
 
 TARGETS = [
@@ -77,12 +78,13 @@ def recreate_profile(token: str, target: dict) -> dict:
         if p["attributes"]["name"] == target["profile_name"] and p["attributes"].get("profileState") == "ACTIVE":
             cand = base64.b64decode(p["attributes"]["profileContent"])
             cinfo = decode_profile_info(cand)
-            if APP_GROUP in cinfo.get("Entitlements", {}).get("com.apple.security.application-groups", []):
+            cert_sha1s = [hashlib.sha1(c).hexdigest().upper() for c in cinfo.get("DeveloperCertificates", [])]
+            if APP_GROUP in cinfo.get("Entitlements", {}).get("com.apple.security.application-groups", []) and DIST_CERT_SHA1 in cert_sha1s:
                 raw, info = cand, cinfo
                 print(f"Reusing active profile {p['id']} ({target['profile_name']}, UUID={info['UUID']})")
                 break
             else:
-                print(f"Deleting outdated profile {p['id']} ({target['profile_name']})...")
+                print(f"Deleting outdated profile {p['id']} ({target['profile_name']}, certs={cert_sha1s})...")
                 api(token, "DELETE", f"/v1/profiles/{p['id']}")
 
     if raw is None:
