@@ -2,6 +2,21 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.39 (Build 82)] - 2026-12-21（`8ba2e20` / `8a0ab53` / `045d071` · Tag `android-v2.9.39-b82` / `android-free-v2.9.39-b82` · Google Play `alpha`）
+
+### 全场景保留焦段/变焦、修复原生焦段滚轮与状态清理，并合入 iOS 27 / iPhone 18 Pro 快门盘 P0 闪退根治代码
+
+- **横竖屏旋转、暗房返回、后台恢复与前后摄切换全场景保留用户焦段/变焦（`8ba2e20` / `8a0ab53`）**
+  - [PlataModels.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/model/PlataModels.kt) 新增 `AdaptiveFocalStop.resolveDetectedStop`，[MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt) 引入 `hasInitializedRearFocal` / `lastRearFocalStopBeforeFront`：仅冷启动默认主摄 1×，此后旋转、进出暗房/装裱室、后台恢复与前后摄切回均保留用户所选焦段。
+  - 修复 `MainActivity.kt` 未将 `focalLengthMode == NATIVE` 焦段表传入取景器滚轮、`reviewQuickSnap()` 进暗房前漏备份 `cameraAspectRatioBeforeEditor`；前后摄切换清除旧 `isAeLocked`/`activeMeteringRect`，横竖屏旋转清空旧 `focusReticleNorm`，并补充 Android 9/10（API < 30）主相机 `SCALER_CROP_REGION` 变焦兼容回退（[Camera2Controller.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/Camera2Controller.kt) / [CameraScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/camera/CameraScreen.kt)）。
+- **同步合入 iOS 27 / iPhone 18 Pro 快门转盘 P0 闪退根治与全量 ObjC 异常防护（`0532d47` / `4533f60` / `bcfb1c6`，经第三方只读复验全线 PASS）**
+  - 新增纯 Objective-C 异常边界 [PlataObjCExceptionGuard.h](file:///Users/tusun/Downloads/plata/PLATA/Engine/PlataObjCExceptionGuard.h) / [PlataObjCExceptionGuard.m](file:///Users/tusun/Downloads/plata/PLATA/Engine/PlataObjCExceptionGuard.m) 与 [PLATA-Bridging-Header.h](file:///Users/tusun/Downloads/plata/PLATA/PLATA-Bridging-Header.h)，全面下沉 `AVCaptureDevice` / `AVCapturePhotoOutput` / `replaceControls` 事务至纯 ObjC `@try/@catch/@finally`，适配 iOS 27 原生快门优先（`autoLensAperture` + 锁 `duration` + `autoISO`）与 `supportsExposureModeCustom` 预检，并以单写者 `ExposureControlState` + 单调 `epoch` / `deviceUniqueID` 门控硬件与 `MainActor` UI 写入；随后续 iOS `1.0.2 (Build 70)` 推出。
+- **验证门禁与三渠道产物（三渠道统一 API 36）**
+  - Android 三风味单测全绿、iOS `PLATATests` **105/105 PASS**（含纯 ObjC 替身测试 3/3）、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Google Play 封闭测试轨（`alpha`）**：`Ag47-v2.9.39-b82-play-release.aab`（`15,950,661 B`，SHA-256 `3c7e09753ec6bd467226c3b3617243775f28262376ed01cfa5d4f71acf8a6477`，`jarsigner -verify` 与 16 KB ELF `0x4000` 全通过），Edit `10535667047609076180` 以 `status = completed` 提交。
+  - **Android 收费正式轨 `v2.9.39 (Build 82)`**（Tag `android-v2.9.39-b82`，GitHub `Latest`）：`Ag47-Android-v2.9.39-Build82.apk`（`16,381,309 B`，SHA-256 `085edacf0502d68ee6dd0c16328da2eff9835225fb4885f66b046de76adb5671`，含 10 档 `.agdelta` 补丁）；官网 `https://ag47.foxlaoy.com/` 同步热更新（含 19 语 4K 宣传片与暗房笔记中心）。
+  - **Android 免费公测轨 `v2.9.39 (Build 82)`**（Tag `android-free-v2.9.39-b82`，`--latest=false`）：`Ag47-Android-free-v2.9.39-Build82.apk`（`16,381,309 B`，SHA-256 `159685a2d58bd7d7d3ce795251b55e2e7d3e0f6b9d8729f0b448a77e324873df`，含 10 档 `.agdelta` 补丁）。
+
 ## [Android v2.9.38 (Build 81)] - 2026-12-20（`17d456b` / `b53c271` · Tag `android-v2.9.38-b81` / `android-free-v2.9.38-b81` · Google Play `alpha`）
 
 ### 修复竖屏取景器卡在 4:3 横框、优化前台恢复方向同步与直装版前台节流更新复查
