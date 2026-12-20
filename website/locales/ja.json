@@ -149,5 +149,8 @@
   "film_play": "4Kフィルムを再生",
   "film_meta": "4K UHD · 音声オン推奨 · オリジナル音楽",
   "film_edition_zh": "中国語版",
-  "film_edition_en": "英語版"
+  "film_edition_en": "英語版",
+  "film_edition_ja": "日本語版",
+  "film_edition_ko": "韓国語版",
+  "film_edition_zh_hant": "繁体字中国語版"
 }

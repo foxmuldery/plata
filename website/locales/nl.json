@@ -149,5 +149,8 @@
   "film_play": "4K-film afspelen",
   "film_meta": "4K UHD · Met geluid · Originele muziek",
   "film_edition_zh": "Chinese versie",
-  "film_edition_en": "Engelse versie"
+  "film_edition_en": "Engelse versie",
+  "film_edition_ja": "Japanse versie",
+  "film_edition_ko": "Koreaanse versie",
+  "film_edition_zh_hant": "Traditioneel Chinese versie"
 }

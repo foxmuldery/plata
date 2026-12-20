@@ -149,5 +149,8 @@
   "film_play": "Spela 4K-film",
   "film_meta": "4K UHD · Med ljud · Originalmusik",
   "film_edition_zh": "Kinesisk version",
-  "film_edition_en": "Engelsk version"
+  "film_edition_en": "Engelsk version",
+  "film_edition_ja": "Japansk version",
+  "film_edition_ko": "Koreansk version",
+  "film_edition_zh_hant": "Traditionell kinesisk version"
 }

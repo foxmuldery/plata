@@ -149,5 +149,8 @@
   "film_play": "เล่นวิดีโอ 4K",
   "film_meta": "4K UHD · เปิดเสียงเพื่อรับชม · ดนตรีประกอบต้นฉบับ",
   "film_edition_zh": "ฉบับภาษาจีน",
-  "film_edition_en": "ฉบับภาษาอังกฤษ"
+  "film_edition_en": "ฉบับภาษาอังกฤษ",
+  "film_edition_ja": "ฉบับภาษาญี่ปุ่น",
+  "film_edition_ko": "ฉบับภาษาเกาหลี",
+  "film_edition_zh_hant": "ฉบับภาษาจีนตัวเต็ม"
 }

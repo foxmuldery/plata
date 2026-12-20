@@ -149,5 +149,8 @@
   "film_play": "Смотреть в 4K",
   "film_meta": "4K UHD · Со звуком · Оригинальная музыка",
   "film_edition_zh": "Китайская версия",
-  "film_edition_en": "Английская версия"
+  "film_edition_en": "Английская версия",
+  "film_edition_ja": "Японская версия",
+  "film_edition_ko": "Корейская версия",
+  "film_edition_zh_hant": "Традиционная китайская версия"
 }

@@ -149,5 +149,8 @@
   "film_play": "Reproducir en 4K",
   "film_meta": "4K UHD · Con sonido · Música original",
   "film_edition_zh": "Edición en chino",
-  "film_edition_en": "Edición en inglés"
+  "film_edition_en": "Edición en inglés",
+  "film_edition_ja": "Edición en japonés",
+  "film_edition_ko": "Edición en coreano",
+  "film_edition_zh_hant": "Edición en chino tradicional"
 }

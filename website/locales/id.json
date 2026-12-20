@@ -149,5 +149,8 @@
   "film_play": "Putar film 4K",
   "film_meta": "4K UHD · Aktifkan suara · Musik orisinal",
   "film_edition_zh": "Edisi Mandarin",
-  "film_edition_en": "Edisi Inggris"
+  "film_edition_en": "Edisi Inggris",
+  "film_edition_ja": "Edisi Jepang",
+  "film_edition_ko": "Edisi Korea",
+  "film_edition_zh_hant": "Edisi Mandarin Tradisional"
 }

@@ -2539,9 +2539,19 @@
           editionKey: "film_edition_zh",
         },
         "zh-Hant": {
-          src: "/media/promo/ag47-v2.10-zh-4k.mp4",
-          poster: "assets/promo/film-poster-zh.jpg",
-          editionKey: "film_edition_zh",
+          src: "/media/promo/ag47-v2.10.1-zh-hant-4k.mp4",
+          poster: "assets/promo/film-poster-zh-hant.jpg",
+          editionKey: "film_edition_zh_hant",
+        },
+        ja: {
+          src: "/media/promo/ag47-v2.10.1-ja-4k.mp4",
+          poster: "assets/promo/film-poster-ja.jpg",
+          editionKey: "film_edition_ja",
+        },
+        ko: {
+          src: "/media/promo/ag47-v2.10.1-ko-4k.mp4",
+          poster: "assets/promo/film-poster-ko.jpg",
+          editionKey: "film_edition_ko",
         },
         en: {
           src: "/media/promo/ag47-v2.10.1-en-4k.mp4",
@@ -2619,7 +2629,7 @@
         let nextCopy = localeFiles.get(next);
         if (!nextCopy) {
           try {
-            const response = await fetch(`locales/${next}.json?v=6`);
+            const response = await fetch(`locales/${next}.json?v=7`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             nextCopy = await response.json();
             localeFiles.set(next, nextCopy);

@@ -149,5 +149,8 @@
   "film_play": "播放 4K 短片",
   "film_meta": "4K 超清 · 建议开启声音 · 原创配乐",
   "film_edition_zh": "中文版",
-  "film_edition_en": "英文版"
+  "film_edition_en": "英文版",
+  "film_edition_ja": "日文版",
+  "film_edition_ko": "韩文版",
+  "film_edition_zh_hant": "繁体中文版"
 }

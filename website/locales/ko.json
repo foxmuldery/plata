@@ -149,5 +149,8 @@
   "film_play": "4K 필름 재생",
   "film_meta": "4K UHD · 사운드 권장 · 오리지널 스코어",
   "film_edition_zh": "중국어판",
-  "film_edition_en": "영어판"
+  "film_edition_en": "영어판",
+  "film_edition_ja": "일본어판",
+  "film_edition_ko": "한국어판",
+  "film_edition_zh_hant": "중국어 번체판"
 }
