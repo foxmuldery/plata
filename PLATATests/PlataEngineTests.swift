@@ -3095,4 +3095,170 @@ extension PlataEngineTests {
             .virtualNDAndAutoExposure
         )
     }
+
+    func testStaleMeteringTicketsRejectedAcrossModeSwitchDeviceSwitchAndEVChange() {
+        var state = CameraSessionManager.ExposureControlState()
+        state.resetForDeviceSwitch(deviceUniqueID: "rear-triple-cam", resetShutterToAuto: true)
+        let manualEpoch = state.setShutterMode(.s1_15)
+
+        let staleTicket = CameraSessionManager.TvMeteringTicket(
+            deviceUniqueID: "rear-triple-cam",
+            shutterMode: .s1_15,
+            epoch: manualEpoch,
+            targetSeconds: 1.0 / 15.0,
+            targetISO: 200,
+            overexposed: true
+        )
+
+        // (1) Positive control: matching ticket is accepted exactly once.
+        var hardwareWrites = 0
+        var ndWrites = 0
+        if state.shouldAcceptMeteringTicket(staleTicket, currentDeviceUniqueID: "rear-triple-cam") {
+            hardwareWrites += 1
+            let res = state.reduceCustomExposureOutcome(.appliedManualDurationAndISO, mode: staleTicket.shutterMode, overexposed: staleTicket.overexposed)
+            if res.virtualNDActive { ndWrites += 1 }
+        }
+        XCTAssertEqual(hardwareWrites, 1)
+        XCTAssertEqual(ndWrites, 1)
+
+        // (2) P1-01 Case A: 1/15 -> A -> 1/15 (same mode returns, epoch bumped) -> old ticket must do 0 writes!
+        _ = state.setShutterMode(.auto)
+        let reenteredEpoch = state.setShutterMode(.s1_15)
+        XCTAssertGreaterThan(reenteredEpoch, manualEpoch)
+        XCTAssertFalse(state.shouldAcceptMeteringTicket(staleTicket, currentDeviceUniqueID: "rear-triple-cam"))
+        XCTAssertFalse(state.needsVirtualND)
+
+        // (3) P1-01 Case B: Rear -> Front -> Rear device switch -> old ticket must do 0 writes!
+        let rearTicketBeforeSwitch = CameraSessionManager.TvMeteringTicket(
+            deviceUniqueID: "rear-triple-cam",
+            shutterMode: .s1_15,
+            epoch: reenteredEpoch,
+            targetSeconds: 1.0 / 15.0,
+            targetISO: 250,
+            overexposed: true
+        )
+        state.resetForDeviceSwitch(deviceUniqueID: "front-wide-cam", resetShutterToAuto: true)
+        XCTAssertFalse(state.shouldAcceptMeteringTicket(rearTicketBeforeSwitch, currentDeviceUniqueID: "front-wide-cam"))
+        state.resetForDeviceSwitch(deviceUniqueID: "rear-triple-cam", resetShutterToAuto: true)
+        let postSwitchEpoch = state.setShutterMode(.s1_15)
+        XCTAssertFalse(state.shouldAcceptMeteringTicket(rearTicketBeforeSwitch, currentDeviceUniqueID: "rear-triple-cam"))
+
+        // (4) P1-01 Case C: EV bias update bumps epoch -> old ticket from before EV change must do 0 writes!
+        let preEVTicket = CameraSessionManager.TvMeteringTicket(
+            deviceUniqueID: "rear-triple-cam",
+            shutterMode: .s1_15,
+            epoch: postSwitchEpoch,
+            targetSeconds: 1.0 / 15.0,
+            targetISO: 320,
+            overexposed: false
+        )
+        let postEVEpoch = state.setEVBias(1.0)
+        XCTAssertGreaterThan(postEVEpoch, postSwitchEpoch)
+        XCTAssertFalse(state.shouldAcceptMeteringTicket(preEVTicket, currentDeviceUniqueID: "rear-triple-cam"))
+
+        // (5) Latest ticket matching current epoch + device + mode is accepted cleanly.
+        let freshTicket = CameraSessionManager.TvMeteringTicket(
+            deviceUniqueID: "rear-triple-cam",
+            shutterMode: .s1_15,
+            epoch: postEVEpoch,
+            targetSeconds: 1.0 / 15.0,
+            targetISO: 640,
+            overexposed: false
+        )
+        XCTAssertTrue(state.shouldAcceptMeteringTicket(freshTicket, currentDeviceUniqueID: "rear-triple-cam"))
+    }
+
+    func testObjCTransactionGuardCommitsExactlyOnceOnMidTransactionExceptionAndRecovers() {
+        var beginCount = 0
+        var commitCount = 0
+
+        // P1-02: Inject an NSException after begin succeeds; commit must run exactly once and error must surface.
+        do {
+            try PlataObjCExceptionGuard.performTransaction(
+                begin: { beginCount += 1 },
+                body: {
+                    NSException(
+                        name: .invalidArgumentException,
+                        reason: "Mid-transaction Camera Control exception",
+                        userInfo: nil
+                    ).raise()
+                },
+                commit: { commitCount += 1 }
+            )
+            XCTFail("Expected performTransaction to throw on mid-transaction NSException")
+        } catch let error as NSError {
+            XCTAssertEqual(error.domain, PlataObjCExceptionErrorDomain)
+            XCTAssertEqual(error.userInfo["NSExceptionName"] as? String, NSExceptionName.invalidArgumentException.rawValue)
+            XCTAssertTrue(error.localizedDescription.contains("Camera Control"))
+        }
+        XCTAssertEqual(beginCount, 1)
+        XCTAssertEqual(commitCount, 1)
+
+        // Subsequent clean transaction must succeed normally (no wedged session state).
+        var bodyRan = false
+        XCTAssertNoThrow(
+            try PlataObjCExceptionGuard.performTransaction(
+                begin: { beginCount += 1 },
+                body: { bodyRan = true },
+                commit: { commitCount += 1 }
+            )
+        )
+        XCTAssertTrue(bodyRan)
+        XCTAssertEqual(beginCount, 2)
+        XCTAssertEqual(commitCount, 2)
+    }
+
+    func testUnifiedExposureOutcomeReducerStopsSoftwareLoopOnNativeAndFallsBackOnUnsupportedOrException() {
+        // P2-01 Case A: When EV or 6Hz path receives .appliedNativeShutterPriority, software loop stops immediately.
+        var nativeState = CameraSessionManager.ExposureControlState()
+        nativeState.resetForDeviceSwitch(deviceUniqueID: "rear-triple-cam", resetShutterToAuto: true)
+        let ep1 = nativeState.setShutterMode(.s1_250)
+        let nativeRes = nativeState.reduceCustomExposureOutcome(.appliedNativeShutterPriority, mode: .s1_250, overexposed: false)
+        XCTAssertTrue(nativeState.nativeShutterPriorityActive)
+        XCTAssertFalse(nativeRes.shouldApplyContinuousAutoExposure)
+        XCTAssertTrue(nativeRes.shouldApplyExposureTargetBias)
+        let ticket = CameraSessionManager.TvMeteringTicket(
+            deviceUniqueID: "rear-triple-cam",
+            shutterMode: .s1_250,
+            epoch: ep1,
+            targetSeconds: 1.0 / 250.0,
+            targetISO: 400,
+            overexposed: false
+        )
+        XCTAssertFalse(nativeState.shouldAcceptMeteringTicket(ticket, currentDeviceUniqueID: "rear-triple-cam"))
+
+        // P2-01 Case B: .unsupported immediately falls back to continuous AE + EV bias + Virtual ND for slow stops.
+        var unsupportedState = CameraSessionManager.ExposureControlState()
+        unsupportedState.resetForDeviceSwitch(deviceUniqueID: "rear-triple-cam", resetShutterToAuto: true)
+        _ = unsupportedState.setShutterMode(.s1_15)
+        let unsupportedRes = unsupportedState.reduceCustomExposureOutcome(.unsupported, mode: .s1_15, overexposed: false)
+        XCTAssertFalse(unsupportedState.nativeShutterPriorityActive)
+        XCTAssertFalse(unsupportedState.hardwareCustomExposureBlocked)
+        XCTAssertTrue(unsupportedRes.shouldApplyContinuousAutoExposure)
+        XCTAssertTrue(unsupportedRes.shouldApplyExposureTargetBias)
+        XCTAssertTrue(unsupportedRes.virtualNDActive)
+        XCTAssertTrue(unsupportedState.needsVirtualND)
+        XCTAssertTrue(unsupportedRes.shouldLogUnsupportedInfo)
+
+        // P2-01 Case C: .failedObjCException latches hardwareCustomExposureBlocked and forces fallback.
+        var blockedState = CameraSessionManager.ExposureControlState()
+        blockedState.resetForDeviceSwitch(deviceUniqueID: "rear-triple-cam", resetShutterToAuto: true)
+        let epBlocked = blockedState.setShutterMode(.s1_4)
+        let exRes = blockedState.reduceCustomExposureOutcome(.failedObjCException("NSInvalidArgumentException"), mode: .s1_4, overexposed: false)
+        XCTAssertTrue(blockedState.hardwareCustomExposureBlocked)
+        XCTAssertFalse(blockedState.nativeShutterPriorityActive)
+        XCTAssertTrue(exRes.shouldApplyContinuousAutoExposure)
+        XCTAssertTrue(exRes.shouldApplyExposureTargetBias)
+        XCTAssertTrue(exRes.virtualNDActive)
+        XCTAssertEqual(exRes.exceptionWarningReason, "NSInvalidArgumentException")
+        let blockedTicket = CameraSessionManager.TvMeteringTicket(
+            deviceUniqueID: "rear-triple-cam",
+            shutterMode: .s1_4,
+            epoch: epBlocked,
+            targetSeconds: 0.25,
+            targetISO: 100,
+            overexposed: false
+        )
+        XCTAssertFalse(blockedState.shouldAcceptMeteringTicket(blockedTicket, currentDeviceUniqueID: "rear-triple-cam"))
+    }
 }
