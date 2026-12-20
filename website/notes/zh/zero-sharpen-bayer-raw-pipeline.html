@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Bayer RAW 零锐化与去白边原理：Ag47 如何关掉手机计算摄影乱改 | Ag47</title>
+  <meta name="description" content="拆解 Ag47 真实底层的反锐化管线：高速单刻快门、CIRAWFilter 零锐化线性解码、以及面向非 RAW 与导入照片的线性域双边去白边和光学 MTF 滚降。" />
+  <meta name="keywords" content="Bayer RAW相机,零锐化解码,去除手机锐化白边,反计算摄影App,线性光域去白边,Ag47" />
+  <meta name="theme-color" content="#F4F3EE" />
+  <link rel="canonical" href="https://ag47.foxlaoy.com/notes/zh/zero-sharpen-bayer-raw-pipeline.html" />
+  <link rel="alternate" hreflang="en" href="https://ag47.foxlaoy.com/notes/zero-sharpen-bayer-raw-pipeline.html" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://ag47.foxlaoy.com/notes/zh/zero-sharpen-bayer-raw-pipeline.html" />
+  <link rel="alternate" hreflang="x-default" href="https://ag47.foxlaoy.com/notes/zero-sharpen-bayer-raw-pipeline.html" />
+  <meta property="og:site_name" content="Ag47" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="关掉手机的擅自修改：Ag47 如何从 Bayer RAW 到双边去白边把真实感还给你" />
+  <meta property="og:description" content="拆解 Ag47 真实底层的反锐化管线：高速单刻快门、CIRAWFilter 零锐化线性解码、以及面向非 RAW 与导入照片的线性域双边去白边和光学 MTF 滚降。" />
+  <meta property="og:url" content="https://ag47.foxlaoy.com/notes/zh/zero-sharpen-bayer-raw-pipeline.html" />
+  <meta property="og:image" content="https://ag47.foxlaoy.com/assets/cards-v2/hero_c22_02_carrier.jpg" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="article:published_time" content="2026-12-20" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="关掉手机的擅自修改：Ag47 如何从 Bayer RAW 到双边去白边把真实感还给你" />
+  <meta name="twitter:description" content="拆解 Ag47 真实底层的反锐化管线：高速单刻快门、CIRAWFilter 零锐化线性解码、以及面向非 RAW 与导入照片的线性域双边去白边和光学 MTF 滚降。" />
+  <meta name="twitter:image" content="https://ag47.foxlaoy.com/assets/cards-v2/hero_c22_02_carrier.jpg" />
+  <link rel="icon" type="image/png" href="../../assets/ag47-logo.png" />
+  <link rel="apple-touch-icon" href="../../assets/ag47-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400&family=Noto+Sans+SC:wght@300;400;500&family=Noto+Serif+SC:wght@300;400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../notes.css" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "headline": "关掉手机的擅自修改：Ag47 如何从 Bayer RAW 到双边去白边把真实感还给你",
+      "description": "拆解 Ag47 真实底层的反锐化管线：高速单刻快门、CIRAWFilter 零锐化线性解码、以及面向非 RAW 与导入照片的线性域双边去白边和光学 MTF 滚降。",
+      "image": [
+        "https://ag47.foxlaoy.com/assets/cards-v2/hero_c22_02_carrier.jpg"
+      ],
+      "datePublished": "2026-12-20",
+      "dateModified": "2026-12-20",
+      "inLanguage": "zh-Hans",
+      "author": {
+        "@type": "Organization",
+        "name": "Ag47",
+        "url": "https://ag47.foxlaoy.com/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Ag47",
+        "url": "https://ag47.foxlaoy.com/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://ag47.foxlaoy.com/assets/ag47-logo.png"
+        }
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://ag47.foxlaoy.com/notes/zh/zero-sharpen-bayer-raw-pipeline.html"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Ag47",
+          "item": "https://ag47.foxlaoy.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "暗房笔记",
+          "item": "https://ag47.foxlaoy.com/notes/zh/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "关掉手机的擅自修改：Ag47 如何从 Bayer RAW 到双边去白边把真实感还给你",
+          "item": "https://ag47.foxlaoy.com/notes/zh/zero-sharpen-bayer-raw-pipeline.html"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "开启 Bayer RAW 会不会导致连拍卡顿？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "不会。Ag47 会在毫秒级取出原始字节后转交后台队列解码，并内置连拍与温控护稳机制，街头抓拍依然干脆利落。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "如果是以前用手机系统相机拍的旧照片，导入 Ag47 暗房还能去锐化味吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "可以。导入的照片同样会经过线性域双向过冲白边钳制与 1–2 像素保边 MTF 滚降，再进入光谱响应、H&D 曲线与银盐颗粒管线，能明显化开系统相机的生硬白边。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "iOS 版和 Android 版的成像原理一致吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "一致。iOS（Metal）与 Android（OpenGL ES）共享同一套线性 sRGB 工作域、81 波段光谱模型、H&D 特征曲线与银盐颗粒形态参数。"
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../../?lang=zh-Hans">
+        <img class="brand-logo" src="../../assets/ag47-logo.png" alt="Ag47" width="26" height="26" />
+        <span>Ag47</span>
+      </a>
+      <nav class="nav-actions" aria-label="Navigation">
+        <a href="../../?lang=zh-Hans">主页</a>
+        <a href="./">全部笔记</a>
+        <a class="lang-switch" href="../zero-sharpen-bayer-raw-pipeline.html" hreflang="en">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <nav class="crumb" aria-label="Breadcrumb">
+      <a href="../../?lang=zh-Hans">Ag47</a>
+      <span aria-hidden="true">/</span>
+      <a href="./">暗房笔记</a>
+      <span aria-hidden="true">/</span>
+      <span class="tnum">02</span>
+    </nav>
+
+    <article>
+      <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span>暗房笔记 02 · 底层管线</span></div>
+      <h1>关掉手机的擅自修改：Ag47 如何从 Bayer RAW 到双边去白边把真实感还给你</h1>
+      <p class="lead">嘴上说「反锐化」很容易，但想真正拦住现代手机在后台塞进来的局部提亮、边缘锐化和 AI 涂抹，必须在两道关卡上动手：一是光线离开传感器的那一刻，二是颗粒合成之前的线性光处理阶段。</p>
+      <div class="meta-line tnum">
+        <span>发布于 2026-12-20</span>
+        <span>约 7 分钟</span>
+        <span>纯离线光学黑白摄影 · Ag47</span>
+      </div>
+
+      <figure class="plate-figure">
+        <img src="../../assets/cards-v2/hero_c22_02_carrier.jpg" alt="关掉手机的擅自修改：Ag47 如何从 Bayer RAW 到双边去白边把真实感还给你" loading="eager" />
+        <figcaption>烈日街头的真实地面质感与清晰投影，无锐化白边，也无强行提亮。Ag47 STREET 400 / Y2 呈现。</figcaption>
+      </figure>
+
+<h2>第一关：在多帧合成接管之前，把当下这一刻抓下来</h2>
+<p>用手机扫街，最毁体验的两件事是快门迟滞和多帧合成改图。在 Ag47 的原生相机采集链路里，快门优先级显式锁定为高速响应（<code>photoQualityPrioritization = .speed</code>），把单次快门延迟压在约 50 到 100 毫秒，不为了叠多帧而在街头卡顿一秒多。</p>
+<p>只要当前镜头和光线条件允许（自动 RAW 模式下 ISO 1200 以下，或手动指定 Bayer RAW / ProRAW），Ag47 会直接向硬件请求未经系统二次美化的原始 RAW DNG 数据，同时保留温控、内存与连拍护稳策略，避免连拍卡死。</p>
+
+<div class="spec-box">
+  <div class="spec-box-title">第二关：零锐化线性 DNG 解码（Ag47 引擎真实参数）</div>
+  <p>拿到 RAW 只走了一半。系统自带的 RAW 解码器默认依然会悄悄叠回局部色调映射、锐化和暗部提亮。Ag47 在 Core Image 线性解码阶段把这些干预项全部显式归零：</p>
+  <ul>
+    <li><code>localToneMapAmount = 0.0</code> — 关闭局部 HDR 映射，避免暗部被拉灰、明暗交界起晕。</li>
+    <li><code>sharpnessAmount = 0.0</code> 与 <code>detailAmount = 0.0</code> — 彻底关掉数码边缘锐化与人为硬朗感。</li>
+    <li><code>boostAmount = 0.0</code> 与 <code>boostShadowAmount = 0.0</code> — 拒绝强行提亮暗部，保住深沉黑位。</li>
+    <li>ISO 1200 以下锁定 <code>luminanceNoiseReductionAmount = 0.0</code> — 留住传感器真实光学质感，不把皮肤和石面抹成蜡像。</li>
+    <li>对 ProRAW 偶发的异常 <code>BaselineExposure</code> 高光过曝尖峰做 <code>+1.25 EV</code> 钳制，防止亮窗和云层死白截断。</li>
+  </ul>
+</div>
+
+<h2>第三关：非 RAW 镜头与相册导入照片的「线性域双边去白边」</h2>
+<p>并不是每一次拍摄都能走 Bayer RAW。某些副摄、高感光夜景、极速连拍，或者你从系统相册导入的老照片，送到我们手里时，像素边缘已经烤进了系统相机的锐化白边。</p>
+<p>如果直接往这种照片上糊一层胶片颗粒，底下的数码硬边依然刺眼；如果先加颗粒再调微反差，颗粒本身又会被锐化得生硬扎眼。</p>
+<p>Ag47 在 Metal 着色器的 Stage 3a 专门放置了一道「颗粒前线性域柔化与去过冲」工序，严格在颗粒生成之前运行：</p>
+<ol>
+  <li><strong>双向过冲白边钳制（Bidirectional Overshoot Clamping）：</strong>以物理银盐颗粒直径为尺度采样相邻像素包络 <code>[nMinLin, nMaxLin]</code>，把系统锐化多勾出来的亮白边与死黑边柔和地压回邻域自然亮度范围内。</li>
+  <li><strong>保边 1–2 像素光学 MTF 滚降：</strong>通过双边权重，只削弱 1 到 2 像素宽度的数码振铃锐化，完整保留 3 到 6 像素尺度的真实石肌、织物和皮肤细节。</li>
+  <li><strong>用化学邻接效应取代数码锐化：</strong>清掉假白边后，再以克制的邻接微反差与卡利尔 Q 因子中密度散射恢复通透感，并在暗部低信噪比区间自动收手，绝不放大死黑噪点。</li>
+</ol>
+
+<h2>为什么本地保留全彩原始底片同样重要</h2>
+<p>在 Ag47 里每按一次快门，系统都会在手机本地的底片保险库静默留存一份未损毁的全彩底片。不传云端，也不把照片锁死在某一个不可逆滤镜里。拍的时候只管面对眼前的人和光，回到暗房再慢慢找最耐看的黑白影调。</p>
+
+      <section class="faq-block" aria-labelledby="faq-title">
+        <h2 id="faq-title">常见问题</h2>
+        <div class="faq-item">
+          <h3>开启 Bayer RAW 会不会导致连拍卡顿？</h3>
+          <p>不会。Ag47 会在毫秒级取出原始字节后转交后台队列解码，并内置连拍与温控护稳机制，街头抓拍依然干脆利落。</p>
+        </div>
+        <div class="faq-item">
+          <h3>如果是以前用手机系统相机拍的旧照片，导入 Ag47 暗房还能去锐化味吗？</h3>
+          <p>可以。导入的照片同样会经过线性域双向过冲白边钳制与 1–2 像素保边 MTF 滚降，再进入光谱响应、H&D 曲线与银盐颗粒管线，能明显化开系统相机的生硬白边。</p>
+        </div>
+        <div class="faq-item">
+          <h3>iOS 版和 Android 版的成像原理一致吗？</h3>
+          <p>一致。iOS（Metal）与 Android（OpenGL ES）共享同一套线性 sRGB 工作域、81 波段光谱模型、H&D 特征曲线与银盐颗粒形态参数。</p>
+        </div>
+      </section>
+
+      <aside class="quiet-cta">
+        <div>
+          <p class="quiet-cta-title">亲眼看看反锐化银盐影调</p>
+          <p class="quiet-cta-sub">回到 Ag47 主页，在真实彩色样片上切换 8 卷银盐与 7 枚光学滤镜，或了解 iOS 与 Android 原生客户端。</p>
+        </div>
+        <div class="quiet-cta-links">
+          <a class="btn-ink" href="../../?lang=zh-Hans">回到 Ag47 主页</a>
+          <a class="link-quiet" href="../../?lang=zh-Hans#emulsions">试用在线胶卷工作台</a>
+        </div>
+      </aside>
+
+      <section class="related-block" aria-labelledby="related-title">
+        <h2 id="related-title" class="related-head">继续阅读暗房笔记</h2>
+        <div class="related-list">
+        <a class="related-card" href="why-phone-photos-look-oversharpened.html">
+          <div class="related-num tnum">暗房笔记 01 · 反锐化科普</div>
+          <h3 class="related-title">为什么现在的手机照片越拍越假：拆解过度锐化、多帧 HDR 与 AI 涂抹</h3>
+          <p class="related-desc">为什么手机直出照片总显得生硬、发灰、缺乏临场感？拆解手机相机的多帧 HDR 提亮、边缘锐化白边与 AI 涂抹原理，以及为什么自带黑白滤镜救不回真实感。</p>
+        </a>
+        <a class="related-card" href="real-film-grain-vs-digital-noise.html">
+          <div class="related-num tnum">暗房笔记 03 · 银盐颗粒</div>
+          <h3 class="related-title">胶片颗粒不是往上糊噪点：银盐晶体形态、特征曲线斜率与真实临场感</h3>
+          <p class="related-desc">为什么大多数 App 加的胶片颗粒像糊在屏幕上的雪花？详解真实银盐颗粒的物理规律，以及 Ag47 如何用无网格单形晶格、底片坐标系锁定与板状/立方晶体形态还原颗粒质感。</p>
+        </a>
+        <a class="related-card" href="spectral-sensitivity-and-hd-curve.html">
+          <div class="related-num tnum">暗房笔记 04 · 光谱与曲线</div>
+          <h3 class="related-title">黑白不只是把饱和度拉到零：81 波段光谱感光、光学滤镜与 H&D 曲线如何留住现场光影</h3>
+          <p class="related-desc">为什么直接把彩色照片饱和度拉到零会发闷发灰？解析 81 波段连续光谱感光、7 枚光学玻璃滤镜、H&D 特征曲线与暗房分号相纸化学如何塑造有层次的黑白光影。</p>
+        </a>
+        <a class="related-card" href="unbeautified-photography-and-presence.html">
+          <div class="related-num tnum">暗房笔记 05 · 理念与克制</div>
+          <h3 class="related-title">不美化的照片为什么更耐看：放弃算法讨好，把拍摄和暗房分开</h3>
+          <p class="related-desc">为什么手机自动美化反而抹掉了现场空气与记忆温度？聊聊为什么 Ag47 拒绝 AI 润色，坚持把「拟物快拍」与「独立暗房」分开，把真实感留在本机。</p>
+        </a>
+        </div>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <span>Ag47 · 为安静的黑白而生。</span>
+    <div class="site-footer-links">
+      <a href="../../privacy.html">隐私政策</a>
+      <a href="../../terms.html">服务条款</a>
+      <a href="../../support.html">技术支持</a>
+      <a href="mailto:ag47@foxlaoy.com">ag47@foxlaoy.com</a>
+    </div>
+  </footer>
+</body>
+</html>

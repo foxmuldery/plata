@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>黑白摄影不只是去饱和：81波段光谱响应、光学滤镜与H&D特征曲线科普 | Ag47</title>
+  <meta name="description" content="为什么直接把彩色照片饱和度拉到零会发闷发灰？解析 81 波段连续光谱感光、7 枚光学玻璃滤镜、H&D 特征曲线与暗房分号相纸化学如何塑造有层次的黑白光影。" />
+  <meta name="keywords" content="黑白摄影去饱和发灰,81波段光谱模拟,黑白光学滤镜Y2 O2 R25,H&D特征曲线,分号相纸暗房,Ag47" />
+  <meta name="theme-color" content="#F4F3EE" />
+  <link rel="canonical" href="https://ag47.foxlaoy.com/notes/zh/spectral-sensitivity-and-hd-curve.html" />
+  <link rel="alternate" hreflang="en" href="https://ag47.foxlaoy.com/notes/spectral-sensitivity-and-hd-curve.html" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://ag47.foxlaoy.com/notes/zh/spectral-sensitivity-and-hd-curve.html" />
+  <link rel="alternate" hreflang="x-default" href="https://ag47.foxlaoy.com/notes/spectral-sensitivity-and-hd-curve.html" />
+  <meta property="og:site_name" content="Ag47" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="黑白不只是把饱和度拉到零：81 波段光谱感光、光学滤镜与 H&D 曲线如何留住现场光影" />
+  <meta property="og:description" content="为什么直接把彩色照片饱和度拉到零会发闷发灰？解析 81 波段连续光谱感光、7 枚光学玻璃滤镜、H&D 特征曲线与暗房分号相纸化学如何塑造有层次的黑白光影。" />
+  <meta property="og:url" content="https://ag47.foxlaoy.com/notes/zh/spectral-sensitivity-and-hd-curve.html" />
+  <meta property="og:image" content="https://ag47.foxlaoy.com/assets/cards-v2/g8_c22_18_mat.jpg" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="article:published_time" content="2026-12-20" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="黑白不只是把饱和度拉到零：81 波段光谱感光、光学滤镜与 H&D 曲线如何留住现场光影" />
+  <meta name="twitter:description" content="为什么直接把彩色照片饱和度拉到零会发闷发灰？解析 81 波段连续光谱感光、7 枚光学玻璃滤镜、H&D 特征曲线与暗房分号相纸化学如何塑造有层次的黑白光影。" />
+  <meta name="twitter:image" content="https://ag47.foxlaoy.com/assets/cards-v2/g8_c22_18_mat.jpg" />
+  <link rel="icon" type="image/png" href="../../assets/ag47-logo.png" />
+  <link rel="apple-touch-icon" href="../../assets/ag47-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400&family=Noto+Sans+SC:wght@300;400;500&family=Noto+Serif+SC:wght@300;400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../notes.css" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "headline": "黑白不只是把饱和度拉到零：81 波段光谱感光、光学滤镜与 H&D 曲线如何留住现场光影",
+      "description": "为什么直接把彩色照片饱和度拉到零会发闷发灰？解析 81 波段连续光谱感光、7 枚光学玻璃滤镜、H&D 特征曲线与暗房分号相纸化学如何塑造有层次的黑白光影。",
+      "image": [
+        "https://ag47.foxlaoy.com/assets/cards-v2/g8_c22_18_mat.jpg"
+      ],
+      "datePublished": "2026-12-20",
+      "dateModified": "2026-12-20",
+      "inLanguage": "zh-Hans",
+      "author": {
+        "@type": "Organization",
+        "name": "Ag47",
+        "url": "https://ag47.foxlaoy.com/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Ag47",
+        "url": "https://ag47.foxlaoy.com/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://ag47.foxlaoy.com/assets/ag47-logo.png"
+        }
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://ag47.foxlaoy.com/notes/zh/spectral-sensitivity-and-hd-curve.html"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Ag47",
+          "item": "https://ag47.foxlaoy.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "暗房笔记",
+          "item": "https://ag47.foxlaoy.com/notes/zh/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "黑白不只是把饱和度拉到零：81 波段光谱感光、光学滤镜与 H&D 曲线如何留住现场光影",
+          "item": "https://ag47.foxlaoy.com/notes/zh/spectral-sensitivity-and-hd-curve.html"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "已经拍好的彩色照片，进暗房还能用 Y2 或 R25 这些光学滤镜吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "可以。Ag47 快拍时会静默保留全彩原始底片，从相册导入彩色照片同理，81 波段光谱引擎依然能在暗房里准确区分蓝天、绿叶与暖色物体。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "在 Ag47 暗房里调高光和阴影，跟普通修图软件的 HDR 滑块有什么区别？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "普通 HDR 滑块靠局部强推亮度，很容易在屋檐和人像边缘挤出脏暗边。Ag47 沿着物理特征曲线做分区响应，并支持带边缘亲和保护的线性域局部加减光（Dodge & Burn），明暗过渡自然干净。"
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../../?lang=zh-Hans">
+        <img class="brand-logo" src="../../assets/ag47-logo.png" alt="Ag47" width="26" height="26" />
+        <span>Ag47</span>
+      </a>
+      <nav class="nav-actions" aria-label="Navigation">
+        <a href="../../?lang=zh-Hans">主页</a>
+        <a href="./">全部笔记</a>
+        <a class="lang-switch" href="../spectral-sensitivity-and-hd-curve.html" hreflang="en">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <nav class="crumb" aria-label="Breadcrumb">
+      <a href="../../?lang=zh-Hans">Ag47</a>
+      <span aria-hidden="true">/</span>
+      <a href="./">暗房笔记</a>
+      <span aria-hidden="true">/</span>
+      <span class="tnum">04</span>
+    </nav>
+
+    <article>
+      <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span>暗房笔记 04 · 光谱与曲线</span></div>
+      <h1>黑白不只是把饱和度拉到零：81 波段光谱感光、光学滤镜与 H&D 曲线如何留住现场光影</h1>
+      <p class="lead">把一张晴天街景的饱和度直接拉到零，蓝天、红砖、绿叶和皮肤常常会塌成一片分不清层次的死灰。真正的黑白摄影从不粗暴扔掉颜色，它按不同波长的光线，重新分配明暗权重。</p>
+      <div class="meta-line tnum">
+        <span>发布于 2026-12-20</span>
+        <span>约 7 分钟</span>
+        <span>纯离线光学黑白摄影 · Ag47</span>
+      </div>
+
+      <figure class="plate-figure">
+        <img src="../../assets/cards-v2/g8_c22_18_mat.jpg" alt="黑白不只是把饱和度拉到零：81 波段光谱感光、光学滤镜与 H&D 曲线如何留住现场光影" loading="eager" />
+        <figcaption>依托连续光谱响应与 O2 橙色光学滤镜拉开的远山、江面与建筑层次。Ag47 MONO 125 / O2 呈现。</figcaption>
+      </figure>
+
+<h2>为什么直接「去色」会让画面失去立体感</h2>
+<p>数码传感器把光线分成红、绿、蓝三个通道，普通灰度算法只按人眼大致的亮度感知把它们加权平均。这样做出来的亮度图很标准，但蓝天往往发白、红砖和灰路面粘成一块、树叶在阴影里糊成黑团。</p>
+<p>真实的银盐乳剂对 380 nm 到 780 nm 的光谱有着各自鲜明的响应性格：全色片兼顾蓝绿红过渡，正色片对深红几乎无感，红外乳剂则让植物叶绿素亮如积雪，同时把晴空压成深墨。</p>
+
+<h2>81 波段连续光谱积分 × 7 枚光学玻璃滤镜</h2>
+<p>Ag47 不采用粗糙的三通道拍脑袋混色。画面先经精确的 D65 矩阵从 Display P3 统一转换至无损线性 sRGB 工作域，再通过 <strong>81 波段（380–780 nm）连续光谱查找表</strong> 与 7 枚实体光学玻璃的透射率相乘：</p>
+<ul>
+  <li><strong>UV（原色直通）：</strong>不偏不倚，完整呈现每一卷胶片本身的原生光谱性格。</li>
+  <li><strong>Y2（黄镜）：</strong>轻柔吸收蓝天里多余的散射蓝光，让白云自然浮出来，却不显得做作。</li>
+  <li><strong>O2（橙镜）：</strong>进一步压实天空，让日照下的砖石、木纹更有雕刻感，同时柔和过渡肤色小瑕疵。</li>
+  <li><strong>R25（深红镜）：</strong>强力阻隔蓝绿光，把晴朗蓝天压出暴风雨前的深沉黑调，适合强光建筑与极简几何。</li>
+  <li><strong>G11（黄绿镜）：</strong>提亮枝叶层次，给户外人像留住温润沉稳的肤色密度。</li>
+  <li><strong>BM（黑柔）与 ST（四芒星镜）：</strong>在线性光域完成高光光学柔晕与正交衍射星芒，再交由银盐颗粒自然包覆。</li>
+</ul>
+
+<h2>H&amp;D 特征曲线：为什么胶片高光柔和，不会突然死白</h2>
+<p>数码传感器的光电响应近乎一条直线，亮部一旦撞上上限就硬生生截断成一片死白。银盐胶片遵循 S 形的 <strong>H&amp;D（赫特-德里菲尔德）特征曲线</strong>：底部的趾部托住深沉黑位，中段直线稳健拉开中灰影调，顶部的肩部把强光平滑收进纸白里，既亮又不刺眼。</p>
+<p>Ag47 以 18% 五区中灰为锚点，用非对称 Log-Richards 曲线建模，并内置了真实的暗房显影与相纸化学模式：</p>
+<div class="spec-box">
+  <div class="spec-box-title">Ag47 暗房内置的四种化学响应</div>
+  <ul>
+    <li><strong>标准银盐 H&amp;D：</strong>按每卷胶片各自标定的趾部与肩部斜率忠实成像。</li>
+    <li><strong>两浴补偿显影（Two-Bath）：</strong>模拟显影剂在高光区（+0.5 EV 以上）的明胶耗竭效应，稳稳拉回刺眼亮部，同时保持二区到五区中灰零漂移。</li>
+    <li><strong>双盘相纸显影（Two-Tray）：</strong>兼得软调盘的高光柔和过渡与高密度显影盘的深沉黑位。</li>
+    <li><strong>三乳剂分号相纸（Split-Grade）：</strong>像在真实放大机下分别用 00 号软调绿光控制高光、5 号硬调蓝光压实暗部，一软一硬互不打架。</li>
+  </ul>
+</div>
+
+<h2>直接在主页切几卷试试看</h2>
+<p>比起看公式，亲手点两下更直观。你可以回到 <a class="link-quiet" href="../#emulsions">Ag47 主页的胶卷与滤镜工作台</a>，在真实彩色样片上切换 8 卷银盐与 7 枚光学玻璃，按住画面随时对比原始彩色光影。</p>
+
+      <section class="faq-block" aria-labelledby="faq-title">
+        <h2 id="faq-title">常见问题</h2>
+        <div class="faq-item">
+          <h3>已经拍好的彩色照片，进暗房还能用 Y2 或 R25 这些光学滤镜吗？</h3>
+          <p>可以。Ag47 快拍时会静默保留全彩原始底片，从相册导入彩色照片同理，81 波段光谱引擎依然能在暗房里准确区分蓝天、绿叶与暖色物体。</p>
+        </div>
+        <div class="faq-item">
+          <h3>在 Ag47 暗房里调高光和阴影，跟普通修图软件的 HDR 滑块有什么区别？</h3>
+          <p>普通 HDR 滑块靠局部强推亮度，很容易在屋檐和人像边缘挤出脏暗边。Ag47 沿着物理特征曲线做分区响应，并支持带边缘亲和保护的线性域局部加减光（Dodge & Burn），明暗过渡自然干净。</p>
+        </div>
+      </section>
+
+      <aside class="quiet-cta">
+        <div>
+          <p class="quiet-cta-title">亲眼看看反锐化银盐影调</p>
+          <p class="quiet-cta-sub">回到 Ag47 主页，在真实彩色样片上切换 8 卷银盐与 7 枚光学滤镜，或了解 iOS 与 Android 原生客户端。</p>
+        </div>
+        <div class="quiet-cta-links">
+          <a class="btn-ink" href="../../?lang=zh-Hans">回到 Ag47 主页</a>
+          <a class="link-quiet" href="../../?lang=zh-Hans#emulsions">试用在线胶卷工作台</a>
+        </div>
+      </aside>
+
+      <section class="related-block" aria-labelledby="related-title">
+        <h2 id="related-title" class="related-head">继续阅读暗房笔记</h2>
+        <div class="related-list">
+        <a class="related-card" href="why-phone-photos-look-oversharpened.html">
+          <div class="related-num tnum">暗房笔记 01 · 反锐化科普</div>
+          <h3 class="related-title">为什么现在的手机照片越拍越假：拆解过度锐化、多帧 HDR 与 AI 涂抹</h3>
+          <p class="related-desc">为什么手机直出照片总显得生硬、发灰、缺乏临场感？拆解手机相机的多帧 HDR 提亮、边缘锐化白边与 AI 涂抹原理，以及为什么自带黑白滤镜救不回真实感。</p>
+        </a>
+        <a class="related-card" href="zero-sharpen-bayer-raw-pipeline.html">
+          <div class="related-num tnum">暗房笔记 02 · 底层管线</div>
+          <h3 class="related-title">关掉手机的擅自修改：Ag47 如何从 Bayer RAW 到双边去白边把真实感还给你</h3>
+          <p class="related-desc">拆解 Ag47 真实底层的反锐化管线：高速单刻快门、CIRAWFilter 零锐化线性解码、以及面向非 RAW 与导入照片的线性域双边去白边和光学 MTF 滚降。</p>
+        </a>
+        <a class="related-card" href="real-film-grain-vs-digital-noise.html">
+          <div class="related-num tnum">暗房笔记 03 · 银盐颗粒</div>
+          <h3 class="related-title">胶片颗粒不是往上糊噪点：银盐晶体形态、特征曲线斜率与真实临场感</h3>
+          <p class="related-desc">为什么大多数 App 加的胶片颗粒像糊在屏幕上的雪花？详解真实银盐颗粒的物理规律，以及 Ag47 如何用无网格单形晶格、底片坐标系锁定与板状/立方晶体形态还原颗粒质感。</p>
+        </a>
+        <a class="related-card" href="unbeautified-photography-and-presence.html">
+          <div class="related-num tnum">暗房笔记 05 · 理念与克制</div>
+          <h3 class="related-title">不美化的照片为什么更耐看：放弃算法讨好，把拍摄和暗房分开</h3>
+          <p class="related-desc">为什么手机自动美化反而抹掉了现场空气与记忆温度？聊聊为什么 Ag47 拒绝 AI 润色，坚持把「拟物快拍」与「独立暗房」分开，把真实感留在本机。</p>
+        </a>
+        </div>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <span>Ag47 · 为安静的黑白而生。</span>
+    <div class="site-footer-links">
+      <a href="../../privacy.html">隐私政策</a>
+      <a href="../../terms.html">服务条款</a>
+      <a href="../../support.html">技术支持</a>
+      <a href="mailto:ag47@foxlaoy.com">ag47@foxlaoy.com</a>
+    </div>
+  </footer>
+</body>
+</html>

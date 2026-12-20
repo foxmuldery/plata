@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Real Film Grain vs Digital Noise Overlay — Silver-Halide Crystal Physics | Ag47</title>
+  <meta name="description" content="Why cheap film grain filters look like static pasted onto glass, and how Ag47 models real silver-halide grain: negative-locked coordinates, H&D slope coupling, tabular vs cubic crystals, and TPDF dithering." />
+  <meta name="keywords" content="real film grain vs digital noise, silver halide grain simulation, tabular vs cubic film grain, authentic black and white grain, Ag47" />
+  <meta name="theme-color" content="#F4F3EE" />
+  <link rel="canonical" href="https://ag47.foxlaoy.com/notes/real-film-grain-vs-digital-noise.html" />
+  <link rel="alternate" hreflang="en" href="https://ag47.foxlaoy.com/notes/real-film-grain-vs-digital-noise.html" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://ag47.foxlaoy.com/notes/zh/real-film-grain-vs-digital-noise.html" />
+  <link rel="alternate" hreflang="x-default" href="https://ag47.foxlaoy.com/notes/real-film-grain-vs-digital-noise.html" />
+  <meta property="og:site_name" content="Ag47" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Real Film Grain Is Not a Noise Overlay: Crystal Morphology, H&D Slope, and Photographic Presence" />
+  <meta property="og:description" content="Why cheap film grain filters look like static pasted onto glass, and how Ag47 models real silver-halide grain: negative-locked coordinates, H&D slope coupling, tabular vs cubic crystals, and TPDF dithering." />
+  <meta property="og:url" content="https://ag47.foxlaoy.com/notes/real-film-grain-vs-digital-noise.html" />
+  <meta property="og:image" content="https://ag47.foxlaoy.com/assets/cards-v2/g1_c22_13_instant.jpg" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="zh_CN" />
+  <meta property="article:published_time" content="2026-12-20" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Real Film Grain Is Not a Noise Overlay: Crystal Morphology, H&D Slope, and Photographic Presence" />
+  <meta name="twitter:description" content="Why cheap film grain filters look like static pasted onto glass, and how Ag47 models real silver-halide grain: negative-locked coordinates, H&D slope coupling, tabular vs cubic crystals, and TPDF dithering." />
+  <meta name="twitter:image" content="https://ag47.foxlaoy.com/assets/cards-v2/g1_c22_13_instant.jpg" />
+  <link rel="icon" type="image/png" href="../assets/ag47-logo.png" />
+  <link rel="apple-touch-icon" href="../assets/ag47-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400&family=Noto+Sans+SC:wght@300;400;500&family=Noto+Serif+SC:wght@300;400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="notes.css" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "headline": "Real Film Grain Is Not a Noise Overlay: Crystal Morphology, H&D Slope, and Photographic Presence",
+      "description": "Why cheap film grain filters look like static pasted onto glass, and how Ag47 models real silver-halide grain: negative-locked coordinates, H&D slope coupling, tabular vs cubic crystals, and TPDF dithering.",
+      "image": [
+        "https://ag47.foxlaoy.com/assets/cards-v2/g1_c22_13_instant.jpg"
+      ],
+      "datePublished": "2026-12-20",
+      "dateModified": "2026-12-20",
+      "inLanguage": "en",
+      "author": {
+        "@type": "Organization",
+        "name": "Ag47",
+        "url": "https://ag47.foxlaoy.com/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Ag47",
+        "url": "https://ag47.foxlaoy.com/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://ag47.foxlaoy.com/assets/ag47-logo.png"
+        }
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://ag47.foxlaoy.com/notes/real-film-grain-vs-digital-noise.html"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Ag47",
+          "item": "https://ag47.foxlaoy.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Darkroom Notes",
+          "item": "https://ag47.foxlaoy.com/notes/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Real Film Grain Is Not a Noise Overlay: Crystal Morphology, H&D Slope, and Photographic Presence",
+          "item": "https://ag47.foxlaoy.com/notes/real-film-grain-vs-digital-noise.html"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Why does grain look different across Ag47's 8 film stocks?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Each stock defines its own fine crystal scale, clump mix, shadow floor, luminance envelope, Callier scattering factor, and tabular-to-cubic crystal morphology, so MONO 125 stays silky while GRIT 3200 carries documentary bite."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I dial the grain up or down in the darkroom without losing the stock's character?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. The darkroom grain vernier adjusts crystal presence from -5.0 to +5.0 while preserving the stock's underlying exposure coupling and crystal shape."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../?lang=en">
+        <img class="brand-logo" src="../assets/ag47-logo.png" alt="Ag47" width="26" height="26" />
+        <span>Ag47</span>
+      </a>
+      <nav class="nav-actions" aria-label="Navigation">
+        <a href="../?lang=en">Home</a>
+        <a href="./">All Notes</a>
+        <a class="lang-switch" href="zh/real-film-grain-vs-digital-noise.html" hreflang="zh-Hans">中文</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <nav class="crumb" aria-label="Breadcrumb">
+      <a href="../?lang=en">Ag47</a>
+      <span aria-hidden="true">/</span>
+      <a href="./">Darkroom Notes</a>
+      <span aria-hidden="true">/</span>
+      <span class="tnum">03</span>
+    </nav>
+
+    <article>
+      <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span>Note 03 · Silver-Halide Grain</span></div>
+      <h1>Real Film Grain Is Not a Noise Overlay: Crystal Morphology, H&D Slope, and Photographic Presence</h1>
+      <p class="lead">Most people who say they dislike film grain on phone apps are reacting to fake digital noise. A repeating static texture laid uniformly across highlights, shadows, and flat skies never looks like silver; it looks like dust sitting on the screen glass.</p>
+      <div class="meta-line tnum">
+        <span>Published 2026-12-20</span>
+        <span>6 min read</span>
+        <span>Offline Optical Monochrome · Ag47</span>
+      </div>
+
+      <figure class="plate-figure">
+        <img src="../assets/cards-v2/g1_c22_13_instant.jpg" alt="Real Film Grain Is Not a Noise Overlay: Crystal Morphology, H&D Slope, and Photographic Presence" loading="eager" />
+        <figcaption>Organic midtone silver-halide grain anchored to physical negative coordinates, carrying motion and shadow without digital static. Ag47 STREET 400 / Y2.</figcaption>
+      </figure>
+
+<h2>Why typical grain sliders feel pasted on</h2>
+<p>In real black-and-white silver-gelatin film, grain is not an extra layer added after the image is formed. The microscopic clumps of metallic silver <em>are</em> the image. Where very little light hit the negative, few crystals developed. Where bright highlights saturated the emulsion, dense crystals overlapped tightly. Grain is most expressive where the emulsion's response curve climbs steepest in the midtones.</p>
+<p>Generic photo apps skip that physics and blend a screen-space random texture over the finished JPEG. Three giveaways immediately break the illusion:</p>
+<ul>
+  <li><strong>Uniform static everywhere:</strong> Pure white clouds and pitch-black corners receive the exact same speckle as midtone concrete.</li>
+  <li><strong>Square pixel grid alignment:</strong> Basic Cartesian noise repeats subtle horizontal and vertical patterns that become obvious as soon as you zoom in.</li>
+  <li><strong>Color chroma blotches in shadows:</strong> When neutral monochrome prints allow tiny RGB channel drift during compression, dark shadows pick up faint magenta and green speckles.</li>
+</ul>
+
+<h2>How Ag47 builds grain from the negative up</h2>
+<p>Ag47 computes silver-halide crystal density inside Stage 5 of its GPU shader using the physical geometry of the negative and the live slope of the characteristic curve:</p>
+<ol>
+  <li><strong>Zero-Grid Equilateral Simplex Noise:</strong> Instead of square grids, crystals are generated on an equilateral-triangle simplex lattice across rotated multi-octave layers (fine discrete micro-crystals, domain-warped developed silver clumps, and subtle gelatin micro-mottle).</li>
+  <li><strong>Locked to 35mm Negative Coordinates:</strong> Grain coordinates stay anchored to the negative itself. When you zoom in or pan across the darkroom canvas, the silver crystals scale and travel with the subject 1:1, just like inspecting a physical negative under a loupe.</li>
+  <li><strong>Coupled to Actual Local H&amp;D Slope (<code>dY/dEV</code>):</strong> Grain amplitude is driven jointly by the Siedentopf beta-bell density curve and the exact local derivative of the selected film and paper grade. Increasing darkroom contrast naturally intensifies silver presence in the midtones while keeping clean white paper highlights calm.</li>
+  <li><strong>Tabular vs. Cubic Crystal Morphology:</strong> Fine-grain modern emulsions use flat tabular platelet shaping for silky continuous gradations; classic documentary and pushed stocks use faceted cubic shaping with crisper bite and subtle Eberhard adjacency edge accumulation.</li>
+</ol>
+
+<div class="spec-box">
+  <div class="spec-box-title">Clean dark shadows without 8-bit banding</div>
+  <p>On neutral silver stocks, Ag47 enforces exact <code>R == G == B</code> neutrality so 100% of luminance detail goes to clean monochrome structure with zero shadow color blotches. Before final 8-bit output, triangular probability density (TPDF) dithering prevents staircase banding in smooth evening skies and deep shadow gradients.</p>
+</div>
+
+<h2>Texture that lets an imperfect moment breathe</h2>
+<p>When a phone erases every trace of texture with AI smoothing, skin looks airbrushed and walls look synthetic. When genuine, exposure-coupled silver grain carries the light instead, your eye stops hunting for pixel perfection and settles back into the scene itself.</p>
+
+      <section class="faq-block" aria-labelledby="faq-title">
+        <h2 id="faq-title">Frequently Asked Questions</h2>
+        <div class="faq-item">
+          <h3>Why does grain look different across Ag47's 8 film stocks?</h3>
+          <p>Each stock defines its own fine crystal scale, clump mix, shadow floor, luminance envelope, Callier scattering factor, and tabular-to-cubic crystal morphology, so MONO 125 stays silky while GRIT 3200 carries documentary bite.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Can I dial the grain up or down in the darkroom without losing the stock's character?</h3>
+          <p>Yes. The darkroom grain vernier adjusts crystal presence from -5.0 to +5.0 while preserving the stock's underlying exposure coupling and crystal shape.</p>
+        </div>
+      </section>
+
+      <aside class="quiet-cta">
+        <div>
+          <p class="quiet-cta-title">See the silver-halide pipeline yourself</p>
+          <p class="quiet-cta-sub">Return to the Ag47 homepage to test all 8 emulsions and 7 optical filters on real color plates, or explore the native iOS and Android editions.</p>
+        </div>
+        <div class="quiet-cta-links">
+          <a class="btn-ink" href="../?lang=en">Visit Ag47 Home</a>
+          <a class="link-quiet" href="../?lang=en#emulsions">Try the Film Bench</a>
+        </div>
+      </aside>
+
+      <section class="related-block" aria-labelledby="related-title">
+        <h2 id="related-title" class="related-head">Continue Reading</h2>
+        <div class="related-list">
+        <a class="related-card" href="why-phone-photos-look-oversharpened.html">
+          <div class="related-num tnum">Note 01 · Anti-Oversharpening</div>
+          <h3 class="related-title">Why Modern Phone Photos Look Overprocessed: Oversharpening, HDR, and AI Smoothing</h3>
+          <p class="related-desc">Why straight-out-of-camera phone photos look harsh, flat, and artificial: edge sharpening halos, aggressive shadow lifting, multi-frame fusion, and why built-in monochrome filters cannot fix it.</p>
+        </a>
+        <a class="related-card" href="zero-sharpen-bayer-raw-pipeline.html">
+          <div class="related-num tnum">Note 02 · Capture Pipeline</div>
+          <h3 class="related-title">Stopping Your Phone from Editing Behind Your Back: Ag47's Zero-Sharpen RAW and De-Halo Pipeline</h3>
+          <p class="related-desc">Inside Ag47's real camera and GPU pipeline: speed-prioritized single-moment shutter, zero-sharpen CIRAWFilter decoding, and pre-grain bidirectional halo clamping.</p>
+        </a>
+        <a class="related-card" href="spectral-sensitivity-and-hd-curve.html">
+          <div class="related-num tnum">Note 04 · Spectral & Tone Science</div>
+          <h3 class="related-title">Black and White Is Not Zero Saturation: 81-Wavelength Spectral Response, Glass Filters, and H&D Curves</h3>
+          <p class="related-desc">Why desaturating a color photo produces lifeless gray, and how Ag47 models 81-wavelength spectral sensitivity, 7 optical glass filters, H&D characteristic curves, and darkroom paper chemistry.</p>
+        </a>
+        <a class="related-card" href="unbeautified-photography-and-presence.html">
+          <div class="related-num tnum">Note 05 · Philosophy & Craft</div>
+          <h3 class="related-title">Why Unbeautified Photographs Last Longer: Refusing Algorithmic Flattery and Separating Shutter from Darkroom</h3>
+          <p class="related-desc">Why smartphone auto-beautification erases real atmosphere, and why Ag47 separates tactile shooting from an offline #111111 mechanical darkroom so your photos stay honest.</p>
+        </a>
+        </div>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <span>Ag47 · Made for quiet monochrome.</span>
+    <div class="site-footer-links">
+      <a href="../privacy.html">Privacy</a>
+      <a href="../terms.html">Terms</a>
+      <a href="../support.html">Support</a>
+      <a href="mailto:ag47@foxlaoy.com">ag47@foxlaoy.com</a>
+    </div>
+  </footer>
+</body>
+</html>

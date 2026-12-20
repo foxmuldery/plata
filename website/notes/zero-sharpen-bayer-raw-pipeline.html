@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Zero-Sharpen Bayer RAW & De-Halo Pipeline — How Ag47 Removes Phone Oversharpening | Ag47</title>
+  <meta name="description" content="Inside Ag47's real camera and GPU pipeline: speed-prioritized single-moment shutter, zero-sharpen CIRAWFilter decoding, and pre-grain bidirectional halo clamping." />
+  <meta name="keywords" content="Bayer RAW camera app, zero sharpening camera, remove smartphone sharpening halo, CIRAWFilter zero sharpen, anti computational photography, Ag47" />
+  <meta name="theme-color" content="#F4F3EE" />
+  <link rel="canonical" href="https://ag47.foxlaoy.com/notes/zero-sharpen-bayer-raw-pipeline.html" />
+  <link rel="alternate" hreflang="en" href="https://ag47.foxlaoy.com/notes/zero-sharpen-bayer-raw-pipeline.html" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://ag47.foxlaoy.com/notes/zh/zero-sharpen-bayer-raw-pipeline.html" />
+  <link rel="alternate" hreflang="x-default" href="https://ag47.foxlaoy.com/notes/zero-sharpen-bayer-raw-pipeline.html" />
+  <meta property="og:site_name" content="Ag47" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Stopping Your Phone from Editing Behind Your Back: Ag47's Zero-Sharpen RAW and De-Halo Pipeline" />
+  <meta property="og:description" content="Inside Ag47's real camera and GPU pipeline: speed-prioritized single-moment shutter, zero-sharpen CIRAWFilter decoding, and pre-grain bidirectional halo clamping." />
+  <meta property="og:url" content="https://ag47.foxlaoy.com/notes/zero-sharpen-bayer-raw-pipeline.html" />
+  <meta property="og:image" content="https://ag47.foxlaoy.com/assets/cards-v2/hero_c22_02_carrier.jpg" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="zh_CN" />
+  <meta property="article:published_time" content="2026-12-20" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Stopping Your Phone from Editing Behind Your Back: Ag47's Zero-Sharpen RAW and De-Halo Pipeline" />
+  <meta name="twitter:description" content="Inside Ag47's real camera and GPU pipeline: speed-prioritized single-moment shutter, zero-sharpen CIRAWFilter decoding, and pre-grain bidirectional halo clamping." />
+  <meta name="twitter:image" content="https://ag47.foxlaoy.com/assets/cards-v2/hero_c22_02_carrier.jpg" />
+  <link rel="icon" type="image/png" href="../assets/ag47-logo.png" />
+  <link rel="apple-touch-icon" href="../assets/ag47-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400&family=Noto+Sans+SC:wght@300;400;500&family=Noto+Serif+SC:wght@300;400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="notes.css" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "headline": "Stopping Your Phone from Editing Behind Your Back: Ag47's Zero-Sharpen RAW and De-Halo Pipeline",
+      "description": "Inside Ag47's real camera and GPU pipeline: speed-prioritized single-moment shutter, zero-sharpen CIRAWFilter decoding, and pre-grain bidirectional halo clamping.",
+      "image": [
+        "https://ag47.foxlaoy.com/assets/cards-v2/hero_c22_02_carrier.jpg"
+      ],
+      "datePublished": "2026-12-20",
+      "dateModified": "2026-12-20",
+      "inLanguage": "en",
+      "author": {
+        "@type": "Organization",
+        "name": "Ag47",
+        "url": "https://ag47.foxlaoy.com/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Ag47",
+        "url": "https://ag47.foxlaoy.com/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://ag47.foxlaoy.com/assets/ag47-logo.png"
+        }
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://ag47.foxlaoy.com/notes/zero-sharpen-bayer-raw-pipeline.html"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Ag47",
+          "item": "https://ag47.foxlaoy.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Darkroom Notes",
+          "item": "https://ag47.foxlaoy.com/notes/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Stopping Your Phone from Editing Behind Your Back: Ag47's Zero-Sharpen RAW and De-Halo Pipeline",
+          "item": "https://ag47.foxlaoy.com/notes/zero-sharpen-bayer-raw-pipeline.html"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Does shooting Bayer RAW make Ag47 slow between shots?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Ag47 captures the RAW buffer on the camera callback queue in milliseconds and offloads demosaicing to a background queue, with automatic burst and thermal safeguards so street shooting stays responsive."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What if I import an already oversharpened photo from my system library into Ag47 Darkroom?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ag47's linear-light bidirectional overshoot clamping and 1–2 px edge-preserving MTF roll-off still run before tone shaping and grain, softening harsh system camera halos while keeping genuine subject detail intact."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Are Android and iOS using the same optical pipeline?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Both iOS (Metal) and Android (OpenGL ES) share the same Linear sRGB working domain, 81-wavelength spectral model, H&D curve math, and grain morphology parameters."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../?lang=en">
+        <img class="brand-logo" src="../assets/ag47-logo.png" alt="Ag47" width="26" height="26" />
+        <span>Ag47</span>
+      </a>
+      <nav class="nav-actions" aria-label="Navigation">
+        <a href="../?lang=en">Home</a>
+        <a href="./">All Notes</a>
+        <a class="lang-switch" href="zh/zero-sharpen-bayer-raw-pipeline.html" hreflang="zh-Hans">中文</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <nav class="crumb" aria-label="Breadcrumb">
+      <a href="../?lang=en">Ag47</a>
+      <span aria-hidden="true">/</span>
+      <a href="./">Darkroom Notes</a>
+      <span aria-hidden="true">/</span>
+      <span class="tnum">02</span>
+    </nav>
+
+    <article>
+      <div class="chapter-mark tnum"><span class="seal-line" aria-hidden="true"></span><span>Note 02 · Capture Pipeline</span></div>
+      <h1>Stopping Your Phone from Editing Behind Your Back: Ag47's Zero-Sharpen RAW and De-Halo Pipeline</h1>
+      <p class="lead">Saying a camera app is anti-sharpening is easy. Actually preventing a modern phone from injecting local tone mapping and edge ringing takes work at two separate layers: the moment light leaves the sensor, and the linear-light pass before silver grain is synthesized.</p>
+      <div class="meta-line tnum">
+        <span>Published 2026-12-20</span>
+        <span>7 min read</span>
+        <span>Offline Optical Monochrome · Ag47</span>
+      </div>
+
+      <figure class="plate-figure">
+        <img src="../assets/cards-v2/hero_c22_02_carrier.jpg" alt="Stopping Your Phone from Editing Behind Your Back: Ag47's Zero-Sharpen RAW and De-Halo Pipeline" loading="eager" />
+        <figcaption>Candid sunlit street texture and crisp ground shadow with zero white sharpening halos. Ag47 STREET 400 / Y2.</figcaption>
+      </figure>
+
+<h2>Layer 1: Capturing the moment before multi-frame fusion rewrites it</h2>
+<p>When you shoot on the street, two things ruin candid photography on a smartphone: shutter delay and unwanted HDR merging. In Ag47's native capture pipeline, shutter priority is locked to fast optical response (<code>photoQualityPrioritization = .speed</code>), aiming for a crisp roughly 50 to 100 millisecond capture rather than stalling over a second for heavy multi-frame fusion.</p>
+<p>Whenever the active lens supports it under good to moderate light (below ISO 1200 in Auto RAW, or explicitly selected in Bayer RAW / ProRAW mode), Ag47 requests untouched RAW DNG bytes directly from the hardware camera output, while keeping thermal and rapid-burst safety guards so the shutter never freezes in your hand.</p>
+
+<div class="spec-box">
+  <div class="spec-box-title">Layer 2: Zero-sharpen linear DNG decode (verified in Ag47's engine)</div>
+  <p>Receiving a RAW file is only half the battle. Standard OS RAW decoders silently re-apply tone mapping, sharpening, and shadow boosts by default. Ag47 explicitly zeroes those overrides during Core Image RAW decoding:</p>
+  <ul>
+    <li><code>localToneMapAmount = 0.0</code> — stops synthetic HDR shadow lifting and haloing.</li>
+    <li><code>sharpnessAmount = 0.0</code> and <code>detailAmount = 0.0</code> — disables digital edge ringing and artificial crunch.</li>
+    <li><code>boostAmount = 0.0</code> and <code>boostShadowAmount = 0.0</code> — preserves true shadow density instead of dragging blacks into gray.</li>
+    <li><code>luminanceNoiseReductionAmount = 0.0</code> below ISO 1200 — keeps authentic sensor micro-texture rather than smearing skin and brick into wax.</li>
+    <li>Clamps anomalous ProRAW <code>BaselineExposure</code> spikes above <code>+1.25 EV</code> so bright windows and clouds do not clip harshly.</li>
+  </ul>
+</div>
+
+<h2>Layer 3: Bidirectional overshoot clamping for non-RAW lenses and imported photos</h2>
+<p>Not every shot can use Bayer RAW. Some lenses, high-ISO night frames, rapid bursts, or older photos imported from your camera roll arrive with system sharpening already baked into the pixels.</p>
+<p>If you simply add film grain on top of an oversharpened photo, the digital white edges stay visible underneath. Worse, if any micro-contrast runs after grain, the grain itself turns harsh and crunchy.</p>
+<p>In Ag47's Metal shader (Stage 3a), an optical pre-grain conditioning pass runs strictly in linear light <em>before</em> silver-halide grain is ever synthesized:</p>
+<ol>
+  <li><strong>Bidirectional Overshoot Halo Clamping:</strong> For each pixel, the shader inspects its immediate physical neighborhood envelope <code>[nMinLin, nMaxLin]</code> scaled to silver grain diameter and softly pulls artificial bright or dark sharpening spikes back inside the natural local luminance range.</li>
+  <li><strong>Edge-Preserving 1–2 px MTF Roll-Off:</strong> Using bilateral edge weights, it gently attenuates 1 to 2 pixel digital ringing frequencies while sparing real 3 to 6 pixel physical texture like stone, fabric, and skin.</li>
+  <li><strong>Photochemical Acutance Instead of Unsharp Mask:</strong> Once digital halos are neutralized, subtle adjacency micro-contrast and Callier Q-factor mid-density scatter restore optical clarity without white lines, and dark low-SNR shadows are protected from noise amplification.</li>
+</ol>
+
+<h2>Why keeping the untouched negative on-device matters</h2>
+<p>Every frame captured in Ag47 silently archives its full-color negative inside your local Negative Vault on the phone. Nothing is sent to a server, and nothing is permanently baked into a one-way preset. You press the shutter in the moment, then step into the darkroom later knowing the underlying light was never distorted by an algorithm.</p>
+
+      <section class="faq-block" aria-labelledby="faq-title">
+        <h2 id="faq-title">Frequently Asked Questions</h2>
+        <div class="faq-item">
+          <h3>Does shooting Bayer RAW make Ag47 slow between shots?</h3>
+          <p>No. Ag47 captures the RAW buffer on the camera callback queue in milliseconds and offloads demosaicing to a background queue, with automatic burst and thermal safeguards so street shooting stays responsive.</p>
+        </div>
+        <div class="faq-item">
+          <h3>What if I import an already oversharpened photo from my system library into Ag47 Darkroom?</h3>
+          <p>Ag47's linear-light bidirectional overshoot clamping and 1–2 px edge-preserving MTF roll-off still run before tone shaping and grain, softening harsh system camera halos while keeping genuine subject detail intact.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Are Android and iOS using the same optical pipeline?</h3>
+          <p>Yes. Both iOS (Metal) and Android (OpenGL ES) share the same Linear sRGB working domain, 81-wavelength spectral model, H&D curve math, and grain morphology parameters.</p>
+        </div>
+      </section>
+
+      <aside class="quiet-cta">
+        <div>
+          <p class="quiet-cta-title">See the silver-halide pipeline yourself</p>
+          <p class="quiet-cta-sub">Return to the Ag47 homepage to test all 8 emulsions and 7 optical filters on real color plates, or explore the native iOS and Android editions.</p>
+        </div>
+        <div class="quiet-cta-links">
+          <a class="btn-ink" href="../?lang=en">Visit Ag47 Home</a>
+          <a class="link-quiet" href="../?lang=en#emulsions">Try the Film Bench</a>
+        </div>
+      </aside>
+
+      <section class="related-block" aria-labelledby="related-title">
+        <h2 id="related-title" class="related-head">Continue Reading</h2>
+        <div class="related-list">
+        <a class="related-card" href="why-phone-photos-look-oversharpened.html">
+          <div class="related-num tnum">Note 01 · Anti-Oversharpening</div>
+          <h3 class="related-title">Why Modern Phone Photos Look Overprocessed: Oversharpening, HDR, and AI Smoothing</h3>
+          <p class="related-desc">Why straight-out-of-camera phone photos look harsh, flat, and artificial: edge sharpening halos, aggressive shadow lifting, multi-frame fusion, and why built-in monochrome filters cannot fix it.</p>
+        </a>
+        <a class="related-card" href="real-film-grain-vs-digital-noise.html">
+          <div class="related-num tnum">Note 03 · Silver-Halide Grain</div>
+          <h3 class="related-title">Real Film Grain Is Not a Noise Overlay: Crystal Morphology, H&D Slope, and Photographic Presence</h3>
+          <p class="related-desc">Why cheap film grain filters look like static pasted onto glass, and how Ag47 models real silver-halide grain: negative-locked coordinates, H&D slope coupling, tabular vs cubic crystals, and TPDF dithering.</p>
+        </a>
+        <a class="related-card" href="spectral-sensitivity-and-hd-curve.html">
+          <div class="related-num tnum">Note 04 · Spectral & Tone Science</div>
+          <h3 class="related-title">Black and White Is Not Zero Saturation: 81-Wavelength Spectral Response, Glass Filters, and H&D Curves</h3>
+          <p class="related-desc">Why desaturating a color photo produces lifeless gray, and how Ag47 models 81-wavelength spectral sensitivity, 7 optical glass filters, H&D characteristic curves, and darkroom paper chemistry.</p>
+        </a>
+        <a class="related-card" href="unbeautified-photography-and-presence.html">
+          <div class="related-num tnum">Note 05 · Philosophy & Craft</div>
+          <h3 class="related-title">Why Unbeautified Photographs Last Longer: Refusing Algorithmic Flattery and Separating Shutter from Darkroom</h3>
+          <p class="related-desc">Why smartphone auto-beautification erases real atmosphere, and why Ag47 separates tactile shooting from an offline #111111 mechanical darkroom so your photos stay honest.</p>
+        </a>
+        </div>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <span>Ag47 · Made for quiet monochrome.</span>
+    <div class="site-footer-links">
+      <a href="../privacy.html">Privacy</a>
+      <a href="../terms.html">Terms</a>
+      <a href="../support.html">Support</a>
+      <a href="mailto:ag47@foxlaoy.com">ag47@foxlaoy.com</a>
+    </div>
+  </footer>
+</body>
+</html>
