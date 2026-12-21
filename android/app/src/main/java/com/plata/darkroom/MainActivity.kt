@@ -1064,6 +1064,7 @@ private fun PlataAppRoot(
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     isActivityResumed = true
+                    audio.setForeground(true)
                     val grantedNow = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                         PackageManager.PERMISSION_GRANTED
                     if (grantedNow != hasCameraPermission) {
@@ -1104,6 +1105,7 @@ private fun PlataAppRoot(
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     isActivityResumed = false
+                    audio.setForeground(false)
                     activity.volumePresses.clear()
                     if (params.showOriginal) params = params.copy(showOriginal = false)
                     cancelSelfTimer()

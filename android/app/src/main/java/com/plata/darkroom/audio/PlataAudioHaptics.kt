@@ -38,19 +38,27 @@ class PlataAudioHaptics(private val context: Context) {
     var isHapticsEnabled: Boolean = prefs.getBoolean(KEY_HAPTICS, true)
         set(value) {
             field = value
+            hapticQueue.setActive(value && foreground && !released)
             prefs.edit().putBoolean(KEY_HAPTICS, value).apply()
         }
 
     private var lastDetentHapticMs: Long = 0L
     private val soundHandler = android.os.Handler(android.os.Looper.getMainLooper())
     @Volatile private var released = false
+    private var foreground = false
+
+    fun setForeground(active: Boolean) {
+        foreground = active
+        hapticQueue.setActive(active && isHapticsEnabled && !released)
+    }
 
     private val vibrator: Vibrator? by lazy {
+        val app = context.applicationContext
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            (app.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         } else {
             @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            app.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
     }
 
@@ -106,17 +114,19 @@ class PlataAudioHaptics(private val context: Context) {
     }
 
     private val effects = EnumMap<HapticPattern, VibrationEffect>(HapticPattern::class.java)
+    private val hapticQueue = HapticQueue(
+        clockMs = SystemClock::elapsedRealtime,
+        prepare = { pattern ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && hasVibrator) {
+                effects.getOrPut(pattern) { makeEffect(pattern) }
+            } else null
+        },
+        play = { effect -> vibrator?.vibrate(effect) }
+    )
 
     private fun vibrate(pattern: HapticPattern) {
         if (released || !isHapticsEnabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        val vib = vibrator ?: return
-        runCatching {
-            if (!hasVibrator) return
-            val effect = synchronized(effects) {
-                effects.getOrPut(pattern) { makeEffect(pattern) }
-            }
-            vib.vibrate(effect)
-        }
+        hapticQueue.submit(pattern)
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -263,6 +273,7 @@ class PlataAudioHaptics(private val context: Context) {
 
     fun release() {
         released = true
+        hapticQueue.release()
         soundHandler.removeCallbacksAndMessages(null)
         runCatching { soundPool.release() }
         if (mediaActionSound.isInitialized()) runCatching { mediaActionSound.value.release() }
