@@ -1183,15 +1183,114 @@ struct VintageFilmMemoWindow: View {
     }
 }
 
+/// Recognize taps independently of rotation. A zero-distance drag can merge
+/// the two presses of a double tap and issue one unwanted exposure step.
+private struct ExposureDialInput: ViewModifier {
+    let value: Float
+    let diameter: CGFloat?
+    @Binding var rotation: CGFloat
+    let onChange: (Float, Bool) -> Void
+    @GestureState private var turning = false
+    @State private var origin: CGFloat?
+    @State private var lastDetent: Float = 0
+
+    func body(content: Content) -> some View {
+        content
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 7)
+                    .updating($turning) { _, active, _ in active = true }
+                    .onChanged { gesture in
+                        if origin == nil {
+                            origin = rotation
+                            lastDetent = value
+                        }
+                        let delta = gesture.translation
+                        let distance = diameter == nil ? delta.height / 36 : (delta.width - delta.height) / 30
+                        let raw = min(2, max(-2, (origin ?? rotation) + distance))
+                        rotation = raw
+                        let thirds = Float((raw * 3).rounded()) / 3
+                        let snapped = (thirds * 10).rounded() / 10
+                        if abs(snapped - lastDetent) >= 0.05 {
+                            lastDetent = snapped
+                            onChange(snapped, snapped == 0)
+                        }
+                    }
+            )
+            .gesture(
+                TapGesture(count: 2).exclusively(before: SpatialTapGesture())
+                    .onEnded { tap in
+                        switch tap {
+                        case .first:
+                            onChange(0, true)
+                            settle(0)
+                        case .second(let single):
+                            let increase = diameter.map { single.location.x >= $0 / 2 } ?? (single.location.y < 69)
+                            let step: Float = increase ? 0.3 : -0.3
+                            let next = (min(2, max(-2, value + step)) * 10).rounded() / 10
+                            onChange(next, next == 0)
+                            settle(next)
+                        }
+                    }
+            )
+            .onAppear { rotation = CGFloat(value) }
+            .onChange(of: value) { _, next in
+                if origin == nil { settle(next) }
+            }
+            .onChange(of: turning) { _, active in
+                if !active, origin != nil {
+                    origin = nil
+                    settle(lastDetent)
+                }
+            }
+    }
+
+    private func settle(_ next: Float) {
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
+            rotation = CGFloat(next)
+        }
+    }
+}
+
+private extension View {
+    func accessibleEV(_ ev: Float, onChange: @escaping (Float, Bool) -> Void) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityIdentifier("camera.ev")
+            .accessibilityLabel(PlataL10n.translate("曝光补偿"))
+            .accessibilityValue(String(format: "%+.1f EV", ev))
+            .accessibilityAdjustableAction { direction in
+                let step: Float = direction == .increment ? 0.3 : -0.3
+                let next = (min(max(ev + step, -2), 2) * 10).rounded() / 10
+                if next != ev { onChange(next, next == 0) }
+            }
+            .accessibilityAction(named: Text(PlataL10n.translate("曝光补偿归零 · 0.0 EV"))) {
+                onChange(0, true)
+            }
+    }
+
+    func accessibleShutter(_ mode: ShutterSpeedMode, readout: String,
+                           onChange: @escaping (ShutterSpeedMode) -> Void) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityIdentifier("camera.shutterSpeed")
+            .accessibilityLabel(PlataL10n.translate("快门速度"))
+            .accessibilityValue(mode == .auto ? "\(mode.localizedTitle) · \(readout)" : readout)
+            .accessibilityAdjustableAction { direction in
+                let stops = ShutterSpeedMode.allCases
+                guard let index = stops.firstIndex(of: mode) else { return }
+                let next = index + (direction == .increment ? 1 : -1)
+                guard stops.indices.contains(next) else { return }
+                HapticEngine.shared.switchSnap()
+                SoundEngine.shared.playSwitchSnap()
+                onChange(stops[next])
+            }
+    }
+}
+
 /// Proposal D's signature Right-Edge Exposed Half-Moon Mechanical EV Exposure Dial (+2 .. -2 EV, 1/3-stop detents).
 struct HalfMoonEVDial: View {
     let evBias: Float
     let onEVChange: (Float, Bool) -> Void // (newEV, isZeroSnap)
 
     @State private var continuousEV: CGFloat = 0
-    @State private var dragStartEV: CGFloat? = nil
-    @State private var lastEmittedEV: Float = 0
-    @State private var lastEVTapTime: CFTimeInterval = 0
 
     var body: some View {
         let isOffset = abs(evBias) > 0.05
@@ -1357,74 +1456,8 @@ struct HalfMoonEVDial: View {
         }
         .frame(width: 78, height: 138)
         .contentShape(Rectangle())
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { val in
-                    if dragStartEV == nil {
-                        dragStartEV = continuousEV
-                        lastEmittedEV = evBias
-                    }
-                    let start = dragStartEV ?? continuousEV
-                    // Dragging down rolls +1/+2 down into 9 o'clock (+EV); dragging up rolls -1/-2 up into 9 o'clock (-EV)
-                    let raw = min(max(start + val.translation.height / 36.0, -2.0), 2.0)
-                    continuousEV = raw
-                    let snapped: Float
-                    if abs(raw) < 0.14 {
-                        snapped = 0.0
-                    } else {
-                        let thirdIdx = (raw * 3.0).rounded()
-                        let c = Float(thirdIdx) / 3.0
-                        snapped = min(max((c * 10.0).rounded() / 10.0, -2.0), 2.0)
-                    }
-                    if abs(snapped - lastEmittedEV) >= 0.05 {
-                        lastEmittedEV = snapped
-                        onEVChange(snapped, snapped == 0.0)
-                    }
-                }
-                .onEnded { val in
-                    let wasTap = abs(val.translation.width) < 7 && abs(val.translation.height) < 7
-                    if wasTap {
-                        let now = CFAbsoluteTimeGetCurrent()
-                        if now - lastEVTapTime < 0.30 {
-                            lastEVTapTime = 0
-                            lastEmittedEV = 0.0
-                            onEVChange(0.0, true)
-                            withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-                                continuousEV = 0
-                            }
-                        } else {
-                            lastEVTapTime = now
-                            let step: Float = (val.location.y < 69) ? 0.3 : -0.3
-                            let nextRaw = min(max(evBias + step, -2.0), 2.0)
-                            let rounded = (nextRaw * 10.0).rounded() / 10.0
-                            let snapped: Float = abs(rounded) < 0.06 ? 0.0 : rounded
-                            lastEmittedEV = snapped
-                            onEVChange(snapped, snapped == 0.0)
-                            withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-                                continuousEV = CGFloat(snapped)
-                            }
-                        }
-                    } else {
-                        withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-                            continuousEV = CGFloat(lastEmittedEV)
-                        }
-                    }
-                    dragStartEV = nil
-                }
-        )
-        .onAppear {
-            continuousEV = CGFloat(evBias)
-            lastEmittedEV = evBias
-        }
-        .onChange(of: evBias) { _, next in
-            if dragStartEV == nil {
-                lastEmittedEV = next
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-                    continuousEV = CGFloat(next)
-                }
-            }
-        }
-        .accessibilityLabel("曝光补偿转盘 \(String(format: "%+.1f", evBias)) EV")
+        .modifier(ExposureDialInput(value: evBias, diameter: nil, rotation: $continuousEV, onChange: onEVChange))
+        .accessibleEV(evBias, onChange: onEVChange)
     }
 }
 
@@ -1841,8 +1874,16 @@ struct OpticalFilterGlassStrip: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("圆柱滚花光学滤色镜筒，当前 \(activeFilter.localizedTitle)")
-        .accessibilityHint("左右拨动滚花镜筒，拨到正中红三角准星下的色点镜片即生效")
+        .accessibilityIdentifier("camera.filter")
+        .accessibilityLabel(PlataL10n.translateFormat("滤色镜 · %@", activeFilter.localizedTitle))
+        .accessibilityAdjustableAction { direction in
+            let next = indexFor(activeFilter) + (direction == .increment ? 1 : -1)
+            guard filters.indices.contains(next) else { return }
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playFilterClick()
+            onSelectFilter(filters[next])
+        }
+        .accessibilityAction(named: Text(PlataL10n.translate("光学滤镜图鉴"))) { onOpenCatalog?() }
     }
 
     private func opticalGlassDot(core: Color, rim: Color, isSelected: Bool, diameter: CGFloat) -> some View {
@@ -2117,7 +2158,16 @@ struct AdaptiveLensBarrelFocalWheel: View {
             lastDetentIdx = idx
             continuousPos = CGFloat(idx)
         }
-        .accessibilityLabel("自适应焦段滚轮，当前 \(selectedStop.fullLabel)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("camera.focalLength")
+        .accessibilityLabel(PlataL10n.translateFormat("焦段 · %@", selectedStop.fullLabel))
+        .accessibilityAdjustableAction { direction in
+            let next = indexFor(selectedStop) + (direction == .increment ? 1 : -1)
+            guard stops.indices.contains(next) else { return }
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playFilterClick()
+            onSelectStop(stops[next])
+        }
     }
 }
 
@@ -2360,7 +2410,7 @@ struct HalfMoonShutterDial: View {
                 }
             }
         }
-        .accessibilityLabel("物理快门速度拨盘，当前 \(activeMode.localizedTitle)，实时快门 \(readoutDisplay)")
+        .accessibleShutter(activeMode, readout: readoutDisplay, onChange: onSelectMode)
     }
 }
 
@@ -2549,6 +2599,7 @@ struct FullRotaryShutterDial: View {
                 }
             }
         }
+        .accessibleShutter(activeMode, readout: readoutDisplay, onChange: onSelectMode)
     }
 }
 
@@ -2560,9 +2611,6 @@ struct FullRotaryEVDial: View {
     let onEVChange: (Float, Bool) -> Void
 
     @State private var continuousEV: CGFloat = 0
-    @State private var dragStartEV: CGFloat? = nil
-    @State private var lastEmittedEV: Float = 0
-    @State private var lastEVTapTime: CFTimeInterval = 0
 
     var body: some View {
         let isOffset = abs(evBias) > 0.05
@@ -2666,73 +2714,9 @@ struct FullRotaryEVDial: View {
                 .frame(width: diameter, height: diameter)
             }
             .contentShape(Circle())
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { val in
-                        if dragStartEV == nil {
-                            dragStartEV = continuousEV
-                            lastEmittedEV = evBias
-                        }
-                        let start = dragStartEV ?? continuousEV
-                        let raw = min(max(start + (val.translation.width - val.translation.height) / 30.0, -2.0), 2.0)
-                        continuousEV = raw
-                        let snapped: Float
-                        if abs(raw) < 0.14 {
-                            snapped = 0.0
-                        } else {
-                            let thirdIdx = (raw * 3.0).rounded()
-                            let c = Float(thirdIdx) / 3.0
-                            snapped = min(max((c * 10.0).rounded() / 10.0, -2.0), 2.0)
-                        }
-                        if abs(snapped - lastEmittedEV) >= 0.05 {
-                            lastEmittedEV = snapped
-                            onEVChange(snapped, snapped == 0.0)
-                        }
-                    }
-                    .onEnded { val in
-                        let wasTap = abs(val.translation.width) < 7 && abs(val.translation.height) < 7
-                        if wasTap {
-                            let now = CFAbsoluteTimeGetCurrent()
-                            if now - lastEVTapTime < 0.30 {
-                                lastEVTapTime = 0
-                                lastEmittedEV = 0.0
-                                onEVChange(0.0, true)
-                                withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-                                    continuousEV = 0
-                                }
-                            } else {
-                                lastEVTapTime = now
-                                let step: Float = (val.location.x < diameter * 0.5) ? -0.3 : 0.3
-                                let nextRaw = min(max(evBias + step, -2.0), 2.0)
-                                let rounded = (nextRaw * 10.0).rounded() / 10.0
-                                let snapped: Float = abs(rounded) < 0.06 ? 0.0 : rounded
-                                lastEmittedEV = snapped
-                                onEVChange(snapped, snapped == 0.0)
-                                withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-                                    continuousEV = CGFloat(snapped)
-                                }
-                            }
-                        } else {
-                            withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-                                continuousEV = CGFloat(lastEmittedEV)
-                            }
-                        }
-                        dragStartEV = nil
-                    }
-            )
-            .onAppear {
-                continuousEV = CGFloat(evBias)
-                lastEmittedEV = evBias
-            }
-            .onChange(of: evBias) { _, next in
-                lastEmittedEV = next
-                if dragStartEV == nil {
-                    withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-                        continuousEV = CGFloat(next)
-                    }
-                }
-            }
+            .modifier(ExposureDialInput(value: evBias, diameter: diameter, rotation: $continuousEV, onChange: onEVChange))
         }
+        .accessibleEV(evBias, onChange: onEVChange)
     }
 }
 

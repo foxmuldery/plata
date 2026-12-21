@@ -429,9 +429,12 @@ final class SuperSnapRollStore: ObservableObject {
         return fullImage(for: frame)
     }
 
+    nonisolated func fullFileURL(for frame: SuperSnapFrame) -> URL {
+        baseDir.appendingPathComponent(frame.imageFileName)
+    }
+
     nonisolated func fullImage(for frame: SuperSnapFrame) -> UIImage? {
-        let url = baseDir.appendingPathComponent(frame.imageFileName)
-        return UIImage(contentsOfFile: url.path)
+        UIImage(contentsOfFile: fullFileURL(for: frame).path)
     }
 
     // No suspension between validating the candidate, replacing its index and publishing it.

@@ -1,5 +1,6 @@
 package com.plata.darkroom.ui.components
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -35,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +57,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -233,6 +237,8 @@ fun Ag47PaywallSheet(
     onOpenLicenseManage: (() -> Unit)? = null
 ) {
     var activeShowcase by remember { mutableStateOf<Ag47FeatureShowcaseKind?>(null) }
+    val appContext = LocalContext.current.applicationContext
+    val samples = remember(appContext) { ShowcaseSamples(appContext) }
     val showUnlockedState = isUnlocked || showCelebrationWelcome
 
     LaunchedEffect(showCelebrationWelcome) {
@@ -244,6 +250,7 @@ fun Ag47PaywallSheet(
     if (activeShowcase != null) {
         Ag47FeatureShowcaseModal(
             kind = activeShowcase!!,
+            samples = samples,
             audio = audio,
             onDismiss = { activeShowcase = null }
         )
@@ -913,22 +920,36 @@ private fun TappablePaywallFeatureRow(
     }
 }
 
+// Share the two images only while this sheet is open. Resolve them on workers,
+// and only when an example that uses the corresponding image is requested.
+private class ShowcaseSamples(private val context: Context) {
+    private fun decode(id: Int): Bitmap? {
+        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+        return BitmapFactory.decodeResource(context.resources, id, opts)
+    }
+
+    val day by lazy { decode(R.drawable.sample_reference_photo) }
+    val night by lazy { decode(R.drawable.sample_night_reference) ?: day }
+}
+
 @Composable
 private fun Ag47FeatureShowcaseModal(
     kind: Ag47FeatureShowcaseKind,
+    samples: ShowcaseSamples,
     audio: PlataAudioHaptics,
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
-    val appContext = LocalContext.current.applicationContext
-    val daySample = remember(appContext) {
-        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-        BitmapFactory.decodeResource(appContext.resources, R.drawable.sample_reference_photo, opts)
-    }
-    val nightSample = remember(appContext) {
-        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-        BitmapFactory.decodeResource(appContext.resources, R.drawable.sample_night_reference, opts) ?: daySample
-    }
+    // Mount every SurfaceView with the page, including when its sample is pending.
+    // A bitmap submitted after decoding invalidates the viewport in place.
+    val daySample = produceState<Bitmap?>(null, samples) {
+        value = withContext(Dispatchers.Default) { samples.day }
+    }.value
+    val nightSample = if (kind == Ag47FeatureShowcaseKind.FILMS_AND_FILTERS) {
+        produceState<Bitmap?>(null, samples) {
+            value = withContext(Dispatchers.Default) { samples.night }
+        }.value
+    } else null
 
     val title = when (kind) {
         Ag47FeatureShowcaseKind.FILMS_AND_FILTERS -> tr("5 款高阶胶卷 + 3 片特效滤镜")
@@ -1016,14 +1037,12 @@ private fun Ag47FeatureShowcaseModal(
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(Color.Black)
                                     ) {
-                                        if (daySample != null) {
-                                            PlataGLViewport(
-                                                bitmap = daySample,
-                                                params = DarkroomParams.fromRecipe(film, OpticalColorFilter.OFF, grainSeed = 19f),
-                                                useExternalCamera = false,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
+                                        PlataGLViewport(
+                                            bitmap = daySample,
+                                            params = DarkroomParams.fromRecipe(film, OpticalColorFilter.OFF, grainSeed = 19f),
+                                            useExternalCamera = false,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
                                         Image(
                                             painter = painterResource(id = boxRes),
                                             contentDescription = film.name,
@@ -1073,14 +1092,12 @@ private fun Ag47FeatureShowcaseModal(
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color.Black)
                             ) {
-                                if (bmp != null) {
-                                    PlataGLViewport(
-                                        bitmap = bmp,
-                                        params = DarkroomParams.fromRecipe(BuiltInFilms.STREET_400, flt, grainSeed = 23f),
-                                        useExternalCamera = false,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
+                                PlataGLViewport(
+                                    bitmap = bmp,
+                                    params = DarkroomParams.fromRecipe(BuiltInFilms.STREET_400, flt, grainSeed = 23f),
+                                    useExternalCamera = false,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                                 Image(
                                     painter = painterResource(id = discRes),
                                     contentDescription = flt.code,
@@ -1134,9 +1151,7 @@ private fun Ag47FeatureShowcaseModal(
                                         .clip(RoundedCornerShape(7.dp))
                                         .background(Color.Black)
                                 ) {
-                                    if (daySample != null) {
-                                        PlataGLViewport(bitmap = daySample, params = p, useExternalCamera = false, modifier = Modifier.fillMaxSize())
-                                    }
+                                    PlataGLViewport(bitmap = daySample, params = p, useExternalCamera = false, modifier = Modifier.fillMaxSize())
                                 }
                                 Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Text(note, color = PlataColors.TextMuted, fontSize = 9.5.sp, textAlign = TextAlign.Center, lineHeight = 13.sp)
@@ -1229,15 +1244,17 @@ private fun Ag47FeatureShowcaseModal(
 
                 Ag47FeatureShowcaseKind.RECIPE_CARD -> {
                     ShowcaseSectionHeader(tr("双图流一键输出：洁净成片 + 可扫码配方分享卡"))
-                    val cardBitmap = remember(daySample) {
-                        val p = DarkroomParams.fromRecipe(BuiltInFilms.INFRA_400, OpticalColorFilter.OFF)
-                        val payload = PlataRecipePayload.fromParams(
-                            name = BuiltInFilms.INFRA_400.displayNameZh,
-                            baseStockId = BuiltInFilms.INFRA_400.id,
-                            params = p
-                        )
-                        DarkroomRecipeCardRenderer.renderCard(payload, daySample)
-                    }
+                    val cardBitmap = produceState<Bitmap?>(null, samples) {
+                        value = withContext(Dispatchers.Default) {
+                            val p = DarkroomParams.fromRecipe(BuiltInFilms.INFRA_400, OpticalColorFilter.OFF)
+                            val payload = PlataRecipePayload.fromParams(
+                                name = BuiltInFilms.INFRA_400.displayNameZh,
+                                baseStockId = BuiltInFilms.INFRA_400.id,
+                                params = p
+                            )
+                            DarkroomRecipeCardRenderer.renderCard(payload, samples.day)
+                        }
+                    }.value
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(
                             modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF0A0B0D)).padding(8.dp),
@@ -1245,14 +1262,12 @@ private fun Ag47FeatureShowcaseModal(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Box(modifier = Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(7.dp)).background(Color.Black)) {
-                                if (daySample != null) {
-                                    PlataGLViewport(
-                                        bitmap = daySample,
-                                        params = DarkroomParams.fromRecipe(BuiltInFilms.INFRA_400, OpticalColorFilter.OFF),
-                                        useExternalCamera = false,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
+                                PlataGLViewport(
+                                    bitmap = daySample,
+                                    params = DarkroomParams.fromRecipe(BuiltInFilms.INFRA_400, OpticalColorFilter.OFF),
+                                    useExternalCamera = false,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             }
                             Text(tr("图 1 · 洁净银盐成片"), color = PlataMaterialColors.EngravedLabel, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -1261,12 +1276,17 @@ private fun Ag47FeatureShowcaseModal(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Image(
-                                bitmap = cardBitmap.asImageBitmap(),
-                                contentDescription = "Recipe Card",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(7.dp))
-                            )
+                            val cardFrame = Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(7.dp))
+                            if (cardBitmap != null) {
+                                Image(
+                                    bitmap = cardBitmap.asImageBitmap(),
+                                    contentDescription = "Recipe Card",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = cardFrame
+                                )
+                            } else {
+                                Spacer(modifier = cardFrame)
+                            }
                             Text(tr("图 2 · 可扫码配方分享卡"), color = WarmTitaniumGold, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -1357,14 +1377,12 @@ private fun ShowcaseMountFramePreview(mat: PrintMatStyle, sample: Bitmap?, showB
                     color = if (mat == PrintMatStyle.FILED_CARRIER) Color.Black else Color.Black.copy(alpha = 0.45f)
                 )
         ) {
-            if (sample != null) {
-                PlataGLViewport(
-                    bitmap = sample,
-                    params = DarkroomParams.fromRecipe(BuiltInFilms.STREET_400, OpticalColorFilter.OFF),
-                    useExternalCamera = false,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            PlataGLViewport(
+                bitmap = sample,
+                params = DarkroomParams.fromRecipe(BuiltInFilms.STREET_400, OpticalColorFilter.OFF),
+                useExternalCamera = false,
+                modifier = Modifier.fillMaxSize()
+            )
         }
         if (mat != PrintMatStyle.FILM_STRIP) {
             Row(

@@ -66,8 +66,19 @@ final class PLATAAppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-extension Notification.Name {
-    static let ag47RouteToCameraAction = Notification.Name("com.plata.darkroom.ag47RouteToCameraAction")
+/// One request survives a SwiftUI sheet dismissal. A later URL supersedes it,
+/// including when two consecutive URLs have the same destination.
+struct CameraRouteRequest: Identifiable {
+    enum Destination {
+        case shoot(Int?)
+        case superSnap
+        case editor(DarkroomSessionPayload)
+        case recipe(PlataRecipePayload)
+        case missingNegative
+    }
+
+    let id = UUID()
+    let destination: Destination
 }
 
 struct DarkroomSessionPayload: Identifiable {
@@ -79,6 +90,15 @@ struct DarkroomSessionPayload: Identifiable {
     var openInPrintRoom: Bool = false
     var negativeID: String? = nil
     var negativeIndex: Int = 0
+    var contactPage: DarkroomNegativeSelection.ContactPage? = nil
+}
+
+private extension View {
+    func negativeLinkAlert(_ isPresented: Binding<Bool>) -> some View {
+        alert(PlataL10n.translate("底片读取失败或文件超限"), isPresented: isPresented) {
+            Button("OK", role: .cancel) {}
+        }
+    }
 }
 
 @main
@@ -90,7 +110,11 @@ struct PLATAApp: App {
     @StateObject private var storeManager = StoreManager()
 
     @State private var activeDarkroomSession: DarkroomSessionPayload?
+    @State private var routeRequest: CameraRouteRequest?
+    @State private var dismissingForRoute = false
+    @State private var pendingLink: Task<Void, Never>?
     @State private var missingNegative = false
+    @State private var missingNegativeOverSheet = false
     @State private var incomingRecipePayload: PlataRecipePayload?
 
     init() {
@@ -112,24 +136,13 @@ struct PLATAApp: App {
     var body: some Scene {
         WindowGroup {
             CameraScreenView(
-                isCameraFrontmost: activeDarkroomSession == nil && incomingRecipePayload == nil,
-                onOpenDarkroom: { image, stock, filter, format in
-                    activeDarkroomSession = DarkroomSessionPayload(
-                        image: image ?? PlataStarterPhoto.create(),
-                        stock: stock,
-                        filter: filter,
-                        format: format,
-                        openInPrintRoom: false
-                    )
-                },
-                onOpenPrintRoom: { image, stock, filter, format in
-                    activeDarkroomSession = DarkroomSessionPayload(
-                        image: image ?? PlataStarterPhoto.create(),
-                        stock: stock,
-                        filter: filter,
-                        format: format,
-                        openInPrintRoom: true
-                    )
+                isCameraFrontmost: activeDarkroomSession == nil && incomingRecipePayload == nil && !dismissingForRoute,
+                routeRequest: $routeRequest,
+                onPresentRoute: presentRoute,
+                onOpenEditor: { session in
+                    pendingLink?.cancel()
+                    routeRequest = nil
+                    activeDarkroomSession = session
                 }
             )
             .environmentObject(recipeStore)
@@ -137,7 +150,7 @@ struct PLATAApp: App {
             .environmentObject(storeManager)
             // Lock physical camera/darkroom mechanical instrument layout to LTR even on Arabic (RTL text still renders natively via CoreText BiDi)
             .environment(\.layoutDirection, .leftToRight)
-            .fullScreenCover(item: $activeDarkroomSession) { session in
+            .fullScreenCover(item: $activeDarkroomSession, onDismiss: { dismissingForRoute = false }) { session in
                 DarkroomScreenView(
                     initialImage: session.image,
                     stock: session.stock,
@@ -146,29 +159,31 @@ struct PLATAApp: App {
                     initialOpenPrintRoom: session.openInPrintRoom,
                     initialNegativeID: session.negativeID,
                     initialNegativeIndex: session.negativeIndex,
+                    initialContactPage: session.contactPage,
                     onBackToCamera: { activeDarkroomSession = nil }
                 )
                 .environmentObject(recipeStore)
                 .environmentObject(negativeVault)
                 .environmentObject(storeManager)
                 .environment(\.layoutDirection, .leftToRight)
+                .negativeLinkAlert($missingNegativeOverSheet)
             }
-            .sheet(item: $incomingRecipePayload) { payload in
+            .sheet(item: $incomingRecipePayload, onDismiss: { dismissingForRoute = false }) { payload in
                 RecipeImportSheet(initialPayload: payload) { imported in
                     LaunchDiagnosticsLogger.shared.log(category: "Recipe", "Loaded deep-linked recipe: \(imported.code)")
                 }
                 .environmentObject(recipeStore)
+                .negativeLinkAlert($missingNegativeOverSheet)
             }
-            .alert(PlataL10n.translate("底片读取失败或文件超限"), isPresented: $missingNegative) {
-                Button("OK", role: .cancel) {}
-            }
+            .negativeLinkAlert($missingNegative)
             .onOpenURL { url in
                 if let deepLink = Ag47DeepLink.parse(url) {
                     handleDeepLink(deepLink)
                     return
                 }
                 if let payload = try? RecipeShareCodec.decode(from: url.absoluteString) {
-                    incomingRecipePayload = payload
+                    pendingLink?.cancel()
+                    enqueueRoute(.recipe(payload))
                     LaunchDiagnosticsLogger.shared.log(category: "Recipe", "Opened plata:// recipe link (\(payload.displayTitle))")
                 }
             }
@@ -179,6 +194,7 @@ struct PLATAApp: App {
             .onChange(of: scenePhase) { _, newPhase in
                 switch newPhase {
                 case .active:
+                    PlataL10n.shared.refreshSystemLanguage()
                     #if DEBUG
                     if ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1" {
                         OrientationController.shared.apply(.landscape)
@@ -225,6 +241,9 @@ struct PLATAApp: App {
             }
             .onReceive(PlataL10n.shared.$language) { _ in
                 syncEcosystemBridge(immediate: true)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in
+                PlataL10n.shared.refreshSystemLanguage()
             }
             .onReceive(NotificationCenter.default.publisher(for: OpticalPreferences.orientationModeDidChangeNotification)) { _ in
                 OrientationController.shared.apply(OpticalPreferences.shared.screenOrientationMode, snapAutoToDevice: true)
@@ -319,13 +338,15 @@ struct PLATAApp: App {
 
     private func handleDeepLink(_ link: Ag47DeepLink) {
         LaunchDiagnosticsLogger.shared.log(category: "Ecosystem", "Handling deep link: \(link.url.absoluteString)")
+        pendingLink?.cancel()
+        routeRequest = nil
+        missingNegative = false
+        missingNegativeOverSheet = false
         switch link {
-        case .shoot, .superSnap:
-            activeDarkroomSession = nil
-            incomingRecipePayload = nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                NotificationCenter.default.post(name: .ag47RouteToCameraAction, object: link)
-            }
+        case .shoot(let slot):
+            enqueueRoute(.shoot(slot))
+        case .superSnap:
+            enqueueRoute(.superSnap)
         case .darkroomLatest:
             openNegative(nil, printRoom: false)
         case .printRoom(let negId):
@@ -333,38 +354,58 @@ struct PLATAApp: App {
         }
     }
 
+    private func enqueueRoute(_ destination: CameraRouteRequest.Destination) {
+        if activeDarkroomSession != nil || incomingRecipePayload != nil {
+            // An expired widget link must not discard work in the editor.
+            if case .missingNegative = destination {
+                missingNegativeOverSheet = true
+                return
+            }
+            dismissingForRoute = true
+            activeDarkroomSession = nil
+            incomingRecipePayload = nil
+        }
+        routeRequest = CameraRouteRequest(destination: destination)
+    }
+
+    private func presentRoute(_ destination: CameraRouteRequest.Destination) {
+        switch destination {
+        case .editor(let session): activeDarkroomSession = session
+        case .recipe(let payload): incomingRecipePayload = payload
+        case .missingNegative: missingNegative = true
+        case .shoot, .superSnap: break // Owned by CameraScreenView.
+        }
+    }
+
     private func openNegative(_ negId: String?, printRoom: Bool) {
-        incomingRecipePayload = nil
-        let negatives = negativeVault.negatives
-        let targetIndex: Int?
         let target: DarkroomNegative?
         if let negId {
-            targetIndex = DarkroomNegativeSelection.index(of: negId, in: negatives)
-            target = targetIndex.map { negatives[$0] }
+            target = negativeVault.negatives.first { $0.id == negId }
         } else {
             target = negativeVault.latestNegative
-            targetIndex = target == nil ? nil : 0
         }
-        let image: UIImage
-        if let saved = target.flatMap({ negativeVault.loadImage(for: $0) }) {
-            image = saved
-        } else if negId == "starter_exhibition" || (negId == nil && target == nil) {
-            image = PlataStarterPhoto.create()
-        } else {
-            missingNegative = true
-            return
+        pendingLink = Task { @MainActor in
+            let image: UIImage
+            if let target {
+                let original = await negativeVault.original(for: target)
+                guard !Task.isCancelled else { return }
+                guard let original else { enqueueRoute(.missingNegative); return }
+                image = original
+            } else if negId == "starter_exhibition" || negId == nil {
+                image = PlataStarterPhoto.create()
+            } else {
+                guard !Task.isCancelled else { return }
+                enqueueRoute(.missingNegative)
+                return
+            }
+            guard !Task.isCancelled else { return }
+            let stock = target.flatMap { neg in recipeStore.stocks.first(where: { $0.id == neg.capturedStockId }) }
+            enqueueRoute(.editor(DarkroomSessionPayload(
+                image: image, stock: stock ?? recipeStore.selectedStock,
+                filter: target?.capturedFilter ?? .off, format: target?.capturedFormat ?? .threeFour,
+                openInPrintRoom: printRoom, negativeID: target?.id,
+                negativeIndex: DarkroomNegativeSelection.index(of: target?.id, in: negativeVault.negatives) ?? 0
+            )))
         }
-        let stock = target.flatMap { neg in recipeStore.stocks.first(where: { $0.id == neg.capturedStockId }) } ?? recipeStore.selectedStock
-        let filter = target?.capturedFilter ?? .off
-        let format = target?.capturedFormat ?? .threeFour
-        activeDarkroomSession = DarkroomSessionPayload(
-            image: image,
-            stock: stock,
-            filter: filter,
-            format: format,
-            openInPrintRoom: printRoom,
-            negativeID: target?.id,
-            negativeIndex: targetIndex ?? 0
-        )
     }
 }

@@ -228,10 +228,22 @@ private enum QuickSnapMetalPalette {
     static let mutedScale = Color(red: 162.0 / 255, green: 165.0 / 255, blue: 170.0 / 255)    // #A2A5AA engraved neutral silver
 }
 
+private struct QuickSnapMotionLayer<Content: View>: View {
+    @ObservedObject var motion: QuickSnapMotion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewBuilder var content: (Double?, Float) -> Content
+
+    var body: some View {
+        let roll = motion.roll
+        let tilt = !reduceMotion && roll?.isFinite == true ? Float(min(max((roll ?? 0) / 18, -1), 1)) : 0
+        content(roll, tilt)
+    }
+}
+
 @MainActor
 struct QuickSnapScreenView: View {
     @ObservedObject var camera: CameraSessionManager
-    @StateObject private var opticalMotion = QuickSnapMotion()
+    @State private var opticalMotion = QuickSnapMotion()
     @ObservedObject var store: QuickSnapStore
     let stock: FilmStock
     let fallback: UIImage?
@@ -243,6 +255,7 @@ struct QuickSnapScreenView: View {
     let onFlip: () -> Void
     let onShutter: () -> Void
     let canFire: Bool
+    let motionActive: Bool
     let blackingOut: Bool
     let status: String?
     @ObservedObject private var l10n = PlataL10n.shared
@@ -253,11 +266,6 @@ struct QuickSnapScreenView: View {
     @State private var turns = 0.0
     @State private var carriedScrewTravel: CGFloat = 0
     @State private var screwResetTask: Task<Void, Never>?
-
-    private var liveTiltX: Float {
-        guard !reduceMotion, let r = opticalMotion.roll, r.isFinite else { return 0 }
-        return Float(min(max(r / 18.0, -1.0), 1.0))
-    }
 
     var body: some View {
         GeometryReader { g in
@@ -295,16 +303,18 @@ struct QuickSnapScreenView: View {
             let fullHeight = g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom
 
             ZStack {
-                Color.black
-                    .colorEffect(
-                        ShaderLibrary.quicksnapChassisPBR(
-                            .float2(Float(fullWidth), Float(fullHeight)),
-                            .float4(0, 0, 0, 0),
-                            .float(0),
-                            .float(liveTiltX)
+                QuickSnapMotionLayer(motion: opticalMotion) { _, tilt in
+                    Color.black
+                        .colorEffect(
+                            ShaderLibrary.quicksnapChassisPBR(
+                                .float2(Float(fullWidth), Float(fullHeight)),
+                                .float4(0, 0, 0, 0),
+                                .float(0),
+                                .float(tilt)
+                            )
                         )
-                    )
-                    .ignoresSafeArea()
+                        .ignoresSafeArea()
+                }
 
                 VStack(spacing: 0) {
                     Spacer().frame(height: topOffset)
@@ -332,8 +342,8 @@ struct QuickSnapScreenView: View {
             }
         }
         .statusBarHidden(true)
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { opticalMotion.start() } else { opticalMotion.stop() }
+        .onChange(of: scenePhase == .active && motionActive, initial: true) { _, active in
+            if active { opticalMotion.start() } else { opticalMotion.stop() }
         }
         .onDisappear { opticalMotion.stop() }
     }
@@ -498,16 +508,18 @@ struct QuickSnapScreenView: View {
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: count)
 
             // Live 3D Convex Sapphire Magnifier Crystal Dome Reflection + Cylindrical Drum Curvature (Metal PBR)
-            Rectangle()
-                .fill(.black)
-                .colorEffect(
-                    ShaderLibrary.quicksnapCounterGlassPBR(
-                        .float2(Float(domeSize), Float(domeSize)),
-                        .float(liveTiltX)
+            QuickSnapMotionLayer(motion: opticalMotion) { _, tilt in
+                Rectangle()
+                    .fill(.black)
+                    .colorEffect(
+                        ShaderLibrary.quicksnapCounterGlassPBR(
+                            .float2(Float(domeSize), Float(domeSize)),
+                            .float(tilt)
+                        )
                     )
-                )
-                .frame(width: domeSize, height: domeSize)
-                .allowsHitTesting(false)
+                    .frame(width: domeSize, height: domeSize)
+                    .allowsHitTesting(false)
+            }
         }
         .frame(width: 44, height: 44)
     }
@@ -539,15 +551,17 @@ struct QuickSnapScreenView: View {
             .offset(y: innerOffsetY)
 
             // Interior multi-coated corner optics + Cycles 3D housing (overlay bleed) + bright-line brackets + engraved SN XXXX
-            OpticalCoatedViewfinderOverlay(
-                wear: OpticalCoatedViewfinderOverlay.wearFraction(store.state.totalShutterCount),
-                serial: store.serial,
-                roll: opticalMotion.roll,
-                ev100: camera.opticalMeterEV100,
-                hapticEnabled: true,
-                useCyclesHousing: true,
-                isLandscapeHousing: landscape
-            )
+            QuickSnapMotionLayer(motion: opticalMotion) { roll, _ in
+                OpticalCoatedViewfinderOverlay(
+                    wear: OpticalCoatedViewfinderOverlay.wearFraction(store.state.totalShutterCount),
+                    serial: store.serial,
+                    roll: roll,
+                    ev100: camera.opticalMeterEV100,
+                    hapticEnabled: true,
+                    useCyclesHousing: true,
+                    isLandscapeHousing: landscape
+                )
+            }
             .frame(width: width, height: height)
 
             if blackingOut {
@@ -574,7 +588,6 @@ struct QuickSnapScreenView: View {
         .frame(width: width, height: height)
         .contentShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
         .highPriorityGesture(TapGesture(count: 2).onEnded { onFlip() })
-        .background(QuickSnapHardwareShutter(enabled: canFire, onRelease: onShutter).frame(width: 0, height: 0))
     }
 
     // MARK: - Panel 03: Blender Cycles 3D Dual-State CNC Shutter (Raised Concave Crimson Cap Height-Step vs Bare M3 Helical Bore)
@@ -818,23 +831,12 @@ private struct QuickSnapFocalRailPBRView: View, Animatable {
 final class QuickSnapShutterAudio {
     static let shared = QuickSnapShutterAudio()
 
-    private let player: AVAudioPlayer?
-
     private init() {
-        let url = Bundle.main.url(forResource: "shutter_release", withExtension: "wav", subdirectory: "Sounds")
-            ?? Bundle.main.url(forResource: "shutter_release", withExtension: "wav")
-        player = url.flatMap { try? AVAudioPlayer(contentsOf: $0) }
-        player?.enableRate = true
-        player?.prepareToPlay()
+        SoundEngine.shared.prepareQuickShutter()
     }
 
     func play(capped: Bool, systemEnforcesShutterSound: Bool) {
-        guard !systemEnforcesShutterSound, SoundEngine.shared.isSoundEnabled else { return }
-        guard let player else { SoundEngine.shared.playShutter(); return }
-        player.rate = capped ? 0.96 : 1.055
-        player.volume = capped ? 0.79 : 0.95
-        player.currentTime = 0
-        player.play()
+        SoundEngine.shared.playQuickShutter(capped: capped, systemEnforcesShutterSound: systemEnforcesShutterSound)
     }
 }
 
@@ -845,6 +847,8 @@ struct QuickSnapHardwareShutter: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> UIView {
         let view = UIView(frame: .zero)
+        context.coordinator.enabled = enabled
+        context.coordinator.callback = onRelease
         guard #available(iOS 17.2, *) else { return view }
         let interaction = AVCaptureEventInteraction { [weak coordinator = context.coordinator] event in
             guard event.phase == .ended else { return }
@@ -864,6 +868,16 @@ struct QuickSnapHardwareShutter: UIViewRepresentable {
         context.coordinator.callback = onRelease
         if #available(iOS 17.2, *),
            let interaction = context.coordinator.interaction as? AVCaptureEventInteraction { interaction.isEnabled = enabled }
+    }
+
+    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) {
+        coordinator.enabled = false
+        coordinator.callback = nil
+        if #available(iOS 17.2, *), let interaction = coordinator.interaction as? AVCaptureEventInteraction {
+            interaction.isEnabled = false
+            view.removeInteraction(interaction)
+        }
+        coordinator.interaction = nil
     }
 
     @MainActor

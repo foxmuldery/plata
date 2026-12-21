@@ -8,6 +8,42 @@ import org.junit.Test
 
 class StaticBitmapUploadCacheTest {
     @Test
+    fun blindCaptureRetainsLiveInputAndRepaintsOnEachPeekTransition() {
+        val hidden = PreviewInputs(true, "mono", Any(), 1, previewVisible = false)
+        assertTrue(hidden.live)
+        assertNull(hidden.bitmap)
+        assertTrue(hidden.matches(true, "mono", null, 0, previewVisible = false))
+        assertFalse(hidden.matches(true, "mono", null, 0, previewVisible = true))
+        val peeking = PreviewInputs<Any, String>(true, "mono", null, 0)
+        assertFalse(peeking.matches(true, "mono", null, 0, previewVisible = false))
+    }
+
+    @Test
+    fun staticInputsCompareIdentityGenerationAndRecipe() {
+        val first = String(charArrayOf('a'))
+        val duplicate = String(charArrayOf('a'))
+        val snapshot = PreviewInputs(false, "mono", first, 9)
+        assertTrue(snapshot.matches(false, "mono", first, 9))
+        assertFalse(snapshot.matches(false, "mono", duplicate, 9))
+        assertFalse(snapshot.matches(false, "mono", first, 10))
+        assertFalse(snapshot.matches(false, "warm", first, 9))
+        assertFalse(snapshot.matches(false, "mono", null, 0))
+        assertFalse(snapshot.matches(true, "mono", first, 9))
+    }
+
+    @Test
+    fun livePreviewNeverPinsThePhotoAndStillDetectsModeAndRecipeChanges() {
+        val live = PreviewInputs(true, "mono", Any(), 1)
+        assertNull(live.bitmap)
+        assertTrue(live.matches(true, "mono", Any(), 2))
+        assertFalse(live.matches(true, "selenium", null, 0))
+        assertFalse(live.matches(false, "mono", null, 0))
+        val blank = PreviewInputs<Any, String>(false, "mono", null, 1)
+        assertTrue(blank.matches(false, "mono", null, 0))
+        assertFalse(blank.matches(false, "mono", Any(), 0))
+    }
+
+    @Test
     fun repeatedSameBitmapGenerationAndTargetSizeSkipsUpload() {
         val cache = StaticBitmapUploadCache<Any>()
         val bitmap = Any()

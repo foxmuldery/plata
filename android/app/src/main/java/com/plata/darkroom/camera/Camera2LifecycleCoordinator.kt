@@ -13,8 +13,8 @@ package com.plata.darkroom.camera
  *    guarantee zero deadlocks between Main Thread and Camera2 HandlerThread.
  * 2. Every retry path, early abort (`cameraId == null`, permission revoked, released surface),
  *    `onDisconnected`, `onError`, `onFailure`, foldable SurfaceTexture swap, and `stop()` detaches
- *    and disposes 100% of prior resources (`captureSession`, `cameraDevice`, `imageReader`,
- *    `rawImageReader`, `previewSurface`, `handlerThread`) before returning or starting a new attempt.
+ *    all prior resources immediately. The controller enqueues their disposal before opening
+ *    another device. Hardware shutdown must never block the UI thread or hold this lock.
  * 3. `onOpened()` NEVER resets [transientRetryCount]. Only [onStablePreviewFrame] (after session
  *    configuration AND first repeating preview frame completion) resets the retry budget, preventing
  *    unbounded open-then-immediate-error retry loops.
@@ -45,6 +45,10 @@ internal class Camera2LifecycleCoordinator<D, S, IR, RIR, PS, HT, RT>(
     data class StartTicket(
         val sessionGen: Long,
         val captureGen: Long
+    )
+
+    data class Preview<D, S, PS>(
+        val device: D, val session: S, val surface: PS, val sessionGen: Long
     )
 
     data class BeginStartOutcome<D, S, IR, RIR, PS, HT, RT>(
@@ -109,6 +113,12 @@ internal class Camera2LifecycleCoordinator<D, S, IR, RIR, PS, HT, RT>(
     fun currentRawImageReader(): RIR? = synchronized(lock) { rawImageReader }
     fun currentPreviewSurface(): PS? = synchronized(lock) { previewSurface }
     fun currentActiveSurfaceToken(): Any? = synchronized(lock) { activeSurfaceToken }
+    /** Snapshot one generation. A callback on an old thread cannot drive its replacement. */
+    fun previewFor(owner: Any): Preview<D, S, PS>? = synchronized(lock) {
+        if (handlerThread !== owner) return null
+        Preview(device ?: return null, session ?: return null, previewSurface ?: return null, sessionGen)
+    }
+
     fun isCallbackCurrent(expectedSessionGen: Long, expectedCaptureGen: Long): Boolean =
         synchronized(lock) { sessionGen == expectedSessionGen && captureGen == expectedCaptureGen }
 
@@ -271,11 +281,11 @@ internal class Camera2LifecycleCoordinator<D, S, IR, RIR, PS, HT, RT>(
      * Called once the repeating preview actually completes a frame for [expectedSessionGen].
      * Only a verified streaming session earns a fresh transient retry budget.
      */
-    fun onStablePreviewFrame(expectedSessionGen: Long) = synchronized(lock) {
-        if (sessionGen == expectedSessionGen && !hasStablePreviewForCurrentStart) {
-            hasStablePreviewForCurrentStart = true
-            transientRetryCount = 0
-        }
+    fun onStablePreviewFrame(expectedSessionGen: Long): Boolean = synchronized(lock) {
+        if (sessionGen != expectedSessionGen || hasStablePreviewForCurrentStart) return false
+        hasStablePreviewForCurrentStart = true
+        transientRetryCount = 0
+        true
     }
 
     /**

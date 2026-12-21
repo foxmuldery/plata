@@ -26,6 +26,24 @@ actor ContactSheetThumbnails {
         images.setObject(image, forKey: key, cost: pixels.bytesPerRow * pixels.height)
         return image
     }
+
+    func loupe(for frame: SuperSnapFrame, in store: SuperSnapRollStore, shortEdge: CGFloat) -> UIImage? {
+        guard !Task.isCancelled, let source = store.fullImage(for: frame) else { return nil }
+        // Only the fixed-size loupe uses this decoded preview. Double tap still
+        // hands the unscaled original to the darkroom.
+        let shortest = min(source.size.width, source.size.height)
+        if shortest > shortEdge, shortEdge > 0 {
+            let scale = shortEdge / shortest
+            let target = CGSize(width: ceil(source.size.width * scale), height: ceil(source.size.height * scale))
+            if let image = source.preparingThumbnail(of: target) { return image }
+        }
+        return source.preparingForDisplay() ?? source
+    }
+
+    func original(for frame: SuperSnapFrame, in store: SuperSnapRollStore) -> UIImage? {
+        guard !Task.isCancelled else { return nil }
+        return store.fullImage(for: frame)
+    }
 }
 
 private struct ContactSheetThumbnail: View {
@@ -68,13 +86,16 @@ struct ContactSheetView: View {
 
     let rollId: UUID
     let runDevelopingRitual: Bool
-    let onSendToDarkroom: (UIImage, FilmStock, OpticalColorFilter) -> Void
+    let onSendToDarkroom: (UIImage, FilmStock, OpticalColorFilter, SuperSnapFrame) -> Void
     let onDismiss: () -> Void
 
     @State private var developingRemaining: Int
     @State private var isDeveloping: Bool
     @State private var safelightBreath: Bool = false
-    @State private var loupeFrame: SuperSnapFrame? = nil
+    @Environment(\.displayScale) private var displayScale
+    @GestureState private var loupeFrame: SuperSnapFrame?
+    @State private var loupeImage: (id: UUID, image: UIImage)?
+    @State private var openingFrame: SuperSnapFrame?
     @State private var statusToast: String? = nil
     @State private var isExportingPoster: Bool = false
     @State private var thumbnails = ContactSheetThumbnails()
@@ -86,7 +107,7 @@ struct ContactSheetView: View {
         rollStore: SuperSnapRollStore,
         rollId: UUID,
         runDevelopingRitual: Bool,
-        onSendToDarkroom: @escaping (UIImage, FilmStock, OpticalColorFilter) -> Void,
+        onSendToDarkroom: @escaping (UIImage, FilmStock, OpticalColorFilter, SuperSnapFrame) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         self.rollStore = rollStore
@@ -112,8 +133,8 @@ struct ContactSheetView: View {
                 contactSheetContent(roll: roll)
             }
 
-            if let frame = loupeFrame, let img = rollStore.fullImage(for: frame) {
-                opticalLoupeOverlay(frame: frame, image: img)
+            if let frame = loupeFrame, let loupeImage, loupeImage.id == frame.id {
+                opticalLoupeOverlay(frame: frame, image: loupeImage.image)
             }
 
             if let statusToast {
@@ -129,20 +150,38 @@ struct ContactSheetView: View {
                     .allowsHitTesting(false)
             }
         }
+        .task(id: loupeFrame?.id) {
+            loupeImage = nil
+            guard let frame = loupeFrame else { return }
+            HapticEngine.shared.keyClick()
+            let image = await thumbnails.loupe(for: frame, in: rollStore, shortEdge: ceil(268 * 1.85 * displayScale))
+            guard !Task.isCancelled, loupeFrame?.id == frame.id else { return }
+            if let image { loupeImage = (frame.id, image) }
+            else { showToast(l10n.tr("底片读取失败或文件超限")) }
+        }
+        .task(id: openingFrame?.id) {
+            guard let frame = openingFrame, let roll else { return }
+            let original = await thumbnails.original(for: frame, in: rollStore)
+            guard !Task.isCancelled, openingFrame?.id == frame.id else { return }
+            openingFrame = nil
+            openFrameInDarkroom(roll: roll, frame: frame, image: original)
+        }
         .task(id: isDeveloping) {
             guard isDeveloping else { return }
             withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
                 safelightBreath = true
             }
             while developingRemaining > 0 && isDeveloping && !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard isDeveloping else { return }
                 developingRemaining -= 1
             }
-            if isDeveloping {
+            if isDeveloping && !Task.isCancelled {
                 finishDeveloping()
             }
         }
         .iosEdgeSwipeBack {
+            openingFrame = nil
             onDismiss()
         }
     }
@@ -218,6 +257,7 @@ struct ContactSheetView: View {
             // Top bar
             HStack {
                 Button {
+                    openingFrame = nil
                     HapticEngine.shared.keyClick()
                     onDismiss()
                 } label: {
@@ -345,22 +385,26 @@ struct ContactSheetView: View {
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
                     .stroke(Color.white.opacity(0.16), lineWidth: 0.7)
             )
-            .onTapGesture(count: 2) {
-                openFrameInDarkroom(roll: roll, frame: frame)
-            }
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { openingFrame = frame }
             .onTapGesture(count: 1) {
                 HapticEngine.shared.dialTick()
                 let next: ChinagraphMark = (frame.mark == .keeper) ? .none : .keeper
                 setMark(next, on: frame)
             }
-            .onLongPressGesture(minimumDuration: 0.28, pressing: { pressing in
-                if pressing {
-                    HapticEngine.shared.keyClick()
-                    loupeFrame = frame
-                } else if loupeFrame?.id == frame.id {
-                    loupeFrame = nil
-                }
-            }, perform: {})
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.28, maximumDistance: 10)
+                    .sequenced(before: DragGesture(minimumDistance: 0))
+                    .updating($loupeFrame) { value, state, _ in
+                        if case .second(true, _) = value { state = frame }
+                    }
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(frame.frameCode) · \(frame.focusDistanceLabel) · \(frame.shutterLabel)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(frame.mark == .keeper || frame.mark == .print ? .isSelected : [])
+            .accessibilityAction { setMark(frame.mark == .keeper ? .none : .keeper, on: frame) }
+            .accessibilityAction(named: Text(l10n.t(.darkroomTitle))) { openingFrame = frame }
 
             Text("\(frame.focusDistanceLabel) · \(frame.shutterLabel)")
                 .font(.system(size: 8.2, design: .monospaced))
@@ -398,8 +442,8 @@ struct ContactSheetView: View {
         .allowsHitTesting(false)
     }
 
-    private func openFrameInDarkroom(roll: SuperSnapRoll, frame: SuperSnapFrame) {
-        guard let img = rollStore.fullImage(for: frame) else {
+    private func openFrameInDarkroom(roll: SuperSnapRoll, frame: SuperSnapFrame, image: UIImage?) {
+        guard let img = image else {
             showToast(l10n.tr("底片读取失败或文件超限"))
             return
         }
@@ -408,7 +452,7 @@ struct ContactSheetView: View {
         SoundEngine.shared.playFilmLoad()
         let stock = recipeStore.stocks.first(where: { $0.id == roll.stockId }) ?? recipeStore.selectedStock
         let filter = OpticalColorFilter(rawValue: roll.filterRawValue) ?? .off
-        onSendToDarkroom(img, stock, filter)
+        onSendToDarkroom(img, stock, filter, frame)
     }
 
     private func setMark(_ mark: ChinagraphMark, on frame: SuperSnapFrame) {

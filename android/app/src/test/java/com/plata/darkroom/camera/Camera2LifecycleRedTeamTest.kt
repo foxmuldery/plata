@@ -94,6 +94,300 @@ class Camera2LifecycleRedTeamTest {
         )
 
     @Test
+    fun stillTemplateIsConsumedOnceAndCannotLeakTargetsToAnotherLens() {
+        val first = StillTemplate<MutableList<String>>()
+        val second = StillTemplate<MutableList<String>>()
+        assertNull(first.take())
+        first.prepare { null }
+        assertNull(first.take())
+        first.prepare { mutableListOf() }
+        first.prepare { error("a prepared request must not be replaced") }
+        val shot = requireNotNull(first.take())
+        shot.add("RAW + rear")
+        assertNull(first.take())
+        assertNull(second.take())
+        first.prepare { mutableListOf() }
+        second.prepare { mutableListOf() }
+        assertTrue(requireNotNull(first.take()).isEmpty())
+        assertTrue(requireNotNull(second.take()).isEmpty())
+        assertEquals(listOf("RAW + rear"), shot)
+    }
+
+    @Test
+    fun surfaceDeliveryAndResumeOpenOnlyOneSessionUntilStop() {
+        val coord = newCoordinator()
+        val ledger = ResourceLedger()
+        val surface = FakeSurfaceToken("live_viewfinder")
+        val first = requireNotNull(coord.beginStart(surface, true, false, true).ticket)
+        fun sameSurfaceAgain() {
+            val repeat = coord.beginStart(surface, true, false, true)
+            assertNull(repeat.ticket)
+            assertNull(repeat.cancelledRetry)
+            assertTrue(repeat.staleResourcesToDispose.isEmpty())
+            assertFalse(repeat.shouldClearPendingRaw)
+            assertTrue(coord.isCallbackCurrent(first.sessionGen, first.captureGen))
+        }
+        sameSurfaceAgain()
+        assertNull(coord.attachAttemptResources(first.sessionGen, allocateAttemptBundle(ledger)))
+        assertTrue(coord.onDeviceOpened(first.sessionGen, ledger.alloc("Device"), false))
+        assertTrue(coord.onSessionConfigured(first.sessionGen, ledger.alloc("Session")))
+        sameSurfaceAgain()
+        val stopped = coord.stop()
+        ledger.disposeSet(stopped.resourcesToDispose, stopped.cancelledRetry)
+        assertTrue(ledger.leakedResources().isEmpty())
+        assertFalse(coord.isCallbackCurrent(first.sessionGen, first.captureGen))
+        val next = requireNotNull(coord.beginStart(surface, true, false, true).ticket)
+        assertTrue(coord.isCallbackCurrent(next.sessionGen, next.captureGen))
+        coord.stop()
+    }
+
+    @Test
+    fun preparedLensInfoIsReadyOnceAndDoesNotReachAnotherLens() {
+        val queue = CameraDeviceQueue()
+        val slot = NextLensInfo<String>()
+        val queries = AtomicInteger()
+        fun prepareAndWait() {
+            val completed = CountDownLatch(1)
+            slot.prepare(false, queue) {
+                queries.incrementAndGet()
+                "rear"
+            }
+            queue.release { completed.countDown() }
+            assertTrue(completed.await(5, TimeUnit.SECONDS))
+        }
+        prepareAndWait()
+        val prepared = requireNotNull(slot.take(false))
+        assertTrue(prepared.isInitialized())
+        assertEquals("rear", prepared.value)
+        assertNull(slot.take(false))
+        prepareAndWait()
+        assertNull(slot.take(true))
+        assertNull(slot.take(false))
+        assertEquals(2, queries.get())
+    }
+
+    @Test
+    fun surfaceArrivalNeverWaitsForOrRepeatsTheRunningLensQuery() {
+        val queue = CameraDeviceQueue()
+        val slot = NextLensInfo<String>()
+        val queries = AtomicInteger()
+        val began = CountDownLatch(1)
+        val unblock = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val results = mutableListOf<String?>()
+        slot.prepare(false, queue) {
+            queries.incrementAndGet()
+            began.countDown()
+            if (unblock.await(5, TimeUnit.SECONDS)) "rear" else null
+        }
+        try {
+            assertTrue(began.await(5, TimeUnit.SECONDS))
+            val pending = requireNotNull(slot.take(false))
+            assertFalse(pending.isInitialized())
+            assertNull(slot.take(false))
+            queue.queryIfCurrent(
+                isCurrent = { true },
+                query = { pending.value },
+                post = { deliver -> deliver() }
+            ) { value ->
+                results.add(value)
+                finished.countDown()
+            }
+        } finally {
+            unblock.countDown()
+        }
+        assertTrue(finished.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf("rear"), results)
+        assertEquals(1, queries.get())
+    }
+
+    @Test
+    fun canceledOrReplacedLensPreparationCannotReadOrReviveOldResults() {
+        val queue = CameraDeviceQueue()
+        val slot = NextLensInfo<String>()
+        val unblock = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val events = mutableListOf<String>()
+        queue.release { unblock.await(5, TimeUnit.SECONDS) }
+        try {
+            slot.prepare(false, queue) {
+                events.add("canceled")
+                "rear"
+            }
+            slot.cancel()
+            assertNull(slot.take(false))
+            slot.prepare(false, queue) {
+                events.add("replaced")
+                "rear"
+            }
+            slot.prepare(true, queue) {
+                events.add("front")
+                "front"
+            }
+            queue.release { finished.countDown() }
+        } finally {
+            unblock.countDown()
+        }
+        assertTrue(finished.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf("front"), events)
+        slot.cancel()
+        assertNull(slot.take(true))
+    }
+
+    @Test
+    fun onlyFirstLiveFramePerGenerationStartsPreparingAStillTemplate() {
+        val coord = newCoordinator()
+        val first = requireNotNull(coord.beginStart(Any(), true, false, true).ticket)
+        assertTrue(coord.onStablePreviewFrame(first.sessionGen))
+        assertFalse(coord.onStablePreviewFrame(first.sessionGen))
+        coord.stop()
+        val second = requireNotNull(coord.beginStart(Any(), true, false, true).ticket)
+        assertFalse(coord.onStablePreviewFrame(first.sessionGen))
+        assertTrue(coord.onStablePreviewFrame(second.sessionGen))
+        assertFalse(coord.onStablePreviewFrame(second.sessionGen))
+    }
+
+    @Test
+    fun lensDiscoveryNeverOccupiesTheCallerAndStopDiscardsItsResult() {
+        val queue = CameraDeviceQueue()
+        val coord = newCoordinator()
+        val ticket = requireNotNull(coord.beginStart(Any(), true, false, true).ticket)
+        val entered = CountDownLatch(1)
+        val unblock = CountDownLatch(1)
+        val drained = CountDownLatch(1)
+        val caller = Thread.currentThread()
+        val sameThread = java.util.concurrent.atomic.AtomicBoolean()
+        val dispatched = AtomicInteger(0)
+        try {
+            queue.queryIfCurrent(
+                isCurrent = { coord.isCallbackCurrent(ticket.sessionGen, ticket.captureGen) },
+                query = {
+                    sameThread.set(caller === Thread.currentThread())
+                    entered.countDown()
+                    unblock.await(4, TimeUnit.SECONDS)
+                    "rear"
+                },
+                post = { dispatched.incrementAndGet(); it() },
+                deliver = { dispatched.incrementAndGet() }
+            )
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            assertFalse(sameThread.get())
+            coord.stop()
+            queue.release { drained.countDown() }
+        } finally {
+            unblock.countDown()
+        }
+        assertTrue(drained.await(3, TimeUnit.SECONDS))
+        assertEquals(0, dispatched.get())
+    }
+
+    @Test
+    fun flippedLensDropsAlreadyPostedCharacteristicsBeforeConfiguringPreview() {
+        val queue = CameraDeviceQueue()
+        val coord = newCoordinator()
+        val posted = java.util.concurrent.LinkedBlockingQueue<() -> Unit>()
+        val applied = mutableListOf<String>()
+        fun request(lens: String) {
+            val ticket = requireNotNull(coord.beginStart(Any(), true, false, true).ticket)
+            queue.queryIfCurrent(
+                isCurrent = { coord.isCallbackCurrent(ticket.sessionGen, ticket.captureGen) },
+                query = { lens },
+                post = { posted.add(it) },
+                deliver = { applied.add(it) }
+            )
+        }
+        request("rear")
+        val stale = requireNotNull(posted.poll(3, TimeUnit.SECONDS))
+        request("front")
+        stale()
+        assertTrue(applied.isEmpty())
+        requireNotNull(posted.poll(3, TimeUnit.SECONDS))()
+        assertEquals(listOf("front"), applied)
+    }
+
+    @Test
+    fun slowDeviceCloseDoesNotBlockCallerAndPrecedesTheNextOpen() {
+        val queue = CameraDeviceQueue()
+        val caller = Thread.currentThread()
+        val started = CountDownLatch(1)
+        val unblock = CountDownLatch(1)
+        val opened = CountDownLatch(1)
+        val timeline = java.util.Collections.synchronizedList(mutableListOf<String>())
+        queue.release {
+            if (caller !== Thread.currentThread()) timeline.add("worker")
+            started.countDown()
+            if (unblock.await(5, TimeUnit.SECONDS)) timeline.add("closed")
+        }
+        try {
+            assertTrue(started.await(3, TimeUnit.SECONDS))
+            queue.openIfCurrent({ true }) {
+                timeline.add("opened")
+                opened.countDown()
+            }
+            assertEquals(listOf("worker"), timeline)
+        } finally {
+            unblock.countDown()
+        }
+        assertTrue(opened.await(3, TimeUnit.SECONDS))
+        assertEquals(listOf("worker", "closed", "opened"), timeline)
+    }
+
+    @Test
+    fun stopDuringQueuedOpenSkipsObsoleteLensAndStillOpensLatest() {
+        val coord = newCoordinator()
+        val queue = CameraDeviceQueue()
+        val barrier = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        val opened = java.util.Collections.synchronizedList(mutableListOf<String>())
+        queue.release { barrier.await(5, TimeUnit.SECONDS) }
+        try {
+            val rear = requireNotNull(coord.beginStart(Any(), true, false, true).ticket)
+            queue.openIfCurrent({ coord.isCallbackCurrent(rear.sessionGen, rear.captureGen) }) {
+                opened.add("rear")
+            }
+            coord.stop()
+            val front = requireNotNull(coord.beginStart(Any(), true, false, true).ticket)
+            queue.openIfCurrent({ coord.isCallbackCurrent(front.sessionGen, front.captureGen) }) {
+                opened.add("front")
+                done.countDown()
+            }
+        } finally {
+            barrier.countDown()
+        }
+        assertTrue(done.await(3, TimeUnit.SECONDS))
+        assertEquals(listOf("front"), opened)
+    }
+
+    @Test
+    fun previewJobsCannotMixDeviceSessionSurfaceOrOwnerAcrossGenerations() {
+        val coord = newCoordinator()
+        val ledger = ResourceLedger()
+        var oldOwner: FakeResource? = null
+        repeat(8) {
+            val ticket = requireNotNull(coord.beginStart(Any(), true, false, true).ticket)
+            val bundle = allocateAttemptBundle(ledger)
+            val owner = requireNotNull(bundle.handlerThread)
+            val device = ledger.alloc("device")
+            val session = ledger.alloc("session")
+            assertNull(coord.attachAttemptResources(ticket.sessionGen, bundle))
+            assertTrue(coord.onDeviceOpened(ticket.sessionGen, device, false))
+            assertNull(coord.previewFor(owner))
+            assertTrue(coord.onSessionConfigured(ticket.sessionGen, session))
+            oldOwner?.let { previous -> assertNull(coord.previewFor(previous)) }
+            val preview = requireNotNull(coord.previewFor(owner))
+            assertTrue(device === preview.device && session === preview.session)
+            assertTrue(bundle.previewSurface === preview.surface)
+            assertEquals(ticket.sessionGen, preview.sessionGen)
+            val detached = coord.stop()
+            assertNull(coord.previewFor(owner))
+            ledger.disposeSet(detached.resourcesToDispose)
+            oldOwner = owner
+        }
+        assertTrue(ledger.leakedResources().isEmpty())
+        assertTrue(ledger.doubleDisposedResources().isEmpty())
+    }
+
+    @Test
     fun retryPathDisposesAllPriorAttemptResourcesBeforeAllocatingNext() {
         val coord = newCoordinator()
         val ledger = ResourceLedger()

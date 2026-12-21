@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -292,9 +293,19 @@ class PlataOtaDownloadService : Service() {
         if (!force && now - lastNotificationUpdateMs < 600L) return
         lastNotificationUpdateMs = now
         runCatching {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            nm.notify(NOTIFICATION_ID_PROGRESS, buildProgressNotification(versionName, stageText, percent))
+            postUpdateNotification(NOTIFICATION_ID_PROGRESS, buildProgressNotification(versionName, stageText, percent))
         }
+    }
+
+    private fun postUpdateNotification(id: Int, notification: Notification) {
+        // Only direct builds have an updater and declare the notification permission.
+        // The required foreground service notification is handled separately.
+        if (!BuildConfig.ENABLE_SELF_UPDATER) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (nm.areNotificationsEnabled()) nm.notify(id, notification)
     }
 
     private fun buildProgressNotification(versionName: String, stageText: String, percent: Int): Notification {
@@ -353,8 +364,7 @@ class PlataOtaDownloadService : Service() {
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setContentIntent(pi)
                 .build()
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            nm.notify(NOTIFICATION_ID_READY, notification)
+            postUpdateNotification(NOTIFICATION_ID_READY, notification)
         }
     }
 

@@ -64,6 +64,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -105,6 +109,7 @@ import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.SensitometryMath
 import com.plata.darkroom.model.tr
+import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.theme.PlataColors
 import java.util.Locale
 import kotlin.math.PI
@@ -123,29 +128,35 @@ fun PlataGLViewport(
     onSurfaceTextureReady: ((SurfaceTexture) -> Unit)? = null,
     onSurfaceTextureDestroyed: ((SurfaceTexture?) -> Unit)? = null,
     onRendererCreated: ((PlataGLRenderer) -> Unit)? = null,
-    onGpuRendererDetected: ((String) -> Unit)? = null
+    onGpuRendererDetected: ((String) -> Unit)? = null,
+    previewVisible: Boolean = true
 ) {
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val disposed = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val latestReady by rememberUpdatedState(onSurfaceTextureReady)
+    val latestDestroyed by rememberUpdatedState(onSurfaceTextureDestroyed)
+    val latestGpu by rememberUpdatedState(onGpuRendererDetected)
     var ownedSurfaceTexture by remember { mutableStateOf<SurfaceTexture?>(null) }
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
     val renderer = remember {
         PlataGLRenderer(
             appContext = appContext,
-            onSurfaceTextureReady = onSurfaceTextureReady?.let { cb ->
+            onSurfaceTextureReady = onSurfaceTextureReady?.let {
                 { st ->
                     mainHandler.post {
+                        if (disposed.get() || st.isReleased) return@post
                         ownedSurfaceTexture = st
-                        cb(st)
+                        latestReady?.invoke(st)
                     }
                 }
             },
-            onGpuRendererDetected = onGpuRendererDetected?.let { cb ->
-                { name -> mainHandler.post { cb(name) } }
+            onGpuRendererDetected = onGpuRendererDetected?.let {
+                { name -> mainHandler.post { if (!disposed.get()) latestGpu?.invoke(name) } }
             },
             onFrameAvailable = {
-                glViewRef?.requestRender()
+                if (!disposed.get()) glViewRef?.requestRender()
             }
         ).also { onRendererCreated?.invoke(it) }
     }
@@ -161,9 +172,18 @@ fun PlataGLViewport(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            onSurfaceTextureDestroyed?.invoke(ownedSurfaceTexture)
-            glViewRef?.onPause()
+        }
+    }
+    DisposableEffect(renderer) {
+        onDispose {
+            disposed.set(true)
+            ownedSurfaceTexture?.let { latestDestroyed?.invoke(it) }
+            glViewRef?.let { view ->
+                view.queueEvent { renderer.releaseGL() }
+                view.onPause()
+            }
             renderer.release()
+            glViewRef = null
         }
     }
 
@@ -199,11 +219,7 @@ fun PlataGLViewport(
         },
         update = { view ->
             val wasExternal = renderer.useExternalCamera
-            renderer.useExternalCamera = useExternalCamera
-            renderer.updateParams(params)
-            if (!useExternalCamera) {
-                renderer.setBitmap(bitmap)
-            }
+            val changed = renderer.submit(useExternalCamera, params, bitmap, previewVisible)
             if (wasExternal != useExternalCamera && view.width > 0 && view.height > 0) {
                 val screenDensity = view.resources.displayMetrics.density.coerceAtLeast(1f)
                 val viewfinderScale = (2.0f / screenDensity).coerceIn(0.55f, 1.0f)
@@ -216,7 +232,7 @@ fun PlataGLViewport(
                     view.holder.setSizeFromLayout()
                 }
             }
-            view.requestRender()
+            if (changed) view.requestRender()
         }
     )
 }
@@ -1912,7 +1928,7 @@ fun MechanicalCameraLeverSwitch(
             // Machined brushed-silver 4-rib vertical grip sliding lever block
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffsetX)
+                    .offset { IntOffset(thumbOffsetX.roundToPx(), 0) }
                     .size(width = 26.dp, height = 18.dp)
                     .shadow(2.5.dp, RoundedCornerShape(3.dp))
                     .clip(RoundedCornerShape(3.dp))
@@ -1965,6 +1981,21 @@ fun VulcaniteLeatheretteBackground(
     topSeam: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    // Each pebble uses one of seven highlights and a shared offset shadow.
+    // Keep the exact color rounding and order of the original circle pairs.
+    val highlights = remember {
+        Array(7) { index ->
+            val hiAlpha = 0.022f + index * 0.004f
+            android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.White.copy(alpha = hiAlpha).toArgb()
+            }
+        }
+    }
+    val shadow = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.Black.copy(alpha = 0.32f).toArgb()
+        }
+    }
     Box(
         modifier = modifier.background(
             Brush.verticalGradient(
@@ -1972,7 +2003,11 @@ fun VulcaniteLeatheretteBackground(
             )
         )
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { }) {
+            val canvas = drawContext.canvas.nativeCanvas
+            val scale = density
+            val shadowX = 0.6f * scale
+            val shadowY = 0.8f * scale
             val step = 5.5.dp.toPx()
             val cols = (size.width / step).toInt() + 1
             val rows = (size.height / step).toInt() + 1
@@ -1980,22 +2015,13 @@ fun VulcaniteLeatheretteBackground(
                 val rowShift = if (r % 2 == 0) 0f else step * 0.5f
                 for (c in 0 until cols) {
                     val hash = ((c * 73856093) xor (r * 19349663)) and 0xFF
-                    val jx = ((hash and 0x0F) - 8) * 0.16f * density
-                    val jy = (((hash shr 4) and 0x0F) - 8) * 0.16f * density
+                    val jx = ((hash and 0x0F) - 8) * 0.16f * scale
+                    val jy = (((hash shr 4) and 0x0F) - 8) * 0.16f * scale
                     val px = c * step + rowShift + jx
                     val py = r * step + jy
-                    val rad = (1.45f + (hash % 5) * 0.16f) * density
-                    val hiAlpha = 0.022f + (hash % 7) * 0.004f
-                    drawCircle(
-                        color = Color.White.copy(alpha = hiAlpha),
-                        radius = rad,
-                        center = Offset(px, py)
-                    )
-                    drawCircle(
-                        color = Color.Black.copy(alpha = 0.32f),
-                        radius = rad,
-                        center = Offset(px + 0.6f * density, py + 0.8f * density)
-                    )
+                    val rad = (1.45f + (hash % 5) * 0.16f) * scale
+                    canvas.drawCircle(px, py, rad, highlights[hash % 7])
+                    canvas.drawCircle(px + shadowX, py + shadowY, rad, shadow)
                 }
             }
         }
@@ -2433,6 +2459,42 @@ fun VintageFilmMemoWindow(
     }
 }
 
+// Expose the real detents to TalkBack and switch access without changing the painted dials.
+private fun Modifier.adjustableDial(
+    label: String,
+    value: String,
+    current: Int,
+    range: IntRange,
+    onSelect: (Int) -> Unit
+): Modifier = semantics(mergeDescendants = true) {
+    contentDescription = label
+    stateDescription = value
+    if (range.first < range.last) {
+        progressBarRangeInfo = ProgressBarRangeInfo(
+            current.toFloat(), range.first.toFloat()..range.last.toFloat(), range.last - range.first - 1
+        )
+        setProgress { requested ->
+            if (!requested.isFinite()) return@setProgress false
+            val next = requested.roundToInt().coerceIn(range)
+            if (next == current) return@setProgress false
+            onSelect(next)
+            true
+        }
+    }
+}
+
+@Composable
+private fun Modifier.adjustableExposure(
+    ev: Float,
+    audio: PlataAudioHaptics,
+    onEvChange: (Float) -> Unit
+): Modifier = adjustableDial(
+    tr("曝光补偿"), String.format(Locale.US, "%+.1f EV", ev), (ev * 3f).roundToInt().coerceIn(-6, 6), -6..6
+) { index ->
+    if (index == 0) audio.playVernierZero() else audio.playDetentTick()
+    onEvChange((index * 10f / 3f).roundToInt() / 10f)
+}
+
 /**
  * Authentic Full-Circle Camera Top-Deck Knurled Rotary Shutter Speed Dial (for Landscape Twin-Dial Right Grip).
  * Sits shoulder-to-shoulder beside `FullRotaryEVDial` like the twin machined dials on a real rangefinder top deck!
@@ -2453,6 +2515,7 @@ fun FullRotaryShutterDial(
     var isDragging by remember { mutableStateOf(false) }
     var lastDetent by remember { mutableIntStateOf(targetIdx) }
     val latestOnSelect by rememberUpdatedState(onSelectMode)
+    val currentIndex by rememberUpdatedState(targetIdx)
 
     LaunchedEffect(targetIdx) {
         if (!isDragging) {
@@ -2471,7 +2534,13 @@ fun FullRotaryShutterDial(
     val readoutText = if (activeMode == com.plata.darkroom.model.ShutterSpeedMode.AUTO) liveShutterLabel else "${activeMode.code}s"
 
     Column(
-        modifier = modifier,
+        modifier = modifier.adjustableDial(
+            tr("快门速度"), if (activeMode == com.plata.darkroom.model.ShutterSpeedMode.AUTO) tr("自动") else readoutText,
+            targetIdx, stops.indices
+        ) { next ->
+            audio.playSwitchSnap()
+            onSelectMode(stops[next])
+        },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -2500,7 +2569,7 @@ fun FullRotaryShutterDial(
                 .size(diameter)
                 .pointerInput(Unit) {
                     detectTapGestures { tap ->
-                        val cur = animIdx.value.roundToInt().coerceIn(0, stops.lastIndex)
+                        val cur = currentIndex
                         val next = if (tap.x < size.width * 0.5f) (cur - 1).coerceAtLeast(0) else (cur + 1).coerceAtMost(stops.lastIndex)
                         if (next != cur) {
                             lastDetent = next
@@ -2632,6 +2701,7 @@ fun FullRotaryEVDial(
     var isDragging by remember { mutableStateOf(false) }
     var lastEmitted by remember { mutableFloatStateOf(evBias) }
     val latestOnEvChange by rememberUpdatedState(onEvChange)
+    val latestEv by rememberUpdatedState(evBias)
 
     LaunchedEffect(evBias) {
         if (!isDragging) {
@@ -2650,7 +2720,7 @@ fun FullRotaryEVDial(
     val isOffset = abs(evBias) > 0.05f
 
     Column(
-        modifier = modifier,
+        modifier = modifier.adjustableExposure(evBias, audio, onEvChange),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -2691,7 +2761,7 @@ fun FullRotaryEVDial(
                         },
                         onTap = { tap ->
                             val step = if (tap.x < size.width * 0.5f) -0.3f else 0.3f
-                            val nextRaw = (evBias + step).coerceIn(-2f, 2f)
+                            val nextRaw = (latestEv + step).coerceIn(-2f, 2f)
                             val rounded = (nextRaw * 10f).roundToInt() / 10f
                             val snapped = if (abs(rounded) < 0.06f) 0f else rounded
                             lastEmitted = snapped
@@ -2835,7 +2905,7 @@ fun HalfMoonEVDial(
     }
 
     Box(
-        modifier = modifier.size(width = 78.dp, height = 138.dp),
+        modifier = modifier.adjustableExposure(evBias, audio, onEvChange).size(width = 78.dp, height = 138.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -3470,7 +3540,13 @@ fun AdaptiveLensBarrelFocalWheel(
     }
 
     Box(
-        modifier = modifier
+        modifier = modifier.adjustableDial(
+            trf("焦段 · %@", selectedStop.mm.toString() + " mm"), selectedStop.mm.toString() + " mm",
+            targetIdx, safeStops.indices
+        ) { next ->
+            audio.playDetentTick()
+            onSelectStop(safeStops[next])
+        }
             .height(54.dp)
             .clip(RoundedCornerShape(10.5.dp))
             .background(Color(0xFF08090B))
@@ -3673,6 +3749,7 @@ fun HalfMoonShutterDial(
     var isDragging by remember { mutableStateOf(false) }
     var lastDetent by remember { mutableIntStateOf(targetIdx) }
     val latestOnSelect by rememberUpdatedState(onSelectMode)
+    val currentIndex by rememberUpdatedState(targetIdx)
 
     LaunchedEffect(targetIdx) {
         if (!isDragging) {
@@ -3695,14 +3772,20 @@ fun HalfMoonShutterDial(
     }
 
     Box(
-        modifier = modifier.size(width = 78.dp, height = 138.dp)
+        modifier = modifier.adjustableDial(
+            tr("快门速度"), if (activeMode == com.plata.darkroom.model.ShutterSpeedMode.AUTO) tr("自动") else readoutText,
+            targetIdx, stops.indices
+        ) { next ->
+            audio.playSwitchSnap()
+            onSelectMode(stops[next])
+        }.size(width = 78.dp, height = 138.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
                     detectTapGestures { tap ->
-                        val cur = animIdx.value.roundToInt().coerceIn(0, stops.lastIndex)
+                        val cur = currentIndex
                         val next = if (tap.y < size.height * 0.5f) (cur - 1).coerceAtLeast(0) else (cur + 1).coerceAtMost(stops.lastIndex)
                         if (next != cur) {
                             lastDetent = next

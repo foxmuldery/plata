@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -97,6 +98,15 @@ import kotlin.math.roundToInt
 
 private enum class PrintStudioTab { MOUNT, CROP }
 
+@Composable
+private fun PrintOutputSettings(padding: androidx.compose.ui.unit.Dp, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.padding(horizontal = padding),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content
+    )
+}
+
 /**
  * Screen C — v2.8.0 Architectural Gallery Framing & Mounting Studio (Proposal C · 画廊自然光装裱室).
  * Unmistakably distinct from both the Camera Body and Darkroom Enlarger:
@@ -143,14 +153,18 @@ internal fun PrintRoomScreen(
     onStepNegative: (Int) -> Unit = {},
     onPickFromGallery: () -> Unit = {}
 ) {
-    BackHandler {
-        if (preferBackToDarkroom) onBackToDarkroom() else onBackToCamera()
-    }
-
     var activeTab by remember { mutableStateOf(PrintStudioTab.MOUNT) }
     var isSpecAccordionOpen by remember { mutableStateOf(false) }
     var showNoteEditor by remember { mutableStateOf(false) }
     var isAdjustingCrop by remember { mutableStateOf(false) }
+    BackHandler {
+        when {
+            showNoteEditor -> showNoteEditor = false
+            isSpecAccordionOpen -> isSpecAccordionOpen = false
+            preferBackToDarkroom -> onBackToDarkroom()
+            else -> onBackToCamera()
+        }
+    }
 
     // Gallery Studio Palette (Warm European Gallery Plaster Wall + Smoked Walnut / Espresso-Linen Workbench)
     val galleryWallTop = Color(0xFF312E2A)
@@ -343,7 +357,7 @@ internal fun PrintRoomScreen(
         var boxW by remember { mutableFloatStateOf(200f) }
         var boxH by remember { mutableFloatStateOf(200f) }
 
-        BoxWithConstraints(
+        Box(
             modifier = modifier
                 .clipToBounds()
                 .onSizeChanged {
@@ -1754,7 +1768,7 @@ internal fun PrintRoomScreen(
             }
 
             // Low-Frequency Collapsible Accordion Row (Collapsed by Default: 展签与输出规格)
-            Column(modifier = Modifier.padding(horizontal = hPad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrintOutputSettings(hPad) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

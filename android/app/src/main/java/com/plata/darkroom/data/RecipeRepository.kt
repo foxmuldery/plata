@@ -3,6 +3,7 @@ package com.plata.darkroom.data
 import android.content.Context
 import com.plata.darkroom.model.BuiltInFilms
 import com.plata.darkroom.model.CameraFlashMode
+import com.plata.darkroom.model.CameraMemoryPreset
 import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.DarkroomChemistryMode
 import com.plata.darkroom.model.DarkroomMemorySlot
@@ -12,6 +13,7 @@ import com.plata.darkroom.model.FilmRecipe
 import com.plata.darkroom.model.OpticalColorFilter
 import com.plata.darkroom.model.PaperTone
 import com.plata.darkroom.model.PrintMatStyle
+import com.plata.darkroom.model.SnapFocusMode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -465,6 +467,35 @@ class RecipeRepository(context: Context) {
         prefs.edit().putString(KEY_CUSTOM_RECIPES, encodeCustomRecipesJson(recipes)).apply()
     }
 
+    // Each M slot has its own key, so replacing or recovering one cannot change its neighbours.
+    internal fun loadCameraMemorySlots(): List<CameraMemoryPreset> =
+        CameraMemoryPreset.defaults.mapIndexed { index, fallback ->
+            runCatching {
+                val raw = prefs.getString(KEY_CAMERA_MEMORY_PREFIX + index, null) ?: return@mapIndexed fallback
+                val slot = JSONObject(raw)
+                CameraMemoryPreset(
+                    slot.getString("recipeId"),
+                    OpticalColorFilter.valueOf(slot.getString("filter")),
+                    EaselAspectRatio.valueOf(slot.getString("aspect")),
+                    slot.getDouble("exposure").toFloat(),
+                    slot.getInt("focalMm"),
+                    SnapFocusMode.valueOf(slot.getString("focus"))
+                )
+            }.getOrDefault(fallback)
+        }
+
+    internal fun saveCameraMemorySlot(index: Int, preset: CameraMemoryPreset) {
+        require(index in CameraMemoryPreset.defaults.indices)
+        val data = JSONObject()
+            .put("recipeId", preset.recipeId)
+            .put("filter", preset.filter.name)
+            .put("aspect", preset.aspect.name)
+            .put("exposure", preset.exposure.toDouble())
+            .put("focalMm", preset.focalMm)
+            .put("focus", preset.focus.name)
+        prefs.edit().putString(KEY_CAMERA_MEMORY_PREFIX + index, data.toString()).apply()
+    }
+
     // MARK: - 3 Persisted Darkroom Recipe Preset Slots (R1 / R2 / R3)
 
     fun loadMemorySlots(): Map<Int, DarkroomMemorySlot> {
@@ -724,6 +755,7 @@ class RecipeRepository(context: Context) {
         private const val KEY_SPECTRAL_81WL = "spectral_81wl_enabled_v1"
         private const val KEY_PRO_CALIBRATIONS = "pro_calibration_overrides_v1"
         private const val KEY_MEMORY_SLOTS = "darkroom_memory_slots_v1"
+        private const val KEY_CAMERA_MEMORY_PREFIX = "camera_memory_v1_"
         private const val KEY_PINNED_TONING_CARDS = "plata_pinned_toning_cards_v1"
         private const val KEY_PRO_UNLOCKED = "pro_unlocked_com_plata_darkroom_pro"
         private const val KEY_FREE_PRINTS_USED = "free_prints_used"

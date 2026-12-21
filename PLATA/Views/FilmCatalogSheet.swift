@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum CatalogInitialFocus: String, Identifiable {
     case film
@@ -214,6 +215,88 @@ private struct CabinetDropZoneKey: PreferenceKey {
     }
 }
 
+// Resolve film boxes, nameplates and data rows in the scroll content's
+// coordinates. Scrolling does not require recomputing global cell frames.
+private struct FilmHitAreas: PreferenceKey {
+    static var defaultValue: [(String, Anchor<CGRect>)] { [] }
+    static func reduce(value: inout [(String, Anchor<CGRect>)], nextValue: () -> [(String, Anchor<CGRect>)]) {
+        value += nextValue()
+    }
+}
+
+/// A single press recognizer competes with the scroll pan only over film.
+/// A zero-distance SwiftUI drag on each child can capture an ordinary swipe
+/// before the sequenced long press has been recognized.
+private struct FilmHoldReader: UIViewRepresentable {
+    let areas: [(String, CGRect)]
+    let update: (String?, CGPoint, Bool) -> Void
+
+    final class Reader: UIView, UIGestureRecognizerDelegate {
+        var areas: [(String, CGRect)] = []
+        var update: ((String?, CGPoint, Bool) -> Void)?
+        private var heldID: String?
+        private lazy var hold: UILongPressGestureRecognizer = {
+            let gesture = UILongPressGestureRecognizer(target: self, action: #selector(handle(_:)))
+            gesture.minimumPressDuration = 0.38
+            gesture.allowableMovement = 10
+            gesture.numberOfTouchesRequired = 1
+            gesture.delegate = self
+            return gesture
+        }()
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            let parent = window == nil ? nil : ancestor as? UIScrollView
+            guard hold.view !== parent else { return }
+            hold.view?.removeGestureRecognizer(hold)
+            guard let parent else { return }
+            parent.addGestureRecognizer(hold)
+            parent.panGestureRecognizer.require(toFail: hold)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            let point = touch.location(in: self)
+            heldID = areas.first { $0.1.contains(point) }?.0
+            return heldID != nil
+        }
+
+        @objc private func handle(_ gesture: UILongPressGestureRecognizer) {
+            let location = gesture.location(in: window)
+            switch gesture.state {
+            case .began, .changed:
+                update?(heldID, location, false)
+            case .ended:
+                update?(heldID, location, true)
+                heldID = nil
+            case .cancelled, .failed:
+                update?(nil, location, false)
+                heldID = nil
+            default: break
+            }
+        }
+
+        func detach() {
+            update = nil
+            hold.view?.removeGestureRecognizer(hold)
+        }
+    }
+
+    func makeUIView(context: Context) -> Reader {
+        let view = Reader()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: Reader, context: Context) {
+        view.areas = areas
+        view.update = update
+    }
+
+    static func dismantleUIView(_ view: Reader, coordinator: ()) { view.detach() }
+}
+
 /// v2.9.0 Skeuomorphic 35mm Film Cabinet ("实体胶卷陈列柜"):
 /// - Top recessed museum lightbox A/B live Metal comparison using unified Portrait + Scenery master negative
 /// - Slim brushed-gunmetal cabinet rail with compact Filter + Sort controls
@@ -265,12 +348,11 @@ struct FilmCatalogSheet: View {
     @State private var metalRefreshToken: Int = 0
     @State private var showRecipeImportSheet: Bool = false
 
-    // Physical Drag-to-Load state (@GestureState guarantees automatic reset on gesture cancel/interrupt so ScrollView can NEVER deadlock!)
     private struct FilmDragSession: Equatable {
         let stockId: String
         let globalLocation: CGPoint?
     }
-    @GestureState private var activeFilmDrag: FilmDragSession? = nil
+    @State private var activeFilmDrag: FilmDragSession? = nil
     @State private var cabinetRootFrame: CGRect = .zero
     @State private var dropZoneFrame: CGRect = .zero
 
@@ -705,8 +787,13 @@ struct FilmCatalogSheet: View {
                 }
             }
             .padding(.bottom, compactLandscape ? 6 : (detailStock != nil && isFilmSectionExpanded && !isDatasheetMode ? 10 : 14))
+            .backgroundPreferenceValue(FilmHitAreas.self) { anchors in
+                GeometryReader { proxy in
+                    FilmHoldReader(areas: anchors.map { ($0.0, proxy[$0.1]) }, update: updateFilmDrag)
+                }
+            }
         }
-        .scrollDisabled(draggingStock != nil)
+        .onDisappear { activeFilmDrag = nil }
         .background(isDatasheetMode ? AnyView(Color(red: 17.0 / 255.0, green: 16.0 / 255.0, blue: 15.0 / 255.0)) : AnyView(walnutCabinetInteriorBackdrop))
     }
 
@@ -1539,8 +1626,14 @@ struct FilmCatalogSheet: View {
         .onTapGesture {
             selectAndInspectStock(stock)
         }
-        .simultaneousGesture(filmDragToLoadGesture(for: stock))
-        .accessibilityLabel("\(stock.code)，轻点查看详情并对比，长按拖入底部 35mm 片仓上膛")
+        .anchorPreference(key: FilmHitAreas.self, value: .bounds) { [(stock.id, $0)] }
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("film.box.\(stock.id)")
+        .accessibilityLabel(stock.code)
+        .accessibilityHint(l10n.tr("长按拖至底部装卷"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { selectAndInspectStock(stock) }
+        .accessibilityAction(named: Text(l10n.tr("装入胶卷"))) { loadStockAndDismiss(stock) }
     }
 
     private func loadStockAndDismiss(_ stock: FilmStock) {
@@ -1553,25 +1646,20 @@ struct FilmCatalogSheet: View {
         dismiss()
     }
 
-    private func filmDragToLoadGesture(for stock: FilmStock) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.38, maximumDistance: 10)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .updating($activeFilmDrag) { value, state, _ in
-                switch value {
-                case .first(true):
-                    state = FilmDragSession(stockId: stock.id, globalLocation: nil)
-                case .second(true, let drag):
-                    state = FilmDragSession(stockId: stock.id, globalLocation: drag?.location)
-                default:
-                    state = nil
-                }
-            }
-            .onEnded { value in
-                if case .second(true, let drag?) = value,
-                   dropZoneFrame.insetBy(dx: -18, dy: -36).contains(drag.location) {
-                    loadStockAndDismiss(stock)
-                }
-            }
+    private func updateFilmDrag(_ id: String?, location: CGPoint, released: Bool) {
+        guard let id, let stock = recipeStore.stocks.first(where: { $0.id == id }) else {
+            activeFilmDrag = nil
+            return
+        }
+        if !released {
+            activeFilmDrag = FilmDragSession(stockId: id, globalLocation: location)
+            return
+        }
+        let wasActive = activeFilmDrag?.stockId == id
+        activeFilmDrag = nil
+        if wasActive, !dropZoneFrame.isEmpty, dropZoneFrame.insetBy(dx: -18, dy: -36).contains(location) {
+            loadStockAndDismiss(stock)
+        }
     }
 
     private func selectAndInspectStock(_ stock: FilmStock) {
@@ -1664,7 +1752,7 @@ struct FilmCatalogSheet: View {
         .onTapGesture {
             selectAndInspectStock(stock)
         }
-        .simultaneousGesture(filmDragToLoadGesture(for: stock))
+        .anchorPreference(key: FilmHitAreas.self, value: .bounds) { [(stock.id, $0)] }
     }
 
     private func shelfNameplate(stock: FilmStock) -> some View {
@@ -1706,7 +1794,7 @@ struct FilmCatalogSheet: View {
         .onTapGesture {
             selectAndInspectStock(stock)
         }
-        .simultaneousGesture(filmDragToLoadGesture(for: stock))
+        .anchorPreference(key: FilmHitAreas.self, value: .bounds) { [(stock.id, $0)] }
     }
 
     private func dragGhostBoxView(stock: FilmStock) -> some View {

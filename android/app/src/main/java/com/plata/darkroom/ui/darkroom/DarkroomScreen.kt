@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +45,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +59,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -164,8 +168,6 @@ fun DarkroomScreen(
     onOpenRecipeImportSheet: () -> Unit = {},
     onRequireCustomRecipePro: () -> Unit = {}
 ) {
-    BackHandler { onBackToCamera() }
-
     @Composable
     fun resolvedStockTitle(recipeId: String, fallbackName: String): String {
         val matched = recipes.firstOrNull { it.id == recipeId }
@@ -186,6 +188,15 @@ fun DarkroomScreen(
     val quickSlotBounds = remember { mutableStateMapOf<Int, Rect>() }
     var recipeNameInput by remember { mutableStateOf("") }
     var inspectingMemorySlot by remember { mutableStateOf<Int?>(null) }
+    BackHandler {
+        when {
+            showRecipeSlotsConfigurator && renamingToningCardId != null -> renamingToningCardId = null
+            showRecipeSlotsConfigurator && showInlineSaveToningCard -> showInlineSaveToningCard = false
+            showRecipeSlotsConfigurator -> showRecipeSlotsConfigurator = false
+            inspectingMemorySlot != null -> inspectingMemorySlot = null
+            else -> onBackToCamera()
+        }
+    }
     val physicalFilms = remember(recipes) { recipes.filter { !it.isCustom } }
     val darkroomToningCards = remember(recipes) { recipes.filter { it.isCustom } }
     fun pinnedCardForSlot(slot: Int): FilmRecipe? {
@@ -1125,8 +1136,17 @@ fun DarkroomScreen(
     }
 
     if (showRecipeSlotsConfigurator) {
-        val cardRows = darkroomToningCards.chunked(2)
-        val density = LocalDensity.current
+        val cardRows = remember(darkroomToningCards) { darkroomToningCards.chunked(2) }
+        val pinCard by rememberUpdatedState(onPinToningCardToSlot)
+        DisposableEffect(Unit) {
+            onDispose {
+                draggingToningCard = null
+                hoveredQuickSlot = null
+                assigningQuickSlot = null
+                renamingToningCardId = null
+                quickSlotBounds.clear()
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1137,15 +1157,7 @@ fun DarkroomScreen(
                 .clickable { showRecipeSlotsConfigurator = false },
             contentAlignment = Alignment.BottomCenter
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.86f)
-                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                    .background(Color(0xFF111111))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                    .clickable(enabled = false) {}
-            ) {
+            ToningCardPanel {
                 // Anodized Darkroom Header Bar with slotted screws + Save Current Toning CTA
                 Row(
                     modifier = Modifier
@@ -1323,13 +1335,7 @@ fun DarkroomScreen(
                 }
 
                 // Pinned Quick Slots Bar (R1 / R2 / R3 — drag any card onto these 3 drop windows, OR tap to assign)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF141518))
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                ToningSlotBar {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1471,15 +1477,14 @@ fun DarkroomScreen(
                         )
                     }
                 } else {
-                    Column(
+                    LazyColumn(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        cardRows.forEach { pair ->
+                        items(cardRows, key = { it.first().id }) { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1489,7 +1494,7 @@ fun DarkroomScreen(
                                     val isDraggingThis = draggingToningCard?.id == card.id
                                     val pinnedSlotNum = pinnedSlotForCard(card.id)
                                     val isAssignMode = assigningQuickSlot != null
-                                    val cardParams = DarkroomParams.fromRecipe(card, activeFilter = card.defaultFilter)
+                                    val cardParams = remember(card) { DarkroomParams.fromRecipe(card, activeFilter = card.defaultFilter) }
                                     var cardOriginRoot by remember(card.id) { mutableStateOf(Offset.Zero) }
                                     var localDragRoot by remember(card.id) { mutableStateOf(Offset.Zero) }
                                     val (toneBg, toneFg, toneBorder) = when (card.paperTone) {
@@ -1530,7 +1535,7 @@ fun DarkroomScreen(
                                                 color = if (isActive) PlataColors.MechanicalRed.copy(alpha = 0.85f) else Color.White.copy(alpha = if (isAssignMode) 0.24f else 0.11f),
                                                 shape = RoundedCornerShape(11.dp)
                                             )
-                                            .pointerInput(card.id) {
+                                            .pointerInput(card) {
                                                 detectDragGesturesAfterLongPress(
                                                     onDragStart = { localOffset ->
                                                         val rootPos = cardOriginRoot + localOffset
@@ -1561,7 +1566,7 @@ fun DarkroomScreen(
                                                         hoveredQuickSlot = null
                                                         if (dropped != null && slot != null) {
                                                             audio.playFilmLoad()
-                                                            onPinToningCardToSlot(dropped.id, slot)
+                                                            pinCard(dropped.id, slot)
                                                             assigningQuickSlot = null
                                                         }
                                                     },
@@ -1705,7 +1710,7 @@ fun DarkroomScreen(
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        item { Spacer(modifier = Modifier.height(10.dp)) }
                     }
                 }
 
@@ -1776,15 +1781,14 @@ fun DarkroomScreen(
             // Floating Ghost Card while dragging into R1 / R2 / R3 drop windows
             val dragged = draggingToningCard
             if (dragged != null) {
-                val ghostHalfW = with(density) { 78.dp.toPx() }
-                val ghostOffsetY = with(density) { 54.dp.toPx() }
-                val relX = (dragToningRoot.x - sheetRootOrigin.x - ghostHalfW).roundToInt()
-                val relY = (dragToningRoot.y - sheetRootOrigin.y - ghostOffsetY).roundToInt()
-                val draggedParams = DarkroomParams.fromRecipe(dragged, activeFilter = dragged.defaultFilter)
+                val draggedParams = remember(dragged) { DarkroomParams.fromRecipe(dragged, activeFilter = dragged.defaultFilter) }
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .offset { IntOffset(relX, relY) }
+                        .offset {
+                            val position = dragToningRoot - sheetRootOrigin
+                            IntOffset((position.x - 78.dp.toPx()).roundToInt(), (position.y - 54.dp.toPx()).roundToInt())
+                        }
                         .zIndex(99f)
                         .width(156.dp)
                         .clip(RoundedCornerShape(10.dp))
@@ -1888,4 +1892,30 @@ fun DarkroomScreen(
             }
         )
     }
+}
+
+@Composable
+private fun ToningCardPanel(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.86f)
+            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+            .background(Color(0xFF111111))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+            .clickable(enabled = false) {},
+        content = content
+    )
+}
+
+@Composable
+private fun ToningSlotBar(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF141518))
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        content = content
+    )
 }

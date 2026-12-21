@@ -10,13 +10,15 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.annotation.RequiresApi
 import com.plata.darkroom.R
 import com.plata.darkroom.model.SuperSnapFocusStop
+import java.util.EnumMap
 import kotlin.random.Random
 
 /**
  * Low-latency real-recorded CC0 mechanical foley engine (SoundPool) + precision Android LRA haptics.
- * Uses API 30+ VibrationEffect.Composition gated by areAllPrimitivesSupported() (never degrades to
+ * Uses API 30+ VibrationEffect.Composition gated by per-device capability checks (never degrades to
  * buzzy ERM motors), enforces 40ms angular-velocity dial throttling, and omits the rear-curtain pulse
  * on slow shutters (>1/30s) to protect OIS stabilization.
  */
@@ -40,6 +42,8 @@ class PlataAudioHaptics(private val context: Context) {
         }
 
     private var lastDetentHapticMs: Long = 0L
+    private val soundHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    @Volatile private var released = false
 
     private val vibrator: Vibrator? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -47,6 +51,28 @@ class PlataAudioHaptics(private val context: Context) {
         } else {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    }
+
+    // Capabilities of the default vibrator are stable for this activity. Query them
+    // once instead of crossing into the system service on every dial detent.
+    private val hasVibrator by lazy { vibrator?.hasVibrator() == true }
+    private val supportedPrimitives by lazy {
+        val vib = vibrator
+        buildSet {
+            if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val supported = vib.arePrimitivesSupported(
+                    VibrationEffect.Composition.PRIMITIVE_CLICK,
+                    VibrationEffect.Composition.PRIMITIVE_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
+                )
+                if (supported[0]) add(HapticPart.CLICK)
+                if (supported[1]) add(HapticPart.TICK)
+                if (supported[2]) add(HapticPart.RISE)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD)
+                ) add(HapticPart.THUD)
+            }
         }
     }
 
@@ -71,7 +97,7 @@ class PlataAudioHaptics(private val context: Context) {
     private val sCelebrationPopper: Int = soundPool.load(context, R.raw.celebration_popper, 1)
 
     private fun playSample(soundId: Int, volume: Float = 0.72f, microPitchVariance: Boolean = false) {
-        if (!isSoundEnabled) return
+        if (released || !isSoundEnabled) return
         if (audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         val rate = if (microPitchVariance) 0.985f + Random.nextFloat() * 0.03f else 1.0f
         runCatching {
@@ -79,50 +105,52 @@ class PlataAudioHaptics(private val context: Context) {
         }
     }
 
-    private fun vibratePrimitives(
-        primitives: IntArray,
-        fallbackPredefinedId: Int,
-        build: (VibrationEffect.Composition) -> Unit
-    ) {
-        if (!isHapticsEnabled) return
+    private val effects = EnumMap<HapticPattern, VibrationEffect>(HapticPattern::class.java)
+
+    private fun vibrate(pattern: HapticPattern) {
+        if (released || !isHapticsEnabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val vib = vibrator ?: return
-        if (!vib.hasVibrator()) return
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vib.areAllPrimitivesSupported(*primitives)) {
-                val comp = VibrationEffect.startComposition()
-                build(comp)
-                vib.vibrate(comp.compose())
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                // Clean predefined LRA click only; never degrade to noisy raw ERM buzz
-                vib.vibrate(VibrationEffect.createPredefined(fallbackPredefinedId))
+            if (!hasVibrator) return
+            val effect = synchronized(effects) {
+                effects.getOrPut(pattern) { makeEffect(pattern) }
+            }
+            vib.vibrate(effect)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun makeEffect(pattern: HapticPattern): VibrationEffect {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val steps = pattern.supportedPulses(Build.VERSION.SDK_INT, supportedPrimitives)
+            if (steps != null) {
+                val composition = VibrationEffect.startComposition()
+                for ((part, amplitude, delay) in steps) {
+                    when (part) {
+                        HapticPart.CLICK -> composition.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, amplitude, delay)
+                        HapticPart.TICK -> composition.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, amplitude, delay)
+                        HapticPart.RISE -> composition.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, amplitude, delay)
+                        HapticPart.THUD -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            composition.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, amplitude, delay)
+                        }
+                    }
+                }
+                return composition.compose()
             }
         }
+        // Preserve the predefined LRA feedback on devices without a complete composition.
+        return VibrationEffect.createPredefined(when (pattern.fallback) {
+            HapticFallback.CLICK -> VibrationEffect.EFFECT_CLICK
+            HapticFallback.TICK -> VibrationEffect.EFFECT_TICK
+            HapticFallback.HEAVY -> VibrationEffect.EFFECT_HEAVY_CLICK
+            HapticFallback.DOUBLE -> VibrationEffect.EFFECT_DOUBLE_CLICK
+        })
     }
 
     /** Dual-curtain leaf shutter (t=0ms CLICK 1.0 + 55ms THUD 0.7); omits 2nd curtain on slow shutter >1/30s for OIS safety. */
     fun playShutterRelease(isSlowShutter: Boolean = false) {
         playSample(sShutter, 0.88f, microPitchVariance = true)
-        if (isSlowShutter) {
-            vibratePrimitives(
-                intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK),
-                VibrationEffect.EFFECT_CLICK
-            ) { comp ->
-                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.85f, 0)
-            }
-        } else {
-            val secondPrimitive = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                VibrationEffect.Composition.PRIMITIVE_THUD
-            } else {
-                VibrationEffect.Composition.PRIMITIVE_LOW_TICK
-            }
-            vibratePrimitives(
-                intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK, secondPrimitive),
-                VibrationEffect.EFFECT_HEAVY_CLICK
-            ) { comp ->
-                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f, 0)
-                comp.addPrimitive(secondPrimitive, 0.7f, 55)
-            }
-        }
+        vibrate(if (isSlowShutter) HapticPattern.SLOW_SHUTTER else HapticPattern.SHUTTER)
     }
 
     /** Calibrated knurled detent tick with 40ms angular-velocity throttle to prevent finger numbness. */
@@ -131,115 +159,52 @@ class PlataAudioHaptics(private val context: Context) {
         val now = SystemClock.uptimeMillis()
         if (now - lastDetentHapticMs < 40L) return
         lastDetentHapticMs = now
-        vibratePrimitives(
-            intArrayOf(VibrationEffect.Composition.PRIMITIVE_TICK),
-            VibrationEffect.EFFECT_TICK
-        ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.5f, 0)
-        }
+        vibrate(HapticPattern.DETENT)
     }
 
     fun playVernierZero() {
         playSample(sVernierZero, 0.68f)
-        vibratePrimitives(
-            intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK),
-            VibrationEffect.EFFECT_CLICK
-        ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.7f, 0)
-        }
+        vibrate(HapticPattern.SWITCH)
     }
 
     fun playFilterClick() {
         playSample(sFilterClick, 0.62f, microPitchVariance = true)
-        vibratePrimitives(
-            intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK),
-            VibrationEffect.EFFECT_CLICK
-        ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.6f, 0)
-        }
+        vibrate(HapticPattern.FILTER)
     }
 
     fun playSwitchSnap() {
         playSample(sSwitchSnap, 0.66f)
-        vibratePrimitives(
-            intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK),
-            VibrationEffect.EFFECT_CLICK
-        ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.7f, 0)
-        }
+        vibrate(HapticPattern.SWITCH)
     }
 
     /** Authentic 35mm film-loading latch thud + 4-tooth mechanical film-advance lever wind & spring return clack. */
     fun playFilmLoad() {
         playSample(sFilmLoad, 0.84f)
-        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        val h = soundHandler
         listOf(115L, 170L, 225L, 280L).forEach { delayMs ->
             h.postDelayed({ playSample(sDetent, 0.58f, microPitchVariance = true) }, delayMs)
         }
         h.postDelayed({ playSample(sSwitchSnap, 0.78f) }, 355L)
-        vibratePrimitives(
-            intArrayOf(
-                VibrationEffect.Composition.PRIMITIVE_CLICK,
-                VibrationEffect.Composition.PRIMITIVE_TICK,
-                VibrationEffect.Composition.PRIMITIVE_TICK,
-                VibrationEffect.Composition.PRIMITIVE_CLICK
-            ),
-            VibrationEffect.EFFECT_DOUBLE_CLICK
-        ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.9f, 0)
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.55f, 115)
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f, 110)
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f, 130)
-        }
+        vibrate(HapticPattern.FILM_LOAD)
     }
 
     fun playDarkroomExpose() {
         playSample(sExpose, 0.82f)
-        vibratePrimitives(
-            intArrayOf(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, VibrationEffect.Composition.PRIMITIVE_CLICK),
-            VibrationEffect.EFFECT_HEAVY_CLICK
-        ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.5f, 0)
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.8f, 55)
-        }
+        vibrate(HapticPattern.EXPOSE)
     }
 
     fun playDarkroomDone() {
         playSample(sExposeDone, 0.74f)
-        vibratePrimitives(
-            intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK),
-            VibrationEffect.EFFECT_DOUBLE_CLICK
-        ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.7f, 0)
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f, 90)
-        }
+        vibrate(HapticPattern.DONE)
     }
 
     /** Real-recorded party-popper burst + paper confetti shimmer + tactile celebration pulse on Ag47+ activation. */
     fun playCelebrationPopper() {
         playSample(sCelebrationPopper, 0.92f)
-        val thud = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            VibrationEffect.Composition.PRIMITIVE_THUD
-        } else {
-            VibrationEffect.Composition.PRIMITIVE_CLICK
-        }
-        vibratePrimitives(
-            intArrayOf(
-                VibrationEffect.Composition.PRIMITIVE_CLICK,
-                thud,
-                VibrationEffect.Composition.PRIMITIVE_TICK
-            ),
-            VibrationEffect.EFFECT_DOUBLE_CLICK
-        ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f, 0)
-            comp.addPrimitive(thud, 0.78f, 80)
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.45f, 85)
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.52f, 80)
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.34f, 85)
-        }
+        vibrate(HapticPattern.CELEBRATION)
     }
 
-    private val mediaActionSound: MediaActionSound by lazy { MediaActionSound() }
+    private val mediaActionSound = lazy { MediaActionSound() }
 
     /** API 33+ JP/KR statutory shutter sound compliance check. */
     fun mustPlaySystemShutterSound(): Boolean {
@@ -252,12 +217,7 @@ class PlataAudioHaptics(private val context: Context) {
 
     /** Super-Snap: subtle horizon ±1.5° level lock detent (no sound to preserve acoustic discretion). */
     fun playSuperSnapLevelLock() {
-        vibratePrimitives(
-            intArrayOf(VibrationEffect.Composition.PRIMITIVE_TICK),
-            VibrationEffect.EFFECT_TICK
-        ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.38f, 0)
-        }
+        vibrate(HapticPattern.LEVEL)
     }
 
     /**
@@ -267,108 +227,45 @@ class PlataAudioHaptics(private val context: Context) {
      * - other stops: single calibrated mechanical tick
      */
     fun playSuperSnapFocusStep(stop: SuperSnapFocusStop) {
-        when (stop) {
-            SuperSnapFocusStop.M2_5 -> {
-                vibratePrimitives(
-                    intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK),
-                    VibrationEffect.EFFECT_DOUBLE_CLICK
-                ) { comp ->
-                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.72f, 0)
-                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.92f, 85)
-                }
-            }
-            SuperSnapFocusStop.INF -> {
-                val thud = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    VibrationEffect.Composition.PRIMITIVE_THUD
-                } else {
-                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK
-                }
-                vibratePrimitives(
-                    intArrayOf(thud),
-                    VibrationEffect.EFFECT_HEAVY_CLICK
-                ) { comp ->
-                    comp.addPrimitive(thud, 0.95f, 0)
-                }
-            }
-            else -> {
-                vibratePrimitives(
-                    intArrayOf(VibrationEffect.Composition.PRIMITIVE_TICK),
-                    VibrationEffect.EFFECT_TICK
-                ) { comp ->
-                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f, 0)
-                }
-            }
-        }
+        vibrate(when (stop) {
+            SuperSnapFocusStop.M2_5 -> HapticPattern.FOCUS_HOME
+            SuperSnapFocusStop.INF -> HapticPattern.FOCUS_INFINITY
+            else -> HapticPattern.FOCUS_STEP
+        })
     }
 
     /** Super-Snap Stage 1 (t=0ms): crisp front-curtain trigger; plays statutory shutter click in JP/KR regions. */
     fun playSuperSnapFrontCurtain() {
+        if (released) return
         if (mustPlaySystemShutterSound()) {
-            runCatching { mediaActionSound.play(MediaActionSound.SHUTTER_CLICK) }
+            runCatching { mediaActionSound.value.play(MediaActionSound.SHUTTER_CLICK) }
         } else {
             playSample(sShutter, 0.62f, microPitchVariance = true)
         }
-        vibratePrimitives(
-            intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK),
-            VibrationEffect.EFFECT_CLICK
-        ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.92f, 0)
-        }
+        vibrate(HapticPattern.FRONT_CURTAIN)
     }
 
     /** Super-Snap Stage 2 (~85ms post-write): closed-loop disk confirmation pulse. */
     fun playSuperSnapDiskConfirm() {
-        val low = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            VibrationEffect.Composition.PRIMITIVE_THUD
-        } else {
-            VibrationEffect.Composition.PRIMITIVE_LOW_TICK
-        }
-        vibratePrimitives(
-            intArrayOf(low),
-            VibrationEffect.EFFECT_TICK
-        ) { comp ->
-            comp.addPrimitive(low, 0.55f, 0)
-        }
+        vibrate(HapticPattern.DISK_CONFIRM)
     }
 
     /** Super-Snap motion-blur warning (<1/60s): 3-pulse dull cadence (85ms spacing, <=3 primitives). */
     fun playSuperSnapBlurWarning() {
-        val low = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            VibrationEffect.Composition.PRIMITIVE_THUD
-        } else {
-            VibrationEffect.Composition.PRIMITIVE_LOW_TICK
-        }
-        vibratePrimitives(
-            intArrayOf(low),
-            VibrationEffect.EFFECT_HEAVY_CLICK
-        ) { comp ->
-            comp.addPrimitive(low, 0.72f, 0)
-            comp.addPrimitive(low, 0.62f, 85)
-            comp.addPrimitive(low, 0.52f, 85)
-        }
+        vibrate(HapticPattern.BLUR_WARNING)
     }
 
     /** Super-Snap film roll rewind into canister (3 decaying primitives + mechanical stop). */
     fun playSuperSnapRollRewind() {
         playSample(sFilmLoad, 0.76f)
-        val thud = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            VibrationEffect.Composition.PRIMITIVE_THUD
-        } else {
-            VibrationEffect.Composition.PRIMITIVE_LOW_TICK
-        }
-        vibratePrimitives(
-            intArrayOf(VibrationEffect.Composition.PRIMITIVE_TICK, thud),
-            VibrationEffect.EFFECT_DOUBLE_CLICK
-        ) { comp ->
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f, 0)
-            comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.45f, 90)
-            comp.addPrimitive(thud, 0.95f, 95)
-        }
+        vibrate(HapticPattern.REWIND)
     }
 
     fun release() {
+        released = true
+        soundHandler.removeCallbacksAndMessages(null)
         runCatching { soundPool.release() }
-        runCatching { mediaActionSound.release() }
+        if (mediaActionSound.isInitialized()) runCatching { mediaActionSound.value.release() }
     }
 
     companion object {

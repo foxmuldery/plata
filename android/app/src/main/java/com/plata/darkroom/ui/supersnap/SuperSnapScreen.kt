@@ -39,6 +39,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -95,12 +104,14 @@ fun SuperSnapScreen(
     liveIso: Int,
     liveShutterLabel: String,
     evBias: Float,
-    horizonRollDegrees: Float,
+    horizonRollDegrees: () -> Float,
     horizonIsLevel: Boolean,
+    resumed: Boolean,
+    onHardwareShutterChange: ((() -> Unit)?) -> Unit,
     audio: PlataAudioHaptics,
     onFocusStopChanged: (SuperSnapFocusStop) -> Unit,
     onCycleRollFormat: () -> Unit,
-    onBlindShutterTriggered: (SuperSnapFocusStop, Boolean) -> Unit,
+    onBlindShutterTriggered: (SuperSnapFocusStop, Boolean) -> Boolean,
     onRewindAndDevelop: () -> Unit,
     onOpenLatestContactSheet: (SuperSnapRoll) -> Unit,
     onExit: () -> Unit,
@@ -119,7 +130,7 @@ fun SuperSnapScreen(
     var isPocketLocked by remember { mutableStateOf(false) }
     var pixelShiftX by remember { mutableIntStateOf(0) }
     var pixelShiftY by remember { mutableIntStateOf(0) }
-    var lastActivityMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var lastActivityMs by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     var transientBanner by remember { mutableStateOf<String?>(null) }
     var pulseCounter by remember { mutableIntStateOf(0) }
     var wasLevel by remember { mutableStateOf(horizonIsLevel) }
@@ -168,7 +179,7 @@ fun SuperSnapScreen(
         val offsets = listOf(-2, -1, 0, 1, 2)
         while (true) {
             delay(15_000)
-            val idle = System.currentTimeMillis() - lastActivityMs
+            val idle = android.os.SystemClock.elapsedRealtime() - lastActivityMs
             if (idle >= 45_000) isStandbyDimmed = true
             pixelShiftX = offsets.random()
             pixelShiftY = offsets.random()
@@ -176,27 +187,30 @@ fun SuperSnapScreen(
     }
 
     // Passive Android Proximity Sensor pocket guard (<3cm locks touch shutter, auto-releases)
-    DisposableEffect(context) {
+    DisposableEffect(context, resumed) {
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val prox = sm?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        var listening = resumed
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
+                if (!listening) return
                 val cm = event.values.firstOrNull() ?: return
                 val maxR = prox?.maximumRange ?: 5f
                 isPocketLocked = cm < 3f && cm < maxR
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        if (sm != null && prox != null) {
+        if (resumed && sm != null && prox != null) {
             sm.registerListener(listener, prox, SensorManager.SENSOR_DELAY_NORMAL)
         }
         onDispose {
+            listening = false
             sm?.unregisterListener(listener)
         }
     }
 
     fun registerActivity() {
-        lastActivityMs = System.currentTimeMillis()
+        lastActivityMs = android.os.SystemClock.elapsedRealtime()
         if (isStandbyDimmed) isStandbyDimmed = false
     }
 
@@ -212,10 +226,18 @@ fun SuperSnapScreen(
 
     fun fireShutter() {
         registerActivity()
-        if (isPocketLocked) return
+        if (!resumed || isPocketLocked) return
+        if (!onBlindShutterTriggered(focusStop, shutterTier.isBlurRisk)) return
         pulseCounter += 1
         audio.playSuperSnapFrontCurtain()
-        onBlindShutterTriggered(focusStop, shutterTier.isBlurRisk)
+    }
+
+    // Both inputs use the live focus stop, pocket lock and tally lamp.
+    val shutterLabel = tr("盲拍")
+    val latestShutter by rememberUpdatedState<() -> Unit> { fireShutter() }
+    DisposableEffect(Unit) {
+        onHardwareShutterChange { latestShutter() }
+        onDispose { onHardwareShutterChange(null) }
     }
 
     BoxWithConstraints(
@@ -334,8 +356,7 @@ fun SuperSnapScreen(
                             onPress = {
                                 registerActivity()
                                 isPeeking = true
-                                tryAwaitRelease()
-                                isPeeking = false
+                                try { tryAwaitRelease() } finally { isPeeking = false }
                             }
                         )
                     },
@@ -360,7 +381,7 @@ fun SuperSnapScreen(
                             }
                             Box(
                                 modifier = Modifier
-                                    .graphicsLayer { rotationZ = if (horizonIsLevel) 0f else -horizonRollDegrees }
+                                    .graphicsLayer { rotationZ = if (horizonIsLevel) 0f else -horizonRollDegrees() }
                                     .width(44.dp)
                                     .height(if (horizonIsLevel) 1.8.dp else 1.dp)
                                     .background(if (horizonIsLevel) instrumentSilver else mutedScale.copy(alpha = 0.78f))
@@ -374,13 +395,7 @@ fun SuperSnapScreen(
                                 )
                             }
                         }
-                        Text(
-                            text = if (horizonIsLevel) "LEVEL LOCK · 0.0°" else String.format(Locale.US, "ROLL %+.1f°", horizonRollDegrees),
-                            color = if (horizonIsLevel) instrumentSilver else mutedScale,
-                            fontSize = 8.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.sp
-                        )
+                        HorizonReadout(horizonIsLevel, horizonRollDegrees, instrumentSilver, mutedScale)
                     }
 
                     // 6-Stop Mechanical Zone-Focus Vernier Ruler + Red Index Hairline + Live DOF
@@ -502,8 +517,11 @@ fun SuperSnapScreen(
                     }
                 }
 
-                // Dual-State Peek-to-Frame 38% B&W Rangefinder Window (hold to inspect, release to vanish)
-                if (isPeeking) {
+                // Keep the same Camera2 target while the finder is hidden. Disposing
+                // the viewport on release used to stop the entire capture session.
+                val finderModifier = if (isPeeking) Modifier else
+                    Modifier.zIndex(-1f).alpha(0f).clearAndSetSemantics { }
+                Box(modifier = finderModifier) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -518,6 +536,7 @@ fun SuperSnapScreen(
                             PlataGLViewport(
                                 bitmap = currentNegative,
                                 params = params,
+                                previewVisible = isPeeking,
                                 useExternalCamera = isLiveCameraActive && hasCameraPermission,
                                 modifier = Modifier.fillMaxSize().alpha(0.84f),
                                 onSurfaceTextureReady = onSurfaceTextureReady,
@@ -561,11 +580,22 @@ fun SuperSnapScreen(
                     .clip(RoundedCornerShape(16.dp))
                     .background(shutterPlateBg)
                     .border(1.dp, if (isPocketLocked) Color(0x77F5A324) else silverHairline, RoundedCornerShape(16.dp))
-                    .pointerInput(focusStop, isPocketLocked) {
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = shutterLabel
+                        if (isPocketLocked || !resumed) disabled()
+                        onClick {
+                            if (isPocketLocked || !resumed) false else {
+                                latestShutter()
+                                true
+                            }
+                        }
+                    }
+                    .pointerInput(focusStop, isPocketLocked, resumed) {
                         detectTapGestures(
                             onPress = {
                                 if (!isPocketLocked) {
-                                    fireShutter()
+                                    latestShutter()
                                 }
                                 tryAwaitRelease()
                             }
@@ -630,4 +660,15 @@ fun SuperSnapScreen(
             }
         }
     }
+}
+
+@Composable
+private fun HorizonReadout(level: Boolean, degrees: () -> Float, silver: Color, muted: Color) {
+    Text(
+        text = if (level) "LEVEL LOCK · 0.0°" else String.format(Locale.US, "ROLL %+.1f°", degrees()),
+        color = if (level) silver else muted,
+        fontSize = 8.5.sp,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 1.sp
+    )
 }

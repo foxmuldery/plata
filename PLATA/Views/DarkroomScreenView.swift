@@ -182,9 +182,38 @@ final class DarkroomMemoryStore: ObservableObject {
 }
 
 enum DarkroomNegativeSelection {
+    /// A contact sheet lives outside the negative vault. Reference the existing
+    /// file for this editing session only, so page two is the actual latest shot.
+    struct ContactPage {
+        let file: URL
+        let negative: DarkroomNegative
+
+        init(file: URL, capturedAt: Date, stockID: String, filter: OpticalColorFilter, format: EaselFormat) {
+            self.file = file
+            negative = DarkroomNegative(
+                id: "contact-" + file.lastPathComponent, createdAt: capturedAt, filename: file.lastPathComponent,
+                capturedStockId: stockID, capturedFilter: filter, capturedFormat: format
+            )
+        }
+
+        func pages(with vault: [DarkroomNegative]) -> [DarkroomNegative] { [negative] + vault }
+    }
+
+    struct Step: Equatable {
+        let target: DarkroomNegative
+        let direction: Int
+    }
+
     static func index(of negativeID: String?, in negatives: [DarkroomNegative]) -> Int? {
         guard let negativeID else { return nil }
         return negatives.firstIndex { $0.id == negativeID }
+    }
+
+    static func destination(activeIndex: Int, pending: Step?, delta: Int, in negatives: [DarkroomNegative]) -> Int {
+        // Accumulate rapid swipes from the last requested photo. New captures
+        // can move that photo in the vault while a decode is still in flight.
+        let base = index(of: pending?.target.id, in: negatives) ?? activeIndex
+        return base + delta
     }
 }
 
@@ -233,15 +262,29 @@ struct DarkroomScreenView: View {
     @State private var params: DarkroomRecipeParams
     @State private var activeNegativeIndex: Int = 0
     @State private var activeNegativeID: String? = nil
+    @State private var contactPage: DarkroomNegativeSelection.ContactPage?
+
+    private var browsableNegatives: [DarkroomNegative] {
+        contactPage?.pages(with: negativeVault.negatives) ?? negativeVault.negatives
+    }
+
+    private var pageCount: Int { negativeVault.negatives.count + (contactPage == nil ? 0 : 1) }
+
+    private func pageURL(for negative: DarkroomNegative) -> URL {
+        if let contactPage, negative.id == contactPage.negative.id { return contactPage.file }
+        return negativeVault.imageFileURL(for: negative)
+    }
+
     @State private var navigationCache = NegativeNavigationCache()
     @State private var previewTextures = SourceTextureCache()
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var navigationDirection = 1
+    @State private var pendingStep: DarkroomNegativeSelection.Step?
 
     private var nextPreview: NegativeNavigationCache.Request? {
-        guard scenePhase == .active else { return nil }
-        let entries = negativeVault.negatives
+        guard scenePhase == .active, pendingStep == nil else { return nil }
+        let entries = browsableNegatives
         let current = activeNegativeIndex
         let next = current + navigationDirection
         let index = entries.indices.contains(next) ? next : current - navigationDirection
@@ -249,7 +292,7 @@ struct DarkroomScreenView: View {
         let tier = opticalPrefs.effectivePerformanceTier
         let allowTexture = tier != .classic && DevicePerformanceTier.detectedHardwareTier != .classic
             && NegativeNavigationCache.canPrepareTexture
-        return .init(file: negativeVault.imageFileURL(for: entries[index]),
+        return .init(file: pageURL(for: entries[index]),
                      previewEdge: allowTexture ? tier.darkroomPreviewMaxEdge : nil)
     }
     @State private var negativeRevision: Int = 0
@@ -321,6 +364,7 @@ struct DarkroomScreenView: View {
     @State private var showBrandOnPrint: Bool = true
     @State private var artistExhibitionNote: String = ""
     @State private var statusBanner: String?
+    @State private var statusTask: Task<Void, Never>?
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var importTask: Task<Void, Never>? = nil
@@ -342,6 +386,7 @@ struct DarkroomScreenView: View {
         initialOpenPrintRoom: Bool = false,
         initialNegativeID: String? = nil,
         initialNegativeIndex: Int = 0,
+        initialContactPage: DarkroomNegativeSelection.ContactPage? = nil,
         onBackToCamera: @escaping () -> Void
     ) {
         var cleanParams = stock.params
@@ -364,7 +409,8 @@ struct DarkroomScreenView: View {
         _filter = State(initialValue: filter)
         _format = State(initialValue: format)
         _params = State(initialValue: cleanParams)
-        _activeNegativeID = State(initialValue: initialNegativeID)
+        _contactPage = State(initialValue: initialContactPage)
+        _activeNegativeID = State(initialValue: initialContactPage?.negative.id ?? initialNegativeID)
         _activeNegativeIndex = State(initialValue: max(0, initialNegativeIndex))
         _isPrintRoomActive = State(initialValue: openPrint)
         #if DEBUG
@@ -409,7 +455,7 @@ struct DarkroomScreenView: View {
                         printSavedBanner: printSavedBanner ?? statusBanner,
                         isLandscape: isLandscape,
                         negativeIndex: activeNegativeIndex,
-                        negativeCount: negativeVault.negatives.count,
+                        negativeCount: pageCount,
                         negativeRevision: negativeRevision,
                         pickerItem: $pickerItem,
                         onStepNegative: { delta in stepNegative(delta: delta) },
@@ -525,13 +571,20 @@ struct DarkroomScreenView: View {
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
+            pendingStep = nil
             importTask?.cancel()
             importGeneration &+= 1
             let capturedGeneration = importGeneration
             importTask = Task {
+                defer {
+                    if importGeneration == capturedGeneration {
+                        pickerItem = nil
+                        importTask = nil
+                    }
+                }
                 guard let streamed = try? await item.loadTransferable(type: StreamedPickedPhotoFile.self) else {
                     await MainActor.run {
-                        if self.importGeneration == capturedGeneration {
+                        if !Task.isCancelled, self.importGeneration == capturedGeneration {
                             showStatus(l10n.tr("底片读取失败或文件超限"))
                         }
                     }
@@ -572,6 +625,7 @@ struct DarkroomScreenView: View {
                     sourceImage = img
                     negativeGrainSeed = Float.random(in: 1.0...999.0)
                     negativeRevision &+= 1
+                    contactPage = nil
                     activeNegativeID = nil
                     activeNegativeIndex = 0
                     zoom = 1.0
@@ -593,8 +647,13 @@ struct DarkroomScreenView: View {
                             filter: snapFilter,
                             format: snapFormat
                         )
-                        if saved == nil && importGeneration == capturedGeneration {
-                            showStatus(l10n.tr("底片保存失败，请重试"))
+                        if importGeneration == capturedGeneration, sourceImage === img {
+                            if let saved {
+                                activeNegativeID = saved.id
+                                synchronizeActiveNegativeSelection()
+                            } else {
+                                showStatus(l10n.tr("底片保存失败，请重试"))
+                            }
                         }
                     }
                 }
@@ -602,6 +661,9 @@ struct DarkroomScreenView: View {
         }
         .task(id: nextPreview, priority: .utility) { [nextPreview] in
             await navigationCache.warm(nextPreview)
+        }
+        .task(id: pendingStep, priority: .userInitiated) { [pendingStep] in
+            if let pendingStep { await loadStep(pendingStep) }
         }
         .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
             .merge(with: NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange))) { _ in
@@ -612,6 +674,9 @@ struct DarkroomScreenView: View {
             previewTextures.clear()
         }
         .onDisappear {
+            pendingStep = nil
+            statusTask?.cancel()
+            statusBanner = nil
             navigationCache.clear()
             previewTextures.clear()
             AppReviewPrompter.shared.cancelPendingPrompt()
@@ -1217,7 +1282,7 @@ struct DarkroomScreenView: View {
                                         let wasPanning = (dragStartPan != nil)
                                         dragStartPan = nil
                                         if pinchStartZoom == nil { isDraggingEasel = false }
-                                        if !wasPanning && negativeVault.negatives.count > 1 && !bypassRaw && value.startLocation.x > 28 {
+                                        if !wasPanning && pageCount > 1 && !bypassRaw && value.startLocation.x > 28 {
                                             let bounds = EaselPanGeometry.compute(
                                                 imageAspect: sourceImageAspect,
                                                 viewAspect: viewAspect,
@@ -1304,7 +1369,7 @@ struct DarkroomScreenView: View {
             }
 
             // Pure centered Easel Aspect Ratio strip + compact negative stepper pill when batch > 1
-            HStack(spacing: negativeVault.negatives.count > 1 ? 6 : 14) {
+            HStack(spacing: pageCount > 1 ? 6 : 14) {
                 ForEach(EaselFormat.allCases) { f in
                     let isOn = format == f
                     Button {
@@ -1329,7 +1394,7 @@ struct DarkroomScreenView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(isOn ? Color.white : PlataColors.dimEngraving)
-                            .padding(.horizontal, negativeVault.negatives.count > 1 ? 8 : 10)
+                            .padding(.horizontal, pageCount > 1 ? 8 : 10)
                             .frame(minHeight: 36)
                             .background(
                                 isOn
@@ -1341,8 +1406,8 @@ struct DarkroomScreenView: View {
                     .buttonStyle(.plain)
                 }
 
-                if negativeVault.negatives.count > 1 {
-                    let count = negativeVault.negatives.count
+                if pageCount > 1 {
+                    let count = pageCount
                     let clampedIdx = min(max(activeNegativeIndex, 0), max(0, count - 1))
                     HStack(spacing: 4) {
                         Button {
@@ -2791,7 +2856,7 @@ struct DarkroomScreenView: View {
 
     private func synchronizeActiveNegativeSelection() {
         guard let activeNegativeID else { return }
-        let negatives = negativeVault.negatives
+        let negatives = browsableNegatives
         if let index = DarkroomNegativeSelection.index(of: activeNegativeID, in: negatives) {
             activeNegativeIndex = index
         } else {
@@ -2801,37 +2866,73 @@ struct DarkroomScreenView: View {
     }
 
     private func stepNegative(delta: Int) {
-        let count = negativeVault.negatives.count
+        guard !isExposing, !isPreparingShare else { return }
+        let count = pageCount
         guard count > 1 else {
             HapticEngine.shared.dialTick()
             showStatus(delta > 0 ? l10n.tr("已是最早底片") : l10n.tr("已是最新底片"))
             return
         }
-        let nextIdx = activeNegativeIndex + delta
+        let pages = browsableNegatives
+        let nextIdx = DarkroomNegativeSelection.destination(
+            activeIndex: activeNegativeIndex, pending: pendingStep, delta: delta, in: pages
+        )
         if nextIdx < 0 {
             HapticEngine.shared.dialTick()
             let msg = l10n.tr("已是最新底片")
-            if isPrintRoomActive { printSavedBanner = msg }
+            printSavedBanner = nil
             showStatus(msg)
             return
         }
         if nextIdx >= count {
             HapticEngine.shared.dialTick()
             let msg = l10n.tr("已是最早底片")
-            if isPrintRoomActive { printSavedBanner = msg }
+            printSavedBanner = nil
             showStatus(msg)
             return
         }
-        let target = negativeVault.negatives[nextIdx]
-        let file = negativeVault.imageFileURL(for: target)
-        guard let loaded = navigationCache.take(file, into: previewTextures) ?? negativeVault.loadImage(for: target) else {
+        if importTask != nil {
+            importGeneration &+= 1
+            importTask?.cancel()
+            importTask = nil
+            pickerItem = nil
+        }
+        if nextIdx == activeNegativeIndex {
+            pendingStep = nil
+            return
+        }
+        let step = DarkroomNegativeSelection.Step(target: pages[nextIdx], direction: delta)
+        let file = pageURL(for: step.target)
+        if let hit = navigationCache.take(file, into: previewTextures) {
+            pendingStep = nil
+            applyStep(step, image: hit, index: nextIdx)
+        } else {
+            pendingStep = step
+        }
+    }
+
+    private func loadStep(_ step: DarkroomNegativeSelection.Step) async {
+        let request = NegativeNavigationCache.Request(
+            file: pageURL(for: step.target),
+            previewEdge: opticalPrefs.effectivePerformanceTier.darkroomPreviewMaxEdge
+        )
+        let textures = SourceTextureCache()
+        let loaded = await navigationCache.loadSelection(request, into: textures)
+        guard !Task.isCancelled, pendingStep == step else { return }
+        pendingStep = nil
+        guard let loaded, let index = browsableNegatives.firstIndex(of: step.target) else {
             showStatus(l10n.tr("底片读取失败或文件超限"))
             return
         }
+        previewTextures = textures
+        applyStep(step, image: loaded, index: index)
+    }
+
+    private func applyStep(_ step: DarkroomNegativeSelection.Step, image loaded: UIImage, index nextIdx: Int) {
         activeNegativeIndex = nextIdx
-        activeNegativeID = target.id
+        activeNegativeID = step.target.id
         sourceID = UUID()
-        navigationDirection = delta
+        navigationDirection = step.direction
         sourceImage = loaded
         negativeGrainSeed = Float.random(in: 1.0...999.0)
         negativeRevision &+= 1
@@ -2841,16 +2942,8 @@ struct DarkroomScreenView: View {
         printExportCache.invalidate()
         HapticEngine.shared.switchSnap()
         SoundEngine.shared.playFilmLoad()
-        let msg = l10n.trf("底片 %@ / %@", "\(nextIdx + 1)", "\(count)")
-        if isPrintRoomActive {
-            printSavedBanner = msg
-            Task {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-                await MainActor.run {
-                    if printSavedBanner == msg { printSavedBanner = nil }
-                }
-            }
-        }
+        let msg = l10n.trf("底片 %@ / %@", "\(nextIdx + 1)", "\(pageCount)")
+        printSavedBanner = nil
         showStatus(msg)
     }
 
@@ -3050,6 +3143,8 @@ struct DarkroomScreenView: View {
     ///   without setting `savedToGallery = true` and still returns the image so sharing is never blocked.
     @MainActor
     private func performUnifiedPrintExport(trigger: PrintExportTriggerSource, oriented: OrientedPrintSource?) async -> UIImage? {
+        // A loupe/print transform is specific to the currently displayed source.
+        guard pendingStep == nil, !isExposing, !isPreparingShare else { return nil }
         var snapshotParams = params
         snapshotParams.chemistryMode = .standard
         let snapshotFilter = filter
@@ -3092,7 +3187,6 @@ struct DarkroomScreenView: View {
             plaqueDescriptor: "\(snapshotPlaque)"
         )
 
-        guard !isExposing && !isPreparingShare else { return nil }
         let cardTitle = snapshotStock.displayName
         let cardSignature = currentSignature + cardTitle
         @MainActor func saveCard(for printImg: UIImage) async -> Bool {
@@ -3292,16 +3386,16 @@ struct DarkroomScreenView: View {
     }
 
     private func showStatus(_ msg: String) {
+        statusTask?.cancel()
         withAnimation(PlataMotion.resolve(PlataMotion.toastEnter, reduceMotion: reduceMotion)) {
             statusBanner = msg
         }
-        Task {
-            try? await Task.sleep(nanoseconds: 2_400_000_000)
-            await MainActor.run {
-                withAnimation(PlataMotion.resolve(PlataMotion.toastExit, reduceMotion: reduceMotion)) {
-                    if statusBanner == msg { statusBanner = nil }
-                }
+        statusTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(2400)) } catch { return }
+            withAnimation(PlataMotion.resolve(PlataMotion.toastExit, reduceMotion: reduceMotion)) {
+                statusBanner = nil
             }
+            statusTask = nil
         }
     }
 }

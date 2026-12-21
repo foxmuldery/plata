@@ -57,9 +57,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,9 +76,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.plata.darkroom.audio.PlataAudioHaptics
 import com.plata.darkroom.camera.Camera2Controller
 import com.plata.darkroom.camera.HorizonLevelMonitor
+import com.plata.darkroom.camera.ShutterRoute
+import com.plata.darkroom.camera.VolumeShutterPresses
 import com.plata.darkroom.data.DarkroomRecipeCardRenderer
 import com.plata.darkroom.data.LaunchDiagnosticsLogger
 import com.plata.darkroom.data.NegativeStorage
+import com.plata.darkroom.data.contactSheetPosition
 import com.plata.darkroom.data.PlataRecipePayload
 import com.plata.darkroom.data.RecipeRepository
 import com.plata.darkroom.data.RecipeShareCodec
@@ -88,6 +93,8 @@ import com.plata.darkroom.gl.OrientedPrintSource
 import com.plata.darkroom.gl.PlataOffscreenExporter
 import com.plata.darkroom.gl.PrintExportResult
 import com.plata.darkroom.model.AppSurfaceMode
+import com.plata.darkroom.model.CameraMemoryPreset
+import com.plata.darkroom.model.CameraMemoryState
 import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.DarkroomParameter
 import com.plata.darkroom.model.DarkroomParams
@@ -143,12 +150,14 @@ import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
 
-    internal var canHandleVolumeShutterKey: (() -> Boolean)? = null
-    internal var onVolumeShutterKey: (() -> Boolean)? = null
+    internal var volumeRoute: (() -> ShutterRoute)? = null
+    internal var onVolumeShutterKey: ((ShutterRoute) -> Unit)? = null
+    internal val volumePresses = VolumeShutterPresses()
     private var deepLinkRecipeState = mutableStateOf<PlataRecipePayload?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PlataL10n.init(applicationContext)
         handleIncomingIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
@@ -178,6 +187,11 @@ class MainActivity : ComponentActivity() {
         PlataOffscreenExporter.releasePrintResources()
     }
 
+    override fun onPause() {
+        volumePresses.clear()
+        super.onPause()
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         PlataOffscreenExporter.releasePrintResources()
@@ -198,7 +212,9 @@ class MainActivity : ComponentActivity() {
         keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (isVolumeKey(keyCode) && event != null && canHandleVolumeShutterKey?.invoke() == true) {
+        if (isVolumeKey(keyCode) && event != null &&
+            volumePresses.begin(keyCode, volumeRoute?.invoke() ?: ShutterRoute.BLOCKED, event.repeatCount > 0)
+        ) {
             if (event.repeatCount == 0) event.startTracking()
             return true
         }
@@ -206,9 +222,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
-        if (isVolumeKey(keyCode) && event?.isTracking == true) {
-            if (!event.isCanceled && canHandleVolumeShutterKey?.invoke() == true) onVolumeShutterKey?.invoke()
-            return true
+        if (isVolumeKey(keyCode)) {
+            val route = volumeRoute?.invoke() ?: ShutterRoute.BLOCKED
+            if (volumePresses.release(keyCode, route, event?.isTracking != true || event.isCanceled)) {
+                onVolumeShutterKey?.invoke(route)
+            }
+            if (event?.isTracking == true) return true
         }
         return super.onKeyUp(keyCode, event)
     }
@@ -222,8 +241,6 @@ private fun PlataAppRoot(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
-    remember(context) { PlataL10n.init(context) }
 
     val recipeRepo = remember { RecipeRepository(context) }
     val negativeStorage = remember { NegativeStorage(context) }
@@ -265,22 +282,11 @@ private fun PlataAppRoot(
     var screenOrientationMode by remember { mutableStateOf(recipeRepo.loadScreenOrientationMode()) }
     var appLanguage by remember { mutableStateOf(recipeRepo.loadAppLanguage()) }
     var isFrontCamera by remember { mutableStateOf(false) }
-    var activeCameraMemorySlot by remember { mutableStateOf<Int?>(null) }
-    var savedFreeMemorySnapshot by remember { mutableStateOf<List<Any>?>(null) }
-    var cameraMemorySlots by remember {
-        mutableStateOf(
-            listOf(
-                Triple("mono_m", OpticalColorFilter.OFF, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4),
-                Triple("street_400", OpticalColorFilter.OFF, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4),
-                Triple("street_hc", OpticalColorFilter.OFF, com.plata.darkroom.model.EaselAspectRatio.RATIO_3_2)
-            )
-        )
-    }
-    var cameraMemoryEvs by remember { mutableStateOf(listOf(0f, 0f, -0.3f)) }
-    var cameraMemoryFocals by remember { mutableStateOf(listOf(35, 50, 28)) }
-    var cameraMemoryMf by remember { mutableStateOf(listOf(false, false, false)) }
+    var cameraMemory by remember { mutableStateOf(CameraMemoryState(recipeRepo.loadCameraMemorySlots())) }
     val launchScreenExtra = remember { activity.intent?.getStringExtra("plata_launch_screen") }
-    var volumeShutterEnabled by remember { mutableStateOf(true) }
+    var volumeShutterEnabled by remember { mutableStateOf(recipeRepo.isVolumeShutterEnabled()) }
+    var cameraMenuOpen by remember { mutableStateOf(false) }
+    var superSnapHardware by remember { mutableStateOf<(() -> Unit)?>(null) }
     var horizonLevelEnabled by remember { mutableStateOf(recipeRepo.isHorizonLevelEnabled()) }
     var dualCardExportEnabled by remember { mutableStateOf(recipeRepo.isDualCardExportEnabled()) }
     var selfTimerMode by remember { mutableStateOf(SelfTimerMode.OFF) }
@@ -310,7 +316,7 @@ private fun PlataAppRoot(
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateReleaseInfo?>(null) }
     var updateStatusText by remember { mutableStateOf<String?>(null) }
-    var lastOtaCheckElapsedMs by remember { mutableStateOf(0L) }
+    var lastOtaCheckElapsedMs by remember { mutableLongStateOf(0L) }
     var cameraAspectRatioBeforeEditor by remember {
         mutableStateOf<com.plata.darkroom.model.EaselAspectRatio?>(null)
     }
@@ -485,7 +491,7 @@ private fun PlataAppRoot(
     var showQuickSnap by remember { mutableStateOf(uiPrefs.getBoolean("quickSnapMode", false)) }
     var quickSnapRearStops by remember { mutableStateOf<List<com.plata.darkroom.model.AdaptiveFocalStop>>(emptyList()) }
     var quickSnapWideMainMm by remember {
-        mutableStateOf(uiPrefs.getInt("quickSnapWideMainMm", QuickSnapFocalState.DEFAULT_WIDE_MAIN_MM).coerceIn(20, 30))
+        mutableIntStateOf(uiPrefs.getInt("quickSnapWideMainMm", QuickSnapFocalState.DEFAULT_WIDE_MAIN_MM).coerceIn(20, 30))
     }
     var quickSnapFocal by remember {
         val saved = uiPrefs.getInt("quickSnapLastRearFocal", 35)
@@ -506,7 +512,7 @@ private fun PlataAppRoot(
     }
     var isCoatedFinderEnabled by remember { mutableStateOf(uiPrefs.getBoolean("coatedFinderEnabled", true)) }
     var coatedFinderLevel by remember { mutableStateOf(false) }
-    var meteredEv by remember { mutableStateOf(7f) }
+    var meteredEv by remember { mutableFloatStateOf(7f) }
     var quickSnapExposureFlash by remember { mutableStateOf(false) }
     var quickSnapLensFlash by remember { mutableStateOf(false) }
     var quickSnapLensJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -561,6 +567,7 @@ private fun PlataAppRoot(
         mutableIntStateOf(uiPrefs.getInt("roll_frame_counter", 14).coerceIn(0, 36))
     }
     var statusBanner by remember { mutableStateOf<String?>(null) }
+    var statusJob by remember { mutableStateOf<Job?>(null) }
     var isExposing by remember { mutableStateOf(false) }
     var exportResult by remember { mutableStateOf<PrintExportResult?>(null) }
     var pendingRecipeCard by remember { mutableStateOf<String?>(null) }
@@ -594,10 +601,12 @@ private fun PlataAppRoot(
     }
 
     fun postBanner(msg: String) {
+        statusJob?.cancel()
         statusBanner = msg
-        scope.launch {
+        statusJob = scope.launch {
             delay(2000)
-            if (statusBanner == msg) statusBanner = null
+            statusBanner = null
+            statusJob = null
         }
     }
 
@@ -960,46 +969,96 @@ private fun PlataAppRoot(
         }
     }
 
-    fun reviewQuickSnap() {
-        if (quickSnapLensFlash) return
-        persistQuickSnapLedger(quickSnapLedger.openReview())
-        audio.playSwitchSnap()
-        quickSnapLensJob?.cancel()
-        quickSnapLensFlash = false
-        if (cameraAspectRatioBeforeEditor == null) {
-            cameraAspectRatioBeforeEditor = params.aspectRatio
+    var quickReviewJob by remember { mutableStateOf<Job?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isActivityResumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    var cameraRestartNonce by remember { mutableIntStateOf(0) }
+    fun cancelSelfTimer() {
+        selfTimerJob?.cancel()
+        selfTimerJob = null
+        selfTimerRemaining = 0
+    }
+    fun cameraCovered() = showFilmCatalog || showDiagnostics || activeContactSheetRoll != null ||
+        showRecipeImportSheet || showRecipeShareSheet || showCalibrationLab || showRawPipelineGuide ||
+        showLicenseActivationSheet || paywallContext != null
+
+    fun shouldRunCamera() = isActivityResumed &&
+        (surfaceMode == AppSurfaceMode.CAMERA || showSuperSnap) &&
+        !cameraCovered() && isLiveCameraActive && hasCameraPermission
+
+    fun syncCamera() {
+        if (!shouldRunCamera()) {
+            cameraController.stop()
+            return
         }
-        surfaceMode = AppSurfaceMode.DARKROOM
+        // While waiting for the first surface, keep the pending lookup.
+        // Each destroyed surface already stops its own session below.
+        cameraSurfaceTexture?.let { cameraController.start(it) }
+    }
+
+    fun previewSurfaceReady(texture: SurfaceTexture) {
+        if (texture.isReleased) return
+        cameraSurfaceTexture = texture
+        // The surface is delivered on the main thread. Start here so a new
+        // surface does not have to recompose the entire root before discovery.
+        // The lifecycle effect below still handles permission and visibility.
+        syncCamera()
+    }
+
+    fun currentShutterRoute() = ShutterRoute.resolve(
+        resumed = isActivityResumed, cameraVisible = surfaceMode == AppSurfaceMode.CAMERA || showSuperSnap,
+        covered = cameraCovered(), superSnap = showSuperSnap, quickSnap = showQuickSnap,
+        cameraMenuOpen = cameraMenuOpen
+    )
+    fun reviewQuickSnap() {
+        if (currentShutterRoute() != ShutterRoute.QUICK || quickSnapLensFlash || quickReviewJob?.isActive == true) return
         val ticket = beginNegativeSelection()
-        val latestQuickCapture = quickSnapLedger.latestQuickSnapAtMs
-        scope.launch {
+        val requested = quickSnapLedger
+        audio.playSwitchSnap()
+        quickReviewJob = scope.launch {
             val (files, index, latest) = withContext(Dispatchers.IO) {
                 val ordered = negativeStorage.listCommittedNegativeFiles()
-                val target = if (latestQuickCapture > 0L) ordered.indexOfFirst { it.lastModified() == latestQuickCapture }.coerceAtLeast(0) else 0
-                Triple(ordered, target, ordered.getOrNull(target)?.let(negativeStorage::loadNegativeFile))
+                val target = requested.reviewIndex(ordered.map { it.lastModified() })
+                Triple(ordered, target, target?.let { negativeStorage.loadNegativeFile(ordered[it]) })
+            }
+            if (!selection.isLatest(ticket) || currentShutterRoute() != ShutterRoute.QUICK ||
+                requested != quickSnapLedger || quickSnapLensFlash) {
+                latest?.let(::recycleIfUnreferenced)
+                return@launch
+            }
+            if (latest == null && (files.isNotEmpty() || requested.unreviewedQuickSnapCount > 0)) {
+                postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
+                return@launch
             }
             if (!selection.accept(ticket)) {
                 latest?.let(::recycleIfUnreferenced)
                 return@launch
             }
+            if (cameraAspectRatioBeforeEditor == null) cameraAspectRatioBeforeEditor = params.aspectRatio
             updateNegativeFiles(files)
-            if (latest == null) {
-                displayedNegativeFile = null
-                return@launch
+            if (latest != null && index != null) {
+                activeNegativeIndex = index
+                displayedNegativeFile = files[index]
+                currentNegative = latest
+                params = params.copy(zoom = 1f, panX = 0f, panY = 0f, dodgeBurnPrimitives = emptyList(), showDodgeBurnMask = false)
+                printCropTransform = com.plata.darkroom.model.PrintCropTransform()
+                exportResult = null
+                printExportCache.invalidate()
+                persistQuickSnapLedger(requested.openReview())
             }
-            activeNegativeIndex = index
-            displayedNegativeFile = files.getOrNull(index)
-            currentNegative = latest
-            params = params.copy(zoom = 1f, panX = 0f, panY = 0f, dodgeBurnPrimitives = emptyList(), showDodgeBurnMask = false)
-            printCropTransform = com.plata.darkroom.model.PrintCropTransform()
-            exportResult = null
-            printExportCache.invalidate()
+            // Preserve the original starter-photo path on a fresh installation.
+            surfaceMode = AppSurfaceMode.DARKROOM
         }
     }
 
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var isActivityResumed by remember { mutableStateOf(true) }
-    var cameraRestartNonce by remember { mutableIntStateOf(0) }
+    val shutterRoute = currentShutterRoute()
+    LaunchedEffect(shutterRoute, volumeShutterEnabled) {
+        activity.volumePresses.clear()
+        if (shutterRoute != ShutterRoute.STANDARD) cancelSelfTimer()
+        if (shutterRoute != ShutterRoute.QUICK) quickReviewJob?.cancel()
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -1045,6 +1104,9 @@ private fun PlataAppRoot(
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     isActivityResumed = false
+                    activity.volumePresses.clear()
+                    if (params.showOriginal) params = params.copy(showOriginal = false)
+                    cancelSelfTimer()
                     cameraController.stop()
                 }
                 else -> Unit
@@ -1054,34 +1116,24 @@ private fun PlataAppRoot(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // Start the metadata lookup after this camera page commits. A real
+    // camera can only open later, with a usable surface and a live permission.
+    val cameraVisible = shouldRunCamera()
+    DisposableEffect(cameraVisible, showSuperSnap, showQuickSnap) {
+        if (cameraVisible && cameraSurfaceTexture == null) cameraController.prepareLensInfo()
+        onDispose { cameraController.cancelLensPreparation() }
+    }
+
     LaunchedEffect(
         isActivityResumed,
         surfaceMode,
         showSuperSnap,
-        activeContactSheetRoll,
+        cameraCovered(),
         isLiveCameraActive,
         hasCameraPermission,
-        cameraSurfaceTexture,
-        cameraRestartNonce,
-        showFilmCatalog,
-        showDiagnostics,
-        paywallContext
+        cameraRestartNonce
     ) {
-        val st = cameraSurfaceTexture
-        val shouldRun = isActivityResumed &&
-            (surfaceMode == AppSurfaceMode.CAMERA || showSuperSnap) &&
-            activeContactSheetRoll == null &&
-            !showFilmCatalog &&
-            !showDiagnostics &&
-            paywallContext == null &&
-            isLiveCameraActive &&
-            hasCameraPermission &&
-            st != null
-        if (shouldRun) {
-            cameraController.start(st!!)
-        } else {
-            cameraController.stop()
-        }
+        syncCamera()
     }
 
     LaunchedEffect(showSuperSnap) {
@@ -1152,18 +1204,12 @@ private fun PlataAppRoot(
 
     DisposableEffect(
         surfaceMode,
+        isActivityResumed,
         horizonLevelEnabled,
         showQuickSnap,
         isCoatedFinderEnabled,
         showSuperSnap,
-        activeContactSheetRoll,
-        showFilmCatalog,
-        showDiagnostics,
-        showRecipeImportSheet,
-        showRecipeShareSheet,
-        showCalibrationLab,
-        showRawPipelineGuide,
-        paywallContext
+        cameraCovered()
     ) {
         val monitor = HorizonLevelMonitor(
             context = context,
@@ -1183,14 +1229,7 @@ private fun PlataAppRoot(
             (showSuperSnap && activeContactSheetRoll == null) ||
             (surfaceMode == AppSurfaceMode.CAMERA && (horizonLevelEnabled || showQuickSnap || isCoatedFinderEnabled))
         ) &&
-            activeContactSheetRoll == null &&
-            !showFilmCatalog &&
-            !showDiagnostics &&
-            !showRecipeImportSheet &&
-            !showRecipeShareSheet &&
-            !showCalibrationLab &&
-            !showRawPipelineGuide &&
-            paywallContext == null
+            isActivityResumed && !cameraCovered()
         if (shouldMonitor) monitor.start()
         onDispose { monitor.stop() }
     }
@@ -1210,9 +1249,15 @@ private fun PlataAppRoot(
             scope.launch {
                 val decoded = withContext(Dispatchers.IO) {
                     runCatching {
-                        val bmp = negativeStorage.importFromGalleryUri(uri)
+                        // A recipe QR is not a new negative. It must not advance
+                        // the roll or evict an existing photo, even on failure.
+                        val bmp = negativeStorage.decodeGalleryUriWithoutPersisting(uri, maxEdge = 1600)
                             ?: error(PlataL10n.tr("图片读取失败", appLanguage))
-                        RecipeShareCodec.decodeFromBitmap(bmp)
+                        try {
+                            RecipeShareCodec.decodeFromBitmap(bmp)
+                        } finally {
+                            bmp.recycle()
+                        }
                     }
                 }
                 decoded.onSuccess { payload ->
@@ -1226,17 +1271,23 @@ private fun PlataAppRoot(
         }
     }
 
+    var cameraPermissionPending by remember { mutableStateOf(false) }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        cameraPermissionPending = false
         hasCameraPermission = granted
         isLiveCameraActive = granted
-        if (granted) {
-            isActivityResumed = true
-            cameraRestartNonce += 1
-        }
+        // Permission results can arrive while another activity is still on top.
+        if (granted) cameraRestartNonce += 1
         diagnostics.log("Camera2", "Camera permission result: $granted (st=${cameraSurfaceTexture != null})")
         if (granted) postBanner(PlataL10n.tr("已开启实时黑白取景", appLanguage)) else postBanner(PlataL10n.tr("未授予相机权限，保持样片模式", appLanguage))
+    }
+
+    fun requestCameraPermission() {
+        if (hasCameraPermission || cameraPermissionPending || !isActivityResumed) return
+        cameraPermissionPending = true
+        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
     // Only legacy public shared storage requires a runtime write permission.
@@ -1271,15 +1322,15 @@ private fun PlataAppRoot(
                     return@launch
                 }
                 if (imported != null) {
-                    val updatedFiles = withContext(Dispatchers.IO) {
+                    val commit = withContext(Dispatchers.IO) {
                         negativeStorage.saveSilentNegative(imported, expectedImportGeneration = gen)
-                            ?.let { negativeStorage.listCommittedNegativeFiles() }
+                            ?.let { it to negativeStorage.listCommittedNegativeFiles() }
                     }
                     if (negativeStorage.currentImportGeneration() != gen) {
                         recycleIfUnreferenced(imported)
                         return@launch
                     }
-                    if (updatedFiles == null) {
+                    if (commit == null) {
                         recycleIfUnreferenced(imported)
                         postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         return@launch
@@ -1289,9 +1340,10 @@ private fun PlataAppRoot(
                         return@launch
                     }
                     currentNegative = imported
+                    val (file, updatedFiles) = commit
                     updateNegativeFiles(updatedFiles)
-                    activeNegativeIndex = 0
-                    displayedNegativeFile = updatedFiles.firstOrNull()
+                    activeNegativeIndex = updatedFiles.indexOf(file).coerceAtLeast(0)
+                    displayedNegativeFile = file
                     printCropTransform = com.plata.darkroom.model.PrintCropTransform()
                     exportResult = null
                     printExportCache.invalidate()
@@ -1318,7 +1370,12 @@ private fun PlataAppRoot(
     val captureSlots = remember { Semaphore(2) }
 
     fun requestStill(blind: Pair<SuperSnapFocusStop, Boolean>? = null, quickSnap: Boolean = false): Boolean {
-        if (!isLiveCameraActive || !hasCameraPermission ||
+        val expected = when {
+            blind != null -> ShutterRoute.SUPER
+            quickSnap -> ShutterRoute.QUICK
+            else -> ShutterRoute.STANDARD
+        }
+        if (currentShutterRoute() != expected || !isLiveCameraActive || !hasCameraPermission ||
             (blind != null && activeSuperSnapRoll.isAtCapacity)) return false
         val ticket = beginNegativeSelection()
         val capturedAtMs = System.currentTimeMillis()
@@ -1351,13 +1408,14 @@ private fun PlataAppRoot(
             }
             scope.launch {
                 captureSlots.withPermit {
-                    val bmp = withContext(Dispatchers.IO) {
+                    val committed = withContext(Dispatchers.IO) {
                         runCatching { negativeStorage.saveRawJpegNegative(bytes, capturedAtMs) }.getOrNull()
                     }
-                    if (bmp == null) {
+                    if (committed == null) {
                         postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         return@launch
                     }
+                    val bmp = committed.image
                     persistQuickSnapLedger(quickSnapLedger.shutterCommitted(quickSnap, capturedAtMs))
                     var accepted = false
                     try {
@@ -1366,13 +1424,13 @@ private fun PlataAppRoot(
                         accepted = selection.accept(ticket)
                         if (accepted) {
                             currentNegative = bmp
-                            activeNegativeIndex = 0
-                            displayedNegativeFile = files.firstOrNull()
+                            activeNegativeIndex = files.indexOf(committed.file).coerceAtLeast(0)
+                            displayedNegativeFile = committed.file
                         }
                         if (blind != null) {
                             val saved = withContext(Dispatchers.IO) {
                                 superSnapRollStore.appendShot(bmp, capturedRecipe, shot.colorFilter, blind.first,
-                                    shutter, iso, bias, tilt, blind.second, targetRoll)
+                                    shutter, iso, bias, tilt, blind.second, targetRoll, committed.file.name)
                             }
                             activeSuperSnapRoll = superSnapRollStore.activeRoll
                             latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
@@ -1413,6 +1471,7 @@ private fun PlataAppRoot(
     }
 
     fun fireImmediateShutter() {
+        if (currentShutterRoute() != ShutterRoute.STANDARD) return
         resolveLockedCameraContext()?.let { lockedCtx ->
             audio.playFilterClick()
             paywallContext = lockedCtx
@@ -1427,10 +1486,10 @@ private fun PlataAppRoot(
     }
 
     fun handleShutterTrigger() {
+        if (currentShutterRoute() != ShutterRoute.STANDARD) return
+        if (!hasCameraPermission) return requestCameraPermission()
         if (selfTimerRemaining > 0) {
-            selfTimerJob?.cancel()
-            selfTimerJob = null
-            selfTimerRemaining = 0
+            cancelSelfTimer()
             audio.playFilterClick()
             postBanner(PlataL10n.tr("已取消自拍倒计时", appLanguage))
             return
@@ -1457,16 +1516,25 @@ private fun PlataAppRoot(
         }
     }
 
-    fun fireSuperSnapShot(stop: SuperSnapFocusStop, isBlurWarning: Boolean) {
+    fun fireSuperSnapShot(stop: SuperSnapFocusStop, isBlurWarning: Boolean): Boolean {
+        if (!hasCameraPermission) {
+            requestCameraPermission()
+            return false
+        }
         if (superSnapRollStore.needsRecovery) {
             postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
-        } else if (!requestStill(stop to isBlurWarning)) {
-            postBanner(PlataL10n.tr("快门就绪中，请稍候", appLanguage))
+            return false
         }
+        if (!requestStill(stop to isBlurWarning)) {
+            postBanner(PlataL10n.tr("快门就绪中，请稍候", appLanguage))
+            return false
+        }
+        return true
     }
 
     fun fireQuickSnapShutter() {
         if (quickSnapLensFlash) return
+        if (!hasCameraPermission) return requestCameraPermission()
         if (!requestStill(quickSnap = true)) {
             postBanner(PlataL10n.tr("快门就绪中，请稍候", appLanguage))
             return
@@ -1479,26 +1547,24 @@ private fun PlataAppRoot(
         }
     }
 
-    DisposableEffect(surfaceMode, showSuperSnap, showQuickSnap, activeContactSheetRoll, volumeShutterEnabled, showFilmCatalog, showDiagnostics, showRecipeImportSheet, showRecipeShareSheet, showCalibrationLab, paywallContext) {
-        val inSuperSnap = showSuperSnap && activeContactSheetRoll == null
-        val canShootNormal = surfaceMode == AppSurfaceMode.CAMERA && !showFilmCatalog &&
-            !showDiagnostics && !showRecipeImportSheet && !showRecipeShareSheet && !showCalibrationLab && paywallContext == null
-        activity.canHandleVolumeShutterKey = { volumeShutterEnabled && (inSuperSnap || canShootNormal) }
-        activity.onVolumeShutterKey = {
-            when {
-                inSuperSnap -> {
-                    val isBlur = cameraController.lastExposureTimeNs > 16_666_666L
-                    audio.playSuperSnapFrontCurtain()
-                    fireSuperSnapShot(superSnapFocusStop, isBlur)
-                }
-                showQuickSnap -> fireQuickSnapShutter()
-                else -> handleShutterTrigger()
-            }
-            true
+    val latestVolumeAction by rememberUpdatedState<(ShutterRoute) -> Unit> { route ->
+        when (route) {
+            ShutterRoute.SUPER -> superSnapHardware?.invoke()
+            ShutterRoute.QUICK -> fireQuickSnapShutter()
+            ShutterRoute.STANDARD -> handleShutterTrigger()
+            ShutterRoute.BLOCKED -> Unit
         }
+    }
+    DisposableEffect(activity, lifecycleOwner) {
+        activity.volumeRoute = {
+            if (volumeShutterEnabled && isLiveCameraActive && hasCameraPermission) currentShutterRoute()
+            else ShutterRoute.BLOCKED
+        }
+        activity.onVolumeShutterKey = { latestVolumeAction(it) }
         onDispose {
+            activity.volumePresses.clear()
             activity.onVolumeShutterKey = null
-            activity.canHandleVolumeShutterKey = null
+            activity.volumeRoute = null
         }
     }
 
@@ -1756,8 +1822,16 @@ private fun PlataAppRoot(
                     },
                     onSendFrameToDarkroom = { frame, bitmap ->
                         selection.accept(beginNegativeSelection())
+                        val (pages, position) = contactSheetPosition(
+                            negativeFiles, frame.negativeName, superSnapRollStore.fullFile(frame)
+                        )
+                        updateNegativeFiles(pages)
+                        activeNegativeIndex = position
+                        displayedNegativeFile = pages[position]
                         currentNegative = bitmap
-                        displayedNegativeFile = null
+                        printCropTransform = com.plata.darkroom.model.PrintCropTransform()
+                        exportResult = null
+                        printExportCache.invalidate()
                         recipes.firstOrNull { it.id == sheetRoll.stockId }?.let { rec ->
                             selectedRecipe = rec
                         }
@@ -1785,7 +1859,7 @@ private fun PlataAppRoot(
                 )
             }
 
-            showSuperSnap -> {
+            showSuperSnap -> SurfaceContent {
                 SuperSnapScreen(
                     selectedRecipe = selectedRecipe,
                     params = params.copy(
@@ -1802,8 +1876,10 @@ private fun PlataAppRoot(
                     liveIso = liveIso,
                     liveShutterLabel = liveShutterLabel,
                     evBias = evBias,
-                    horizonRollDegrees = horizonRollDegrees,
+                    horizonRollDegrees = { horizonRollDegrees },
                     horizonIsLevel = horizonIsLevel,
+                    resumed = isActivityResumed,
+                    onHardwareShutterChange = { superSnapHardware = it },
                     audio = audio,
                     onFocusStopChanged = { stop ->
                         superSnapFocusStop = stop
@@ -1836,9 +1912,7 @@ private fun PlataAppRoot(
                     onExit = {
                         showSuperSnap = false
                     },
-                    onSurfaceTextureReady = { st ->
-                        cameraSurfaceTexture = st
-                    },
+                    onSurfaceTextureReady = ::previewSurfaceReady,
                     onSurfaceTextureDestroyed = { destroyedSt ->
                         if (destroyedSt == null || cameraSurfaceTexture === destroyedSt) {
                             cameraController.stop()
@@ -1851,7 +1925,7 @@ private fun PlataAppRoot(
                 )
             }
 
-            showFilmCatalog -> {
+            showFilmCatalog -> SurfaceContent {
                 FilmCatalogSheet(
                     recipes = recipes,
                     currentLoadedRecipe = selectedRecipe,
@@ -2159,7 +2233,7 @@ private fun PlataAppRoot(
                 }
             }
 
-            showQuickSnap && surfaceMode == AppSurfaceMode.CAMERA -> {
+            showQuickSnap && surfaceMode == AppSurfaceMode.CAMERA -> SurfaceContent {
                 QuickSnapScreen(
                     bitmap = currentNegative, params = quickSnapParams, live = isLiveCameraActive,
                     hasCameraPermission = hasCameraPermission, focal = quickSnapFocal,
@@ -2176,8 +2250,8 @@ private fun PlataAppRoot(
                         audio.playSwitchSnap()
                     },
                     onSelectFocal = ::selectQuickSnapFocal,
-                    onPermission = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                    onSurfaceReady = { cameraSurfaceTexture = it },
+                    onPermission = ::requestCameraPermission,
+                    onSurfaceReady = ::previewSurfaceReady,
                     onSurfaceDestroyed = { texture ->
                         if (texture == null || cameraSurfaceTexture === texture) {
                             cameraController.stop()
@@ -2191,7 +2265,67 @@ private fun PlataAppRoot(
                 )
             }
 
-            surfaceMode == AppSurfaceMode.CAMERA -> {
+            surfaceMode == AppSurfaceMode.CAMERA -> SurfaceContent {
+                fun currentPreset() = CameraMemoryPreset(
+                    selectedRecipe.id, params.colorFilter, params.aspectRatio, evBias, activeFocalStop.mm, snapFocusMode
+                )
+
+                fun applyPreset(preset: CameraMemoryPreset) {
+                    val stock = recipes.firstOrNull { it.id == preset.recipeId } ?: selectedRecipe
+                    selectedRecipe = stock
+                    recipeRepo.saveSelectedRecipeId(stock.id)
+                    params = DarkroomParams.fromRecipe(
+                        recipe = stock,
+                        activeFilter = preset.filter,
+                        aspectRatio = preset.aspect,
+                        paperBorder = params.paperBorder,
+                        grainSeed = params.grainSeed,
+                        maxAutoGain = maxAutoGain,
+                        useSpectralLUT = spectralEngineEnabled
+                    ).copy(matStyle = params.effectiveMatStyle)
+                    evBias = preset.exposure
+                    cameraController.updateExposureBias(preset.exposure)
+                    snapFocusMode = preset.focus
+                    cameraController.updateSnapFocusMode(preset.focus)
+                    if (!isFrontCamera) {
+                        val stops = classicFocalStops.ifEmpty { nativeFocalStops }
+                        stops.minByOrNull { kotlin.math.abs(it.mm - preset.focalMm) }?.let { closest ->
+                            activeFocalStop = closest
+                            cameraController.updateZoomRatio(closest.zoomRatio)
+                        }
+                    }
+                }
+
+                fun canUseSlot(index: Int): Boolean {
+                    if (hasProAccess || recipeRepo.isMemorySlotUnlocked(index + 1)) return true
+                    audio.playFilterClick()
+                    paywallContext = Ag47PaywallContext.MemorySlot("M${index + 1}")
+                    return false
+                }
+
+                fun recallPreset(index: Int, showHint: Boolean) {
+                    if (!canUseSlot(index)) return
+                    val preset = cameraMemory.slots[index]
+                    cameraMemory = cameraMemory.select(index, currentPreset())
+                    applyPreset(preset)
+                    val hint = if (showHint) " · ${PlataL10n.tr("长按M设定", appLanguage)}" else ""
+                    postBanner("M${index + 1} · ${selectedRecipe.name} · ${preset.focalMm}mm$hint")
+                }
+
+                fun savePreset(index: Int) {
+                    if (!canUseSlot(index)) return
+                    val preset = currentPreset()
+                    recipeRepo.saveCameraMemorySlot(index, preset)
+                    cameraMemory = cameraMemory.save(index, preset)
+                    postBanner(PlataL10n.trf("已存至 M%d · %@", appLanguage, index + 1, selectedRecipe.name))
+                }
+
+                fun restoreFreeMode() {
+                    cameraMemory.free?.let { applyPreset(it) }
+                    cameraMemory = cameraMemory.reset()
+                    postBanner(PlataL10n.tr("自由模式 · M", appLanguage))
+                }
+
                 CameraScreen(
                     recipes = recipes,
                     selectedRecipe = selectedRecipe,
@@ -2209,8 +2343,9 @@ private fun PlataAppRoot(
                     selfTimerMode = selfTimerMode,
                     selfTimerRemaining = selfTimerRemaining,
                     horizonLevelEnabled = horizonLevelEnabled,
-                    // When the mechanical horizon is hidden, motion only invalidates the optics draw layer.
-                    horizonRollDegrees = if (horizonLevelEnabled) horizonRollDegrees else 0f,
+                    // Read the continuous angle in the reticle's graphics layer.
+                    horizonRollDegrees = { horizonRollDegrees },
+                    onCameraMenuChange = { cameraMenuOpen = it },
                     horizonIsLevel = horizonLevelEnabled && horizonIsLevel,
                     horizonIsFlat = !horizonLevelEnabled || horizonIsFlat,
                     framelineFocal = framelineFocal,
@@ -2234,13 +2369,15 @@ private fun PlataAppRoot(
                     statusBanner = statusBanner,
                     audio = audio,
                     isFrontCamera = isFrontCamera,
-                    activeMemorySlotLabel = activeCameraMemorySlot?.let { "M${it + 1}" } ?: "M",
-                    cameraMemorySummaries = (0..2).map { i ->
-                        val (sid, flt, fmt) = cameraMemorySlots[i]
-                        val rName = recipes.firstOrNull { it.id == sid }?.name ?: sid.uppercase()
-                        val evStr = if (kotlin.math.abs(cameraMemoryEvs[i]) < 0.05f) "0EV" else String.format(java.util.Locale.US, "%+.1fEV", cameraMemoryEvs[i])
-                        val mfTag = if (cameraMemoryMf[i]) "MF" else "AF"
-                        "$rName · ${cameraMemoryFocals[i]}mm · ${flt.code} · ${fmt.label} · $evStr · $mfTag"
+                    activeMemorySlotLabel = cameraMemory.active?.let { "M${it + 1}" } ?: "M",
+                    cameraMemorySummaries = remember(cameraMemory.slots, recipes) {
+                        cameraMemory.slots.map { preset ->
+                            val name = recipes.firstOrNull { it.id == preset.recipeId }?.name ?: preset.recipeId.uppercase()
+                            val ev = if (kotlin.math.abs(preset.exposure) < 0.05f) "0EV"
+                                else String.format(java.util.Locale.US, "%+.1fEV", preset.exposure)
+                            val focus = if (preset.focus == SnapFocusMode.AF) "AF" else "MF"
+                            "$name · ${preset.focalMm}mm · ${preset.filter.code} · ${preset.aspect.label} · $ev · $focus"
+                        }
                     },
                     initialWaistbandOpen = (launchScreenExtra == "waistband"),
                     lockedPreviewLabel = resolveLockedCameraContext()?.let { ctx ->
@@ -2266,151 +2403,14 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.tr(if (nextFront) "前置自拍镜头" else "后置光学镜头", appLanguage))
                     },
                     onCycleCameraMemory = {
-                        fun applySlot(slotIdx: Int) {
-                            val (stockId, filt, fmt) = cameraMemorySlots[slotIdx]
-                            val targetEv = cameraMemoryEvs[slotIdx]
-                            val targetMm = cameraMemoryFocals[slotIdx]
-                            val targetMf = cameraMemoryMf[slotIdx]
-                            val targetRecipe = recipes.firstOrNull { it.id == stockId } ?: selectedRecipe
-                            selectedRecipe = targetRecipe
-                            recipeRepo.saveSelectedRecipeId(targetRecipe.id)
-                            params = DarkroomParams.fromRecipe(
-                                recipe = targetRecipe,
-                                activeFilter = filt,
-                                aspectRatio = fmt,
-                                paperBorder = params.paperBorder,
-                                grainSeed = params.grainSeed,
-                                maxAutoGain = maxAutoGain,
-                                useSpectralLUT = spectralEngineEnabled
-                            ).copy(matStyle = params.effectiveMatStyle)
-                            evBias = targetEv
-                            cameraController.updateExposureBias(targetEv)
-                            snapFocusMode = if (targetMf) SnapFocusMode.M3_0 else SnapFocusMode.AF
-                            cameraController.updateSnapFocusMode(snapFocusMode)
-                            if (!isFrontCamera) {
-                                val stops = classicFocalStops.ifEmpty { nativeFocalStops }
-                                val closest = stops.minByOrNull { kotlin.math.abs(it.mm - targetMm) }
-                                if (closest != null) {
-                                    activeFocalStop = closest
-                                    cameraController.updateZoomRatio(closest.zoomRatio)
-                                }
-                            }
-                            postBanner("M${slotIdx + 1} · ${targetRecipe.name} · ${targetMm}mm · ${PlataL10n.tr("长按M设定", appLanguage)}")
-                        }
-                        val cur = activeCameraMemorySlot
-                        val maxSlotIdx = if (hasProAccess) 2 else 0
-                        if (cur == null) {
-                            savedFreeMemorySnapshot = listOf(selectedRecipe.id, params.colorFilter, params.aspectRatio, evBias, activeFocalStop.mm, snapFocusMode != SnapFocusMode.AF)
-                            activeCameraMemorySlot = 0
-                            applySlot(0)
-                        } else if (cur < maxSlotIdx) {
-                            activeCameraMemorySlot = cur + 1
-                            applySlot(cur + 1)
-                        } else {
-                            activeCameraMemorySlot = null
-                            savedFreeMemorySnapshot?.let { snap ->
-                                val sid = snap[0] as String
-                                val flt = snap[1] as OpticalColorFilter
-                                val fmt = snap[2] as com.plata.darkroom.model.EaselAspectRatio
-                                val sev = snap[3] as Float
-                                val smm = snap[4] as Int
-                                val smf = snap[5] as Boolean
-                                val targetRecipe = recipes.firstOrNull { it.id == sid } ?: selectedRecipe
-                                selectedRecipe = targetRecipe
-                                params = DarkroomParams.fromRecipe(
-                                    recipe = targetRecipe,
-                                    activeFilter = flt,
-                                    aspectRatio = fmt,
-                                    paperBorder = params.paperBorder,
-                                    grainSeed = params.grainSeed,
-                                    maxAutoGain = maxAutoGain,
-                                    useSpectralLUT = spectralEngineEnabled
-                                ).copy(matStyle = params.effectiveMatStyle)
-                                evBias = sev
-                                cameraController.updateExposureBias(sev)
-                                snapFocusMode = if (smf) SnapFocusMode.M3_0 else SnapFocusMode.AF
-                                cameraController.updateSnapFocusMode(snapFocusMode)
-                                if (!isFrontCamera) {
-                                    val stops = classicFocalStops.ifEmpty { nativeFocalStops }
-                                    stops.minByOrNull { kotlin.math.abs(it.mm - smm) }?.let { c ->
-                                        activeFocalStop = c
-                                        cameraController.updateZoomRatio(c.zoomRatio)
-                                    }
-                                }
-                                savedFreeMemorySnapshot = null
-                            }
-                            postBanner(PlataL10n.tr("自由模式 · M", appLanguage))
-                        }
+                        val next = (cameraMemory.active ?: -1) + 1
+                        val last = if (hasProAccess) cameraMemory.slots.lastIndex else 0
+                        if (next <= last) recallPreset(next, showHint = true) else restoreFreeMode()
                     },
-                    onSaveCameraMemory = {
-                        val idx = activeCameraMemorySlot ?: 0
-                        activeCameraMemorySlot = idx
-                        cameraMemorySlots = cameraMemorySlots.toMutableList().also {
-                            it[idx] = Triple(selectedRecipe.id, params.colorFilter, params.aspectRatio)
-                        }
-                        cameraMemoryEvs = cameraMemoryEvs.toMutableList().also { it[idx] = evBias }
-                        cameraMemoryFocals = cameraMemoryFocals.toMutableList().also { it[idx] = activeFocalStop.mm }
-                        cameraMemoryMf = cameraMemoryMf.toMutableList().also { it[idx] = (snapFocusMode != SnapFocusMode.AF) }
-                        postBanner(PlataL10n.trf("已存至 M%d · %@", appLanguage, idx + 1, selectedRecipe.name))
-                    },
-                    onRecallCameraMemorySlot = { slotIdx ->
-                        if (!hasProAccess && !recipeRepo.isMemorySlotUnlocked(slotIdx + 1)) {
-                            audio.playFilterClick()
-                            paywallContext = Ag47PaywallContext.MemorySlot("M${slotIdx + 1}")
-                            return@CameraScreen
-                        }
-                        if (activeCameraMemorySlot == null) {
-                            savedFreeMemorySnapshot = listOf(selectedRecipe.id, params.colorFilter, params.aspectRatio, evBias, activeFocalStop.mm, snapFocusMode != SnapFocusMode.AF)
-                        }
-                        activeCameraMemorySlot = slotIdx
-                        val (stockId, filt, fmt) = cameraMemorySlots[slotIdx]
-                        val targetEv = cameraMemoryEvs[slotIdx]
-                        val targetMm = cameraMemoryFocals[slotIdx]
-                        val targetMf = cameraMemoryMf[slotIdx]
-                        val targetRecipe = recipes.firstOrNull { it.id == stockId } ?: selectedRecipe
-                        selectedRecipe = targetRecipe
-                        recipeRepo.saveSelectedRecipeId(targetRecipe.id)
-                        params = DarkroomParams.fromRecipe(
-                            recipe = targetRecipe,
-                            activeFilter = filt,
-                            aspectRatio = fmt,
-                            paperBorder = params.paperBorder,
-                            grainSeed = params.grainSeed,
-                            maxAutoGain = maxAutoGain,
-                            useSpectralLUT = spectralEngineEnabled
-                        ).copy(matStyle = params.effectiveMatStyle)
-                        evBias = targetEv
-                        cameraController.updateExposureBias(targetEv)
-                        snapFocusMode = if (targetMf) SnapFocusMode.M3_0 else SnapFocusMode.AF
-                        cameraController.updateSnapFocusMode(snapFocusMode)
-                        if (!isFrontCamera) {
-                            val stops = classicFocalStops.ifEmpty { nativeFocalStops }
-                            stops.minByOrNull { kotlin.math.abs(it.mm - targetMm) }?.let { c ->
-                                activeFocalStop = c
-                                cameraController.updateZoomRatio(c.zoomRatio)
-                            }
-                        }
-                        postBanner("M${slotIdx + 1} · ${targetRecipe.name} · ${targetMm}mm")
-                    },
-                    onSaveCameraMemorySlot = { slotIdx ->
-                        if (!hasProAccess && !recipeRepo.isMemorySlotUnlocked(slotIdx + 1)) {
-                            audio.playFilterClick()
-                            paywallContext = Ag47PaywallContext.MemorySlot("M${slotIdx + 1}")
-                            return@CameraScreen
-                        }
-                        activeCameraMemorySlot = slotIdx
-                        cameraMemorySlots = cameraMemorySlots.toMutableList().also {
-                            it[slotIdx] = Triple(selectedRecipe.id, params.colorFilter, params.aspectRatio)
-                        }
-                        cameraMemoryEvs = cameraMemoryEvs.toMutableList().also { it[slotIdx] = evBias }
-                        cameraMemoryFocals = cameraMemoryFocals.toMutableList().also { it[slotIdx] = activeFocalStop.mm }
-                        cameraMemoryMf = cameraMemoryMf.toMutableList().also { it[slotIdx] = (snapFocusMode != SnapFocusMode.AF) }
-                        postBanner(PlataL10n.trf("已存至 M%d · %@", appLanguage, slotIdx + 1, selectedRecipe.name))
-                    },
-                    onResetCameraMemoryFreeMode = {
-                        activeCameraMemorySlot = null
-                        postBanner(PlataL10n.tr("自由模式 · M", appLanguage))
-                    },
+                    onSaveCameraMemory = { savePreset(cameraMemory.active ?: 0) },
+                    onRecallCameraMemorySlot = { index -> recallPreset(index, showHint = false) },
+                    onSaveCameraMemorySlot = { index -> savePreset(index) },
+                    onResetCameraMemoryFreeMode = { restoreFreeMode() },
                     onSelectRecipe = { recipe ->
                         selectedRecipe = recipe
                         recipeRepo.saveSelectedRecipeId(recipe.id)
@@ -2549,7 +2549,11 @@ private fun PlataAppRoot(
                         catalogInitialFocus = CatalogInitialFocus.FILTER
                         showFilmCatalog = true
                     },
-                    onOpenSuperSnap = { showSuperSnap = true },
+                    onOpenSuperSnap = {
+                        cancelSelfTimer()
+                        val locked = resolveLockedCameraContext()
+                        if (locked != null) paywallContext = locked else showSuperSnap = true
+                    },
                     onOpenQuickSnap = ::openQuickSnap,
                     coatedFinderEnabled = isCoatedFinderEnabled,
                     onToggleCoatedFinder = {
@@ -2562,9 +2566,7 @@ private fun PlataAppRoot(
                     coatedFinderExposureValue = { meteredEv },
                     coatedFinderLevel = { coatedFinderLevel },
                     onOpenDiagnostics = { showDiagnostics = true },
-                    onRequestCameraPermission = {
-                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                    },
+                    onRequestCameraPermission = ::requestCameraPermission,
                     onShutterPressed = {
                         handleShutterTrigger()
                     },
@@ -2610,9 +2612,7 @@ private fun PlataAppRoot(
                         enteredPrintRoomFromDarkroom = false
                         surfaceMode = AppSurfaceMode.PRINT_ROOM
                     },
-                    onSurfaceTextureReady = { st ->
-                        cameraSurfaceTexture = st
-                    },
+                    onSurfaceTextureReady = ::previewSurfaceReady,
                     onSurfaceTextureDestroyed = { destroyedSt ->
                         if (destroyedSt == null || cameraSurfaceTexture === destroyedSt) {
                             cameraController.stop()
@@ -2630,7 +2630,7 @@ private fun PlataAppRoot(
                 )
             }
 
-            surfaceMode == AppSurfaceMode.DARKROOM -> {
+            surfaceMode == AppSurfaceMode.DARKROOM -> SurfaceContent {
                 DarkroomScreen(
                     currentNegative = currentNegative,
                     params = params,
@@ -3116,7 +3116,7 @@ private fun PlataAppRoot(
                 )
             }
 
-            surfaceMode == AppSurfaceMode.PRINT_ROOM -> {
+            surfaceMode == AppSurfaceMode.PRINT_ROOM -> SurfaceContent {
                 fun runUnifiedPrintExport(
                     trigger: com.plata.darkroom.model.PrintExportTriggerSource,
                     orientedSource: OrientedPrintSource<Bitmap>?
@@ -3407,6 +3407,13 @@ private fun PlataAppRoot(
     }
 }
 
+
+// Non-inline on purpose. Each screen gets its own restart scope and generated
+// method, without adding a layout node or changing the lifetime of its state.
+@Composable
+private fun SurfaceContent(content: @Composable () -> Unit) {
+    content()
+}
 
 @Composable
 private fun DiagnosticsQuickSnapHost(

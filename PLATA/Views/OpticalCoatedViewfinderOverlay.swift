@@ -22,7 +22,7 @@ struct QuickSnapOpticalLevel {
 @MainActor
 final class QuickSnapMotion: ObservableObject {
     @Published private(set) var roll: Double?
-    private let motion = CMMotionManager()
+    private lazy var motion = CMMotionManager()
     private var filtered: Double?
 
     func start() {
@@ -52,7 +52,7 @@ final class QuickSnapMotion: ObservableObject {
     func stop() {
         motion.stopDeviceMotionUpdates()
         filtered = nil
-        roll = nil
+        if roll != nil { roll = nil }
     }
 }
 

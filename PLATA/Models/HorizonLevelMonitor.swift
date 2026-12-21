@@ -16,8 +16,9 @@ final class HorizonLevelMonitor: ObservableObject {
     /// IMU downward-pitch pocket guard (top edge pointing >70° down -> prevents pocket touch-down misfire without hijacking proximity blackout).
     @Published private(set) var isPocketInverted: Bool = false
 
-    private let motionManager = CMMotionManager()
+    private lazy var motionManager = CMMotionManager()
     private var isRunning = false
+    private var runID: UInt64 = 0
     private var filteredDegrees: Double = 0.0
     private var wasLevel: Bool = false
     private var lastLevelHapticTime: CFTimeInterval = 0
@@ -27,14 +28,17 @@ final class HorizonLevelMonitor: ObservableObject {
         guard !isRunning else { return }
         guard motionManager.isDeviceMotionAvailable else {
             // Simulator or unsupported device: show clean level reticle inactive
-            isFlatOrInactive = true
+            if !isFlatOrInactive { isFlatOrInactive = true }
             return
         }
         isRunning = true
+        runID &+= 1
+        let currentRun = runID
         motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
         motionManager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
             guard let self, let g = motion?.gravity else { return }
             Task { @MainActor in
+                guard self.isRunning, self.runID == currentRun else { return }
                 self.processGravity(x: g.x, y: g.y, z: g.z)
             }
         }
@@ -44,9 +48,12 @@ final class HorizonLevelMonitor: ObservableObject {
         guard isRunning else { return }
         isRunning = false
         motionManager.stopDeviceMotionUpdates()
+        if !isFlatOrInactive { isFlatOrInactive = true }
+        if isPocketInverted { isPocketInverted = false }
     }
 
-    private func processGravity(x: Double, y: Double, z: Double) {
+    func processGravity(x: Double, y: Double, z: Double) {
+        guard x.isFinite, y.isFinite, z.isFinite else { return }
         // Upside-down in pocket: top of phone pointing strongly downward (gravity +y > 0.94 => >70° inverted)
         let inverted = y > 0.94 && abs(x) < 0.34
         if inverted != isPocketInverted {
@@ -55,11 +62,11 @@ final class HorizonLevelMonitor: ObservableObject {
 
         // Hide horizon reticle when pointing nearly straight down (flat-lay) or straight up
         if abs(z) > 0.86 {
-            isFlatOrInactive = true
+            if !isFlatOrInactive { isFlatOrInactive = true }
             wasLevel = false
             return
         }
-        isFlatOrInactive = false
+        if isFlatOrInactive { isFlatOrInactive = false }
 
         // Angle of gravity projected on screen plane; measure deviation from nearest 90° cardinal axis
         let rawAngleDeg = atan2(x, -y) * 180.0 / .pi
@@ -68,10 +75,10 @@ final class HorizonLevelMonitor: ObservableObject {
 
         // Exponential low-pass filter for buttery fluid reticle motion without micro-jitter
         filteredDegrees = filteredDegrees * 0.76 + delta * 0.24
-        rollDegrees = filteredDegrees
+        if rollDegrees != filteredDegrees { rollDegrees = filteredDegrees }
 
         let nowLevel = abs(filteredDegrees) <= 1.05
-        isLevel = nowLevel
+        if isLevel != nowLevel { isLevel = nowLevel }
 
         if nowLevel && !wasLevel {
             let now = CFAbsoluteTimeGetCurrent()
@@ -86,6 +93,15 @@ final class HorizonLevelMonitor: ObservableObject {
         }
         wasLevel = nowLevel
     }
+}
+
+/// Read motion inside the optical layer. The camera controls and Metal viewport
+/// have no dependency on the gravity sample rate.
+struct HorizonLayer<Content: View>: View {
+    @ObservedObject var monitor: HorizonLevelMonitor
+    @ViewBuilder var content: (HorizonLevelMonitor) -> Content
+
+    var body: some View { content(monitor) }
 }
 
 /// Official iOS 17.2+ hardware volume-button blind shutter bridge (`AVCaptureEventInteraction`).
@@ -125,6 +141,16 @@ struct VolumeShutterBridgeView: UIViewRepresentable {
            let interaction = context.coordinator.interactionObj as? AVCaptureEventInteraction {
             interaction.isEnabled = isEnabled
         }
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.isEnabled = false
+        if #available(iOS 17.2, *), let interaction = coordinator.interactionObj as? AVCaptureEventInteraction {
+            interaction.isEnabled = false
+            uiView.removeInteraction(interaction)
+        }
+        coordinator.interactionObj = nil
+        coordinator.onShutterTrigger = {}
     }
 
     final class Coordinator {

@@ -212,7 +212,17 @@ final class PlataL10n: ObservableObject {
     }
 
     var activeLocale: AppLanguage {
-        language.resolvedConcrete
+        Self.currentResolvedLocale
+    }
+
+    /// Re-read the system preference only when it may have changed, never once
+    /// per translated label in every frame of a drag.
+    func refreshSystemLanguage() {
+        guard language == .system else { return }
+        let current = language.resolvedConcrete
+        guard current != Self.currentResolvedLocale else { return }
+        Self.setCachedLocale(current)
+        objectWillChange.send()
     }
 
     func t(_ key: L10nKey) -> String {

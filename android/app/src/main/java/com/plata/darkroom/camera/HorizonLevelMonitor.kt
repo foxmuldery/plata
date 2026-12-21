@@ -32,8 +32,7 @@ class HorizonLevelMonitor(
 
     fun start() {
         if (isRunning || sensor == null) return
-        isRunning = true
-        sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+        isRunning = sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI) == true
     }
 
     fun stop() {
@@ -43,11 +42,13 @@ class HorizonLevelMonitor(
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
+        if (!isRunning) return
         val values = event?.values ?: return
         if (values.size < 3) return
         val gx = values[0]
         val gy = values[1]
         val gz = values[2]
+        if (!gx.isFinite() || !gy.isFinite() || !gz.isFinite()) return
         val norm = kotlin.math.sqrt(gx * gx + gy * gy + gz * gz).coerceAtLeast(1e-4f)
         val nz = gz / norm
         if (abs(nz) > 0.86f) {
@@ -64,7 +65,7 @@ class HorizonLevelMonitor(
 
         val nowLevel = abs(filteredDegrees) <= 1.05f
         if (nowLevel && !wasLevel) {
-            val now = System.currentTimeMillis()
+            val now = android.os.SystemClock.elapsedRealtime()
             if (now - lastDetentMs > 650L) {
                 lastDetentMs = now
                 onLevelLockDetent()

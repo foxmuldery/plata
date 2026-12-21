@@ -15,7 +15,6 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
@@ -27,15 +26,13 @@ class PlataGLRenderer(
     private val onFrameAvailable: (() -> Unit)? = null
 ) : GLSurfaceView.Renderer {
 
-    private val paramsRef = AtomicReference(DarkroomParams())
-    private val pendingBitmap = AtomicReference<Bitmap?>(null)
+    private val inputs = AtomicReference<PreviewInputs<Bitmap, DarkroomParams>?>(null)
+    private val retryUpload = AtomicBoolean(false)
     private val staticBitmapUploadCache = StaticBitmapUploadCache<Bitmap>()
-    private val bitmapLifecycleGeneration = AtomicLong(0L)
     private val liveFrameCounter = AtomicInteger(0)
     private val performanceTier: AndroidPerformanceTier = AndroidPerformanceTier.detect(appContext)
 
-    @Volatile
-    var useExternalCamera: Boolean = false
+    val useExternalCamera: Boolean get() = inputs.get()?.live == true
 
     private val hasNewCameraFrame = AtomicBoolean(false)
 
@@ -43,13 +40,13 @@ class PlataGLRenderer(
     private var surfaceHeight = 1
     private var bitmapWidth = 1
     private var bitmapHeight = 1
-    private var cameraWidth = 4
-    private var cameraHeight = 3
+    @Volatile private var cameraWidth = 4
+    @Volatile private var cameraHeight = 3
 
     private lateinit var pipeline: PlataGLPipeline
     private var texture2DId = 0
     private var textureOesId = 0
-    private var cameraSurfaceTexture: SurfaceTexture? = null
+    @Volatile private var cameraSurfaceTexture: SurfaceTexture? = null
 
     private val texMatrix = FloatArray(16)
     private val cropMatrix = FloatArray(16)
@@ -84,12 +81,15 @@ class PlataGLRenderer(
         displayRotationDegrees = ((degrees % 360) + 360) % 360
     }
 
-    fun updateParams(params: DarkroomParams) {
-        paramsRef.set(params)
-    }
-
-    fun setBitmap(bitmap: Bitmap?) {
-        if (bitmap != null && !bitmap.isRecycled) pendingBitmap.set(bitmap)
+    /** Main thread. Submit params, mode and image as one frame, never a mixture. */
+    fun submit(live: Boolean, params: DarkroomParams, bitmap: Bitmap?, previewVisible: Boolean = true): Boolean {
+        val source = if (live || bitmap == null || bitmap.isRecycled) null else bitmap
+        val generation = source?.generationId ?: 0
+        if (!retryUpload.getAndSet(false) && inputs.get()?.matches(live, params, source, generation, previewVisible) == true) {
+            return false
+        }
+        inputs.set(PreviewInputs(live, params, source, generation, previewVisible))
+        return true
     }
 
     fun setCameraBufferSize(width: Int, height: Int) {
@@ -103,7 +103,8 @@ class PlataGLRenderer(
         GLES30.glClearColor(0.035f, 0.035f, 0.043f, 1.0f)
         // Context recreation invalidates all GL names, including the cached same-size FBOs.
         // Do not delete the old names in the new context.
-        pipeline = PlataGLPipeline(supportOes = true)
+        // Static photos in the catalog and print room only use 2D programs.
+        pipeline = PlataGLPipeline(supportOes = onSurfaceTextureReady != null)
         val gpuName = pipeline.initPrograms(appContext)
         onGpuRendererDetected?.invoke(gpuName)
 
@@ -124,16 +125,8 @@ class PlataGLRenderer(
         GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
 
-        // EGL may recreate the GL context while the renderer survives. The 2D texture is empty in
-        // the new context, so restore its source through the latest-request slot without replacing
-        // a newer bitmap already queued by Compose.
-        val contextGeneration = bitmapLifecycleGeneration.get()
-        val previousStaticBitmap = staticBitmapUploadCache.onContextCreated()
-        if (contextGeneration == bitmapLifecycleGeneration.get() &&
-            previousStaticBitmap != null && !previousStaticBitmap.isRecycled
-        ) {
-            pendingBitmap.compareAndSet(null, previousStaticBitmap)
-        }
+        // The next draw reads the current snapshot, never an older context's source.
+        staticBitmapUploadCache.onContextCreated()
 
         if (onSurfaceTextureReady != null) {
             cameraSurfaceTexture?.let { stale ->
@@ -145,9 +138,9 @@ class PlataGLRenderer(
             hasNewCameraFrame.set(false)
             val st = SurfaceTexture(textureOesId)
             st.setOnFrameAvailableListener {
-                hasNewCameraFrame.set(true)
+                if (it.isReleased || cameraSurfaceTexture !== it) return@setOnFrameAvailableListener
                 liveFrameCounter.incrementAndGet()
-                onFrameAvailable?.invoke()
+                if (hasNewCameraFrame.compareAndSet(false, true)) onFrameAvailable?.invoke()
             }
             cameraSurfaceTexture = st
             onSurfaceTextureReady.invoke(st)
@@ -163,8 +156,12 @@ class PlataGLRenderer(
     override fun onDrawFrame(gl: GL10?) {
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
-        val bmp = pendingBitmap.getAndSet(null)
-        if (bmp != null && !bmp.isRecycled) {
+        val frame = inputs.get() ?: return
+        if (!frame.live && !frame.previewVisible) return
+        val bmp = frame.bitmap
+        if (!frame.live) {
+            // Clear the old print when its asynchronous replacement is not ready.
+            if (bmp == null || bmp.isRecycled) return
             val maxEdge = performanceTier.darkroomPreviewMaxEdge
             val longest = maxOf(bmp.width, bmp.height)
             val scaleRatio = if (longest > maxEdge && longest > 0) {
@@ -191,7 +188,6 @@ class PlataGLRenderer(
                 }
                 // A failed replacement must not leave the old bitmap marked as resident.
                 staticBitmapUploadCache.clear()
-                val uploadGeneration = bitmapLifecycleGeneration.get()
                 val uploadSucceeded = try {
                     GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture2DId)
                     GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, uploadBmp, 0)
@@ -204,23 +200,27 @@ class PlataGLRenderer(
                 if (uploadSucceeded) {
                     bitmapWidth = targetWidth
                     bitmapHeight = targetHeight
-                    if (uploadGeneration == bitmapLifecycleGeneration.get()) {
-                        staticBitmapUploadCache.recordUpload(bmp, sourceGenerationId, targetWidth, targetHeight)
-                    }
+                    staticBitmapUploadCache.recordUpload(bmp, sourceGenerationId, targetWidth, targetHeight)
+                } else {
+                    retryUpload.set(true)
+                    return
                 }
             }
         }
 
-        val params = paramsRef.get()
-        val drawOes = useExternalCamera && cameraSurfaceTexture != null && cameraSurfaceTexture?.isReleased == false
+        val params = frame.params
+        val drawOes = frame.live
 
         val rotDeg = if (drawOes) displayRotationDegrees else 0
         val isLandscapeOes = drawOes && ((rotDeg % 180) == 90)
         if (drawOes) {
-            val st = cameraSurfaceTexture ?: return
+            val st = cameraSurfaceTexture?.takeUnless { it.isReleased } ?: return
             if (hasNewCameraFrame.getAndSet(false)) {
-                runCatching { st.updateTexImage() }
+                if (runCatching { st.updateTexImage() }.isFailure) return
             }
+            // Blind shooting still needs the metering/capture session. Drain the
+            // producer queue but skip the film shader until the finder is held.
+            if (!frame.previewVisible) return
             st.getTransformMatrix(cameraInputMatrix)
             val srcAspect = if (isLandscapeOes) {
                 cameraWidth.toFloat() / cameraHeight.coerceAtLeast(1).toFloat()
@@ -286,13 +286,19 @@ class PlataGLRenderer(
         )
     }
 
+    /** Runs on the GLSurfaceView rendering thread while its context is current. */
+    fun releaseGL() {
+        if (android.opengl.EGL14.eglGetCurrentContext() == android.opengl.EGL14.EGL_NO_CONTEXT) return
+        if (::pipeline.isInitialized) pipeline.release()
+        GLES30.glDeleteTextures(2, intArrayOf(texture2DId, textureOesId), 0)
+    }
+
     fun release() {
-        bitmapLifecycleGeneration.incrementAndGet()
-        pendingBitmap.set(null)
+        inputs.set(null)
         staticBitmapUploadCache.clear()
+        cameraSurfaceTexture?.setOnFrameAvailableListener(null)
         cameraSurfaceTexture?.release()
         cameraSurfaceTexture = null
-        if (::pipeline.isInitialized) pipeline.release()
     }
 
     private fun computeCoverTransformMatrix(

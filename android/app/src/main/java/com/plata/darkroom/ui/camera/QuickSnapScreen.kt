@@ -98,6 +98,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.plata.darkroom.gl.PlataGLRenderer
@@ -121,6 +122,18 @@ internal data class QuickSnapLedger(
     )
 
     fun openReview(): QuickSnapLedger = copy(unreviewedQuickSnapCount = 0)
+
+    /** A missing unread QuickSnap must never be acknowledged by displaying a newer standard shot. */
+    fun reviewIndex(orderedCaptureTimes: List<Long>): Int? {
+        if (orderedCaptureTimes.isEmpty()) return null
+        if (latestQuickSnapAtMs <= 0L) return 0 // Older installations did not persist a timestamp.
+        val index = orderedCaptureTimes.indexOf(latestQuickSnapAtMs)
+        return when {
+            index >= 0 -> index
+            unreviewedQuickSnapCount > 0 -> null
+            else -> 0
+        }
+    }
 }
 
 internal data class QuickSnapFocalState(val front: Boolean = false, val lastRearFocal: Int = 35) {
@@ -975,7 +988,12 @@ private fun QuickSnapFocalRail(
             contentScale = ContentScale.FillBounds,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .offset(x = maxWidth * beadFraction - beadImgSize * 0.5f, y = grooveCenterY - beadImgSize * 0.5f)
+                .offset {
+                    IntOffset(
+                        (maxWidth * beadFraction - beadImgSize * 0.5f).roundToPx(),
+                        (grooveCenterY - beadImgSize * 0.5f).roundToPx()
+                    )
+                }
                 .requiredSize(beadImgSize)
         )
     }

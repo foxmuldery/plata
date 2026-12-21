@@ -2,12 +2,165 @@ import AVFoundation
 import Combine
 import ImageIO
 import Metal
+import MetalKit
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
 @testable import PLATA
 
 final class PlataEngineTests: XCTestCase {
+    @MainActor
+    func testLiveFrameStaysWithTopmostPreviewAndReturnsOnDetach() async throws {
+        final class Preview: MTKView {
+            var invalidations = 0
+            override func setNeedsDisplay() {
+                invalidations += 1
+                super.setNeedsDisplay()
+            }
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let camera = Preview()
+        let peek = Preview()
+        for preview in [camera, peek] {
+            preview.isPaused = true
+            preview.frame = CGRect(x: 0, y: 0, width: 32, height: 32)
+            preview.drawableSize = CGSize(width: 32, height: 32)
+            window.addSubview(preview)
+        }
+        var pixel: CVPixelBuffer?
+        XCTAssertEqual(CVPixelBufferCreate(nil, 8, 8, kCVPixelFormatType_32BGRA, nil, &pixel), kCVReturnSuccess)
+        let buffer = try XCTUnwrap(pixel)
+        let bridge = LiveFrameBridge()
+        bridge.attach(camera)
+        bridge.attach(peek)
+        for _ in 0..<120 { bridge.attach(camera) }
+        camera.invalidations = 0
+        peek.invalidations = 0
+        for _ in 0..<8 { bridge.publish(buffer) }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        XCTAssertEqual(bridge.currentBufferAndFrame()?.1, 8)
+        XCTAssertEqual(camera.invalidations, 0)
+        XCTAssertEqual(peek.invalidations, 1)
+        bridge.detach(peek)
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        XCTAssertEqual(camera.invalidations, 1)
+        XCTAssertEqual(peek.invalidations, 1)
+        withExtendedLifetime(window) {}
+    }
+
+    func testShutterCannotEscapePresentationOrTransition() {
+        for mask in 0..<32 {
+            let route = CameraShutterRoute.resolve(active: mask & 1 != 0, frontmost: mask & 2 != 0,
+                covered: mask & 4 != 0, switching: mask & 8 != 0, quick: mask & 16 != 0)
+            XCTAssertEqual(route, mask == 3 ? .standard : mask == 19 ? .quick : .blocked, "mask \(mask)")
+        }
+    }
+
+    @MainActor
+    func testDisabledAndDismantledVolumeBridgeIgnorePendingEvents() {
+        var count = 0
+        let coordinator = VolumeShutterBridgeView.Coordinator { count += 1 }
+        coordinator.fireIfEnabled()
+        coordinator.isEnabled = false
+        coordinator.fireIfEnabled()
+        XCTAssertEqual(count, 1)
+        coordinator.isEnabled = true
+        coordinator.onShutterTrigger = { count += 10 }
+        coordinator.fireIfEnabled()
+        VolumeShutterBridgeView.dismantleUIView(UIView(), coordinator: coordinator)
+        coordinator.fireIfEnabled()
+        XCTAssertEqual(count, 11)
+    }
+
+    @MainActor
+    func testHorizonSkipsIdlePublicationsButPreservesTiltFlatAndPocketDetection() {
+        let horizon = HorizonLevelMonitor()
+        var updates = 0
+        let token = horizon.objectWillChange.sink { updates += 1 }
+        defer { token.cancel() }
+        for _ in 0..<120 { horizon.processGravity(x: 0, y: -1, z: 0) }
+        XCTAssertEqual(updates, 1)
+        XCTAssertTrue(horizon.isLevel)
+        XCTAssertFalse(horizon.isFlatOrInactive)
+        horizon.processGravity(x: .nan, y: 1, z: 0)
+        horizon.processGravity(x: 1, y: 0, z: .infinity)
+        XCTAssertEqual(updates, 1)
+        horizon.processGravity(x: 0.5, y: -sqrt(0.75), z: 0)
+        XCTAssertEqual(horizon.rollDegrees, 7.2, accuracy: 1e-6)
+        XCTAssertFalse(horizon.isLevel)
+        horizon.processGravity(x: 0, y: 1, z: 0)
+        XCTAssertTrue(horizon.isPocketInverted)
+        horizon.processGravity(x: 0, y: 0, z: 1)
+        XCTAssertFalse(horizon.isPocketInverted)
+        XCTAssertTrue(horizon.isFlatOrInactive)
+        let flat = updates
+        horizon.processGravity(x: 0, y: 0, z: -1)
+        XCTAssertEqual(updates, flat)
+        for _ in 0..<30 { horizon.processGravity(x: 1, y: 0, z: 0) }
+        XCTAssertTrue(horizon.isLevel)
+        XCTAssertFalse(horizon.isFlatOrInactive)
+    }
+
+    func testContactSheetHasATemporaryPageWithoutSkippingTheLatestNegative() {
+        typealias Selection = DarkroomNegativeSelection
+        let page = Selection.ContactPage(file: URL(fileURLWithPath: "/roll/frame_full.jpg"),
+                                         capturedAt: Date(), stockID: "street_400",
+                                         filter: .off, format: .threeFour)
+        let latest = DarkroomNegative(id: "latest", createdAt: Date(), filename: "latest.jpg",
+                                      capturedStockId: "mono", capturedFilter: .off, capturedFormat: .threeFour)
+        let vault = [latest]
+        let pages = page.pages(with: vault)
+        XCTAssertEqual(pages.count, 2)
+        XCTAssertEqual(Selection.index(of: page.negative.id, in: pages), 0)
+        XCTAssertEqual(pages[Selection.destination(activeIndex: 0, pending: nil, delta: 1, in: pages)], latest)
+        XCTAssertEqual(pages[Selection.destination(activeIndex: 1, pending: nil, delta: -1, in: pages)], page.negative)
+        XCTAssertEqual(page.pages(with: []), [page.negative])
+        XCTAssertEqual(vault, [latest])
+    }
+
+    func testRapidNavigationResolvesPendingIDWhenVaultReorders() {
+        let frames = (0..<5).map {
+            DarkroomNegative(id: "shot\($0)", createdAt: Date(), filename: "\($0).jpg",
+                             capturedStockId: "street_400", capturedFilter: .off, capturedFormat: .threeFour)
+        }
+        typealias Selection = DarkroomNegativeSelection
+        let step = Selection.Step(target: frames[2], direction: 1)
+        XCTAssertEqual(Selection.destination(activeIndex: 0, pending: step, delta: 1, in: frames), 3)
+        XCTAssertEqual(Selection.destination(activeIndex: 0, pending: step, delta: -1, in: frames), 1)
+        let updated = [frames[4]] + frames.dropLast()
+        XCTAssertEqual(Selection.destination(activeIndex: 1, pending: step, delta: 1, in: updated), 4)
+        XCTAssertEqual(Selection.destination(activeIndex: 0, pending: step, delta: 1, in: [frames[0], frames[1]]), 1)
+        XCTAssertEqual(Selection.destination(activeIndex: 0, pending: nil, delta: -1, in: frames), -1)
+    }
+
+    @MainActor
+    func testBackgroundNegativeSelectionKeepsOriginalAndRejectsCancelledOrMissingFiles() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let vault = NegativeVault(vaultDirectory: directory)
+        let source = cameraTestImage()
+        let saved = try XCTUnwrap(vault.saveNegative(image: source, stockId: "street_400", filter: .off, format: .threeFour))
+        let cache = NegativeNavigationCache()
+        let textures = SourceTextureCache()
+        let request = NegativeNavigationCache.Request(file: vault.imageFileURL(for: saved), previewEdge: 160)
+        let file = await vault.original(for: saved)
+        let image = await cache.loadSelection(request, into: textures)
+        XCTAssertEqual(file?.cgImage?.width, source.cgImage?.width)
+        XCTAssertEqual(image?.cgImage?.height, source.cgImage?.height)
+        let task = Task { @MainActor in await cache.loadSelection(request, into: textures) }
+        task.cancel()
+        let cancelled = await task.value
+        XCTAssertNil(cancelled)
+        try FileManager.default.removeItem(at: request.file)
+        let missing = await cache.loadSelection(request, into: textures)
+        XCTAssertNil(missing)
+    }
+
     func testQuickSnapOverlapsOnlyAfterDurabilityAndNeverExceedsTwoSlots() {
         var gate = QuickSnapCaptureGate()
         XCTAssertTrue(gate.begin(1, tier: .flagship))
@@ -362,6 +515,12 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(changes, 0)
         let next = await cache.image(for: marked, in: store)
         XCTAssertTrue(first === next)
+        let loupe = await cache.loupe(for: marked, in: store, shortEdge: 160)
+        let original = await cache.original(for: marked, in: store)
+        let preview = try XCTUnwrap(loupe?.cgImage)
+        let full = try XCTUnwrap(original?.cgImage)
+        XCTAssertLessThanOrEqual(min(preview.width, preview.height), 161)
+        XCTAssertGreaterThan(full.width, preview.width)
         try FileManager.default.removeItem(at: root.appendingPathComponent("SuperSnapRolls").appendingPathComponent(frame.thumbFileName))
         let fallback = await ContactSheetThumbnails().image(for: frame, in: store)
         let cg = try XCTUnwrap(fallback?.cgImage)
@@ -1428,10 +1587,11 @@ final class PlataEngineTests: XCTestCase {
     }
 
     @MainActor
-    func testAg47ProSevenPointEntitlementMatrixInSimulatedFreeTier() {
-        let store = StoreManager()
-        let prevSim = store.simulateFreeTierPreview
-        defer { store.simulateFreeTierPreview = prevSim }
+    func testAg47ProSevenPointEntitlementMatrixInSimulatedFreeTier() throws {
+        let suite = "ag47-entitlements-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = StoreManager(defaults: defaults)
 
         // Production unpurchased state enforces the exact 7-point Ag47+ matrix
         store.simulateFreeTierPreview = false
@@ -2462,11 +2622,35 @@ final class PlataEngineTests: XCTestCase {
     }
 
     @MainActor
-    func testAg47PlusPersonalSignatureGating() {
-        let sm = StoreManager()
-        let prevSim = sm.simulateFreeTierPreview
+    func testPrintTrialPersistsAfterTwoExportsAndStopsAfterFive() throws {
+        let suite = "ag47-prints-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = StoreManager(defaults: defaults)
+        XCTAssertEqual(store.remainingFreePrints, 5)
+        store.recordDarkroomPrintUsed()
+        store.recordDarkroomPrintUsed()
+        let reopened = StoreManager(defaults: defaults)
+        XCTAssertEqual(reopened.remainingFreePrints, 3)
+        XCTAssertEqual(reopened.totalSuccessfulPrints, 2)
+        for _ in 0..<3 {
+            XCTAssertTrue(reopened.canExportFromDarkroom)
+            reopened.recordDarkroomPrintUsed()
+        }
+        XCTAssertEqual(reopened.remainingFreePrints, 0)
+        XCTAssertEqual(reopened.totalSuccessfulPrints, 5)
+        XCTAssertFalse(reopened.canExportFromDarkroom)
+        XCTAssertEqual(reopened.lockedPrintExportContext(matStyle: .museumMat, showBrandStamp: true, dualCardExport: false),
+                       .darkroomPrints)
+    }
+
+    @MainActor
+    func testAg47PlusPersonalSignatureGating() throws {
+        let suite = "ag47-signature-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let sm = StoreManager(defaults: defaults)
         sm.simulateFreeTierPreview = true
-        defer { sm.simulateFreeTierPreview = prevSim }
 
         // Free Gallery White Mount + visible brand stamp + empty signature -> unlocked!
         XCTAssertNil(sm.lockedPrintExportContext(

@@ -125,6 +125,17 @@ final class SoundEngine: ObservableObject {
         play(.shutterRelease, microPitchVariance: true)
     }
 
+    func prepareQuickShutter() {
+        if isSoundEnabled { playback.prewarm(.shutterRelease) }
+    }
+
+    func playQuickShutter(capped: Bool, systemEnforcesShutterSound: Bool) {
+        guard !systemEnforcesShutterSound else { return }
+        // Preserve the two cap sounds, including their original absolute gains.
+        play(.shutterRelease, rateOverride: capped ? 0.96 : 1.055,
+             volumeScale: capped ? 0.79 / Cue.shutterRelease.volume : 1)
+    }
+
     /// Ultra-short precision mechanical knurl / vernier step tick.
     func playDetentTick() {
         play(.detentTick, microPitchVariance: true)
@@ -254,6 +265,13 @@ final class SoundEngine: ObservableObject {
                 guard enabled.withLock({ $0 }) else { return }
                 configureAudioSession()
                 for pool in pools.values { pool.prepareAll() }
+            }
+        }
+
+        func prewarm(_ cue: Cue) {
+            queue.async { [self] in
+                guard enabled.withLock({ $0 }), pools[cue] == nil else { return }
+                loadPool(for: cue)
             }
         }
 

@@ -1,6 +1,17 @@
 import SwiftUI
 import ImageIO
 
+/// A shutter event belongs to the uncovered camera that received it.
+/// Super-Snap owns its own shutter while its full-screen cover is presented.
+enum CameraShutterRoute: Equatable {
+    case blocked, standard, quick
+
+    static func resolve(active: Bool, frontmost: Bool, covered: Bool, switching: Bool, quick: Bool) -> Self {
+        guard active, frontmost, !covered, !switching else { return .blocked }
+        return quick ? .quick : .standard
+    }
+}
+
 /// Screen A — Photo-Realistic Classical German Monochrome Rangefinder Camera (100% Free Forever).
 /// Faithfully embodies the sculpted anodized aluminum reference architecture:
 /// - Pure pitch-black frameless top telemetry bar (`ISO · SHUTTER · EV` + silent frameless micro-triggers)
@@ -20,9 +31,13 @@ struct CameraScreenView: View {
     @State private var paywallContext: Ag47PaywallContext? = nil
 
     var isCameraFrontmost: Bool = true
+    @Binding var routeRequest: CameraRouteRequest?
+    let onPresentRoute: (CameraRouteRequest.Destination) -> Void
+    @State private var dismissingCameraCover = false
 
     @StateObject private var camera = CameraSessionManager()
-    @StateObject private var horizonMonitor = HorizonLevelMonitor()
+    // Ownership only. HorizonLayer observes the changes inside the viewfinder.
+    @State private var horizonMonitor = HorizonLevelMonitor()
     @ObservedObject private var rollStore = SuperSnapRollStore.shared
     @ObservedObject private var cameraMemory = CameraMemoryStore.shared
     @Namespace private var filterRingNS
@@ -41,6 +56,7 @@ struct CameraScreenView: View {
     @State private var shutterVeilOpacity: Double = 0
     @State private var filterEdgeFlashOpacity: Double = 0
     @State private var statusBanner: String?
+    @State private var statusTask: Task<Void, Never>?
     @State private var starterPreview: UIImage? = {
         #if targetEnvironment(simulator)
         return PlataStarterPhoto.create()
@@ -49,6 +65,8 @@ struct CameraScreenView: View {
         #endif
     }()
     @State private var latestThumb: UIImage?
+    @State private var latestNegativeID: String?
+    @State private var editorLoad: Task<Void, Never>?
     @State private var previewSequence: UInt64 = 0
     @State private var latestMiniThumb: UIImage?
     @State private var restoredThumbnailID: String?
@@ -77,6 +95,11 @@ struct CameraScreenView: View {
     @State private var showSuperSnap: Bool = false
     @State private var activeContactSheetRoll: SuperSnapRoll? = nil
     @State private var runContactDevelopingRitual: Bool = true
+    private enum NextCover {
+        case contactSheet(SuperSnapRoll)
+        case editor(DarkroomSessionPayload)
+    }
+    @State private var nextCover: NextCover?
 
     // Tap-to-Focus & Spot Exposure Metering rangefinder reticle state
     @State private var focusReticleNormPoint: CGPoint? = nil
@@ -86,8 +109,7 @@ struct CameraScreenView: View {
     @State private var focusReticleOpacity: Double = 0.0
     @State private var focusReticleDismissTask: Task<Void, Never>?
 
-    let onOpenDarkroom: (UIImage?, FilmStock, OpticalColorFilter, EaselFormat) -> Void
-    var onOpenPrintRoom: ((UIImage?, FilmStock, OpticalColorFilter, EaselFormat) -> Void)? = nil
+    let onOpenEditor: (DarkroomSessionPayload) -> Void
 
     private var effectiveFormat: EaselFormat {
         activeFormat.orientedForLandscape(isLandscapeLayout)
@@ -100,16 +122,96 @@ struct CameraScreenView: View {
         return created
     }
 
+    private var cameraCovered: Bool {
+        dismissingCameraCover || showFilmCatalog || showDiagnosticsSheet || showMemoryConfigurator
+            || paywallContext != nil || activeContactSheetRoll != nil
+    }
+
+    private var shutterRoute: CameraShutterRoute {
+        .resolve(active: scenePhase == .active, frontmost: isCameraFrontmost,
+                 covered: cameraCovered || showSuperSnap, switching: quickSwitching, quick: showQuickSnap)
+    }
+
+    private var canResumeCamera: Bool {
+        scenePhase == .active && isCameraFrontmost && !cameraCovered && !showSuperSnap
+    }
+
     private var shouldRunHorizonMonitor: Bool {
-        guard scenePhase == .active else { return false }
-        if showSuperSnap && activeContactSheetRoll == nil {
-            return true
+        scenePhase == .active && isCameraFrontmost && !cameraCovered &&
+            (showSuperSnap || (!showQuickSnap && opticalPrefs.horizonLevelEnabled))
+    }
+
+    private var availableRouteID: UUID? {
+        isCameraFrontmost && !quickSwitching ? routeRequest?.id : nil
+    }
+
+    private func cameraCoverDismissed() {
+        dismissingCameraCover = false
+        let next = nextCover
+        nextCover = nil
+        if routeRequest != nil {
+            consumeRouteIfReady()
+            return
         }
-        return isCameraFrontmost
-            && !showQuickSnap && opticalPrefs.horizonLevelEnabled
-            && !showDiagnosticsSheet
-            && !showFilmCatalog
-            && activeContactSheetRoll == nil
+        switch next {
+        case .contactSheet(let roll): activeContactSheetRoll = roll
+        case .editor(let session): onOpenEditor(session)
+        case nil: break
+        }
+    }
+
+    private func consumeRouteIfReady() {
+        guard !dismissingCameraCover, let request = routeRequest, availableRouteID == request.id else { return }
+        cancelEditorLoad()
+        cancelSelfTimer(silent: true)
+        if cameraCovered || showSuperSnap {
+            if case .superSnap = request.destination, showSuperSnap, !cameraCovered {
+                routeRequest = nil
+                return
+            }
+            // Wait for the real dismissal before presenting the next destination.
+            // A new link replaces the binding while the old sheet animates out.
+            dismissingCameraCover = true
+            showFilmCatalog = false
+            showDiagnosticsSheet = false
+            showMemoryConfigurator = false
+            paywallContext = nil
+            activeContactSheetRoll = nil
+            showSuperSnap = false
+            return
+        }
+        routeRequest = nil
+        switch request.destination {
+        case .shoot(let slot):
+            isEVVernierOpen = false
+            let marker = Ag47AppGroup.containerURL().appendingPathComponent("quicksnap_control_launch")
+            if slot == nil,
+               let data = try? Data(contentsOf: marker),
+               let acquired = try? marker.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+               data == Data("QUICKSNAP".utf8) {
+                try? FileManager.default.removeItem(at: marker)
+                let age = Date().timeIntervalSince(acquired)
+                if age >= 0 && age <= 10 {
+                    enterQuickSnap()
+                    return
+                }
+            }
+            exitQuickSnap()
+            if let slot, cameraMemory.slots.indices.contains(slot) {
+                let preset = cameraMemory.slots[slot]
+                if storeManager.isMemorySlotUnlocked(slot + 1) {
+                    cameraMemory.activeSlotIndex = slot
+                    applyCameraMemoryPreset(preset, announceLabel: preset.label)
+                } else {
+                    paywallContext = .memorySlot(label: preset.label)
+                }
+            }
+        case .superSnap:
+            exitQuickSnap()
+            showSuperSnap = true
+        case .editor, .recipe, .missingNegative:
+            onPresentRoute(request.destination)
+        }
     }
 
     private func syncHorizonMonitorState() {
@@ -152,7 +254,6 @@ struct CameraScreenView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.black.ignoresSafeArea())
             .onAppear {
-                UIDevice.current.beginGeneratingDeviceOrientationNotifications()
                 isLandscapeLayout = isLandscape
                 syncCameraOrientation()
                 camera.onHardwareFilmIndexSelected = { idx in
@@ -208,12 +309,19 @@ struct CameraScreenView: View {
                 } else if env["PLATA_LAUNCH_SETTINGS"] == "1" {
                     showDiagnosticsSheet = true
                 } else if args.contains("-PLATA_PREVIEW_DARKROOM") {
-                    onOpenDarkroom(latestOriginalForEditing() ?? resolvedFallbackImage(), recipeStore.selectedStock, activeFilter, effectiveFormat)
+                    openLatestEditor(printRoom: false)
                 }
                 #endif
             }
             .onChange(of: shouldRunHorizonMonitor) { _, _ in
                 syncHorizonMonitorState()
+            }
+            .onChange(of: shutterRoute) { _, route in
+                if route == .blocked { cancelEditorLoad() }
+                if route != .standard { cancelSelfTimer(silent: true) }
+            }
+            .onChange(of: selfTimerMode) { _, _ in
+                cancelSelfTimer(silent: true)
             }
             .onChange(of: opticalPrefs.focalLengthMode) { _, nextMode in
                 let stops = camera.activeFocalStops(for: nextMode)
@@ -223,13 +331,12 @@ struct CameraScreenView: View {
             }
             .onChange(of: showDiagnosticsSheet) { _, isOpen in
                 if !isOpen {
-                    camera.ensureRunning()
                     OrientationController.shared.apply(opticalPrefs.screenOrientationMode, snapAutoToDevice: false)
                     syncCameraOrientation()
                 }
             }
-            .onChange(of: showFilmCatalog) { _, isOpen in
-                if !isOpen { camera.ensureRunning() }
+            .onChange(of: canResumeCamera) { _, canResume in
+                if canResume { camera.ensureRunning() }
             }
             .onChange(of: camera.classicFocalStops) { _, _ in
                 if showQuickSnap && !quickSwitching && !camera.isFrontCamera {
@@ -237,64 +344,22 @@ struct CameraScreenView: View {
                     camera.configureQuickSnapCapture()
                 }
             }
-            .onChange(of: showSuperSnap) { _, isOpen in
-                if !isOpen { camera.ensureRunning() }
-            }
-            .onChange(of: isCameraFrontmost) { _, front in
-                if front { camera.ensureRunning() }
-            }
             .task(id: recentThumbnailID) {
                 await restoreRecentThumbnail()
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
                     syncCameraOrientation()
-                    if isCameraFrontmost {
-                        camera.ensureRunning()
-                    }
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .ag47RouteToCameraAction)) { note in
-                guard let link = note.object as? Ag47DeepLink else { return }
-                isEVVernierOpen = false
-                showFilmCatalog = false
-                showDiagnosticsSheet = false
-                switch link {
-                case .shoot(let slot):
-                    showSuperSnap = false
-                    let marker = Ag47AppGroup.containerURL().appendingPathComponent("quicksnap_control_launch")
-                    if slot == nil,
-                       let data = try? Data(contentsOf: marker),
-                       let acquired = try? marker.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                       data == Data("QUICKSNAP".utf8) {
-                        try? FileManager.default.removeItem(at: marker)
-                        let age = Date().timeIntervalSince(acquired)
-                        if age >= 0 && age <= 10 {
-                            enterQuickSnap()
-                            return
-                        }
-                    }
-                    exitQuickSnap()
-                    if let slot, cameraMemory.slots.indices.contains(slot) {
-                        let preset = cameraMemory.slots[slot]
-                        if storeManager.isMemorySlotUnlocked(slot + 1) {
-                            cameraMemory.activeSlotIndex = slot
-                            applyCameraMemoryPreset(preset, announceLabel: preset.label)
-                        } else {
-                            paywallContext = .memorySlot(label: preset.label)
-                        }
-                    }
-                case .superSnap:
-                    exitQuickSnap()
-                    showSuperSnap = true
-                case .darkroomLatest, .printRoom:
-                    break
+                } else {
+                    cancelSelfTimer(silent: true)
+                    if newPhase == .background { camera.stop() }
                 }
             }
             .onChange(of: rootGeo.size) { _, newSize in
                 let nextLandscape = newSize.width > newSize.height
                 if nextLandscape != isLandscapeLayout {
                     isLandscapeLayout = nextLandscape
+                    clearFocusReticle()
                 }
                 syncCameraOrientation()
             }
@@ -302,9 +367,13 @@ struct CameraScreenView: View {
                 syncCameraOrientation()
             }
             .onDisappear {
+                cancelEditorLoad()
                 cancelSelfTimer(silent: true)
-                horizonMonitor.stop()
-                camera.stop()
+                clearFocusReticle()
+                if !showSuperSnap {
+                    horizonMonitor.stop()
+                    camera.stop()
+                }
             }
             .background {
                 if !ProcessInfo.processInfo.isiOSAppOnMac {
@@ -315,7 +384,7 @@ struct CameraScreenView: View {
                         .allowsHitTesting(false)
                     } else {
                         VolumeShutterBridgeView(
-                            isEnabled: !quickSwitching && !showFilmCatalog && !showDiagnosticsSheet
+                            isEnabled: opticalPrefs.volumeShutterEnabled && shutterRoute == .standard
                         ) {
                             handleShutterTap()
                         }
@@ -325,7 +394,8 @@ struct CameraScreenView: View {
             }
         }
         .ignoresSafeArea(edges: isLandscapeLayout ? [.horizontal, .bottom] : [])
-        .fullScreenCover(isPresented: $showFilmCatalog) {
+        .onChange(of: availableRouteID, initial: true) { _, _ in consumeRouteIfReady() }
+        .fullScreenCover(isPresented: $showFilmCatalog, onDismiss: cameraCoverDismissed) {
             FilmCatalogSheet(
                 userLatestPhoto: latestThumb,
                 userLatestPhotoURL: latestThumb == nil
@@ -355,7 +425,7 @@ struct CameraScreenView: View {
             .environmentObject(recipeStore)
             .environmentObject(storeManager)
         }
-        .sheet(isPresented: $showDiagnosticsSheet) {
+        .sheet(isPresented: $showDiagnosticsSheet, onDismiss: cameraCoverDismissed) {
             DiagnosticsAboutSheet(
                 detectedLensSummary: camera.detectedLensSummary,
                 isQuickSnapMode: showQuickSnap,
@@ -367,17 +437,17 @@ struct CameraScreenView: View {
                 .environmentObject(recipeStore)
                 .environmentObject(storeManager)
         }
-        .sheet(item: $paywallContext) { ctx in
+        .sheet(item: $paywallContext, onDismiss: cameraCoverDismissed) { ctx in
             DarkroomPaywallSheet(context: ctx)
                 .environmentObject(storeManager)
         }
-        .sheet(isPresented: $showMemoryConfigurator) {
+        .sheet(isPresented: $showMemoryConfigurator, onDismiss: cameraCoverDismissed) {
             cameraMemoryConfiguratorSheet
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(22)
         }
-        .fullScreenCover(isPresented: $showSuperSnap) {
+        .fullScreenCover(isPresented: $showSuperSnap, onDismiss: cameraCoverDismissed) {
             SuperSnapScreenView(
                 camera: camera,
                 horizonMonitor: horizonMonitor,
@@ -387,25 +457,29 @@ struct CameraScreenView: View {
                     showSuperSnap = false
                 },
                 onOpenContactSheet: { developedRoll in
-                    showSuperSnap = false
+                    nextCover = .contactSheet(developedRoll)
+                    dismissingCameraCover = true
                     runContactDevelopingRitual = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        activeContactSheetRoll = developedRoll
-                    }
+                    showSuperSnap = false
                 }
             )
             .environmentObject(recipeStore)
         }
-        .fullScreenCover(item: $activeContactSheetRoll) { roll in
+        .fullScreenCover(item: $activeContactSheetRoll, onDismiss: cameraCoverDismissed) { roll in
             ContactSheetView(
                 rollStore: rollStore,
                 rollId: roll.id,
                 runDevelopingRitual: runContactDevelopingRitual,
-                onSendToDarkroom: { img, stock, filter in
+                onSendToDarkroom: { img, stock, filter, frame in
+                    let page = DarkroomNegativeSelection.ContactPage(
+                        file: rollStore.fullFileURL(for: frame), capturedAt: frame.capturedAt,
+                        stockID: stock.id, filter: filter, format: effectiveFormat
+                    )
+                    nextCover = .editor(DarkroomSessionPayload(
+                        image: img, stock: stock, filter: filter, format: effectiveFormat, contactPage: page
+                    ))
+                    dismissingCameraCover = true
                     activeContactSheetRoll = nil
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                        onOpenDarkroom(img, stock, filter, effectiveFormat)
-                    }
                 },
                 onDismiss: {
                     activeContactSheetRoll = nil
@@ -633,20 +707,8 @@ struct CameraScreenView: View {
                     negativeCount: negativeVault.negatives.count,
                     pulseActive: printQuickPulseActive,
                     outerSize: printButtonSize,
-                    onOpenPrintRoom: {
-                        let img = latestOriginalForEditing() ?? resolvedFallbackImage()
-                        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from landscape camera")
-                        if let onOpenPrintRoom {
-                            onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                        } else {
-                            onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                        }
-                    },
-                    onOpenDarkroom: {
-                        let img = latestOriginalForEditing() ?? resolvedFallbackImage()
-                        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from landscape camera")
-                        onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                    }
+                    onOpenPrintRoom: { openLatestEditor(printRoom: true) },
+                    onOpenDarkroom: { openLatestEditor(printRoom: false) }
                 )
                 .padding(.bottom, 18)
             }
@@ -825,16 +887,15 @@ struct CameraScreenView: View {
                     onDarkVulcanite: true
                 )
                 .contentShape(Rectangle())
-                .onTapGesture {
-                    HapticEngine.shared.switchSnap()
-                    SoundEngine.shared.playFilmLoad()
-                    isEVVernierOpen = false
-                    catalogInitialFocus = .film
-                    filterCatalogInitial = nil
-                    showFilmCatalog = true
-                }
+                .onTapGesture(perform: openFilmCabinet)
                 .simultaneousGesture(filmMemoSwipeGesture)
-                .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜，左右轻滑切换胶卷")
+                .accessibilityElement(children: .ignore)
+                .accessibilityIdentifier("camera.film")
+                .accessibilityLabel(l10n.tr("胶卷陈列柜"))
+                .accessibilityValue(recipeStore.selectedStock.code)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { openFilmCabinet() }
+                .accessibilityAdjustableAction { changeFilm(by: $0 == .increment ? 1 : -1) }
                 .padding(.bottom, 18)
             }
             .padding(.trailing, 14)
@@ -967,13 +1028,15 @@ struct CameraScreenView: View {
 
                     // Crisp classic rangefinder corner L-guides
                     if opticalCoatingEnabled {
-                        OpticalCoatedViewfinderOverlay(
-                            wear: OpticalCoatedViewfinderOverlay.wearFraction(quickStore.state.totalShutterCount),
-                            serial: quickStore.serial,
-                            roll: horizonMonitor.isFlatOrInactive ? nil : horizonMonitor.rollDegrees,
-                            ev100: camera.opticalMeterEV100,
-                            hapticEnabled: false
-                        )
+                        HorizonLayer(monitor: horizonMonitor) { monitor in
+                            OpticalCoatedViewfinderOverlay(
+                                wear: OpticalCoatedViewfinderOverlay.wearFraction(quickStore.state.totalShutterCount),
+                                serial: quickStore.serial,
+                                roll: monitor.isFlatOrInactive ? nil : monitor.rollDegrees,
+                                ev100: camera.opticalMeterEV100,
+                                hapticEnabled: false
+                            )
+                        }
                     } else {
                         ViewfinderCornerGuides()
                     }
@@ -998,12 +1061,13 @@ struct CameraScreenView: View {
                     }
 
                     // Precision Gyroscope Optical Horizon Level Reticle (hides cleanly when pointing flat down)
-                    if !opticalCoatingEnabled && opticalPrefs.horizonLevelEnabled && !horizonMonitor.isFlatOrInactive {
-                        OpticalHorizonReticle(
-                            rollDegrees: horizonMonitor.rollDegrees,
-                            isLevel: horizonMonitor.isLevel
-                        )
-                        .allowsHitTesting(false)
+                    if !opticalCoatingEnabled && opticalPrefs.horizonLevelEnabled {
+                        HorizonLayer(monitor: horizonMonitor) { monitor in
+                            if !monitor.isFlatOrInactive {
+                                OpticalHorizonReticle(rollDegrees: monitor.rollDegrees, isLevel: monitor.isLevel)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                     }
 
                     // Tap-to-Focus & Spot Exposure Metering Rangefinder Split-Bracket Reticle
@@ -1296,20 +1360,8 @@ struct CameraScreenView: View {
                         fallbackImage: starterPreview,
                         negativeCount: negativeVault.negatives.count,
                         pulseActive: printQuickPulseActive,
-                        onOpenPrintRoom: {
-                            let img = latestOriginalForEditing() ?? resolvedFallbackImage()
-                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening Print Room from unified switch")
-                            if let onOpenPrintRoom {
-                                onOpenPrintRoom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                            } else {
-                                onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                            }
-                        },
-                        onOpenDarkroom: {
-                            let img = latestOriginalForEditing() ?? resolvedFallbackImage()
-                            LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening standalone Darkroom from unified switch")
-                            onOpenDarkroom(img, recipeStore.selectedStock, activeFilter, effectiveFormat)
-                        }
+                        onOpenPrintRoom: { openLatestEditor(printRoom: true) },
+                        onOpenDarkroom: { openLatestEditor(printRoom: false) }
                     )
 
                     let selfieButton = CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
@@ -1326,16 +1378,15 @@ struct CameraScreenView: View {
                         onDarkVulcanite: true
                     )
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        HapticEngine.shared.switchSnap()
-                        SoundEngine.shared.playFilmLoad()
-                        isEVVernierOpen = false
-                        catalogInitialFocus = .film
-                        filterCatalogInitial = nil
-                        showFilmCatalog = true
-                    }
+                    .onTapGesture(perform: openFilmCabinet)
                     .simultaneousGesture(filmMemoSwipeGesture)
-                    .accessibilityLabel("\(recipeStore.selectedStock.code)，轻点打开实体胶卷陈列柜，左右轻滑切换胶卷")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityIdentifier("camera.film")
+                    .accessibilityLabel(l10n.tr("胶卷陈列柜"))
+                    .accessibilityValue(recipeStore.selectedStock.code)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { openFilmCabinet() }
+                    .accessibilityAdjustableAction { changeFilm(by: $0 == .increment ? 1 : -1) }
 
                     if shouldStack {
                         VStack(spacing: 6) {
@@ -1524,25 +1575,36 @@ struct CameraScreenView: View {
         }
     }
 
+    private func openFilmCabinet() {
+        HapticEngine.shared.switchSnap()
+        SoundEngine.shared.playFilmLoad()
+        isEVVernierOpen = false
+        catalogInitialFocus = .film
+        filterCatalogInitial = nil
+        showFilmCatalog = true
+    }
+
     private var filmMemoSwipeGesture: some Gesture {
         DragGesture(minimumDistance: 22)
             .onEnded { val in
                 guard abs(val.translation.width) > abs(val.translation.height) * 1.35 else { return }
-                let builtIns = FilmStock.builtInStocks
-                guard !builtIns.isEmpty else { return }
-                let curIdx = builtIns.firstIndex(where: { $0.id == recipeStore.selectedStockId }) ?? 0
-                let step = val.translation.width < 0 ? 1 : -1
-                let nextIdx = (curIdx + step + builtIns.count) % builtIns.count
-                let chosen = builtIns[nextIdx]
-                HapticEngine.shared.filmLoadConfirm()
-                SoundEngine.shared.playFilmLoad()
-                recipeStore.selectStock(chosen.id)
-                if chosen.params.defaultFilter != .off {
-                    activeFilter = chosen.params.defaultFilter
-                }
-                LaunchDiagnosticsLogger.shared.log(category: "Camera", "Swiped film memo window to \(chosen.code)")
-                showStatus(l10n.trf("已装入 · %@", chosen.code))
+                changeFilm(by: val.translation.width < 0 ? 1 : -1)
             }
+    }
+
+    private func changeFilm(by step: Int) {
+        let builtIns = FilmStock.builtInStocks
+        guard !builtIns.isEmpty else { return }
+        let curIdx = builtIns.firstIndex(where: { $0.id == recipeStore.selectedStockId }) ?? 0
+        let chosen = builtIns[(curIdx + step + builtIns.count) % builtIns.count]
+        HapticEngine.shared.filmLoadConfirm()
+        SoundEngine.shared.playFilmLoad()
+        recipeStore.selectStock(chosen.id)
+        if chosen.params.defaultFilter != .off {
+            activeFilter = chosen.params.defaultFilter
+        }
+        LaunchDiagnosticsLogger.shared.log(category: "Camera", "Switched film memo window to \(chosen.code)")
+        showStatus(l10n.trf("已装入 · %@", chosen.code))
     }
 
     private func captureCurrentMemorySnapshot(slotIndex: Int) -> CameraMemoryPreset {
@@ -1795,6 +1857,13 @@ struct CameraScreenView: View {
         }
     }
 
+    private func clearFocusReticle() {
+        focusReticleDismissTask?.cancel()
+        focusReticleDismissTask = nil
+        focusReticleNormPoint = nil
+        focusReticleOpacity = 0
+    }
+
     private func triggerSpotFocusAndMeter(at normPoint: CGPoint) {
         HapticEngine.shared.dialTick()
         SoundEngine.shared.playDetentTick()
@@ -1845,22 +1914,27 @@ struct CameraScreenView: View {
     }
 
     private func handleShutterTap() {
-        guard !quickSwitching && !quickCapturing else { return }
-        if let lockedCtx = storeManager.lockedCameraComboContext(stock: recipeStore.selectedStock, filter: activeFilter) {
-            HapticEngine.shared.switchSnap()
-            SoundEngine.shared.playFilterClick()
-            paywallContext = lockedCtx
-            return
-        }
+        guard shutterRoute == .standard, editorLoad == nil, !quickCapturing else { return }
         if selfTimerRemaining > 0 {
             cancelSelfTimer(silent: false)
             return
         }
+        guard canExposeCurrentStock() else { return }
         guard selfTimerMode != .off else {
             triggerShutter()
             return
         }
         startSelfTimer(seconds: selfTimerMode.rawValue)
+    }
+
+    private func canExposeCurrentStock() -> Bool {
+        if let lockedCtx = storeManager.lockedCameraComboContext(stock: recipeStore.selectedStock, filter: activeFilter) {
+            HapticEngine.shared.switchSnap()
+            SoundEngine.shared.playFilterClick()
+            paywallContext = lockedCtx
+            return false
+        }
+        return true
     }
 
     private func startSelfTimer(seconds: Int) {
@@ -1889,16 +1963,18 @@ struct CameraScreenView: View {
             guard !Task.isCancelled else { return }
             selfTimerRemaining = 0
             selfTimerTask = nil
+            guard shutterRoute == .standard, !quickCapturing, canExposeCurrentStock() else { return }
             triggerShutter()
         }
     }
 
     private func cancelSelfTimer(silent: Bool) {
         let wasActive = selfTimerRemaining > 0 || selfTimerTask != nil
+        guard wasActive else { return }
         selfTimerTask?.cancel()
         selfTimerTask = nil
         selfTimerRemaining = 0
-        if wasActive && !silent {
+        if !silent {
             HapticEngine.shared.keyClick()
             SoundEngine.shared.playFilterClick()
             showStatus(l10n.tr("已取消自拍倒计时"))
@@ -1920,7 +1996,7 @@ struct CameraScreenView: View {
     }
 
     private var quickCanFire: Bool {
-        showQuickSnap && isCameraFrontmost && scenePhase == .active && !quickSwitching && !quickCapturing && !showDiagnosticsSheet
+        shutterRoute == .quick && editorLoad == nil && !quickCapturing
     }
 
     private var quickSelection: QuickSnapFocalSelection {
@@ -1938,7 +2014,8 @@ struct CameraScreenView: View {
             onSettings: { showDiagnosticsSheet = true },
             onReview: reviewQuickSnap, onSetDetent: selectQuickSnapDetent,
             onFlip: flipQuickSnap, onShutter: triggerQuickSnap,
-            canFire: quickCanFire, blackingOut: quickBlackout, status: statusBanner
+            canFire: quickCanFire, motionActive: isCameraFrontmost && !cameraCovered && !showSuperSnap,
+            blackingOut: quickBlackout, status: statusBanner
         )
     }
 
@@ -1951,11 +2028,25 @@ struct CameraScreenView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .highPriorityGesture(
+            LongPressGesture(minimumDuration: 0.55, maximumDistance: 10)
+                .onEnded { _ in enterSuperSnap() }
+        )
         .accessibilityLabel(l10n.tr("快拍模式"))
+        .accessibilityAction(named: Text(l10n.tr("盲拍"))) { enterSuperSnap() }
+    }
+
+    private func enterSuperSnap() {
+        guard shutterRoute == .standard, canExposeCurrentStock() else { return }
+        cancelEditorLoad()
+        cancelSelfTimer(silent: true)
+        HapticEngine.shared.switchSnap()
+        showSuperSnap = true
     }
 
     private func enterQuickSnap() {
-        guard !showQuickSnap && !quickSwitching else { return }
+        guard !showQuickSnap && !quickSwitching && !showSuperSnap else { return }
+        cancelEditorLoad()
         cancelSelfTimer(silent: true)
         quickReturnSettings = QuickSnapReturnSettings(
             front: camera.isFrontCamera, focal: camera.activeFocalStop, flash: camera.flashMode,
@@ -1968,6 +2059,7 @@ struct CameraScreenView: View {
 
     private func exitQuickSnap() {
         guard showQuickSnap && !quickSwitching else { return }
+        cancelEditorLoad()
         showQuickSnap = false
         camera.endQuickSnapCapture()
         guard let settings = quickReturnSettings else { return }
@@ -1988,38 +2080,49 @@ struct CameraScreenView: View {
     }
 
     private func reviewQuickSnap() {
-        guard !quickSwitching && !quickCapturing else { return }
+        guard shutterRoute == .quick, !quickCapturing, editorLoad == nil else { return }
         let recent = negativeVault.negatives.first(where: { $0.id == quickStore.state.lastQuickSnapID })
             ?? negativeVault.latestNegative
-        let image = recent.flatMap { negativeVault.loadImage(for: $0) }
         let format = recent?.capturedFormat ?? (isLandscapeLayout ? .threeTwo : .twoThree)
-        let unreadCount = quickStore.state.unreviewedQuickSnapCount
-        quickStore.mutate { $0.openLatest() }
-        HapticEngine.shared.counterReset(fromCount: unreadCount)
-        SoundEngine.shared.playCounterReset(fromCount: unreadCount)
-        if unreadCount > 0 {
-            quickSwitching = true
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(120))
-                quickSwitching = false
-                exitQuickSnap()
-                onOpenDarkroom(image, quickSnapStock, .off, format)
+        editorLoad = Task { @MainActor in
+            let image: UIImage
+            if let recent {
+                let original = await negativeVault.original(for: recent)
+                guard !Task.isCancelled else { return }
+                guard let original else {
+                    editorLoad = nil
+                    showStatus(l10n.tr("底片读取失败或文件超限"))
+                    return
+                }
+                image = original
+            } else {
+                image = resolvedFallbackImage()
             }
-        } else {
+            guard !Task.isCancelled else { return }
+            let unreadCount = quickStore.state.unreviewedQuickSnapCount
+            HapticEngine.shared.counterReset(fromCount: unreadCount)
+            SoundEngine.shared.playCounterReset(fromCount: unreadCount)
+            if unreadCount > 0 {
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            editorLoad = nil
+            quickStore.mutate { $0.openLatest() }
             exitQuickSnap()
-            onOpenDarkroom(image, quickSnapStock, .off, format)
+            presentEditor(image: image, stock: quickSnapStock, filter: .off, format: format,
+                          printRoom: false, negativeID: recent?.id)
         }
     }
 
     private func selectQuickSnapDetent(_ index: Int) {
-        guard !quickSwitching && !quickCapturing else { return }
+        guard !quickSwitching, editorLoad == nil, !quickCapturing else { return }
         var selection = quickSelection
         selection.select(index)
         applyQuickSnapCamera(selection)
     }
 
     private func flipQuickSnap() {
-        guard !quickSwitching && !quickCapturing else { return }
+        guard !quickSwitching, editorLoad == nil, !quickCapturing else { return }
         var selection = quickSelection
         selection.flip()
         applyQuickSnapCamera(selection)
@@ -2146,6 +2249,7 @@ struct CameraScreenView: View {
             if capture.sequence > previewSequence {
                 previewSequence = capture.sequence
                 latestThumb = rawNegative
+                latestNegativeID = nil
                 latestMiniThumb = nil
                 Task {
                     let mini = await Task.detached(priority: .userInitiated) {
@@ -2177,6 +2281,7 @@ struct CameraScreenView: View {
             let savedNegative = await savedNegativeTask
             let vaultOk = savedNegative != nil
             if let savedNegative {
+                if previewSequence == capture.sequence && latestThumb === rawNegative { latestNegativeID = savedNegative.id }
                 quickStore.mutate { $0.recordDurableCapture(quickSnap: quickSnap, id: savedNegative.id) }
                 if quickSnap {
                     quickGate.didCommitNegative(capture.sequence)
@@ -2252,8 +2357,39 @@ struct CameraScreenView: View {
 
     // Keep the original off the launch path. Opening an editor before the small
     // preview arrives must still use the original, never the starter or a 220px file.
-    private func latestOriginalForEditing() -> UIImage? {
-        latestThumb ?? negativeVault.latestNegative.flatMap { negativeVault.loadImage(for: $0) }
+    private func openLatestEditor(printRoom: Bool) {
+        cancelSelfTimer(silent: true)
+        cancelEditorLoad()
+        let stock = recipeStore.selectedStock, filter = activeFilter, format = effectiveFormat
+        guard latestThumb == nil, let target = negativeVault.latestNegative else {
+            presentEditor(image: latestThumb ?? resolvedFallbackImage(), stock: stock, filter: filter,
+                          format: format, printRoom: printRoom, negativeID: latestNegativeID)
+            return
+        }
+        editorLoad = Task { @MainActor in
+            let image = await negativeVault.original(for: target)
+            guard !Task.isCancelled else { return }
+            editorLoad = nil
+            guard let image else {
+                showStatus(l10n.tr("底片读取失败或文件超限"))
+                return
+            }
+            presentEditor(image: image, stock: stock, filter: filter,
+                          format: format, printRoom: printRoom, negativeID: target.id)
+        }
+    }
+
+    private func cancelEditorLoad() {
+        editorLoad?.cancel()
+        editorLoad = nil
+    }
+
+    private func presentEditor(image: UIImage, stock: FilmStock, filter: OpticalColorFilter,
+                               format: EaselFormat, printRoom: Bool, negativeID: String?) {
+        let index = DarkroomNegativeSelection.index(of: negativeID, in: negativeVault.negatives)
+        LaunchDiagnosticsLogger.shared.log(category: "Navigation", "Opening \(printRoom ? "Print Room" : "Darkroom") from camera")
+        onOpenEditor(DarkroomSessionPayload(image: image, stock: stock, filter: filter, format: format,
+            openInPrintRoom: printRoom, negativeID: index == nil ? nil : negativeID, negativeIndex: index ?? 0))
     }
 
     private var recentThumbnailID: String? {
@@ -2288,16 +2424,16 @@ struct CameraScreenView: View {
     }
 
     private func showStatus(_ msg: String) {
+        statusTask?.cancel()
         withAnimation(PlataMotion.resolve(PlataMotion.toastEnter, reduceMotion: reduceMotion)) {
             statusBanner = msg
         }
-        Task {
-            try? await Task.sleep(nanoseconds: 1_550_000_000)
-            await MainActor.run {
-                withAnimation(PlataMotion.resolve(PlataMotion.toastExit, reduceMotion: reduceMotion)) {
-                    if statusBanner == msg { statusBanner = nil }
-                }
+        statusTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(1550)) } catch { return }
+            withAnimation(PlataMotion.resolve(PlataMotion.toastExit, reduceMotion: reduceMotion)) {
+                statusBanner = nil
             }
+            statusTask = nil
         }
     }
 }

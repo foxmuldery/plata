@@ -121,11 +121,11 @@ final class NegativeNavigationCache {
 
     // Serialize expensive uploads even if a cancelled page is still decoding.
     private actor Loader {
-        func load(_ request: Request) -> sending Entry? {
+        func load(_ request: Request, speculative: Bool) -> sending Entry? {
             guard !Task.isCancelled else { return nil }
             return autoreleasepool { () -> Entry? in
                 guard let image = UIImage(contentsOfFile: request.file.path), let cg = image.cgImage,
-                      max(cg.bytesPerRow, cg.width * 4) * cg.height <= 50 * 1024 * 1024,
+                      !speculative || max(cg.bytesPerRow, cg.width * 4) <= 50 * 1024 * 1024 / max(1, cg.height),
                       !Task.isCancelled else { return nil }
                 let preview = request.previewEdge.flatMap {
                     MonochromeEngine.shared.makeTexture(from: image, maxLongEdge: $0)
@@ -147,7 +147,7 @@ final class NegativeNavigationCache {
         guard let request else { return }
         do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
         guard version == revision, !Task.isCancelled else { return }
-        let prepared = await loader.load(request)
+        let prepared = await loader.load(request, speculative: true)
         guard version == revision, !Task.isCancelled else { return }
         entry = prepared
     }
@@ -159,6 +159,19 @@ final class NegativeNavigationCache {
             cache?.store(preview, for: entry.image, maxLongEdge: edge)
         }
         return entry.image
+    }
+
+    /// A committed selection can be larger than the prefetch budget. Keep the
+    /// original for export and prepare only the view's preview on the loader.
+    func loadSelection(_ request: Request, into cache: SourceTextureCache) async -> UIImage? {
+        guard !Task.isCancelled else { return nil }
+        if let hit = take(request.file, into: cache) { return hit }
+        guard let selected = await loader.load(request, speculative: false),
+              !Task.isCancelled else { return nil }
+        if let preview = selected.preview, let edge = request.previewEdge {
+            cache.store(preview, for: selected.image, maxLongEdge: edge)
+        }
+        return selected.image
     }
 
     func clear() {
@@ -308,6 +321,15 @@ final class NegativeVault: ObservableObject {
     func loadImage(for negative: DarkroomNegative) -> UIImage? {
         let url = imageFileURL(for: negative)
         return UIImage(contentsOfFile: url.path)
+    }
+
+    func original(for negative: DarkroomNegative) async -> UIImage? {
+        let file = imageFileURL(for: negative)
+        let image = await Task.detached(priority: .userInitiated) {
+            UIImage(contentsOfFile: file.path)
+        }.value
+        guard !Task.isCancelled, negatives.contains(negative) else { return nil }
+        return image
     }
 
     private func protect(_ message: String) {

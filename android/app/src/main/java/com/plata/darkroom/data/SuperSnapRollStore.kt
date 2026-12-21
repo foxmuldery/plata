@@ -96,7 +96,8 @@ class SuperSnapRollStore(private val context: Context) {
         evBias: Float,
         rollDegrees: Float,
         isBlurWarning: Boolean,
-        expectedRoll: String = activeRoll.id
+        expectedRoll: String = activeRoll.id,
+        negativeName: String? = null
     ): SavedShot? {
         if (needsRecovery || activeRoll.id != expectedRoll || activeRoll.isAtCapacity) return null
         val id = UUID.randomUUID().toString()
@@ -120,7 +121,7 @@ class SuperSnapRollStore(private val context: Context) {
                     id = id, frameIndex = activeRoll.frames.size + 1, capturedAtMs = System.currentTimeMillis(),
                     focusDistanceLabel = focusStop.label, shutterLabel = shutterLabel, iso = iso, evBias = evBias,
                     rollDegrees = rollDegrees, isBlurWarning = isBlurWarning, imageFileName = full.name,
-                    thumbFileName = thumb.name, mark = ChinagraphMark.NONE
+                    thumbFileName = thumb.name, mark = ChinagraphMark.NONE, negativeName = negativeName
                 )
                 val base = if (activeRoll.frames.isEmpty()) activeRoll.copy(
                     stockId = recipe.id, stockCode = recipe.name, filterCode = filter.code
@@ -164,11 +165,29 @@ class SuperSnapRollStore(private val context: Context) {
     fun loadThumbnail(frame: SuperSnapFrame): Bitmap? {
         val f = File(baseDir, frame.thumbFileName)
         if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.let { return it }
-        return loadFullBitmap(frame)
+        // Missing proxy: bound the fallback during decode, including poster export.
+        return decodePreview(frame, loupeShortEdge = null)
     }
 
+    fun loadLoupeBitmap(frame: SuperSnapFrame, shortEdge: Int): Bitmap? =
+        decodePreview(frame, loupeShortEdge = shortEdge)
+
+    private fun decodePreview(frame: SuperSnapFrame, loupeShortEdge: Int?): Bitmap? {
+        val file = File(baseDir, frame.imageFileName)
+        if (!file.isFile) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = thumbnailSampleSize(bounds.outWidth, bounds.outHeight, loupeShortEdge)
+        }
+        return BitmapFactory.decodeFile(file.absolutePath, options)
+    }
+
+    fun fullFile(frame: SuperSnapFrame) = File(baseDir, frame.imageFileName)
+
     fun loadFullBitmap(frame: SuperSnapFrame): Bitmap? {
-        val f = File(baseDir, frame.imageFileName)
+        val f = fullFile(frame)
         return if (f.exists()) BitmapFactory.decodeFile(f.absolutePath) else null
     }
 
@@ -277,6 +296,7 @@ class SuperSnapRollStore(private val context: Context) {
                     put("isBlurWarning", f.isBlurWarning)
                     put("imageFileName", f.imageFileName)
                     put("thumbFileName", f.thumbFileName)
+                    f.negativeName?.let { put("negativeName", it) }
                     put("mark", f.mark.name)
                 })
             }
@@ -301,6 +321,7 @@ class SuperSnapRollStore(private val context: Context) {
                 isBlurWarning = fo.optBoolean("isBlurWarning", false),
                 imageFileName = fo.getString("imageFileName"),
                 thumbFileName = fo.getString("thumbFileName"),
+                negativeName = fo.optString("negativeName", "").takeIf { it.isNotEmpty() },
                 mark = mk
             )
         }
@@ -468,4 +489,13 @@ object ContactSheetPosterRenderer {
         publishImage(
             context, "Ag47_ContactSheet_${UUID.randomUUID()}.jpg"
         ) { poster.compress(Bitmap.CompressFormat.JPEG, 94, it) } != null
+}
+
+/** Fit the grid by the long edge. A cropped loupe needs the entire short edge. */
+internal fun thumbnailSampleSize(width: Int, height: Int, loupeShortEdge: Int? = null): Int {
+    val edge = if (loupeShortEdge == null) maxOf(width, height) else minOf(width, height)
+    val target = (loupeShortEdge ?: 512).coerceAtLeast(1)
+    var sample = 1
+    while (edge / sample / 2 >= target) sample *= 2
+    return sample
 }

@@ -138,7 +138,8 @@ data class SuperSnapFrame(
     val isBlurWarning: Boolean,
     val imageFileName: String,
     val thumbFileName: String,
-    val mark: ChinagraphMark = ChinagraphMark.NONE
+    val mark: ChinagraphMark = ChinagraphMark.NONE,
+    val negativeName: String? = null
 ) {
     val frameCode: String get() = "${frameIndex}A"
 }

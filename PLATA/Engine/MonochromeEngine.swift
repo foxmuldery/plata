@@ -128,7 +128,13 @@ final class LiveFrameBridge: @unchecked Sendable {
     func attach(_ view: MTKView?) {
         guard let view else { return }
         lock.lock()
-        attachedViews.removeAll { $0.view == nil || $0.view === view }
+        // SwiftUI updates can arrive for an already attached, covered camera.
+        // Only a new attachment may become the topmost preview.
+        if attachedViews.last?.view === view || attachedViews.contains(where: { $0.view === view }) {
+            lock.unlock()
+            return
+        }
+        attachedViews.removeAll { $0.view == nil }
         attachedViews.append(WeakMTKViewBox(view))
         let hasFrame = latestBuffer != nil
         lock.unlock()
@@ -140,18 +146,21 @@ final class LiveFrameBridge: @unchecked Sendable {
     /// Identity-checked detach: removes ONLY the dismantled view, keeping any active viewfinder alive!
     func detach(_ view: MTKView) {
         lock.lock()
+        let wasTopmost = attachedViews.last?.view === view
         attachedViews.removeAll { $0.view == nil || $0.view === view }
+        let revealPrevious = wasTopmost && !attachedViews.isEmpty && latestBuffer != nil
         lock.unlock()
+        if revealPrevious { scheduleDisplay() }
     }
 
     func publish(_ buffer: CVPixelBuffer) {
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = CACurrentMediaTime()
+        let minInterval = currentMinFrameInterval()
         lock.lock()
         latestBuffer = buffer
         frameCounter &+= 1
         attachedViews.removeAll { $0.view == nil }
         let hasView = !attachedViews.isEmpty
-        let minInterval = currentMinFrameInterval()
         let intervalOK = (minInterval <= 0.0) || (now - lastScheduleTime >= minInterval)
         let shouldSchedule = (hasView && !isDisplayScheduled && intervalOK)
         if shouldSchedule {
@@ -2254,6 +2263,12 @@ struct MonochromeMetalView: UIViewRepresentable {
         // Unrelated SwiftUI changes (banners, counters) do not change a static print.
         // Always honor the first draw, resizing, live frames and texture load retries.
         let coordinator = context.coordinator
+        if let frameBridge, coordinator.frameBridge === frameBridge,
+           coordinator.config == config, coordinator.lastLiveDrawSize == uiView.drawableSize {
+            // New sensor buffers schedule their own redraw. No new rendering work
+            // for an unrelated status banner or shutter animation.
+            return
+        }
         let edge = frameBridge == nil ? OpticalPreferences.shared.effectivePerformanceTier.darkroomPreviewMaxEdge : nil
         if frameBridge == nil, coordinator.staticMaxEdge == edge, coordinator.frameBridge == nil,
            let sourceImage, coordinator.lastImage === sourceImage,
@@ -2262,6 +2277,7 @@ struct MonochromeMetalView: UIViewRepresentable {
             return
         }
         coordinator.lastStaticDrawSize = nil
+        coordinator.lastLiveDrawSize = nil
         coordinator.config = config
         if context.coordinator.frameBridge !== frameBridge {
             context.coordinator.frameBridge?.detach(uiView)
@@ -2303,6 +2319,7 @@ struct MonochromeMetalView: UIViewRepresentable {
         weak var lastImage: UIImage?
         var staticMaxEdge: CGFloat?
         var lastStaticDrawSize: CGSize?
+        var lastLiveDrawSize: CGSize?
         var frameBridge: LiveFrameBridge?
         let scratch = MonochromePassScratch()
 
@@ -2348,6 +2365,7 @@ struct MonochromeMetalView: UIViewRepresentable {
                     isLivePreview: (frameBridge != nil)
                 )
                 lastStaticDrawSize = encoded && frameBridge == nil ? view.drawableSize : nil
+                lastLiveDrawSize = encoded && frameBridge != nil ? view.drawableSize : nil
             } else if let enc = cmdBuf.makeRenderCommandEncoder(descriptor: pass) {
                 enc.endEncoding()
             }

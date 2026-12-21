@@ -48,6 +48,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -183,7 +190,6 @@ fun FilmCatalogSheet(
     onOpenRecipeImport: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    BackHandler { onDismiss() }
 
     val appContext = LocalContext.current.applicationContext
     val density = LocalDensity.current
@@ -255,6 +261,13 @@ fun FilmCatalogSheet(
 
     val candidate = recipes.firstOrNull { it.id == candidateId } ?: currentLoadedRecipe
     val inspectedRecipe = inspectedRecipeId?.let { id -> recipes.firstOrNull { it.id == id } }
+    BackHandler {
+        if (!isDatasheetMode && isFilmSectionExpanded && inspectedRecipe != null) {
+            inspectedRecipeId = null
+        } else {
+            onDismiss()
+        }
+    }
     val availableScenes = if (userLatestPhoto != null) {
         listOf(CatalogSceneMode.DAYLIGHT, CatalogSceneMode.NIGHT, CatalogSceneMode.MY_SHOT)
     } else {
@@ -926,6 +939,15 @@ fun FilmCatalogSheet(
         onDismiss()
     }
 
+    val currentLoadRecipe by rememberUpdatedState(loadRecipeAndDismiss)
+    val finishDrag: (Boolean) -> Unit = { released ->
+        val dragged = draggingRecipe
+        val shouldLoad = released && isHoveringDropBay
+        draggingRecipe = null
+        isHoveringDropBay = false
+        if (shouldLoad && dragged != null) currentLoadRecipe(dragged)
+    }
+
     val cabinetShelves: @Composable (Modifier) -> Unit = { listMod ->
         // Unified Collapsible Smoked-Walnut Cabinet (Filter Drawer + Film Drawer, both independently openable!)
         Box(
@@ -1038,19 +1060,8 @@ fun FilmCatalogSheet(
                                                     if (inside) audio.playDetentTick()
                                                 }
                                             },
-                                            onDragEnd = {
-                                                val dragged = draggingRecipe
-                                                val shouldLoad = isHoveringDropBay && dragged != null
-                                                draggingRecipe = null
-                                                isHoveringDropBay = false
-                                                if (shouldLoad && dragged != null) {
-                                                    loadRecipeAndDismiss(dragged)
-                                                }
-                                            },
-                                            onDragCancel = {
-                                                draggingRecipe = null
-                                                isHoveringDropBay = false
-                                            }
+                                            onDragEnd = { finishDrag(true) },
+                                            onDragCancel = { finishDrag(false) }
                                         )
                                     }
                                     .padding(9.dp),
@@ -1169,20 +1180,8 @@ fun FilmCatalogSheet(
                                         if (inside) audio.playDetentTick()
                                     }
                                 },
-                                onEndDrag = {
-                                    val dragged = draggingRecipe
-                                    val shouldLoad = isHoveringDropBay && dragged != null
-                                    draggingRecipe = null
-                                    isHoveringDropBay = false
-                                    if (shouldLoad && dragged != null) {
-                                        audio.playFilmLoad()
-                                        onSelectRecipe(dragged)
-                                        if (didUserOverrideFilter || candidateFilter != activeFilter) {
-                                            onSelectFilter?.invoke(candidateFilter)
-                                        }
-                                        onDismiss()
-                                    }
-                                }
+                                onEndDrag = finishDrag,
+                                onLoad = loadRecipeAndDismiss
                             )
                         }
                     }
@@ -1716,8 +1715,12 @@ private fun SmokedWalnutShelfRow(
     onTapRecipe: (FilmRecipe) -> Unit,
     onStartDrag: (FilmRecipe, Offset) -> Unit,
     onMoveDrag: (Offset) -> Unit,
-    onEndDrag: () -> Unit
+    onEndDrag: (Boolean) -> Unit,
+    onLoad: (FilmRecipe) -> Unit
 ) {
+    val loadLabel = tr("装入胶卷")
+    val latestTap by rememberUpdatedState(onTapRecipe)
+    val latestEnd by rememberUpdatedState(onEndDrag)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1766,8 +1769,13 @@ private fun SmokedWalnutShelfRow(
                                 val b = coords.boundsInRoot()
                                 cellOriginRoot = Offset(b.left, b.top)
                             }
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                onClick { latestTap(stock); true }
+                                customActions = listOf(CustomAccessibilityAction(loadLabel) { onLoad(stock); true })
+                            }
                             .pointerInput(stock.id) {
-                                detectTapGestures(onTap = { onTapRecipe(stock) })
+                                detectTapGestures(onTap = { latestTap(stock) })
                             }
                             .pointerInput(stock.id) {
                                 detectDragGesturesAfterLongPress(
@@ -1781,8 +1789,8 @@ private fun SmokedWalnutShelfRow(
                                         latestDragRoot += dragAmount
                                         onMoveDrag(latestDragRoot)
                                     },
-                                    onDragEnd = { onEndDrag() },
-                                    onDragCancel = { onEndDrag() }
+                                    onDragEnd = { latestEnd(true) },
+                                    onDragCancel = { latestEnd(false) }
                                 )
                             },
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -2146,7 +2154,7 @@ private fun StandingOpticalFilterDisc(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
-                .offset(y = liftY)
+                .offset { IntOffset(0, liftY.roundToPx()) }
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale

@@ -475,14 +475,17 @@ class NegativeStorage(private val context: Context) {
         } catch (_: Exception) { null } finally { temp.delete() }
     }
 
-    fun saveRawJpegNegative(jpegBytes: ByteArray, capturedAtMs: Long = System.currentTimeMillis()): Bitmap? {
+    data class SavedNegative(val image: Bitmap, val file: File)
+
+    fun saveRawJpegNegative(jpegBytes: ByteArray, capturedAtMs: Long = System.currentTimeMillis()): SavedNegative? {
         if (jpegBytes.isEmpty()) return null
         val stage = runCatching { stagingDir }.getOrNull() ?: return null
         val raw = File(stage, "stage_raw_${UUID.randomUUID()}.tmp")
         return try {
             raw.writeBytes(jpegBytes)
             val image = decodeOrientedBitmap(raw.absolutePath, maxEdge = 3200) ?: return null
-            if (saveSilentNegative(image, capturedAtMs = capturedAtMs) != null) image
+            val file = saveSilentNegative(image, capturedAtMs = capturedAtMs)
+            if (file != null) SavedNegative(image, file)
             else { image.recycle(); null }
         } catch (_: Exception) { null } finally { raw.delete() }
     }
@@ -613,6 +616,14 @@ class NegativeStorage(private val context: Context) {
         if (transformed !== decoded) decoded.recycle()
         return transformed
     }
+}
+
+/** A developed frame can outlive its gallery entry. Keep at most one roll-only
+ * page in the current browser without importing a duplicate into the vault. */
+internal fun contactSheetPosition(files: List<File>, negativeName: String?, rollFile: File): Pair<List<File>, Int> {
+    val vault = files.filterNot { it.parentFile == rollFile.parentFile }
+    val index = vault.indexOfFirst { it.name == negativeName }
+    return if (index >= 0) vault to index else (listOf(rollFile) + vault) to 0
 }
 
 /** Main-thread ticket ordering; browsing also gates acceptance on [isLatest]. */

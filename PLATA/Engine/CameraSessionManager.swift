@@ -82,6 +82,11 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
     let frameBridge = LiveFrameBridge()
 
+    // The system permission sheet may outlive the screen that presented it.
+    // Keep UI intent on MainActor, separate from desiredRunning on sessionQueue.
+    private var wantsCamera = false
+    private var requestingVideoAccess = false
+
     @Published var isAuthorized: Bool = false
     @Published var authorizationDenied: Bool = false
     @Published var isUsingSimulatorFallback: Bool = false
@@ -304,7 +309,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     .builtInDualCamera,
                     .builtInWideAngleCamera
                 ]
-                newDevice = backTypes.compactMap { AVCaptureDevice.default($0, for: .video, position: .back) }.first
+                newDevice = backTypes.lazy.compactMap { AVCaptureDevice.default($0, for: .video, position: .back) }.first
             }
 
             guard let device = newDevice,
@@ -369,7 +374,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
             captureSession.commitConfiguration()
 
             // Crucial: guarantee live frame delivery resumes if iOS paused/interrupted session during backgrounding or rapid flip!
-            if !captureSession.isRunning {
+            if self.desiredRunning && !captureSession.isRunning {
                 captureSession.startRunning()
                 LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .info, "AVCaptureSession restarted after lens switch -> \(targetFront ? "FRONT" : "BACK")")
             }
@@ -1349,6 +1354,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
     }
 
     func start() {
+        wantsCamera = true
         #if targetEnvironment(simulator)
         isUsingSimulatorFallback = true
         isAuthorized = true
@@ -1372,6 +1378,8 @@ final class CameraSessionManager: NSObject, ObservableObject {
             )
             configureAndRunIfNeeded()
         case .notDetermined:
+            guard !requestingVideoAccess else { return }
+            requestingVideoAccess = true
             LaunchDiagnosticsLogger.shared.log(
                 category: "Camera",
                 level: .info,
@@ -1384,9 +1392,11 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     "Camera authorization request completed: granted=\(granted)"
                 )
                 Task { @MainActor in
-                    self?.isAuthorized = granted
-                    self?.authorizationDenied = !granted
-                    if granted { self?.configureAndRunIfNeeded() }
+                    guard let self else { return }
+                    self.requestingVideoAccess = false
+                    self.isAuthorized = granted
+                    self.authorizationDenied = !granted
+                    if granted && self.wantsCamera { self.configureAndRunIfNeeded() }
                 }
             }
         default:
@@ -1402,26 +1412,30 @@ final class CameraSessionManager: NSObject, ObservableObject {
     }
 
     func ensureRunning() {
+        wantsCamera = true
         #if targetEnvironment(simulator)
         return
         #else
-        guard isAuthorized else { return }
-        sessionQueue.async { [weak self] in
-            guard let self else { return }
-            self.desiredRunning = true
-            if self.isConfigured && !self.session.isRunning {
-                self.session.startRunning()
-                LaunchDiagnosticsLogger.shared.log(
-                    category: "Camera",
-                    level: .info,
-                    "AVCaptureSession auto-resumed on view return"
-                )
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            if !isAuthorized { isAuthorized = true }
+            if authorizationDenied { authorizationDenied = false }
+            // Also retry configuration if a previous attempt had no available input.
+            configureAndRunIfNeeded()
+        case .notDetermined:
+            start()
+        default:
+            if isAuthorized {
+                isAuthorized = false
+                stop()
             }
+            if !authorizationDenied { authorizationDenied = true }
         }
         #endif
     }
 
     func stop() {
+        wantsCamera = false
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.desiredRunning = false
@@ -1927,7 +1941,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 .builtInDualCamera,
                 .builtInWideAngleCamera
             ]
-            let discoveredDevice = preferredTypes.compactMap {
+            let discoveredDevice = preferredTypes.lazy.compactMap {
                 AVCaptureDevice.default($0, for: .video, position: .back)
             }.first
 
@@ -1948,8 +1962,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
             }
 
             self.setVideoDeviceOnSessionQueue(device)
+            let initialDeviceID = device.uniqueID
             self.exposureStateLock.withLock { state in
-                state.resetForDeviceSwitch(deviceUniqueID: device.uniqueID, resetShutterToAuto: false)
+                state.resetForDeviceSwitch(deviceUniqueID: initialDeviceID, resetShutterToAuto: false)
             }
             captureSession.addInput(input)
 
@@ -2046,6 +2061,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                if self.isUsingSimulatorFallback { self.isUsingSimulatorFallback = false }
                 self.isFlashSupported = flashAvailable
                 self.systemEnforcesShutterSound = enforcesShutterAudio
                 self.isBayerRAWSupported = bayerAvail

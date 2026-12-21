@@ -8,6 +8,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class QuickSnapTest {
+    @Test fun unreadQuickSnapRequiresItsOwnNegativeBeforeAcknowledgement() {
+        val ledger = QuickSnapLedger(3, 2, 200L)
+        assertEquals(1, ledger.reviewIndex(listOf(300L, 200L, 100L)))
+        assertNull(ledger.reviewIndex(listOf(300L, 100L)))
+        assertNull(ledger.reviewIndex(emptyList()))
+        assertEquals(2, ledger.unreviewedQuickSnapCount)
+        assertEquals(0, ledger.openReview().reviewIndex(listOf(300L, 100L)))
+        assertEquals(0, QuickSnapLedger(5, 1).reviewIndex(listOf(150L)))
+    }
+
     @Test fun professionalShuttersNeverIncreaseUnreadAndReviewRetainsLifetime() {
         val initial = QuickSnapLedger(298, 98)
         val pro = initial.shutterCommitted(false)

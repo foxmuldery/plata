@@ -18,6 +18,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -26,7 +28,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -52,12 +56,16 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,7 +82,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.composed
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontFamily
@@ -83,6 +94,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.plata.darkroom.audio.PlataAudioHaptics
+import com.plata.darkroom.camera.CameraKeyRelease
 import com.plata.darkroom.gl.PlataGLRenderer
 import com.plata.darkroom.model.CameraFlashMode
 import com.plata.darkroom.model.CaptureSourceMode
@@ -145,7 +157,8 @@ fun CameraScreen(
     selfTimerMode: SelfTimerMode,
     selfTimerRemaining: Int,
     horizonLevelEnabled: Boolean,
-    horizonRollDegrees: Float,
+    horizonRollDegrees: () -> Float,
+    onCameraMenuChange: (Boolean) -> Unit,
     horizonIsLevel: Boolean,
     horizonIsFlat: Boolean,
     framelineFocal: FramelineFocal,
@@ -247,10 +260,25 @@ fun CameraScreen(
     var isDrawerOpen by remember { mutableStateOf(false) }
     var isEvVernierOpen by remember { mutableStateOf(initialWaistbandOpen) }
     var showMemoryConfigurator by remember { mutableStateOf(false) }
+    val menuOpen = showMemoryConfigurator || showCameraModeSelector
+    DisposableEffect(menuOpen) {
+        onCameraMenuChange(menuOpen)
+        onDispose { if (menuOpen) onCameraMenuChange(false) }
+    }
+    BackHandler(enabled = showMemoryConfigurator) { showMemoryConfigurator = false }
     var printQuickPulseActive by remember { mutableStateOf(false) }
     var evWheelOffset by remember { mutableFloatStateOf(0f) }
     var evLastDetent by remember { mutableIntStateOf(0f.toInt()) }
     var isHoldingOriginal by remember { mutableStateOf(false) }
+    val latestOriginalHold by rememberUpdatedState(onOriginalHoldChange)
+    val latestFocus by rememberUpdatedState(onTapFocusAndMeter)
+    val latestResetFocus by rememberUpdatedState(onResetCenterFocus)
+    fun endOriginalHold() {
+        if (isHoldingOriginal) {
+            isHoldingOriginal = false
+            latestOriginalHold(false)
+        }
+    }
 
     fun stepEv(delta: Float) {
         val raw = (evBias + delta).coerceIn(-2.0f, 2.0f)
@@ -272,6 +300,7 @@ fun CameraScreen(
     var focusReticleSeq by remember { mutableIntStateOf(0) }
     val focusReticleScale = remember { Animatable(1.0f) }
     val focusReticleAlpha = remember { Animatable(0.0f) }
+    val showFocusReticle by remember { derivedStateOf { focusReticleAlpha.value > 0.01f } }
 
     LaunchedEffect(focusReticleSeq) {
         if (focusReticleSeq > 0) {
@@ -288,7 +317,7 @@ fun CameraScreen(
 
     fun triggerSpotFocus(nx: Float, ny: Float) {
         audio.playDetentTick()
-        onTapFocusAndMeter(nx, ny)
+        latestFocus(nx, ny)
         focusReticleNorm = Offset(nx, ny)
         focusReticleIsCenterReset = false
         focusReticleSeq += 1
@@ -296,7 +325,7 @@ fun CameraScreen(
 
     fun triggerCenterFocusReset() {
         audio.playVernierZero()
-        onResetCenterFocus()
+        latestResetFocus()
         focusReticleNorm = Offset(0.5f, 0.5f)
         focusReticleIsCenterReset = true
         focusReticleSeq += 1
@@ -461,9 +490,8 @@ fun CameraScreen(
                                 isActive = isMemoryActive,
                                 showCrimsonDot = isMemoryActive,
                                 width = 42.dp,
-                                modifier = Modifier.combinedClickable(
+                                modifier = Modifier.cameraKey(
                                     interactionSource = mInteraction,
-                                    indication = null,
                                     onClick = {
                                         audio.playFilmLoad()
                                         onCycleCameraMemory()
@@ -521,7 +549,7 @@ fun CameraScreen(
             val shutterDiameter = if (isCompactGrip) 82.dp else 94.dp
             val printButtonSize = if (isCompactLandscape) 46.dp else 52.dp
 
-            Row(modifier = Modifier.fillMaxSize()) {
+            LandscapeCameraBody {
                 // LEFT ERGONOMIC RAIL: Brand + Vertical CNC Focal Stop Ladder + Large [PRINT]
                 Box(
                     modifier = Modifier
@@ -547,7 +575,7 @@ fun CameraScreen(
                             modifier = Modifier
                                 .height(48.dp)
                                 .widthIn(min = 48.dp)
-                                .combinedClickable(
+                                .cameraKey(
                                     onClickLabel = tr("设置与诊断"),
                                     onLongClickLabel = tr("快拍模式"),
                                     onClick = { audio.playFilterClick(); onOpenDiagnostics() },
@@ -686,94 +714,11 @@ fun CameraScreen(
                                 }
                             }
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 44.dp, height = 48.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            audio.playFilterClick()
-                                            onOpenQuickSnap()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    QuickSnapApertureIcon(
-                                        tint = darkEngraving,
-                                        size = 16.5.dp
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 44.dp, height = 48.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isFrontCamera) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
-                                        .clickable {
-                                            audio.playFilterClick()
-                                            onToggleCameraPosition()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    CameraSelfieFlipIcon(
-                                        tint = if (isFrontCamera) PlataMaterialColors.CrimsonAccent else darkEngraving,
-                                        size = 18.dp
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 44.dp, height = 48.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isEvVernierOpen) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
-                                        .clickable { toggleEvVernier() },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    ProToolsSlidersIcon(
-                                        tint = if (isEvVernierOpen || hasActiveProOverride) PlataMaterialColors.CrimsonAccent else darkEngraving,
-                                        size = 15.5.dp
-                                    )
-                                    if (hasActiveProOverride && !isEvVernierOpen) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(top = 10.dp, end = 10.dp)
-                                                .size(5.5.dp)
-                                                .clip(CircleShape)
-                                                .background(PlataColors.MechanicalRedGlow)
-                                        )
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 48.dp, height = 48.dp)
-                                        .clickable {
-                                            audio.playFilterClick()
-                                            onOpenDiagnostics()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Info,
-                                        contentDescription = tr("设置与诊断"),
-                                        tint = darkEngraving.copy(alpha = 0.88f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    if (hasUpdateAvailable) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(top = 10.dp, end = 10.dp)
-                                                .size(5.5.dp)
-                                                .clip(CircleShape)
-                                                .background(PlataColors.MechanicalRedGlow)
-                                        )
-                                    }
-                                }
-                            }
+                            CameraPlateControls(
+                                darkEngraving, audio, isEvVernierOpen, hasActiveProOverride, hasUpdateAvailable,
+                                onOpenQuickSnap, onOpenSuperSnap, ::toggleEvVernier, onOpenDiagnostics,
+                                isFrontCamera, onToggleCameraPosition
+                            )
                         }
                     }
 
@@ -833,15 +778,11 @@ fun CameraScreen(
                                         onLongPress = {
                                             if (!isDrawerOpen) {
                                                 isHoldingOriginal = true
-                                                onOriginalHoldChange(true)
+                                                latestOriginalHold(true)
                                             }
                                         },
                                         onPress = {
-                                            tryAwaitRelease()
-                                            if (isHoldingOriginal) {
-                                                isHoldingOriginal = false
-                                                onOriginalHoldChange(false)
-                                            }
+                                            try { tryAwaitRelease() } finally { endOriginalHold() }
                                         }
                                     )
                                 }
@@ -879,7 +820,7 @@ fun CameraScreen(
                                 )
                             }
                             focusReticleNorm?.let { norm ->
-                                if (focusReticleAlpha.value > 0.01f) {
+                                if (showFocusReticle) {
                                     val isMf = snapFocusMode != SnapFocusMode.AF
                                     RangefinderFocusReticleOverlay(
                                         normPoint = norm,
@@ -894,8 +835,8 @@ fun CameraScreen(
                                         },
                                         isAeLocked = isAeLocked,
                                         isCenterReset = focusReticleIsCenterReset,
-                                        scale = focusReticleScale.value,
-                                        alpha = focusReticleAlpha.value,
+                                        scale = { focusReticleScale.value },
+                                        alpha = { focusReticleAlpha.value },
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
@@ -1078,12 +1019,7 @@ fun CameraScreen(
                 }
             }
         } else {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-        ) {
-
+        PortraitCameraBody {
         // Brushed Titanium-Silver Top Plate: Left ● Ag47 | Center Shorter Recessed Film-Back Window | Right Clean Sliders + Info (zero duplicate shutter text!)
         val darkEngraving = Color(0xFF141518)
         Box(
@@ -1102,7 +1038,7 @@ fun CameraScreen(
                 Row(
                     modifier = Modifier
                         .height(48.dp).widthIn(min = 48.dp)
-                        .combinedClickable(
+                        .cameraKey(
                             onClickLabel = tr("设置与诊断"),
                             onLongClickLabel = tr("快拍模式"),
                             onClick = { audio.playFilterClick(); onOpenDiagnostics() },
@@ -1127,77 +1063,10 @@ fun CameraScreen(
                 Spacer(modifier = Modifier.weight(1f))
 
                 // Right: Engraved utility trio ([QuickSnap Aperture] [Sliders] [Info] — 1:1 with iOS)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 44.dp, height = 48.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                audio.playFilterClick()
-                                onOpenQuickSnap()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        QuickSnapApertureIcon(
-                            tint = darkEngraving,
-                            size = 16.5.dp
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(width = 44.dp, height = 48.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isEvVernierOpen) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
-                            .clickable { toggleEvVernier() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ProToolsSlidersIcon(
-                            tint = if (isEvVernierOpen || hasActiveProOverride) PlataMaterialColors.CrimsonAccent else darkEngraving,
-                            size = 15.5.dp
-                        )
-                        if (hasActiveProOverride && !isEvVernierOpen) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 10.dp, end = 10.dp)
-                                    .size(5.5.dp)
-                                    .clip(CircleShape)
-                                    .background(PlataColors.MechanicalRedGlow)
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(width = 48.dp, height = 48.dp)
-                            .clickable {
-                                audio.playFilterClick()
-                                onOpenDiagnostics()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Outlined.Info,
-                            contentDescription = tr("设置"),
-                            tint = if (hasUpdateAvailable) PlataMaterialColors.CrimsonAccent else darkEngraving.copy(alpha = 0.88f),
-                            modifier = Modifier.size(15.dp)
-                        )
-                        if (hasUpdateAvailable) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 10.dp, end = 10.dp)
-                                    .size(5.5.dp)
-                                    .clip(CircleShape)
-                                    .background(PlataColors.MechanicalRedGlow)
-                            )
-                        }
-                    }
-                }
+                CameraPlateControls(
+                    darkEngraving, audio, isEvVernierOpen, hasActiveProOverride, hasUpdateAvailable,
+                    onOpenQuickSnap, onOpenSuperSnap, ::toggleEvVernier, onOpenDiagnostics
+                )
             }
         }
 
@@ -1263,15 +1132,11 @@ fun CameraScreen(
                             onLongPress = {
                                 if (!isDrawerOpen) {
                                     isHoldingOriginal = true
-                                    onOriginalHoldChange(true)
+                                    latestOriginalHold(true)
                                 }
                             },
                             onPress = {
-                                tryAwaitRelease()
-                                if (isHoldingOriginal) {
-                                    isHoldingOriginal = false
-                                    onOriginalHoldChange(false)
-                                }
+                                try { tryAwaitRelease() } finally { endOriginalHold() }
                             }
                         )
                     }
@@ -1310,14 +1175,14 @@ fun CameraScreen(
                     )
                 }
                 focusReticleNorm?.let { norm ->
-                    if (focusReticleAlpha.value > 0.01f) {
+                    if (showFocusReticle) {
                         RangefinderFocusReticleOverlay(
                             normPoint = norm,
                             label = if (focusReticleIsCenterReset) "AF · CENTER" else if (isAeLocked) "AF · AE-L" else "AF · SPOT",
                             isAeLocked = isAeLocked,
                             isCenterReset = focusReticleIsCenterReset,
-                            scale = focusReticleScale.value,
-                            alpha = focusReticleAlpha.value,
+                            scale = { focusReticleScale.value },
+                            alpha = { focusReticleAlpha.value },
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -1329,7 +1194,10 @@ fun CameraScreen(
                     )
                 }
 
-                if (!hasCameraPermission) {
+                // The permission prompt, update hint and status share the same
+                // engraved position. Never draw one message over another.
+                val bannerText = if (params.showOriginal) "COLOR NEGATIVE" else statusBanner
+                if (!hasCameraPermission && bannerText.isNullOrEmpty()) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -1347,7 +1215,7 @@ fun CameraScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                } else if (hasUpdateAvailable && statusBanner.isNullOrEmpty()) {
+                } else if (hasUpdateAvailable && bannerText.isNullOrEmpty()) {
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -1408,7 +1276,6 @@ fun CameraScreen(
                     }
                 }
 
-                val bannerText = if (params.showOriginal) "COLOR NEGATIVE" else statusBanner
                 if (!bannerText.isNullOrEmpty()) {
                     Box(
                         modifier = Modifier
@@ -1844,6 +1711,175 @@ fun CameraScreen(
     }
 }
 
+// Keep the inlined layout work in separate Compose restart scopes. The original
+// combined method exceeded ART's compilation limit even on a standard phone.
+@Composable
+private fun LandscapeCameraBody(content: @Composable RowScope.() -> Unit) {
+    Row(modifier = Modifier.fillMaxSize(), content = content)
+}
+
+@Composable
+private fun PortraitCameraBody(content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = Modifier.fillMaxSize().background(Color.Black), content = content)
+}
+
+// When the UI thread is busy, DOWN and UP can arrive in the same frame, before
+// the long-press timer runs. Observe the original timestamps without consuming
+// events. Only combinedClickable can accept a gesture or trigger an action.
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.cameraKey(
+    interactionSource: MutableInteractionSource? = null,
+    role: Role? = null,
+    onClickLabel: String? = null,
+    onLongClickLabel: String? = null,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+): Modifier = composed {
+    val release = remember { CameraKeyRelease() }
+    val observed = Modifier.pointerInput(release) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            try {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+                    if (change.id != down.id || change.isConsumed) break
+                    if (!change.pressed) {
+                        release.record(down.uptimeMillis, change.uptimeMillis, viewConfiguration.longPressTimeoutMillis)
+                        awaitPointerEvent(PointerEventPass.Final)
+                        break
+                    }
+                }
+            } finally {
+                release.clear()
+            }
+        }
+    }
+    val click = { if (release.takeLong()) onLongClick() else onClick() }
+    if (interactionSource == null) {
+        observed.combinedClickable(
+            role = role, onClickLabel = onClickLabel, onLongClickLabel = onLongClickLabel,
+            onClick = click, onLongClick = onLongClick
+        )
+    } else {
+        observed.combinedClickable(
+            interactionSource = interactionSource, indication = null,
+            role = role, onClickLabel = onClickLabel, onLongClickLabel = onLongClickLabel,
+            onClick = click, onLongClick = onLongClick
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CameraPlateControls(
+    darkEngraving: Color,
+    audio: PlataAudioHaptics,
+    isEvVernierOpen: Boolean,
+    hasActiveProOverride: Boolean,
+    hasUpdateAvailable: Boolean,
+    onOpenQuickSnap: () -> Unit,
+    onOpenSuperSnap: () -> Unit,
+    toggleEvVernier: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+    isFrontCamera: Boolean = false,
+    switchCamera: (() -> Unit)? = null
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 44.dp, height = 48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .cameraKey(
+                    role = Role.Button,
+                    onClickLabel = tr("快拍模式"),
+                    onLongClickLabel = tr("盲拍"),
+                    onClick = { audio.playFilterClick(); onOpenQuickSnap() },
+                    onLongClick = { audio.playSwitchSnap(); onOpenSuperSnap() }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            QuickSnapApertureIcon(
+                tint = darkEngraving,
+                size = 16.5.dp
+            )
+        }
+
+        if (switchCamera != null) {
+            Box(
+                modifier = Modifier
+                    .size(width = 44.dp, height = 48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (isFrontCamera) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
+                    .clickable(onClickLabel = if (isFrontCamera) tr("后置光学镜头") else tr("前置自拍镜头")) {
+                        audio.playFilterClick()
+                        switchCamera()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                CameraSelfieFlipIcon(
+                    tint = if (isFrontCamera) PlataMaterialColors.CrimsonAccent else darkEngraving,
+                    size = 18.dp
+                )
+            }
+
+        }
+
+        Box(
+            modifier = Modifier
+                .size(width = 44.dp, height = 48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (isEvVernierOpen) Color.Black.copy(alpha = 0.12f) else Color.Transparent)
+                .clickable(onClickLabel = tr("展开曝光补偿与高阶拍摄工具"), onClick = toggleEvVernier),
+            contentAlignment = Alignment.Center
+        ) {
+            ProToolsSlidersIcon(
+                tint = if (isEvVernierOpen || hasActiveProOverride) PlataMaterialColors.CrimsonAccent else darkEngraving,
+                size = 15.5.dp
+            )
+            if (hasActiveProOverride && !isEvVernierOpen) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 10.dp, end = 10.dp)
+                        .size(5.5.dp)
+                        .clip(CircleShape)
+                        .background(PlataColors.MechanicalRedGlow)
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .size(width = 48.dp, height = 48.dp)
+                .clickable {
+                    audio.playFilterClick()
+                    onOpenDiagnostics()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Outlined.Info,
+                contentDescription = if (switchCamera == null) tr("设置") else tr("设置与诊断"),
+                tint = if (switchCamera == null && hasUpdateAvailable) PlataMaterialColors.CrimsonAccent else darkEngraving.copy(alpha = 0.88f),
+                modifier = Modifier.size(if (switchCamera == null) 15.dp else 16.dp)
+            )
+            if (hasUpdateAvailable) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 10.dp, end = 10.dp)
+                        .size(5.5.dp)
+                        .clip(CircleShape)
+                        .background(PlataColors.MechanicalRedGlow)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ViewfinderCornerMarks(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.padding(14.dp)) {
@@ -1884,8 +1920,8 @@ private fun RangefinderFocusReticleOverlay(
     label: String,
     isAeLocked: Boolean,
     isCenterReset: Boolean,
-    scale: Float,
-    alpha: Float,
+    scale: () -> Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier
 ) {
     val accent = if (isAeLocked) Color(0xFFFFD60A) else Color(0xFFF0F0F2)
@@ -1904,9 +1940,9 @@ private fun RangefinderFocusReticleOverlay(
                 .offset { IntOffset(offX, offY) }
                 .width(reticleW)
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    this.alpha = alpha
+                    scaleX = scale()
+                    scaleY = scaleX
+                    this.alpha = alpha()
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1972,7 +2008,7 @@ private fun RangefinderFocusReticleOverlay(
 
 @Composable
 private fun OpticalHorizonReticleOverlay(
-    rollDegrees: Float,
+    rollDegrees: () -> Float,
     isLevel: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -1986,7 +2022,7 @@ private fun OpticalHorizonReticleOverlay(
         }
         Box(
             modifier = Modifier
-                .graphicsLayer { rotationZ = if (isLevel) 0f else -rollDegrees },
+                .graphicsLayer { rotationZ = if (isLevel) 0f else -rollDegrees() },
             contentAlignment = Alignment.Center
         ) {
             Box(

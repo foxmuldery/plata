@@ -99,6 +99,23 @@ class LaunchDiagnosticsLogger(
         activeSession = session
         writeSession(session)
         pruneOldSessions()
+        if (context != null && snapshot.cameraHardwareSummary == CAMERA_PROBE_PENDING) {
+            val app = context.applicationContext
+            // Binder may stall on the first CameraManager call. Never probe while
+            // holding the session lock or keep the launching Activity alive.
+            kotlin.concurrent.thread(name = "PlataCameraInfo", isDaemon = true) {
+                val summary = probeCamera2Summary(app)
+                synchronized(lock) {
+                    val current = loadFirstLaunchSnapshot()
+                    if (current?.firstInstalledAtIso == snapshot.firstInstalledAtIso &&
+                        current.cameraHardwareSummary == CAMERA_PROBE_PENDING
+                    ) {
+                        // Merge into the latest record so GPU updates and launch counts survive.
+                        saveFirstLaunchSnapshot(current.copy(cameraHardwareSummary = summary))
+                    }
+                }
+            }
+        }
         id
     }
 
@@ -449,7 +466,7 @@ class LaunchDiagnosticsLogger(
             abiList = safeAbis(),
             totalRamMb = probeRamMb(context),
             screenMetrics = probeScreenMetrics(context),
-            cameraHardwareSummary = probeCamera2Summary(context),
+            cameraHardwareSummary = if (context == null) "unavailable" else CAMERA_PROBE_PENDING,
             gpuSummary = gpuRenderer
         )
         saveFirstLaunchSnapshot(created)
@@ -565,6 +582,7 @@ class LaunchDiagnosticsLogger(
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
 
     companion object {
+        private const val CAMERA_PROBE_PENDING = "pending"
         const val CLOUD_INGEST_URL = "https://plata-diag.foxlaoy.com/v1/report"
         private const val AUTO_UPLOAD_PREFS_NAME = "plata_darkroom_prefs"
         private const val KEY_LAST_AUTO_UPLOADED_SESSION = "last_auto_uploaded_session_id_v1"

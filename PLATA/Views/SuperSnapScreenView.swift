@@ -12,11 +12,13 @@ import UIKit
 /// - Bottom 38% full-width ambidextrous blind touch shutter plate (Touch-Down instant release + horizontal focus swipe).
 struct SuperSnapScreenView: View {
     @ObservedObject var camera: CameraSessionManager
-    @ObservedObject var horizonMonitor: HorizonLevelMonitor
+    let horizonMonitor: HorizonLevelMonitor
     @ObservedObject var rollStore: SuperSnapRollStore
     @EnvironmentObject private var recipeStore: RecipeStore
     @ObservedObject private var l10n = PlataL10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var opticalPrefs = OpticalPreferences.shared
 
     let activeFilter: OpticalColorFilter
     let onExit: () -> Void
@@ -33,8 +35,10 @@ struct SuperSnapScreenView: View {
     @State private var swipeAccumulatedX: CGFloat = 0
     @State private var didSlideDuringTouch: Bool = false
     @State private var isTouchDownCaptured: Bool = false
+    @GestureState private var plateTouched = false
     @State private var statusLine: String? = nil
     @State private var savedEVBeforeSnap: Float = 0.0
+    @State private var savedFocusBeforeSnap: SnapFocusMode = .af
 
     private let signalRed = Color(red: 217.0 / 255.0, green: 48.0 / 255.0, blue: 37.0 / 255.0) // #D93025 functional tally red
     private let instrumentSilver = Color(red: 224.0 / 255.0, green: 224.0 / 255.0, blue: 224.0 / 255.0) // #E0E0E0
@@ -74,32 +78,46 @@ struct SuperSnapScreenView: View {
             }
         }
         .background(Color.black.ignoresSafeArea())
+        .background {
+            if !ProcessInfo.processInfo.isiOSAppOnMac {
+                VolumeShutterBridgeView(
+                    isEnabled: scenePhase == .active && opticalPrefs.volumeShutterEnabled && !isPocketLocked
+                ) {
+                    registerActivity()
+                    fireBlindShutter()
+                }
+                .allowsHitTesting(false)
+            }
+        }
         .statusBarHidden(false)
         .onAppear {
             savedEVBeforeSnap = camera.evBias
+            savedFocusBeforeSnap = camera.snapFocusMode
             camera.setExposureBias(SuperSnapExposurePolicy.defaultHighlightProtectionEV)
             camera.setCustomLensPositionWithAntiHysteresis(focusStop.baselineLensPosition)
             rollStore.syncActiveRollStock(stock: recipeStore.selectedStock, filter: activeFilter)
-            horizonMonitor.start()
             LaunchDiagnosticsLogger.shared.log(category: "SuperSnap", "Entered Super-Snap Dark-Field Console (focus=\(focusStop.rawValue), ev=-0.5)")
         }
         .onDisappear {
             AppReviewPrompter.shared.cancelPendingPrompt()
             camera.setExposureBias(savedEVBeforeSnap)
-            camera.setSnapFocus(.af)
+            camera.setSnapFocus(savedFocusBeforeSnap)
         }
-        .onChange(of: horizonMonitor.isLevel) { _, nowLevel in
-            if nowLevel {
-                HapticEngine.shared.superSnapLevelLock()
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active {
+                camera.ensureRunning()
+                horizonMonitor.start()
+            } else {
+                horizonMonitor.stop()
+                isPeeking = false
+                resetTouch()
+                if phase == .background { camera.stop() }
             }
-        }
-        .onChange(of: horizonMonitor.isPocketInverted) { _, inverted in
-            isPocketLocked = inverted
         }
         .task {
             // 60s ±2px OLED burn-in shift & 45s idle standby dimmer
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                do { try await Task.sleep(for: .seconds(15)) } catch { return }
                 let idle = Date().timeIntervalSince(lastActivityAt)
                 if idle >= 45 && !isStandbyDimmed {
                     isStandbyDimmed = true
@@ -200,7 +218,15 @@ struct SuperSnapScreenView: View {
         ZStack {
             VStack(spacing: 20) {
                 // 1. 1px Precision Electronic Horizon Level
-                horizonInstrumentBar
+                HorizonLayer(monitor: horizonMonitor) { monitor in
+                    horizonInstrumentBar
+                        .onChange(of: monitor.isLevel) { _, isLevel in
+                            if isLevel { HapticEngine.shared.superSnapLevelLock() }
+                        }
+                        .onChange(of: monitor.isPocketInverted, initial: true) { _, inverted in
+                            isPocketLocked = inverted
+                        }
+                }
 
                 // 2. 6-Stop Mechanical Zone-Focus Vernier Ruler + Red Index Hairline + Live Thin-Lens DOF
                 focusVernierCluster
@@ -455,6 +481,7 @@ struct SuperSnapScreenView: View {
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
+                .updating($plateTouched) { _, touched, _ in touched = true }
                 .onChanged { value in
                     registerActivity()
                     guard !isPocketLocked else { return }
@@ -472,14 +499,22 @@ struct SuperSnapScreenView: View {
                         fireBlindShutter()
                     }
                 }
-                .onEnded { _ in
-                    isTouchDownCaptured = false
-                    didSlideDuringTouch = false
-                    swipeAccumulatedX = 0
-                }
+                .onEnded { _ in resetTouch() }
         )
+        .onChange(of: plateTouched) { _, touched in
+            if !touched { resetTouch() }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("全宽盲触快门板")
         .accessibilityHint("轻触立即拍摄，左右滑动盲切估焦距离")
+        .accessibilityAction { registerActivity(); fireBlindShutter() }
+    }
+
+    private func resetTouch() {
+        isTouchDownCaptured = false
+        didSlideDuringTouch = false
+        swipeAccumulatedX = 0
     }
 
     // MARK: - Actions
@@ -509,7 +544,7 @@ struct SuperSnapScreenView: View {
     }
 
     private func fireBlindShutter() {
-        guard !isPocketLocked else { return }
+        guard scenePhase == .active, !isPocketLocked, !horizonMonitor.isPocketInverted else { return }
         guard !savingFrame else { showTransient(l10n.tr("快门就绪中，请稍候")); return }
         guard !rollStore.needsRecovery, !rollStore.activeRoll.isAtCapacity else {
             showTransient(l10n.tr("底片保存失败，请重试"))

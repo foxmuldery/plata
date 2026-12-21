@@ -1,6 +1,7 @@
 package com.plata.darkroom.ui.supersnap
 
 import android.graphics.Bitmap
+import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -37,6 +38,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,11 +77,20 @@ import com.plata.darkroom.model.tr
 import com.plata.darkroom.ui.components.PlataMaterialColors
 import com.plata.darkroom.ui.components.sculptedKeyBackground
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+
+/** Per-sheet budget. Compose may still be drawing a bitmap after LRU eviction. */
+private class SheetThumbnails : LruCache<String, Bitmap>(16 * 1024 * 1024) {
+    val permits = Semaphore(2)
+    override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+}
 
 /**
  * 1:1 Android port of Elastic 15s Crimson Safelight Developing Ritual + Archival 35mm Red-Chinagraph Contact Sheet.
@@ -86,17 +105,40 @@ fun ContactSheetScreen(
     onSendFrameToDarkroom: (SuperSnapFrame, Bitmap) -> Unit,
     onDismiss: () -> Unit
 ) {
-    BackHandler { onDismiss() }
-
     val context = LocalContext.current
     val currentLanguage = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
     var isDeveloping by remember(roll.id) { mutableStateOf(runDevelopingRitual) }
     var remainingSecs by remember(roll.id) { mutableIntStateOf(if (runDevelopingRitual) 15 else 0) }
-    var loupeFrame by remember { mutableStateOf<SuperSnapFrame?>(null) }
-    var loupeBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    val editLabel = tr("进入银盐暗房精修")
+    val loupeEdge = with(androidx.compose.ui.platform.LocalDensity.current) { (264.dp.toPx() * 1.85f).toInt().coerceAtLeast(1) }
+    val thumbnails = remember(roll.id) { SheetThumbnails() }
+    var loupeFrame by remember(roll.id) { mutableStateOf<SuperSnapFrame?>(null) }
+    var loupeBitmap by remember(roll.id) { mutableStateOf<Bitmap?>(null) }
+    var openJob by remember(roll.id) { mutableStateOf<Job?>(null) }
     var isExporting by remember { mutableStateOf(false) }
     var toastText by remember { mutableStateOf<String?>(null) }
+
+    BackHandler {
+        if (loupeFrame != null) {
+            loupeFrame = null
+            loupeBitmap = null
+        } else {
+            openJob?.cancel()
+            onDismiss()
+        }
+    }
+    LaunchedEffect(roll.id, loupeFrame?.id, loupeEdge) {
+        val frame = loupeFrame ?: return@LaunchedEffect
+        val full = withContext(Dispatchers.IO) { rollStore.loadLoupeBitmap(frame, loupeEdge) }
+        if (loupeFrame?.id != frame.id) return@LaunchedEffect
+        if (full != null) {
+            loupeBitmap = full
+        } else if (loupeBitmap == null) {
+            loupeFrame = null
+            toastText = PlataL10n.tr("底片读取失败或文件超限", currentLanguage)
+        }
+    }
 
     val chinagraphRed = Color(0xFFD93025)
     val silverInk = Color(0xFFE0E0E0)
@@ -196,6 +238,7 @@ fun ContactSheetScreen(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clickable {
+                                openJob?.cancel()
                                 audio.playFilterClick()
                                 onDismiss()
                             }
@@ -296,7 +339,40 @@ fun ContactSheetScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(roll.frames, key = { it.id }) { frame ->
-                        val thumb = remember(frame.id) { rollStore.loadThumbnail(frame) }
+                        var thumb by remember(frame.id) { mutableStateOf(thumbnails.get(frame.id)) }
+                        LaunchedEffect(frame.id, thumbnails) {
+                            if (thumb != null) return@LaunchedEffect
+                            thumb = thumbnails.permits.withPermit {
+                                thumbnails.get(frame.id) ?: withContext(Dispatchers.IO) {
+                                    rollStore.loadThumbnail(frame)?.also { thumbnails.put(frame.id, it) }
+                                }
+                            }
+                        }
+                        val currentThumb by rememberUpdatedState(thumb)
+                        fun toggleKeeper() {
+                            audio.playDetentTick()
+                            val next = if (frame.mark == ChinagraphMark.KEEPER) ChinagraphMark.NONE else ChinagraphMark.KEEPER
+                            onUpdateMark(frame.id, next)
+                        }
+                        fun showLoupe() {
+                            openJob?.cancel()
+                            audio.playFilterClick()
+                            loupeBitmap = currentThumb
+                            loupeFrame = frame
+                        }
+                        fun openOriginal() {
+                            audio.playFilmLoad()
+                            openJob?.cancel()
+                            openJob = scope.launch {
+                                val full = withContext(Dispatchers.IO) { rollStore.loadFullBitmap(frame) }
+                                if (full == null) {
+                                    toastText = PlataL10n.tr("底片读取失败或文件超限", currentLanguage)
+                                } else {
+                                    onUpdateMark(frame.id, ChinagraphMark.PRINT)
+                                    onSendFrameToDarkroom(frame, full)
+                                }
+                            }
+                        }
                         Column(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
@@ -338,36 +414,24 @@ fun ContactSheetScreen(
                                     .clip(RoundedCornerShape(3.dp))
                                     .background(Color(0xFF1E1F24))
                                     .border(0.7.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(3.dp))
+                                    .semantics(mergeDescendants = true) {
+                                        role = Role.Button
+                                        selected = frame.mark == ChinagraphMark.KEEPER || frame.mark == ChinagraphMark.PRINT
+                                        onClick { toggleKeeper(); true }
+                                        onLongClick { showLoupe(); true }
+                                        customActions = listOf(CustomAccessibilityAction(editLabel) { openOriginal(); true })
+                                    }
                                     .pointerInput(frame.id, frame.mark) {
                                         detectTapGestures(
-                                            onTap = {
-                                                audio.playDetentTick()
-                                                val next = if (frame.mark == ChinagraphMark.KEEPER) ChinagraphMark.NONE else ChinagraphMark.KEEPER
-                                                onUpdateMark(frame.id, next)
-                                            },
-                                            onDoubleTap = {
-                                                audio.playFilmLoad()
-                                                scope.launch {
-                                                    val full = withContext(Dispatchers.IO) { rollStore.loadFullBitmap(frame) }
-                                                    if (full == null) {
-                                                        toastText = PlataL10n.tr("底片读取失败或文件超限", currentLanguage)
-                                                    } else {
-                                                        onUpdateMark(frame.id, ChinagraphMark.PRINT)
-                                                        onSendFrameToDarkroom(frame, full)
-                                                    }
-                                                }
-                                            },
-                                            onLongPress = {
-                                                audio.playFilterClick()
-                                                loupeFrame = frame
-                                                loupeBitmap = rollStore.loadFullBitmap(frame) ?: thumb
-                                            }
+                                            onTap = { toggleKeeper() },
+                                            onDoubleTap = { openOriginal() },
+                                            onLongPress = { showLoupe() }
                                         )
                                     }
                             ) {
-                                if (thumb != null) {
+                                thumb?.let { preview ->
                                     Image(
-                                        bitmap = thumb.asImageBitmap(),
+                                        bitmap = preview.asImageBitmap(),
                                         contentDescription = frame.frameCode,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
@@ -429,7 +493,7 @@ fun ContactSheetScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.78f))
-                    .clickable {
+                    .clickable(onClickLabel = tr("轻点关闭放大镜")) {
                         loupeFrame = null
                         loupeBitmap = null
                     },

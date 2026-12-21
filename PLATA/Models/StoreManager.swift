@@ -100,7 +100,7 @@ final class StoreManager: ObservableObject {
     /// in Settings to inspect every PRO micro-badge, live-preview gate, and context-aware Paywall sheet!
     @Published var simulateFreeTierPreview: Bool {
         didSet {
-            UserDefaults.standard.set(simulateFreeTierPreview, forKey: simulateFreeTierKey)
+            defaults.set(simulateFreeTierPreview, forKey: simulateFreeTierKey)
         }
     }
 
@@ -111,6 +111,7 @@ final class StoreManager: ObservableObject {
     @Published var isPurchasing: Bool = false
     @Published var errorMessage: String?
 
+    private let defaults: UserDefaults
     private let printsUsedKey = "plata_free_darkroom_prints_used_v1"
     private let totalPrintsKey = "plata_total_darkroom_prints_v1"
     private let simulateFreeTierKey = "ag47_simulate_free_tier_preview_v1"
@@ -210,14 +211,15 @@ final class StoreManager: ObservableObject {
         return nil
     }
 
-    init() {
-        freePrintsUsed = UserDefaults.standard.integer(forKey: printsUsedKey)
-        totalSuccessfulPrints = UserDefaults.standard.integer(forKey: totalPrintsKey)
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        freePrintsUsed = defaults.integer(forKey: printsUsedKey)
+        totalSuccessfulPrints = defaults.integer(forKey: totalPrintsKey)
         #if DEBUG
         let envSim = ProcessInfo.processInfo.environment["PLATA_SIMULATE_FREE_TIER"] == "1"
-        simulateFreeTierPreview = envSim || UserDefaults.standard.bool(forKey: simulateFreeTierKey)
+        simulateFreeTierPreview = envSim || defaults.bool(forKey: simulateFreeTierKey)
         #else
-        simulateFreeTierPreview = UserDefaults.standard.bool(forKey: simulateFreeTierKey)
+        simulateFreeTierPreview = defaults.bool(forKey: simulateFreeTierKey)
         #endif
         if !Self.paywallEnabled {
             isDarkroomUnlocked = true
@@ -238,16 +240,16 @@ final class StoreManager: ObservableObject {
 
     func recordDarkroomPrintUsed() {
         totalSuccessfulPrints += 1
-        UserDefaults.standard.set(totalSuccessfulPrints, forKey: totalPrintsKey)
+        defaults.set(totalSuccessfulPrints, forKey: totalPrintsKey)
         if isPaywallEnforced && !hasProAccess {
             freePrintsUsed += 1
-            UserDefaults.standard.set(freePrintsUsed, forKey: printsUsedKey)
+            defaults.set(freePrintsUsed, forKey: printsUsedKey)
         }
     }
 
     func resetSimulatedTrialPrints() {
         freePrintsUsed = 0
-        UserDefaults.standard.set(0, forKey: printsUsedKey)
+        defaults.set(0, forKey: printsUsedKey)
     }
 
     func loadProducts() async {
