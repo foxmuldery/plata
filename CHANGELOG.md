@@ -2,6 +2,22 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.40 (Build 83)] - 2026-12-22（`595287c` / `ba29a0f` / `95974fd` / `b87e4c3` · Tag `android-v2.9.40-b83` / `android-free-v2.9.40-b83` · Google Play `alpha`）
+
+### 全面提升相机响应与交互稳定性、将震动触感移出 Android UI 线程，并升级官网 19 语宣传片 V2.10.2
+
+- **相机响应速度与全链路交互稳定性升级（`ba29a0f`）**
+  - 恢复小屏设备的胶卷陈列柜滚动与拖拽手感，加固快门路由（新增 [ShutterRoute.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/ShutterRoute.kt)）、设备操作队列（新增 [CameraDeviceQueue.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/CameraDeviceQueue.kt)）、记忆档模型（新增 [CameraMemory.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/model/CameraMemory.kt)）与静态纹理上传缓存（[StaticBitmapUploadCache.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/gl/StaticBitmapUploadCache.kt)），保护快门与审片状态，减少冗余预览渲染工作，并补齐 7 组回归单元测试。
+- **Android 震动触感服务彻底移出 UI 主线程（`95974fd`）**
+  - 新增 [HapticQueue.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/audio/HapticQueue.kt) 与 [HapticQueueTest.kt](file:///Users/tusun/Downloads/plata/android/app/src/test/java/com/plata/darkroom/audio/HapticQueueTest.kt)，将震动调用串行化至独立工作线程，静音/暂停/释放时即时作废队列中待发指令，防止系统服务卡顿后滞后触发陈旧触感。
+- **官网 19 语宣传片与封面升级至 V2.10.2（`595287c`）**
+  - 全量更新 19 语宣传片海报与官网下载页元数据，同步部署至 `https://ag47.foxlaoy.com/`。
+- **验证门禁与三渠道产物（每晚 00:00 CST 自动批量发布，三渠道统一 API 36；iOS `1.0.2 Build 70` 保持 App Store `WAITING_FOR_REVIEW` 未触碰）**
+  - Android 三风味单测（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`）全绿、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Google Play 封闭测试轨（`alpha`）**：`Ag47-v2.9.40-b83-play-release.aab`（`16,021,111 B`，SHA-256 `686ad83290cddae6971c9f3f628d501756e8e1d89fd1892b14cb2548337deb0f`，`jarsigner -verify` 与 16 KB ELF `0x4000` 全通过），Edit `04685479788406686567` 以 `status = completed` 提交。
+  - **Android 收费正式轨 `v2.9.40 (Build 83)`**（Tag `android-v2.9.40-b83`，GitHub `Latest`）：`Ag47-Android-v2.9.40-Build83.apk`（`16,446,845 B`，SHA-256 `dff6194e518b91e679975027788387e54020a5239f403a3329ee98c246e63675`，含 10 档 `.agdelta` 增量补丁）。
+  - **Android 免费公测轨 `v2.9.40 (Build 83)`**（Tag `android-free-v2.9.40-b83`，`--latest=false`）：`Ag47-Android-free-v2.9.40-Build83.apk`（`16,446,845 B`，SHA-256 `d176851f174ddbf30d490533da300ecc1c466d2c7a4387d978df9e49ad87cd09`，含 10 档 `.agdelta` 增量补丁）。
+
 ## [Android v2.9.39 (Build 82)] - 2026-12-21（`8ba2e20` / `8a0ab53` / `045d071` · Tag `android-v2.9.39-b82` / `android-free-v2.9.39-b82` · Google Play `alpha`）
 
 ### 全场景保留焦段/变焦、修复原生焦段滚轮与状态清理，并合入 iOS 27 / iPhone 18 Pro 快门盘 P0 闪退根治代码
