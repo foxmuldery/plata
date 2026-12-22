@@ -1769,7 +1769,6 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 if let rawFormat = selectedRawFormat {
                     do {
                         settings = try PlataObjCExceptionGuard.createRawPhotoSettings(withPixelFormat: rawFormat)
-                        settings.photoQualityPrioritization = .speed
                         effectiveIsRaw = true
                         effectiveIsProRaw = selectedIsProRaw
                     } catch {
@@ -1779,13 +1778,11 @@ final class CameraSessionManager: NSObject, ObservableObject {
                             "createRawPhotoSettings(\(rawFormat)) caught ObjC exception — falling back to processed capture: \(error.localizedDescription)"
                         )
                         settings = AVCapturePhotoSettings()
-                        settings.photoQualityPrioritization = .speed
                         effectivePipelineTag = "OPTICAL-SAFE"
                         effectiveFallbackReason = "RAW 管道硬件冲突，本帧自动安全切回标准光学"
                     }
                 } else {
                     settings = AVCapturePhotoSettings()
-                    settings.photoQualityPrioritization = .speed
                 }
 
                 let supportedModes = output.supportedFlashModes
@@ -1832,17 +1829,24 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     )
                 }
 
+                guard let conn = output.connection(with: .video), conn.isEnabled, conn.isActive else {
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "Camera",
+                        level: .warning,
+                        "Photo capture aborted: photoOutput video connection missing, disabled, or inactive"
+                    )
+                    continuation.resume(returning: nil)
+                    return
+                }
                 let captureAngle = self.activeRotationAngle
-                if let conn = output.connection(with: .video) {
-                    do {
-                        try PlataObjCExceptionGuard.setVideoRotationAngle(captureAngle, on: conn)
-                    } catch {
-                        LaunchDiagnosticsLogger.shared.log(
-                            category: "Camera",
-                            level: .warning,
-                            "capturePhoto photoOutput videoRotationAngle(\(captureAngle)) caught ObjC exception: \(error.localizedDescription)"
-                        )
-                    }
+                do {
+                    try PlataObjCExceptionGuard.setVideoRotationAngle(captureAngle, on: conn)
+                } catch {
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "Camera",
+                        level: .warning,
+                        "capturePhoto photoOutput videoRotationAngle(\(captureAngle)) caught ObjC exception: \(error.localizedDescription)"
+                    )
                 }
 
                 let pending = PendingPhotoCapture(
@@ -1887,46 +1891,48 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     LaunchDiagnosticsLogger.shared.log(
                         category: "Camera",
                         level: .warning,
-                        "capturePhoto(#\(id), raw=\(effectiveIsRaw)) caught ObjC exception: \(error.localizedDescription)"
+                        "capturePhoto(#\(id), raw=\(effectiveIsRaw), angle=\(captureAngle), flash=\(Self.avFlashModeLabel(appliedFlashMode))) caught ObjC exception: \(error.localizedDescription)"
                     )
-                    if effectiveIsRaw {
-                        // Retry once with clean processed settings so RAW format transition never crashes or drops the shot.
-                        let fallbackSettings = AVCapturePhotoSettings()
-                        _ = try? PlataObjCExceptionGuard.configurePhotoSettings(
-                            fallbackSettings,
-                            qualityPrioritization: .speed,
-                            applyFlash: supportedModes.contains(appliedFlashMode),
-                            flashMode: appliedFlashMode,
-                            suppressShutterSound: shouldSuppressShutter
+                    // Unconditional single minimal processed retry (no RAW, flash OFF, no shutter-suppression mutation)
+                    // so iOS 27 / iPhone Air hardware parameter conflicts NEVER crash or silently drop the shot.
+                    let fallbackSettings = AVCapturePhotoSettings()
+                    _ = try? PlataObjCExceptionGuard.configurePhotoSettings(
+                        fallbackSettings,
+                        qualityPrioritization: .speed,
+                        applyFlash: supportedModes.contains(.off),
+                        flashMode: .off,
+                        suppressShutterSound: false
+                    )
+                    let fallbackID = fallbackSettings.uniqueID
+                    let fallbackPending = PendingPhotoCapture(
+                        isRaw: false,
+                        isProRaw: false,
+                        iso: liveISO,
+                        pipelineTag: "OPTICAL-SAFE",
+                        fallbackReason: effectiveIsRaw
+                            ? "RAW 管道硬件冲突，本帧自动安全切回标准光学"
+                            : "底层拍照参数硬件冲突，本帧已安全降级拍摄",
+                        continuation: continuation
+                    )
+                    self.pendingLock.withLock {
+                        self.pendingCaptures.removeValue(forKey: id)
+                        self.pendingCaptures[fallbackID] = fallbackPending
+                    }
+                    self.sessionQueue.asyncAfter(deadline: .now() + 45) { [weak self] in
+                        self?.finishPhoto(fallbackID, nil)
+                    }
+                    Task { @MainActor [weak self] in
+                        self?.activePipelineLabel = "OPTICAL-SAFE"
+                    }
+                    do {
+                        try PlataObjCExceptionGuard.capturePhoto(with: output, settings: fallbackSettings, delegate: self)
+                    } catch {
+                        LaunchDiagnosticsLogger.shared.log(
+                            category: "Camera",
+                            level: .error,
+                            "capturePhoto minimal fallback(#\(fallbackID)) caught ObjC exception: \(error.localizedDescription)"
                         )
-                        let fallbackID = fallbackSettings.uniqueID
-                        let fallbackPending = PendingPhotoCapture(
-                            isRaw: false,
-                            isProRaw: false,
-                            iso: liveISO,
-                            pipelineTag: "OPTICAL-SAFE",
-                            fallbackReason: "RAW 管道硬件冲突，本帧自动安全切回标准光学",
-                            continuation: continuation
-                        )
-                        self.pendingLock.withLock {
-                            self.pendingCaptures.removeValue(forKey: id)
-                            self.pendingCaptures[fallbackID] = fallbackPending
-                        }
-                        self.sessionQueue.asyncAfter(deadline: .now() + 45) { [weak self] in
-                            self?.finishPhoto(fallbackID, nil)
-                        }
-                        do {
-                            try PlataObjCExceptionGuard.capturePhoto(with: output, settings: fallbackSettings, delegate: self)
-                        } catch {
-                            LaunchDiagnosticsLogger.shared.log(
-                                category: "Camera",
-                                level: .error,
-                                "capturePhoto fallback(#\(fallbackID)) caught ObjC exception: \(error.localizedDescription)"
-                            )
-                            self.finishPhoto(fallbackID, nil)
-                        }
-                    } else {
-                        self.finishPhoto(id, nil)
+                        self.finishPhoto(fallbackID, nil)
                     }
                 }
             }
