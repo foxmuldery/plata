@@ -2361,7 +2361,8 @@
         <div id="redeemPanel" class="redeem-panel" hidden>
           <p id="redeemHint" class="redeem-hint">输入 Creem 订单号（如 ord_...）或下单邮箱，即刻找回 18 位 Ed25519 永久激活码。</p>
           <form id="redeemForm" class="redeem-form">
-            <input id="redeemQueryInput" dir="ltr" class="redeem-input" type="text" autocomplete="email" placeholder="订单号 ord_... 或下单邮箱" />
+            <input id="redeemQueryInput" dir="ltr" class="redeem-input" type="text" autocomplete="off" placeholder="订单号 ord_... 或 ch_..." />
+            <input id="redeemEmailInput" dir="ltr" class="redeem-input" type="email" autocomplete="email" placeholder="下单邮箱（补发必填）" />
             <button id="redeemSubmitBtn" disabled class="redeem-submit" type="submit">查询激活码</button>
           </form>
           <div id="redeemResult" class="redeem-result" role="status" hidden></div>
@@ -2373,7 +2374,7 @@
   </div>
 
   <script src="emulsion-engine.js?v=1"></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
   <script>
     (function () {
       "use strict";
