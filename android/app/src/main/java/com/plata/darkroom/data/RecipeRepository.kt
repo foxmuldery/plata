@@ -241,6 +241,43 @@ class RecipeRepository(context: Context) {
         prefs.edit().putBoolean(KEY_DUAL_CARD_EXPORT, enabled).apply()
     }
 
+    fun loadPrintExportPreset(): com.plata.darkroom.model.PrintExportPreset {
+        val raw = prefs.getString(KEY_PRINT_EXPORT_PRESET, null)
+        return com.plata.darkroom.model.PrintExportPreset.entries.firstOrNull { it.name == raw }
+            ?: com.plata.darkroom.model.PrintExportPreset.SOCIAL_1440
+    }
+    fun setPrintExportPreset(preset: com.plata.darkroom.model.PrintExportPreset) {
+        prefs.edit().putString(KEY_PRINT_EXPORT_PRESET, preset.name).apply()
+    }
+
+    fun loadSavedPrintMatStyle(): com.plata.darkroom.model.PrintMatStyle? {
+        val raw = prefs.getString(KEY_PRINT_MAT_STYLE, null) ?: return null
+        return com.plata.darkroom.model.PrintMatStyle.entries.firstOrNull { it.name == raw }
+    }
+    fun setSavedPrintMatStyle(style: com.plata.darkroom.model.PrintMatStyle) {
+        prefs.edit().putString(KEY_PRINT_MAT_STYLE, style.name).apply()
+    }
+
+    fun isPrintShowFilmInfoEnabled(): Boolean = prefs.getBoolean(KEY_PRINT_SHOW_FILM_INFO, true)
+    fun setPrintShowFilmInfoEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PRINT_SHOW_FILM_INFO, enabled).apply()
+    }
+
+    fun isPrintShowSwatchesEnabled(): Boolean = prefs.getBoolean(KEY_PRINT_SHOW_SWATCHES, true)
+    fun setPrintShowSwatchesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PRINT_SHOW_SWATCHES, enabled).apply()
+    }
+
+    fun isPrintShowBrandStampEnabled(): Boolean = prefs.getBoolean(KEY_PRINT_SHOW_BRAND_STAMP, true)
+    fun setPrintShowBrandStampEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PRINT_SHOW_BRAND_STAMP, enabled).apply()
+    }
+
+    fun loadPrintArtistNote(): String = prefs.getString(KEY_PRINT_ARTIST_NOTE, "") ?: ""
+    fun setPrintArtistNote(note: String) {
+        prefs.edit().putString(KEY_PRINT_ARTIST_NOTE, note.take(42)).apply()
+    }
+
     /** Opt-in automatic upload of previous error sessions. Default OFF for privacy compliance. */
     fun isAutoUploadDiagnosticsEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_UPLOAD_DIAG, false)
     fun setAutoUploadDiagnosticsEnabled(enabled: Boolean) {
@@ -749,6 +786,12 @@ class RecipeRepository(context: Context) {
         private const val KEY_VOLUME_SHUTTER = "volume_shutter_enabled_v1"
         private const val KEY_HORIZON_LEVEL = "horizon_level_enabled_v1"
         private const val KEY_DUAL_CARD_EXPORT = "dual_card_export_enabled_v1"
+        private const val KEY_PRINT_EXPORT_PRESET = "ag47_print_export_preset_v1"
+        private const val KEY_PRINT_MAT_STYLE = "ag47_print_mat_style_v1"
+        private const val KEY_PRINT_SHOW_FILM_INFO = "ag47_print_show_film_info_v1"
+        private const val KEY_PRINT_SHOW_SWATCHES = "ag47_print_show_swatches_v1"
+        private const val KEY_PRINT_SHOW_BRAND_STAMP = "ag47_print_show_brand_stamp_v1"
+        private const val KEY_PRINT_ARTIST_NOTE = "ag47_print_artist_note_v1"
         private const val KEY_AUTO_UPLOAD_DIAG = "auto_upload_diagnostics_enabled_v1"
         private const val KEY_APP_LANGUAGE = "app_language_v1"
         private const val KEY_TOTAL_PRINTS = "total_successful_prints_v1"

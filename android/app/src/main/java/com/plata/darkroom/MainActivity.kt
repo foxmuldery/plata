@@ -269,10 +269,10 @@ private fun PlataAppRoot(
             it.installUncaughtCrashHandler()
         }
     }
-    var showFilmInfoOnPrint by remember { mutableStateOf(true) }
-    var showSwatchesOnPrint by remember { mutableStateOf(true) }
-    var showBrandOnPrint by remember { mutableStateOf(true) }
-    var artistExhibitionNote by remember { mutableStateOf("") }
+    var showFilmInfoOnPrint by remember { mutableStateOf(recipeRepo.isPrintShowFilmInfoEnabled()) }
+    var showSwatchesOnPrint by remember { mutableStateOf(recipeRepo.isPrintShowSwatchesEnabled()) }
+    var showBrandOnPrint by remember { mutableStateOf(recipeRepo.isPrintShowBrandStampEnabled()) }
+    var artistExhibitionNote by remember { mutableStateOf(recipeRepo.loadPrintArtistNote()) }
     var hasOpenedPrintRoomOnce by remember { mutableStateOf(false) }
     var enteredPrintRoomFromDarkroom by remember { mutableStateOf(false) }
     var autoUploadDiagnosticsEnabled by remember { mutableStateOf(recipeRepo.isAutoUploadDiagnosticsEnabled()) }
@@ -358,8 +358,12 @@ private fun PlataAppRoot(
                 maxAutoGain = maxAutoGain,
                 useSpectralLUT = spectralEngineEnabled
             ).let { base ->
-                if (launchScreenExtra == "print") base.copy(matStyle = PrintMatStyle.MUSEUM_MAT, paperBorder = true)
-                else base
+                val savedMat = recipeRepo.loadSavedPrintMatStyle()
+                when {
+                    launchScreenExtra == "print" -> base.copy(matStyle = PrintMatStyle.MUSEUM_MAT, paperBorder = true)
+                    savedMat != null -> base.copy(matStyle = savedMat, paperBorder = (savedMat != PrintMatStyle.FULL_BLEED))
+                    else -> base
+                }
             }
         )
     }
@@ -377,7 +381,7 @@ private fun PlataAppRoot(
     var framelineFocal by remember { mutableStateOf(FramelineFocal.MM28) }
     var meterOverlay by remember { mutableStateOf(ViewfinderMeterOverlay.OFF) }
     var isAeLocked by remember { mutableStateOf(false) }
-    var exportPreset by remember { mutableStateOf(PrintExportPreset.SOCIAL_1440) }
+    var exportPreset by remember { mutableStateOf(recipeRepo.loadPrintExportPreset()) }
     var printCropTransform by remember { mutableStateOf(com.plata.darkroom.model.PrintCropTransform()) }
     var isPreparingShare by remember { mutableStateOf(false) }
     var evBias by remember { mutableFloatStateOf(0.0f) }
@@ -2689,6 +2693,7 @@ private fun PlataAppRoot(
                             matStyle = nextMat,
                             paperBorder = (nextMat != PrintMatStyle.FULL_BLEED)
                         )
+                        recipeRepo.setSavedPrintMatStyle(nextMat)
                         postBanner(PlataL10n.trf("装裱 · %@", appLanguage, PlataL10n.tr(nextMat.labelZh, appLanguage)))
                     },
                     onToggleZoneMap = {
@@ -2704,6 +2709,7 @@ private fun PlataAppRoot(
                     onCycleExportPreset = {
                         val next = exportPreset.next()
                         exportPreset = next
+                        recipeRepo.setPrintExportPreset(next)
                         postBanner(PlataL10n.trf("冲印预设 · %@ (%@px Q%@)", appLanguage, PlataL10n.tr(next.labelZh, appLanguage), next.longEdge, next.jpegQuality))
                     },
                     onToggleDualCardExport = {
@@ -2995,7 +3001,7 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.trf("已存入暗房调色卡「%@」", appLanguage, saved.displayNameZh))
                     },
                     onOpenPrintRoom = {
-                        if (!hasOpenedPrintRoomOnce && params.effectiveMatStyle == PrintMatStyle.FULL_BLEED) {
+                        if (!hasOpenedPrintRoomOnce && recipeRepo.loadSavedPrintMatStyle() == null && params.effectiveMatStyle == PrintMatStyle.FULL_BLEED) {
                             hasOpenedPrintRoomOnce = true
                             params = params.copy(matStyle = PrintMatStyle.MUSEUM_MAT, paperBorder = true)
                         }
@@ -3348,16 +3354,29 @@ private fun PlataAppRoot(
                             matStyle = style,
                             paperBorder = (style != PrintMatStyle.FULL_BLEED)
                         )
+                        recipeRepo.setSavedPrintMatStyle(style)
                     },
                     onCropTransformChange = { nextCrop -> printCropTransform = nextCrop },
                     onToggleFilmAndSwatches = {
                         val next = !(showFilmInfoOnPrint || showSwatchesOnPrint)
                         showFilmInfoOnPrint = next
                         showSwatchesOnPrint = next
+                        recipeRepo.setPrintShowFilmInfoEnabled(next)
+                        recipeRepo.setPrintShowSwatchesEnabled(next)
                     },
-                    onToggleBrandStamp = { showBrandOnPrint = !showBrandOnPrint },
-                    onArtistNoteChange = { artistExhibitionNote = it },
-                    onSelectExportPreset = { preset -> exportPreset = preset },
+                    onToggleBrandStamp = {
+                        val next = !showBrandOnPrint
+                        showBrandOnPrint = next
+                        recipeRepo.setPrintShowBrandStampEnabled(next)
+                    },
+                    onArtistNoteChange = {
+                        artistExhibitionNote = it
+                        recipeRepo.setPrintArtistNote(it)
+                    },
+                    onSelectExportPreset = { preset ->
+                        exportPreset = preset
+                        recipeRepo.setPrintExportPreset(preset)
+                    },
                     onToggleDualCardExport = {
                         val next = !dualCardExportEnabled
                         dualCardExportEnabled = next

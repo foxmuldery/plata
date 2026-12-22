@@ -391,6 +391,11 @@ struct DarkroomScreenView: View {
     ) {
         var cleanParams = stock.params
         cleanParams.chemistryMode = .standard
+        let prefs = OpticalPreferences.shared
+        if let savedMat = prefs.printMatStyle {
+            cleanParams.matStyle = savedMat
+            cleanParams.addDarkroomBorder = (savedMat != .fullBleed)
+        }
         var openPrint = initialOpenPrintRoom
         #if DEBUG
         if ProcessInfo.processInfo.environment["PLATA_LAUNCH_PRINTROOM"] == "1" {
@@ -409,6 +414,11 @@ struct DarkroomScreenView: View {
         _filter = State(initialValue: filter)
         _format = State(initialValue: format)
         _params = State(initialValue: cleanParams)
+        _exportPreset = State(initialValue: prefs.printExportPreset)
+        _showFilmInfoOnPrint = State(initialValue: prefs.printShowFilmInfo)
+        _showSwatchesOnPrint = State(initialValue: prefs.printShowSwatches)
+        _showBrandOnPrint = State(initialValue: prefs.printShowBrandStamp)
+        _artistExhibitionNote = State(initialValue: prefs.printArtistNote)
         _contactPage = State(initialValue: initialContactPage)
         _activeNegativeID = State(initialValue: initialContactPage?.negative.id ?? initialNegativeID)
         _activeNegativeIndex = State(initialValue: max(0, initialNegativeIndex))
@@ -568,6 +578,31 @@ struct DarkroomScreenView: View {
         }
         .onChange(of: negativeVault.negatives) { _, _ in
             synchronizeActiveNegativeSelection()
+        }
+        .onChange(of: exportPreset) { _, next in
+            if opticalPrefs.printExportPreset != next {
+                opticalPrefs.printExportPreset = next
+            }
+        }
+        .onChange(of: showFilmInfoOnPrint) { _, next in
+            if opticalPrefs.printShowFilmInfo != next {
+                opticalPrefs.printShowFilmInfo = next
+            }
+        }
+        .onChange(of: showSwatchesOnPrint) { _, next in
+            if opticalPrefs.printShowSwatches != next {
+                opticalPrefs.printShowSwatches = next
+            }
+        }
+        .onChange(of: showBrandOnPrint) { _, next in
+            if opticalPrefs.printShowBrandStamp != next {
+                opticalPrefs.printShowBrandStamp = next
+            }
+        }
+        .onChange(of: artistExhibitionNote) { _, next in
+            if opticalPrefs.printArtistNote != next {
+                opticalPrefs.printArtistNote = next
+            }
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
@@ -4958,6 +4993,7 @@ private struct PrintRoomScreenView: View {
             withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                 params.matStyle = style
                 params.addDarkroomBorder = (style != .fullBleed)
+                opticalPrefs.printMatStyle = style
                 if !style.supportsExhibitionPlaque {
                     showNoteEditor = false
                 }
@@ -5332,6 +5368,7 @@ private struct PrintRoomScreenView: View {
                         withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                             params.matStyle = style
                             params.addDarkroomBorder = (style != .fullBleed)
+                            opticalPrefs.printMatStyle = style
                             if !style.supportsExhibitionPlaque {
                                 showNoteEditor = false
                             }
@@ -5808,6 +5845,7 @@ private struct PrintRoomScreenView: View {
             withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                 params.matStyle = .museumMat
                 params.addDarkroomBorder = true
+                opticalPrefs.printMatStyle = .museumMat
             }
         }
     }

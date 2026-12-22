@@ -1630,6 +1630,12 @@ final class OpticalPreferences: ObservableObject {
     private let dualCardExportKey = "plata_dual_card_export_enabled_v1"
     private let focalLengthModeKey = "ag47_focal_length_mode_v1"
     private let performanceProfileKey = "ag47_performance_profile_v1"
+    private let printExportPresetKey = "ag47_print_export_preset_v1"
+    private let printMatStyleKey = "ag47_print_mat_style_v1"
+    private let printShowFilmInfoKey = "ag47_print_show_film_info_v1"
+    private let printShowSwatchesKey = "ag47_print_show_swatches_v1"
+    private let printShowBrandStampKey = "ag47_print_show_brand_stamp_v1"
+    private let printArtistNoteKey = "ag47_print_artist_note_v1"
 
     /// Hardware-tiered capture pipeline hardcoded strictly by device physical RAM.
     let hardwarePipelineTier: HardwarePipelineTier = HardwarePipelineTier.current
@@ -1719,6 +1725,49 @@ final class OpticalPreferences: ObservableObject {
         }
     }
 
+    /// Persistent Print Room output resolution preset (社媒 1440 / 2K / 归档).
+    @Published var printExportPreset: PrintExportPreset {
+        didSet {
+            UserDefaults.standard.set(printExportPreset.rawValue, forKey: printExportPresetKey)
+        }
+    }
+
+    /// Persistent Print Room preferred gallery mount style (`nil` before user's first explicit selection).
+    @Published var printMatStyle: PrintMatStyle? {
+        didSet {
+            if let style = printMatStyle {
+                UserDefaults.standard.set(style.rawValue, forKey: printMatStyleKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: printMatStyleKey)
+            }
+        }
+    }
+
+    /// Persistent exhibition plaque switches & personal artist signature.
+    @Published var printShowFilmInfo: Bool {
+        didSet {
+            UserDefaults.standard.set(printShowFilmInfo, forKey: printShowFilmInfoKey)
+        }
+    }
+
+    @Published var printShowSwatches: Bool {
+        didSet {
+            UserDefaults.standard.set(printShowSwatches, forKey: printShowSwatchesKey)
+        }
+    }
+
+    @Published var printShowBrandStamp: Bool {
+        didSet {
+            UserDefaults.standard.set(printShowBrandStamp, forKey: printShowBrandStampKey)
+        }
+    }
+
+    @Published var printArtistNote: String {
+        didSet {
+            UserDefaults.standard.set(printArtistNote, forKey: printArtistNoteKey)
+        }
+    }
+
     static let orientationModeDidChangeNotification = Notification.Name("PLATAOrientationModeDidChange")
 
     var activeMaxAutoGain: Float {
@@ -1780,6 +1829,34 @@ final class OpticalPreferences: ObservableObject {
         } else {
             self.performanceProfile = .auto
         }
+        if let rawPreset = UserDefaults.standard.string(forKey: printExportPresetKey),
+           let parsedPreset = PrintExportPreset(rawValue: rawPreset) {
+            self.printExportPreset = parsedPreset
+        } else {
+            self.printExportPreset = .social1440
+        }
+        if let rawMat = UserDefaults.standard.string(forKey: printMatStyleKey),
+           let parsedMat = PrintMatStyle(rawValue: rawMat) {
+            self.printMatStyle = parsedMat
+        } else {
+            self.printMatStyle = nil
+        }
+        if UserDefaults.standard.object(forKey: printShowFilmInfoKey) == nil {
+            self.printShowFilmInfo = true
+        } else {
+            self.printShowFilmInfo = UserDefaults.standard.bool(forKey: printShowFilmInfoKey)
+        }
+        if UserDefaults.standard.object(forKey: printShowSwatchesKey) == nil {
+            self.printShowSwatches = true
+        } else {
+            self.printShowSwatches = UserDefaults.standard.bool(forKey: printShowSwatchesKey)
+        }
+        if UserDefaults.standard.object(forKey: printShowBrandStampKey) == nil {
+            self.printShowBrandStamp = true
+        } else {
+            self.printShowBrandStamp = UserDefaults.standard.bool(forKey: printShowBrandStampKey)
+        }
+        self.printArtistNote = UserDefaults.standard.string(forKey: printArtistNoteKey) ?? ""
     }
 }
 

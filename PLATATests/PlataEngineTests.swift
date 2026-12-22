@@ -3547,4 +3547,37 @@ extension PlataEngineTests {
             XCTAssertEqual(err.domain, PlataObjCExceptionErrorDomain)
         }
     }
+
+    @MainActor
+    func testPrintRoomPlaqueSignatureAndSpecPreferencesPersistToUserDefaults() {
+        let prefs = OpticalPreferences.shared
+        let prevPreset = prefs.printExportPreset
+        let prevMat = prefs.printMatStyle
+        let prevFilm = prefs.printShowFilmInfo
+        let prevSwatches = prefs.printShowSwatches
+        let prevBrand = prefs.printShowBrandStamp
+        let prevNote = prefs.printArtistNote
+        defer {
+            prefs.printExportPreset = prevPreset
+            prefs.printMatStyle = prevMat
+            prefs.printShowFilmInfo = prevFilm
+            prefs.printShowSwatches = prevSwatches
+            prefs.printShowBrandStamp = prevBrand
+            prefs.printArtistNote = prevNote
+        }
+
+        prefs.printExportPreset = .archiveFull
+        prefs.printMatStyle = .obsidianMat
+        prefs.printShowFilmInfo = false
+        prefs.printShowSwatches = false
+        prefs.printShowBrandStamp = false
+        prefs.printArtistNote = "FOXLAOY · 2026"
+
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "ag47_print_export_preset_v1"), PrintExportPreset.archiveFull.rawValue)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "ag47_print_mat_style_v1"), PrintMatStyle.obsidianMat.rawValue)
+        XCTAssertEqual(UserDefaults.standard.object(forKey: "ag47_print_show_film_info_v1") as? Bool, false)
+        XCTAssertEqual(UserDefaults.standard.object(forKey: "ag47_print_show_swatches_v1") as? Bool, false)
+        XCTAssertEqual(UserDefaults.standard.object(forKey: "ag47_print_show_brand_stamp_v1") as? Bool, false)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "ag47_print_artist_note_v1"), "FOXLAOY · 2026")
+    }
 }
