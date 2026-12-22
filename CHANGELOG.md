@@ -2,6 +2,25 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.41 (Build 84)] - 2026-12-23（`0c9c10c` / `a8fe91c` · Tag `android-v2.9.41-b84` / `android-free-v2.9.41-b84` · Google Play `alpha`）
+
+### 重写暗房游标尺与装裱水平尺手势引擎、落地 Android 全品牌多摄长焦 1–4 条规则，并加固双端导出与横屏快拍稳定性
+
+- **Android 暗房游标尺 & 旋转拉直尺手势彻底重写（`0c9c10c`）**
+  - [MechanicalControls.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/components/MechanicalControls.kt) 新增 `VernierDragMath`，重写 `KnurledVernierSlider` 为单一 `pointerInput(Unit)` + `awaitEachGesture`、未量化连续 `rawValue` 累加器、仅输出侧 `±0.14f` 中心归零磁吸与 GPU `graphicsLayer { translationX }` 平移，彻底解决 120Hz/240Hz 屏幕上慢滑吞位移、中心粘死、快滑拖尾与偶发断触；同步新增 [VernierDragMathTest.kt](file:///Users/tusun/Downloads/plata/android/app/src/test/java/com/plata/darkroom/ui/components/VernierDragMathTest.kt)。
+  - [PrintRoomScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/print/PrintRoomScreen.kt) 旋转拉直尺同步切至同一套手势与连续累加引擎，支持双击归零 `0°`。
+- **Android 全品牌多摄长焦规则 1–4 落地（`0c9c10c`）**
+  - [Camera2Controller.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/Camera2Controller.kt) / [PlataModels.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/model/PlataModels.kt) / [MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt)：① 保持 `NATIVE` 红点严格对应实测物理镜头，对 OPPO Find X6 Pro (`PGEM10`) 等隐藏长焦 ID 的高变焦旗舰（`maxZ ≥ 6.0×`）在 Classic 模式解锁 `75mm`（灰点、`≥3.0×` 对齐 OEM 切镜阈值）；② 扫描顶层独立后摄物理 ID，支持 `updateFocalStop` 切换 `openCameraId` 并附带 `failedStandaloneCameraIds` 熔断回退逻辑主摄及进入 QuickSnap 自动复位；③ 维持多摄变焦 RAW 隔离，并在诊断指纹补齐 `topLenses=[...]`；沉淀 9 品牌多摄矩阵文档 [android-mainstream-multi-cam-matrix-2026.md](file:///Users/tusun/Downloads/plata/docs/references/android-mainstream-multi-cam-matrix-2026.md) 与 [Camera2TelephotoAndQualityTest.kt](file:///Users/tusun/Downloads/plata/android/app/src/test/java/com/plata/darkroom/camera/Camera2TelephotoAndQualityTest.kt) 回归测试。
+- **双端 3 项稳定性加固（`0c9c10c`）**
+  - [PlataOffscreenExporter.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/gl/PlataOffscreenExporter.kt) 移除进程共享 `EGL_DEFAULT_DISPLAY` 上的 `EGL14.eglTerminate` 调用；
+  - [QuickSnapScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/camera/QuickSnapScreen.kt) 与 iOS [QuickSnapScreenView.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/QuickSnapScreenView.swift) 横屏 `lowerDeckTarget` 计入快门外框尺寸，防止底部 5 档焦段槽裁切；
+  - iOS [PlataObjCExceptionGuard.h](file:///Users/tusun/Downloads/plata/PLATA/Engine/PlataObjCExceptionGuard.h) / [PlataObjCExceptionGuard.m](file:///Users/tusun/Downloads/plata/PLATA/Engine/PlataObjCExceptionGuard.m) / [CameraSessionManager.swift](file:///Users/tusun/Downloads/plata/PLATA/Engine/CameraSessionManager.swift) 补齐 `videoRotationAngle` / `isVideoMirrored` / `AVCapturePhotoSettings` / 切前后摄事务纯 ObjC `@try/@catch` 护盾（随后续 iOS 版本放出，不触碰审核中的 `1.0.2 Build 71`）。
+- **验证门禁与三渠道产物（每晚 00:00 CST 自动批量发布，三渠道统一 API 36；iOS `1.0.2 Build 71` 保持 App Store `WAITING_FOR_REVIEW` 未触碰）**
+  - Android 三风味单测（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`：**168/168 × 3**）全绿、iOS `PLATATests` **114/114 PASS**、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Google Play 封闭测试轨（`alpha`）**：`Ag47-v2.9.41-b84-play-release.aab`（`16,029,662 B`，SHA-256 `731a31622cb25f08b5a31ab93a49d2b47243a6b3a1db2fe5d33a2a1b9d9850ba`，`jarsigner -verify` 与 16 KB ELF `0x4000` 全通过），Edit `17406873960618988497` 以 `status = completed` 提交。
+  - **Android 收费正式轨 `v2.9.41 (Build 84)`**（Tag `android-v2.9.41-b84`，GitHub `Latest`）：`Ag47-Android-v2.9.41-Build84.apk`（`16,463,229 B`，SHA-256 `0a71001507b0b4f2c818a85eecf82205cc8a243035cc0103ff7c57ab7b90a380`，含 10 档 `.agdelta` 增量补丁）。
+  - **Android 免费公测轨 `v2.9.41 (Build 84)`**（Tag `android-free-v2.9.41-b84`，`--latest=false`）：`Ag47-Android-free-v2.9.41-Build84.apk`（`16,463,229 B`，SHA-256 `d13e1410b8ffdfb2fb45439dbff3cc55f4e92f0f7ae24ab6290d27883d163910`，含 10 档 `.agdelta` 增量补丁）。
+
 ## [Android v2.9.40 (Build 83)] - 2026-12-22（`595287c` / `ba29a0f` / `95974fd` / `b87e4c3` · Tag `android-v2.9.40-b83` / `android-free-v2.9.40-b83` · Google Play `alpha`）
 
 ### 全面提升相机响应与交互稳定性、将震动触感移出 Android UI 线程，并升级官网 19 语宣传片 V2.10.2
