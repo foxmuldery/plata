@@ -324,22 +324,53 @@ final class CameraSessionManager: NSObject, ObservableObject {
             }
 
             let previousInputs = captureSession.inputs
-            captureSession.beginConfiguration()
-            if captureSession.canSetSessionPreset(.photo) {
-                captureSession.sessionPreset = .photo
+            var switchedInputOK = false
+            do {
+                try PlataObjCExceptionGuard.performTransaction(
+                    begin: { captureSession.beginConfiguration() },
+                    body: {
+                        if captureSession.canSetSessionPreset(.photo) {
+                            captureSession.sessionPreset = .photo
+                        }
+                        for existing in previousInputs {
+                            captureSession.removeInput(existing)
+                        }
+                        if captureSession.canAddInput(newInput) {
+                            captureSession.addInput(newInput)
+                            self.setVideoDeviceOnSessionQueue(device)
+                            switchedInputOK = true
+                        } else {
+                            // Roll back cleanly so session NEVER ends up with zero inputs (frozen preview!)
+                            for prev in previousInputs where captureSession.canAddInput(prev) {
+                                captureSession.addInput(prev)
+                            }
+                            return
+                        }
+
+                        let angle = Self.videoRotationAngle(for: self.activeInterfaceOrientation, isFrontCamera: targetFront)
+                        self.activeRotationAngle = angle
+                        if let vConn = vOut.connection(with: .video) {
+                            vConn.isEnabled = true
+                            _ = try? PlataObjCExceptionGuard.setVideoRotationAngle(angle, on: vConn)
+                            _ = try? PlataObjCExceptionGuard.setVideoMirrored(targetFront, on: vConn)
+                        }
+                        if let pConn = pOut.connection(with: .video) {
+                            pConn.isEnabled = true
+                            _ = try? PlataObjCExceptionGuard.setVideoRotationAngle(angle, on: pConn)
+                            _ = try? PlataObjCExceptionGuard.setVideoMirrored(false, on: pConn)
+                        }
+                    },
+                    commit: { captureSession.commitConfiguration() }
+                )
+            } catch {
+                switchedInputOK = false
+                LaunchDiagnosticsLogger.shared.log(
+                    category: "Camera",
+                    level: .warning,
+                    "toggleCameraPosition transaction caught ObjC exception: \(error.localizedDescription)"
+                )
             }
-            for existing in previousInputs {
-                captureSession.removeInput(existing)
-            }
-            if captureSession.canAddInput(newInput) {
-                captureSession.addInput(newInput)
-                self.setVideoDeviceOnSessionQueue(device)
-            } else {
-                // Roll back cleanly so session NEVER ends up with zero inputs (frozen preview!)
-                for prev in previousInputs where captureSession.canAddInput(prev) {
-                    captureSession.addInput(prev)
-                }
-                captureSession.commitConfiguration()
+            if !switchedInputOK {
                 LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "canAddInput failed for \(targetFront ? "front" : "back") — rolled back to previous camera")
                 Task { @MainActor [weak self] in
                     self?.isFrontCamera = !targetFront
@@ -348,30 +379,6 @@ final class CameraSessionManager: NSObject, ObservableObject {
                 }
                 return
             }
-
-            let angle = Self.videoRotationAngle(for: self.activeInterfaceOrientation, isFrontCamera: targetFront)
-            self.activeRotationAngle = angle
-            if let vConn = vOut.connection(with: .video) {
-                vConn.isEnabled = true
-                if vConn.isVideoRotationAngleSupported(angle) {
-                    vConn.videoRotationAngle = angle
-                }
-                if vConn.isVideoMirroringSupported {
-                    vConn.automaticallyAdjustsVideoMirroring = false
-                    vConn.isVideoMirrored = targetFront
-                }
-            }
-            if let pConn = pOut.connection(with: .video) {
-                pConn.isEnabled = true
-                if pConn.isVideoRotationAngleSupported(angle) {
-                    pConn.videoRotationAngle = angle
-                }
-                if pConn.isVideoMirroringSupported {
-                    pConn.automaticallyAdjustsVideoMirroring = false
-                    pConn.isVideoMirrored = false
-                }
-            }
-            captureSession.commitConfiguration()
 
             // Crucial: guarantee live frame delivery resumes if iOS paused/interrupted session during backgrounding or rapid flip!
             if self.desiredRunning && !captureSession.isRunning {
@@ -1187,20 +1194,20 @@ final class CameraSessionManager: NSObject, ObservableObject {
             self.activeInterfaceOrientation = orientation
             let targetAngle = Self.videoRotationAngle(for: orientation, isFrontCamera: self.isFrontCameraUnsafe)
             self.activeRotationAngle = targetAngle
-            if let vConn = self.videoOutput.connection(with: .video),
-               vConn.isVideoRotationAngleSupported(targetAngle) {
-                if vConn.videoRotationAngle != targetAngle {
-                    vConn.videoRotationAngle = targetAngle
+            if let vConn = self.videoOutput.connection(with: .video) {
+                if let rotErr = { () -> Error? in
+                    do { try PlataObjCExceptionGuard.setVideoRotationAngle(targetAngle, on: vConn); return nil } catch { return error }
+                }() {
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "videoOutput videoRotationAngle(\(targetAngle)) caught ObjC exception: \(rotErr.localizedDescription)")
                 }
-                if vConn.isVideoMirroringSupported {
-                    vConn.automaticallyAdjustsVideoMirroring = false
-                    vConn.isVideoMirrored = self.isFrontCameraUnsafe
-                }
+                _ = try? PlataObjCExceptionGuard.setVideoMirrored(self.isFrontCameraUnsafe, on: vConn)
             }
-            if let pConn = self.photoOutput.connection(with: .video),
-               pConn.isVideoRotationAngleSupported(targetAngle),
-               pConn.videoRotationAngle != targetAngle {
-                pConn.videoRotationAngle = targetAngle
+            if let pConn = self.photoOutput.connection(with: .video) {
+                if let rotErr = { () -> Error? in
+                    do { try PlataObjCExceptionGuard.setVideoRotationAngle(targetAngle, on: pConn); return nil } catch { return error }
+                }() {
+                    LaunchDiagnosticsLogger.shared.log(category: "Camera", level: .warning, "photoOutput videoRotationAngle(\(targetAngle)) caught ObjC exception: \(rotErr.localizedDescription)")
+                }
             }
         }
     }
@@ -1783,14 +1790,13 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
                 let supportedModes = output.supportedFlashModes
                 let appliedFlashMode: AVCaptureDevice.FlashMode
+                let shouldApplyFlash: Bool
                 if supportedModes.contains(desiredAVFlashMode) {
-                    settings.flashMode = desiredAVFlashMode
                     appliedFlashMode = desiredAVFlashMode
+                    shouldApplyFlash = true
                 } else {
-                    if supportedModes.contains(.off) {
-                        settings.flashMode = .off
-                    }
                     appliedFlashMode = .off
+                    shouldApplyFlash = supportedModes.contains(.off)
                     if desiredAVFlashMode != .off {
                         LaunchDiagnosticsLogger.shared.log(
                             category: "Camera",
@@ -1802,19 +1808,41 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
                 // iOS 18+ Official JP/KR Regional Shutter Sound Compliance:
                 // Only suppress system shutter sound when Apple's output explicitly permits suppression.
+                var shouldSuppressShutter = false
                 if #available(iOS 18.0, *) {
                     let suppressionAllowed = output.isShutterSoundSuppressionSupported
-                    if suppressSystemSound && suppressionAllowed {
-                        settings.isShutterSoundSuppressionEnabled = true
-                    }
+                    shouldSuppressShutter = suppressSystemSound && suppressionAllowed
                     Task { @MainActor [weak self] in
                         self?.systemEnforcesShutterSound = !suppressionAllowed
                     }
                 }
+                do {
+                    try PlataObjCExceptionGuard.configurePhotoSettings(
+                        settings,
+                        qualityPrioritization: .speed,
+                        applyFlash: shouldApplyFlash,
+                        flashMode: appliedFlashMode,
+                        suppressShutterSound: shouldSuppressShutter
+                    )
+                } catch {
+                    LaunchDiagnosticsLogger.shared.log(
+                        category: "Camera",
+                        level: .warning,
+                        "configurePhotoSettings caught ObjC exception: \(error.localizedDescription)"
+                    )
+                }
 
                 let captureAngle = self.activeRotationAngle
-                if let conn = output.connection(with: .video), conn.isVideoRotationAngleSupported(captureAngle) {
-                    conn.videoRotationAngle = captureAngle
+                if let conn = output.connection(with: .video) {
+                    do {
+                        try PlataObjCExceptionGuard.setVideoRotationAngle(captureAngle, on: conn)
+                    } catch {
+                        LaunchDiagnosticsLogger.shared.log(
+                            category: "Camera",
+                            level: .warning,
+                            "capturePhoto photoOutput videoRotationAngle(\(captureAngle)) caught ObjC exception: \(error.localizedDescription)"
+                        )
+                    }
                 }
 
                 let pending = PendingPhotoCapture(
@@ -1864,13 +1892,13 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     if effectiveIsRaw {
                         // Retry once with clean processed settings so RAW format transition never crashes or drops the shot.
                         let fallbackSettings = AVCapturePhotoSettings()
-                        fallbackSettings.photoQualityPrioritization = .speed
-                        if supportedModes.contains(appliedFlashMode) {
-                            fallbackSettings.flashMode = appliedFlashMode
-                        }
-                        if #available(iOS 18.0, *), suppressSystemSound, output.isShutterSoundSuppressionSupported {
-                            fallbackSettings.isShutterSoundSuppressionEnabled = true
-                        }
+                        _ = try? PlataObjCExceptionGuard.configurePhotoSettings(
+                            fallbackSettings,
+                            qualityPrioritization: .speed,
+                            applyFlash: supportedModes.contains(appliedFlashMode),
+                            flashMode: appliedFlashMode,
+                            suppressShutterSound: shouldSuppressShutter
+                        )
                         let fallbackID = fallbackSettings.uniqueID
                         let fallbackPending = PendingPhotoCapture(
                             isRaw: false,
@@ -1983,8 +2011,8 @@ final class CameraSessionManager: NSObject, ObservableObject {
             if captureSession.canAddOutput(vOut) {
                 captureSession.addOutput(vOut)
                 let angle = self.activeRotationAngle
-                if let conn = vOut.connection(with: .video), conn.isVideoRotationAngleSupported(angle) {
-                    conn.videoRotationAngle = angle
+                if let conn = vOut.connection(with: .video) {
+                    _ = try? PlataObjCExceptionGuard.setVideoRotationAngle(angle, on: conn)
                 }
             } else {
                 LaunchDiagnosticsLogger.shared.log(
@@ -2015,8 +2043,8 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     pOut.isFastCapturePrioritizationEnabled = true
                 }
                 let angle = self.activeRotationAngle
-                if let conn = pOut.connection(with: .video), conn.isVideoRotationAngleSupported(angle) {
-                    conn.videoRotationAngle = angle
+                if let conn = pOut.connection(with: .video) {
+                    _ = try? PlataObjCExceptionGuard.setVideoRotationAngle(angle, on: conn)
                 }
             } else {
                 LaunchDiagnosticsLogger.shared.log(

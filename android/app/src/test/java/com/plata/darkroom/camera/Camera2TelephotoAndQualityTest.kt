@@ -144,4 +144,88 @@ class Camera2TelephotoAndQualityTest {
         assertFalse(Camera2Controller.shouldUseRawForShotContext(isLogicalMultiCamera = true, activeZoomRatio = 0.5f, quickSnapEnabled = false))
         assertFalse(Camera2Controller.shouldUseRawForShotContext(isLogicalMultiCamera = true, activeZoomRatio = 1.0f, quickSnapEnabled = true))
     }
+
+    @Test
+    fun oppoFindX6ProHiddenPeriscopeUnlocksDigital75mmWithoutFakeRedDot() {
+        // Real OPPO PGEM10 ColorOS Camera2 diagnostic profile:
+        // Logical "0" reports zoom=[0.60..10.00], phys=[3:14.8mm, 2:22.9mm] (65mm periscope hidden).
+        val (nativeStops, classicStops, _) = Camera2Controller.buildAdaptiveFocalStopsPure(
+            minZ = 0.6f,
+            maxZ = 10.0f,
+            physicalLenses = listOf(
+                Camera2Controller.Companion.PhysicalLensSpec("3", 14.8f),
+                Camera2Controller.Companion.PhysicalLensSpec("2", 22.9f)
+            ),
+            manufacturer = "OPPO"
+        )
+
+        // Rule 1: Native stops must strictly reflect verified physical lenses (NO fake red dot!).
+        assertEquals(listOf(15, 23), nativeStops.map { it.mm })
+        assertTrue(nativeStops.all { it.isNativeOptical && it.openCameraId == null })
+
+        // Rule 1: Classic stops unlock 75mm (OEM-aligned >=3.0x, digital gray) for maxZ >= 6.0x flagships.
+        val tele75 = classicStops.firstOrNull { it.mm == 75 }
+        assertNotNull("Expected 75mm stop unlocked on high-zoom ColorOS flagship: $classicStops", tele75)
+        assertFalse("Hidden-telephoto 75mm stop must NOT fake a native optical red dot", tele75!!.isNativeOptical)
+        assertTrue("75mm zoom ratio must be >= 3.0x so OEM HAL can route to 3x lens if supported (was ${tele75.zoomRatio})", tele75.zoomRatio >= 3.0f)
+        assertEquals(null, tele75.openCameraId)
+    }
+
+    @Test
+    fun budgetSingleRearPhoneDoesNotUnlockDigital75mm() {
+        val (_, classicStops, _) = Camera2Controller.buildAdaptiveFocalStopsPure(
+            minZ = 1.0f,
+            maxZ = 4.0f,
+            physicalLenses = listOf(Camera2Controller.Companion.PhysicalLensSpec("0", 24.0f)),
+            manufacturer = "Redmi"
+        )
+        assertFalse("Budget 4x-cap phone without optical tele must NOT show 75mm: $classicStops", classicStops.any { it.mm >= 75 })
+    }
+
+    @Test
+    fun standaloneTopLevelTelephotoEmitsOpenCameraIdAndNativeRedDot() {
+        // Sony Xperia / standalone top-level telephoto exposed in cameraIdList ("2": 85mm) outside logical "0"
+        val (nativeStops, classicStops, _) = Camera2Controller.buildAdaptiveFocalStopsPure(
+            minZ = 1.0f,
+            maxZ = 12.0f,
+            physicalLenses = listOf(
+                Camera2Controller.Companion.PhysicalLensSpec("0", 24.0f, isStandaloneTopLevel = false),
+                Camera2Controller.Companion.PhysicalLensSpec("2", 85.0f, isStandaloneTopLevel = true)
+            ),
+            manufacturer = "Sony"
+        )
+
+        val nativeTele = nativeStops.firstOrNull { it.mm == 85 }
+        assertNotNull("Standalone top-level 85mm tele must appear in nativeStops: $nativeStops", nativeTele)
+        assertEquals("2", nativeTele!!.openCameraId)
+        assertEquals(1.0f, nativeTele.zoomRatio, 0.001f)
+        assertTrue(nativeTele.isNativeOptical)
+
+        val classicTele = classicStops.firstOrNull { it.mm == 85 }
+        assertNotNull("Standalone top-level 85mm tele must appear in classicStops: $classicStops", classicTele)
+        assertEquals("2", classicTele!!.openCameraId)
+        assertEquals(1.0f, classicTele.zoomRatio, 0.001f)
+        assertTrue(classicTele.isNativeOptical)
+    }
+
+    @Test
+    fun vivoX200Ultra35mmMainAnd85mmTelePreservesTrueEquivalentFocalLengths() {
+        val (nativeStops, _, _) = Camera2Controller.buildAdaptiveFocalStopsPure(
+            minZ = 0.5f,
+            maxZ = 10.0f,
+            physicalLenses = listOf(
+                Camera2Controller.Companion.PhysicalLensSpec("uw", 14.0f),
+                Camera2Controller.Companion.PhysicalLensSpec("main", 35.0f),
+                Camera2Controller.Companion.PhysicalLensSpec("tele", 85.0f)
+            ),
+            manufacturer = "vivo"
+        )
+        val main = nativeStops.firstOrNull { it.lensTag == "1×" }
+        val tele = nativeStops.firstOrNull { it.mm >= 80 }
+        assertNotNull("Expected 35mm 1x main lens in $nativeStops", main)
+        assertEquals(35, main!!.mm)
+        assertNotNull("Expected 85mm optical tele in $nativeStops", tele)
+        assertTrue("vivo 85mm tele must be native optical", tele!!.isNativeOptical)
+        assertTrue("vivo 85mm / 35mm optical ratio should be ~2.4x (was ${tele.zoomRatio})", tele.zoomRatio in 2.3f..3.0f)
+    }
 }

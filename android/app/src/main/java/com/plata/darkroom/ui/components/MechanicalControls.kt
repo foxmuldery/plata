@@ -1360,6 +1360,56 @@ fun SteelEaselFrame(
     }
 }
 
+internal object VernierDragMath {
+    /**
+     * Accumulates unquantized pointer delta in value space so 120Hz/240Hz micro-deltas
+     * are never swallowed by rounding or center-zero magnetic detents.
+     */
+    fun accumulateRaw(
+        raw: Float,
+        deltaPx: Float,
+        usableSpanPx: Float,
+        valueRange: Float,
+        minVal: Float,
+        maxVal: Float
+    ): Float {
+        if (!raw.isFinite() || !deltaPx.isFinite()) return raw.coerceIn(minVal, maxVal)
+        val safeSpan = usableSpanPx.coerceAtLeast(1f)
+        return (raw + (deltaPx / safeSpan) * valueRange).coerceIn(minVal, maxVal)
+    }
+
+    /**
+     * Applies output-only center-zero magnetic snap and 0.1 quantization without mutating
+     * the caller's underlying unquantized drag accumulator.
+     */
+    fun quantizeWithZeroSnap(
+        raw: Float,
+        minVal: Float,
+        maxVal: Float,
+        zeroSnapBand: Float,
+        stepsPerUnit: Float = 10f
+    ): Float {
+        val clamped = raw.coerceIn(minVal, maxVal)
+        if (abs(clamped) <= zeroSnapBand) return 0f
+        return (clamped * stepsPerUnit).roundToInt() / stepsPerUnit
+    }
+
+    /**
+     * Maps a direct touch X coordinate along the slider track into `[minVal, maxVal]`.
+     */
+    fun positionToRaw(
+        touchX: Float,
+        thumbWidthPx: Float,
+        trackWidthPx: Float,
+        minVal: Float,
+        maxVal: Float
+    ): Float {
+        val usableW = (trackWidthPx - thumbWidthPx).coerceAtLeast(1f)
+        val fraction = ((touchX - thumbWidthPx * 0.5f) / usableW).coerceIn(0f, 1f)
+        return minVal + fraction * (maxVal - minVal)
+    }
+}
+
 @Composable
 fun KnurledVernierSlider(
     value: Float,
@@ -1370,12 +1420,16 @@ fun KnurledVernierSlider(
     var trackWidthPx by remember { mutableFloatStateOf(300f) }
     var lastTickIndex by remember { mutableIntStateOf((value * 2f).roundToInt()) }
     var wasAtZero by remember { mutableStateOf(abs(value) < 0.05f) }
+    var draggingValue by remember { mutableStateOf<Float?>(null) }
     val latestValue by rememberUpdatedState(value)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val viewConfig = LocalViewConfiguration.current
+    val displayValue = draggingValue ?: value
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth()) {
             (-5..5).forEach { num ->
-                val isNear = value.roundToInt() == num
+                val isNear = displayValue.roundToInt() == num
                 Text(
                     text = if (num > 0) "+$num" else "$num",
                     color = when {
@@ -1418,40 +1472,120 @@ fun KnurledVernierSlider(
         }
 
         val thumbW = 48.dp
+        val density = LocalDensity.current
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(40.dp)
                 .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .pointerInput(Unit) {
-                    detectTapGestures(
-                        onDoubleTap = {
-                            audio.playVernierZero()
-                            onValueChange(0f)
+                    var lastTapUpMs = 0L
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val pointerId = down.id
+                        val thumbPx = thumbW.toPx()
+                        val slop = viewConfig.touchSlop
+                        var prevX = down.position.x
+                        var totalAbsDx = 0f
+                        var totalAbsDy = 0f
+                        var moved = false
+                        var rawValue = latestValue.coerceIn(-5f, 5f)
+                        var lastEmitted = latestValue
+                        wasAtZero = abs(lastEmitted) < 0.05f
+                        lastTickIndex = (lastEmitted * 2f).roundToInt()
+
+                        fun emitQuantized(raw: Float) {
+                            val snapped = VernierDragMath.quantizeWithZeroSnap(
+                                raw = raw,
+                                minVal = -5f,
+                                maxVal = 5f,
+                                zeroSnapBand = 0.14f,
+                                stepsPerUnit = 10f
+                            )
+                            draggingValue = snapped
+                            if (snapped == 0f) {
+                                if (!wasAtZero) {
+                                    wasAtZero = true
+                                    lastTickIndex = 0
+                                    audio.playVernierZero()
+                                }
+                            } else {
+                                wasAtZero = false
+                                val tick = (snapped * 2f).roundToInt()
+                                if (tick != lastTickIndex) {
+                                    lastTickIndex = tick
+                                    audio.playDetentTick()
+                                }
+                            }
+                            if (snapped != lastEmitted) {
+                                lastEmitted = snapped
+                                latestOnValueChange(snapped)
+                            }
                         }
-                    )
-                }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures { change, dragAmount ->
-                        change.consume()
-                        val usableW = (trackWidthPx - thumbW.toPx()).coerceAtLeast(1f)
-                        var next = (latestValue + (dragAmount / usableW) * 10f).coerceIn(-5f, 5f)
-                        if (abs(next) <= 0.16f) {
-                            next = 0f
-                            if (!wasAtZero) {
+
+                        var upUptimeMs = down.uptimeMillis
+                        var upX = down.position.x
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+                                if (!change.pressed) {
+                                    upUptimeMs = change.uptimeMillis
+                                    upX = change.position.x
+                                    change.consume()
+                                    break
+                                }
+                                val dx = change.position.x - prevX
+                                val dy = change.position.y - down.position.y
+                                prevX = change.position.x
+                                totalAbsDx += abs(dx)
+                                totalAbsDy = maxOf(totalAbsDy, abs(dy))
+                                change.consume()
+                                if (!moved && totalAbsDx > slop * 0.35f) {
+                                    moved = true
+                                    draggingValue = lastEmitted
+                                }
+                                if (moved && dx != 0f) {
+                                    val usableW = (trackWidthPx - thumbPx).coerceAtLeast(1f)
+                                    rawValue = VernierDragMath.accumulateRaw(
+                                        raw = rawValue,
+                                        deltaPx = dx,
+                                        usableSpanPx = usableW,
+                                        valueRange = 10f,
+                                        minVal = -5f,
+                                        maxVal = 5f
+                                    )
+                                    emitQuantized(rawValue)
+                                }
+                            }
+                        } finally {
+                            draggingValue = null
+                        }
+
+                        if (!moved && totalAbsDx <= slop && totalAbsDy <= slop) {
+                            val isDoubleTap = (upUptimeMs - lastTapUpMs) in 1L..viewConfig.doubleTapTimeoutMillis
+                            if (isDoubleTap) {
+                                lastTapUpMs = 0L
                                 wasAtZero = true
                                 lastTickIndex = 0
                                 audio.playVernierZero()
-                            }
-                        } else {
-                            wasAtZero = false
-                            val tick = (next * 2f).roundToInt()
-                            if (tick != lastTickIndex) {
-                                lastTickIndex = tick
-                                audio.playDetentTick()
+                                latestOnValueChange(0f)
+                            } else {
+                                lastTapUpMs = upUptimeMs
+                                val tappedRaw = VernierDragMath.positionToRaw(
+                                    touchX = upX,
+                                    thumbWidthPx = thumbPx,
+                                    trackWidthPx = trackWidthPx,
+                                    minVal = -5f,
+                                    maxVal = 5f
+                                )
+                                emitQuantized(tappedRaw)
+                                draggingValue = null
                             }
                         }
-                        onValueChange((next * 10f).roundToInt() / 10f)
                     }
                 },
             contentAlignment = Alignment.CenterStart
@@ -1464,7 +1598,7 @@ fun KnurledVernierSlider(
                     .cncRecessedWell(cornerRadius = 5.5.dp)
             )
             // Center crimson zero notch mark inside channel
-            val isZero = abs(value) < 0.05f
+            val isZero = abs(displayValue) < 0.05f
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -1473,51 +1607,48 @@ fun KnurledVernierSlider(
                     .background(PlataMaterialColors.CrimsonAccent.copy(alpha = if (isZero) 1.0f else 0.72f))
             )
 
-            // 1:1 iOS 3D Sculpted Curved Silver Thumb Cap with Diamond-Knurled Center Grip
-            val norm = ((value + 5f) / 10f).coerceIn(0f, 1f)
+            // 1:1 iOS 3D Sculpted Curved Silver Thumb Cap positioned via GPU translationX (zero layout remeasure!)
+            val thumbPx = with(density) { thumbW.toPx() }
+            val norm = ((displayValue + 5f) / 10f).coerceIn(0f, 1f)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .graphicsLayer {
+                        val usableW = (trackWidthPx - thumbPx).coerceAtLeast(0f)
+                        translationX = norm * usableW
+                    }
+                    .width(thumbW)
+                    .height(24.dp)
+                    .shadow(4.dp, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(
+                        width = 0.9.dp,
+                        color = if (isZero) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(12.dp)
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (norm > 0.001f) Spacer(modifier = Modifier.weight(norm))
-                Row(
+                // Left curved satin-silver shoulder
+                Box(
                     modifier = Modifier
-                        .width(thumbW)
-                        .height(24.dp)
-                        .shadow(4.dp, RoundedCornerShape(12.dp))
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(
-                            width = 0.9.dp,
-                            color = if (isZero) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.65f),
-                            shape = RoundedCornerShape(12.dp)
-                        ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Left curved satin-silver shoulder
-                    Box(
-                        modifier = Modifier
-                            .width(11.dp)
-                            .fillMaxHeight()
-                            .background(Brush.verticalGradient(listOf(Color(0xFFEBECEE), Color(0xFF94969E))))
-                    )
-                    // Center diamond-knurled machined steel grip
-                    DiamondKnurledRoller(
-                        scrollOffset = value * 12f,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .border(0.6.dp, Color.Black.copy(alpha = 0.45f))
-                    )
-                    // Right curved satin-silver shoulder
-                    Box(
-                        modifier = Modifier
-                            .width(11.dp)
-                            .fillMaxHeight()
-                            .background(Brush.verticalGradient(listOf(Color(0xFFE0E2E6), Color(0xFF85878F))))
-                    )
-                }
-                val rightFrac = 1f - norm
-                if (rightFrac > 0.001f) Spacer(modifier = Modifier.weight(rightFrac))
+                        .width(11.dp)
+                        .fillMaxHeight()
+                        .background(Brush.verticalGradient(listOf(Color(0xFFEBECEE), Color(0xFF94969E))))
+                )
+                // Center diamond-knurled machined steel grip
+                DiamondKnurledRoller(
+                    scrollOffset = displayValue * 12f,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .border(0.6.dp, Color.Black.copy(alpha = 0.45f))
+                )
+                // Right curved satin-silver shoulder
+                Box(
+                    modifier = Modifier
+                        .width(11.dp)
+                        .fillMaxHeight()
+                        .background(Brush.verticalGradient(listOf(Color(0xFFE0E2E6), Color(0xFF85878F))))
+                )
             }
         }
     }

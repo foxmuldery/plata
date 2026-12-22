@@ -321,4 +321,62 @@ static NSError *PlataMakeExceptionError(NSException *exception) {
     return succeeded;
 }
 
++ (BOOL)setVideoRotationAngle:(CGFloat)angle
+                 onConnection:(AVCaptureConnection *)connection
+                        error:(NSError * _Nullable * _Nullable)error {
+    @try {
+        if ([connection isVideoRotationAngleSupported:angle] && connection.videoRotationAngle != angle) {
+            connection.videoRotationAngle = angle;
+        }
+        return YES;
+    } @catch (NSException *exception) {
+        if (error != NULL) {
+            *error = PlataMakeExceptionError(exception);
+        }
+        return NO;
+    }
+}
+
++ (BOOL)setVideoMirrored:(BOOL)mirrored
+            onConnection:(AVCaptureConnection *)connection
+                   error:(NSError * _Nullable * _Nullable)error {
+    @try {
+        if (connection.isVideoMirroringSupported) {
+            connection.automaticallyAdjustsVideoMirroring = NO;
+            connection.videoMirrored = mirrored;
+        }
+        return YES;
+    } @catch (NSException *exception) {
+        if (error != NULL) {
+            *error = PlataMakeExceptionError(exception);
+        }
+        return NO;
+    }
+}
+
++ (BOOL)configurePhotoSettings:(AVCapturePhotoSettings *)settings
+         qualityPrioritization:(AVCapturePhotoQualityPrioritization)prioritization
+                    applyFlash:(BOOL)applyFlash
+                     flashMode:(AVCaptureFlashMode)flashMode
+          suppressShutterSound:(BOOL)suppressShutterSound
+                         error:(NSError * _Nullable * _Nullable)error {
+    @try {
+        settings.photoQualityPrioritization = prioritization;
+        if (applyFlash) {
+            settings.flashMode = flashMode;
+        }
+        if (@available(iOS 18.0, *)) {
+            if (suppressShutterSound) {
+                settings.shutterSoundSuppressionEnabled = YES;
+            }
+        }
+        return YES;
+    } @catch (NSException *exception) {
+        if (error != NULL) {
+            *error = PlataMakeExceptionError(exception);
+        }
+        return NO;
+    }
+}
+
 @end

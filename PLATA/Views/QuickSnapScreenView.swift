@@ -287,7 +287,7 @@ struct QuickSnapScreenView: View {
 
             // Classic 35mm optical viewfinder proportions: exact 2:3 portrait (outer 312:452) / exact 3:2 landscape (outer 444:320).
             let lowerDeckTarget = landscape
-                ? shutterSize + railHeight + 16
+                ? max(shutterSize + railHeight + 16, shutterPad + railHeight + 4)
                 : shutterSize + railHeight + 48
             let maxFinderHeight = max(120, g.size.height - topOffset - shoulderRowHeight - shoulderToFinder - lowerDeckTarget - bottomCleanMargin)
             let bezelAspect: CGFloat = landscape ? 1.387967 : 0.690162

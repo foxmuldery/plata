@@ -376,7 +376,8 @@ object PlataOffscreenExporter {
                     EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                     if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, eglSurface)
                     if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, eglContext)
-                    EGL14.eglTerminate(display)
+                    // Never call EGL14.eglTerminate() on the process-shared EGL_DEFAULT_DISPLAY:
+                    // destroying the shared display tears down live GLSurfaceView contexts on rotation!
                 }
                 EGL14.eglReleaseThread()
             }

@@ -105,6 +105,25 @@ FOUNDATION_EXPORT NSErrorDomain const PlataObjCExceptionErrorDomain;
                   error:(NSError * _Nullable * _Nullable)error
     API_AVAILABLE(ios(18.0));
 
+/// Safely sets `AVCaptureConnection.videoRotationAngle` inside `@try / @catch`.
++ (BOOL)setVideoRotationAngle:(CGFloat)angle
+                 onConnection:(AVCaptureConnection *)connection
+                        error:(NSError * _Nullable * _Nullable)error;
+
+/// Safely disables `automaticallyAdjustsVideoMirroring` and sets `isVideoMirrored` inside `@try / @catch`.
++ (BOOL)setVideoMirrored:(BOOL)mirrored
+            onConnection:(AVCaptureConnection *)connection
+                   error:(NSError * _Nullable * _Nullable)error;
+
+/// Safely mutates `AVCapturePhotoSettings` prioritization, flash mode, and iOS 18+ shutter-sound
+/// suppression inside pure Objective-C `@try / @catch`.
++ (BOOL)configurePhotoSettings:(AVCapturePhotoSettings *)settings
+         qualityPrioritization:(AVCapturePhotoQualityPrioritization)prioritization
+                    applyFlash:(BOOL)applyFlash
+                     flashMode:(AVCaptureFlashMode)flashMode
+          suppressShutterSound:(BOOL)suppressShutterSound
+                         error:(NSError * _Nullable * _Nullable)error;
+
 @end
 
 NS_ASSUME_NONNULL_END

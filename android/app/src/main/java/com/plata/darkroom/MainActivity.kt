@@ -916,7 +916,7 @@ private fun PlataAppRoot(
 
     LaunchedEffect(activeFocalStop, showQuickSnap, quickSnapFocal, quickSnapRearStops) {
         if (showQuickSnap) applyQuickSnapFocal(quickSnapFocal)
-        else cameraController.updateZoomRatio(activeFocalStop.zoomRatio)
+        else cameraController.updateFocalStop(activeFocalStop)
     }
 
     fun openQuickSnap() {

@@ -409,7 +409,7 @@ internal fun QuickSnapScreen(
         val statusTopDp = with(densityLocal) { statusBarTopPx.toDp() }
         val usableHeight = (maxHeight - statusTopDp).coerceAtLeast(320.dp)
         val lowerDeckTarget = if (landscape) {
-            shutterDiameter + railHeight + 16.dp
+            maxOf(shutterDiameter + railHeight + 16.dp, shutterCanvasSize + railHeight + 4.dp)
         } else {
             shutterDiameter + railHeight + 48.dp
         }

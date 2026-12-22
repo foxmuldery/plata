@@ -3517,4 +3517,34 @@ extension PlataEngineTests {
         XCTAssertEqual(manager.currentISO, 320)
         XCTAssertEqual(manager.shutterLabel, "1/60s")
     }
+
+    func testObjCExceptionGuardConfiguresPhotoSettingsAndBridgesExceptions() throws {
+        let settings = AVCapturePhotoSettings()
+        try PlataObjCExceptionGuard.configurePhotoSettings(
+            settings,
+            qualityPrioritization: .balanced,
+            applyFlash: false,
+            flashMode: .off,
+            suppressShutterSound: false
+        )
+        XCTAssertEqual(settings.photoQualityPrioritization, .balanced)
+
+        // Verify pure ObjC @try/@catch bridges NSException to NSError without unwinding Swift frames.
+        var committed = false
+        do {
+            try PlataObjCExceptionGuard.performTransaction(
+                begin: {},
+                body: {
+                    NSException(name: .invalidArgumentException, reason: "synthetic hardware guard check", userInfo: nil).raise()
+                },
+                commit: {
+                    committed = true
+                }
+            )
+            XCTFail("Expected bridged NSError from synthetic NSException")
+        } catch let err as NSError {
+            XCTAssertTrue(committed, "Transaction commit must run in @finally even when body raises NSException")
+            XCTAssertEqual(err.domain, PlataObjCExceptionErrorDomain)
+        }
+    }
 }

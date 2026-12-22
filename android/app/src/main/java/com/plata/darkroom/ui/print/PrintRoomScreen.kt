@@ -2482,6 +2482,7 @@ private fun StraightenVernierBar(
     val latestDeg by rememberUpdatedState(degrees)
     val latestOnChange by rememberUpdatedState(onChange)
     val latestOnFinished by rememberUpdatedState(onFinished)
+    val viewConfig = androidx.compose.ui.platform.LocalViewConfiguration.current
     var lastTick by remember { mutableIntStateOf(degrees.roundToInt()) }
     var barWidthPx by remember { mutableFloatStateOf(240f) }
 
@@ -2493,27 +2494,78 @@ private fun StraightenVernierBar(
             .border(0.6.dp, warmIvory.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
             .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(100f) }
             .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = {
-                    audio.playSwitchSnap()
-                    latestOnChange(0f)
-                    latestOnFinished()
-                })
-            }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragEnd = { latestOnFinished() },
-                    onDragCancel = { latestOnFinished() }
-                ) { change, dragAmount ->
-                    change.consume()
-                    val pxPerDeg = barWidthPx / 26f
-                    var raw = (latestDeg - dragAmount / pxPerDeg).coerceIn(-15f, 15f)
-                    if (abs(raw) < 0.45f) raw = 0f
-                    val snapped = (raw * 10f).roundToInt() / 10f
-                    latestOnChange(snapped)
-                    val ti = snapped.roundToInt()
-                    if (ti != lastTick) {
-                        lastTick = ti
-                        audio.playFilterClick()
+                var lastTapUpMs = 0L
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val pointerId = down.id
+                    val slop = viewConfig.touchSlop
+                    var prevX = down.position.x
+                    var totalAbsDx = 0f
+                    var moved = false
+                    var rawDeg = latestDeg.coerceIn(-15f, 15f)
+                    var lastEmitted = latestDeg
+                    lastTick = lastEmitted.roundToInt()
+                    var upMs = down.uptimeMillis
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+                            if (!change.pressed) {
+                                upMs = change.uptimeMillis
+                                change.consume()
+                                break
+                            }
+                            val dx = change.position.x - prevX
+                            prevX = change.position.x
+                            totalAbsDx += abs(dx)
+                            change.consume()
+                            if (!moved && totalAbsDx > slop * 0.35f) moved = true
+                            if (moved && dx != 0f) {
+                                rawDeg = com.plata.darkroom.ui.components.VernierDragMath.accumulateRaw(
+                                    raw = rawDeg,
+                                    deltaPx = -dx,
+                                    usableSpanPx = barWidthPx,
+                                    valueRange = 26f,
+                                    minVal = -15f,
+                                    maxVal = 15f
+                                )
+                                val snapped = com.plata.darkroom.ui.components.VernierDragMath.quantizeWithZeroSnap(
+                                    raw = rawDeg,
+                                    minVal = -15f,
+                                    maxVal = 15f,
+                                    zeroSnapBand = 0.40f,
+                                    stepsPerUnit = 10f
+                                )
+                                if (snapped != lastEmitted) {
+                                    lastEmitted = snapped
+                                    latestOnChange(snapped)
+                                    val ti = snapped.roundToInt()
+                                    if (ti != lastTick) {
+                                        lastTick = ti
+                                        audio.playFilterClick()
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        if (moved) latestOnFinished()
+                    }
+
+                    if (!moved && totalAbsDx <= slop) {
+                        val isDoubleTap = (upMs - lastTapUpMs) in 1L..viewConfig.doubleTapTimeoutMillis
+                        if (isDoubleTap) {
+                            lastTapUpMs = 0L
+                            lastTick = 0
+                            audio.playSwitchSnap()
+                            latestOnChange(0f)
+                            latestOnFinished()
+                        } else {
+                            lastTapUpMs = upMs
+                        }
                     }
                 }
             }

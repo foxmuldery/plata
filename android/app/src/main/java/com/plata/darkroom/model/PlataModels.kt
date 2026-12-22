@@ -433,7 +433,12 @@ data class AdaptiveFocalStop(
     val mm: Int,
     val zoomRatio: Float,
     val lensTag: String,
-    val isNativeOptical: Boolean
+    val isNativeOptical: Boolean,
+    /**
+     * Optional standalone top-level Camera2 ID (e.g. Sony Xperia standalone telephoto or OEM
+     * standalone ultrawide exposed outside logical `"0"`). Null means drive logical rear `"0"`.
+     */
+    val openCameraId: String? = null
 ) {
     val shortLabel: String get() = "$mm"
     val fullLabel: String get() = "${mm}mm"
