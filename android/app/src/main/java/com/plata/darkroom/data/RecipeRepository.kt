@@ -278,6 +278,32 @@ class RecipeRepository(context: Context) {
         prefs.edit().putString(KEY_PRINT_ARTIST_NOTE, note.take(42)).apply()
     }
 
+    fun loadCameraAspectRatio(): com.plata.darkroom.model.EaselAspectRatio {
+        val raw = prefs.getString(KEY_CAMERA_ASPECT_RATIO, null)
+        return com.plata.darkroom.model.EaselAspectRatio.entries.firstOrNull { it.name == raw }
+            ?: com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4
+    }
+    fun setCameraAspectRatio(ratio: com.plata.darkroom.model.EaselAspectRatio) {
+        prefs.edit().putString(KEY_CAMERA_ASPECT_RATIO, ratio.name).apply()
+    }
+
+    fun loadCameraMeterOverlay(): com.plata.darkroom.model.ViewfinderMeterOverlay {
+        val raw = prefs.getString(KEY_CAMERA_METER_OVERLAY, null)
+        return com.plata.darkroom.model.ViewfinderMeterOverlay.entries.firstOrNull { it.name == raw }
+            ?: com.plata.darkroom.model.ViewfinderMeterOverlay.OFF
+    }
+    fun setCameraMeterOverlay(overlay: com.plata.darkroom.model.ViewfinderMeterOverlay) {
+        prefs.edit().putString(KEY_CAMERA_METER_OVERLAY, overlay.name).apply()
+    }
+
+    fun loadCameraOpticalFilter(): com.plata.darkroom.model.OpticalColorFilter? {
+        val raw = prefs.getString(KEY_CAMERA_OPTICAL_FILTER, null) ?: return null
+        return com.plata.darkroom.model.OpticalColorFilter.entries.firstOrNull { it.name == raw }
+    }
+    fun setCameraOpticalFilter(filter: com.plata.darkroom.model.OpticalColorFilter) {
+        prefs.edit().putString(KEY_CAMERA_OPTICAL_FILTER, filter.name).apply()
+    }
+
     /** Opt-in automatic upload of previous error sessions. Default OFF for privacy compliance. */
     fun isAutoUploadDiagnosticsEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_UPLOAD_DIAG, false)
     fun setAutoUploadDiagnosticsEnabled(enabled: Boolean) {
@@ -792,6 +818,9 @@ class RecipeRepository(context: Context) {
         private const val KEY_PRINT_SHOW_SWATCHES = "ag47_print_show_swatches_v1"
         private const val KEY_PRINT_SHOW_BRAND_STAMP = "ag47_print_show_brand_stamp_v1"
         private const val KEY_PRINT_ARTIST_NOTE = "ag47_print_artist_note_v1"
+        private const val KEY_CAMERA_ASPECT_RATIO = "ag47_camera_aspect_ratio_v1"
+        private const val KEY_CAMERA_METER_OVERLAY = "ag47_camera_meter_overlay_v1"
+        private const val KEY_CAMERA_OPTICAL_FILTER = "ag47_camera_optical_filter_v1"
         private const val KEY_AUTO_UPLOAD_DIAG = "auto_upload_diagnostics_enabled_v1"
         private const val KEY_APP_LANGUAGE = "app_language_v1"
         private const val KEY_TOTAL_PRINTS = "total_successful_prints_v1"

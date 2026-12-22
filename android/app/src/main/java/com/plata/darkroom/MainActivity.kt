@@ -349,20 +349,27 @@ private fun PlataAppRoot(
     var calibrationOverrides by remember { mutableStateOf(recipeRepo.loadCalibrationOverrides()) }
     val maxAutoGain = if (orthoSoftProtection) 12.0f else 1.0f
 
+    var meterOverlay by remember { mutableStateOf(recipeRepo.loadCameraMeterOverlay()) }
+
     var params by remember {
         mutableStateOf(
             DarkroomParams.fromRecipe(
                 recipe = selectedRecipe,
-                activeFilter = selectedRecipe.defaultFilter,
+                activeFilter = recipeRepo.loadCameraOpticalFilter() ?: selectedRecipe.defaultFilter,
+                aspectRatio = recipeRepo.loadCameraAspectRatio(),
                 grainSeed = Random.nextFloat() * 900f + 10f,
                 maxAutoGain = maxAutoGain,
                 useSpectralLUT = spectralEngineEnabled
             ).let { base ->
                 val savedMat = recipeRepo.loadSavedPrintMatStyle()
+                val withOverlay = base.copy(
+                    showHighlightZebra = (meterOverlay == ViewfinderMeterOverlay.ZEBRA),
+                    showZoneMap = (meterOverlay == ViewfinderMeterOverlay.ZONE_MAP)
+                )
                 when {
-                    launchScreenExtra == "print" -> base.copy(matStyle = PrintMatStyle.MUSEUM_MAT, paperBorder = true)
-                    savedMat != null -> base.copy(matStyle = savedMat, paperBorder = (savedMat != PrintMatStyle.FULL_BLEED))
-                    else -> base
+                    launchScreenExtra == "print" -> withOverlay.copy(matStyle = PrintMatStyle.MUSEUM_MAT, paperBorder = true)
+                    savedMat != null -> withOverlay.copy(matStyle = savedMat, paperBorder = (savedMat != PrintMatStyle.FULL_BLEED))
+                    else -> withOverlay
                 }
             }
         )
@@ -379,7 +386,6 @@ private fun PlataAppRoot(
     var isRawSensorSupported by remember { mutableStateOf(false) }
     var snapFocusMode by remember { mutableStateOf(SnapFocusMode.AF) }
     var framelineFocal by remember { mutableStateOf(FramelineFocal.MM28) }
-    var meterOverlay by remember { mutableStateOf(ViewfinderMeterOverlay.OFF) }
     var isAeLocked by remember { mutableStateOf(false) }
     var exportPreset by remember { mutableStateOf(recipeRepo.loadPrintExportPreset()) }
     var printCropTransform by remember { mutableStateOf(com.plata.darkroom.model.PrintCropTransform()) }
@@ -2420,6 +2426,7 @@ private fun PlataAppRoot(
                     onSelectRecipe = { recipe ->
                         selectedRecipe = recipe
                         recipeRepo.saveSelectedRecipeId(recipe.id)
+                        recipeRepo.setCameraOpticalFilter(recipe.defaultFilter)
                         params = DarkroomParams.fromRecipe(
                             recipe = recipe,
                             activeFilter = recipe.defaultFilter,
@@ -2431,6 +2438,7 @@ private fun PlataAppRoot(
                         ).copy(
                             matStyle = params.effectiveMatStyle,
                             showHighlightZebra = params.showHighlightZebra,
+                            showZoneMap = params.showZoneMap,
                             opticalApertureMode = opticalApertureMode,
                             opticalFocusX = params.opticalFocusX,
                             opticalFocusY = params.opticalFocusY
@@ -2439,17 +2447,20 @@ private fun PlataAppRoot(
                     },
                     onSelectFilter = { filter ->
                         params = params.copy(colorFilter = filter)
+                        recipeRepo.setCameraOpticalFilter(filter)
                         postBanner(PlataL10n.trf("滤色镜 · %@", appLanguage, PlataL10n.tr(filter.labelZh, appLanguage)))
                     },
                     onCycleFormat = {
                         val next = params.aspectRatio.nextForOrientation(isUiTrueLandscape)
                         params = params.copy(aspectRatio = next)
+                        recipeRepo.setCameraAspectRatio(next)
                         val displayLabel = next.orientedForLandscape(isUiTrueLandscape).label
                         postBanner(PlataL10n.trf("画幅 · %@", appLanguage, displayLabel))
                     },
                     onSelectFormat = { chosen ->
                         if (params.aspectRatio != chosen) {
                             params = params.copy(aspectRatio = chosen)
+                            recipeRepo.setCameraAspectRatio(chosen)
                             postBanner(PlataL10n.trf("画幅 · %@", appLanguage, chosen.label))
                         }
                     },
@@ -2465,7 +2476,7 @@ private fun PlataAppRoot(
                     },
                     onSelectAdaptiveFocalStop = { nextStop ->
                         activeFocalStop = nextStop
-                        cameraController.updateZoomRatio(nextStop.zoomRatio)
+                        cameraController.updateFocalStop(nextStop)
                         diagnostics.log("Camera", "Adaptive focal stop set to ${nextStop.fullLabel} (${nextStop.zoomRatio}x)")
                         postBanner(
                             if (nextStop.isNativeOptical) {
@@ -2522,6 +2533,7 @@ private fun PlataAppRoot(
                     onToggleZebra = {
                         val next = meterOverlay.next()
                         meterOverlay = next
+                        recipeRepo.setCameraMeterOverlay(next)
                         params = params.copy(
                             showHighlightZebra = (next == ViewfinderMeterOverlay.ZEBRA),
                             showZoneMap = (next == ViewfinderMeterOverlay.ZONE_MAP)

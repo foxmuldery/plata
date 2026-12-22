@@ -1636,6 +1636,9 @@ final class OpticalPreferences: ObservableObject {
     private let printShowSwatchesKey = "ag47_print_show_swatches_v1"
     private let printShowBrandStampKey = "ag47_print_show_brand_stamp_v1"
     private let printArtistNoteKey = "ag47_print_artist_note_v1"
+    private let cameraFormatKey = "ag47_camera_format_v1"
+    private let cameraMeterOverlayKey = "ag47_camera_meter_overlay_v1"
+    private let cameraOpticalFilterKey = "ag47_camera_optical_filter_v1"
 
     /// Hardware-tiered capture pipeline hardcoded strictly by device physical RAM.
     let hardwarePipelineTier: HardwarePipelineTier = HardwarePipelineTier.current
@@ -1768,6 +1771,31 @@ final class OpticalPreferences: ObservableObject {
         }
     }
 
+    /// Persistent camera viewfinder aspect format (3:4 / 2:3 / 1:1 / 16:9).
+    @Published var cameraFormat: EaselFormat {
+        didSet {
+            UserDefaults.standard.set(cameraFormat.rawValue, forKey: cameraFormatKey)
+        }
+    }
+
+    /// Persistent viewfinder meter/grid overlay (OFF / Zebra / Zone Map / etc.).
+    @Published var cameraMeterOverlay: ViewfinderMeterOverlay {
+        didSet {
+            UserDefaults.standard.set(cameraMeterOverlay.rawValue, forKey: cameraMeterOverlayKey)
+        }
+    }
+
+    /// Persistent optical color filter (`nil` before user explicitly selects one; defaults to active stock's filter).
+    @Published var cameraOpticalFilter: OpticalColorFilter? {
+        didSet {
+            if let f = cameraOpticalFilter {
+                UserDefaults.standard.set(f.rawValue, forKey: cameraOpticalFilterKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: cameraOpticalFilterKey)
+            }
+        }
+    }
+
     static let orientationModeDidChangeNotification = Notification.Name("PLATAOrientationModeDidChange")
 
     var activeMaxAutoGain: Float {
@@ -1857,6 +1885,24 @@ final class OpticalPreferences: ObservableObject {
             self.printShowBrandStamp = UserDefaults.standard.bool(forKey: printShowBrandStampKey)
         }
         self.printArtistNote = UserDefaults.standard.string(forKey: printArtistNoteKey) ?? ""
+        if let rawFmt = UserDefaults.standard.string(forKey: cameraFormatKey),
+           let parsedFmt = EaselFormat(rawValue: rawFmt) {
+            self.cameraFormat = parsedFmt
+        } else {
+            self.cameraFormat = .threeFour
+        }
+        if let rawOverlay = UserDefaults.standard.string(forKey: cameraMeterOverlayKey),
+           let parsedOverlay = ViewfinderMeterOverlay(rawValue: rawOverlay) {
+            self.cameraMeterOverlay = parsedOverlay
+        } else {
+            self.cameraMeterOverlay = .off
+        }
+        if let rawFilter = UserDefaults.standard.string(forKey: cameraOpticalFilterKey),
+           let parsedFilter = OpticalColorFilter(rawValue: rawFilter) {
+            self.cameraOpticalFilter = parsedFilter
+        } else {
+            self.cameraOpticalFilter = nil
+        }
     }
 }
 

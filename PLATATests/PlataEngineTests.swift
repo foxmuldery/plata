@@ -3580,4 +3580,25 @@ extension PlataEngineTests {
         XCTAssertEqual(UserDefaults.standard.object(forKey: "ag47_print_show_brand_stamp_v1") as? Bool, false)
         XCTAssertEqual(UserDefaults.standard.string(forKey: "ag47_print_artist_note_v1"), "FOXLAOY · 2026")
     }
+
+    @MainActor
+    func testCameraFormatOverlayAndFilterPreferencesPersistToUserDefaults() {
+        let prefs = OpticalPreferences.shared
+        let prevFmt = prefs.cameraFormat
+        let prevOverlay = prefs.cameraMeterOverlay
+        let prevFilter = prefs.cameraOpticalFilter
+        defer {
+            prefs.cameraFormat = prevFmt
+            prefs.cameraMeterOverlay = prevOverlay
+            prefs.cameraOpticalFilter = prevFilter
+        }
+
+        prefs.cameraFormat = .twoThree
+        prefs.cameraMeterOverlay = .zebra
+        prefs.cameraOpticalFilter = .y2
+
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "ag47_camera_format_v1"), EaselFormat.twoThree.rawValue)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "ag47_camera_meter_overlay_v1"), ViewfinderMeterOverlay.zebra.rawValue)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "ag47_camera_optical_filter_v1"), OpticalColorFilter.y2.rawValue)
+    }
 }

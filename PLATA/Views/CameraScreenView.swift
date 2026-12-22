@@ -43,12 +43,12 @@ struct CameraScreenView: View {
     @Namespace private var filterRingNS
 
     private nonisolated static let serialPrintQueue = DispatchQueue(label: "com.ag47.print.serial", qos: .userInitiated)
-    @State private var activeFilter: OpticalColorFilter = .off
-    @State private var activeFormat: EaselFormat = .threeFour
+    @State private var activeFilter: OpticalColorFilter = OpticalPreferences.shared.cameraOpticalFilter ?? .off
+    @State private var activeFormat: EaselFormat = OpticalPreferences.shared.cameraFormat
     @State private var framelineFocal: FramelineFocal = .mm28
     @State private var opticalFocusPoint: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
     @AppStorage("ag47_roll_frame_counter") private var rollFrameCounter: Int = 14
-    @State private var meterOverlay: ViewfinderMeterOverlay = .off
+    @State private var meterOverlay: ViewfinderMeterOverlay = OpticalPreferences.shared.cameraMeterOverlay
     @State private var selfTimerMode: SelfTimerMode = .off
     @State private var selfTimerRemaining: Int = 0
     @State private var selfTimerTask: Task<Void, Never>?
@@ -315,6 +315,21 @@ struct CameraScreenView: View {
             }
             .onChange(of: shouldRunHorizonMonitor) { _, _ in
                 syncHorizonMonitorState()
+            }
+            .onChange(of: activeFormat) { _, next in
+                if opticalPrefs.cameraFormat != next {
+                    opticalPrefs.cameraFormat = next
+                }
+            }
+            .onChange(of: meterOverlay) { _, next in
+                if opticalPrefs.cameraMeterOverlay != next {
+                    opticalPrefs.cameraMeterOverlay = next
+                }
+            }
+            .onChange(of: activeFilter) { _, next in
+                if opticalPrefs.cameraOpticalFilter != next {
+                    opticalPrefs.cameraOpticalFilter = next
+                }
             }
             .onChange(of: shutterRoute) { _, route in
                 if route == .blocked { cancelEditorLoad() }
