@@ -20,7 +20,7 @@ android {
         buildConfigField("String", "OTA_MANIFEST_PUBKEY_B64", "\"$otaPubKeyB64\"")
 
         val licenseApiBase = (System.getenv("AG47_LICENSE_API_BASE") ?: "https://license.foxlaoy.com").replace("\"", "").trim()
-        val licenseApiFallbacks = (System.getenv("AG47_LICENSE_API_FALLBACKS") ?: "").replace("\"", "").trim()
+        val licenseApiFallbacks = (System.getenv("AG47_LICENSE_API_FALLBACKS") ?: "https://license.foxlaoylab.cn").replace("\"", "").trim()
         buildConfigField("String", "LICENSE_API_BASE", "\"$licenseApiBase\"")
         buildConfigField("String", "LICENSE_API_FALLBACKS", "\"$licenseApiFallbacks\"")
 

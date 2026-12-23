@@ -106,7 +106,7 @@ class Ag47AndroidLicenseManager(context: Context) {
         fingerprintProvider = { cachedFingerprint },
         appVersion = BuildConfig.VERSION_NAME,
         baseUrl = BuildConfig.LICENSE_API_BASE,
-        fallbackUrls = BuildConfig.LICENSE_API_FALLBACKS
+        fallbackUrls = BuildConfig.LICENSE_API_FALLBACKS.ifBlank { Ag47LicenseCore.LICENSE_API_BACKUP }
     )
 
     fun fingerprint(): DeviceFingerprint = cachedFingerprint

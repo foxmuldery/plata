@@ -3,7 +3,14 @@ package com.plata.darkroom.license
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.Socket
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLSocketFactory
 
 /**
  * Abstract storage backend for persisted offline license certificates, clock guard watermark,
@@ -37,7 +44,7 @@ class Ag47LicenseClient(
     private val fingerprintProvider: () -> DeviceFingerprint,
     private val appVersion: String,
     private val baseUrl: String = Ag47LicenseCore.LICENSE_API_BASE,
-    private val fallbackUrls: String = "",
+    private val fallbackUrls: String = if (baseUrl == Ag47LicenseCore.LICENSE_API_BASE) Ag47LicenseCore.LICENSE_API_BACKUP else "",
     private val embeddedPublicKeyB64: String = Ag47LicenseCore.EMBEDDED_ED25519_PUBLIC_KEY_B64,
     private val expectedAppId: String = Ag47LicenseCore.APP_ID,
     private val connectTimeoutMs: Int = Ag47LicenseCore.DEFAULT_FAILOVER_TIMEOUT_MS,
@@ -140,7 +147,7 @@ class Ag47LicenseClient(
         )
 
         val resp = postJsonWithFailover("/api/v1/activate", bodyJson)
-            ?: return ActivateResult.Error("无法连接授权服务器，请检查网络后重试或联系客服协助。", httpStatus = null)
+            ?: return ActivateResult.Error("无法连接授权服务器。若当前连着 Wi-Fi，请临时切换手机 4G/5G 流量重试（激活仅需联网 1 秒），或联系客服协助。", httpStatus = null)
 
         val obj = MinimalJson.parseObject(resp.body)
         val serverError = obj?.string("error")?.takeIf { it.isNotBlank() }
@@ -253,7 +260,7 @@ class Ag47LicenseClient(
             )
         )
         val resp = postJsonWithFailover("/api/v1/unbind", bodyJson)
-            ?: return UnbindResult.Error("无法连接授权服务器（主备线路均不可达），请检查网络后重试。")
+            ?: return UnbindResult.Error("无法连接授权服务器。若当前连着 Wi-Fi，请临时切换手机 4G/5G 流量重试（仅需联网 1 秒）。")
 
         val obj = MinimalJson.parseObject(resp.body)
         val serverError = obj?.string("error")?.takeIf { it.isNotBlank() }
@@ -417,14 +424,52 @@ class Ag47LicenseClient(
     }
 
     private fun postJsonSingle(candidateBase: String, path: String, jsonBody: String): HttpResp? {
+        val cleanBase = candidateBase.trimEnd('/')
+        val primaryBudgetMs = if (connectTimeoutMs > 6_000) (connectTimeoutMs * 55) / 100 else connectTimeoutMs
+        val primary = postJsonOnce(cleanBase, path, jsonBody, primaryBudgetMs, readTimeoutMs, pinnedIpv4 = null)
+        if (primary != null) return primary
+
+        // Domestic China Wi-Fi routers frequently blackhole IPv6 (2606:4700::) or drop a single
+        // Cloudflare Anycast IP. Retry over explicit IPv4 while preserving TLS SNI & hostname check.
+        if (!cleanBase.startsWith("https://", ignoreCase = true)) return null
+        val host = runCatching { URL(cleanBase).host }.getOrNull().orEmpty()
+        if (host.isEmpty() || isLiteralIp(host)) return null
+        val ipv4Candidates = runCatching {
+            InetAddress.getAllByName(host).filterIsInstance<Inet4Address>().take(2)
+        }.getOrDefault(emptyList())
+        if (ipv4Candidates.isEmpty()) return null
+
+        val fallbackBudgetMs = maxOf(3_000, connectTimeoutMs / 2)
+        for (addr in ipv4Candidates) {
+            val retry = postJsonOnce(cleanBase, path, jsonBody, fallbackBudgetMs, fallbackBudgetMs, pinnedIpv4 = addr)
+            if (retry != null) return retry
+        }
+        return null
+    }
+
+    private fun postJsonOnce(
+        cleanBase: String,
+        path: String,
+        jsonBody: String,
+        connTimeoutMs: Int,
+        rdTimeoutMs: Int,
+        pinnedIpv4: Inet4Address?
+    ): HttpResp? {
         var conn: HttpURLConnection? = null
         return try {
-            val cleanBase = candidateBase.trimEnd('/')
             val url = URL("$cleanBase$path")
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (if (pinnedIpv4 != null) url.openConnection(Proxy.NO_PROXY) else url.openConnection()) as HttpURLConnection
+            if (pinnedIpv4 != null && conn is HttpsURLConnection) {
+                conn.sslSocketFactory = Ipv4PinningSslSocketFactory(
+                    delegate = HttpsURLConnection.getDefaultSSLSocketFactory(),
+                    pinnedIpv4 = pinnedIpv4,
+                    connectTimeoutMs = connTimeoutMs
+                )
+            }
+            conn.apply {
                 requestMethod = "POST"
-                connectTimeout = connectTimeoutMs
-                readTimeout = readTimeoutMs
+                connectTimeout = connTimeoutMs
+                readTimeout = rdTimeoutMs
                 doOutput = true
                 useCaches = false
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -445,6 +490,43 @@ class Ag47LicenseClient(
             null
         } finally {
             conn?.disconnect()
+        }
+    }
+
+    private fun isLiteralIp(host: String): Boolean =
+        host.contains(':') || host.all { it.isDigit() || it == '.' }
+
+    private class Ipv4PinningSslSocketFactory(
+        private val delegate: SSLSocketFactory,
+        private val pinnedIpv4: Inet4Address,
+        private val connectTimeoutMs: Int
+    ) : SSLSocketFactory() {
+        override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
+        override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
+
+        override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket =
+            delegate.createSocket(s, host, port, autoClose)
+
+        override fun createSocket(host: String, port: Int): Socket = connectPinned(host, port)
+
+        override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+            connectPinned(host, port)
+
+        override fun createSocket(host: InetAddress, port: Int): Socket =
+            connectPinned(host.hostName, port)
+
+        override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+            connectPinned(address.hostName, port)
+
+        private fun connectPinned(sniHost: String, port: Int): Socket {
+            val tcp = Socket()
+            try {
+                tcp.connect(InetSocketAddress(pinnedIpv4, port), connectTimeoutMs)
+                return delegate.createSocket(tcp, sniHost, port, true)
+            } catch (e: Exception) {
+                runCatching { tcp.close() }
+                throw e
+            }
         }
     }
 

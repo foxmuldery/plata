@@ -878,4 +878,39 @@ class Ag47LicenseTest {
             }
         }
     }
+
+    @Test
+    fun defaultBackupEndpointTimeoutAndWifiFallbackErrorGuidance() {
+        assertEquals("https://license.foxlaoylab.cn", Ag47LicenseCore.LICENSE_API_BACKUP)
+        assertEquals(10_000, Ag47LicenseCore.DEFAULT_FAILOVER_TIMEOUT_MS)
+
+        val fp = DeviceFingerprint(
+            fpParts = listOf("p0", "p1", "p2"),
+            fpHash = "a1b2c3d4e5f607081122334455667788",
+            deviceName = "Pixel 9 Pro",
+            platform = "Android"
+        )
+        val prodClient = Ag47LicenseClient(
+            store = InMemoryLicenseStore(),
+            fingerprintProvider = { fp },
+            appVersion = "2.9.30"
+        )
+        assertEquals(
+            listOf("https://license.foxlaoy.com", "https://license.foxlaoylab.cn"),
+            prodClient.apiCandidates
+        )
+
+        val offlineClient = Ag47LicenseClient(
+            store = InMemoryLicenseStore(),
+            fingerprintProvider = { fp },
+            appVersion = "2.9.30",
+            baseUrl = "http://127.0.0.1:1",
+            connectTimeoutMs = 300,
+            readTimeoutMs = 300
+        )
+        val res = offlineClient.activate(makeValidCode("AG47W1F1TEST1234"), nowEpochSec = 1_800_000_000L)
+        assertTrue(res is ActivateResult.Error)
+        val msg = (res as ActivateResult.Error).error
+        assertTrue("Network error must guide users to try 4G/5G on restricted Wi-Fi: $msg", msg.contains("4G/5G"))
+    }
 }

@@ -17,6 +17,7 @@ object Ag47LicenseCore {
 
     const val APP_ID: String = "ag47"
     const val LICENSE_API_BASE: String = "https://license.foxlaoy.com"
+    const val LICENSE_API_BACKUP: String = "https://license.foxlaoylab.cn"
     const val OFFICIAL_BUY_URL: String = "https://ag47.foxlaoy.com/buy"
     const val OFFICIAL_REDEEM_URL: String = "https://ag47.foxlaoy.com/#redeem"
 
@@ -32,7 +33,7 @@ object Ag47LicenseCore {
     const val OFFLINE_ANY_MAX_DURATION_SECS: Long = 31L * 86400L
     const val FP_PREFIX_MARKER: String = "FP_PREFIX:"
     const val OFFLINE_ANY_MARKER: String = "OFFLINE_ANY"
-    const val DEFAULT_FAILOVER_TIMEOUT_MS: Int = 6_000
+    const val DEFAULT_FAILOVER_TIMEOUT_MS: Int = 10_000
     private val OFFLINE_RESCUE_REGEX = Regex("""GR-OFFLINE-V1\.([A-Za-z0-9_-]{16,})\.([A-Za-z0-9_-]{60,120})""")
     private val URL_SPLIT_REGEX = Regex("""[\s,;]+""")
     private val BEIJING_ZONE: ZoneOffset = ZoneOffset.ofHours(8)
