@@ -359,15 +359,16 @@ is_prod = (is_prod_s == "true")
 if not is_prod:
     patterns = ("Ag47-Android-beta-v*-Build*.apk", "PLATA-Android-v*-Build*.apk")
 elif ota_track == "pro":
-    # Paid track begins at Build 65; never generate deltas from legacy free Build <= 64 APKs!
-    patterns = ("Ag47-Android-v*-Build*.apk",)
+    # Paid track begins at Build 65; include both canonical BuildNN and legacy bNN-pro-release archives (e.g. b75/b77).
+    patterns = ("Ag47-Android-v*-Build*.apk", "Ag47-v*-b*-pro-release.apk")
 else:
-    patterns = ("Ag47-Android-free-v*-Build*.apk", "Ag47-Android-v*-Build*.apk")
+    patterns = ("Ag47-Android-free-v*-Build*.apk", "Ag47-v*-b*-free-release.apk", "Ag47-Android-v*-Build*.apk")
 
 prev_candidates = []
 for pattern in patterns:
     for path in glob.glob(os.path.join(android_dir, pattern)):
-        m = re.search(r"Build(\d+)\.apk$", os.path.basename(path))
+        base_name = os.path.basename(path)
+        m = re.search(r"Build(\d+)\.apk$", base_name) or re.search(r"-b(\d+)-(?:pro|free)-release\.apk$", base_name)
         if not m:
             continue
         code = int(m.group(1))
@@ -375,13 +376,13 @@ for pattern in patterns:
             continue
         if is_prod and ota_track == "pro" and code < 65:
             continue
-        if is_prod and ota_track == "free" and "-free-" not in os.path.basename(path) and code >= 65:
+        if is_prod and ota_track == "free" and "-free-" not in base_name and code >= 65:
             continue
         prev_candidates.append((code, path))
 
 by_code = {}
 for code, path in prev_candidates:
-    if code not in by_code or os.path.basename(path).startswith("Ag47-"):
+    if code not in by_code or os.path.basename(path).startswith("Ag47-Android-"):
         by_code[code] = path
 
 selected_bases = sorted(by_code.items(), key=lambda x: x[0], reverse=True)[:max_bases]
