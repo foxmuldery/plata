@@ -2,6 +2,21 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.42 (Build 85)] - 2026-12-23（`2a355da` / `5e093c9` / `6600a9c` / `79d6c6f` · Tag `android-v2.9.42-b85` / `android-free-v2.9.42-b85` · Google Play `alpha`）
+
+### 全 App 9 项状态持久化（装裱室 6 项 + 相机 3 项）、焦段点击接入独立长焦切换，并补齐 Build 75/77 火山北京 TOS 高速增量更新补丁
+
+- **装裱室 6 项 + 相机 3 项状态全量持久化（`2a355da` / `5e093c9`，iOS + Android 1:1 同步）**
+  - [RecipeRepository.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/data/RecipeRepository.kt) / [MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt) 与 iOS [FilmStock.swift](file:///Users/tusun/Downloads/plata/PLATA/Models/FilmStock.swift) / [DarkroomScreenView.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/DarkroomScreenView.swift) / [CameraScreenView.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/CameraScreenView.swift) 完整持久化装裱室 **个人署名、胶卷与色卡开关、Ag47 落款开关、默认装裱款式（含满幅）、输出规格（社媒 1440 / 2K / 归档）、配方卡** 与相机 **画幅比例、取景器网格/辅助叠层、常用光学滤镜**；退出界面或重启应用均保持固定默认值，无需重复输入重选。
+  - 同步修复 Android 相机焦段滚轮点击回调（`onSelectAdaptiveFocalStop`）改走 `cameraController.updateFocalStop(nextStop)`，完整支持顶层独立物理长焦切换与熔断回退。
+- **补齐 Build 75 / Build 77 火山北京 TOS 高速增量补丁覆盖（`6600a9c`）**
+  - 修复 [publish_android_ota.sh](file:///Users/tusun/Downloads/plata/scripts/publish_android_ota.sh) 增量基线发现规则仅匹配 `Build*.apk` 导致历史 `Ag47-v2.9.34-b77-pro-release.apk` / `b75` 遗漏、旧版手机更新被迫回退全量海外下载掉速的问题；`b77 → b85`（`4.06 MB`）与 `b75 → b85` 现已直走火山引擎北京 TOS 满速下发。
+- **验证门禁与三渠道产物（三渠道统一 API 36；iOS `1.0.2 Build 74` 保持 App Store `WAITING_FOR_REVIEW` 未触碰）**
+  - Android 三风味单测（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`：**168/168 × 3**）全绿、iOS `PLATATests` **116/116 PASS**、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Google Play 封闭测试轨（`alpha`）**：`Ag47-v2.9.42-b85-play-release.aab`（`16,031,212 B`，SHA-256 `f4ae890c2fa9f44505a60c94c1c762cae26faf49a8475b2d57604587e2c820b2`，`jarsigner -verify` 与 16 KB ELF `0x4000` 全通过），Edit `17262950727329930869` 以 `status = completed` 提交。
+  - **Android 收费正式轨 `v2.9.42 (Build 85)`**（Tag `android-v2.9.42-b85`，GitHub `Latest`）：`Ag47-Android-v2.9.42-Build85.apk`（`16,463,229 B`，SHA-256 `2119dc5155615de66d7c699bfb2257087654b564749c755da2bfa4ac261bbc40`，含 10 档 `.agdelta` 增量补丁，覆盖 `b84–b74` 含 `b77`/`b75`）。
+  - **Android 免费公测轨 `v2.9.42 (Build 85)`**（Tag `android-free-v2.9.42-b85`，`--latest=false`）：`Ag47-Android-free-v2.9.42-Build85.apk`（`16,463,229 B`，SHA-256 `79200d38936447ded069b5a2f1c559b26a7a7e16dde6519228e1dace80db9753`，含 10 档 `.agdelta` 增量补丁，覆盖 `b84–b74` 含 `b77`/`b75`）。
+
 ## [Android v2.9.41 (Build 84)] - 2026-12-23（`0c9c10c` / `a8fe91c` · Tag `android-v2.9.41-b84` / `android-free-v2.9.41-b84` · Google Play `alpha`）
 
 ### 重写暗房游标尺与装裱水平尺手势引擎、落地 Android 全品牌多摄长焦 1–4 条规则，并加固双端导出与横屏快拍稳定性
