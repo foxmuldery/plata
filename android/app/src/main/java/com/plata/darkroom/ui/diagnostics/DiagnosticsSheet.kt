@@ -340,7 +340,7 @@ fun DiagnosticsSheet(
                                     CrimsonPilotDot(size = 6.dp, glow = hasProAccess)
                                     Text(
                                         text = when {
-                                            licenseSnapshot.isLicensed -> tr("Ag47+ · 离线证书已激活")
+                                            licenseSnapshot.isLicensed -> tr("Ag47+ · 已激活")
                                             hasProAccess -> tr("Ag47+ · 已解锁")
                                             else -> tr("Ag47 免费体验版")
                                         },

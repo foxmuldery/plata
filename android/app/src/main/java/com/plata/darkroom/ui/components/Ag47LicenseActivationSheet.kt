@@ -118,8 +118,8 @@ fun Ag47LicenseActivationSheet(
                 deviceFullState = null
                 errorMessage = null
                 showContactSupportHint = false
-                statusMessage = t("Ag47+ 离线证书已通过 Ed25519 验签并生效")
-                onLicenseChanged(updated, t("Ag47+ 激活成功 · 离线证书已生效"), true)
+                statusMessage = t("Ag47+ 激活成功")
+                onLicenseChanged(updated, t("Ag47+ 激活成功"), true)
             }
             is ActivateResult.DeviceFull -> {
                 deviceFullState = result
@@ -223,7 +223,7 @@ fun Ag47LicenseActivationSheet(
                         ) {
                             Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(LicenseGreen))
                             Text(
-                                text = tr("Ag47+ 离线证书已生效"),
+                                text = tr("Ag47+ 正版已激活"),
                                 color = LicenseGreen,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
@@ -272,29 +272,29 @@ fun Ag47LicenseActivationSheet(
                                         audio.playFilterClick()
                                         isBusy = true
                                         errorMessage = null
-                                        statusMessage = t("正在联网刷新离线证书…")
+                                        statusMessage = t("正在刷新授权状态…")
                                         scope.launch {
                                             val ok = licenseManager.silentRenewIfNeeded(force = true)
                                             val updated = licenseManager.evaluateOffline()
                                             snapshot = updated
                                             isBusy = false
                                             if (ok && updated.isLicensed) {
-                                                statusMessage = t("离线证书已刷新并延长宽限期")
-                                                onLicenseChanged(updated, t("离线证书已续租"), false)
+                                                statusMessage = t("授权状态已刷新")
+                                                onLicenseChanged(updated, t("授权已刷新"), false)
                                             } else if (!updated.isLicensed) {
                                                 statusMessage = null
                                                 errorMessage = updated.errorReason ?: t("授权已失效或被封禁，请重新激活")
                                                 onLicenseChanged(updated, null, false)
                                             } else {
                                                 statusMessage = null
-                                                errorMessage = t("当前网络不可用，原有离线证书在宽限期内仍可正常使用")
+                                                errorMessage = t("当前网络不可用，现有授权仍可正常使用")
                                             }
                                         }
                                     }
                                     .padding(horizontal = 9.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = tr("刷新证书"),
+                                    text = tr("刷新状态"),
                                     color = Color.White,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -315,7 +315,7 @@ fun Ag47LicenseActivationSheet(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = tr("当前离线证书状态提示"),
+                        text = tr("授权状态提示"),
                         color = LicenseAmber,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold
@@ -385,7 +385,7 @@ fun Ag47LicenseActivationSheet(
                 }
 
                 Text(
-                    text = tr("支持直接整段粘贴微信/淘宝/小红书发货消息（自动提取 18 位激活码并纠错 O→0、I/L→1），或直接粘贴 GR-OFFLINE-V1 纯离线应急凭证。"),
+                    text = tr("支持直接整段粘贴邮件/订单发货消息，自动提取 18 位激活码并纠错 O→0、I/L→1。"),
                     color = PlataColors.TextMuted,
                     fontSize = 10.5.sp,
                     lineHeight = 15.sp
@@ -409,7 +409,7 @@ fun Ag47LicenseActivationSheet(
                 ) {
                     if (rawInput.isEmpty()) {
                         Text(
-                            text = "XXXX-XXXX-XXXX-XXXX-XX  /  GR-OFFLINE-V1...",
+                            text = "XXXX-XXXX-XXXX-XXXX-XX",
                             color = PlataColors.TextMuted.copy(alpha = 0.55f),
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace
@@ -530,9 +530,9 @@ fun Ag47LicenseActivationSheet(
                             isBusy = true
                             errorMessage = null
                             statusMessage = if (isOfflineMode) {
-                                t("正在执行本地 Ed25519 离线验签…")
+                                t("正在验证激活凭证…")
                             } else {
-                                t("正在联网验证并签发离线证书…")
+                                t("正在验证并激活…")
                             }
                             deviceFullState = null
                             scope.launch {
@@ -555,8 +555,8 @@ fun Ag47LicenseActivationSheet(
                     Text(
                         text = when {
                             isBusy && unbindingFpHash == null -> tr("验证中…")
-                            isOfflineMode -> tr("纯离线验签并解锁 Ag47+")
-                            else -> tr("在线验证并激活 Ag47+")
+                            isOfflineMode -> tr("验证并解锁 Ag47+")
+                            else -> tr("验证并激活 Ag47+")
                         },
                         color = if (canSubmit) Color.White else PlataColors.TextMuted,
                         fontSize = 14.sp,
@@ -854,13 +854,13 @@ fun Ag47LicenseActivationSheet(
                 }
                 Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color.White.copy(alpha = 0.07f)))
                 Text(
-                    text = tr("• 激活后证书经编译期内置 Ed25519 公钥纯本地离线验签落盘，断网拍照与暗房精修照常可用。"),
+                    text = tr("• 激活后权益永久保存在本机，日常拍照与暗房精修无需联网。"),
                     color = PlataColors.TextMuted,
                     fontSize = 10.2.sp,
                     lineHeight = 15.sp
                 )
                 Text(
-                    text = tr("• 若遇极端断网环境，可将上方 8 位设备码发给客服获取 GR-OFFLINE-V1 纯离线应急凭证直接解锁。"),
+                    text = tr("• 如遇无法激活或换机问题，可将上方 8 位设备码发给客服协助处理。"),
                     color = PlataColors.TextMuted,
                     fontSize = 10.2.sp,
                     lineHeight = 15.sp

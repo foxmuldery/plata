@@ -419,7 +419,7 @@ fun Ag47PaywallSheet(
                         Box(modifier = Modifier.size(5.5.dp).clip(CircleShape).background(WarmTitaniumGold))
                         Text(
                             text = if (!activeLicenseId.isNullOrBlank()) {
-                                "$activeLicenseId · ${tr("离线证书已生效 · 永久有效")}"
+                                "$activeLicenseId · ${tr("正版已激活 · 永久有效")}"
                             } else {
                                 tr("全系 8 卷胶卷 · 6 片光学镜 · 无限暗房与装裱已启用")
                             },
@@ -654,7 +654,7 @@ fun Ag47PaywallSheet(
 
                 if (useLicenseCodeFlow && onOpenLicenseManage != null) {
                     Text(
-                        text = tr("查看证书与授权管理"),
+                        text = tr("查看授权管理"),
                         color = PlataColors.TextMuted,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,

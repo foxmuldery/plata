@@ -140,7 +140,7 @@ class Ag47LicenseClient(
         )
 
         val resp = postJsonWithFailover("/api/v1/activate", bodyJson)
-            ?: return ActivateResult.Error("无法连接授权服务器（主备线路均不可达），请检查网络或使用纯离线应急凭证。", httpStatus = null)
+            ?: return ActivateResult.Error("无法连接授权服务器，请检查网络后重试或联系客服协助。", httpStatus = null)
 
         val obj = MinimalJson.parseObject(resp.body)
         val serverError = obj?.string("error")?.takeIf { it.isNotBlank() }
@@ -215,12 +215,12 @@ class Ag47LicenseClient(
                     store.writeCertEnvelope(envelope)
                     advanceClockWatermark(nowEpochSec, check.payload.issuedAt)
                 } catch (_: Exception) {
-                    return ActivateResult.Error("离线证书写入本机失败，请检查存储空间后重试。", httpStatus = httpStatus)
+                    return ActivateResult.Error("授权信息写入本机失败，请检查存储空间后重试。", httpStatus = httpStatus)
                 }
                 val readBack = evaluateOffline(nowEpochSec)
                 if (!readBack.isLicensed || readBack.payload == null) {
                     return ActivateResult.Error(
-                        readBack.errorReason ?: "离线证书落盘后复检失败，已拒绝解锁。",
+                        readBack.errorReason ?: "授权信息校验失败，请重试。",
                         httpStatus = httpStatus
                     )
                 }
