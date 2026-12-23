@@ -1743,7 +1743,7 @@
         "name": "Is Ag47 a subscription app, and does the free tier add watermarks?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Zero subscriptions. 3 emulsions, 4 optical filters, and full-frame or gallery-border exports are permanently free with zero watermarks, plus 5 free trial prints on advanced stocks. Ag47+ unlocks all 8 emulsions and 7 filters via a single one-time buyout ($9.99 early bird / $14.99 standard; CNY 48 / CNY 68)."
+          "text": "Zero subscriptions. 3 emulsions, 4 optical filters, and full-frame or gallery-border exports are permanently free with zero watermarks, plus 5 free trial prints on advanced stocks. Ag47+ unlocks all 8 emulsions and 7 filters via a single one-time buyout ($9.99 early bird / $14.99 standard)."
         }
       },
       {
@@ -2250,7 +2250,7 @@
             </div>
             <div class="pledge-row">
               <div class="pledge-key" data-i18n="r3_k">Ag47+ 买断</div>
-              <p class="pledge-val tnum" data-i18n="r3_v">首发早鸟 ¥48 / $9.99（常规 ¥68 / $14.99），一次买断，彻底零订阅，终身解锁全部 8 卷胶片、7 枚滤镜、无限暗房、个人署名与 M1–M3。</p>
+              <p class="pledge-val tnum" data-i18n="r3_v">首发早鸟 $9.99（常规 $14.99），一次买断，彻底零订阅，终身解锁全部 8 卷胶片、7 枚滤镜、无限暗房、个人署名与 M1–M3。</p>
             </div>
             <div class="pledge-row">
               <div class="pledge-key" data-i18n="r4_k">纯离线承诺</div>
@@ -2624,7 +2624,7 @@
         let nextCopy = localeFiles.get(next);
         if (!nextCopy) {
           try {
-            const response = await fetch(`locales/${next}.json?v=8`);
+            const response = await fetch(`locales/${next}.json?v=9`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             nextCopy = await response.json();
             localeFiles.set(next, nextCopy);
