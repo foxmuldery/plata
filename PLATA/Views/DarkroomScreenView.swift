@@ -1804,8 +1804,9 @@ struct DarkroomScreenView: View {
                                         .lineLimit(1)
                                         .fixedSize(horizontal: true, vertical: false)
                                 }
+                                .padding(.vertical, 3)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: metrics.dialKeyHeight)
+                                .frame(minHeight: metrics.dialKeyHeight)
 
                                 // Subtle 5px amber modified-parameter dot (replaces noisy text badges)
                                 if abs(val) > 0.05 {

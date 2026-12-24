@@ -229,10 +229,13 @@ fun DarkroomScreen(
         }
         val adaptiveBladeThickness = if (isCompactPortrait) 8.dp else if (isTallPortrait) 9.5.dp else 9.dp
         val adaptiveOverhang = if (isCompactPortrait) 4.dp else if (isTallPortrait) 5.dp else 4.5.dp
-        val adaptiveAspectHeight = if (isCompactPortrait) 26.dp else if (isTallPortrait) 30.dp else 28.dp
+        val adaptiveAspectHeight = if (isCompactPortrait) 28.dp else if (isTallPortrait) 30.dp else 29.dp
         val adaptiveDeckSpacing = if (isCompactPortrait) 6.dp else 7.dp
-        val adaptiveFilmRowHeight = if (isCompactPortrait) 32.dp else if (isTallPortrait) 36.dp else 34.dp
-        val adaptiveDialKeyHeight = if (isCompactPortrait) 37.dp else if (isTallPortrait) 41.dp else 39.dp
+        val adaptiveFilmRowHeight = if (isCompactPortrait) 34.dp else if (isTallPortrait) 38.dp else 36.dp
+        val adaptiveDialKeyHeight = if (isCompactPortrait) 40.dp else if (isTallPortrait) 44.dp else 42.dp
+        val noFontPadStyle = androidx.compose.ui.text.TextStyle(
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+        )
         val hasAnyPinnedToningCard = (1..3).any { pinnedCardForSlot(it) != null }
 
         val easelAndStrip: @Composable (Modifier) -> Unit = { stageMod ->
@@ -295,7 +298,7 @@ fun DarkroomScreen(
                     val isOn = params.aspectRatio == ratio
                     Box(
                         modifier = Modifier
-                            .height(adaptiveAspectHeight)
+                            .heightIn(min = adaptiveAspectHeight)
                             .clip(RoundedCornerShape(6.dp))
                             .background(if (isOn) Color.White.copy(alpha = 0.08f) else Color.Transparent)
                             .clickable {
@@ -391,7 +394,7 @@ fun DarkroomScreen(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(adaptiveFilmRowHeight)
+                        .heightIn(min = adaptiveFilmRowHeight)
                         .machinedPressFeedback(stockInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
                         .sculptedKeyBackground(cornerRadius = 9.dp, isDepressed = showInlineFilmStrip)
                         .clip(RoundedCornerShape(9.dp))
@@ -448,7 +451,7 @@ fun DarkroomScreen(
                 val filterInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
-                        .height(adaptiveFilmRowHeight)
+                        .heightIn(min = adaptiveFilmRowHeight)
                         .machinedPressFeedback(filterInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
                         .sculptedKeyBackground(cornerRadius = 9.dp)
                         .clip(RoundedCornerShape(9.dp))
@@ -665,7 +668,7 @@ fun DarkroomScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(adaptiveDialKeyHeight)
+                                .heightIn(min = adaptiveDialKeyHeight)
                                 .offset(y = if (isSel) 0.8.dp else 0.dp)
                                 .sculptedKeyBackground(
                                     cornerRadius = 8.dp,
@@ -676,7 +679,8 @@ fun DarkroomScreen(
                                 .clickable {
                                     audio.playFilterClick()
                                     onSelectParameter(key)
-                                }
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
                             if (isModified) {
                                 Box(
@@ -689,22 +693,32 @@ fun DarkroomScreen(
                                 )
                             }
                             Column(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 3.dp, vertical = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
                             ) {
                                 Text(
                                     text = tr(key.labelZh),
                                     color = if (isSel) Color.White else PlataMaterialColors.DimEngraving,
                                     fontSize = 10.5.sp,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal
+                                    lineHeight = 13.sp,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = noFontPadStyle
                                 )
                                 Text(
                                     text = String.format(Locale.US, "%+.1f", valNum),
                                     color = if (isSel) PlataColors.WarmGoldHighlight else PlataMaterialColors.SatinSilverMid,
                                     fontSize = 10.sp,
+                                    lineHeight = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = noFontPadStyle
                                 )
                             }
                         }
