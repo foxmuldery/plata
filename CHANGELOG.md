@@ -2,6 +2,21 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.45 (Build 88) & iOS Darkroom Photo-First] - 2026-12-24（`6fb8ba7` · Tag `android-v2.9.45-b88` / `android-free-v2.9.45-b88` · 官方 OTA + 官网直发）
+
+### 双端暗房升级为 3 档屏高自适应「照片优先（Photo-First）」布局，根治大屏/小屏预览偏小与钢尺外框比例畸变
+
+- **iOS + Android 1:1 3 档屏高自适应暗房（`6fb8ba7`）**
+  - [DarkroomScreenView.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/DarkroomScreenView.swift) 新增 `DarkroomAdaptiveLayoutMetrics`（`compact <710pt` / `standard 710–795pt` / `tall ≥795pt`）与 `computeEaselPhotoSize`，并与 [DarkroomScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/darkroom/DarkroomScreen.kt) / [MechanicalControls.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/components/MechanicalControls.kt) 1:1 对齐：
+    - 顶部放大机头按屏高自适应贴顶（`46 / 52 / 58 pt`），光锥柔和投射至压纸框顶缘不抢垂直高度；
+    - 四叶拉丝钢尺压纸框精工窄边化（单侧 `12–14.5 pt`，原 `27 pt`），刻度与 8 颗一字螺丝按刃宽等比精雕，并将 `format.ratio` 精确锚定在照片内框本身、钢尺向外包边，彻底消除旧版外框内扣导致的内图画幅畸变；
+    - 底部机械控制台紧凑精修，空槽时自动隐藏 `R1/R2/R3` 调色条（底部 `R` 键保持一键可达）；印相房同步收窄左右留白（`74pt → 26–38pt`）；
+    - 实测全系 8 档 iPhone 暗房 3:4 竖图面积提升 **`2.78×–12.25×`**（iPhone 15/17 Pro Max 占满 82%–87% 屏宽，iPhone 17e 6.1 寸标准屏占满 84% 屏宽），[PlataEngineTests.swift](file:///Users/tusun/Downloads/plata/PLATATests/PlataEngineTests.swift) 新增全系屏高与零畸变回归单测。
+- **验证门禁与线上产物（商店按 3 天合批节奏本次不推 Google Play / 不动审核中 iOS `1.0.2 Build 74`）**
+  - iOS `PLATATests` **117/117 PASS** + 多机型模拟器实机视觉验收全通过（`iPhone 17 Pro Max` 暗房竖/横屏 & 印相房、`iPhone 17e` 暗房 & 印相房）；Android 三风味单测全绿、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Android 收费正式轨 `v2.9.45 (Build 88)`**（Tag `android-v2.9.45-b88`，GitHub `Latest`）：`Ag47-Android-v2.9.45-Build88.apk`（`16,482,821 B`，SHA-256 `e44c9deec6fa2e534907b70563120b5b2594803d445f6d4ba550e1f65fa2e4c6`，Manifest SHA `61db603996a5` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b87→b88` = `4,734,027 B`）。
+  - **Android 免费公测轨 `v2.9.45 (Build 88)`**（Tag `android-free-v2.9.45-b88`，`--latest=false`）：`Ag47-Android-free-v2.9.45-Build88.apk`（`16,482,821 B`，SHA-256 `115fac2d42975d4b7fb8a0a3ceac7e804e719a492c2a34d51938a0e9bed0114f`，Manifest SHA `1820988cb1d1` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b87→b88` = `4,734,311 B`）。
+
 ## [Android v2.9.44 (Build 87)] - 2026-12-24（`7dbde94` · Tag `android-v2.9.44-b87` / `android-free-v2.9.44-b87` · 官方 OTA + 官网直发）
 
 ### 参照主流系统相机重写自动方向机制：无视系统竖屏方向锁定，物理重力传感器双保险保障横屏 UI 与 JPEG / RAW DNG 始终正向
