@@ -2445,7 +2445,9 @@ struct FullRotaryShutterDial: View {
                 .monospacedDigit()
                 .foregroundStyle(isVirtualNDActive ? Color(red: 0.96, green: 0.74, blue: 0.36) : Color(white: 0.88))
                 .lineLimit(1)
-                .frame(width: 56, height: 18)
+                .minimumScaleFactor(0.75)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 56, minHeight: 18)
                 .background(
                     RoundedRectangle(cornerRadius: 4.5, style: .continuous)
                         .fill(Color(white: 0.05))
@@ -2621,7 +2623,9 @@ struct FullRotaryEVDial: View {
                 .monospacedDigit()
                 .foregroundStyle(isOffset ? PlataColors.crimsonReadout : Color(white: 0.88))
                 .lineLimit(1)
-                .frame(width: 56, height: 18)
+                .minimumScaleFactor(0.75)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 56, minHeight: 18)
                 .background(
                     RoundedRectangle(cornerRadius: 4.5, style: .continuous)
                         .fill(Color(white: 0.05))

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -406,8 +407,9 @@ fun SuperSnapScreen(
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(44.dp)
-                                        .clickable { selectStop(stop) },
+                                        .heightIn(min = 44.dp)
+                                        .clickable { selectStop(stop) }
+                                        .padding(vertical = 2.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
@@ -423,7 +425,9 @@ fun SuperSnapScreen(
                                         color = if (active) instrumentSilver else mutedScale,
                                         fontSize = if (active) 13.sp else 10.5.sp,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        fontFamily = FontFamily.Monospace
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }

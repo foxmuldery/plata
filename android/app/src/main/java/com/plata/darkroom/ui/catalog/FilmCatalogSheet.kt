@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1881,7 +1882,7 @@ private fun SmokedWalnutShelfRow(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(19.dp)
+                                .heightIn(min = 19.dp)
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(
                                     Brush.verticalGradient(
@@ -1895,7 +1896,7 @@ private fun SmokedWalnutShelfRow(
                                     shape = RoundedCornerShape(3.dp)
                                 )
                                 .clickable { onTapRecipe(stock) }
-                                .padding(horizontal = 3.dp),
+                                .padding(horizontal = 3.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {

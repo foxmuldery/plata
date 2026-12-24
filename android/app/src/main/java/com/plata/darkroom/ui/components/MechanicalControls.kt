@@ -44,10 +44,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -2694,10 +2696,12 @@ fun FullRotaryShutterDial(
         // Machined recessed live shutter readout window ABOVE dial (zero thumb occlusion while turning!)
         Box(
             modifier = Modifier
-                .size(width = 56.dp, height = 18.dp)
+                .widthIn(min = 56.dp)
+                .heightIn(min = 18.dp)
                 .clip(RoundedCornerShape(4.5.dp))
                 .background(Color(0xFF0D0E10))
-                .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(4.5.dp)),
+                .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(4.5.dp))
+                .padding(horizontal = 4.dp, vertical = 1.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -2874,14 +2878,16 @@ fun FullRotaryEVDial(
         // Machined recessed EV readout window ABOVE dial (zero thumb occlusion while turning!)
         Box(
             modifier = Modifier
-                .size(width = 56.dp, height = 18.dp)
+                .widthIn(min = 56.dp)
+                .heightIn(min = 18.dp)
                 .clip(RoundedCornerShape(4.5.dp))
                 .background(Color(0xFF0D0E10))
                 .border(
                     0.8.dp,
                     if (isOffset) PlataMaterialColors.CrimsonAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.22f),
                     RoundedCornerShape(4.5.dp)
-                ),
+                )
+                .padding(horizontal = 4.dp, vertical = 1.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -3239,14 +3245,16 @@ fun HalfMoonEVDial(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .offset(x = (-68).dp, y = 4.dp)
-                .size(width = 48.dp, height = 19.dp)
+                .widthIn(min = 48.dp)
+                .heightIn(min = 19.dp)
                 .clip(RoundedCornerShape(4.5.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF08090B), Color(0xFF141518), Color(0xFF0C0D10))))
                 .border(
                     0.9.dp,
                     Brush.linearGradient(listOf(Color.White.copy(alpha = 0.32f), Color(0xFF474A51), Color.White.copy(alpha = 0.18f))),
                     RoundedCornerShape(4.5.dp)
-                ),
+                )
+                .padding(horizontal = 4.dp, vertical = 1.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -3351,7 +3359,7 @@ fun OpticalFilterGlassStrip(
             ) {
                 Row(
                     modifier = Modifier
-                        .height(24.dp)
+                        .heightIn(min = 24.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Brush.verticalGradient(listOf(Color(0xFF26282E), Color(0xFF121316), Color(0xFF1C1E22))))
                         .background(Brush.horizontalGradient(listOf(activeSpec.coating, Color.Transparent)))
@@ -3364,7 +3372,7 @@ fun OpticalFilterGlassStrip(
                             audio.playFilterClick()
                             isCollapsed = false
                         }
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -3397,7 +3405,7 @@ fun OpticalFilterGlassStrip(
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
-                            .height(24.dp)
+                            .heightIn(min = 24.dp)
                             .clip(RoundedCornerShape(50))
                             .background(Color(0xFF1A1B1E))
                             .border(0.7.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(50))
@@ -3405,7 +3413,7 @@ fun OpticalFilterGlassStrip(
                                 audio.playFilterClick()
                                 onOpenCatalog()
                             }
-                            .padding(horizontal = 9.dp),
+                            .padding(horizontal = 9.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -4064,14 +4072,16 @@ fun HalfMoonShutterDial(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .offset(x = 68.dp, y = 4.dp)
-                .size(width = 48.dp, height = 19.dp)
+                .widthIn(min = 48.dp)
+                .heightIn(min = 19.dp)
                 .clip(RoundedCornerShape(4.5.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF08090B), Color(0xFF141518), Color(0xFF0C0D10))))
                 .border(
                     0.9.dp,
                     Brush.linearGradient(listOf(Color.White.copy(alpha = 0.32f), Color(0xFF474A51), Color.White.copy(alpha = 0.18f))),
                     RoundedCornerShape(4.5.dp)
-                ),
+                )
+                .padding(horizontal = 4.dp, vertical = 1.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(

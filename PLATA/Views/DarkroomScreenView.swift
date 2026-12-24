@@ -3193,7 +3193,10 @@ struct DarkroomScreenView: View {
                                 Text(l10n.tr("清空"))
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(PlataColors.dimEngraving)
-                                    .frame(width: 78, height: 40)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.78)
+                                    .padding(.horizontal, 10)
+                                    .frame(minWidth: 78, minHeight: 40)
                                     .background(SculptedKeyBackground(cornerRadius: 9))
                             }
                             .buttonStyle(MachinedButtonStyle())
@@ -5700,7 +5703,9 @@ private struct PrintRoomScreenView: View {
                 Text(l10n.tr("水平"))
                     .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(engravedMuted)
-                    .frame(width: 28, alignment: .leading)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(minWidth: 28, alignment: .leading)
 
                 StraightenVernierRuler(
                     degrees: $cropTransform.straightenDegrees,
@@ -5722,7 +5727,8 @@ private struct PrintRoomScreenView: View {
                     .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(abs(cropTransform.straightenDegrees) < 0.05 ? engravedMuted : warmIvory)
-                    .frame(width: 40, alignment: .trailing)
+                    .lineLimit(1)
+                    .frame(minWidth: 40, alignment: .trailing)
             }
             .padding(.horizontal, hPad)
 
@@ -5754,9 +5760,11 @@ private struct PrintRoomScreenView: View {
                                 Text(asp.socialHint)
                                     .font(.system(size: 8.0, weight: .regular))
                                     .foregroundStyle(isSel ? warmIvory.opacity(0.76) : engravedMuted.opacity(0.68))
+                                    .lineLimit(1)
                             }
                             .padding(.horizontal, 10)
-                            .frame(height: 36)
+                            .padding(.vertical, 4)
+                            .frame(minHeight: 36)
                             .background(
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .fill(isSel ? Color(red: 36.0 / 255.0, green: 32.0 / 255.0, blue: 29.0 / 255.0) : workbenchWell.opacity(0.75))

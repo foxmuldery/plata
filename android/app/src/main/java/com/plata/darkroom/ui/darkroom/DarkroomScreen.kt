@@ -495,7 +495,7 @@ fun DarkroomScreen(
                         val isCurrent = stock.id == params.baseRecipeId
                         Row(
                             modifier = Modifier
-                                .height(28.dp)
+                                .heightIn(min = 28.dp)
                                 .sculptedKeyBackground(
                                     cornerRadius = 7.dp,
                                     isDepressed = isCurrent,
@@ -506,7 +506,7 @@ fun DarkroomScreen(
                                     audio.playDetentTick()
                                     onSelectQuickRecipe(stock)
                                 }
-                                .padding(horizontal = 9.dp),
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.5.dp)
                         ) {
@@ -527,7 +527,7 @@ fun DarkroomScreen(
                     // Jump straight into full Proposal D Cabinet pre-loaded with this Darkroom photo
                     Box(
                         modifier = Modifier
-                            .height(28.dp)
+                            .heightIn(min = 28.dp)
                             .clip(RoundedCornerShape(7.dp))
                             .background(PlataColors.MechanicalRed.copy(alpha = 0.88f))
                             .border(0.7.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(7.dp))
@@ -535,7 +535,7 @@ fun DarkroomScreen(
                                 audio.playFilterClick()
                                 onOpenFilmCatalog()
                             }
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -756,7 +756,8 @@ fun DarkroomScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 56.dp, height = 46.dp)
+                            .widthIn(min = 56.dp, max = 72.dp)
+                            .heightIn(min = 46.dp)
                             .sculptedKeyBackground(
                                 cornerRadius = 10.dp,
                                 isDepressed = isCardActive,
@@ -777,11 +778,12 @@ fun DarkroomScreen(
                                     showRecipeSlotsConfigurator = true
                                 }
                             )
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxSize(),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             Text(
                                 text = "R",
@@ -789,7 +791,9 @@ fun DarkroomScreen(
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFamily = FontFamily.Monospace,
-                                lineHeight = 14.sp
+                                lineHeight = 14.sp,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Text(
                                 text = tr("调色卡"),
@@ -797,7 +801,10 @@ fun DarkroomScreen(
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.3.sp,
-                                lineHeight = 10.sp
+                                lineHeight = 10.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         if (isCardActive) {
@@ -1113,17 +1120,24 @@ fun DarkroomScreen(
                         }
                         Box(
                             modifier = Modifier
-                                .width(78.dp)
-                                .height(40.dp)
+                                .widthIn(min = 78.dp)
+                                .heightIn(min = 40.dp)
                                 .sculptedKeyBackground(cornerRadius = 9.dp)
                                 .clip(RoundedCornerShape(9.dp))
                                 .clickable {
                                     onMemorySlotClear(slotIdx)
                                     inspectingMemorySlot = null
-                                },
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(tr("清空"), color = PlataMaterialColors.DimEngraving, fontSize = 12.sp)
+                            Text(
+                                text = tr("清空"),
+                                color = PlataMaterialColors.DimEngraving,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 } else {
@@ -1651,7 +1665,7 @@ fun DarkroomScreen(
                                             if (pinnedSlotNum != null) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .height(19.dp)
+                                                        .heightIn(min = 19.dp)
                                                         .clip(RoundedCornerShape(99.dp))
                                                         .background(PlataColors.MechanicalRed.copy(alpha = 0.88f))
                                                         .border(0.6.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(99.dp))
@@ -1659,7 +1673,7 @@ fun DarkroomScreen(
                                                             audio.playDetentTick()
                                                             onToggleQuickPinToningCard(card.id, pinnedSlotNum)
                                                         }
-                                                        .padding(horizontal = 5.5.dp),
+                                                        .padding(horizontal = 5.5.dp, vertical = 2.dp),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(

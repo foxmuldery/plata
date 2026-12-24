@@ -26,10 +26,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1684,7 +1686,10 @@ internal fun PrintRoomScreen(
                             color = engravedMuted,
                             fontSize = 9.5.sp,
                             fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.width(28.dp)
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(min = 28.dp, max = 64.dp)
                         )
                         StraightenVernierBar(
                             degrees = cropTransform.straightenDegrees,
@@ -1706,7 +1711,9 @@ internal fun PrintRoomScreen(
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.width(40.dp)
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.widthIn(min = 40.dp)
                         )
                     }
 
@@ -2412,11 +2419,12 @@ private fun CropKey(
 ) {
     Box(
         modifier = modifier
-            .height(30.dp)
+            .heightIn(min = 30.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(if (active) Color(0xFF24201D) else well.copy(alpha = 0.78f))
             .border(0.7.dp, if (active) hairline.copy(alpha = 0.45f) else hairline.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-            .clickable(enabled = !dimmed, onClick = onClick),
+            .clickable(enabled = !dimmed, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -2425,7 +2433,8 @@ private fun CropKey(
             fontSize = 10.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             fontFamily = FontFamily.Monospace,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -2443,12 +2452,12 @@ private fun SpecChip(
 ) {
     Row(
         modifier = modifier
-            .height(30.dp)
+            .heightIn(min = 30.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(if (isOn) Color(0xFF24201D) else well.copy(alpha = 0.76f))
             .border(0.7.dp, if (isOn) hairline.copy(alpha = 0.45f) else hairline.copy(alpha = 0.11f), RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {

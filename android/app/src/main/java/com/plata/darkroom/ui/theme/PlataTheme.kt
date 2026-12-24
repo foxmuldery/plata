@@ -1,9 +1,13 @@
 package com.plata.darkroom.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
 
 object PlataColors {
     val ChassisBlack = Color(0xFF141518)
@@ -41,10 +45,39 @@ private val PlataDarkColorScheme = darkColorScheme(
     outline = PlataColors.EtchedLine
 )
 
+private val PlataBaseTypography = Typography()
+private val PlataNoFontPaddingStyle = PlatformTextStyle(includeFontPadding = false)
+
+// Prevent Material3's default 24.sp bodyLarge lineHeight and OEM fontPadding (OPPO Sans / MiSans / etc.)
+// from inflating compact 8–12sp mechanical dial labels and clipping them inside instrument wells.
+private fun TextStyle.compactUnclipped(): TextStyle = copy(
+    lineHeight = TextUnit.Unspecified,
+    platformStyle = PlataNoFontPaddingStyle
+)
+
+private val PlataTypography = PlataBaseTypography.copy(
+    displayLarge = PlataBaseTypography.displayLarge.copy(platformStyle = PlataNoFontPaddingStyle),
+    displayMedium = PlataBaseTypography.displayMedium.copy(platformStyle = PlataNoFontPaddingStyle),
+    displaySmall = PlataBaseTypography.displaySmall.copy(platformStyle = PlataNoFontPaddingStyle),
+    headlineLarge = PlataBaseTypography.headlineLarge.copy(platformStyle = PlataNoFontPaddingStyle),
+    headlineMedium = PlataBaseTypography.headlineMedium.copy(platformStyle = PlataNoFontPaddingStyle),
+    headlineSmall = PlataBaseTypography.headlineSmall.copy(platformStyle = PlataNoFontPaddingStyle),
+    titleLarge = PlataBaseTypography.titleLarge.copy(platformStyle = PlataNoFontPaddingStyle),
+    titleMedium = PlataBaseTypography.titleMedium.copy(platformStyle = PlataNoFontPaddingStyle),
+    titleSmall = PlataBaseTypography.titleSmall.copy(platformStyle = PlataNoFontPaddingStyle),
+    bodyLarge = PlataBaseTypography.bodyLarge.compactUnclipped(),
+    bodyMedium = PlataBaseTypography.bodyMedium.compactUnclipped(),
+    bodySmall = PlataBaseTypography.bodySmall.compactUnclipped(),
+    labelLarge = PlataBaseTypography.labelLarge.compactUnclipped(),
+    labelMedium = PlataBaseTypography.labelMedium.compactUnclipped(),
+    labelSmall = PlataBaseTypography.labelSmall.compactUnclipped()
+)
+
 @Composable
 fun PlataTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = PlataDarkColorScheme,
+        typography = PlataTypography,
         content = content
     )
 }
