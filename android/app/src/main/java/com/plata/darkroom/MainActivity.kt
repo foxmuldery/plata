@@ -300,7 +300,9 @@ private fun PlataAppRoot(
     LaunchedEffect(screenOrientationMode) {
         val activity = context as? Activity ?: return@LaunchedEffect
         activity.requestedOrientation = when (screenOrientationMode) {
-            ScreenOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_USER
+            // Match system camera apps: rotate freely with physical accelerometer in AUTO mode even
+            // when Android System Rotation Lock is enabled (in-app PORTRAIT/LANDSCAPE locks remain explicit).
+            ScreenOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
             ScreenOrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             ScreenOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
@@ -1211,6 +1213,37 @@ private fun PlataAppRoot(
         syncDisplayRotationNow()
     }
 
+    var physicalCaptureRotationDeg by remember { mutableStateOf<Int?>(null) }
+
+    // Physical gravity OrientationEventListener in AUTO mode: keeps saved JPEG/DNG orientation and
+    // landscape/portrait framing 100% upright even if an OEM ROM / multi-window blocks Activity rotation
+    // or the shutter fires mid-turn.
+    DisposableEffect(isActivityResumed, screenOrientationMode) {
+        if (!isActivityResumed || screenOrientationMode != ScreenOrientationMode.AUTO) {
+            physicalCaptureRotationDeg = null
+            cameraController.physicalCaptureRotationDegrees = null
+            return@DisposableEffect onDispose {}
+        }
+        val listener = object : android.view.OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                val next = Camera2Controller.stabilizePhysicalDisplayRotationDegrees(
+                    rawOrientationCw = orientation,
+                    previousDisplayRotationDegrees = physicalCaptureRotationDeg
+                )
+                if (next != null && next != physicalCaptureRotationDeg) {
+                    physicalCaptureRotationDeg = next
+                    cameraController.physicalCaptureRotationDegrees = next
+                }
+            }
+        }
+        if (listener.canDetectOrientation()) {
+            listener.enable()
+        }
+        onDispose {
+            listener.disable()
+        }
+    }
+
     // Native DisplayManager listener catches 100% of 90° <-> 270° landscape flips & Fold 8 fold/unfold transitions!
     DisposableEffect(glRendererRef) {
         val dm = context.getSystemService(android.content.Context.DISPLAY_SERVICE) as? DisplayManager
@@ -1410,14 +1443,19 @@ private fun PlataAppRoot(
         val ticket = beginNegativeSelection()
         val capturedAtMs = System.currentTimeMillis()
         val capturedRecipe = if (quickSnap) com.plata.darkroom.model.BuiltInFilms.STREET_400 else selectedRecipe
+        val isCaptureLandscape = if (screenOrientationMode == ScreenOrientationMode.AUTO && physicalCaptureRotationDeg != null) {
+            (physicalCaptureRotationDeg!! % 180) == 90
+        } else {
+            isUiTrueLandscape
+        }
         val captureAspect = if (quickSnap) {
-            if (isUiTrueLandscape) {
+            if (isCaptureLandscape) {
                 com.plata.darkroom.model.EaselAspectRatio.RATIO_3_2
             } else {
                 com.plata.darkroom.model.EaselAspectRatio.RATIO_2_3
             }
         } else {
-            params.aspectRatio.orientedForLandscape(isUiTrueLandscape)
+            params.aspectRatio.orientedForLandscape(isCaptureLandscape)
         }
         val shot = (if (quickSnap) quickSnapParams else params).copy(
             aspectRatio = captureAspect,

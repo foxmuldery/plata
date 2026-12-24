@@ -153,12 +153,32 @@ class Camera2Controller(
     @Volatile
     var displayRotationDegrees: Int = 0
 
+    /**
+     * Gravity-backed equivalent display rotation (`0 / 90 / 180 / 270`, CCW) populated by
+     * `OrientationEventListener` in `ScreenOrientationMode.AUTO`. Keeps saved JPEG/DNG upright
+     * even if an OEM/windowing mode delays or blocks Activity rotation; null when the user
+     * explicitly locks orientation inside Ag47 Settings.
+     */
+    @Volatile
+    var physicalCaptureRotationDegrees: Int? = null
+
+    /** View-to-sensor mapping for tap-to-focus/meter always uses the actual rendered UI display rotation. */
+    fun effectiveViewToSensorOrientationDegrees(): Int =
+        computeCaptureOrientationDegrees(
+            sensorOrientation = sensorOrientation,
+            isFrontCamera = isFrontCamera,
+            displayRotationDegrees = displayRotationDegrees,
+            physicalCaptureRotationDegrees = null
+        )
+
+    /** Still capture (JPEG_ORIENTATION + DNG EXIF) prefers physical gravity orientation in AUTO mode. */
     fun effectiveCaptureOrientationDegrees(): Int =
-        if (isFrontCamera) {
-            ((sensorOrientation + displayRotationDegrees) % 360 + 360) % 360
-        } else {
-            ((sensorOrientation - displayRotationDegrees) % 360 + 360) % 360
-        }
+        computeCaptureOrientationDegrees(
+            sensorOrientation = sensorOrientation,
+            isFrontCamera = isFrontCamera,
+            displayRotationDegrees = displayRotationDegrees,
+            physicalCaptureRotationDegrees = physicalCaptureRotationDegrees
+        )
 
     fun toggleCameraPosition(): Boolean {
         val st = lifecycle.currentActiveSurfaceToken() as? SurfaceTexture
@@ -878,7 +898,7 @@ class Camera2Controller(
     fun focusAndMeterAt(normX: Float, normY: Float) {
         val array = sensorActiveArray ?: return
         if (array.width() <= 0 || array.height() <= 0) return
-        val (sx, sy) = mapNormalizedViewToSensor(normX, normY, effectiveCaptureOrientationDegrees())
+        val (sx, sy) = mapNormalizedViewToSensor(normX, normY, effectiveViewToSensorOrientationDegrees())
         val cx = (sx * array.width()).roundToInt().coerceIn(0, array.width() - 1)
         val cy = (sy * array.height()).roundToInt().coerceIn(0, array.height() - 1)
         val half = (minOf(array.width(), array.height()) * 0.08f).roundToInt().coerceAtLeast(32)
@@ -2080,6 +2100,51 @@ class Camera2Controller(
             180 -> ExifInterface.ORIENTATION_ROTATE_180
             270 -> ExifInterface.ORIENTATION_ROTATE_270
             else -> ExifInterface.ORIENTATION_NORMAL
+        }
+
+        /**
+         * Converts Android `OrientationEventListener` clockwise degrees (`0..359`, or `-1` when flat)
+         * into a hysteresis-stabilized equivalent `Display.rotation` degrees (`0/90/180/270` CCW).
+         * - Upright (`0° CW`) -> `0°`
+         * - Landscape-Left (`270° CW`, top points left) -> `90°`
+         * - Upside-Down (`180° CW`) -> `180°`
+         * - Landscape-Right (`90° CW`, top points right) -> `270°`
+         */
+        fun stabilizePhysicalDisplayRotationDegrees(
+            rawOrientationCw: Int,
+            previousDisplayRotationDegrees: Int?,
+            hysteresisDegrees: Int = 15
+        ): Int? {
+            if (rawOrientationCw < 0) return previousDisplayRotationDegrees
+            val normalizedCw = ((rawOrientationCw % 360) + 360) % 360
+            fun angularDistance(a: Int, b: Int): Int {
+                val diff = kotlin.math.abs(a - b) % 360
+                return minOf(diff, 360 - diff)
+            }
+            val threshold = 45 + hysteresisDegrees.coerceIn(0, 25)
+            if (previousDisplayRotationDegrees != null) {
+                val prevCw = (360 - ((previousDisplayRotationDegrees % 360) + 360) % 360) % 360
+                if (angularDistance(normalizedCw, prevCw) <= threshold) {
+                    return previousDisplayRotationDegrees
+                }
+            }
+            val cardinals = intArrayOf(0, 90, 180, 270)
+            val nearestCw = cardinals.minBy { angularDistance(normalizedCw, it) }
+            return (360 - nearestCw) % 360
+        }
+
+        fun computeCaptureOrientationDegrees(
+            sensorOrientation: Int,
+            isFrontCamera: Boolean,
+            displayRotationDegrees: Int,
+            physicalCaptureRotationDegrees: Int?
+        ): Int {
+            val effectiveDisplayDeg = physicalCaptureRotationDegrees ?: displayRotationDegrees
+            return if (isFrontCamera) {
+                ((sensorOrientation + effectiveDisplayDeg) % 360 + 360) % 360
+            } else {
+                ((sensorOrientation - effectiveDisplayDeg) % 360 + 360) % 360
+            }
         }
 
         /**

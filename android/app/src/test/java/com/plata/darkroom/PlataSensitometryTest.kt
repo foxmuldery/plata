@@ -732,6 +732,33 @@ class PlataSensitometryTest {
         assertEquals(0f, pTlX, 0.001f)
         assertEquals(1f, pTlY, 0.001f)
 
+        // Gravity OrientationEventListener hysteresis & rear/front JPEG/DNG orientation parity
+        val cam = com.plata.darkroom.camera.Camera2Controller.Companion
+        // Initial cardinals (CW sensor -> CCW display rotation)
+        assertEquals(0, cam.stabilizePhysicalDisplayRotationDegrees(0, null))
+        assertEquals(90, cam.stabilizePhysicalDisplayRotationDegrees(270, null))
+        assertEquals(180, cam.stabilizePhysicalDisplayRotationDegrees(180, null))
+        assertEquals(270, cam.stabilizePhysicalDisplayRotationDegrees(90, null))
+        // Flat table (ORIENTATION_UNKNOWN = -1) preserves last known orientation
+        assertEquals(90, cam.stabilizePhysicalDisplayRotationDegrees(-1, 90))
+        // Hysteresis deadband prevents flapping at 45° diagonal (threshold 45+15=60°)
+        assertEquals(0, cam.stabilizePhysicalDisplayRotationDegrees(315, 0))
+        assertEquals(0, cam.stabilizePhysicalDisplayRotationDegrees(300, 0))
+        assertEquals(90, cam.stabilizePhysicalDisplayRotationDegrees(299, 0))
+        assertEquals(90, cam.stabilizePhysicalDisplayRotationDegrees(310, 90))
+        // Rear camera (sensor=90°): upright=90, landscape-left(disp 90)=0, reverse-landscape(disp 270)=180, upside-down(disp 180)=270
+        assertEquals(90, cam.computeCaptureOrientationDegrees(90, false, 0, 0))
+        assertEquals(0, cam.computeCaptureOrientationDegrees(90, false, 0, 90))
+        assertEquals(180, cam.computeCaptureOrientationDegrees(90, false, 0, 270))
+        assertEquals(270, cam.computeCaptureOrientationDegrees(90, false, 0, 180))
+        // Front camera (sensor=270°): upright=270, landscape-left(disp 90)=0, reverse-landscape(disp 270)=180, upside-down(disp 180)=90
+        assertEquals(270, cam.computeCaptureOrientationDegrees(270, true, 0, 0))
+        assertEquals(0, cam.computeCaptureOrientationDegrees(270, true, 0, 90))
+        assertEquals(180, cam.computeCaptureOrientationDegrees(270, true, 0, 270))
+        assertEquals(90, cam.computeCaptureOrientationDegrees(270, true, 0, 180))
+        // Explicit lock (physicalCaptureRotationDegrees == null) falls back strictly to displayRotationDegrees
+        assertEquals(90, cam.computeCaptureOrientationDegrees(90, false, 0, null))
+
         val (pTrX, pTrY) = com.plata.darkroom.camera.Camera2Controller.mapNormalizedViewToSensor(1f, 0f, 90)
         assertEquals(0f, pTrX, 0.001f)
         assertEquals(0f, pTrY, 0.001f)
