@@ -2,6 +2,19 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.46 (Build 89)] - 2026-12-24（`90bd63f` · Tag `android-v2.9.46-b89` / `android-free-v2.9.46-b89` · 官方 OTA + 官网直发）
+
+### 修复暗房按键数值下缘裁切问题（关闭额外字体内边距 + 弹性最小高度），并同步精修「无滤镜」按钮文案
+
+- **暗房按键防裁切修复（`90bd63f`，iOS + Android 双端同步）**
+  - [DarkroomScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/darkroom/DarkroomScreen.kt)：暗房「高光 / 低光 / 反差 / 颗粒」按键文字显式设置 `PlatformTextStyle(includeFontPadding = false)` 与紧凑 `lineHeight`（`13.sp / 12.sp`），并将按键、胶卷/滤镜行与画幅条由固定高度改为弹性 `heightIn(min = ...)`，彻底消除 `OPPO PKJ110` 等机型默认字体与大字号下 `+0.0` 下半截被裁切的问题；iOS [DarkroomScreenView.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/DarkroomScreenView.swift) 同步改为 `minHeight` 兼容 Dynamic Type。
+- **光学滤镜页文案精修（`f15ed24`，19 语种全量同步）**
+  - [FilmCatalogSheet.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/FilmCatalogSheet.swift) / [FilmCatalogSheet.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/catalog/FilmCatalogSheet.kt)：将滤镜选单选择无滤镜时的按钮文案由别扭的「使用无滤镜」统一精修为干净直白的「无滤镜」（全库排查确认无其他类似拼接文案）。
+- **验证门禁与线上产物（商店按 3 天合批节奏本次不发 Play / App Store；iOS `1.0.2 Build 74` 已正式 `READY_FOR_SALE` 上架）**
+  - Android 三风味单测全绿、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Android 收费正式轨 `v2.9.46 (Build 89)`**（Tag `android-v2.9.46-b89`，GitHub `Latest`）：`Ag47-Android-v2.9.46-Build89.apk`（`16,482,821 B`，SHA-256 `8918a231391dda507ff4363c46b5dc1069f7ff9fc57279ceb81de5fab1f8b96b`，Manifest SHA `0372bad09156` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b88→b89` = `4,733,444 B`）。
+  - **Android 免费公测轨 `v2.9.46 (Build 89)`**（Tag `android-free-v2.9.46-b89`，`--latest=false`）：`Ag47-Android-free-v2.9.46-Build89.apk`（`16,482,821 B`，SHA-256 `0dc22d0809487480689ae1bbd78c5b9faa6344346b0f87edb3c75afcaa853fc9`，Manifest SHA `baeb313d937d` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b88→b89` = `4,733,787 B`）。
+
 ## [Android v2.9.45 (Build 88) & iOS Darkroom Photo-First] - 2026-12-24（`6fb8ba7` · Tag `android-v2.9.45-b88` / `android-free-v2.9.45-b88` · 官方 OTA + 官网直发）
 
 ### 双端暗房升级为 3 档屏高自适应「照片优先（Photo-First）」布局，根治大屏/小屏预览偏小与钢尺外框比例畸变
