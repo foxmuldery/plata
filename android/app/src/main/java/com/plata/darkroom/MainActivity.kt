@@ -909,6 +909,20 @@ private fun PlataAppRoot(
                     diagnostics.log("Camera2", line)
                 }
             },
+            onCameraTelemetryCaptured = { pw, ph, cw, ch, rawSup, rawCfg, logicalMulti, physCount, stops, tierName ->
+                diagnostics.recordCameraTelemetry(
+                    previewWidth = pw,
+                    previewHeight = ph,
+                    captureWidth = cw,
+                    captureHeight = ch,
+                    rawSupported = rawSup,
+                    rawConfigured = rawCfg,
+                    logicalMultiCam = logicalMulti,
+                    physicalLensCount = physCount,
+                    focalStops = stops,
+                    hardwareTier = tierName
+                )
+            },
         ).also {
             it.updateFlashMode(flashMode)
             it.updateCaptureSourceMode(captureSourceMode, saveRawDngEnabled)
@@ -1326,16 +1340,20 @@ private fun PlataAppRoot(
             val gen = negativeStorage.beginImportGeneration()
             importJob?.cancel()
             importJob = scope.launch {
-                val imported = withContext(Dispatchers.IO) {
-                    negativeStorage.decodeGalleryUriWithoutPersisting(uri)
+                val staged = withContext(Dispatchers.IO) {
+                    negativeStorage.stageGalleryUriWithoutPersisting(uri)
                 }
                 if (negativeStorage.currentImportGeneration() != gen) {
-                    imported?.let(::recycleIfUnreferenced)
+                    staged?.let {
+                        it.cleanupStagedFile()
+                        recycleIfUnreferenced(it.preview)
+                    }
                     return@launch
                 }
-                if (imported != null) {
+                if (staged != null) {
+                    val imported = staged.preview
                     val commit = withContext(Dispatchers.IO) {
-                        negativeStorage.saveSilentNegative(imported, expectedImportGeneration = gen)
+                        negativeStorage.commitStagedGalleryImport(staged, expectedImportGeneration = gen)
                             ?.let { it to negativeStorage.listCommittedNegativeFiles() }
                     }
                     if (negativeStorage.currentImportGeneration() != gen) {
@@ -1464,10 +1482,43 @@ private fun PlataAppRoot(
                             uiPrefs.edit().putInt("roll_frame_counter", rollFrameCounter).apply()
                         }
                         val result = withContext(Dispatchers.IO) {
-                            runCatching { PlataOffscreenExporter.renderAndExportPrint(context, bmp, shot) }
+                            runCatching {
+                                val fullResBmp = negativeStorage.loadNegativeFileForExport(
+                                    committed.file,
+                                    maxEdge = com.plata.darkroom.model.PrintExportPreset.ARCHIVE_FULL.longEdge
+                                )
+                                val exportInput = fullResBmp ?: bmp
+                                val srcW = exportInput.width
+                                val srcH = exportInput.height
+                                try {
+                                    val exported = PlataOffscreenExporter.renderAndExportPrint(
+                                        context = context,
+                                        sourceBitmap = exportInput,
+                                        params = shot,
+                                        exportPreset = com.plata.darkroom.model.PrintExportPreset.ARCHIVE_FULL,
+                                        onFallbackDownscale = { edge ->
+                                            diagnostics.log("Export", "Direct capture OOM fallback downscale to ${edge}px", level = "WARN")
+                                        }
+                                    )
+                                    Triple(exported, srcW, srcH)
+                                } finally {
+                                    if (fullResBmp != null && fullResBmp !== bmp) fullResBmp.recycle()
+                                }
+                            }
                         }
-                        result.onSuccess {
-                            diagnostics.log("Capture", "Saved monochrome print ${shot.baseRecipeName} (${shot.colorFilter.code})")
+                        result.onSuccess { (exported, srcW, srcH) ->
+                            diagnostics.recordExportTelemetry(
+                                route = if (quickSnap) "QUICK_SNAP" else "DIRECT_SHUTTER",
+                                preset = com.plata.darkroom.model.PrintExportPreset.ARCHIVE_FULL.name,
+                                sourceWidth = srcW,
+                                sourceHeight = srcH,
+                                outputWidth = exported.width,
+                                outputHeight = exported.height,
+                                jpegQuality = com.plata.darkroom.model.PrintExportPreset.ARCHIVE_FULL.jpegQuality,
+                                aspect = shot.aspectRatio.name,
+                                matStyle = shot.effectiveMatStyle.name
+                            )
+                            diagnostics.log("Capture", "Saved monochrome print ${shot.baseRecipeName} (${shot.colorFilter.code}, src=${srcW}x${srcH}, out=${exported.width}x${exported.height})")
                             if (!quickSnap) postBanner(PlataL10n.trf("已保存 · %@", appLanguage, shot.baseRecipeName))
                         }.onFailure {
                             diagnostics.log("Capture", "Negative saved, print failed: ${it.message}", level = "ERROR")
@@ -3164,13 +3215,17 @@ private fun PlataAppRoot(
                         paramsReadout = "",
                         dateStamp = dateStamp
                     )
+                    val sharing = trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE
+                    val effectivePreset = exportPreset.resolvedForTrigger(trigger)
+                    val autoCompressedShareOnly = sharing && exportPreset == com.plata.darkroom.model.PrintExportPreset.ARCHIVE_FULL
+                    val shouldSaveToGallery = !autoCompressedShareOnly
                     val negIdentity = "$sourceID:${source.generationId}"
                     val currentSignature = com.plata.darkroom.model.PrintExportSignatureBuilder.build(
                         negativeIdentity = negIdentity,
                         recipeId = selectedRecipe.id,
                         filterCode = cleanParams.colorFilter.code,
                         aspectCode = cleanParams.aspectRatio.name,
-                        presetCode = exportPreset.name,
+                        presetCode = effectivePreset.name,
                         grainSeed = cleanParams.grainSeed,
                         maxAutoGain = maxAutoGain,
                         useSpectralLUT = spectralEngineEnabled,
@@ -3180,12 +3235,11 @@ private fun PlataAppRoot(
                     )
 
                     if (isExposing || isPreparingShare) return
-                    val sharing = trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE
                     val cached = printExportCache.reusableForShare(currentSignature) {
                         File(File(context.cacheDir, "prints"), it.fileName).length() > 0L
                     }
                     val cardSignature = currentSignature + selectedRecipe.displayNameZh
-                    val retryCard = dualCardExportEnabled && cached != null && savedRecipeCard != cardSignature &&
+                    val retryCard = shouldSaveToGallery && dualCardExportEnabled && cached != null && savedRecipeCard != cardSignature &&
                         (sharing || pendingRecipeCard == currentSignature) && resolveLockedPrintContext() == null
                     if (sharing && !retryCard) {
                         if (cached != null) {
@@ -3203,27 +3257,46 @@ private fun PlataAppRoot(
                     }
                     audio.playDarkroomExpose()
                     isExposing = true
-                    if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
+                    if (sharing) {
                         isPreparingShare = true
                     }
-                    val snapshotDualCard = dualCardExportEnabled
-                    val snapshotPreset = exportPreset
+                    val snapshotDualCard = dualCardExportEnabled && shouldSaveToGallery
+                    val snapshotPreset = effectivePreset
                     val snapshotRecipe = selectedRecipe
+                    val snapshotNegativeFile = displayedNegativeFile
                     scope.launch {
                         // Start rendering while the exposure feedback is visible.
                         val result = withContext(Dispatchers.IO) {
                             runCatching {
-                                val res = if (retryCard) checkNotNull(cached) else PlataOffscreenExporter.renderAndExportPrint(
-                                    context = context,
-                                    sourceBitmap = source,
-                                    params = cleanParams,
-                                    exportPreset = snapshotPreset,
-                                    plaque = plaque,
-                                    cropTransform = snapshotCrop,
-                                    orientedSource = orientedSource,
-                                    saveToGallery = true,
-                                    allowShareOnGalleryFailure = (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE)
-                                )
+                                val fullResFromDisk = if (!retryCard && snapshotNegativeFile != null && snapshotNegativeFile.isFile) {
+                                    negativeStorage.loadNegativeFileForExport(
+                                        snapshotNegativeFile,
+                                        maxEdge = snapshotPreset.longEdge
+                                    )
+                                } else {
+                                    null
+                                }
+                                val exportInput = fullResFromDisk ?: source
+                                val srcW = exportInput.width
+                                val srcH = exportInput.height
+                                val res = try {
+                                    if (retryCard) checkNotNull(cached) else PlataOffscreenExporter.renderAndExportPrint(
+                                        context = context,
+                                        sourceBitmap = exportInput,
+                                        params = cleanParams,
+                                        exportPreset = snapshotPreset,
+                                        plaque = plaque,
+                                        cropTransform = snapshotCrop,
+                                        orientedSource = if (fullResFromDisk != null) null else orientedSource,
+                                        saveToGallery = shouldSaveToGallery,
+                                        allowShareOnGalleryFailure = sharing,
+                                        onFallbackDownscale = { edge ->
+                                            diagnostics.log("Export", "PrintRoom OOM fallback downscale to ${edge}px", level = "WARN")
+                                        }
+                                    )
+                                } finally {
+                                    if (fullResFromDisk != null && fullResFromDisk !== source) fullResFromDisk.recycle()
+                                }
                                 val cardSavedOk = !snapshotDualCard || (res.galleryUri != null && runCatching {
                                     val payload = PlataRecipePayload.fromParams(
                                         name = snapshotRecipe.displayNameZh,
@@ -3244,18 +3317,29 @@ private fun PlataAppRoot(
                                 }.onFailure {
                                     diagnostics.log("Export", "Recipe card failed: ${it.message}", level = "ERROR")
                                 }.isSuccess)
-                                res to cardSavedOk
+                                Triple(res, cardSavedOk, srcW to srcH)
                             }.getOrNull()
                         }
                         isExposing = false
-                        if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
+                        if (sharing) {
                             isPreparingShare = false
                         }
                         if (result != null) {
-                            val (printRes, cardOk) = result
+                            val (printRes, cardOk, srcDims) = result
                             val didSavePrint = (printRes.galleryUri != null)
                             printExportCache.recordExport(currentSignature, printRes, didSaveToGallery = didSavePrint)
-                            val triggerLabel = if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) "share" else "expose"
+                            diagnostics.recordExportTelemetry(
+                                route = if (sharing) "PRINT_SHARE" else "PRINT_SAVE",
+                                preset = snapshotPreset.name,
+                                sourceWidth = srcDims.first,
+                                sourceHeight = srcDims.second,
+                                outputWidth = printRes.width,
+                                outputHeight = printRes.height,
+                                jpegQuality = snapshotPreset.jpegQuality,
+                                aspect = snapshotCrop.aspect.name,
+                                matStyle = cleanParams.effectiveMatStyle.name
+                            )
+                            val triggerLabel = if (sharing) "share" else "expose"
                             if (didSavePrint) {
                                 pendingRecipeCard = currentSignature.takeIf { snapshotDualCard && !cardOk }
                                 savedRecipeCard = cardSignature.takeIf { snapshotDualCard && cardOk }
@@ -3264,7 +3348,7 @@ private fun PlataAppRoot(
                                     proStateNonce += 1
                                 }
                                 audio.playDarkroomDone()
-                                diagnostics.log("PrintRoom", "Exposed gallery print (trigger=$triggerLabel, ${printRes.fileName}, ${printRes.width}x${printRes.height}, mat=${cleanParams.effectiveMatStyle.name}, aspect=${snapshotCrop.aspect.code}, plaque=${plaque.hasAnyContent}, dualCard=$snapshotDualCard, cardOk=$cardOk)")
+                                diagnostics.log("PrintRoom", "Exposed gallery print (trigger=$triggerLabel, preset=${snapshotPreset.name}, src=${srcDims.first}x${srcDims.second}, out=${printRes.width}x${printRes.height}, ${printRes.fileName}, mat=${cleanParams.effectiveMatStyle.name}, aspect=${snapshotCrop.aspect.code}, plaque=${plaque.hasAnyContent}, dualCard=$snapshotDualCard, cardOk=$cardOk)")
                                 exportResult = printRes
                                 postBanner(
                                     when {
@@ -3276,10 +3360,12 @@ private fun PlataAppRoot(
                                             PlataL10n.tr("已冲印保存至相册", appLanguage)
                                     }
                                 )
+                            } else if (autoCompressedShareOnly) {
+                                diagnostics.log("PrintRoom", "Prepared social-optimized share print (${snapshotPreset.name}, ${printRes.width}x${printRes.height}, ${printRes.fileName})")
                             } else {
                                 diagnostics.log("PrintRoom", "Share print local gallery save skipped; launching share sheet directly (${printRes.fileName})", level = "WARN")
                             }
-                            if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
+                            if (sharing) {
                                 sharePrint(printRes, "分享 Ag47 银盐成片")
                             }
                         } else {

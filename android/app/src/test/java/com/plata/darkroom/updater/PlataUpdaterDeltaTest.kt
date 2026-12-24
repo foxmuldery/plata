@@ -1066,6 +1066,35 @@ class PlataUpdaterDeltaTest {
         assertNull("Free track MUST reject production-pro manifest", freeRejectedPro)
     }
 
+    @Test
+    fun localizedNotesResolvesExactPrimaryEnglishAndLegacyFallback() {
+        val info = UpdateReleaseInfo(
+            versionCode = 86,
+            versionName = "2.9.43",
+            releasedAt = "2026-12-23T12:00:00Z",
+            apkUrl = "https://github.com/foxmuldery/plata/releases/download/android-v2.9.43-b86/Ag47-Android-v2.9.43-Build86.apk",
+            sha256 = "a".repeat(64),
+            notes = "新增暗房自动保存功能。",
+            sizeBytes = 1024L,
+            notesI18n = mapOf(
+                "zh-Hans" to "新增暗房自动保存功能。",
+                "zh-Hant" to "新增暗房自動儲存功能。",
+                "en" to "Added Darkroom auto-save.",
+                "ja" to "暗室の自動保存を追加しました。",
+                "pt" to "Adicionado salvamento automático na câmara escura."
+            )
+        )
+        assertEquals("新增暗房自动保存功能。", info.localizedNotes("zh-Hans"))
+        assertEquals("新增暗房自動儲存功能。", info.localizedNotes("zh-TW"))
+        assertEquals("暗室の自動保存を追加しました。", info.localizedNotes("ja"))
+        assertEquals("Adicionado salvamento automático na câmara escura.", info.localizedNotes("pt-BR"))
+        assertEquals("Added Darkroom auto-save.", info.localizedNotes("fr"))
+        assertEquals("Added Darkroom auto-save.", info.localizedNotes(null))
+
+        val legacy = info.copy(notesI18n = emptyMap())
+        assertEquals("新增暗房自动保存功能。", legacy.localizedNotes("en"))
+    }
+
     private fun assertThrowsAndCleansUp(outFile: File, block: () -> Unit) {
         var threw = false
         try {

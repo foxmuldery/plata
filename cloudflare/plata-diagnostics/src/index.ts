@@ -59,6 +59,67 @@ const ALLOWED_REPORT_KEYS = new Set<string>([
   "warningsCount",
   "errorsCount",
   "structuredEvents",
+  "cameraTelemetry",
+  "exportTelemetry",
+  "recentSessions",
+]);
+
+const DIM_RE = /^\d{2,5}x\d{2,5}$/;
+const FOCAL_STOP_RE = /^\d{1,3}(?:\.\d)?(?:x|mm)$/;
+const ENUM_TOKEN_RE = /^[A-Z][A-Z0-9_]{1,39}$/;
+
+const ALLOWED_CAMERA_TELEMETRY_KEYS = new Set<string>([
+  "previewSize",
+  "captureSize",
+  "rawSupported",
+  "rawConfigured",
+  "logicalMultiCam",
+  "physicalLensCount",
+  "focalStops",
+  "hardwareTier",
+]);
+
+const ALLOWED_EXPORT_TELEMETRY_KEYS = new Set<string>([
+  "route",
+  "preset",
+  "sourceSize",
+  "outputSize",
+  "jpegQuality",
+  "aspect",
+  "matStyle",
+]);
+
+const ALLOWED_RECENT_SESSION_KEYS = new Set<string>([
+  "appVersion",
+  "buildNumber",
+  "warnings",
+  "errors",
+  "events",
+  "errorCodes",
+]);
+
+const ALLOWED_EXPORT_ROUTES = new Set<string>([
+  "DIRECT_SHUTTER",
+  "PRINT_SAVE",
+  "PRINT_SHARE",
+  "QUICK_SNAP",
+  "UNKNOWN",
+]);
+
+const ALLOWED_EXPORT_PRESETS = new Set<string>([
+  "SOCIAL_1440",
+  "MOMENTS_2K",
+  "ARCHIVE_FULL",
+  "UNKNOWN",
+]);
+
+const ALLOWED_HARDWARE_TIERS = new Set<string>([
+  "CLASSIC",
+  "BALANCED",
+  "FLAGSHIP",
+  "FLAGSHIP_ADAPTIVE",
+  "STANDARD",
+  "UNKNOWN",
 ]);
 
 const ALLOWED_EVENT_CATEGORIES = new Set<string>([
@@ -868,10 +929,127 @@ export default {
         const warningsCount = clampInt(body.warningsCount, 100000);
         const errorsCount = clampInt(body.errorsCount, 100000);
 
+        // Optional v4 strictly structured numeric/enum telemetry (ZERO free-form text, backward-compatible with v3)
+        let validatedCameraTelemetry: Record<string, unknown> | undefined;
+        if (body.cameraTelemetry !== undefined) {
+          if (!body.cameraTelemetry || typeof body.cameraTelemetry !== "object" || Array.isArray(body.cameraTelemetry)) {
+            return jsonResponse({ ok: false, error: "invalid_camera_telemetry" }, 400);
+          }
+          const cam = body.cameraTelemetry as Record<string, unknown>;
+          for (const k of Object.keys(cam)) {
+            if (!ALLOWED_CAMERA_TELEMETRY_KEYS.has(k)) {
+              return jsonResponse({ ok: false, error: "invalid_camera_telemetry_key" }, 400);
+            }
+          }
+          const previewSize = typeof cam.previewSize === "string" && DIM_RE.test(cam.previewSize.trim())
+            ? cam.previewSize.trim() : "0x0";
+          const captureSize = typeof cam.captureSize === "string" && DIM_RE.test(cam.captureSize.trim())
+            ? cam.captureSize.trim() : "0x0";
+          const rawTier = typeof cam.hardwareTier === "string" ? cam.hardwareTier.trim().toUpperCase() : "UNKNOWN";
+          const hardwareTier = ALLOWED_HARDWARE_TIERS.has(rawTier) ? rawTier : "UNKNOWN";
+          const focalStops: string[] = [];
+          if (Array.isArray(cam.focalStops)) {
+            for (const s of cam.focalStops.slice(0, 12)) {
+              if (typeof s === "string" && FOCAL_STOP_RE.test(s.trim())) {
+                focalStops.push(s.trim());
+              }
+            }
+          }
+          validatedCameraTelemetry = {
+            previewSize,
+            captureSize,
+            rawSupported: cam.rawSupported === true,
+            rawConfigured: cam.rawConfigured === true,
+            logicalMultiCam: cam.logicalMultiCam === true,
+            physicalLensCount: clampInt(cam.physicalLensCount, 16),
+            focalStops,
+            hardwareTier,
+          };
+        }
+
+        let validatedExportTelemetry: Record<string, unknown> | undefined;
+        if (body.exportTelemetry !== undefined) {
+          if (!body.exportTelemetry || typeof body.exportTelemetry !== "object" || Array.isArray(body.exportTelemetry)) {
+            return jsonResponse({ ok: false, error: "invalid_export_telemetry" }, 400);
+          }
+          const exp = body.exportTelemetry as Record<string, unknown>;
+          for (const k of Object.keys(exp)) {
+            if (!ALLOWED_EXPORT_TELEMETRY_KEYS.has(k)) {
+              return jsonResponse({ ok: false, error: "invalid_export_telemetry_key" }, 400);
+            }
+          }
+          const rawRoute = typeof exp.route === "string" ? exp.route.trim().toUpperCase() : "UNKNOWN";
+          const rawPreset = typeof exp.preset === "string" ? exp.preset.trim().toUpperCase() : "UNKNOWN";
+          const sourceSize = typeof exp.sourceSize === "string" && DIM_RE.test(exp.sourceSize.trim())
+            ? exp.sourceSize.trim() : "0x0";
+          const outputSize = typeof exp.outputSize === "string" && DIM_RE.test(exp.outputSize.trim())
+            ? exp.outputSize.trim() : "0x0";
+          const rawAspect = typeof exp.aspect === "string" && ENUM_TOKEN_RE.test(exp.aspect.trim().toUpperCase())
+            ? exp.aspect.trim().toUpperCase() : "UNKNOWN";
+          const rawMat = typeof exp.matStyle === "string" && ENUM_TOKEN_RE.test(exp.matStyle.trim().toUpperCase())
+            ? exp.matStyle.trim().toUpperCase() : "UNKNOWN";
+          validatedExportTelemetry = {
+            route: ALLOWED_EXPORT_ROUTES.has(rawRoute) ? rawRoute : "UNKNOWN",
+            preset: ALLOWED_EXPORT_PRESETS.has(rawPreset) ? rawPreset : "UNKNOWN",
+            sourceSize,
+            outputSize,
+            jpegQuality: clampInt(exp.jpegQuality, 100),
+            aspect: rawAspect,
+            matStyle: rawMat,
+          };
+        }
+
+        let validatedRecentSessions: Array<Record<string, unknown>> | undefined;
+        if (body.recentSessions !== undefined) {
+          if (!Array.isArray(body.recentSessions) || body.recentSessions.length > 10) {
+            return jsonResponse({ ok: false, error: "invalid_recent_sessions" }, 400);
+          }
+          validatedRecentSessions = [];
+          for (const item of body.recentSessions) {
+            if (!item || typeof item !== "object" || Array.isArray(item)) {
+              return jsonResponse({ ok: false, error: "invalid_recent_session_item" }, 400);
+            }
+            const s = item as Record<string, unknown>;
+            for (const k of Object.keys(s)) {
+              if (!ALLOWED_RECENT_SESSION_KEYS.has(k)) {
+                return jsonResponse({ ok: false, error: "invalid_recent_session_key" }, 400);
+              }
+            }
+            const sVer = typeof s.appVersion === "string" && APP_VERSION_RE.test(s.appVersion.trim())
+              ? s.appVersion.trim() : appVersion;
+            const sBuild = typeof s.buildNumber === "string" && BUILD_NUMBER_RE.test(s.buildNumber.trim())
+              ? s.buildNumber.trim() : buildNumber;
+            const errorCodes: string[] = [];
+            if (Array.isArray(s.errorCodes)) {
+              for (const code of s.errorCodes.slice(0, 8)) {
+                if (typeof code === "string" && ENUM_TOKEN_RE.test(code.trim().toUpperCase())) {
+                  errorCodes.push(code.trim().toUpperCase());
+                }
+              }
+            }
+            validatedRecentSessions.push({
+              appVersion: sVer,
+              buildNumber: sBuild,
+              warnings: clampInt(s.warnings, 10000),
+              errors: clampInt(s.errors, 10000),
+              events: clampInt(s.events, 10000),
+              errorCodes,
+            });
+          }
+        }
+
+        const hasV4Telemetry =
+          validatedCameraTelemetry !== undefined ||
+          validatedExportTelemetry !== undefined ||
+          validatedRecentSessions !== undefined;
+
         const structuredSummary = JSON.stringify({
-          schema: "ag47.diag.v3",
+          schema: hasV4Telemetry ? "ag47.diag.v4" : "ag47.diag.v3",
           launchCount,
           events: validatedEvents,
+          ...(validatedCameraTelemetry ? { cameraTelemetry: validatedCameraTelemetry } : {}),
+          ...(validatedExportTelemetry ? { exportTelemetry: validatedExportTelemetry } : {}),
+          ...(validatedRecentSessions ? { recentSessions: validatedRecentSessions } : {}),
         });
 
         const reportId = crypto.randomUUID().slice(0, 12);

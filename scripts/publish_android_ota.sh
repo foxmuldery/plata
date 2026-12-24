@@ -342,14 +342,29 @@ else
 rm -rf "$DELTA_DIR"
 mkdir -p "$DELTA_DIR"
 
+NOTES_I18N_TOOL="${FOXLAOY_I18N_NOTES_TOOL:-$HOME/.local/bin/foxlaoy-release-notes-i18n}"
+if [[ ! -x "$NOTES_I18N_TOOL" ]]; then
+  echo "ERROR: Missing global release-notes translator at $NOTES_I18N_TOOL" >&2
+  exit 1
+fi
+NOTES_I18N_TMP="$TEMP_WORK_DIR/notes_i18n.json"
+echo "==> Auto-translating release notes into ALL supported Ag47 locales..."
+NOTES_I18N_ARGS=(translate --repo "$ROOT_DIR" --notes "$NOTES" --output "$NOTES_I18N_TMP")
+if [[ -n "${AG47_NOTES_I18N_FILE:-}" ]]; then
+  NOTES_I18N_ARGS+=(--notes-i18n-file "$AG47_NOTES_I18N_FILE")
+fi
+"$NOTES_I18N_TOOL" "${NOTES_I18N_ARGS[@]}"
+
 echo "==> Generating byte-exact incremental delta patches (up to last ${MAX_DELTA_BASES} builds, track=${OTA_TRACK})..."
-python3 - "$ANDROID_DIR" "$DELTA_TOOL" "$APK_OUT" "$VER_CODE" "$VER_NAME" "$RELEASED_AT" "$APK_URL" "$SHA256" "$SIZE_BYTES" "$NOTES" "$REPO" "$TAG" "$DELTA_DIR" "$MANIFEST_OUT" "$MAX_DELTA_BASES" "$CERT_SHA256" "$GIT_COMMIT" "$IS_PRODUCTION" "$OTA_TRACK" "$MANIFEST_CHANNEL" <<'PY'
+python3 - "$ANDROID_DIR" "$DELTA_TOOL" "$APK_OUT" "$VER_CODE" "$VER_NAME" "$RELEASED_AT" "$APK_URL" "$SHA256" "$SIZE_BYTES" "$NOTES" "$REPO" "$TAG" "$DELTA_DIR" "$MANIFEST_OUT" "$MAX_DELTA_BASES" "$CERT_SHA256" "$GIT_COMMIT" "$IS_PRODUCTION" "$OTA_TRACK" "$MANIFEST_CHANNEL" "$NOTES_I18N_TMP" <<'PY'
 import glob, json, os, re, subprocess, sys
 
 (
     android_dir, delta_tool, new_apk, ver_code_s, ver_name, released_at,
-    apk_url, target_sha, target_size_s, notes, repo, tag, delta_dir, manifest_out, max_bases_s, cert_sha, git_commit, is_prod_s, ota_track, manifest_channel
+    apk_url, target_sha, target_size_s, notes, repo, tag, delta_dir, manifest_out, max_bases_s, cert_sha, git_commit, is_prod_s, ota_track, manifest_channel, notes_i18n_path
 ) = sys.argv[1:]
+with open(notes_i18n_path, "r", encoding="utf-8") as nf:
+    notes_i18n = json.load(nf)
 
 ver_code = int(ver_code_s)
 target_size = int(target_size_s)
@@ -425,12 +440,16 @@ payload = {
     "signerCertSha256": cert_sha.lower(),
     "sizeBytes": target_size,
     "notes": notes,
+    "notesI18n": notes_i18n,
     "deltas": deltas,
 }
 with open(manifest_out, "w", encoding="utf-8") as f:
     json.dump(payload, f, ensure_ascii=False, indent=2, sort_keys=True)
 print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
 PY
+
+echo "==> Verifying release notes i18n coverage (fail-closed gate across all supported Ag47 locales)..."
+"$NOTES_I18N_TOOL" verify --manifest "$MANIFEST_OUT" --repo "$ROOT_DIR"
 
 rm -f "$MANIFEST_SIG_OUT"
 fi

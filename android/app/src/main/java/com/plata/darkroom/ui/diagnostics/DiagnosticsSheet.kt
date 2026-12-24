@@ -54,6 +54,7 @@ import com.plata.darkroom.license.OfflineLicenseSnapshot
 import com.plata.darkroom.data.FirstLaunchSnapshot
 import com.plata.darkroom.data.LaunchSessionRecord
 import com.plata.darkroom.model.AppLanguage
+import com.plata.darkroom.model.LocalAppLanguage
 import com.plata.darkroom.model.CaptureSourceMode
 import com.plata.darkroom.model.FocalLengthMode
 import com.plata.darkroom.model.HardwarePipelineTier
@@ -553,9 +554,12 @@ fun DiagnosticsSheet(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                                if (availableUpdate.notes.isNotBlank()) {
+                                val displayUpdateNotes = availableUpdate.localizedNotes(
+                                    LocalAppLanguage.current.resolvedConcrete().code
+                                )
+                                if (displayUpdateNotes.isNotBlank()) {
                                     Text(
-                                        text = availableUpdate.notes,
+                                        text = displayUpdateNotes,
                                         color = PlataColors.TextSecondary,
                                         fontSize = 11.sp,
                                         lineHeight = 15.sp
@@ -600,7 +604,7 @@ fun DiagnosticsSheet(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
-                                                text = "暂停",
+                                                text = tr("暂停"),
                                                 color = PlataColors.TextPrimary,
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.Medium
@@ -617,12 +621,12 @@ fun DiagnosticsSheet(
                                     val actionLabel = if (savedPartial != null && savedPartial.totalBytes > 0L) {
                                         val doneMb = String.format(java.util.Locale.US, "%.1f", savedPartial.downloadedBytes / (1024.0 * 1024.0))
                                         val totalMb = String.format(java.util.Locale.US, "%.1f", savedPartial.totalBytes / (1024.0 * 1024.0))
-                                        val kindTag = if (savedPartial.isDelta) "增量" else "全量"
-                                        "继续断点续传 v${availableUpdate.versionName} · ${kindTag} ${doneMb}/${totalMb}MB"
+                                        val kindTag = if (savedPartial.isDelta) tr("增量") else tr("全量")
+                                        "${trf("继续断点续传 v%@", availableUpdate.versionName)} · ${kindTag} ${doneMb}/${totalMb}MB"
                                     } else if (matchedDelta != null && availableUpdate.sizeBytes > 0L && matchedDelta.patchSizeBytes < availableUpdate.sizeBytes) {
                                         val deltaMb = String.format(java.util.Locale.US, "%.1f", matchedDelta.patchSizeBytes / (1024.0 * 1024.0))
                                         val savePct = (((availableUpdate.sizeBytes - matchedDelta.patchSizeBytes) * 100L) / availableUpdate.sizeBytes).toInt()
-                                        "${trf("下载并安装 v%@", availableUpdate.versionName)} · 增量 ${deltaMb}MB (-${savePct}%)"
+                                        "${trf("下载并安装 v%@", availableUpdate.versionName)} · ${tr("增量")} ${deltaMb}MB (-${savePct}%)"
                                     } else {
                                         trf("下载并安装 v%@", availableUpdate.versionName)
                                     }

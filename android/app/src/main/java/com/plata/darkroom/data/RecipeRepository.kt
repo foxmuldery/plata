@@ -244,7 +244,7 @@ class RecipeRepository(context: Context) {
     fun loadPrintExportPreset(): com.plata.darkroom.model.PrintExportPreset {
         val raw = prefs.getString(KEY_PRINT_EXPORT_PRESET, null)
         return com.plata.darkroom.model.PrintExportPreset.entries.firstOrNull { it.name == raw }
-            ?: com.plata.darkroom.model.PrintExportPreset.SOCIAL_1440
+            ?: com.plata.darkroom.model.PrintExportPreset.ARCHIVE_FULL
     }
     fun setPrintExportPreset(preset: com.plata.darkroom.model.PrintExportPreset) {
         prefs.edit().putString(KEY_PRINT_EXPORT_PRESET, preset.name).apply()

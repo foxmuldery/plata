@@ -56,8 +56,56 @@ data class UpdateReleaseInfo(
     val notes: String,
     val sizeBytes: Long = 0L,
     val deltas: List<DeltaPatchInfo> = emptyList(),
-    val signerCertSha256: String = ""
+    val signerCertSha256: String = "",
+    val notesI18n: Map<String, String> = emptyMap()
 ) {
+    /**
+     * 4-level localized release-notes lookup:
+     * 1) Exact normalized BCP-47 match (e.g. zh-Hant, zh-Hans, ja)
+     * 2) Primary language match (e.g. pt-BR -> pt, zh -> zh-Hans)
+     * 3) English fallback (`en`)
+     * 4) Legacy `notes` string fallback
+     */
+    fun localizedNotes(languageCode: String?): String {
+        if (notesI18n.isEmpty()) return notes
+        val normalizedMap = LinkedHashMap<String, String>(notesI18n.size)
+        for ((k, v) in notesI18n) {
+            val cleanVal = v.trim()
+            if (cleanVal.isNotEmpty()) {
+                normalizedMap[normalizeLocaleTag(k)] = cleanVal
+            }
+        }
+        if (normalizedMap.isEmpty()) return notes
+
+        val target = normalizeLocaleTag(languageCode)
+        if (target.isNotEmpty()) {
+            normalizedMap[target]?.let { return it }
+            val primary = target.substringBefore('-')
+            if (primary.isNotEmpty()) {
+                normalizedMap[primary]?.let { return it }
+                if (primary == "zh") {
+                    normalizedMap["zh-hans"]?.let { return it }
+                }
+            }
+        }
+        normalizedMap["en"]?.let { return it }
+        return notes
+    }
+
+    companion object {
+        private fun normalizeLocaleTag(raw: String?): String {
+            val cleaned = raw?.trim()?.replace('_', '-')?.lowercase() ?: return ""
+            if (cleaned.isEmpty() || cleaned == "auto" || cleaned == "system") return ""
+            return when {
+                cleaned == "zh" || cleaned == "zh-cn" || cleaned == "zh-sg" || cleaned.startsWith("zh-hans") -> "zh-hans"
+                cleaned == "zh-tw" || cleaned == "zh-hk" || cleaned == "zh-mo" || cleaned.startsWith("zh-hant") -> "zh-hant"
+                cleaned == "in" -> "id"
+                cleaned == "iw" -> "he"
+                else -> cleaned
+            }
+        }
+    }
+
     fun deltaFor(currentVersionCode: Int): DeltaPatchInfo? =
         deltas.firstOrNull {
             it.fromVersionCode == currentVersionCode &&
@@ -714,7 +762,8 @@ object PlataAppUpdater {
         rawDeltas: List<DeltaPatchInfo>,
         signerCertSha256: String = "",
         channel: String = "",
-        expectedTrack: String = ""
+        expectedTrack: String = "",
+        notesI18n: Map<String, String> = emptyMap()
     ): UpdateReleaseInfo? {
         val name = versionName.trim()
         val url = apkUrl.trim()
@@ -765,7 +814,8 @@ object PlataAppUpdater {
             notes = notes,
             sizeBytes = sizeBytes,
             deltas = validDeltas,
-            signerCertSha256 = if (isValidSha256(signerCert)) signerCert else ""
+            signerCertSha256 = if (isValidSha256(signerCert)) signerCert else "",
+            notesI18n = notesI18n
         )
     }
 
@@ -787,6 +837,20 @@ object PlataAppUpdater {
                 )
             }
         }
+        val notesI18n = linkedMapOf<String, String>()
+        val i18nObj = obj.optJSONObject("notesI18n")
+            ?: obj.optJSONObject("notes_i18n")
+            ?: obj.optJSONObject("releaseNotesI18n")
+        if (i18nObj != null) {
+            val keys = i18nObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = i18nObj.optString(k, "").trim()
+                if (k.isNotBlank() && v.isNotEmpty()) {
+                    notesI18n[k.trim()] = v
+                }
+            }
+        }
         validateManifest(
             versionCode = obj.optInt("versionCode", 0),
             versionName = obj.optString("versionName", ""),
@@ -798,7 +862,8 @@ object PlataAppUpdater {
             rawDeltas = rawDeltas,
             signerCertSha256 = obj.optString("signerCertSha256", ""),
             channel = obj.optString("channel", ""),
-            expectedTrack = expectedTrack
+            expectedTrack = expectedTrack,
+            notesI18n = notesI18n
         )
     }.getOrNull()
 

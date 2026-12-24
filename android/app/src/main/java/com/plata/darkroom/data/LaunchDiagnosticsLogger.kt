@@ -36,6 +36,27 @@ data class FirstLaunchSnapshot(
     val gpuSummary: String
 )
 
+data class CloudCameraTelemetry(
+    val previewSize: String,
+    val captureSize: String,
+    val rawSupported: Boolean,
+    val rawConfigured: Boolean,
+    val logicalMultiCam: Boolean,
+    val physicalLensCount: Int,
+    val focalStops: List<String>,
+    val hardwareTier: String
+)
+
+data class CloudExportTelemetry(
+    val route: String,
+    val preset: String,
+    val sourceSize: String,
+    val outputSize: String,
+    val jpegQuality: Int,
+    val aspect: String,
+    val matStyle: String
+)
+
 data class LaunchSessionRecord(
     val sessionId: String,
     val startedAtIso: String,
@@ -66,9 +87,13 @@ class LaunchDiagnosticsLogger(
     private val lock = Any()
     private var activeSession: LaunchSessionRecord? = null
     private val firstLaunchFile = File(storageDir, "first_launch_snapshot.meta")
+    private val telemetrySnapshotFile = File(storageDir, "telemetry_snapshot.meta")
+    private var cachedCameraTelemetry: CloudCameraTelemetry? = null
+    private var cachedExportTelemetry: CloudExportTelemetry? = null
 
     init {
         if (!storageDir.exists()) storageDir.mkdirs()
+        loadTelemetrySnapshot()
     }
 
     fun startNewLaunchSession(
@@ -298,9 +323,125 @@ class LaunchDiagnosticsLogger(
         return sb.toString()
     }
 
-    /** Builds the strictly structured JSON payload (ZERO free-form logs, ZERO user notes, ZERO IDs). */
+    fun recordCameraTelemetry(
+        previewWidth: Int,
+        previewHeight: Int,
+        captureWidth: Int,
+        captureHeight: Int,
+        rawSupported: Boolean,
+        rawConfigured: Boolean,
+        logicalMultiCam: Boolean,
+        physicalLensCount: Int,
+        focalStops: List<String>,
+        hardwareTier: String
+    ) = synchronized(lock) {
+        val safeStops = focalStops
+            .map { it.trim() }
+            .filter { Regex("^\\d{1,3}(?:\\.\\d)?(?:x|mm)$").matches(it) }
+            .distinct()
+            .take(12)
+        cachedCameraTelemetry = CloudCameraTelemetry(
+            previewSize = "${previewWidth.coerceAtLeast(0)}x${previewHeight.coerceAtLeast(0)}",
+            captureSize = "${captureWidth.coerceAtLeast(0)}x${captureHeight.coerceAtLeast(0)}",
+            rawSupported = rawSupported,
+            rawConfigured = rawConfigured,
+            logicalMultiCam = logicalMultiCam,
+            physicalLensCount = physicalLensCount.coerceIn(0, 16),
+            focalStops = safeStops,
+            hardwareTier = hardwareTier.trim().uppercase(Locale.US).ifBlank { "UNKNOWN" }
+        )
+        saveTelemetrySnapshot()
+    }
+
+    fun recordExportTelemetry(
+        route: String,
+        preset: String,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        outputWidth: Int,
+        outputHeight: Int,
+        jpegQuality: Int,
+        aspect: String,
+        matStyle: String
+    ) = synchronized(lock) {
+        cachedExportTelemetry = CloudExportTelemetry(
+            route = route.trim().uppercase(Locale.US).ifBlank { "UNKNOWN" },
+            preset = preset.trim().uppercase(Locale.US).ifBlank { "UNKNOWN" },
+            sourceSize = "${sourceWidth.coerceAtLeast(0)}x${sourceHeight.coerceAtLeast(0)}",
+            outputSize = "${outputWidth.coerceAtLeast(0)}x${outputHeight.coerceAtLeast(0)}",
+            jpegQuality = jpegQuality.coerceIn(1, 100),
+            aspect = aspect.trim().uppercase(Locale.US).ifBlank { "UNKNOWN" },
+            matStyle = matStyle.trim().uppercase(Locale.US).ifBlank { "UNKNOWN" }
+        )
+        saveTelemetrySnapshot()
+    }
+
+    private fun saveTelemetrySnapshot() {
+        runCatching {
+            val sb = StringBuilder()
+            cachedCameraTelemetry?.let { c ->
+                sb.appendLine("cam.previewSize=${esc(c.previewSize)}")
+                sb.appendLine("cam.captureSize=${esc(c.captureSize)}")
+                sb.appendLine("cam.rawSupported=${c.rawSupported}")
+                sb.appendLine("cam.rawConfigured=${c.rawConfigured}")
+                sb.appendLine("cam.logicalMultiCam=${c.logicalMultiCam}")
+                sb.appendLine("cam.physicalLensCount=${c.physicalLensCount}")
+                sb.appendLine("cam.focalStops=${esc(c.focalStops.joinToString(","))}")
+                sb.appendLine("cam.hardwareTier=${esc(c.hardwareTier)}")
+            }
+            cachedExportTelemetry?.let { e ->
+                sb.appendLine("exp.route=${esc(e.route)}")
+                sb.appendLine("exp.preset=${esc(e.preset)}")
+                sb.appendLine("exp.sourceSize=${esc(e.sourceSize)}")
+                sb.appendLine("exp.outputSize=${esc(e.outputSize)}")
+                sb.appendLine("exp.jpegQuality=${e.jpegQuality}")
+                sb.appendLine("exp.aspect=${esc(e.aspect)}")
+                sb.appendLine("exp.matStyle=${esc(e.matStyle)}")
+            }
+            telemetrySnapshotFile.writeText(sb.toString(), Charsets.UTF_8)
+        }
+    }
+
+    private fun loadTelemetrySnapshot() {
+        if (!telemetrySnapshotFile.isFile) return
+        runCatching {
+            val map = telemetrySnapshotFile.readLines(Charsets.UTF_8)
+                .mapNotNull { line ->
+                    val idx = line.indexOf('=')
+                    if (idx <= 0) null else line.substring(0, idx) to unesc(line.substring(idx + 1))
+                }.toMap()
+            val camCapture = map["cam.captureSize"]
+            if (!camCapture.isNullOrBlank()) {
+                cachedCameraTelemetry = CloudCameraTelemetry(
+                    previewSize = map["cam.previewSize"] ?: "0x0",
+                    captureSize = camCapture,
+                    rawSupported = map["cam.rawSupported"] == "true",
+                    rawConfigured = map["cam.rawConfigured"] == "true",
+                    logicalMultiCam = map["cam.logicalMultiCam"] == "true",
+                    physicalLensCount = map["cam.physicalLensCount"]?.toIntOrNull() ?: 0,
+                    focalStops = map["cam.focalStops"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
+                    hardwareTier = map["cam.hardwareTier"] ?: "UNKNOWN"
+                )
+            }
+            val expOut = map["exp.outputSize"]
+            if (!expOut.isNullOrBlank()) {
+                cachedExportTelemetry = CloudExportTelemetry(
+                    route = map["exp.route"] ?: "UNKNOWN",
+                    preset = map["exp.preset"] ?: "UNKNOWN",
+                    sourceSize = map["exp.sourceSize"] ?: "0x0",
+                    outputSize = expOut,
+                    jpegQuality = map["exp.jpegQuality"]?.toIntOrNull() ?: 95,
+                    aspect = map["exp.aspect"] ?: "UNKNOWN",
+                    matStyle = map["exp.matStyle"] ?: "UNKNOWN"
+                )
+            }
+        }
+    }
+
+    /** Builds the strictly structured JSON payload (ag47.diag.v4: ZERO free-form logs, ZERO user notes, ZERO IDs). */
     fun buildCloudPayloadJson(triggerKind: String = "manual"): String {
         val sessions = recentSessions()
+        val (camSnap, expSnap) = synchronized(lock) { cachedCameraTelemetry to cachedExportTelemetry }
         val totalWarnings = sessions.sumOf { it.warningCount }
         val totalErrors = sessions.sumOf { it.errorCount }
         val normalizedTrigger = if (triggerKind == "auto_prev_session") "auto_prev_session" else "manual"
@@ -332,7 +473,7 @@ class LaunchDiagnosticsLogger(
             .sortedWith(compareBy({ it.key.first }, { it.key.second }))
             .take(64)
 
-        return buildString(512) {
+        return buildString(1024) {
             append('{')
             append("\"platform\":\"Android\",")
             append("\"appVersion\":\"").append(jsonEsc(appVersion)).append("\",")
@@ -350,6 +491,52 @@ class LaunchDiagnosticsLogger(
                 append("{\"category\":\"").append(jsonEsc(k.first))
                     .append("\",\"level\":\"").append(jsonEsc(k.second))
                     .append("\",\"count\":").append(count).append('}')
+            }
+            append(']')
+            if (camSnap != null) {
+                append(",\"cameraTelemetry\":{")
+                append("\"previewSize\":\"").append(jsonEsc(camSnap.previewSize)).append("\",")
+                append("\"captureSize\":\"").append(jsonEsc(camSnap.captureSize)).append("\",")
+                append("\"rawSupported\":").append(camSnap.rawSupported).append(',')
+                append("\"rawConfigured\":").append(camSnap.rawConfigured).append(',')
+                append("\"logicalMultiCam\":").append(camSnap.logicalMultiCam).append(',')
+                append("\"physicalLensCount\":").append(camSnap.physicalLensCount).append(',')
+                append("\"focalStops\":[")
+                camSnap.focalStops.forEachIndexed { idx, stop ->
+                    if (idx > 0) append(',')
+                    append('"').append(jsonEsc(stop)).append('"')
+                }
+                append("],\"hardwareTier\":\"").append(jsonEsc(camSnap.hardwareTier)).append("\"}")
+            }
+            if (expSnap != null) {
+                append(",\"exportTelemetry\":{")
+                append("\"route\":\"").append(jsonEsc(expSnap.route)).append("\",")
+                append("\"preset\":\"").append(jsonEsc(expSnap.preset)).append("\",")
+                append("\"sourceSize\":\"").append(jsonEsc(expSnap.sourceSize)).append("\",")
+                append("\"outputSize\":\"").append(jsonEsc(expSnap.outputSize)).append("\",")
+                append("\"jpegQuality\":").append(expSnap.jpegQuality).append(',')
+                append("\"aspect\":\"").append(jsonEsc(expSnap.aspect)).append("\",")
+                append("\"matStyle\":\"").append(jsonEsc(expSnap.matStyle)).append("\"}")
+            }
+            append(",\"recentSessions\":[")
+            sessions.take(maxSessions).forEachIndexed { idx, s ->
+                if (idx > 0) append(',')
+                val codes = s.events
+                    .filter { it.level == "WARN" || it.level == "ERROR" || it.level == "FATAL" }
+                    .map { canonicalErrorCode(it.category, it.level, it.message) }
+                    .distinct()
+                    .take(8)
+                append("{\"appVersion\":\"").append(jsonEsc(s.appVersion))
+                    .append("\",\"buildNumber\":\"").append(jsonEsc(s.buildNumber))
+                    .append("\",\"warnings\":").append(s.warningCount)
+                    .append(",\"errors\":").append(s.errorCount)
+                    .append(",\"events\":").append(s.events.size)
+                    .append(",\"errorCodes\":[")
+                codes.forEachIndexed { cIdx, code ->
+                    if (cIdx > 0) append(',')
+                    append('"').append(code).append('"')
+                }
+                append("]}")
             }
             append("]}")
         }
@@ -591,6 +778,28 @@ class LaunchDiagnosticsLogger(
             "Camera", "Darkroom", "PrintRoom", "Export", "Storage", "Updater",
             "Audio", "Permissions", "Lifecycle", "Optical", "SuperSnap", "Other"
         )
+
+        fun canonicalErrorCode(category: String, level: String, message: String): String {
+            val cat = canonicalCloudCategory(category)
+            val lower = message.lowercase(Locale.US)
+            return when {
+                level.equals("FATAL", ignoreCase = true) || cat == "Crash" -> "CRASH_FATAL"
+                lower.contains("oom") || lower.contains("fallback") && lower.contains("downscale") -> "EXPORT_OOM_FALLBACK"
+                lower.contains("raw") && (lower.contains("fallback") || lower.contains("护稳")) -> "RAW_FALLBACK"
+                lower.contains("glreadpixels") || lower.contains("egl") || lower.contains("shader") -> "GL_PIPELINE_ERROR"
+                lower.contains("recipe card") -> "RECIPE_CARD_FAIL"
+                lower.contains("gallery save skipped") -> "SHARE_GALLERY_SKIP"
+                lower.contains("print failed") || lower.contains("print export failed") -> "PRINT_RENDER_FAIL"
+                lower.contains("negative") && lower.contains("fail") -> "NEGATIVE_SAVE_FAIL"
+                cat == "Camera" && level.equals("ERROR", ignoreCase = true) -> "CAMERA_ERROR"
+                cat == "Camera" -> "CAMERA_WARN"
+                cat == "Export" || cat == "PrintRoom" -> if (level.equals("ERROR", ignoreCase = true)) "EXPORT_ERROR" else "EXPORT_WARN"
+                cat == "Storage" -> if (level.equals("ERROR", ignoreCase = true)) "STORAGE_ERROR" else "STORAGE_WARN"
+                cat == "Updater" -> if (level.equals("ERROR", ignoreCase = true)) "UPDATER_ERROR" else "UPDATER_WARN"
+                level.equals("ERROR", ignoreCase = true) -> "GENERIC_ERROR"
+                else -> "GENERIC_WARN"
+            }
+        }
 
         fun canonicalCloudCategory(raw: String): String {
             val trimmed = raw.trim()

@@ -26,7 +26,9 @@ class NegativeStorage(private val context: Context) {
 
     companion object {
         const val MAX_IMPORT_BYTES: Long = 50L * 1024L * 1024L
-        const val MAX_DECODE_PIXELS: Long = 16_000_000L
+        const val MAX_DECODE_PIXELS: Long = 20_000_000L
+        const val PREVIEW_DECODE_MAX_EDGE: Int = 2048
+        const val FULL_RES_DECODE_MAX_EDGE: Int = 4624
         internal const val INFLIGHT_MARKER_PREFIX = ".inflight_"
         internal const val STAGING_SESSION_PREFIX = "sess_"
         internal const val SESSION_LOCK_FILE = ".session.lock"
@@ -477,23 +479,158 @@ class NegativeStorage(private val context: Context) {
 
     data class SavedNegative(val image: Bitmap, val file: File)
 
-    fun saveRawJpegNegative(jpegBytes: ByteArray, capturedAtMs: Long = System.currentTimeMillis()): SavedNegative? {
-        if (jpegBytes.isEmpty()) return null
-        val stage = runCatching { stagingDir }.getOrNull() ?: return null
-        val raw = File(stage, "stage_raw_${UUID.randomUUID()}.tmp")
-        return try {
-            raw.writeBytes(jpegBytes)
-            val image = decodeOrientedBitmap(raw.absolutePath, maxEdge = 3200) ?: return null
-            val file = saveSilentNegative(image, capturedAtMs = capturedAtMs)
-            if (file != null) SavedNegative(image, file)
-            else { image.recycle(); null }
-        } catch (_: Exception) { null } finally { raw.delete() }
+    data class StagedGalleryImport(val preview: Bitmap, val stagedFile: File) {
+        fun cleanupStagedFile() {
+            runCatching { stagedFile.delete() }
+        }
+    }
+
+    private fun isValidJpegFile(file: File): Boolean {
+        if (!file.isFile || file.length() < 4L) return false
+        val header = ByteArray(3)
+        val read = runCatching {
+            file.inputStream().use { it.read(header) }
+        }.getOrDefault(0)
+        if (read < 3) return false
+        if ((header[0].toInt() and 0xFF) != 0xFF ||
+            (header[1].toInt() and 0xFF) != 0xD8 ||
+            (header[2].toInt() and 0xFF) != 0xFF
+        ) {
+            return false
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        return bounds.outWidth > 0 && bounds.outHeight > 0
     }
 
     /**
-     * Copies (<= 50 MB) and decodes a gallery URI into a bounded sRGB Bitmap (<= 16 MP) WITHOUT
-     * persisting to `negatives/` or trimming older negatives. Caller verifies generation before
-     * committing via [saveSilentNegative].
+     * Persists the untouched original Camera2 JPEG bytes atomically into `negatives/NEG_*.jpg`
+     * with ZERO re-compression and ZERO downscaling, while decoding only a lightweight oriented
+     * preview Bitmap (`previewMaxEdge`, default 2048px) for responsive Darkroom UI memory usage.
+     */
+    fun saveRawJpegNegative(
+        jpegBytes: ByteArray,
+        capturedAtMs: Long = System.currentTimeMillis(),
+        previewMaxEdge: Int = PREVIEW_DECODE_MAX_EDGE
+    ): SavedNegative? {
+        if (jpegBytes.isEmpty()) return null
+        val stage = runCatching { stagingDir }.getOrNull() ?: return null
+        val stagedRaw = File(stage, "stage_raw_${UUID.randomUUID()}.tmp")
+        return try {
+            FileOutputStream(stagedRaw).use { stream ->
+                stream.write(jpegBytes)
+                stream.flush()
+                stream.fd.sync()
+            }
+            if (stagedRaw.length() <= 0L) return null
+            val preview = decodeOrientedBitmap(stagedRaw.absolutePath, maxEdge = previewMaxEdge) ?: return null
+            stagedRaw.setLastModified(capturedAtMs)
+            val file = coordinator.commitStagedFile(stagedRaw, negativesDir, expectedGeneration = null)
+            if (file != null) {
+                SavedNegative(preview, file)
+            } else {
+                preview.recycle()
+                null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            if (stagedRaw.exists()) runCatching { stagedRaw.delete() }
+        }
+    }
+
+    /**
+     * Stages a gallery URI (<= 50 MB) WITHOUT persisting to `negatives/` yet:
+     * - Original JPEGs are preserved verbatim (0 re-compression, 0 downscaling, original EXIF intact).
+     * - Non-JPEG sources (HEIC/PNG/WebP) are transcoded once at full native resolution (<= 4624px, Q98).
+     * Returns a lightweight 2048px UI preview plus the staged file ready for [commitStagedGalleryImport].
+     */
+    fun stageGalleryUriWithoutPersisting(
+        uri: Uri,
+        previewMaxEdge: Int = PREVIEW_DECODE_MAX_EDGE
+    ): StagedGalleryImport? {
+        val stage = runCatching { stagingDir }.getOrNull() ?: return null
+        val rawTemp = File(stage, "stage_gallery_raw_${UUID.randomUUID()}.tmp")
+        var finalStaged: File? = null
+        try {
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(rawTemp).use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_IMPORT_BYTES) {
+                            return null
+                        }
+                        output.write(buf, 0, read)
+                    }
+                    output.flush()
+                    output.fd.sync()
+                    total
+                }
+            } ?: return null
+            if (copied <= 0L) return null
+
+            val preview = decodeOrientedBitmap(rawTemp.absolutePath, maxEdge = previewMaxEdge) ?: return null
+            if (isValidJpegFile(rawTemp)) {
+                finalStaged = rawTemp
+                return StagedGalleryImport(preview = preview, stagedFile = rawTemp)
+            }
+
+            // Non-JPEG import (e.g. PNG/HEIC/WebP): preserve full resolution at Q98 in staged JPEG
+            val fullRes = decodeOrientedBitmap(rawTemp.absolutePath, maxEdge = FULL_RES_DECODE_MAX_EDGE)
+            if (fullRes == null) {
+                preview.recycle()
+                return null
+            }
+            val encodedTemp = File(stage, "stage_gallery_enc_${UUID.randomUUID()}.tmp")
+            val encodedOk = try {
+                FileOutputStream(encodedTemp).use { stream ->
+                    val ok = fullRes.compress(Bitmap.CompressFormat.JPEG, 98, stream)
+                    if (ok) stream.fd.sync()
+                    ok
+                } && encodedTemp.length() > 0L
+            } finally {
+                fullRes.recycle()
+            }
+            if (!encodedOk) {
+                preview.recycle()
+                runCatching { encodedTemp.delete() }
+                return null
+            }
+            runCatching { rawTemp.delete() }
+            finalStaged = encodedTemp
+            return StagedGalleryImport(preview = preview, stagedFile = encodedTemp)
+        } catch (_: Exception) {
+            return null
+        } finally {
+            if (finalStaged == null && rawTemp.exists()) {
+                runCatching { rawTemp.delete() }
+            }
+        }
+    }
+
+    fun commitStagedGalleryImport(
+        staged: StagedGalleryImport,
+        expectedImportGeneration: Long? = null,
+        capturedAtMs: Long? = null
+    ): File? {
+        return try {
+            if (!staged.stagedFile.isFile || staged.stagedFile.length() <= 0L) return null
+            if (capturedAtMs != null) staged.stagedFile.setLastModified(capturedAtMs)
+            coordinator.commitStagedFile(staged.stagedFile, negativesDir, expectedImportGeneration)
+        } catch (_: Exception) {
+            null
+        } finally {
+            if (staged.stagedFile.exists()) runCatching { staged.stagedFile.delete() }
+        }
+    }
+
+    /**
+     * Copies (<= 50 MB) and decodes a gallery URI into a bounded sRGB Bitmap WITHOUT
+     * persisting to `negatives/` or trimming older negatives (used for QR scan / legacy callers).
      */
     fun decodeGalleryUriWithoutPersisting(uri: Uri, maxEdge: Int = 2400): Bitmap? {
         val tempFile = File(context.cacheDir, "import_temp_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
@@ -538,14 +675,20 @@ class NegativeStorage(private val context: Context) {
             ?: emptyList()
     }
 
-    fun loadNegativeFile(file: File, maxEdge: Int = 2048): Bitmap? {
+    fun loadNegativeFile(file: File, maxEdge: Int = PREVIEW_DECODE_MAX_EDGE): Bitmap? {
         if (!file.isFile) return null
         return decodeOrientedBitmap(file.absolutePath, maxEdge = maxEdge)
     }
 
+    /** Decodes the untouched original negative on disk at full export target resolution (never capped at 2048px preview). */
+    fun loadNegativeFileForExport(file: File, maxEdge: Int = FULL_RES_DECODE_MAX_EDGE): Bitmap? {
+        if (!file.isFile) return null
+        return decodeOrientedBitmap(file.absolutePath, maxEdge = maxEdge.coerceAtLeast(PREVIEW_DECODE_MAX_EDGE))
+    }
+
     fun loadLatestNegative(): Bitmap? {
         val latest = listCommittedNegativeFiles().firstOrNull() ?: return null
-        return decodeOrientedBitmap(latest.absolutePath, maxEdge = 2048)
+        return decodeOrientedBitmap(latest.absolutePath, maxEdge = PREVIEW_DECODE_MAX_EDGE)
     }
 
     private fun trimOldNegativesIfNeeded(maxKeep: Int = 40) {

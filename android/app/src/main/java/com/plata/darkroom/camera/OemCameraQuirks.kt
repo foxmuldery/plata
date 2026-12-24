@@ -24,7 +24,8 @@ object OemCameraQuirks {
         "SM-F968" to setOf("2", "3", "4"),   // Galaxy Z Fold 6 Ultra
         "SM-F741" to setOf("2", "5"),        // Galaxy Z Flip 6 (Global)
         "SM-F766" to setOf("2", "3", "4"),   // Galaxy Z Flip 6
-        "24129PN74" to setOf("2", "3", "4"), // Xiaomi 15 Pro
+        "2410DPN6CC" to setOf("2", "3", "4"), // Xiaomi 15 Pro (haotian)
+        "24129PN74" to setOf("2", "3", "4"), // Xiaomi 15 Pro (alt SKU)
         "25010PN30" to setOf("2", "3", "4"), // Xiaomi 15 Ultra
         "PHT110" to setOf("2", "3"),         // OPPO Find N3 Flip
         "CPH2437" to setOf("2"),             // OPPO Find N2 Flip
@@ -44,6 +45,15 @@ object OemCameraQuirks {
      */
     fun forbidSimultaneousRawAndJpeg(manufacturer: String): Boolean =
         manufacturer.trim().lowercase() in setOf("oppo", "oneplus", "realme")
+
+    /**
+     * On Xiaomi / Redmi / POCO and Sony HALs, attaching a simultaneous RAW_SENSOR output stream
+     * disables hardware MFNR (multi-frame noise reduction) & HDR on the JPEG develop stream.
+     * Keep AUTO_RAW on clean PRIVATE+JPEG (preserving full MFNR sharpness/denoising); only open
+     * RAW_SENSOR when the user explicitly opts into FORCE_RAW.
+     */
+    fun forbidAutoRawStream(manufacturer: String): Boolean =
+        manufacturer.trim().lowercase() in setOf("xiaomi", "redmi", "poco", "sony")
 
     /**
      * Motorola razr 5G hangs with permanent black preview under `EXTENSION_BOKEH`.

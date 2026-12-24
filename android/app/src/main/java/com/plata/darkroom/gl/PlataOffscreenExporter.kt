@@ -215,6 +215,24 @@ object PlataOffscreenExporter {
         return dst
     }
 
+    /**
+     * Tier-aware full-resolution export ceiling:
+     * - FLAGSHIP (>9GB RAM): full 4624px (16MP native)
+     * - BALANCED (6.5-9GB RAM): 4096px (full 12.6MP native, zero downscaling on 4000x3000 / 4096x3072)
+     * - CLASSIC (<=6.5GB RAM): 3200px (7.7MP safe ceiling, +78% pixels over legacy 2400px without OOM)
+     */
+    fun resolveTierMaxLongEdge(
+        tier: com.plata.darkroom.model.AndroidPerformanceTier,
+        exportPreset: PrintExportPreset
+    ): Int {
+        if (exportPreset != PrintExportPreset.ARCHIVE_FULL) return exportPreset.longEdge
+        return when (tier) {
+            com.plata.darkroom.model.AndroidPerformanceTier.FLAGSHIP -> exportPreset.longEdge
+            com.plata.darkroom.model.AndroidPerformanceTier.BALANCED -> minOf(exportPreset.longEdge, 4096)
+            com.plata.darkroom.model.AndroidPerformanceTier.CLASSIC -> minOf(exportPreset.longEdge, 3200)
+        }
+    }
+
     internal fun renderAndExportPrint(
         context: Context,
         sourceBitmap: Bitmap,
@@ -225,62 +243,100 @@ object PlataOffscreenExporter {
         cropTransform: com.plata.darkroom.model.PrintCropTransform = com.plata.darkroom.model.PrintCropTransform(),
         saveToGallery: Boolean = true,
         allowShareOnGalleryFailure: Boolean = false,
-        orientedSource: OrientedPrintSource<Bitmap>? = null
+        orientedSource: OrientedPrintSource<Bitmap>? = null,
+        onFallbackDownscale: ((Int) -> Unit)? = null
     ): PrintExportResult {
         val targetAspect = cropTransform.resolvedRatio(params.aspectRatio)
         val oriented = orientedSource?.matching(sourceBitmap, sourceBitmap.generationId, cropTransform)
             ?.takeUnless { it.isRecycled }
         val exportSource = oriented ?: sourceBitmap
-        val prepared = transformNegativeForPrint(
-            exportSource,
-            params.aspectRatio,
-            cropTransform,
-            maxLongEdge,
-            sourceAlreadyOriented = oriented != null
+        val tierCap = resolveTierMaxLongEdge(
+            com.plata.darkroom.model.AndroidPerformanceTier.detect(context),
+            exportPreset
         )
-        val (rawW, rawH) = if (targetAspect >= 1f) {
-            val w = maxLongEdge.coerceAtMost(maxOf(prepared.width, 1600))
-            val h = (w / targetAspect).roundToInt().coerceAtLeast(320)
-            w to h
-        } else {
-            val h = maxLongEdge.coerceAtMost(maxOf(prepared.height, 1600))
-            val w = (h * targetAspect).roundToInt().coerceAtLeast(320)
-            w to h
-        }
-        val renderW = snap16(rawW)
-        val renderH = snap16(rawH)
+        val primaryLongEdge = minOf(maxLongEdge, tierCap)
+        val candidateLongEdges = buildList {
+            add(primaryLongEdge)
+            if (primaryLongEdge > 4096) add(4096)
+            if (primaryLongEdge > 2880) add(2880)
+            if (primaryLongEdge > 2048) add(2048)
+        }.distinct()
 
-        val renderParams = params.copy(
-            showOriginal = false,
-            showHighlightZebra = false,
-            showZoneMap = false,
-            showDodgeBurnMask = false,
-            zoom = if (cropTransform.hasFineTransform) 1.0f else params.zoom,
-            panX = if (cropTransform.hasFineTransform) 0f else params.panX,
-            panY = if (cropTransform.hasFineTransform) 0f else params.panY,
-            straightenDegrees = 0f,
-            exportGrainScaleBoost = exportPreset.grainScaleBoost
-        )
-        val rendered = try {
-            renderOffscreenGLES30(context, prepared, renderParams, renderW, renderH)
-        } finally {
-            if (prepared !== exportSource) prepared.recycle()
-        }
         val matStyle = params.effectiveMatStyle
-        val finalBitmap = if (matStyle != PrintMatStyle.FULL_BLEED) {
-            applyExhibitionMount(rendered, targetAspect, params.paperTone, matStyle, plaque).also {
-                if (it !== rendered) rendered.recycle()
+        var lastError: Throwable? = null
+        var finalBitmap: Bitmap? = null
+        var usedParams: DarkroomParams? = null
+
+        for ((attemptIdx, attemptLongEdge) in candidateLongEdges.withIndex()) {
+            try {
+                if (attemptIdx > 0) {
+                    releasePrintResources()
+                    onFallbackDownscale?.invoke(attemptLongEdge)
+                }
+                val prepared = transformNegativeForPrint(
+                    exportSource,
+                    params.aspectRatio,
+                    cropTransform,
+                    attemptLongEdge,
+                    sourceAlreadyOriented = oriented != null
+                )
+                val (rawW, rawH) = if (targetAspect >= 1f) {
+                    val w = attemptLongEdge.coerceAtMost(maxOf(prepared.width, 1600))
+                    val h = (w / targetAspect).roundToInt().coerceAtLeast(320)
+                    w to h
+                } else {
+                    val h = attemptLongEdge.coerceAtMost(maxOf(prepared.height, 1600))
+                    val w = (h * targetAspect).roundToInt().coerceAtLeast(320)
+                    w to h
+                }
+                val renderW = snap16(rawW)
+                val renderH = snap16(rawH)
+
+                val renderParams = params.copy(
+                    showOriginal = false,
+                    showHighlightZebra = false,
+                    showZoneMap = false,
+                    showDodgeBurnMask = false,
+                    zoom = if (cropTransform.hasFineTransform) 1.0f else params.zoom,
+                    panX = if (cropTransform.hasFineTransform) 0f else params.panX,
+                    panY = if (cropTransform.hasFineTransform) 0f else params.panY,
+                    straightenDegrees = 0f,
+                    exportGrainScaleBoost = exportPreset.grainScaleBoost
+                )
+                val rendered = try {
+                    renderOffscreenGLES30(context, prepared, renderParams, renderW, renderH)
+                } finally {
+                    if (prepared !== exportSource) prepared.recycle()
+                }
+                val mounted = try {
+                    if (matStyle != PrintMatStyle.FULL_BLEED) {
+                        applyExhibitionMount(rendered, targetAspect, params.paperTone, matStyle, plaque).also {
+                            if (it !== rendered) rendered.recycle()
+                        }
+                    } else {
+                        rendered
+                    }
+                } catch (mountErr: Throwable) {
+                    if (!rendered.isRecycled) rendered.recycle()
+                    throw mountErr
+                }
+                finalBitmap = mounted
+                usedParams = renderParams
+                break
+            } catch (oomOrGlErr: Throwable) {
+                lastError = oomOrGlErr
+                if (attemptIdx == candidateLongEdges.lastIndex) throw oomOrGlErr
             }
-        } else {
-            rendered
         }
 
+        val bitmapToExport = finalBitmap ?: throw (lastError ?: IllegalStateException("Offscreen export failed"))
+        val finalRenderParams = usedParams ?: params
         return try {
             val name = params.baseRecipeName.replace(' ', '_').replace('/', '_')
-            exportJpeg(context, finalBitmap, "Ag47_$name", exportPreset.jpegQuality,
-                saveToGallery, allowShareOnGalleryFailure) { writeDarkroomExif(it, renderParams, exportPreset) }
+            exportJpeg(context, bitmapToExport, "Ag47_$name", exportPreset.jpegQuality,
+                saveToGallery, allowShareOnGalleryFailure) { writeDarkroomExif(it, finalRenderParams, exportPreset) }
         } finally {
-            finalBitmap.recycle()
+            bitmapToExport.recycle()
         }
     }
 

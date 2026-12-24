@@ -54,6 +54,18 @@ class Camera2Controller(
     private val onCapabilitiesDetected: (rawSupported: Boolean, minFocusDiopters: Float) -> Unit = { _, _ -> },
     private val onFocalCapabilitiesDetected: (nativeStops: List<AdaptiveFocalStop>, classicStops: List<AdaptiveFocalStop>, summary: String) -> Unit = { _, _, _ -> },
     private val onDiagnosticsLog: (String) -> Unit = {},
+    private val onCameraTelemetryCaptured: (
+        previewWidth: Int,
+        previewHeight: Int,
+        captureWidth: Int,
+        captureHeight: Int,
+        rawSupported: Boolean,
+        rawConfigured: Boolean,
+        logicalMultiCam: Boolean,
+        physicalLensCount: Int,
+        focalStops: List<String>,
+        hardwareTier: String
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
 ) {
 
     private class SessionHandler(looper: Looper) : Handler(looper) {
@@ -552,7 +564,8 @@ class Camera2Controller(
             saveRawDngToGallery = saveRawDngToGallery,
             captureSourceMode = captureSourceMode,
             isLogicalMultiCamera = isLogicalMultiCamera,
-            manufacturer = Build.MANUFACTURER ?: ""
+            manufacturer = Build.MANUFACTURER ?: "",
+            isFrontCamera = isFrontCamera
         )
         rawStreamConfiguredInSession = configureRawStream
         val logical = isLogicalMultiCamera
@@ -560,6 +573,18 @@ class Camera2Controller(
 
         surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
         onPreviewSizeSelected(previewSize.width, previewSize.height)
+        onCameraTelemetryCaptured(
+            previewSize.width,
+            previewSize.height,
+            captureSize.width,
+            captureSize.height,
+            isRawSupported,
+            configureRawStream,
+            logical,
+            physicalLenses.size,
+            nativeStops.map { "${it.mm}mm" },
+            hardwareTier.name
+        )
 
         var localPreviewSurface: Surface? = null
         var localRawReader: ImageReader? = null
@@ -910,7 +935,8 @@ class Camera2Controller(
             saveRawDngToGallery = saveDng,
             captureSourceMode = mode,
             isLogicalMultiCamera = isLogicalMultiCamera,
-            manufacturer = Build.MANUFACTURER ?: ""
+            manufacturer = Build.MANUFACTURER ?: "",
+            isFrontCamera = isFrontCamera
         )
         if (shouldHaveRaw != rawStreamConfiguredInSession) {
             val st = lifecycle.currentActiveSurfaceToken() as? SurfaceTexture
@@ -1791,14 +1817,16 @@ class Camera2Controller(
             saveRawDngToGallery: Boolean,
             captureSourceMode: CaptureSourceMode,
             isLogicalMultiCamera: Boolean,
-            manufacturer: String = ""
+            manufacturer: String = "",
+            isFrontCamera: Boolean = false
         ): Boolean {
             if (!isRawSupported || !saveRawDngToGallery) return false
             if (OemCameraQuirks.forbidSimultaneousRawAndJpeg(manufacturer)) return false
             return when (captureSourceMode) {
                 CaptureSourceMode.PROCESSED -> false
-                CaptureSourceMode.FORCE_RAW -> true
-                CaptureSourceMode.AUTO_RAW -> !isLogicalMultiCamera
+                CaptureSourceMode.FORCE_RAW -> !isFrontCamera
+                CaptureSourceMode.AUTO_RAW ->
+                    !isLogicalMultiCamera && !isFrontCamera && !OemCameraQuirks.forbidAutoRawStream(manufacturer)
             }
         }
 

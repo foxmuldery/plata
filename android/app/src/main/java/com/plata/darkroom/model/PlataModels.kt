@@ -351,14 +351,23 @@ enum class PrintExportPreset(
     val grainScaleBoost: Float,
     val stripGps: Boolean
 ) {
-    SOCIAL_1440("社媒1440", 1920, 89, 1.28f, true),
-    MOMENTS_2K("2K", 2560, 89, 1.16f, true),
-    ARCHIVE_FULL("归档", 2400, 95, 1.00f, false);
+    SOCIAL_1440("社媒1440", 1920, 90, 1.28f, true),
+    MOMENTS_2K("2K", 2560, 92, 1.16f, true),
+    ARCHIVE_FULL("归档", 4624, 98, 1.00f, false);
 
     fun next(): PrintExportPreset {
         val all = entries
         return all[(all.indexOf(this) + 1) % all.size]
     }
+
+    /**
+     * Option 1 output policy:
+     * - Direct capture and Print Room SAVE stay uncompressed at the selected preset (default ARCHIVE_FULL).
+     * - Print Room SHARE automatically uses social-CDN-safe MOMENTS_2K when the user kept default ARCHIVE_FULL,
+     *   while respecting explicit SOCIAL_1440 / MOMENTS_2K overrides.
+     */
+    fun resolvedForTrigger(trigger: PrintExportTriggerSource): PrintExportPreset =
+        if (trigger == PrintExportTriggerSource.SHARE && this == ARCHIVE_FULL) MOMENTS_2K else this
 }
 
 enum class CaptureSourceMode(

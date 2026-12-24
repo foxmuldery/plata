@@ -232,13 +232,60 @@ class PlataSensitometryTest {
         assertTrue(FramelineFocal.MM50.frameScale < FramelineFocal.MM35.frameScale)
 
         assertEquals(1920, PrintExportPreset.SOCIAL_1440.longEdge)
-        assertEquals(89, PrintExportPreset.SOCIAL_1440.jpegQuality)
+        assertEquals(90, PrintExportPreset.SOCIAL_1440.jpegQuality)
         assertTrue(PrintExportPreset.SOCIAL_1440.grainScaleBoost > 1.20f)
         assertTrue(PrintExportPreset.SOCIAL_1440.stripGps)
         assertEquals(2560, PrintExportPreset.MOMENTS_2K.longEdge)
-        assertEquals(2400, PrintExportPreset.ARCHIVE_FULL.longEdge)
-        assertEquals(95, PrintExportPreset.ARCHIVE_FULL.jpegQuality)
+        assertEquals(92, PrintExportPreset.MOMENTS_2K.jpegQuality)
+        assertEquals(4624, PrintExportPreset.ARCHIVE_FULL.longEdge)
+        assertEquals(98, PrintExportPreset.ARCHIVE_FULL.jpegQuality)
         assertFalse(PrintExportPreset.ARCHIVE_FULL.stripGps)
+        assertTrue(
+            "ARCHIVE_FULL must strictly exceed MOMENTS_2K and SOCIAL_1440",
+            PrintExportPreset.ARCHIVE_FULL.longEdge > PrintExportPreset.MOMENTS_2K.longEdge &&
+                PrintExportPreset.MOMENTS_2K.longEdge > PrintExportPreset.SOCIAL_1440.longEdge
+        )
+
+        // Option 1 output policy: SAVE stays uncompressed (ARCHIVE_FULL), SHARE auto-optimizes to MOMENTS_2K
+        assertEquals(
+            PrintExportPreset.ARCHIVE_FULL,
+            PrintExportPreset.ARCHIVE_FULL.resolvedForTrigger(com.plata.darkroom.model.PrintExportTriggerSource.EXPOSE_SAVE)
+        )
+        assertEquals(
+            PrintExportPreset.MOMENTS_2K,
+            PrintExportPreset.ARCHIVE_FULL.resolvedForTrigger(com.plata.darkroom.model.PrintExportTriggerSource.SHARE)
+        )
+        assertEquals(
+            PrintExportPreset.SOCIAL_1440,
+            PrintExportPreset.SOCIAL_1440.resolvedForTrigger(com.plata.darkroom.model.PrintExportTriggerSource.SHARE)
+        )
+        assertEquals(
+            PrintExportPreset.MOMENTS_2K,
+            PrintExportPreset.MOMENTS_2K.resolvedForTrigger(com.plata.darkroom.model.PrintExportTriggerSource.EXPOSE_SAVE)
+        )
+
+        // Tier-aware ARCHIVE_FULL ceilings prevent OOM on <=6GB devices while preserving full 12-16MP on flagships
+        assertEquals(
+            4624,
+            PlataOffscreenExporter.resolveTierMaxLongEdge(
+                com.plata.darkroom.model.AndroidPerformanceTier.FLAGSHIP,
+                PrintExportPreset.ARCHIVE_FULL
+            )
+        )
+        assertEquals(
+            4096,
+            PlataOffscreenExporter.resolveTierMaxLongEdge(
+                com.plata.darkroom.model.AndroidPerformanceTier.BALANCED,
+                PrintExportPreset.ARCHIVE_FULL
+            )
+        )
+        assertEquals(
+            3200,
+            PlataOffscreenExporter.resolveTierMaxLongEdge(
+                com.plata.darkroom.model.AndroidPerformanceTier.CLASSIC,
+                PrintExportPreset.ARCHIVE_FULL
+            )
+        )
 
         // Exact 16 px MCU alignment guarantees 0 macroblock padding ringing on social CDNs
         listOf(1080, 1440, 1920, 2160, 2405, 2557, 73).forEach { dim ->
@@ -253,6 +300,38 @@ class PlataSensitometryTest {
         assertEquals(CaptureSourceMode.FORCE_RAW, CaptureSourceMode.AUTO_RAW.next())
         assertEquals(CaptureSourceMode.PROCESSED, CaptureSourceMode.FORCE_RAW.next())
         assertEquals(CaptureSourceMode.AUTO_RAW, CaptureSourceMode.PROCESSED.next())
+
+        // Front camera and Xiaomi/Sony AUTO_RAW must not open simultaneous RAW_SENSOR stream (preserves MFNR/HDR)
+        assertFalse(
+            com.plata.darkroom.camera.Camera2Controller.shouldConfigureRawStreamInSession(
+                isRawSupported = true,
+                saveRawDngToGallery = true,
+                captureSourceMode = CaptureSourceMode.AUTO_RAW,
+                isLogicalMultiCamera = false,
+                manufacturer = "Xiaomi",
+                isFrontCamera = true
+            )
+        )
+        assertFalse(
+            com.plata.darkroom.camera.Camera2Controller.shouldConfigureRawStreamInSession(
+                isRawSupported = true,
+                saveRawDngToGallery = true,
+                captureSourceMode = CaptureSourceMode.AUTO_RAW,
+                isLogicalMultiCamera = false,
+                manufacturer = "Xiaomi",
+                isFrontCamera = false
+            )
+        )
+        assertTrue(
+            com.plata.darkroom.camera.Camera2Controller.shouldConfigureRawStreamInSession(
+                isRawSupported = true,
+                saveRawDngToGallery = true,
+                captureSourceMode = CaptureSourceMode.FORCE_RAW,
+                isLogicalMultiCamera = false,
+                manufacturer = "Xiaomi",
+                isFrontCamera = false
+            )
+        )
 
         assertEquals(SnapFocusMode.M1_5, SnapFocusMode.AF.next())
         assertEquals(SnapFocusMode.M3_0, SnapFocusMode.M1_5.next())
@@ -571,6 +650,30 @@ class PlataSensitometryTest {
             logger.log("Camera2", "Simulated warning", level = "WARN")
             logger.log("Export", "Simulated error", level = "ERROR")
 
+            logger.recordCameraTelemetry(
+                previewWidth = 1440,
+                previewHeight = 1080,
+                captureWidth = 4000,
+                captureHeight = 3000,
+                rawSupported = true,
+                rawConfigured = false,
+                logicalMultiCam = true,
+                physicalLensCount = 3,
+                focalStops = listOf("0.6x", "1.0x", "2.6x", "5.0x"),
+                hardwareTier = "FLAGSHIP_ADAPTIVE"
+            )
+            logger.recordExportTelemetry(
+                route = "DIRECT_SHUTTER",
+                preset = "ARCHIVE_FULL",
+                sourceWidth = 4000,
+                sourceHeight = 3000,
+                outputWidth = 4000,
+                outputHeight = 3008,
+                jpegQuality = 98,
+                aspect = "RATIO_4_3",
+                matStyle = "FULL_BLEED"
+            )
+
             val json = logger.buildCloudPayloadJson(triggerKind = "auto_prev_session")
             assertTrue(json.contains("\"platform\":\"Android\""))
             assertTrue(json.contains("\"triggerKind\":\"auto_prev_session\""))
@@ -581,9 +684,23 @@ class PlataSensitometryTest {
             assertTrue(json.contains("\"errorsCount\":1"))
             assertTrue(json.contains("\"structuredEvents\":["))
             assertTrue(json.contains("\"category\":\"Camera\",\"level\":\"WARN\",\"count\":1"))
+            assertTrue(json.contains("\"cameraTelemetry\":{"))
+            assertTrue(json.contains("\"captureSize\":\"4000x3000\""))
+            assertTrue(json.contains("\"previewSize\":\"1440x1080\""))
+            assertTrue(json.contains("\"exportTelemetry\":{"))
+            assertTrue(json.contains("\"outputSize\":\"4000x3008\""))
+            assertTrue(json.contains("\"jpegQuality\":98"))
+            assertTrue(json.contains("\"recentSessions\":["))
+            assertTrue(json.contains("\"errorCodes\":[\"CAMERA_WARN\",\"EXPORT_ERROR\"]"))
             assertFalse("Cloud payload must not transmit raw free-form log text", json.contains("Simulated warning"))
             assertFalse("Cloud payload must not include reportText", json.contains("\"reportText\""))
             assertFalse("Cloud payload must not include userNote", json.contains("\"userNote\""))
+
+            // Telemetry persists across cold restarts
+            val reloaded = LaunchDiagnosticsLogger(tempDir, maxSessions = 10, appVersion = "1.9.4", buildNumber = "23")
+            val reloadedJson = reloaded.buildCloudPayloadJson(triggerKind = "manual")
+            assertTrue(reloadedJson.contains("\"captureSize\":\"4000x3000\""))
+            assertTrue(reloadedJson.contains("\"outputSize\":\"4000x3008\""))
 
             val normalized = logger.buildCloudPayloadJson(triggerKind = "bogus")
             assertTrue(normalized.contains("\"triggerKind\":\"manual\""))
