@@ -2,6 +2,24 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.43 (Build 86)] - 2026-12-24（`dc476ae` · Tag `android-v2.9.43-b86` / `android-free-v2.9.43-b86` · 官方 OTA + 官网直发）
+
+### 根治“像素画质差”四重折损漏斗（底片 0 压缩原样落盘 + 真 12MP–16MP 满血输出）、保护小米/索尼/前摄 MFNR 降噪、升级云端诊断 v4 结构化数值遥测，并全面落地全球 19 语种 OTA 更新提醒
+
+- **底片 0 压缩原样入库 & 预览/导出彻底解耦（`dc476ae`）**
+  - [NegativeStorage.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/data/NegativeStorage.kt)：相机 `saveRawJpegNegative` 改为将 Camera2 原生 JPEG 字节零重压、零缩像素原子落盘（保留 `4096×3072` / `4000×3000` 全分辨率与完整 EXIF），同时相册导入（`stageGalleryUriWithoutPersisting` / `commitStagedGalleryImport`）对原 JPEG 同样原样保留；暗房 UI 仅在内存解码 `2048px` 轻量化预览位图，新增 `loadNegativeFileForExport()` 供导出时按目标规格回读磁盘原件。
+  - [PlataModels.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/model/PlataModels.kt) / [RecipeRepository.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/data/RecipeRepository.kt) / [PlataOffscreenExporter.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/gl/PlataOffscreenExporter.kt) / [MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt)：修复 `ARCHIVE_FULL (2400px) < MOMENTS_2K (2560px)` 历史倒挂 Bug，将 `ARCHIVE_FULL` 升至 **`4624px`（JPEG Q98，按硬件内存分级 `FLAGSHIP 4624 / BALANCED 4096 / CLASSIC 3200` + 自动 OOM 降档兜底）** 并将印相房默认档位切至 `ARCHIVE_FULL`；落地方式 1 策略——相机直拍与印相房「保存」默认无压缩满血输出，点「分享」自动走 `MOMENTS_2K (2560px, Q92)` 社媒防二次压缩优化且不向相册写入重复低分副片。
+- **举一反三：小米/索尼及前摄 MFNR 多帧降噪保护（`dc476ae`）**
+  - 基于小米 15 Pro (`2410DPN6CC / haotian`) 实机日志发现前摄在 `AUTO_RAW` 下误开 `RAW_SENSOR` 流的问题，[OemCameraQuirks.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/OemCameraQuirks.kt) 与 [Camera2Controller.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/Camera2Controller.kt) 新增 `forbidAutoRawStream`（Xiaomi/Redmi/POCO/Sony）与前摄隔离，避免停用硬件 MFNR/HDR，并将 `2410DPN6CC` 纳入物理流黑名单。
+- **一键云端诊断升级 `ag47.diag.v4` 结构化数值遥测（`dc476ae`，Cloudflare Worker 版本 `9656b311`）**
+  - [cloudflare/plata-diagnostics/src/index.ts](file:///Users/tusun/Downloads/plata/cloudflare/plata-diagnostics/src/index.ts) 与 [LaunchDiagnosticsLogger.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/data/LaunchDiagnosticsLogger.kt)：在保持 **零自由文本/零用户隐私** 合规红线与 100% 兼容 `v3` 客户端的前提下，新增白名单结构化 `cameraTelemetry`（协商 `previewSize`/`captureSize`/物理镜头数/焦段/硬件档位）、`exportTelemetry`（`route`/`preset`/`sourceSize`/`outputSize`/JPEG 质量/画幅/装裱）与 `recentSessions`（最近 10 次启动各自计数 + 固定枚举错误码），用户一键上报一次即可完成画质与相机排障。
+- **全球 19 语种 OTA 更新提醒与发版门禁（`dc476ae`）**
+  - [PlataAppUpdater.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/updater/PlataAppUpdater.kt) / [DiagnosticsSheet.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/diagnostics/DiagnosticsSheet.kt) / [plata_l10n_9lang.json](file:///Users/tusun/Downloads/plata/android/app/src/main/assets/plata_l10n_9lang.json) / [publish_android_ota.sh](file:///Users/tusun/Downloads/plata/scripts/publish_android_ota.sh)：支持 4 级本地化回退的 `notesI18n`（全部 19 语种 fail-closed 覆盖门禁），补齐更新卡片「暂停 / 增量 / 全量 / 继续断点续传」19 语种本地化。
+- **验证门禁与线上产物（商店按每 3 天合批节奏本次不发 Google Play / App Store；iOS `1.0.2 Build 74` 保持 `IN_REVIEW` 未触碰）**
+  - Android 三风味单测（`DirectDebug` / `DirectFreeDebug` / `PlayDebug`）全绿、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Android 收费正式轨 `v2.9.43 (Build 86)`**（Tag `android-v2.9.43-b86`，GitHub `Latest`）：`Ag47-Android-v2.9.43-Build86.apk`（`16,482,821 B`，SHA-256 `15f27ccc655bce37d01ed79f120c4976858af449cd2ebc6f2d91e300b458fbbb`，Manifest SHA `5d3877f0ddd7` 三源一致，ECDSA P-256 `Verified OK`，19 语种全覆盖，10 档 `.agdelta` 增量补丁，`b85→b86` = `5,064,162 B`）。
+  - **Android 免费公测轨 `v2.9.43 (Build 86)`**（Tag `android-free-v2.9.43-b86`，`--latest=false`）：`Ag47-Android-free-v2.9.43-Build86.apk`（`16,482,821 B`，SHA-256 `4eab25a16f1329d96e3150d51407474e6ae544f07750135225e3d6b052c4195b`，Manifest SHA `737eebac3bd1` 三源一致，ECDSA P-256 `Verified OK`，19 语种全覆盖，10 档 `.agdelta` 增量补丁，`b85→b86` = `5,064,195 B`）。
+
 ## [Android v2.9.42 (Build 85)] - 2026-12-23（`2a355da` / `5e093c9` / `6600a9c` / `79d6c6f` · Tag `android-v2.9.42-b85` / `android-free-v2.9.42-b85` · Google Play `alpha`）
 
 ### 全 App 9 项状态持久化（装裱室 6 项 + 相机 3 项）、焦段点击接入独立长焦切换，并补齐 Build 75/77 火山北京 TOS 高速增量更新补丁

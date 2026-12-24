@@ -53,6 +53,18 @@ while [[ $# -gt 0 ]]; do
       OTA_TRACK="${1#--track=}"
       shift
       ;;
+    --notes)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --notes requires a value" >&2
+        exit 1
+      fi
+      NOTES="$2"
+      shift 2
+      ;;
+    --notes=*)
+      NOTES="${1#--notes=}"
+      shift
+      ;;
     -h|--help)
       sed -n '4,28p' "$0"
       exit 0
