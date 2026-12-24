@@ -920,7 +920,7 @@ fun FilmCatalogSheet(
                 Spacer(modifier = Modifier.width(7.dp))
                 Text(
                     text = if (isFilterLocked) trf("解锁 · %@", tr(candidateFilter.labelZh))
-                    else if (candidateFilter == OpticalColorFilter.OFF) tr("使用无滤镜")
+                    else if (candidateFilter == OpticalColorFilter.OFF) tr("无滤镜")
                     else trf("旋入 %@", tr(candidateFilter.labelZh)),
                     color = Color.White,
                     fontSize = 13.sp,

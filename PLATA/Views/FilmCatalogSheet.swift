@@ -1102,7 +1102,7 @@ struct FilmCatalogSheet: View {
                     Text(isFilterLocked
                          ? l10n.trf("解锁 · %@", candidateFilter.localizedTitle)
                          : (candidateFilter == .off
-                            ? l10n.tr("使用无滤镜")
+                            ? l10n.tr("无滤镜")
                             : l10n.trf("旋入 %@", candidateFilter.localizedTitle)))
                         .font(.system(size: 13.5, weight: .bold))
                         .foregroundStyle(.white)
