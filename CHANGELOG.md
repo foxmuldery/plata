@@ -2,6 +2,20 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.47 (Build 90) & iOS Cross-Device Text-Clipping Polish] - 2026-12-24（`1f2381d` · Tag `android-v2.9.47-b90` / `android-free-v2.9.47-b90` · 官方 OTA + 官网直发）
+
+### 主题层彻底根治 Android Material3 `24.sp` 行高继承导致的紧凑小字裁切，并完成双端全机型/大字号/19 语种 10+ 处控件防截断加固
+
+- **Android 主题层系统性根治（`1f2381d`）**
+  - [PlataTheme.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/theme/PlataTheme.kt)：自定义 `PlataTypography`，将 `bodyLarge/Medium/Small` 与 `labelLarge/Medium/Small` 的默认行高设为 `TextUnit.Unspecified` 并全套开启 `PlatformTextStyle(includeFontPadding = false)`，彻底消除 `OPPO Sans` / `MiSans` / 鸿蒙等系统字体及大字号模式下紧凑小字隐式继承 `24.sp` 行高而溢框裁切的全局根因。
+- **双端 10+ 处紧凑机械件与长语种防裁切/防断词加固（Android + iOS 1:1 同步）**
+  - Android [MechanicalControls.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/components/MechanicalControls.kt) / [DarkroomScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/darkroom/DarkroomScreen.kt) / [SuperSnapScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/supersnap/SuperSnapScreen.kt) / [FilmCatalogSheet.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/catalog/FilmCatalogSheet.kt) / [PrintRoomScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/print/PrintRoomScreen.kt) / [Ag47PaywallSheet.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/components/Ag47PaywallSheet.kt)：将相机快门/EV 机械读数窗（原 `18–19dp` 固定高）、折叠滤镜胶囊与「对比」键、胶卷柜台黄铜铭牌、暗房「R 调色卡」键与 `R1` 徽章、记忆槽「清空」键、盲拍 6 档估焦标尺、付费墙 `M1/M2/M3` 徽章以及印相室「水平」标签（防英文 `Level` / 德文 `Horizont` / 俄文 `Уровень` 截断）与 `CropKey`/`SpecChip` 统一升级为弹性 `widthIn(min = ...)` / `heightIn(min = ...)` + 单行保护。
+  - iOS [DarkroomScreenView.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/DarkroomScreenView.swift) / [PlataDesignTokens.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/PlataDesignTokens.swift)：同步将印相室「水平」标签、比例胶囊、记忆槽「清空」键、快门/EV 读数窗改为弹性 `minWidth`/`minHeight` + `minimumScaleFactor`，并在 `iPhone 17e` 德语 + XXL 特大字号压测中顺手根治印相室 `Dunkelkammer` 断词折行与 `Belichten & Sichern · EXPOSE` 贴边问题。
+- **验证门禁与线上产物（商店按 3 天合批节奏本次不发 Play / App Store；iOS `1.0.2 Build 74` 已 `READY_FOR_SALE` 在售）**
+  - iOS `PLATATests` **117/117 PASS** + `iPhone 17e` 德语 + XXL 特大字号实机截图复核全通过；Android 三风味单测全绿、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Android 收费正式轨 `v2.9.47 (Build 90)`**（Tag `android-v2.9.47-b90`，GitHub `Latest`）：`Ag47-Android-v2.9.47-Build90.apk`（`16,482,821 B`，SHA-256 `ef96dfb1a75149514a357c88a174ddb66d6772cc599b3ff218923cf993cbff5b`，Manifest SHA `67c68eb90656` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b89→b90` = `4,735,759 B`）。
+  - **Android 免费公测轨 `v2.9.47 (Build 90)`**（Tag `android-free-v2.9.47-b90`，`--latest=false`）：`Ag47-Android-free-v2.9.47-Build90.apk`（`16,482,821 B`，SHA-256 `7a50991ee58bae9ed044092715c027e3acaaa0356ebdc380be14ed13c81ce94d`，Manifest SHA `3cad2b30863d` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b89→b90` = `4,735,618 B`）。
+
 ## [Android v2.9.46 (Build 89)] - 2026-12-24（`90bd63f` · Tag `android-v2.9.46-b89` / `android-free-v2.9.46-b89` · 官方 OTA + 官网直发）
 
 ### 修复暗房按键数值下缘裁切问题（关闭额外字体内边距 + 弹性最小高度），并同步精修「无滤镜」按钮文案
