@@ -2,6 +2,19 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.44 (Build 87)] - 2026-12-24（`7dbde94` · Tag `android-v2.9.44-b87` / `android-free-v2.9.44-b87` · 官方 OTA + 官网直发）
+
+### 参照主流系统相机重写自动方向机制：无视系统竖屏方向锁定，物理重力传感器双保险保障横屏 UI 与 JPEG / RAW DNG 始终正向
+
+- **UI 自动方向切至物理传感器驱动（`7dbde94`）**
+  - [MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt)：将 `ScreenOrientationMode.AUTO` 由受系统锁屏开关制约的 `SCREEN_ORIENTATION_USER` 切换为 `SCREEN_ORIENTATION_SENSOR`，与系统自带相机保持一致——即便手机开启系统方向锁定，横持手机仍可顺滑进入横屏取景；App 内手动选择的「锁定竖屏 / 锁定横屏」仍严格生效。
+- **物理重力 `OrientationEventListener` 双保险（`7dbde94`）**
+  - [Camera2Controller.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/camera/Camera2Controller.kt) / [MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt)：新增带 `±15°` 防抖滞回与平放（`ORIENTATION_UNKNOWN`）过滤的 `stabilizePhysicalDisplayRotationDegrees` 及 `computeCaptureOrientationDegrees`；在 `AUTO` 模式下同步驱动 `JPEG_ORIENTATION`、RAW DNG 方向及快门横竖画幅（`4:3` / `3:2` vs `3:4` / `2:3`），即便部分 ROM/分屏阻止窗口旋转，拍出的成片与 DNG 仍 100% 正向；点按对焦/测光严格隔离使用 UI 屏幕旋转（`effectiveViewToSensorOrientationDegrees`）避免坐标错位，并在 [PlataSensitometryTest.kt](file:///Users/tusun/Downloads/plata/android/app/src/test/java/com/plata/darkroom/PlataSensitometryTest.kt) 补齐前后摄四向与滞回单元测试。
+- **验证门禁与线上产物（商店按 3 天合批节奏本次不发 Play / App Store）**
+  - Android 三风味单测全绿、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Android 收费正式轨 `v2.9.44 (Build 87)`**（Tag `android-v2.9.44-b87`，GitHub `Latest`）：`Ag47-Android-v2.9.44-Build87.apk`（`16,482,821 B`，SHA-256 `b895853b17b8dabbaacf5f3cd99c1def8a3ea389328ec92dbcae5870f531b173`，Manifest SHA `4002882301d6` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b86→b87` = `4,275,795 B`）。
+  - **Android 免费公测轨 `v2.9.44 (Build 87)`**（Tag `android-free-v2.9.44-b87`，`--latest=false`）：`Ag47-Android-free-v2.9.44-Build87.apk`（`16,482,821 B`，SHA-256 `a21c959c57be48a48a6697089571f711da2df1a437083923f23ec34b3abdc7ae`，Manifest SHA `cdb9033e6dc2` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b86→b87` = `4,275,924 B`）。
+
 ## [Android v2.9.43 (Build 86)] - 2026-12-24（`dc476ae` · Tag `android-v2.9.43-b86` / `android-free-v2.9.43-b86` · 官方 OTA + 官网直发）
 
 ### 根治“像素画质差”四重折损漏斗（底片 0 压缩原样落盘 + 真 12MP–16MP 满血输出）、保护小米/索尼/前摄 MFNR 降噪、升级云端诊断 v4 结构化数值遥测，并全面落地全球 19 语种 OTA 更新提醒
