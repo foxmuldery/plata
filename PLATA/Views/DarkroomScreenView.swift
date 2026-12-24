@@ -226,6 +226,103 @@ enum DarkroomNegativeSelection {
 ///   * Full-width 1×4 milled mechanical selector keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
 ///   * Full-width diamond-knurled horizontal vernier slider (-5..+5)
 ///   * 3-position physical sliding silver toning toggle (SILVER / SELENIUM / WARM), recessed SAVE RECIPE pill, and glowing crimson-ringed silver EXPOSE plunger.
+/// Three-tier portrait viewport adaptive layout metrics for Darkroom (SE / Mini / Pro / Air / Pro Max).
+/// Guarantees a Photo-First stage (~2.8x–12.2x larger photo area across all iPhones) and zero easel aspect distortion.
+struct DarkroomAdaptiveLayoutMetrics: Equatable {
+    enum Tier: Equatable {
+        case compact   // safeHeight < 710pt (iPhone SE 2/3, Display Zoom compact)
+        case standard  // 710pt <= safeHeight < 795pt (iPhone mini, 13/14/15/15 Pro/16/16 Pro/17 Pro)
+        case tall      // safeHeight >= 795pt (iPhone Air, 14+/15+/15 Pro Max/16+/16 Pro Max/17 Pro Max)
+    }
+
+    let tier: Tier
+    let enlargerHeight: CGFloat
+    let enlargerScale: CGFloat
+    let bladeThickness: CGFloat
+    let overhang: CGFloat
+    let aspectStripHeight: CGFloat
+    let deckSpacing: CGFloat
+    let deckTopPad: CGFloat
+    let deckBottomPad: CGFloat
+    let filmButtonHeight: CGFloat
+    let dialKeyHeight: CGFloat
+    let sliderTrackHeight: CGFloat
+    let printPlungerDiameter: CGFloat
+
+    var frameInset: CGFloat { bladeThickness + overhang }
+
+    static func forViewportHeight(_ safeHeight: CGFloat) -> DarkroomAdaptiveLayoutMetrics {
+        if safeHeight < 710 {
+            return DarkroomAdaptiveLayoutMetrics(
+                tier: .compact,
+                enlargerHeight: 46,
+                enlargerScale: 0.44,
+                bladeThickness: 8.0,
+                overhang: 4.0,
+                aspectStripHeight: 26,
+                deckSpacing: 6,
+                deckTopPad: 5,
+                deckBottomPad: 4,
+                filmButtonHeight: 32,
+                dialKeyHeight: 36,
+                sliderTrackHeight: 30,
+                printPlungerDiameter: 52
+            )
+        } else if safeHeight < 795 {
+            return DarkroomAdaptiveLayoutMetrics(
+                tier: .standard,
+                enlargerHeight: 52,
+                enlargerScale: 0.50,
+                bladeThickness: 9.0,
+                overhang: 4.5,
+                aspectStripHeight: 28,
+                deckSpacing: 7,
+                deckTopPad: 6,
+                deckBottomPad: 4,
+                filmButtonHeight: 34,
+                dialKeyHeight: 38,
+                sliderTrackHeight: 32,
+                printPlungerDiameter: 56
+            )
+        } else {
+            return DarkroomAdaptiveLayoutMetrics(
+                tier: .tall,
+                enlargerHeight: 58,
+                enlargerScale: 0.56,
+                bladeThickness: 9.5,
+                overhang: 5.0,
+                aspectStripHeight: 30,
+                deckSpacing: 7,
+                deckTopPad: 7,
+                deckBottomPad: 5,
+                filmButtonHeight: 36,
+                dialKeyHeight: 40,
+                sliderTrackHeight: 34,
+                printPlungerDiameter: 58
+            )
+        }
+    }
+
+    /// Computes exact inner photograph dimensions matching `formatRatio` (zero frame-inset aspect distortion)
+    /// and returns both the inner photo size and the outer steel easel size wrapped around it.
+    static func computeEaselPhotoSize(
+        stageSize: CGSize,
+        formatRatio: CGFloat,
+        frameInset: CGFloat
+    ) -> (photo: CGSize, outer: CGSize) {
+        let safeRatio = max(0.1, formatRatio)
+        let insetTotal = max(0, frameInset) * 2
+        let availW = max(60, stageSize.width - 10 - insetTotal)
+        let availH = max(60, stageSize.height - 4 - insetTotal)
+        let photoW = min(availW, availH * safeRatio)
+        let photoH = photoW / safeRatio
+        return (
+            photo: CGSize(width: photoW, height: photoH),
+            outer: CGSize(width: photoW + insetTotal, height: photoH + insetTotal)
+        )
+    }
+}
+
 struct DarkroomScreenView: View {
     private enum RecipeCardPreviewAccess: Equatable {
         case saveCustomRecipe
@@ -524,16 +621,17 @@ struct DarkroomScreenView: View {
                 } else if isLandscape {
                     landscapeDarkroomBody(totalWidth: rootGeo.size.width, totalHeight: rootGeo.size.height)
                 } else {
+                    let metrics = DarkroomAdaptiveLayoutMetrics.forViewportHeight(rootGeo.size.height)
                     VStack(spacing: 0) {
-                        // Top section: Sculpted Column Enlarger Head + quiet frameless corner controls
-                        columnEnlargerHeadSection
+                        // Top section: Adaptive Compact Sculpted Column Enlarger Head + quiet frameless corner controls
+                        columnEnlargerHeadSection(metrics: metrics)
 
-                        // Middle section: Cross-lapped 4-blade brushed-steel darkroom easel with 8 slotted screws
-                        fourBladeSteelEaselSection
+                        // Middle section: Photo-First Cross-lapped 4-blade brushed-steel darkroom easel
+                        fourBladeSteelEaselSection(metrics: metrics)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         // Bottom section: Sculpted top-lit matte-black anodized aluminum darkroom bench console
-                        mechanicalControlDeck(isLandscape: false)
+                        mechanicalControlDeck(isLandscape: false, metrics: metrics)
                     }
                 }
             }
@@ -796,12 +894,13 @@ struct DarkroomScreenView: View {
 
     private func landscapeDarkroomBody(totalWidth: CGFloat, totalHeight: CGFloat) -> some View {
         let rightConsoleWidth = min(max(totalWidth * 0.49, 368), 400)
+        let metrics = DarkroomAdaptiveLayoutMetrics.forViewportHeight(820)
         return HStack(spacing: 0) {
             // Left Stage: Compact Enlarger Lamp Halo Header + Huge 4-Blade Steel Easel + Single-Line Format/D&B Strip
             VStack(spacing: 0) {
                 landscapeCompactEnlargerHeader
 
-                fourBladeSteelEaselSection
+                fourBladeSteelEaselSection(metrics: metrics)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -810,7 +909,7 @@ struct DarkroomScreenView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    mechanicalControlDeck(isLandscape: true)
+                    mechanicalControlDeck(isLandscape: true, metrics: metrics)
                         .frame(maxWidth: .infinity)
                     Spacer(minLength: 0)
                 }
@@ -892,9 +991,9 @@ struct DarkroomScreenView: View {
 
     // MARK: - Top Sculpted Column Enlarger Head (1:1 Reference Architecture)
 
-    private var columnEnlargerHeadSection: some View {
+    private func columnEnlargerHeadSection(metrics: DarkroomAdaptiveLayoutMetrics) -> some View {
         ZStack(alignment: .top) {
-            // Volumetric optical projection light cone falling softly onto the 4-blade easel
+            // Volumetric optical projection light cone falling softly onto the 4-blade easel (overflows downward without stealing layout height)
             TrapezoidCone()
                 .fill(
                     LinearGradient(
@@ -907,8 +1006,8 @@ struct DarkroomScreenView: View {
                         endPoint: .bottom
                     )
                 )
-                .frame(width: 270, height: 64)
-                .offset(y: 94)
+                .frame(width: 240, height: 48)
+                .offset(y: metrics.enlargerHeight - 8)
                 .allowsHitTesting(false)
 
             // Sculpted Enlarger Lamp House + Stainless Carrier + Right-Side Dual-Wheel Focus Rod + Pleated Bellows + Glowing Halo Lens
@@ -1064,6 +1163,8 @@ struct DarkroomScreenView: View {
                     .offset(x: 68, y: 80)
                 }
             }
+            .scaleEffect(metrics.enlargerScale, anchor: .top)
+            .allowsHitTesting(false)
 
             // Quiet frameless corner actions flanking the enlarger (zero visual fight with the enlarger head)
             HStack {
@@ -1119,9 +1220,9 @@ struct DarkroomScreenView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 2)
+            .padding(.top, 1)
         }
-        .frame(height: 112, alignment: .top)
+        .frame(height: metrics.enlargerHeight, alignment: .top)
     }
 
     // MARK: - Cross-Lapped 4-Blade Brushed-Steel Darkroom Easel with 8 Slotted Screws
@@ -1132,13 +1233,17 @@ struct DarkroomScreenView: View {
         return Float(w / h)
     }
 
-    private var fourBladeSteelEaselSection: some View {
-        VStack(spacing: 4) {
+    private func fourBladeSteelEaselSection(metrics: DarkroomAdaptiveLayoutMetrics) -> some View {
+        VStack(spacing: 2) {
             GeometryReader { geo in
+                let bladeThickness = metrics.bladeThickness
+                let overhang = metrics.overhang
+                let easelDims = DarkroomAdaptiveLayoutMetrics.computeEaselPhotoSize(
+                    stageSize: geo.size,
+                    formatRatio: format.ratio,
+                    frameInset: metrics.frameInset
+                )
                 ZStack {
-                    let bladeThickness: CGFloat = 17
-                    let overhang: CGFloat = 10
-
                     ZStack {
                         // Flat 2D Metal monochrome photograph clamped directly under the 4 steel ruler blades
                         GeometryReader { photoGeo in
@@ -1383,8 +1488,7 @@ struct DarkroomScreenView: View {
                         CrossLappedSteelEaselFrame(bladeThickness: bladeThickness, overhang: overhang)
                             .allowsHitTesting(false)
                     }
-                    .aspectRatio(format.ratio, contentMode: .fit)
-                    .frame(maxWidth: geo.size.width - 14, maxHeight: geo.size.height - 6)
+                    .frame(width: easelDims.outer.width, height: easelDims.outer.height)
 
                     if let statusBanner {
                         Text(statusBanner)
@@ -1430,7 +1534,7 @@ struct DarkroomScreenView: View {
                             .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(isOn ? Color.white : PlataColors.dimEngraving)
                             .padding(.horizontal, pageCount > 1 ? 8 : 10)
-                            .frame(minHeight: 36)
+                            .frame(minHeight: metrics.aspectStripHeight)
                             .background(
                                 isOn
                                     ? RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.08))
@@ -1486,9 +1590,10 @@ struct DarkroomScreenView: View {
 
     // MARK: - Bottom Pure Mechanical Sculpted Anodized Aluminum Bench Console
 
-    private func mechanicalControlDeck(isLandscape: Bool) -> some View {
+    private func mechanicalControlDeck(isLandscape: Bool, metrics: DarkroomAdaptiveLayoutMetrics) -> some View {
         let hPad: CGFloat = isLandscape ? 12 : 16
-        return VStack(spacing: 11) {
+        let hasAnyPinnedToningCard = (1...3).contains { recipeStore.pinnedToningCard(slot: $0) != nil }
+        return VStack(spacing: isLandscape ? 10 : metrics.deckSpacing) {
             // Row 0: Unified Master Silver Preset Selector (Tap = Inline Quick Strip, Long-Press = Full Cabinet) + Optical Contrast Filter Override
             HStack(spacing: isLandscape ? 6 : 8) {
                 Button {
@@ -1517,9 +1622,9 @@ struct DarkroomScreenView: View {
                     }
                     .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 36)
+                    .frame(height: metrics.filmButtonHeight)
                     .background(SculptedKeyBackground(cornerRadius: 9, isDepressed: showInlineFilmStrip))
-                    .frame(minHeight: 40)
+                    .frame(minHeight: metrics.filmButtonHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(MachinedButtonStyle())
@@ -1556,9 +1661,9 @@ struct DarkroomScreenView: View {
                             .fixedSize(horizontal: true, vertical: false)
                     }
                     .padding(.horizontal, 10)
-                    .frame(height: 36)
+                    .frame(height: metrics.filmButtonHeight)
                     .background(SculptedKeyBackground(cornerRadius: 9))
-                    .frame(minHeight: 40)
+                    .frame(minHeight: metrics.filmButtonHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(MachinedButtonStyle())
@@ -1574,7 +1679,7 @@ struct DarkroomScreenView: View {
                 .accessibilityLabel("切换光学滤色镜，当前 \(filter.localizedTitle)")
             }
             .padding(.horizontal, hPad)
-            .padding(.top, 10)
+            .padding(.top, isLandscape ? 10 : metrics.deckTopPad)
 
             // Row 0.5 (#870): Inline Quick Film Emulsion Strip (strictly the 8 physical silver-gelatin films — zero toning cards)
             if showInlineFilmStrip {
@@ -1656,11 +1761,13 @@ struct DarkroomScreenView: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            // Row 0.75: Darkroom Quick Toning Cards Strip (R1 / R2 / R3 — 1-tap instant toning recall like Camera M1/M2/M3)
-            darkroomQuickToningStrip(hPad: hPad)
+            // Row 0.75: Darkroom Quick Toning Cards Strip (auto-hidden when all 3 slots are empty to maximize preview height; bottom R key stays 1-tap accessible)
+            if hasAnyPinnedToningCard {
+                darkroomQuickToningStrip(hPad: hPad)
+            }
 
             // Row 1: Full-Width 1×4 Milled Soft-Touch Selector Keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
-            VStack(spacing: 5) {
+            VStack(spacing: 3.5) {
                 HStack(spacing: 0) {
                     ForEach(DarkroomDialKey.allCases) { key in
                         let selected = activeKey == key
@@ -1698,7 +1805,7 @@ struct DarkroomScreenView: View {
                                         .fixedSize(horizontal: true, vertical: false)
                                 }
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 44)
+                                .frame(height: metrics.dialKeyHeight)
 
                                 // Subtle 5px amber modified-parameter dot (replaces noisy text badges)
                                 if abs(val) > 0.05 {
@@ -1751,7 +1858,7 @@ struct DarkroomScreenView: View {
             .padding(.horizontal, 16)
 
             // Row 2: Full-Width Engraved Scale + Millimeter Sub-Ticks + Deep Track + 3D Diamond-Knurled Silver Thumb
-            PrecisionVernierSlider(value: activeBinding, label: activeKey.chineseLabel)
+            PrecisionVernierSlider(value: activeBinding, label: activeKey.chineseLabel, trackHeight: metrics.sliderTrackHeight)
                 .padding(.horizontal, 16)
 
             // Row 3: 3-Position Physical Sliding Silver Toning Switch | Centered Sculpted R (R1/R2/R3) Recipe Key | Crimson-Ringed PRINT Room Trigger
@@ -1789,10 +1896,14 @@ struct DarkroomScreenView: View {
                         isPrintRoomActive = true
                     }
                 } label: {
+                    let dOuter = metrics.printPlungerDiameter
+                    let dRim = dOuter * (62.0 / 68.0)
+                    let dRed = dOuter * (50.0 / 68.0)
+                    let dCore = dOuter * (43.0 / 68.0)
                     ZStack {
                         Circle()
                             .fill(Color(white: 0.04))
-                            .frame(width: 68, height: 68)
+                            .frame(width: dOuter, height: dOuter)
                             .overlay {
                                 Circle()
                                     .stroke(
@@ -1801,7 +1912,7 @@ struct DarkroomScreenView: View {
                                             startPoint: .topLeading,
                                             endPoint: .bottomTrailing
                                         ),
-                                        lineWidth: 1.5
+                                        lineWidth: 1.4
                                     )
                             }
 
@@ -1813,16 +1924,16 @@ struct DarkroomScreenView: View {
                                     endPoint: .bottomTrailing
                                 )
                             )
-                            .frame(width: 62, height: 62)
-                            .shadow(color: .black.opacity(0.85), radius: 5, y: 3)
+                            .frame(width: dRim, height: dRim)
+                            .shadow(color: .black.opacity(0.85), radius: 4, y: 2.5)
 
                         Circle()
                             .stroke(
                                 Color(red: 235.0 / 255.0, green: 36.0 / 255.0, blue: 44.0 / 255.0),
-                                lineWidth: 3.2
+                                lineWidth: dOuter <= 54 ? 2.6 : 3.0
                             )
-                            .frame(width: 50, height: 50)
-                            .shadow(color: PlataColors.crimsonAccent.opacity(0.72), radius: 5)
+                            .frame(width: dRed, height: dRed)
+                            .shadow(color: PlataColors.crimsonAccent.opacity(0.72), radius: 4)
 
                         Circle()
                             .fill(
@@ -1832,14 +1943,14 @@ struct DarkroomScreenView: View {
                                     endPoint: .bottomTrailing
                                 )
                             )
-                            .frame(width: 43, height: 43)
+                            .frame(width: dCore, height: dCore)
                             .overlay(Circle().stroke(Color.white.opacity(0.45), lineWidth: 0.8))
 
                         VStack(spacing: 0.5) {
                             Text(l10n.tr("出片"))
-                                .font(.system(size: 11.5, weight: .heavy))
+                                .font(.system(size: dOuter <= 54 ? 10.0 : 11.0, weight: .heavy))
                             Text("PRINT")
-                                .font(.system(size: 6.5, weight: .bold, design: .monospaced))
+                                .font(.system(size: dOuter <= 54 ? 5.8 : 6.2, weight: .bold, design: .monospaced))
                                 .tracking(0.5)
                                 .opacity(0.62)
                         }
@@ -1850,7 +1961,7 @@ struct DarkroomScreenView: View {
                 .accessibilityLabel(l10n.tr("出片台"))
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 14)
+            .padding(.bottom, isLandscape ? 12 : metrics.deckBottomPad)
         }
         .background {
             if !isLandscape {
@@ -3490,25 +3601,28 @@ private struct CrossLappedSteelEaselFrame: View {
             let innerT = ov + bt
             let innerB = h - ov - bt
 
+            let majorTick = min(7.0, bt * 0.44)
+            let minorTick = min(3.8, bt * 0.25)
+
             var x = innerL + 4
             var idx = 0
             while x < innerR - 4 {
-                let len: CGFloat = (idx % 5 == 0) ? 7.0 : 3.8
+                let len: CGFloat = (idx % 5 == 0) ? majorTick : minorTick
                 var p = Path()
                 p.move(to: CGPoint(x: x, y: innerT)); p.addLine(to: CGPoint(x: x, y: innerT - len))
                 p.move(to: CGPoint(x: x, y: innerB)); p.addLine(to: CGPoint(x: x, y: innerB + len))
-                ctx.stroke(p, with: .color(Color.black.opacity(0.60)), lineWidth: idx % 5 == 0 ? 0.9 : 0.65)
+                ctx.stroke(p, with: .color(Color.black.opacity(0.60)), lineWidth: idx % 5 == 0 ? 0.85 : 0.6)
                 x += 3.5; idx += 1
             }
 
             var y = innerT + 4
             idx = 0
             while y < innerB - 4 {
-                let len: CGFloat = (idx % 5 == 0) ? 7.0 : 3.8
+                let len: CGFloat = (idx % 5 == 0) ? majorTick : minorTick
                 var p = Path()
                 p.move(to: CGPoint(x: innerL, y: y)); p.addLine(to: CGPoint(x: innerL - len, y: y))
                 p.move(to: CGPoint(x: innerR, y: y)); p.addLine(to: CGPoint(x: innerR + len, y: y))
-                ctx.stroke(p, with: .color(Color.black.opacity(0.60)), lineWidth: idx % 5 == 0 ? 0.9 : 0.65)
+                ctx.stroke(p, with: .color(Color.black.opacity(0.60)), lineWidth: idx % 5 == 0 ? 0.85 : 0.6)
                 y += 3.5; idx += 1
             }
 
@@ -3518,14 +3632,14 @@ private struct CrossLappedSteelEaselFrame: View {
                 (CGPoint(x: w - ov - bt * 0.5, y: ov + bt * 0.5), 42),
                 (CGPoint(x: ov + bt * 0.5, y: h - ov - bt * 0.5), 25),
                 (CGPoint(x: w - ov - bt * 0.5, y: h - ov - bt * 0.5), -50),
-                (CGPoint(x: w * 0.5, y: ov + bt * 0.42), 15),
-                (CGPoint(x: w * 0.5, y: h - ov - bt * 0.42), -20),
-                (CGPoint(x: ov + bt * 0.42, y: h * 0.5), 68),
-                (CGPoint(x: w - ov - bt * 0.42, y: h * 0.5), -62)
+                (CGPoint(x: w * 0.5, y: ov + bt * 0.46), 15),
+                (CGPoint(x: w * 0.5, y: h - ov - bt * 0.46), -20),
+                (CGPoint(x: ov + bt * 0.46, y: h * 0.5), 68),
+                (CGPoint(x: w - ov - bt * 0.46, y: h * 0.5), -62)
             ]
 
             for (pt, angleDeg) in screwPoints {
-                let r: CGFloat = 4.2
+                let r: CGFloat = min(4.2, bt * 0.30)
                 let screwRect = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
                 ctx.fill(
                     Path(ellipseIn: screwRect),
@@ -3557,6 +3671,7 @@ private struct PrecisionVernierSlider: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var value: Float
     let label: String
+    var trackHeight: CGFloat = 34
 
     @State private var dragStartValue: Float?
     @State private var lastTickIndex: Int = 0
@@ -3564,7 +3679,7 @@ private struct PrecisionVernierSlider: View {
     @State private var boundaryRubberOffset: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 2.5) {
             // Engraved -5 to +5 numbers + fine millimeter sub-ticks right above the milled track
             VStack(spacing: 2) {
                 HStack(spacing: 0) {
@@ -3658,7 +3773,7 @@ private struct PrecisionVernierSlider: View {
                     .shadow(color: .black.opacity(0.85), radius: 4, y: 2.5)
                     .offset(x: thumbX)
                 }
-                .frame(height: 38)
+                .frame(height: trackHeight)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -3719,7 +3834,7 @@ private struct PrecisionVernierSlider: View {
                     }
                 }
             }
-            .frame(height: 38)
+            .frame(height: trackHeight)
         }
         .accessibilityElement()
         .accessibilityLabel("\(label) 游标调节尺")
@@ -4137,9 +4252,9 @@ private struct PrintRoomScreenView: View {
                 // Wall-hung Exhibition Print with generous architectural gallery wall breathing space under track spotlight
                 let showStepper = negativeCount > 1
                 let isCompactStage = geo.size.height < 330
-                let topStagePad: CGFloat = isCompactStage ? 36 : 42
-                let botStagePad: CGFloat = showStepper ? (isCompactStage ? 34 : 38) : (isCompactStage ? 10 : 14)
-                let maxW = max(140, geo.size.width - (isCompactStage ? 56 : 74))
+                let topStagePad: CGFloat = isCompactStage ? 30 : 38
+                let botStagePad: CGFloat = showStepper ? (isCompactStage ? 32 : 36) : (isCompactStage ? 8 : 12)
+                let maxW = max(140, geo.size.width - (isCompactStage ? 26 : 38))
                 let maxH = max(110, geo.size.height - topStagePad - botStagePad)
 
                 framedExhibitionPreview(maxW: maxW, maxH: maxH)

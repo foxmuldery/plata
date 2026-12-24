@@ -3601,4 +3601,51 @@ extension PlataEngineTests {
         XCTAssertEqual(UserDefaults.standard.string(forKey: "ag47_camera_meter_overlay_v1"), ViewfinderMeterOverlay.zebra.rawValue)
         XCTAssertEqual(UserDefaults.standard.string(forKey: "ag47_camera_optical_filter_v1"), OpticalColorFilter.y2.rawValue)
     }
+
+    func testDarkroomAdaptiveLayoutAllIPhoneClassesAndZeroAspectDistortion() {
+        // Verify 3-tier classification across all active iPhone safe heights (SE -> 17 Pro Max)
+        let compact = DarkroomAdaptiveLayoutMetrics.forViewportHeight(647)   // iPhone SE 2/3
+        let standard = DarkroomAdaptiveLayoutMetrics.forViewportHeight(759)  // iPhone 15 / 15 Pro / 16
+        let tall = DarkroomAdaptiveLayoutMetrics.forViewportHeight(839)      // iPhone 15 Pro Max / 16 Plus
+
+        XCTAssertEqual(compact.tier, .compact)
+        XCTAssertEqual(standard.tier, .standard)
+        XCTAssertEqual(tall.tier, .tall)
+
+        // Enlarger head and easel frame inset must stay compact so photo preview dominates
+        XCTAssertLessThanOrEqual(compact.enlargerHeight, 48)
+        XCTAssertLessThanOrEqual(standard.enlargerHeight, 54)
+        XCTAssertLessThanOrEqual(tall.enlargerHeight, 60)
+        XCTAssertLessThanOrEqual(tall.frameInset, 15.0)
+
+        // Exact inner aspect ratio preservation (fixes legacy outer-frame padding distortion!)
+        let testViewports: [(CGFloat, CGFloat)] = [
+            (375, 360), // SE / compact stage
+            (393, 450), // iPhone 15 Pro stage
+            (430, 520), // iPhone 15 Pro Max stage
+            (440, 540), // iPhone 16/17 Pro Max stage
+        ]
+        for (stageW, stageH) in testViewports {
+            let m = DarkroomAdaptiveLayoutMetrics.forViewportHeight(stageH + 320)
+            for ratio in [CGFloat(0.75), CGFloat(1.0), CGFloat(4.0 / 3.0), CGFloat(2.0 / 3.0)] {
+                let res = DarkroomAdaptiveLayoutMetrics.computeEaselPhotoSize(
+                    stageSize: CGSize(width: stageW, height: stageH),
+                    formatRatio: ratio,
+                    frameInset: m.frameInset
+                )
+                XCTAssertEqual(res.photo.width / res.photo.height, ratio, accuracy: 0.001)
+                XCTAssertLessThanOrEqual(res.outer.width, stageW)
+                XCTAssertLessThanOrEqual(res.outer.height, stageH)
+            }
+        }
+
+        // Specifically verify iPhone 15 Pro Max (430pt wide, ~520pt easel stage) gives >320pt wide 3:4 preview
+        let proMax34 = DarkroomAdaptiveLayoutMetrics.computeEaselPhotoSize(
+            stageSize: CGSize(width: 430, height: 520),
+            formatRatio: 0.75,
+            frameInset: tall.frameInset
+        )
+        XCTAssertGreaterThan(proMax34.photo.width, 320)
+        XCTAssertGreaterThan(proMax34.photo.height, 430)
+    }
 }

@@ -215,6 +215,25 @@ fun DarkroomScreen(
         val isTwoColumn = maxWidth > maxHeight || (maxWidth >= 560.dp && maxHeight > 0.dp && (maxWidth / maxHeight) >= 0.72f)
         val showTallEnlargerHead = maxHeight >= 560.dp
         val twoColumnConsoleW = (maxWidth * 0.45f).coerceIn(268.dp, 390.dp)
+        val isCompactPortrait = !isTwoColumn && maxHeight < 710.dp
+        val isTallPortrait = !isTwoColumn && maxHeight >= 795.dp
+        val adaptiveEnlargerH = when {
+            isCompactPortrait -> 46.dp
+            isTallPortrait -> 58.dp
+            else -> 52.dp
+        }
+        val adaptiveEnlargerScale = when {
+            isCompactPortrait -> 0.44f
+            isTallPortrait -> 0.56f
+            else -> 0.50f
+        }
+        val adaptiveBladeThickness = if (isCompactPortrait) 8.dp else if (isTallPortrait) 9.5.dp else 9.dp
+        val adaptiveOverhang = if (isCompactPortrait) 4.dp else if (isTallPortrait) 5.dp else 4.5.dp
+        val adaptiveAspectHeight = if (isCompactPortrait) 26.dp else if (isTallPortrait) 30.dp else 28.dp
+        val adaptiveDeckSpacing = if (isCompactPortrait) 6.dp else 7.dp
+        val adaptiveFilmRowHeight = if (isCompactPortrait) 32.dp else if (isTallPortrait) 36.dp else 34.dp
+        val adaptiveDialKeyHeight = if (isCompactPortrait) 37.dp else if (isTallPortrait) 41.dp else 39.dp
+        val hasAnyPinnedToningCard = (1..3).any { pinnedCardForSlot(it) != null }
 
         val easelAndStrip: @Composable (Modifier) -> Unit = { stageMod ->
             Column(modifier = stageMod) {
@@ -238,7 +257,9 @@ fun DarkroomScreen(
                     audio.playFilterClick()
                     onQuickFixOpticalBlock()
                 },
-                onSwipeNegative = onStepNegative
+                onSwipeNegative = onStepNegative,
+                bladeThickness = adaptiveBladeThickness,
+                overhang = adaptiveOverhang
             )
 
             if (!statusBanner.isNullOrEmpty()) {
@@ -274,7 +295,7 @@ fun DarkroomScreen(
                     val isOn = params.aspectRatio == ratio
                     Box(
                         modifier = Modifier
-                            .height(36.dp)
+                            .height(adaptiveAspectHeight)
                             .clip(RoundedCornerShape(6.dp))
                             .background(if (isOn) Color.White.copy(alpha = 0.08f) else Color.Transparent)
                             .clickable {
@@ -356,8 +377,8 @@ fun DarkroomScreen(
         Column(
             modifier = Modifier
                 .then(if (compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 560.dp).fillMaxWidth())
-                .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = if (compact) 8.dp else 6.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else adaptiveDeckSpacing)
         ) {
             // Row 0: Unified Master Silver Preset Selector (Tap = Inline Quick Strip, Long-Press = Full Cabinet) + Optical Filter Bead Cycler
             var showInlineFilmStrip by remember { mutableStateOf(false) }
@@ -370,7 +391,7 @@ fun DarkroomScreen(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(38.dp)
+                        .height(adaptiveFilmRowHeight)
                         .machinedPressFeedback(stockInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
                         .sculptedKeyBackground(cornerRadius = 9.dp, isDepressed = showInlineFilmStrip)
                         .clip(RoundedCornerShape(9.dp))
@@ -427,7 +448,7 @@ fun DarkroomScreen(
                 val filterInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
-                        .height(38.dp)
+                        .height(adaptiveFilmRowHeight)
                         .machinedPressFeedback(filterInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
                         .sculptedKeyBackground(cornerRadius = 9.dp)
                         .clip(RoundedCornerShape(9.dp))
@@ -525,7 +546,8 @@ fun DarkroomScreen(
                 }
             }
 
-            // Row 0.75: Darkroom Quick Toning Cards Strip (R1 / R2 / R3 — 1-tap instant recall like Camera M1/M2/M3)
+            // Row 0.75: Darkroom Quick Toning Cards Strip (auto-hidden when all 3 slots are empty to maximize preview height; bottom R key stays 1-tap accessible)
+            if (hasAnyPinnedToningCard) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -611,6 +633,7 @@ fun DarkroomScreen(
                     }
                 }
             }
+            }
 
             // Row 1: Full-Width 1x4 Milled Mechanical Selector Keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -642,7 +665,7 @@ fun DarkroomScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(45.dp)
+                                .height(adaptiveDialKeyHeight)
                                 .offset(y = if (isSel) 0.8.dp else 0.dp)
                                 .sculptedKeyBackground(
                                     cornerRadius = 8.dp,
@@ -930,7 +953,7 @@ fun DarkroomScreen(
             }
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
-                // 1. Top Sculpted Column Enlarger Head (with right-side dual focus knobs + glowing halo lens)
+                // 1. Top Sculpted Column Enlarger Head (adaptive compact Photo-First header)
                 EnlargerHeadAssembly(
                     isExposing = isExposing,
                     zoom = params.zoom,
@@ -945,7 +968,9 @@ fun DarkroomScreen(
                     onOpenRecipeShareSheet = {
                         audio.playFilterClick()
                         onOpenRecipeShareSheet()
-                    }
+                    },
+                    headerHeight = adaptiveEnlargerH,
+                    sculptureScale = adaptiveEnlargerScale
                 )
                 easelAndStrip(Modifier.fillMaxWidth().weight(1f))
                 controlBench(false)

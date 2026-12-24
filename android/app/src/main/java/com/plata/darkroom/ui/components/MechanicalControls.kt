@@ -562,21 +562,23 @@ fun EnlargerHeadAssembly(
     zoom: Float,
     onBackToCamera: () -> Unit,
     onPickFromGallery: () -> Unit,
-    onOpenRecipeShareSheet: (() -> Unit)? = null
+    onOpenRecipeShareSheet: (() -> Unit)? = null,
+    headerHeight: Dp = 56.dp,
+    sculptureScale: Float = 0.54f
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(112.dp)
+            .height(headerHeight)
             .background(Color(0xFF111111))
     ) {
         // Volumetric optical projection light cone falling softly onto the 4-blade easel
         Canvas(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = 84.dp)
-                .width(270.dp)
-                .height(34.dp)
+                .offset(y = headerHeight - 8.dp)
+                .width(240.dp)
+                .height(32.dp)
         ) {
             val cone = Path().apply {
                 moveTo(size.width * 0.31f, 0f)
@@ -598,7 +600,13 @@ fun EnlargerHeadAssembly(
 
         // Sculpted Column Enlarger Head + Carrier + 6-Fold Bellows + Glowing Halo Ring + Right Focus Rod
         Box(
-            modifier = Modifier.align(Alignment.TopCenter),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .graphicsLayer {
+                    scaleX = sculptureScale
+                    scaleY = sculptureScale
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                },
             contentAlignment = Alignment.TopCenter
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -880,6 +888,8 @@ fun SteelEaselFrame(
     onDbDragMove: (Float, Float) -> Unit = { _, _ -> },
     onDbDragEnd: () -> Unit = {},
     onSwipeNegative: (Int) -> Unit = {},
+    bladeThickness: Dp = 9.dp,
+    overhang: Dp = 4.5.dp,
     modifier: Modifier = Modifier
 ) {
     var boxW by remember { mutableFloatStateOf(400f) }
@@ -923,27 +933,30 @@ fun SteelEaselFrame(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 10.dp, vertical = 2.dp),
+            .padding(horizontal = 5.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
+        // Compute exact inner photo dimensions matching targetRatio (zero aspect distortion),
+        // then wrap the cross-lapped brushed-steel easel cleanly around the outside!
+        val bladePad = bladeThickness + overhang
+        val insetTotal = bladePad * 2
         val targetRatio = params.aspectRatio.ratio.coerceAtLeast(0.4f)
-        val fitW = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
-            (maxHeight * targetRatio).coerceAtMost(maxWidth)
+        val availPhotoW = (maxWidth - insetTotal).coerceAtLeast(60.dp)
+        val availPhotoH = (maxHeight - insetTotal).coerceAtLeast(60.dp)
+        val photoW = if ((availPhotoW / availPhotoH) > targetRatio) {
+            (availPhotoH * targetRatio).coerceAtMost(availPhotoW)
         } else {
-            maxWidth
+            availPhotoW
         }
-        val fitH = if (maxHeight > 0.dp && (maxWidth / maxHeight) > targetRatio) {
-            maxHeight
-        } else {
-            (maxWidth / targetRatio).coerceAtMost(maxHeight)
-        }
+        val photoH = (photoW / targetRatio).coerceAtMost(availPhotoH)
+        val fitW = photoW + insetTotal
+        val fitH = photoH + insetTotal
 
     Box(
         modifier = Modifier
             .size(width = fitW, height = fitH)
             .onSizeChanged { boxW = it.width.toFloat().coerceAtLeast(120f) }
     ) {
-        val bladePad = 21.dp
         val photoModifier = Modifier
             .fillMaxSize()
             .padding(bladePad)
@@ -1239,8 +1252,8 @@ fun SteelEaselFrame(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val bt = 15.dp.toPx()
-            val ov = 8.dp.toPx()
+            val bt = bladeThickness.toPx()
+            val ov = overhang.toPx()
             val cr = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
 
             val hSteelTop = Brush.verticalGradient(
@@ -1299,12 +1312,15 @@ fun SteelEaselFrame(
             val innerB = h - ov - bt
             val tickStep = 3.6.dp.toPx()
 
+            val majorTick = minOf(6.5.dp.toPx(), bt * 0.44f)
+            val minorTick = minOf(3.5.dp.toPx(), bt * 0.25f)
+
             var x = innerL + 4.dp.toPx()
             var idx = 0
             while (x < innerR - 4.dp.toPx()) {
                 val isFive = idx % 5 == 0
-                val len = if (isFive) 6.5.dp.toPx() else 3.5.dp.toPx()
-                val sw = if (isFive) 0.9.dp.toPx() else 0.65.dp.toPx()
+                val len = if (isFive) majorTick else minorTick
+                val sw = if (isFive) 0.85.dp.toPx() else 0.6.dp.toPx()
                 drawLine(Color.Black.copy(alpha = 0.60f), Offset(x, innerT), Offset(x, innerT - len), sw)
                 drawLine(Color.Black.copy(alpha = 0.60f), Offset(x, innerB), Offset(x, innerB + len), sw)
                 x += tickStep
@@ -1314,8 +1330,8 @@ fun SteelEaselFrame(
             idx = 0
             while (y < innerB - 4.dp.toPx()) {
                 val isFive = idx % 5 == 0
-                val len = if (isFive) 6.5.dp.toPx() else 3.5.dp.toPx()
-                val sw = if (isFive) 0.9.dp.toPx() else 0.65.dp.toPx()
+                val len = if (isFive) majorTick else minorTick
+                val sw = if (isFive) 0.85.dp.toPx() else 0.6.dp.toPx()
                 drawLine(Color.Black.copy(alpha = 0.60f), Offset(innerL, y), Offset(innerL - len, y), sw)
                 drawLine(Color.Black.copy(alpha = 0.60f), Offset(innerR, y), Offset(innerR + len, y), sw)
                 y += tickStep
@@ -1323,7 +1339,7 @@ fun SteelEaselFrame(
             }
 
             // 4. Eight 3D radial-shaded recessed slotted steel screws at authentic rotated angles
-            val screwR = 3.8.dp.toPx()
+            val screwR = minOf(3.8.dp.toPx(), bt * 0.30f)
             val screws = listOf(
                 Offset(ov + bt * 0.5f, ov + bt * 0.5f) to -35.0,
                 Offset(w - ov - bt * 0.5f, ov + bt * 0.5f) to 42.0,
