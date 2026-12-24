@@ -1,13 +1,13 @@
 {
-  "tag_name": "android-v2.9.42-b85",
+  "tag_name": "android-v2.9.43-b86",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-12-23T04:06:07Z",
+  "published_at": "2026-12-24T00:38:49Z",
   "assets": [
     {
-      "name": "Ag47-Android-v2.9.42-Build85.apk",
-      "size": 16463229,
-      "digest": "sha256:2119dc5155615de66d7c699bfb2257087654b564749c755da2bfa4ac261bbc40"
+      "name": "Ag47-Android-v2.9.43-Build86.apk",
+      "size": 16482821,
+      "digest": "sha256:15f27ccc655bce37d01ed79f120c4976858af449cd2ebc6f2d91e300b458fbbb"
     }
   ]
 }
