@@ -2,6 +2,19 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.48 (Build 91)] - 2026-12-25（`305a51b` · Tag `android-v2.9.48-b91` / `android-free-v2.9.48-b91` · 官方 OTA + 官网直发）
+
+### 隐藏设置与授权页易误解的「宽限期至」内部日期，统一清晰展示「永久有效」，并精修 19 语种更新检查提示文案
+
+- **授权状态文案去歧义化（`305a51b`）**
+  - [DiagnosticsSheet.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/diagnostics/DiagnosticsSheet.kt) / [Ag47LicenseActivationSheet.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/components/Ag47LicenseActivationSheet.kt)：不再向用户暴露内部离线证书续签窗口（`宽限期至`），永久买断授权直白清晰地展示 `LIC-xxxx · 永久有效`，限时授权展示 `有效期至`；底层 `<3 天` 后台静默自动续签逻辑保持不变。
+- **更新检查提示语精修（`305a51b`，19 语种全量同步）**
+  - [MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt) / [plata_l10n_9lang.json](file:///Users/tusun/Downloads/plata/android/app/src/main/assets/plata_l10n_9lang.json)：将手动检查更新时的过时提示「正在连接 GitHub Releases 更新源...」统一精修为 19 语种「正在检查更新...」。
+- **验证门禁与线上产物（商店按 3 天合批节奏本次不发 Play / App Store）**
+  - Android 三风味单测全绿、`scripts/test_delivery.py` **7/7 PASS**。
+  - **Android 收费正式轨 `v2.9.48 (Build 91)`**（Tag `android-v2.9.48-b91`，GitHub `Latest`）：`Ag47-Android-v2.9.48-Build91.apk`（`16,483,117 B`，SHA-256 `533bbabddc8b00d3e54773ae3ea83fac56ce5a209af07d917bf181691962794d`，Manifest SHA `50a35d8699cc` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b90→b91` = `4,614,057 B`）。
+  - **Android 免费公测轨 `v2.9.48 (Build 91)`**（Tag `android-free-v2.9.48-b91`，`--latest=false`）：`Ag47-Android-free-v2.9.48-Build91.apk`（`16,483,117 B`，SHA-256 `512e767af48fa8834041f3426b005727f3e15c2117b004c1b319467f7e2fcc33`，Manifest SHA `fab8f48f53c0` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b90→b91` = `4,611,393 B`）。
+
 ## [Android v2.9.47 (Build 90) & iOS Cross-Device Text-Clipping Polish] - 2026-12-24（`1f2381d` · Tag `android-v2.9.47-b90` / `android-free-v2.9.47-b90` · 官方 OTA + 官网直发）
 
 ### 主题层彻底根治 Android Material3 `24.sp` 行高继承导致的紧凑小字裁切，并完成双端全机型/大字号/19 语种 10+ 处控件防截断加固
