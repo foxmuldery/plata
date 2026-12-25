@@ -19458,5 +19458,25 @@
     "pl": "• Po aktywacji licencja zostaje na urządzeniu — fotografowanie i ciemnia działają bez internetu.",
     "sv": "• Efter aktivering sparas licensen på enheten — fotografering och mörkrum kräver inget internet.",
     "ar": "• بعد التفعيل يبقى الترخيص على جهازك ويعمل التصوير والغرفة المظلمة دون اتصال."
+  },
+  "正在检查更新...": {
+    "zh-Hant": "正在檢查更新...",
+    "en": "Checking for updates...",
+    "ja": "アップデートを確認中...",
+    "ko": "업데이트 확인 중...",
+    "de": "Suche nach Updates...",
+    "fr": "Recherche de mises à jour...",
+    "es": "Buscando actualizaciones...",
+    "it": "Ricerca aggiornamenti...",
+    "pt": "Verificando atualizações...",
+    "ru": "Проверка обновлений...",
+    "ar": "جارٍ التحقق من التحديثات...",
+    "id": "Memeriksa pembaruan...",
+    "nl": "Controleren op updates...",
+    "pl": "Sprawdzanie aktualizacji...",
+    "sv": "Söker efter uppdateringar...",
+    "th": "กำลังตรวจสอบการอัปเดต...",
+    "tr": "Güncellemeler denetleniyor...",
+    "vi": "Đang kiểm tra bản cập nhật..."
   }
 }

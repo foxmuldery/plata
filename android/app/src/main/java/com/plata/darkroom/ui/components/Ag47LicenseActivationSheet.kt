@@ -239,10 +239,9 @@ fun Ag47LicenseActivationSheet(
                     }
                     Text(
                         text = "ID: ${activePayload.licId} · " +
-                            tr("宽限期至") + " ${Ag47LicenseCore.formatBeijingDate(activePayload.graceUntil)}" +
                             (activePayload.expiresAt?.let {
-                                " · " + tr("有效期至") + " ${Ag47LicenseCore.formatBeijingDate(it)}"
-                            } ?: (" · " + tr("永久有效"))),
+                                tr("有效期至") + " ${Ag47LicenseCore.formatBeijingDate(it)}"
+                            } ?: tr("永久有效")),
                         color = PlataColors.BrushedSilver,
                         fontSize = 10.5.sp,
                         fontFamily = FontFamily.Monospace

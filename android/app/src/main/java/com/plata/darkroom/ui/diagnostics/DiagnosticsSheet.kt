@@ -356,8 +356,12 @@ fun DiagnosticsSheet(
                                 val activeCert = licenseSnapshot.payload
                                 Text(
                                     text = when {
-                                        licenseSnapshot.isLicensed && activeCert != null ->
-                                            "${activeCert.licId} · ${tr("宽限期至")} ${Ag47LicenseCore.formatBeijingDate(activeCert.graceUntil)}"
+                                        licenseSnapshot.isLicensed && activeCert != null -> {
+                                            val validity = activeCert.expiresAt?.let {
+                                                "${tr("有效期至")} ${Ag47LicenseCore.formatBeijingDate(it)}"
+                                            } ?: tr("永久有效")
+                                            "${activeCert.licId} · $validity"
+                                        }
                                         hasProAccess -> tr("全系 8 卷胶卷 · 6 片光学镜 · 无限暗房与装裱已启用")
                                         else -> trf("暗房试印剩余 %d/%d 张 · 可免费预览全部 Ag47+ 效果", remainingFreePrints, RecipeRepository.MAX_FREE_PRINTS)
                                     },

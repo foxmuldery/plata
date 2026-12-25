@@ -2135,7 +2135,7 @@ private fun PlataAppRoot(
                     onCheckForUpdate = {
                         if (!BuildConfig.ENABLE_SELF_UPDATER) return@DiagnosticsSheet
                         isCheckingUpdate = true
-                        updateStatusText = PlataL10n.tr("正在连接 GitHub Releases 更新源...", appLanguage)
+                        updateStatusText = PlataL10n.tr("正在检查更新...", appLanguage)
                         scope.launch {
                             when (val res = PlataAppUpdater.checkForUpdate(currentVersionCode)) {
                                 is UpdateCheckResult.UpdateAvailable -> {
