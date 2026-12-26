@@ -20,6 +20,23 @@ class AlbumExportTest {
         assertEquals(5, AlbumDraft(List(40) { File(it.toString()) }).columns)
     }
 
+    @Test fun diptychsRespectSelectionAndNamingRules() {
+        val files = List(5) { File("image-$it") }
+        val draft = AlbumDraft(files, title = "  街/巷:夜  ", style = AlbumStyle.DIPTYCH)
+        assertEquals(listOf(2, 2, 1), draft.printPages.map { it.size })
+        val selected = draft.copy(excluded = setOf(files[1]))
+        assertEquals(listOf(listOf(files[0], files[2]), files.drop(3)), selected.printPages)
+        val date = java.time.LocalDate.of(2026, 12, 26)
+        assertEquals("街-巷-夜_双联画册.pdf", AlbumNaming.STYLED.filename(draft, "双联画册", date))
+        assertEquals("2026-12-26_街-巷-夜_双联画册.pdf", AlbumNaming.DATED.filename(draft, "双联画册", date))
+        val poster = draft.copy(style = AlbumStyle.HERO)
+        assertEquals("街-巷-夜.jpg", AlbumNaming.TITLE_ONLY.filename(poster, "主图海报", date))
+        assertEquals("Ag47.jpg", AlbumNaming.TITLE_ONLY.filename(poster.copy(title = "../"), "", date))
+        val long = AlbumNaming.DATED.filename(poster.copy(title = "光".repeat(100)), "海".repeat(50), date)
+        assertTrue(long.toByteArray().size < 255)
+        assertTrue(long.endsWith(".jpg"))
+    }
+
     @Test fun pdfOffsetsAndLengthsStayCorrectAtCapacity() {
         val file = File.createTempFile("album", ".pdf")
         try {

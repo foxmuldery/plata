@@ -60,22 +60,41 @@ extension AlbumExportTests {
         let splitProof = try await split.thumbnail(files[0])
         XCTAssertNotEqual(standardProof.pngData(), splitProof.pngData())
         let draft = AlbumDraft(files: files, title: "影集")
-        let url = try await exporter.export(draft, poster: false)
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = try await exporter.export(draft)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let pdf = try XCTUnwrap(CGPDFDocument(url as CFURL))
         XCTAssertEqual(pdf.numberOfPages, 4)
         XCTAssertEqual(pdf.page(at: 1)?.getBoxRect(.mediaBox).size, CGSize(width: 595, height: 842))
-        let jpeg = try await exporter.export(draft, poster: true)
-        defer { try? FileManager.default.removeItem(at: jpeg) }
+        var poster = draft
+        poster.style = .darkGrid
+        let jpeg = try await exporter.export(poster)
+        defer { try? FileManager.default.removeItem(at: jpeg.deletingLastPathComponent()) }
         XCTAssertEqual(UIImage(contentsOfFile: jpeg.path)?.size.height, 4096)
         XCTAssertEqual(try (files + [index]).map { try Data(contentsOf: $0) }, originals)
+    }
+
+    func testStylesAndNames() {
+        let urls = (0..<5).map { URL(fileURLWithPath: "/image-\($0)") }
+        var draft = AlbumDraft(files: urls, title: "  街/巷:夜  ", style: .diptych)
+        XCTAssertEqual(draft.pages, [.cover, .print(urls[0]), .print(urls[2]), .print(urls[4]), .index])
+        draft.excluded.insert(urls[1])
+        XCTAssertEqual(draft.pages, [.cover, .print(urls[0]), .print(urls[3]), .index])
+        let day = Date()
+        XCTAssertEqual(AlbumNaming.styled.filename(draft, styleName: "双联画册", date: day), "街-巷-夜_双联画册.pdf")
+        XCTAssertEqual(AlbumNaming.dated.filename(draft, styleName: "双联画册", date: day), AlbumNaming.day(day) + "_街-巷-夜_双联画册.pdf")
+        draft.style = .hero
+        XCTAssertEqual(AlbumNaming.titleOnly.filename(draft, styleName: "主图海报", date: day), "街-巷-夜.jpg")
+        draft.title = "../"
+        XCTAssertEqual(AlbumNaming.titleOnly.filename(draft, styleName: "", date: day), "Ag47.jpg")
+        draft.title = String(repeating: "雨", count: 200)
+        XCTAssertLessThan(AlbumNaming.dated.filename(draft, styleName: "主图海报", date: day).utf8.count, 255)
     }
 
     func testMissingNegativeCannotPublishPartialAlbum() async {
         let exporter = AlbumExporter(config: .init(params: DarkroomRecipeParams(), filter: .off))
         let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         do {
-            _ = try await exporter.export(AlbumDraft(files: [missing]), poster: false)
+            _ = try await exporter.export(AlbumDraft(files: [missing]))
             XCTFail("Unexpected PDF")
         } catch {
             XCTAssertEqual((error as NSError).code, CocoaError.fileReadCorruptFile.rawValue)

@@ -36,6 +36,7 @@ import androidx.core.content.FileProvider
 import com.plata.darkroom.model.tr
 import kotlinx.coroutines.*
 import java.io.File
+import java.time.LocalDate
 
 private val gold = Color(0xFFE8C97E)
 private val ivory = Color(0xFFEAE4DA)
@@ -51,7 +52,13 @@ internal fun AlbumSheet(
     var focus by remember { mutableStateOf(files.firstOrNull()) }
     var page by remember { mutableStateOf(AlbumPage.COVER) }
     val album = tr("影集")
-    val snapshot = draft.copy(title = draft.title.trim().ifEmpty { album })
+    var bookStyle by remember { mutableStateOf(AlbumStyle.WARM) }
+    var printStyle by remember { mutableStateOf(AlbumStyle.DARK_GRID) }
+    var naming by remember { mutableStateOf(AlbumNaming.STYLED) }
+    val date = remember { LocalDate.now() }
+    val style = if (page == AlbumPage.POSTER) printStyle else bookStyle
+    val styleName = tr(style.label)
+    val snapshot = draft.copy(title = draft.title.trim().ifEmpty { album }, style = style)
     var output by remember { mutableStateOf<File?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -60,7 +67,7 @@ internal fun AlbumSheet(
     // A temporary file is only a proof. Record a print after a completed write or
     // an actual share target selection, never after cancelling either system sheet.
     val onDelivered by rememberUpdatedState(didExport)
-    val shareAction = output?.let { "${context.packageName}.ALBUM_SHARED.${it.name}" }
+    val shareAction = output?.let { "${context.packageName}.ALBUM_SHARED.${it.parentFile?.name}" }
     DisposableEffect(shareAction) {
         if (shareAction == null) return@DisposableEffect onDispose {}
         val receiver = object : BroadcastReceiver() {
@@ -82,6 +89,8 @@ internal fun AlbumSheet(
                         checkNotNull(context.contentResolver.openOutputStream(uri)).use { dest ->
                             file.inputStream().use { it.copyTo(dest) }
                         }
+                        file.delete()
+                        file.parentFile?.delete()
                     }
                     output = null
                     onDelivered()
@@ -95,7 +104,7 @@ internal fun AlbumSheet(
         if (job != null || !authorize()) return
         job = scope.launch {
             try {
-                output = exporter.export(snapshot, poster)
+                output = exporter.export(snapshot, naming, styleName, date)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { failed = true }
             catch (e: OutOfMemoryError) { failed = true }
@@ -120,9 +129,9 @@ internal fun AlbumSheet(
                     }
                 } else {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val height = (maxHeight * 0.45f).coerceIn(270.dp, 570.dp)
+                        val height = (maxHeight * 0.39f).coerceIn(270.dp, 570.dp)
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 listOf("PDF  ·  A4", "JPG  ·  4096 px").forEachIndexed { index, text ->
                                     val active = poster == (index == 1)
@@ -135,9 +144,19 @@ internal fun AlbumSheet(
                                     }
                                 }
                             }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                AlbumOption(tr("款式"), style, AlbumStyle.entries.filter { it.poster == poster },
+                                    { it.label }, Modifier.weight(1f)) {
+                                    if (poster) printStyle = it else bookStyle = it
+                                }
+                                AlbumOption(tr("文件命名"), naming, AlbumNaming.entries,
+                                    { it.label }, Modifier.weight(1f)) { naming = it }
+                            }
                             OutlinedTextField(value = draft.title, onValueChange = {
                                 if (it.codePointCount(0, it.length) <= 40) draft = draft.copy(title = it)
                             }, modifier = Modifier.fillMaxWidth(), label = { Text(tr("影集标题")) }, singleLine = true)
+                            Text(naming.filename(snapshot, styleName, date), color = ivory.copy(alpha = 0.8f),
+                                fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                             Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
                                 if (draft.selection.isEmpty()) Text(tr("选入影集"), color = ivory)
                                 else key(snapshot, page, focus) {
@@ -216,10 +235,13 @@ internal fun AlbumSheet(
                     text = { Text(tr("影集导出失败，请检查底片和可用空间。")) },
                     confirmButton = { TextButton(onClick = { failed = false }) { Text(tr("关闭")) } })
             } else output?.let { file ->
-                AlertDialog(onDismissRequest = { output = null }, title = { Text(snapshot.title) },
+                AlertDialog(onDismissRequest = {
+                    output = null
+                    scope.launch(Dispatchers.IO) { file.delete(); file.parentFile?.delete() }
+                }, title = { Text(file.name) },
                     confirmButton = {
                         TextButton(onClick = {
-                            try { save.launch("Ag47-${System.currentTimeMillis()}.${file.extension}") }
+                            try { save.launch(file.name) }
                             catch (e: android.content.ActivityNotFoundException) { failed = true }
                         }) {
                             Text(tr("保存"))
@@ -238,6 +260,31 @@ internal fun AlbumSheet(
                             } catch (e: Exception) { failed = true }
                         }) { Text(tr("分享")) }
                     })
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> AlbumOption(
+    title: String, value: T, choices: List<T>, key: (T) -> String, modifier: Modifier, select: (T) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { expanded = true }) {
+            Text(title, color = ivory.copy(alpha = 0.76f), fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(key(value)), color = gold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Icon(Icons.Outlined.ExpandMore, null, tint = gold, modifier = Modifier.size(18.dp))
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            choices.forEach { choice ->
+                DropdownMenuItem(text = { Text(tr(key(choice))) }, onClick = {
+                    select(choice)
+                    expanded = false
+                }, modifier = Modifier.semantics { selected = value == choice },
+                    trailingIcon = { if (choice == value) Icon(Icons.Outlined.Check, null, tint = gold) })
             }
         }
     }

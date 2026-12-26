@@ -15,6 +15,10 @@ struct AlbumSheet: View {
     @State private var draft: AlbumDraft
     @State private var focused: URL?
     @State private var page = AlbumPage.cover
+    @State private var bookStyle = AlbumStyle.warm
+    @State private var printStyle = AlbumStyle.darkGrid
+    @State private var naming = AlbumNaming.styled
+    @State private var date = Date()
     @State private var proof: UIImage?
     @State private var proofFailed = false
     @State private var failed = false
@@ -27,6 +31,7 @@ struct AlbumSheet: View {
     private var tr: (String) -> String { l10n.tr }
     private var request: Request {
         var copy = draft
+        copy.style = page == .poster ? printStyle : bookStyle
         copy.title = copy.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if copy.title.isEmpty { copy.title = tr("影集") }
         return Request(draft: copy, page: page)
@@ -47,15 +52,19 @@ struct AlbumSheet: View {
                     ContentUnavailableView(tr("影集"), systemImage: "star", description: Text(tr("先在装裱室点亮底片下方的星标。")))
                 } else {
                     ScrollView {
-                        VStack(spacing: 16) {
+                        VStack(spacing: 10) {
                             Picker(tr("预览"), selection: Binding(get: { page == .poster }, set: { page = $0 ? .poster : .cover })) {
                                 Text("PDF  ·  A4").tag(false)
                                 Text("JPG  ·  4096 px").tag(true)
                             }.pickerStyle(.segmented)
+                            options
                             TextField(tr("影集标题"), text: $draft.title, prompt: Text(tr("影集标题")).foregroundColor(ivory.opacity(0.72)))
                                 .accessibilityLabel(tr("影集标题")).font(.title3.weight(.medium))
                                 .onChange(of: draft.title) { _, text in draft.title = String(text.prefix(40)) }
                                 .submitLabel(.done)
+                            Text(naming.filename(request.draft, styleName: tr(request.draft.style.rawValue), date: date))
+                                .font(.footnote.monospaced()).foregroundStyle(ivory.opacity(0.78))
+                                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                             ZStack {
                                 if let proof {
                                     Image(uiImage: proof).resizable().scaledToFit().accessibilityLabel(tr("预览"))
@@ -66,7 +75,7 @@ struct AlbumSheet: View {
                                 } else { Text(tr("选入影集")) }
                             }
                             .frame(maxWidth: .infinity)
-                            .frame(height: min(570, max(270, geo.size.height * 0.45)))
+                            .frame(height: min(570, max(270, geo.size.height * 0.40)))
                             .task(id: request) { await updateProof(request) }
                             if page != .poster {
                                 HStack {
@@ -114,6 +123,42 @@ struct AlbumSheet: View {
         .sheet(item: $output) { result in
             AlbumShare(url: result.id, didExport: didExport)
         }
+    }
+
+    private var options: some View {
+        HStack(spacing: 14) {
+            Menu {
+                Picker(tr("款式"), selection: page == .poster ? $printStyle : $bookStyle) {
+                    ForEach(AlbumStyle.allCases.filter { $0.poster == (page == .poster) }, id: \.self) { style in
+                        Text(tr(style.rawValue)).tag(style)
+                    }
+                }
+            } label: {
+                optionLabel("款式", request.draft.style.rawValue)
+            }
+            Menu {
+                Picker(tr("文件命名"), selection: $naming) {
+                    ForEach(AlbumNaming.allCases, id: \.self) { rule in
+                        Text(tr(rule.rawValue)).tag(rule)
+                    }
+                }
+            } label: {
+                optionLabel("文件命名", naming.rawValue)
+            }
+        }
+    }
+
+    private func optionLabel(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(tr(label)).font(.caption).foregroundStyle(ivory.opacity(0.76))
+            HStack {
+                Text(tr(value)).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
+                Spacer(minLength: 2)
+                Image(systemName: "chevron.down").font(.caption2)
+            }
+        }.fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
     }
 
     private var filmstrip: some View {
@@ -184,11 +229,12 @@ struct AlbumSheet: View {
     private func export() {
         guard job == nil, authorize() else { return }
         let snapshot = request
+        let styleName = tr(snapshot.draft.style.rawValue)
         job = Task {
             defer { job = nil }
             do {
-                let url = try await session.exporter.export(snapshot.draft, poster: snapshot.page == .poster)
-                if Task.isCancelled { try? FileManager.default.removeItem(at: url); return }
+                let url = try await session.exporter.export(snapshot.draft, naming: naming, styleName: styleName, date: date)
+                if Task.isCancelled { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()); return }
                 output = Output(id: url)
             } catch { if !Task.isCancelled { failed = true } }
         }
@@ -214,7 +260,7 @@ private struct AlbumShare: UIViewControllerRepresentable {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         controller.completionWithItemsHandler = { [url, didExport] _, completed, _, error in
             if completed && error == nil { Task { @MainActor in didExport() } }
-            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
         }
         return controller
     }
