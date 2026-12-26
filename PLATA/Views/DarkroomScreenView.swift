@@ -564,8 +564,13 @@ struct DarkroomScreenView: View {
                         negativeIndex: activeNegativeIndex,
                         negativeCount: pageCount,
                         negativeRevision: negativeRevision,
+                        isCurrentNegativeStarred: isCurrentNegativeStarred,
+                        canToggleStarNegative: canDeleteCurrentNegative,
+                        canDeleteNegative: canDeleteCurrentNegative,
                         pickerItem: $pickerItem,
                         onStepNegative: { delta in stepNegative(delta: delta) },
+                        onToggleStarNegative: { toggleCurrentNegativeStar() },
+                        onDeleteCurrentNegative: { deleteCurrentNegative() },
                         onBackToDarkroom: {
                             HapticEngine.shared.keyClick()
                             SoundEngine.shared.playFilterClick()
@@ -3012,6 +3017,69 @@ struct DarkroomScreenView: View {
         }
     }
 
+    private var isCurrentNegativeStarred: Bool {
+        guard let id = activeNegativeID else { return false }
+        return negativeVault.negatives.first(where: { $0.id == id })?.isStarred ?? false
+    }
+
+    private func toggleCurrentNegativeStar() {
+        guard canDeleteCurrentNegative, let id = activeNegativeID else { return }
+        guard let nextState = negativeVault.toggleStar(id: id) else { return }
+        HapticEngine.shared.switchSnap()
+        SoundEngine.shared.playFilterClick()
+        printSavedBanner = nil
+        showStatus(l10n.tr(nextState ? "已加星标 · 不会被自动淘汰" : "已取消星标"))
+    }
+
+    private var canDeleteCurrentNegative: Bool {
+        guard !isExposing, !isPreparingShare,
+              let id = activeNegativeID,
+              contactPage?.negative.id != id else { return false }
+        return negativeVault.negatives.contains(where: { $0.id == id })
+    }
+
+    private func deleteCurrentNegative() {
+        guard canDeleteCurrentNegative, let targetID = activeNegativeID else { return }
+        let oldPages = browsableNegatives
+        let oldIndex = DarkroomNegativeSelection.index(of: targetID, in: oldPages) ?? activeNegativeIndex
+        pendingStep = nil
+        if importTask != nil {
+            importGeneration &+= 1
+            importTask?.cancel()
+            importTask = nil
+            pickerItem = nil
+        }
+        navigationCache.clear()
+        guard negativeVault.deleteNegative(id: targetID) else {
+            showStatus(l10n.tr("移除底片失败，请重试"))
+            return
+        }
+        let remaining = browsableNegatives
+        if !remaining.isEmpty {
+            let nextIdx = min(max(0, oldIndex), remaining.count - 1)
+            let nextNeg = remaining[nextIdx]
+            activeNegativeIndex = nextIdx
+            activeNegativeID = nextNeg.id
+            sourceImage = negativeVault.loadImage(for: nextNeg) ?? PlataStarterPhoto.create()
+        } else {
+            activeNegativeID = nil
+            activeNegativeIndex = 0
+            sourceImage = PlataStarterPhoto.create()
+        }
+        sourceID = UUID()
+        previewTextures = SourceTextureCache()
+        negativeGrainSeed = Float.random(in: 1.0...999.0)
+        negativeRevision &+= 1
+        zoom = 1.0
+        pan = .zero
+        cropTransform = PrintCropTransform()
+        printExportCache.invalidate()
+        HapticEngine.shared.switchSnap()
+        SoundEngine.shared.playSwitchSnap()
+        printSavedBanner = nil
+        showStatus(l10n.tr("已从底片库移除"))
+    }
+
     private func stepNegative(delta: Int) {
         guard !isExposing, !isPreparingShare else { return }
         let count = pageCount
@@ -3904,8 +3972,13 @@ private struct PrintRoomScreenView: View {
     let negativeIndex: Int
     let negativeCount: Int
     let negativeRevision: Int
+    var isCurrentNegativeStarred: Bool = false
+    var canToggleStarNegative: Bool = false
+    var canDeleteNegative: Bool = false
     @Binding var pickerItem: PhotosPickerItem?
     let onStepNegative: (Int) -> Void
+    var onToggleStarNegative: () -> Void = {}
+    var onDeleteCurrentNegative: () -> Void = {}
     let onBackToDarkroom: () -> Void
     let onBackToCamera: () -> Void
     let onExposePrint: (OrientedPrintSource?) -> Void
@@ -3920,6 +3993,7 @@ private struct PrintRoomScreenView: View {
     @State private var isSpecAccordionOpen: Bool = false
     #endif
     @State private var showNoteEditor: Bool = false
+    @State private var showDeleteConfirm: Bool = false
     @State private var shareImageItem: PrintRoomShareItem?
     @State private var isAdjustingCrop: Bool = false
     @State private var dragStartPan: CGPoint? = nil
@@ -4077,6 +4151,16 @@ private struct PrintRoomScreenView: View {
         .sheet(item: $shareImageItem) { item in
             PrintImageShareSheet(image: item.image)
                 .presentationDetents([.medium, .large])
+        }
+        .alert(l10n.tr("移除当前底片？"), isPresented: $showDeleteConfirm) {
+            Button(l10n.tr("取消"), role: .cancel) {}
+            Button(l10n.tr("移除"), role: .destructive) {
+                onDeleteCurrentNegative()
+            }
+        } message: {
+            Text(l10n.tr(isCurrentNegativeStarred
+                ? "该底片已加星标，移除后仅从 Ag47 底片库移除，不会删除系统相册中的原图。"
+                : "仅从 Ag47 底片库移除，不会删除系统相册中的原图。"))
         }
     }
 
@@ -4255,9 +4339,10 @@ private struct PrintRoomScreenView: View {
 
                 // Wall-hung Exhibition Print with generous architectural gallery wall breathing space under track spotlight
                 let showStepper = negativeCount > 1
+                let showBottomPill = showStepper || canToggleStarNegative || canDeleteNegative
                 let isCompactStage = geo.size.height < 330
                 let topStagePad: CGFloat = isCompactStage ? 30 : 38
-                let botStagePad: CGFloat = showStepper ? (isCompactStage ? 32 : 36) : (isCompactStage ? 8 : 12)
+                let botStagePad: CGFloat = showBottomPill ? (isCompactStage ? 32 : 36) : (isCompactStage ? 8 : 12)
                 let maxW = max(140, geo.size.width - (isCompactStage ? 26 : 38))
                 let maxH = max(110, geo.size.height - topStagePad - botStagePad)
 
@@ -4281,36 +4366,85 @@ private struct PrintRoomScreenView: View {
                         .allowsHitTesting(false)
                 }
 
-                // Architectural Negative Batch Stepper Pill (‹ 1 / N ›)
-                if showStepper {
+                // Architectural Negative Batch Stepper Pill (☆ | ‹ 1 / N › | 🗑)
+                // Star sits left of the index and trash sits right of the index to prevent accidental deletion.
+                if showBottomPill {
                     let clampedIdx = min(max(negativeIndex, 0), max(0, negativeCount - 1))
-                    HStack(spacing: 6) {
-                        Button {
-                            onStepNegative(-1)
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(clampedIdx > 0 ? warmIvory : engravedMuted.opacity(0.32))
-                                .frame(width: 28, height: 26)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                    let starGold = Color(red: 232.0 / 255.0, green: 201.0 / 255.0, blue: 126.0 / 255.0)
+                    HStack(spacing: 4) {
+                        if canToggleStarNegative {
+                            Button {
+                                guard !isExposing, !isPreparingShare else { return }
+                                onToggleStarNegative()
+                            } label: {
+                                Image(systemName: isCurrentNegativeStarred ? "star.fill" : "star")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(isCurrentNegativeStarred ? starGold : warmIvory.opacity(0.68))
+                                    .frame(width: 28, height: 26)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(l10n.tr(isCurrentNegativeStarred ? "取消星标" : "标记星标"))
 
-                        Text("\(clampedIdx + 1) / \(negativeCount)")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(warmIvory.opacity(0.88))
-
-                        Button {
-                            onStepNegative(1)
-                        } label: {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(clampedIdx < negativeCount - 1 ? warmIvory : engravedMuted.opacity(0.32))
-                                .frame(width: 28, height: 26)
-                                .contentShape(Rectangle())
+                            Rectangle()
+                                .fill(warmHairline.opacity(0.22))
+                                .frame(width: 0.6, height: 12)
                         }
-                        .buttonStyle(.plain)
+
+                        if showStepper {
+                            Button {
+                                onStepNegative(-1)
+                            } label: {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(clampedIdx > 0 ? warmIvory : engravedMuted.opacity(0.32))
+                                    .frame(width: 24, height: 26)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Text("\(clampedIdx + 1) / \(negativeCount)")
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(warmIvory.opacity(0.88))
+
+                            Button {
+                                onStepNegative(1)
+                            } label: {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(clampedIdx < negativeCount - 1 ? warmIvory : engravedMuted.opacity(0.32))
+                                    .frame(width: 24, height: 26)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            Text("1 / 1")
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(warmIvory.opacity(0.88))
+                                .padding(.horizontal, 6)
+                        }
+
+                        if canDeleteNegative {
+                            Rectangle()
+                                .fill(warmHairline.opacity(0.22))
+                                .frame(width: 0.6, height: 12)
+
+                            Button {
+                                guard !isExposing, !isPreparingShare else { return }
+                                HapticEngine.shared.keyClick()
+                                showDeleteConfirm = true
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(warmIvory.opacity(0.74))
+                                    .frame(width: 28, height: 26)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(l10n.tr("从底片库移除"))
+                        }
                     }
                     .padding(.horizontal, 6)
                     .background(workbenchWell.opacity(0.84), in: Capsule())

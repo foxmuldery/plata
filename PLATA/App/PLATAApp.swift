@@ -319,7 +319,8 @@ struct PLATAApp: App {
                         image: PlataStarterPhoto.create(),
                         stock: requestedStock,
                         filter: requestedFilter,
-                        format: darkFormat
+                        format: darkFormat,
+                        negativeID: negativeVault.latestNegative?.id
                     )
                 }
             }

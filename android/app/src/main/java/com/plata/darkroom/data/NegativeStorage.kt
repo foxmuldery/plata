@@ -130,6 +130,59 @@ class NegativeStorage(private val context: Context) {
             return !inflightMarkerFor(parent, file.name).exists()
         }
 
+        internal fun isManagedNegativeFileInDir(destDir: File, file: File): Boolean {
+            val sameDir = runCatching {
+                file.parentFile?.canonicalFile == destDir.canonicalFile
+            }.getOrDefault(false)
+            return sameDir && isCommittedNegativeFile(file)
+        }
+
+        private const val STARRED_SIDECAR_NAME = ".starred_negatives"
+
+        internal fun readStarredNamesInDir(dir: File): Set<String> {
+            val file = File(dir, STARRED_SIDECAR_NAME)
+            if (!file.isFile) return emptySet()
+            return runCatching {
+                file.readLines(Charsets.UTF_8)
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && !it.contains('/') && !it.contains('\\') }
+                    .toSet()
+            }.getOrDefault(emptySet())
+        }
+
+        private fun writeStarredNamesInDir(dir: File, names: Set<String>): Boolean {
+            return runCatching {
+                val target = File(dir, STARRED_SIDECAR_NAME)
+                if (names.isEmpty()) {
+                    if (target.exists()) target.delete()
+                    return@runCatching true
+                }
+                val tmp = File(dir, "$STARRED_SIDECAR_NAME.tmp")
+                tmp.writeText(names.sorted().joinToString("\n") + "\n", Charsets.UTF_8)
+                if (!tmp.renameTo(target)) {
+                    target.writeText(names.sorted().joinToString("\n") + "\n", Charsets.UTF_8)
+                    tmp.delete()
+                }
+                true
+            }.getOrDefault(false)
+        }
+
+        internal fun setStarredInDir(dir: File, fileName: String, starred: Boolean): Set<String> {
+            val current = readStarredNamesInDir(dir).toMutableSet()
+            if (starred) current.add(fileName) else current.remove(fileName)
+            writeStarredNamesInDir(dir, current)
+            return current
+        }
+
+        internal fun deleteManagedNegativeFileInDir(destDir: File, file: File): Boolean {
+            if (!isManagedNegativeFileInDir(destDir, file)) return false
+            val ok = runCatching { file.delete() && !file.exists() }.getOrDefault(false)
+            if (ok && file.name in readStarredNamesInDir(destDir)) {
+                setStarredInDir(destDir, file.name, false)
+            }
+            return ok
+        }
+
         /**
          * Crash-recovery cleanup for any unconfirmed publish left behind if an earlier process
          * terminated between `renameTo(NEG_*.jpg)` and commit confirmation/rollback, PLUS cleanup
@@ -182,8 +235,22 @@ class NegativeStorage(private val context: Context) {
                 ?.sortedWith(newestFirst)
                 ?: return 0
             if (files.size <= maxKeep) return 0
+            val starred = readStarredNamesInDir(dir)
+            val remaining = files.toMutableList()
             var deleted = 0
-            files.drop(maxKeep).forEach { if (it.delete()) deleted++ }
+            // Evict oldest unstarred negatives first so starred frames are preserved for future albums.
+            while (remaining.size > maxKeep) {
+                val evictIdx = remaining.indexOfLast { it.name !in starred }
+                    .takeIf { it >= 0 }
+                    ?: remaining.lastIndex
+                val victim = remaining.removeAt(evictIdx)
+                if (victim.delete()) {
+                    deleted++
+                    if (victim.name in starred) {
+                        setStarredInDir(dir, victim.name, false)
+                    }
+                }
+            }
             return deleted
         }
     }
@@ -674,6 +741,23 @@ class NegativeStorage(private val context: Context) {
             ?.sortedWith(newestFirst)
             ?: emptyList()
     }
+
+    fun isManagedNegativeFile(file: File): Boolean =
+        isManagedNegativeFileInDir(negativesDir, file)
+
+    fun listStarredNegativeNames(): Set<String> =
+        readStarredNamesInDir(negativesDir)
+
+    fun toggleStar(file: File): Pair<Boolean, Set<String>> {
+        if (!isManagedNegativeFile(file)) return false to readStarredNamesInDir(negativesDir)
+        val current = readStarredNamesInDir(negativesDir)
+        val nextStarred = file.name !in current
+        val updated = setStarredInDir(negativesDir, file.name, nextStarred)
+        return nextStarred to updated
+    }
+
+    fun deleteNegativeFile(file: File): Boolean =
+        deleteManagedNegativeFileInDir(negativesDir, file)
 
     fun loadNegativeFile(file: File, maxEdge: Int = PREVIEW_DECODE_MAX_EDGE): Bitmap? {
         if (!file.isFile) return null

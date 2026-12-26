@@ -587,6 +587,7 @@ private fun PlataAppRoot(
     val printExportCache = remember { com.plata.darkroom.model.PrintExportIdempotencyCache<PrintExportResult>() }
     val recipeCardExportCache = remember { com.plata.darkroom.model.PrintExportIdempotencyCache<PrintExportResult>() }
     var negativeFiles by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
+    var starredNegativeNames by remember { mutableStateOf<Set<String>>(emptySet()) }
     var activeNegativeIndex by remember { mutableIntStateOf(0) }
     val selection = remember { com.plata.darkroom.data.NegativeSelection() }
     val negativeBrowseRequests = remember { com.plata.darkroom.data.NegativeBrowseRequests() }
@@ -600,6 +601,7 @@ private fun PlataAppRoot(
 
     fun updateNegativeFiles(files: List<java.io.File>) {
         negativeFiles = files
+        starredNegativeNames = negativeStorage.listStarredNegativeNames()
         negativeBrowseRequests.remapFiles(files)
         displayedNegativeFile?.let { displayed ->
             val updatedIndex = files.indexOf(displayed)
@@ -773,6 +775,91 @@ private fun PlataAppRoot(
     val referencePhoto = remember {
         scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
             SampleNegativeGenerator.loadReferencePhoto(context.applicationContext)
+        }
+    }
+
+    fun toggleCurrentNegativeStar() {
+        if (isExposing || isPreparingShare) return
+        val targetFile = displayedNegativeFile?.takeIf { negativeStorage.isManagedNegativeFile(it) }
+            ?: negativeFiles.getOrNull(activeNegativeIndex)?.takeIf { negativeStorage.isManagedNegativeFile(it) }
+            ?: return
+        scope.launch {
+            val (nextStarred, updated) = withContext(Dispatchers.IO) {
+                negativeStorage.toggleStar(targetFile)
+            }
+            starredNegativeNames = updated
+            audio.playFilterClick()
+            postBanner(
+                PlataL10n.tr(
+                    if (nextStarred) "已加星标 · 不会被自动淘汰" else "已取消星标",
+                    appLanguage
+                )
+            )
+        }
+    }
+
+    fun deleteCurrentNegative() {
+        if (isExposing || isPreparingShare) return
+        val targetFile = displayedNegativeFile?.takeIf { negativeStorage.isManagedNegativeFile(it) }
+            ?: negativeFiles.getOrNull(activeNegativeIndex)?.takeIf { negativeStorage.isManagedNegativeFile(it) }
+            ?: return
+        val oldIndex = negativeFiles.indexOf(targetFile).takeIf { it >= 0 } ?: activeNegativeIndex
+        val ticket = beginNegativeSelection()
+        negativeBrowseJob?.cancel()
+        negativeBrowseJob = null
+        scope.launch {
+            val (deleted, remaining, nextPair) = withContext(Dispatchers.IO) {
+                val ok = negativeStorage.deleteNegativeFile(targetFile)
+                val files = negativeStorage.listCommittedNegativeFiles()
+                val nextFile = if (ok && files.isNotEmpty()) files[oldIndex.coerceIn(0, files.lastIndex)] else null
+                val nextBmp = nextFile?.let { negativeStorage.loadNegativeFile(it) }
+                Triple(ok, files, nextFile to nextBmp)
+            }
+            if (!deleted) {
+                postBanner(PlataL10n.tr("移除底片失败，请重试", appLanguage))
+                return@launch
+            }
+            val (nextFile, nextBmp) = nextPair
+            if (!selection.accept(ticket)) {
+                nextBmp?.let(::recycleIfUnreferenced)
+                return@launch
+            }
+            negativeFiles = remaining
+            starredNegativeNames = negativeStorage.listStarredNegativeNames()
+            negativeBrowseRequests.remapFiles(remaining)
+            if (nextFile != null && nextBmp != null) {
+                activeNegativeIndex = remaining.indexOf(nextFile).coerceAtLeast(0)
+                displayedNegativeFile = nextFile
+                currentNegative = nextBmp
+                params = params.copy(
+                    aspectRatio = params.aspectRatio.orientedForDimensions(nextBmp.width, nextBmp.height),
+                    zoom = 1.0f,
+                    panX = 0f,
+                    panY = 0f,
+                    grainSeed = Random.nextFloat() * 900f + 10f,
+                    dodgeBurnPrimitives = emptyList(),
+                    showDodgeBurnMask = false
+                )
+            } else {
+                val fallback = samplePhoto ?: referencePhoto.await().also { samplePhoto = it }
+                activeNegativeIndex = 0
+                displayedNegativeFile = null
+                currentNegative = fallback
+                params = params.copy(
+                    aspectRatio = params.aspectRatio.orientedForDimensions(fallback.width, fallback.height),
+                    zoom = 1.0f,
+                    panX = 0f,
+                    panY = 0f,
+                    grainSeed = Random.nextFloat() * 900f + 10f,
+                    dodgeBurnPrimitives = emptyList(),
+                    showDodgeBurnMask = false
+                )
+            }
+            printCropTransform = com.plata.darkroom.model.PrintCropTransform()
+            exportResult = null
+            printExportCache.invalidate()
+            audio.playSwitchSnap()
+            postBanner(PlataL10n.tr("已从底片库移除", appLanguage))
         }
     }
     LaunchedEffect(showFilmCatalog, showCalibrationLab) {
@@ -3478,8 +3565,26 @@ private fun PlataAppRoot(
                     audio = audio,
                     activeNegativeIndex = activeNegativeIndex,
                     negativeCount = negativeFiles.size,
+                    isCurrentNegativeStarred = remember(negativeFiles, activeNegativeIndex, displayedNegativeFile, starredNegativeNames) {
+                        val target = displayedNegativeFile ?: negativeFiles.getOrNull(activeNegativeIndex)
+                        target != null && target.name in starredNegativeNames
+                    },
+                    canToggleStarNegative = remember(negativeFiles, activeNegativeIndex, displayedNegativeFile, isExposing, isPreparingShare) {
+                        !isExposing && !isPreparingShare && run {
+                            val target = displayedNegativeFile ?: negativeFiles.getOrNull(activeNegativeIndex)
+                            target != null && negativeStorage.isManagedNegativeFile(target)
+                        }
+                    },
+                    canDeleteNegative = remember(negativeFiles, activeNegativeIndex, displayedNegativeFile, isExposing, isPreparingShare) {
+                        !isExposing && !isPreparingShare && run {
+                            val target = displayedNegativeFile ?: negativeFiles.getOrNull(activeNegativeIndex)
+                            target != null && negativeStorage.isManagedNegativeFile(target)
+                        }
+                    },
                     preferBackToDarkroom = enteredPrintRoomFromDarkroom,
                     onStepNegative = { delta -> stepNegative(delta) },
+                    onToggleStarNegative = { toggleCurrentNegativeStar() },
+                    onDeleteCurrentNegative = { deleteCurrentNegative() },
                     onPickFromGallery = {
                         galleryPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)

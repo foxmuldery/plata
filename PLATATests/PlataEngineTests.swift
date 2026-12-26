@@ -1592,6 +1592,52 @@ final class PlataEngineTests: XCTestCase {
     }
 
     @MainActor
+    func testNegativeVaultDeleteNegativePersistsIndexAndRemovesFile() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Ag47VaultDelete-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let vault = NegativeVault(vaultDirectory: dir, maxStoredNegatives: 10)
+        let img = PlataStarterPhoto.create(width: 120, height: 160)
+        let n1 = try XCTUnwrap(vault.saveNegative(image: img, stockId: "mono_m", filter: .off, format: .threeFour))
+        let n2 = try XCTUnwrap(vault.saveNegative(image: img, stockId: "street_400", filter: .o2, format: .threeFour))
+        let n3 = try XCTUnwrap(vault.saveNegative(image: img, stockId: "grit_3200", filter: .r25, format: .threeFour))
+        XCTAssertEqual(vault.negatives.count, 3)
+
+        XCTAssertFalse(vault.deleteNegative(id: "missing-id"))
+        XCTAssertEqual(vault.negatives.count, 3)
+
+        let n2URL = vault.imageFileURL(for: n2)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: n2URL.path))
+        XCTAssertTrue(vault.deleteNegative(id: n2.id))
+        XCTAssertEqual(vault.negatives.map(\.id), [n3.id, n1.id])
+
+        // Verify persisted index survives reload
+        let reloaded = NegativeVault(vaultDirectory: dir, maxStoredNegatives: 10)
+        XCTAssertEqual(reloaded.negatives.map(\.id), [n3.id, n1.id])
+
+        // Verify starring persists and protects against FIFO eviction at maxStoredNegatives
+        let starVaultDir = FileManager.default.temporaryDirectory.appendingPathComponent("Ag47VaultStar-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: starVaultDir) }
+        let sv = NegativeVault(vaultDirectory: starVaultDir, maxStoredNegatives: 2)
+        let s1 = try XCTUnwrap(sv.saveNegative(image: img, stockId: "mono_m", filter: .off, format: .threeFour))
+        let s2 = try XCTUnwrap(sv.saveNegative(image: img, stockId: "street_400", filter: .off, format: .threeFour))
+        XCTAssertEqual(sv.toggleStar(id: s1.id), true)
+        let s3 = try XCTUnwrap(sv.saveNegative(image: img, stockId: "grit_3200", filter: .off, format: .threeFour))
+        XCTAssertEqual(Set(sv.negatives.map(\.id)), Set([s1.id, s3.id]), "Oldest unstarred s2 must be evicted before starred s1")
+        XCTAssertTrue(sv.negatives.first(where: { $0.id == s1.id })?.isStarred == true)
+        let svReloaded = NegativeVault(vaultDirectory: starVaultDir, maxStoredNegatives: 2)
+        XCTAssertTrue(svReloaded.negatives.first(where: { $0.id == s1.id })?.isStarred == true)
+        XCTAssertEqual(sv.toggleStar(id: s1.id), false)
+        XCTAssertFalse(s2.id == s3.id)
+
+        // Delete remaining down to empty vault
+        XCTAssertTrue(vault.deleteNegative(id: n3.id))
+        XCTAssertTrue(vault.deleteNegative(id: n1.id))
+        XCTAssertTrue(vault.negatives.isEmpty)
+        XCTAssertEqual(NegativeVault(vaultDirectory: dir, maxStoredNegatives: 10).negatives.count, 0)
+    }
+
+    @MainActor
     func testPaperBox24AndSelfTimerCycle() {
         XCTAssertEqual(StoreManager.freeDarkroomTrialLimit, 5, "Commercial launch trial test strip is 5 free darkroom prints")
         XCTAssertEqual(StoreManager.freeBuiltInStockIds, Set(["mono_m", "street_400", "street_hc"]), "3 curated master emulsions free forever; 5 specialty stocks in Ag47+")

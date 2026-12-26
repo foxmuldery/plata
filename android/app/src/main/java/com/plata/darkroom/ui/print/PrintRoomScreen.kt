@@ -37,8 +37,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -151,11 +158,17 @@ internal fun PrintRoomScreen(
     onBackToCamera: () -> Unit,
     activeNegativeIndex: Int = 0,
     negativeCount: Int = 0,
+    isCurrentNegativeStarred: Boolean = false,
+    canToggleStarNegative: Boolean = false,
+    canDeleteNegative: Boolean = false,
     preferBackToDarkroom: Boolean = false,
     onStepNegative: (Int) -> Unit = {},
+    onToggleStarNegative: () -> Unit = {},
+    onDeleteCurrentNegative: () -> Unit = {},
     onPickFromGallery: () -> Unit = {}
 ) {
     var activeTab by remember { mutableStateOf(PrintStudioTab.MOUNT) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     var isSpecAccordionOpen by remember { mutableStateOf(false) }
     var showNoteEditor by remember { mutableStateOf(false) }
     var isAdjustingCrop by remember { mutableStateOf(false) }
@@ -437,6 +450,7 @@ internal fun PrintRoomScreen(
 
     val previewStage: @Composable (Modifier) -> Unit = { stageMod ->
         val showStepper = negativeCount > 1
+        val showBottomPill = showStepper || canToggleStarNegative || canDeleteNegative
         Box(
             modifier = stageMod
                 .background(
@@ -723,7 +737,7 @@ internal fun PrintRoomScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 28.dp, end = 28.dp, top = 38.dp, bottom = if (showStepper) 34.dp else 14.dp),
+                    .padding(start = 28.dp, end = 28.dp, top = 38.dp, bottom = if (showBottomPill) 34.dp else 14.dp),
                 contentAlignment = Alignment.Center
             ) {
             val safeRatio = resolvedRatio.coerceIn(0.35f, 3.2f)
@@ -1298,9 +1312,11 @@ internal fun PrintRoomScreen(
                 }
             }
 
-            // Architectural Negative Batch Stepper Pill (‹ 1 / N ›)
-            if (showStepper) {
+            // Architectural Negative Batch Stepper Pill (☆ | ‹ 1 / N › | 🗑)
+            // Star sits left of the index and trash sits right of the index to prevent accidental deletion.
+            if (showBottomPill) {
                 val clampedIdx = activeNegativeIndex.coerceIn(0, (negativeCount - 1).coerceAtLeast(0))
+                val starGold = Color(0xFFE8C97E)
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1312,40 +1328,138 @@ internal fun PrintRoomScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 28.dp, height = 26.dp)
-                            .clickable { onStepNegative(-1) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "‹",
-                            color = if (clampedIdx > 0) warmIvory else engravedMuted.copy(alpha = 0.32f),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                    if (canToggleStarNegative) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 28.dp, height = 26.dp)
+                                .clickable(enabled = !isExposing && !isPreparingShare) {
+                                    onToggleStarNegative()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isCurrentNegativeStarred) Icons.Rounded.Star else Icons.Outlined.StarOutline,
+                                contentDescription = tr(if (isCurrentNegativeStarred) "取消星标" else "标记星标"),
+                                tint = if (isCurrentNegativeStarred) starGold else warmIvory.copy(alpha = 0.68f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(0.6.dp)
+                                .height(12.dp)
+                                .background(warmHairline.copy(alpha = 0.22f))
                         )
                     }
-                    Text(
-                        text = "${clampedIdx + 1} / $negativeCount",
-                        color = warmIvory.copy(alpha = 0.88f),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(width = 28.dp, height = 26.dp)
-                            .clickable { onStepNegative(1) },
-                        contentAlignment = Alignment.Center
-                    ) {
+                    if (showStepper) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 24.dp, height = 26.dp)
+                                .clickable { onStepNegative(-1) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "‹",
+                                color = if (clampedIdx > 0) warmIvory else engravedMuted.copy(alpha = 0.32f),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         Text(
-                            text = "›",
-                            color = if (clampedIdx < negativeCount - 1) warmIvory else engravedMuted.copy(alpha = 0.32f),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            text = "${clampedIdx + 1} / $negativeCount",
+                            color = warmIvory.copy(alpha = 0.88f),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
                         )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 24.dp, height = 26.dp)
+                                .clickable { onStepNegative(1) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "›",
+                                color = if (clampedIdx < negativeCount - 1) warmIvory else engravedMuted.copy(alpha = 0.32f),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "1 / 1",
+                            color = warmIvory.copy(alpha = 0.88f),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                    }
+                    if (canDeleteNegative) {
+                        Box(
+                            modifier = Modifier
+                                .width(0.6.dp)
+                                .height(12.dp)
+                                .background(warmHairline.copy(alpha = 0.22f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 28.dp, height = 26.dp)
+                                .clickable(enabled = !isExposing && !isPreparingShare) {
+                                    audio.playDetentTick()
+                                    showDeleteConfirm = true
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = tr("从底片库移除"),
+                                tint = warmIvory.copy(alpha = 0.74f),
+                                modifier = Modifier.size(13.5.dp)
+                            )
+                        }
                     }
                 }
+            }
+            if (showDeleteConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showDeleteConfirm = false },
+                    containerColor = Color(0xFF1C1A18),
+                    titleContentColor = warmIvory,
+                    textContentColor = engravedMuted,
+                    title = {
+                        Text(
+                            text = tr("移除当前底片？"),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = tr(
+                                if (isCurrentNegativeStarred) "该底片已加星标，移除后仅从 Ag47 底片库移除，不会删除系统相册中的原图。"
+                                else "仅从 Ag47 底片库移除，不会删除系统相册中的原图。"
+                            ),
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp
+                        )
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeleteConfirm = false }) {
+                            Text(tr("取消"), color = engravedMuted)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                showDeleteConfirm = false
+                                onDeleteCurrentNegative()
+                            }
+                        ) {
+                            Text(tr("移除"), color = Color(0xFFD94A4A), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                )
             }
         }
     }

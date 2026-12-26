@@ -98,6 +98,40 @@ struct DarkroomNegative: Identifiable, Codable, Equatable, Sendable {
     let capturedStockId: String
     let capturedFilter: OpticalColorFilter
     let capturedFormat: EaselFormat
+    var isStarred: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case id, createdAt, filename, capturedStockId, capturedFilter, capturedFormat, isStarred
+    }
+
+    init(
+        id: String,
+        createdAt: Date,
+        filename: String,
+        capturedStockId: String,
+        capturedFilter: OpticalColorFilter,
+        capturedFormat: EaselFormat,
+        isStarred: Bool = false
+    ) {
+        self.id = id
+        self.createdAt = createdAt
+        self.filename = filename
+        self.capturedStockId = capturedStockId
+        self.capturedFilter = capturedFilter
+        self.capturedFormat = capturedFormat
+        self.isStarred = isStarred
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        filename = try c.decode(String.self, forKey: .filename)
+        capturedStockId = try c.decode(String.self, forKey: .capturedStockId)
+        capturedFilter = try c.decode(OpticalColorFilter.self, forKey: .capturedFilter)
+        capturedFormat = try c.decode(EaselFormat.self, forKey: .capturedFormat)
+        isStarred = try c.decodeIfPresent(Bool.self, forKey: .isStarred) ?? false
+    }
 }
 
 /// Warm only the most likely next negative. The original is always used for export.
@@ -284,8 +318,14 @@ final class NegativeVault: ObservableObject {
             return nil
         }
         candidate.insert(item, at: position)
-        let evicted = candidate.dropFirst(maxStoredNegatives)
-        candidate.removeLast(evicted.count)
+        // Prefer evicting oldest unstarred negatives so starred frames are preserved for future albums.
+        var evicted: [DarkroomNegative] = []
+        while candidate.count > maxStoredNegatives {
+            let evictIdx = candidate.lastIndex(where: { !$0.isStarred && $0.id != item.id })
+                ?? candidate.lastIndex(where: { $0.id != item.id })
+                ?? (candidate.count - 1)
+            evicted.append(candidate.remove(at: evictIdx))
+        }
         do {
             try persistIndexAtomically(candidate)
         } catch {
@@ -307,6 +347,56 @@ final class NegativeVault: ObservableObject {
             }
         }
         return item
+    }
+
+    @discardableResult
+    func toggleStar(id: String) -> Bool? {
+        guard healthState == .healthy,
+              let index = negatives.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
+        var candidate = negatives
+        let nextState = !candidate[index].isStarred
+        candidate[index].isStarred = nextState
+        do {
+            try persistIndexAtomically(candidate)
+        } catch {
+            if healthState == .healthy { lastPersistenceError = error.localizedDescription }
+            LaunchDiagnosticsLogger.shared.log(category: "NegativeVault", level: .error, "Index commit failed during star toggle: \(error)")
+            return nil
+        }
+        negatives = candidate
+        lastPersistenceError = nil
+        LaunchDiagnosticsLogger.shared.log(category: "NegativeVault", "Set negative \(id) starred=\(nextState)")
+        return nextState
+    }
+
+    @discardableResult
+    func deleteNegative(id: String) -> Bool {
+        guard healthState == .healthy,
+              let index = negatives.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        var candidate = negatives
+        let removed = candidate.remove(at: index)
+        do {
+            try persistIndexAtomically(candidate)
+        } catch {
+            if healthState == .healthy { lastPersistenceError = error.localizedDescription }
+            LaunchDiagnosticsLogger.shared.log(category: "NegativeVault", level: .error, "Index commit failed during delete: \(error)")
+            return false
+        }
+        order[removed.id] = nil
+        negatives = candidate
+        lastPersistenceError = nil
+        LaunchDiagnosticsLogger.shared.log(category: "NegativeVault", "Deleted negative \(removed.id)")
+        let fileURL = imageFileURL(for: removed)
+        Task.detached(priority: .background) {
+            if (try? fileURL.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+                try? FileManager.default.removeItem(at: fileURL)
+            }
+        }
+        return true
     }
 
     /// [P0-3a 修复] 返回底片在磁盘上的只读 URL：
