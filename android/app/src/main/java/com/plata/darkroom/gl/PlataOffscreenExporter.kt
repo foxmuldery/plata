@@ -346,6 +346,10 @@ object PlataOffscreenExporter {
         if (printWorker.isInitialized()) printWorker.value.trim()
     }
 
+    // Preserve the oriented decoder dimensions instead of cropping to the active easel.
+    internal fun developAlbumFrame(context: Context, source: Bitmap, params: DarkroomParams): Bitmap =
+        renderOffscreenGLES30(context, source, params, source.width, source.height)
+
     private fun renderOffscreenGLES30(
         context: Context,
         source: Bitmap,

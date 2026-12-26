@@ -1138,6 +1138,24 @@ final class MonochromeEngine: @unchecked Sendable {
         exportConfig.showZoneMap = false
         exportConfig.showDodgeBurnMask = false
 
+        guard let rendered = renderPixels(srcTex, isP3: isP3, device: device, commandQueue: commandQueue,
+                                          outW: outW, outH: outH, config: exportConfig) else { return nil }
+        let matStyle = config.params.effectiveMatStyle
+        return matStyle == .fullBleed
+            ? rendered
+            : applyExhibitionMount(rendered, ratio: ratio, toning: config.params.toning, matStyle: matStyle, plaque: plaque)
+    }
+
+    // The decoder has already oriented and sized the negative. Keep its exact pixel
+    // dimensions, including non-standard aspect ratios, without any easel crop.
+    func developAlbumFrame(_ image: UIImage, config: MonochromeRenderConfig) -> UIImage? {
+        guard let device, let commandQueue, let (source, p3) = makeTexture(from: image) else { return nil }
+        return renderPixels(source, isP3: p3, device: device, commandQueue: commandQueue,
+                            outW: source.width, outH: source.height, config: config)
+    }
+
+    private func renderPixels(_ srcTex: MTLTexture, isP3: Bool, device: MTLDevice, commandQueue: MTLCommandQueue,
+                              outW: Int, outH: Int, config exportConfig: MonochromeRenderConfig) -> UIImage? {
         let texDesc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .bgra8Unorm,
             width: outW,
@@ -1202,11 +1220,7 @@ final class MonochromeEngine: @unchecked Sendable {
             bitmapInfo: bitmapInfo
         ), let cgImg = ctx.makeImage() else { return nil }
 
-        let rendered = UIImage(cgImage: cgImg, scale: 1.0, orientation: .up)
-        let matStyle = config.params.effectiveMatStyle
-        return matStyle == .fullBleed
-            ? rendered
-            : applyExhibitionMount(rendered, ratio: ratio, toning: config.params.toning, matStyle: matStyle, plaque: plaque)
+        return UIImage(cgImage: cgImg, scale: 1.0, orientation: .up)
     }
 
     /// Encodes a UIImage into a color-managed sRGB JPEG with explicit sRGB ICC profile,

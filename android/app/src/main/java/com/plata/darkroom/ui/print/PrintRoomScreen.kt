@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.Star
@@ -158,6 +159,8 @@ internal fun PrintRoomScreen(
     onBackToCamera: () -> Unit,
     activeNegativeIndex: Int = 0,
     negativeCount: Int = 0,
+    albumCount: Int = 0,
+    openAlbum: () -> Unit = {},
     isCurrentNegativeStarred: Boolean = false,
     canToggleStarNegative: Boolean = false,
     canDeleteNegative: Boolean = false,
@@ -307,8 +310,9 @@ internal fun PrintRoomScreen(
             }
 
             Row(
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
             ) {
                 Box(
                     modifier = Modifier
@@ -318,6 +322,7 @@ internal fun PrintRoomScreen(
                 )
                 Text(
                     text = "Ag47 · ${tr("装裱室")}",
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = warmIvory,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -326,6 +331,17 @@ internal fun PrintRoomScreen(
                 )
             }
 
+            Row(
+                Modifier.widthIn(min = 48.dp).fillMaxHeight().clickable(
+                    enabled = !isExposing && !isPreparingShare, onClick = openAlbum
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
+            ) {
+                val tint = if (albumCount > 0) Color(0xFFE8C97E) else warmIvory
+                Icon(Icons.Outlined.Book, tr("影集"), Modifier.size(17.dp), tint = tint)
+                Text(albumCount.toString(), fontSize = 13.sp, color = tint)
+            }
             Box(
                 modifier = Modifier
                     .height(38.dp)

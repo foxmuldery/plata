@@ -471,6 +471,8 @@ struct DarkroomScreenView: View {
     @State private var showRecipeShareSheet: Bool = false
     @State private var recipeCardPreviewImage: UIImage?
     @State private var previewRequest: RecipeCardPreviewAccess?
+    @State private var albumSession: AlbumSession?
+    @State private var albumLock: Ag47PaywallContext?
     @State private var paywallContext: Ag47PaywallContext? = nil
 
     let onBackToCamera: () -> Void
@@ -563,6 +565,8 @@ struct DarkroomScreenView: View {
                         isLandscape: isLandscape,
                         negativeIndex: activeNegativeIndex,
                         negativeCount: pageCount,
+                        albumCount: negativeVault.negatives.filter(\.isStarred).count,
+                        openAlbum: openAlbum,
                         negativeRevision: negativeRevision,
                         isCurrentNegativeStarred: isCurrentNegativeStarred,
                         canToggleStarNegative: canDeleteCurrentNegative,
@@ -824,6 +828,20 @@ struct DarkroomScreenView: View {
         }
         .task(id: previewRequest) { [previewRequest] in
             if let previewRequest { await prepareRecipeCard(for: previewRequest) }
+        }
+        .sheet(item: $albumSession) { session in
+            AlbumSheet(session: session, authorize: {
+                // Check the emulsion and print allowance for the unmounted album itself.
+                if let lock = storeManager.lockedCameraComboContext(stock: baseStock, filter: filter)
+                    ?? storeManager.lockedPrintExportContext(matStyle: .fullBleed, showBrandStamp: true, dualCardExport: false) {
+                    albumLock = lock
+                    return false
+                }
+                return true
+            }, didExport: { storeManager.recordDarkroomPrintUsed() })
+            .sheet(item: $albumLock) { context in
+                DarkroomPaywallSheet(context: context).environmentObject(storeManager)
+            }
         }
         .sheet(isPresented: $showRecipeShareSheet) {
             RecipeShareSheet(
@@ -3338,6 +3356,14 @@ struct DarkroomScreenView: View {
         )
     }
 
+    private func openAlbum() {
+        let files = negativeVault.negatives.filter(\.isStarred).map { negativeVault.imageFileURL(for: $0) }
+        let config = MonochromeRenderConfig(params: params, filter: filter, grainSeed: negativeGrainSeed,
+                                            maxAutoGain: opticalPrefs.activeMaxAutoGain,
+                                            useSpectralLUT: opticalPrefs.spectralEngineEnabled)
+        albumSession = AlbumSession(files: files, exporter: AlbumExporter(config: config))
+    }
+
     private func resolveLockedExportContext() -> Ag47PaywallContext? {
         if let camLock = storeManager.lockedCameraComboContext(stock: baseStock, filter: filter) {
             return camLock
@@ -3971,6 +3997,8 @@ private struct PrintRoomScreenView: View {
     let isLandscape: Bool
     let negativeIndex: Int
     let negativeCount: Int
+    let albumCount: Int
+    let openAlbum: () -> Void
     let negativeRevision: Int
     var isCurrentNegativeStarred: Bool = false
     var canToggleStarNegative: Bool = false
@@ -4007,6 +4035,7 @@ private struct PrintRoomScreenView: View {
     private let galleryWallEdge = Color(red: 21.0 / 255.0, green: 20.0 / 255.0, blue: 18.0 / 255.0)
     private let workbenchBg = Color(red: 22.0 / 255.0, green: 20.0 / 255.0, blue: 18.0 / 255.0)
     private let workbenchWell = Color(red: 15.0 / 255.0, green: 14.0 / 255.0, blue: 13.0 / 255.0)
+    private let starGold = Color(red: 232.0 / 255.0, green: 201.0 / 255.0, blue: 126.0 / 255.0)
     private let warmIvory = Color(red: 234.0 / 255.0, green: 228.0 / 255.0, blue: 218.0 / 255.0)
     private let engravedMuted = Color(red: 154.0 / 255.0, green: 147.0 / 255.0, blue: 138.0 / 255.0)
     private let warmHairline = Color(red: 232.0 / 255.0, green: 222.0 / 255.0, blue: 206.0 / 255.0)
@@ -4188,7 +4217,7 @@ private struct PrintRoomScreenView: View {
     // MARK: - Top Engraved Gallery Header
 
     private var topBar: some View {
-        HStack {
+        HStack(spacing: 4) {
             Button {
                 HapticEngine.shared.keyClick()
                 SoundEngine.shared.playFilterClick()
@@ -4214,7 +4243,7 @@ private struct PrintRoomScreenView: View {
                     .fill(PlataColors.crimsonAccent)
                     .frame(width: 5.5, height: 5.5)
                     .shadow(color: PlataColors.crimsonAccent.opacity(0.55), radius: 2.5)
-                Text("Ag47 · \(l10n.tr("装裱室"))")
+                Text("Ag47 · \(l10n.tr("装裱室"))").lineLimit(1).minimumScaleFactor(0.75)
                     .font(.system(size: 12.5, weight: .bold))
                     .tracking(-0.35)
                     .foregroundStyle(warmIvory)
@@ -4222,6 +4251,19 @@ private struct PrintRoomScreenView: View {
             }
 
             Spacer()
+
+            Button(action: openAlbum) {
+                HStack(spacing: 4) {
+                    Image(systemName: "book.closed")
+                    Text("\(albumCount)").monospacedDigit()
+                }
+                .font(.system(size: 13, weight: .medium))
+                .frame(minWidth: 44, minHeight: 44)
+                .foregroundStyle(albumCount > 0 ? starGold : warmIvory)
+            }
+            .accessibilityLabel(l10n.tr("影集"))
+            .accessibilityValue("\(albumCount)")
+            .disabled(isExposing || isPreparingShare)
 
             let importPhotoLabel = l10n.t(.importPhoto)
             PhotosPicker(selection: $pickerItem, matching: .images) {
@@ -4370,7 +4412,6 @@ private struct PrintRoomScreenView: View {
                 // Star sits left of the index and trash sits right of the index to prevent accidental deletion.
                 if showBottomPill {
                     let clampedIdx = min(max(negativeIndex, 0), max(0, negativeCount - 1))
-                    let starGold = Color(red: 232.0 / 255.0, green: 201.0 / 255.0, blue: 126.0 / 255.0)
                     HStack(spacing: 4) {
                         if canToggleStarNegative {
                             Button {

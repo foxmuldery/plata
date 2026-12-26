@@ -121,6 +121,8 @@ import com.plata.darkroom.ui.components.Ag47LicenseActivationSheet
 import com.plata.darkroom.ui.components.Ag47PaywallContext
 import com.plata.darkroom.ui.components.Ag47PaywallSheet
 import com.plata.darkroom.ui.darkroom.DarkroomScreen
+import com.plata.darkroom.ui.print.AlbumExporter
+import com.plata.darkroom.ui.print.AlbumSheet
 import com.plata.darkroom.ui.print.PrintRoomScreen
 import com.plata.darkroom.ui.diagnostics.DiagnosticsSheet
 import com.plata.darkroom.ui.diagnostics.ProCalibrationLabSheet
@@ -3503,7 +3505,30 @@ private fun PlataAppRoot(
                         }
                     }
                 }
+                val albumFiles = remember(negativeFiles, starredNegativeNames) {
+                    negativeFiles.filter { it.name in starredNegativeNames }
+                }
+                var albumOpen by remember { mutableStateOf(false) }
+                if (albumOpen) {
+                    val session = remember { AlbumExporter(context, negativeStorage, params) }
+                    AlbumSheet(remember { albumFiles }, session, authorize = {
+                        // Only the emulsion and print allowance apply to unmounted album pages.
+                        val lock = resolveLockedCameraContext() ?: if (!recipeRepo.canExportFromDarkroom(licenseSnapshot.isLicensed)) {
+                            Ag47PaywallContext.DarkroomPrints
+                        } else null
+                        if (lock != null) {
+                            albumOpen = false
+                            paywallContext = lock
+                        }
+                        lock == null
+                    }, didExport = {
+                        recipeRepo.consumeFreePrintIfNeeded(licenseSnapshot.isLicensed)
+                        proStateNonce += 1
+                    }, dismiss = { albumOpen = false })
+                }
                 PrintRoomScreen(
+                    albumCount = albumFiles.size,
+                    openAlbum = { albumOpen = true },
                     currentNegative = currentNegative,
                     params = params,
                     exportPreset = exportPreset,

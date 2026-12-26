@@ -16,6 +16,8 @@
 		16EB58BD926AEF9B914C04FB /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B32A549AD3B3B9EA0E9AEC8E /* AVFoundation.framework */; };
 		1BE495B9F9A69175D5A6B8B4 /* CoreHaptics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1DBBE0B2161D297609BA68D6 /* CoreHaptics.framework */; };
 		1E3B887E13F68F8B0EF2A63A /* DiagnosticsAboutSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1297CF8E79624009D65D344C /* DiagnosticsAboutSheet.swift */; };
+		C8F19E0A03774BCA908EA8C8 /* AlbumExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3C1057B57CC4980AE4FD41F /* AlbumExporter.swift */; };
+		BB2F397A16F746D4992362EE /* AlbumSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1723AEC6B2A44986B1A21F41 /* AlbumSheet.swift */; };
 		1FB59F14CCF32C53E377BA6E /* ContactSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68991153A87BE84FB3F2EABD /* ContactSheetView.swift */; };
 		2161A9E82BFA57E9D52BE2A6 /* CoreImage.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C1C7F4AE571CB7479A6A8C2A /* CoreImage.framework */; };
 		21EEB457914E622ED052EA18 /* ProCalibrationLabSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D1A04EE7898781ED28052C4 /* ProCalibrationLabSheet.swift */; };
@@ -50,6 +52,7 @@
 		9F39A07C4F8F4F1431C3D26B /* PLATAApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 405CC6CC9BE3605818F9BCFF /* PLATAApp.swift */; };
 		A293486B68F230CB24E76CCB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1F15810032FF7D1461BE7C65 /* Assets.xcassets */; };
 		A3035E145D969024E5CA5F16 /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BE28BC75880E7D4362203CE1 /* StoreKit.framework */; };
+		DFD2B45915A34B67A41F9F42 /* AlbumExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 332CBBF868B4463C92300483 /* AlbumExportTests.swift */; };
 		AA19334097B353075C2DA1A5 /* PlataEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */; };
 		AA60A88BF6BE4C9547D3496F /* Ag47WidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EB5E5E2689E4F2709CA30630 /* Ag47WidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AC4349121B3CFE17167F9135 /* DarkroomPaywallSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 700C0072F451BFC6389E0613 /* DarkroomPaywallSheet.swift */; };
@@ -124,6 +127,7 @@
 		0235BF3E5C30B0F4ADA8D18C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		026FCA306162EB0D3B6F7E8E /* PlataL10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlataL10n.swift; sourceTree = "<group>"; };
 		03BFFFA3FCE79565B0789189 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		332CBBF868B4463C92300483 /* AlbumExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumExportTests.swift; sourceTree = "<group>"; };
 		05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlataEngineTests.swift; sourceTree = "<group>"; };
 		1297CF8E79624009D65D344C /* DiagnosticsAboutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsAboutSheet.swift; sourceTree = "<group>"; };
 		16CB9453627819CFB6958423 /* Plata.storekit */ = {isa = PBXFileReference; path = Plata.storekit; sourceTree = "<group>"; };
@@ -154,6 +158,8 @@
 		5B215D30DAA11C4DC9FBA2D0 /* StoreReviewPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreReviewPolicyTests.swift; sourceTree = "<group>"; };
 		607BFBEBB01A54764DE728D2 /* OpticalCoatedViewfinderOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpticalCoatedViewfinderOverlay.swift; sourceTree = "<group>"; };
 		677F2FDA49284FDF88B30A31 /* PLATA-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "PLATA-Bridging-Header.h"; sourceTree = "<group>"; };
+		C3C1057B57CC4980AE4FD41F /* AlbumExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumExporter.swift; sourceTree = "<group>"; };
+		1723AEC6B2A44986B1A21F41 /* AlbumSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumSheet.swift; sourceTree = "<group>"; };
 		68991153A87BE84FB3F2EABD /* ContactSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSheetView.swift; sourceTree = "<group>"; };
 		6AD76B6E78F6CCBC53FF71D3 /* LaunchDiagnosticsLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchDiagnosticsLogger.swift; sourceTree = "<group>"; };
 		6CDCC49A48E76242DDBFA1F7 /* Ag47GalleryFrameWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47GalleryFrameWidget.swift; sourceTree = "<group>"; };
@@ -375,6 +381,8 @@
 			isa = PBXGroup;
 			children = (
 				F69D9864262B53D3D7EDDB4B /* CameraScreenView.swift */,
+				C3C1057B57CC4980AE4FD41F /* AlbumExporter.swift */,
+				1723AEC6B2A44986B1A21F41 /* AlbumSheet.swift */,
 				68991153A87BE84FB3F2EABD /* ContactSheetView.swift */,
 				700C0072F451BFC6389E0613 /* DarkroomPaywallSheet.swift */,
 				CB628ED3DA7EA70A8BFCC362 /* DarkroomScreenView.swift */,
@@ -396,6 +404,7 @@
 			children = (
 				4EBB1F7639F39135CE41991C /* Ag47EcosystemTests.swift */,
 				2B03BE9A9853FD452E749296 /* Ag47R2RecipeCodecTests.swift */,
+				332CBBF868B4463C92300483 /* AlbumExportTests.swift */,
 				05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */,
 				6ED172AAA36FE873D79BA081 /* PlataObjCExceptionGuardTests.m */,
 				5B215D30DAA11C4DC9FBA2D0 /* StoreReviewPolicyTests.swift */,
@@ -566,6 +575,7 @@
 			files = (
 				F34590472752AF25F16725A3 /* Ag47EcosystemTests.swift in Sources */,
 				D2425A5E0BC32ADFDD41E544 /* Ag47R2RecipeCodecTests.swift in Sources */,
+				DFD2B45915A34B67A41F9F42 /* AlbumExportTests.swift in Sources */,
 				AA19334097B353075C2DA1A5 /* PlataEngineTests.swift in Sources */,
 				EEE515BA96D8E7F3557F31CA /* PlataObjCExceptionGuardTests.m in Sources */,
 				8BDA71DA341BDE2E4EF09B20 /* StoreReviewPolicyTests.swift in Sources */,
@@ -597,6 +607,8 @@
 				861678303CFB75F61AD40A6B /* AppReviewPrompter.swift in Sources */,
 				26B099E12557F0C7E1EF1BAC /* CameraScreenView.swift in Sources */,
 				301D87C61F3D78E50A63FF8E /* CameraSessionManager.swift in Sources */,
+				C8F19E0A03774BCA908EA8C8 /* AlbumExporter.swift in Sources */,
+				BB2F397A16F746D4992362EE /* AlbumSheet.swift in Sources */,
 				1FB59F14CCF32C53E377BA6E /* ContactSheetView.swift in Sources */,
 				AC4349121B3CFE17167F9135 /* DarkroomPaywallSheet.swift in Sources */,
 				D18AD0E9F5C127110A16DC59 /* DarkroomScreenView.swift in Sources */,
