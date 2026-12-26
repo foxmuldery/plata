@@ -2,6 +2,19 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.50 (Build 93)] - 2026-12-27（`e79db39` · Tag `android-v2.9.50-b93` / `android-free-v2.9.50-b93` · 官方 OTA + 官网直发）
+
+### 全部机械震动反馈整体增强一档（含 Android 原语强度与降级预设、iOS CoreHaptics 波形同步升档，保留慢门防抖保护）
+
+- **全系机械触觉反馈 +1 档（`e1639e0`，双端已同步合入 `main`）**
+  - Android [HapticPattern.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/audio/HapticPattern.kt) / [PlataAudioHaptics.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/audio/PlataAudioHaptics.kt)：全部原语脉冲强度上调一档（上限 `1.0f`，快门后帘 `THUD` `0.70→0.92`、拨盘刻度 `DETENT` `0.50→0.78`、水平仪 `LEVEL` `0.38→0.65`、滤镜 `0.60→0.85`、开关 `0.70→0.95`、慢门 `0.85→1.00`、前帘 `0.92→1.00`、暗房/盲拍/上卷/倒卷/庆祝伴随脉冲全面增强；保留原有 `vibrator?.vibrate(effect)` 兼容路径，降级预设 `SLOW_SHUTTER`/`SWITCH`/`FRONT_CURTAIN` → `HEAVY`、`DETENT`/`FOCUS_STEP` → `CLICK`）。
+  - iOS [HapticEngine.swift](file:///Users/tusun/Downloads/plata/PLATA/Models/HapticEngine.swift)：同步增强全部 CoreHaptics 波形与 UIKit fallback（随下一轮 iOS 发版生效）。
+- **验证门禁与线上产物（商店按 3 天合批节奏本次不发 Play / App Store）**
+  - 预发测试：Android 三风味单测 **`516/516 PASS`**（`directDebug` / `directFreeDebug` / `playDebug` 各 `172/172`）、`scripts/test_delivery.py` **`7/7 PASS`**、iOS `build-for-testing` 通过（`TEST BUILD SUCCEEDED`）。
+  - **Android 收费正式轨 `v2.9.50 (Build 93)`**（Tag `android-v2.9.50-b93`，GitHub `Latest`）：`Ag47-Android-v2.9.50-Build93.apk`（`16,519,405 B`，SHA-256 `1f6ca8a2374c505682550ec8543fd1acafe604dfefaa514284fd44494714fff3`，Manifest `51b40aef1b47` / Sig `177d7156cbdb` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b92→b93` = `4,776,121 B`，TOS `HEAD 200` / `Range 206`）。
+  - **Android 免费公测轨 `v2.9.50 (Build 93)`**（Tag `android-free-v2.9.50-b93`，`--latest=false`）：`Ag47-Android-free-v2.9.50-Build93.apk`（`16,519,405 B`，SHA-256 `f8f194ef3ab050d7048ac633558d42beefa0b8864cf4bbcbe6c3cc8d13d7adfb`，Manifest `04a45ce98a03` / Sig `006c8bf041cb` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b92→b93` = `4,776,980 B`，TOS `HEAD 200` / `Range 206`）。
+  - Fail-Closed 校验：`TOS` 不存在 APK 返回 `HTTP 404`，`CF` 越权路径返回 `HTTP 404`。
+
 ## [iOS 1.0.3 (Build 75) · Android v2.9.49 (Build 92) 双端合批] - 2026-12-26（`d871967` · Tag `android-v2.9.49-b92` / `android-free-v2.9.49-b92` · 官方 OTA + 官网 + Google Play `alpha` + App Store 审核）
 
 ### 升级 `Ag47-R2` 无二维码独立暗房配方卡（v1.1 方案二三画幅），并新增装裱室底片星标（免自动淘汰）与单张移除
