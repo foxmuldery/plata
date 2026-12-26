@@ -2,6 +2,21 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0.3 (Build 75) · Android v2.9.49 (Build 92) 双端合批] - 2026-12-26（`d871967` · Tag `android-v2.9.49-b92` / `android-free-v2.9.49-b92` · 官方 OTA + 官网 + Google Play `alpha` + App Store 审核）
+
+### 升级 `Ag47-R2` 无二维码独立暗房配方卡（v1.1 方案二三画幅），并新增装裱室底片星标（免自动淘汰）与单张移除
+
+- **`Ag47-R2` 无二维码独立暗房配方卡（`78a6048`，双端对齐）**
+  - [RecipeShareCodec.swift](file:///Users/tusun/Downloads/plata/PLATA/Models/RecipeShareCodec.swift) / [RecipeShareCodec.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/data/RecipeShareCodec.kt)：彻底移除独立暗房配方卡二维码，改为瑞士无框网格（`#121316`）+ 竖（3:4）/ 方（1:1 `6×6`）/ 横（3:2）三套零裁切模板 + 裸浮 `2×41` 三阶光学条（RS(16,10) + CRC-16 + 180° 正反双方向解码）+ `16px` Crockford Base32 批号兜底 OCR（Android 零依赖纯 Kotlin `~10 KB`，6 套正体等宽模板）；100% 兼容旧版 `Ag47-R1` / `PLATA-R1` / `PLATA1` / 深链与旧 QR PNG；**画廊白卡与全部 7 款装裱样式零改动**。
+- **装裱室底片「星标 + 单张移除」（`ba1afe5`，双端对齐，19 语种）**
+  - [NegativeVault.swift](file:///Users/tusun/Downloads/plata/PLATA/Models/NegativeVault.swift) / [NegativeStorage.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/data/NegativeStorage.kt) / [DarkroomScreenView.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/DarkroomScreenView.swift) / [PrintRoomScreen.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/print/PrintRoomScreen.kt)：底部切换胶囊升级为 **`[ ☆ | ‹ N / M › | 🗑 ]`**（星标在左、垃圾桶在右防误触，单张 `1 / 1` 可见）；星标状态持久化（iOS `index.json` 向后兼容 `isStarred`；Android 原子侧车 `.starred_negatives`），**满额自动淘汰（Android 40 / iOS 60）优先跳过星标底片**；移除仅删 App 私有底片库副本并明确弹窗提示不删系统相册原图（星标底片额外警告）。
+- **验证门禁与四轨道发布产物**
+  - 预发测试：iOS 全量 `PLATATests` **`121/121 PASS`**（`Ag47-R2` 全压测 `3/3 | 15/15 | 12/12 | 15/15 | 15/15 | 3/3`，Vision + `CIDetector` `0` 条码/QR 检出）、Android 三风味 **`516/516 PASS`**（ZXing 全码制 `0` 检出）、`scripts/test_delivery.py` **`7/7 PASS`**。
+  - **Android 收费正式轨 `v2.9.49 (Build 92)`**（`android-v2.9.49-b92`）：APK `16,535,789 B`（仅增 `52 KB`），19 语种 `notesI18n`，三源同步发布。
+  - **Android 免费公测轨 `v2.9.49 (Build 92)`**（`android-free-v2.9.49-b92`）：APK `16,535,789 B`，19 语种 `notesI18n`，三源同步发布。
+  - **Google Play `alpha` `v2.9.49 (Build 92)`**：`Ag47-v2.9.49-b92-play-release.aab`（`16,096,958 B`，SHA-256 `f740fa6c12015777663f29b1cdc03f3a91d168094981a4aa3dccf75d39260afb`，edit `06020066214327143036` 已 `completed` 提交）。
+  - **iOS App Store `1.0.3 (Build 75)`**（Build ID `7f32344f-a884-45ef-9e0a-47cb66a8c4ff`，`Ag47.ipa` `9,962 KB`，`VALID`，`usesNonExemptEncryption=false`）：19/19 语种元数据齐全（无缺失字段），提审单 `813a9fff-29cc-4d07-93f5-5805c65a0d22`（`WAITING_FOR_REVIEW`，`AFTER_APPROVAL`）。
+
 ## [Android v2.9.48 (Build 91)] - 2026-12-25（`305a51b` · Tag `android-v2.9.48-b91` / `android-free-v2.9.48-b91` · 官方 OTA + 官网直发）
 
 ### 隐藏设置与授权页易误解的「宽限期至」内部日期，统一清晰展示「永久有效」，并精修 19 语种更新检查提示文案
