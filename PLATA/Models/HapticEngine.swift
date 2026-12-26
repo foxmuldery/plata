@@ -95,8 +95,8 @@ final class HapticEngine: ObservableObject {
         guard now - lastDialTickTime >= 0.022 else { return }
         lastDialTickTime = now
         if !playPattern(.dialTick) {
-            selectionGen.selectionChanged()
-            selectionGen.prepare()
+            lightImpact.impactOccurred(intensity: 0.68)
+            lightImpact.prepare()
         }
     }
 
@@ -104,8 +104,8 @@ final class HapticEngine: ObservableObject {
     func vernierZeroDetent() {
         guard isHapticsEnabled else { return }
         if !playPattern(.vernierZeroDetent) {
-            mediumImpact.impactOccurred(intensity: 0.80)
-            mediumImpact.prepare()
+            rigidImpact.impactOccurred(intensity: 0.95)
+            rigidImpact.prepare()
         }
     }
 
@@ -113,8 +113,8 @@ final class HapticEngine: ObservableObject {
     func keyClick() {
         guard isHapticsEnabled else { return }
         if !playPattern(.keyClick) {
-            lightImpact.impactOccurred(intensity: 0.72)
-            lightImpact.prepare()
+            mediumImpact.impactOccurred(intensity: 0.86)
+            mediumImpact.prepare()
         }
     }
 
@@ -122,8 +122,8 @@ final class HapticEngine: ObservableObject {
     func switchSnap() {
         guard isHapticsEnabled else { return }
         if !playPattern(.switchSnap) {
-            mediumImpact.impactOccurred(intensity: 0.85)
-            mediumImpact.prepare()
+            rigidImpact.impactOccurred(intensity: 0.98)
+            rigidImpact.prepare()
         }
     }
 
@@ -131,8 +131,8 @@ final class HapticEngine: ObservableObject {
     func longPressEngage() {
         guard isHapticsEnabled else { return }
         if !playPattern(.longPressEngage) {
-            mediumImpact.impactOccurred(intensity: 0.92)
-            mediumImpact.prepare()
+            rigidImpact.impactOccurred(intensity: 1.00)
+            rigidImpact.prepare()
         }
     }
 
@@ -140,7 +140,7 @@ final class HapticEngine: ObservableObject {
     func filmLoadConfirm() {
         guard isHapticsEnabled else { return }
         if !playPattern(.filmLoadConfirm) {
-            rigidImpact.impactOccurred(intensity: 0.92)
+            rigidImpact.impactOccurred(intensity: 1.00)
             rigidImpact.prepare()
         }
     }
@@ -152,7 +152,7 @@ final class HapticEngine: ObservableObject {
         guard isHapticsEnabled else { return }
         let patternId: PatternID = isSlowShutter ? .shutterReleaseSlow : .shutterReleaseFast
         if !playPattern(patternId) {
-            rigidImpact.impactOccurred(intensity: 0.92)
+            rigidImpact.impactOccurred(intensity: 1.00)
             rigidImpact.prepare()
         }
     }
@@ -161,8 +161,8 @@ final class HapticEngine: ObservableObject {
     func darkroomExposeStart() {
         guard isHapticsEnabled else { return }
         if !playPattern(.darkroomExposeStart) {
-            mediumImpact.impactOccurred(intensity: 0.85)
-            mediumImpact.prepare()
+            rigidImpact.impactOccurred(intensity: 0.96)
+            rigidImpact.prepare()
         }
     }
 
@@ -189,7 +189,7 @@ final class HapticEngine: ObservableObject {
     func superSnapLevelLock() {
         guard isHapticsEnabled else { return }
         if !playPattern(.superSnapLevelLock) {
-            lightImpact.impactOccurred(intensity: 0.45)
+            lightImpact.impactOccurred(intensity: 0.75)
         }
     }
 
@@ -203,9 +203,9 @@ final class HapticEngine: ObservableObject {
         }
         if !playPattern(patternId) {
             if stop == .m2_5 {
-                rigidImpact.impactOccurred(intensity: 0.78)
+                rigidImpact.impactOccurred(intensity: 0.96)
             } else {
-                selectionGen.selectionChanged()
+                lightImpact.impactOccurred(intensity: 0.72)
             }
         }
     }
@@ -213,14 +213,14 @@ final class HapticEngine: ObservableObject {
     func superSnapShutterFrontCurtain() {
         guard isHapticsEnabled else { return }
         if !playPattern(.superSnapFrontCurtain) {
-            rigidImpact.impactOccurred(intensity: 0.90)
+            rigidImpact.impactOccurred(intensity: 1.00)
         }
     }
 
     func superSnapShutterDiskConfirm() {
         guard isHapticsEnabled else { return }
         if !playPattern(.superSnapDiskConfirm) {
-            lightImpact.impactOccurred(intensity: 0.55)
+            mediumImpact.impactOccurred(intensity: 0.82)
         }
     }
 
@@ -245,13 +245,13 @@ final class HapticEngine: ObservableObject {
         guard isHapticsEnabled else { return }
         if fromCount > 0 {
             if !playPattern(.counterResetSnap) {
-                rigidImpact.impactOccurred(intensity: 0.88)
+                rigidImpact.impactOccurred(intensity: 1.00)
                 rigidImpact.prepare()
             }
         } else {
             if !playPattern(.vernierZeroDetent) {
-                mediumImpact.impactOccurred(intensity: 0.78)
-                mediumImpact.prepare()
+                rigidImpact.impactOccurred(intensity: 0.95)
+                rigidImpact.prepare()
             }
         }
     }
@@ -266,12 +266,12 @@ final class HapticEngine: ObservableObject {
 
         let p = min(max(progress, 0.0), 1.0)
         // Torque curve: unscrewing starts snug then eases; tightening glides then ramps snug on final turn.
-        let ridgeIntensity: Float = tightening
-            ? (0.40 + 0.36 * p * p)
-            : (0.64 - 0.26 * p)
-        let frictionIntensity: Float = tightening
-            ? (0.20 + 0.20 * p)
-            : (0.34 - 0.14 * p)
+        let ridgeIntensity: Float = min(1.0, tightening
+            ? (0.62 + 0.36 * p * p)
+            : (0.88 - 0.26 * p))
+        let frictionIntensity: Float = min(1.0, tightening
+            ? (0.36 + 0.24 * p)
+            : (0.54 - 0.18 * p))
         let sharpness: Float = tightening ? (0.88 + 0.08 * p) : (0.94 - 0.08 * p)
 
         if supportsCoreHaptics {
@@ -298,8 +298,8 @@ final class HapticEngine: ObservableObject {
     func screwCapPopOff() {
         guard isHapticsEnabled else { return }
         if !playPattern(.screwCapPopOff) {
-            mediumImpact.impactOccurred(intensity: 0.82)
-            mediumImpact.prepare()
+            rigidImpact.impactOccurred(intensity: 0.96)
+            rigidImpact.prepare()
         }
     }
 
@@ -307,7 +307,7 @@ final class HapticEngine: ObservableObject {
     func screwCapSeatLock() {
         guard isHapticsEnabled else { return }
         if !playPattern(.screwCapSeatLock) {
-            rigidImpact.impactOccurred(intensity: 0.96)
+            rigidImpact.impactOccurred(intensity: 1.00)
             rigidImpact.prepare()
         }
     }
@@ -449,122 +449,122 @@ final class HapticEngine: ObservableObject {
     private func buildPatterns() {
         guard supportsCoreHaptics else { return }
 
-        // 1. Calibrated mechanical knurl 1/3 EV detent (I=0.42, S=0.84 — crisp without finger fatigue)
+        // 1. Calibrated mechanical knurl 1/3 EV detent (boosted one tier, crisp without harsh clipping)
         patterns[.dialTick] = makePattern([
-            transient(at: 0.0, intensity: 0.42, sharpness: 0.84)
+            transient(at: 0.0, intensity: 0.65, sharpness: 0.84)
         ])
 
-        // 2. Unmistakable center-zero detent slot (I=0.80, S=0.65)
+        // 2. Unmistakable center-zero detent slot
         patterns[.vernierZeroDetent] = makePattern([
-            transient(at: 0.0, intensity: 0.80, sharpness: 0.65),
-            transient(at: 0.032, intensity: 0.46, sharpness: 0.78)
+            transient(at: 0.0, intensity: 0.98, sharpness: 0.65),
+            transient(at: 0.032, intensity: 0.70, sharpness: 0.78)
         ])
 
-        // 3. Crisp optical filter bayonet / recessed key click (I=0.78, S=0.72)
+        // 3. Crisp optical filter bayonet / recessed key click
         patterns[.keyClick] = makePattern([
-            transient(at: 0.0, intensity: 0.78, sharpness: 0.72)
+            transient(at: 0.0, intensity: 0.96, sharpness: 0.72)
         ])
 
         // 4. Positive mechanical toggle switch throw
         patterns[.switchSnap] = makePattern([
-            transient(at: 0.0, intensity: 0.50, sharpness: 0.58),
-            transient(at: 0.024, intensity: 0.86, sharpness: 0.80)
+            transient(at: 0.0, intensity: 0.72, sharpness: 0.58),
+            transient(at: 0.024, intensity: 1.00, sharpness: 0.80)
         ])
 
         // 5. Heavy mechanical charge confirmation with 10ms anti-cancellation isolation gap before snap
         patterns[.longPressEngage] = makePattern([
-            continuous(at: 0.0, duration: 0.045, intensity: 0.42, sharpness: 0.36),
-            transient(at: 0.055, intensity: 0.84, sharpness: 0.80)
+            continuous(at: 0.0, duration: 0.045, intensity: 0.66, sharpness: 0.36),
+            transient(at: 0.055, intensity: 1.00, sharpness: 0.80)
         ])
 
         // 6. Satisfying two-beat mechanical cassette lock-in
         patterns[.filmLoadConfirm] = makePattern([
-            transient(at: 0.0, intensity: 0.72, sharpness: 0.52),
-            transient(at: 0.115, intensity: 0.94, sharpness: 0.86)
+            transient(at: 0.0, intensity: 0.92, sharpness: 0.52),
+            transient(at: 0.115, intensity: 1.00, sharpness: 0.86)
         ])
 
         // 7a. Zero-latency dual-curtain mechanical leaf shutter (t=0ms front + t=52ms rear curtain)
         patterns[.shutterReleaseFast] = makePattern([
-            transient(at: 0.0, intensity: 0.90, sharpness: 0.90),
-            transient(at: 0.052, intensity: 0.56, sharpness: 0.40)
+            transient(at: 0.0, intensity: 1.00, sharpness: 0.90),
+            transient(at: 0.052, intensity: 0.78, sharpness: 0.40)
         ])
 
         // 7b. OIS-safe slow-shutter release (single front-curtain pulse, zero mid-exposure shake)
         patterns[.shutterReleaseSlow] = makePattern([
-            transient(at: 0.0, intensity: 0.85, sharpness: 0.86)
+            transient(at: 0.0, intensity: 1.00, sharpness: 0.86)
         ])
 
         // 8. Weighted darkroom expose plunger (45ms rising continuous + 10ms gap + crisp relay click)
         patterns[.darkroomExposeStart] = makePattern([
-            continuous(at: 0.0, duration: 0.045, intensity: 0.46, sharpness: 0.35),
-            transient(at: 0.055, intensity: 0.84, sharpness: 0.82),
-            transient(at: 0.200, intensity: 0.28, sharpness: 0.85),
-            transient(at: 0.340, intensity: 0.30, sharpness: 0.85),
-            transient(at: 0.480, intensity: 0.28, sharpness: 0.85)
+            continuous(at: 0.0, duration: 0.045, intensity: 0.70, sharpness: 0.35),
+            transient(at: 0.055, intensity: 1.00, sharpness: 0.82),
+            transient(at: 0.200, intensity: 0.50, sharpness: 0.85),
+            transient(at: 0.340, intensity: 0.52, sharpness: 0.85),
+            transient(at: 0.480, intensity: 0.50, sharpness: 0.85)
         ])
 
         // 9. Clean double-tap completion confirmation
         patterns[.darkroomExposeComplete] = makePattern([
-            transient(at: 0.0, intensity: 0.78, sharpness: 0.86),
-            transient(at: 0.095, intensity: 0.92, sharpness: 0.92)
+            transient(at: 0.0, intensity: 0.96, sharpness: 0.86),
+            transient(at: 0.095, intensity: 1.00, sharpness: 0.92)
         ])
 
         // 10. Super-Snap Blind Haptic Dictionary (strict 80–90ms spacing > 61ms human temporal threshold)
         patterns[.superSnapLevelLock] = makePattern([
-            transient(at: 0.0, intensity: 0.35, sharpness: 0.80)
+            transient(at: 0.0, intensity: 0.60, sharpness: 0.80)
         ])
         patterns[.superSnapFocusStep] = makePattern([
-            transient(at: 0.0, intensity: 0.45, sharpness: 0.80)
+            transient(at: 0.0, intensity: 0.70, sharpness: 0.80)
         ])
         patterns[.superSnapFocusHome] = makePattern([
-            transient(at: 0.0, intensity: 0.50, sharpness: 0.85),
-            transient(at: 0.082, intensity: 0.68, sharpness: 0.90)
+            transient(at: 0.0, intensity: 0.75, sharpness: 0.85),
+            transient(at: 0.082, intensity: 0.92, sharpness: 0.90)
         ])
         patterns[.superSnapFocusInf] = makePattern([
-            transient(at: 0.0, intensity: 0.72, sharpness: 0.25)
+            transient(at: 0.0, intensity: 0.95, sharpness: 0.25)
         ])
         patterns[.superSnapFrontCurtain] = makePattern([
-            transient(at: 0.0, intensity: 0.85, sharpness: 0.90)
+            transient(at: 0.0, intensity: 1.00, sharpness: 0.90)
         ])
         patterns[.superSnapDiskConfirm] = makePattern([
-            transient(at: 0.0, intensity: 0.55, sharpness: 0.35)
+            transient(at: 0.0, intensity: 0.80, sharpness: 0.35)
         ])
         patterns[.superSnapBlurWarning] = makePattern([
-            transient(at: 0.0, intensity: 0.75, sharpness: 0.20),
-            transient(at: 0.090, intensity: 0.75, sharpness: 0.20),
-            transient(at: 0.180, intensity: 0.82, sharpness: 0.15)
+            transient(at: 0.0, intensity: 0.96, sharpness: 0.20),
+            transient(at: 0.090, intensity: 0.96, sharpness: 0.20),
+            transient(at: 0.180, intensity: 1.00, sharpness: 0.15)
         ])
         patterns[.superSnapRollRewind] = makePattern([
-            continuous(at: 0.0, duration: 0.180, intensity: 0.65, sharpness: 0.30),
-            transient(at: 0.260, intensity: 0.95, sharpness: 0.25)
+            continuous(at: 0.0, duration: 0.180, intensity: 0.88, sharpness: 0.30),
+            transient(at: 0.260, intensity: 1.00, sharpness: 0.25)
         ])
 
         // 11. QuickSnap mechanical odometer spring-flyback reset + brass stop-pin clack
         patterns[.counterResetSnap] = makePattern([
-            transient(at: 0.000, intensity: 0.42, sharpness: 0.92),
-            transient(at: 0.023, intensity: 0.48, sharpness: 0.93),
-            transient(at: 0.046, intensity: 0.54, sharpness: 0.94),
-            transient(at: 0.080, intensity: 0.90, sharpness: 0.84)
+            transient(at: 0.000, intensity: 0.66, sharpness: 0.92),
+            transient(at: 0.023, intensity: 0.72, sharpness: 0.93),
+            transient(at: 0.046, intensity: 0.78, sharpness: 0.94),
+            transient(at: 0.080, intensity: 1.00, sharpness: 0.84)
         ])
 
         // 12. QuickSnap M3 cap thread-exit release pop vs solid bottom-out seat lock
         patterns[.screwCapPopOff] = makePattern([
-            transient(at: 0.000, intensity: 0.72, sharpness: 0.88),
-            transient(at: 0.044, intensity: 0.44, sharpness: 0.68)
+            transient(at: 0.000, intensity: 0.94, sharpness: 0.88),
+            transient(at: 0.044, intensity: 0.68, sharpness: 0.68)
         ])
         patterns[.screwCapSeatLock] = makePattern([
-            transient(at: 0.000, intensity: 0.62, sharpness: 0.86),
-            transient(at: 0.036, intensity: 0.98, sharpness: 0.92),
-            continuous(at: 0.052, duration: 0.034, intensity: 0.34, sharpness: 0.62)
+            transient(at: 0.000, intensity: 0.85, sharpness: 0.86),
+            transient(at: 0.036, intensity: 1.00, sharpness: 0.92),
+            continuous(at: 0.052, duration: 0.034, intensity: 0.56, sharpness: 0.62)
         ])
 
         // 13. Celebratory party-popper pop + rising micro-confetti sparkle ticks
         patterns[.celebrationBurst] = makePattern([
             transient(at: 0.000, intensity: 1.00, sharpness: 0.92),
-            transient(at: 0.085, intensity: 0.76, sharpness: 0.80),
-            transient(at: 0.175, intensity: 0.42, sharpness: 0.90),
-            transient(at: 0.255, intensity: 0.48, sharpness: 0.92),
-            transient(at: 0.340, intensity: 0.32, sharpness: 0.88)
+            transient(at: 0.085, intensity: 0.96, sharpness: 0.80),
+            transient(at: 0.175, intensity: 0.68, sharpness: 0.90),
+            transient(at: 0.255, intensity: 0.74, sharpness: 0.92),
+            transient(at: 0.340, intensity: 0.56, sharpness: 0.88)
         ])
     }
 

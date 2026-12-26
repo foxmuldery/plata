@@ -157,7 +157,7 @@ class PlataAudioHaptics(private val context: Context) {
         })
     }
 
-    /** Dual-curtain leaf shutter (t=0ms CLICK 1.0 + 55ms THUD 0.7); omits 2nd curtain on slow shutter >1/30s for OIS safety. */
+    /** Dual-curtain leaf shutter (t=0ms CLICK 1.0 + 55ms THUD 0.92); omits 2nd curtain on slow shutter >1/30s for OIS safety. */
     fun playShutterRelease(isSlowShutter: Boolean = false) {
         playSample(sShutter, 0.88f, microPitchVariance = true)
         vibrate(if (isSlowShutter) HapticPattern.SLOW_SHUTTER else HapticPattern.SHUTTER)
