@@ -53,9 +53,10 @@ struct RecipeShareSheet: View {
     }
 
     private var currentCardSignature: String {
-        let code = RecipeShareCodec.encodeShortCode(currentPayload)
-        let previewIdentity = previewPrint.map { "\(ObjectIdentifier($0))" } ?? "none"
-        return "\(code)|\(previewIdentity)"
+        let code = RecipeShareCodec.encodeR2BatchCode(currentPayload)
+        let title = currentPayload.displayTitle
+        let previewIdentity = previewPrint.map { "\(ObjectIdentifier($0))_\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none"
+        return "\(code)|\(title)|\(previewIdentity)"
     }
 
     var body: some View {
@@ -89,7 +90,7 @@ struct RecipeShareSheet: View {
                                     .stroke(Color.white.opacity(0.16), lineWidth: 1.0)
                             )
                             .shadow(color: .black.opacity(0.6), radius: 12, y: 6)
-                            .accessibilityLabel("暗房配方卡预览，含 H&D 特性曲线与离线二维码")
+                            .accessibilityLabel("暗房配方卡预览，含 H&D 特性曲线与 Ag47-R2 光学配方条")
                     }
 
                     // Primary action: Save to Darkroom Toning Card Box (strictly decoupled from Camera film rolls)
@@ -118,13 +119,13 @@ struct RecipeShareSheet: View {
                     }
                     .buttonStyle(MachinedButtonStyle())
 
-                    // Offline Viral Sharing Row: Save Recipe Card PNG + Copy PLATA-R1 Short Code
+                    // Offline Viral Sharing Row: Save Recipe Card PNG + Copy Ag47-R2 Batch Cipher
                     HStack(spacing: 10) {
                         Button {
                             exportCard(sharing: false)
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "qrcode")
+                                Image(systemName: "film")
                                 Text(l10n.tr("保存配方卡"))
                             }
                             .font(.system(size: 13, weight: .semibold))
@@ -137,7 +138,7 @@ struct RecipeShareSheet: View {
                         .disabled(writingCard != nil || renderingExportSignature != nil)
 
                         Button {
-                            let code = RecipeShareCodec.encodeShortCode(currentPayload)
+                            let code = RecipeShareCodec.encodeR2BatchCode(currentPayload)
                             UIPasteboard.general.string = code
                             HapticEngine.shared.switchSnap()
                             SoundEngine.shared.playSwitchSnap()
@@ -333,7 +334,7 @@ struct RecipeImportSheet: View {
                     let scanCardSub = l10n.tr("100% 离线导入 · 支持相册配方卡识码或粘贴口令")
                     PhotosPicker(selection: $qrPickerItem, matching: .images) {
                         HStack(spacing: 10) {
-                            Image(systemName: "qrcode.viewfinder")
+                            Image(systemName: "viewfinder")
                                 .font(.system(size: 18, weight: .semibold))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(scanCardTitle)
@@ -436,7 +437,7 @@ struct RecipeImportSheet: View {
             .onAppear {
                 if let initialPayload {
                     decodedPayload = initialPayload
-                    codeInput = RecipeShareCodec.encodeShortCode(initialPayload)
+                    codeInput = RecipeShareCodec.encodeR2BatchCode(initialPayload)
                 }
             }
             .onChange(of: qrPickerItem) { _, item in
@@ -448,7 +449,7 @@ struct RecipeImportSheet: View {
                             do {
                                 let payload = try RecipeShareCodec.decodeFromImage(img)
                                 decodedPayload = payload
-                                codeInput = RecipeShareCodec.encodeShortCode(payload)
+                                codeInput = RecipeShareCodec.encodeR2BatchCode(payload)
                                 errorMessage = nil
                                 HapticEngine.shared.switchSnap()
                                 SoundEngine.shared.playSwitchSnap()

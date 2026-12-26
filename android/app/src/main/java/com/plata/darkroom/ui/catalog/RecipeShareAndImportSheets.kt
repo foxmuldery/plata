@@ -169,7 +169,7 @@ fun RecipeShareSheet(
             cardPreview?.let { bmp ->
                 Image(
                     bitmap = bmp.asImageBitmap(),
-                    contentDescription = tr("暗房配方卡预览，含 H&D 特性曲线与离线二维码"),
+                    contentDescription = tr("暗房配方卡预览，含 H&D 特性曲线与 Ag47-R2 光学配方条"),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -232,7 +232,7 @@ fun RecipeShareSheet(
                         .border(0.9.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
                         .clickable {
                             audio.playSwitchSnap()
-                            val code = RecipeShareCodec.encodeShortCode(payload)
+                            val code = RecipeShareCodec.encodeR2BatchCode(payload)
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             cm?.setPrimaryClip(ClipData.newPlainText("Ag47 Recipe", code))
                             feedbackMsg = PlataL10n.tr("已复制离线配方口令（可贴入小红书正文）", currentLanguage)
@@ -285,7 +285,7 @@ fun RecipeImportSheet(
     val currentLanguage = LocalAppLanguage.current
 
     var codeInput by remember(initialPayload) {
-        mutableStateOf(initialPayload?.let { RecipeShareCodec.encodeShortCode(it) } ?: "")
+        mutableStateOf(initialPayload?.let { RecipeShareCodec.encodeR2BatchCode(it) } ?: "")
     }
     var decoded by remember(initialPayload) { mutableStateOf(initialPayload) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -361,7 +361,7 @@ fun RecipeImportSheet(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(tr("从相册识码导入配方卡 / 截图"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(tr("直接选择小红书保存的 Ag47 配方卡图片，100% 离线解析二维码"), color = PlataColors.TextSecondary, fontSize = 11.sp)
+                    Text(tr("100% 离线导入 · 支持相册配方卡识码或粘贴口令"), color = PlataColors.TextSecondary, fontSize = 11.sp)
                 }
             }
 

@@ -1527,7 +1527,7 @@ final class PlataEngineTests: XCTestCase {
         let decodedFromLink = try RecipeShareCodec.decode(from: deepLink)
         XCTAssertEqual(decodedFromLink, payload)
 
-        // 3. Render full 1440x1920 Darkroom Recipe Card with real monochrome print preview and decode its embedded QR via Vision/CoreImage!
+        // 3. Render full 1440x1920 Ag47-R2 Darkroom Recipe Card (NO QR) and decode via Level 1 optical strip!
         let sample = PlataStarterPhoto.create(width: 900, height: 1200)
         let previewPrint: UIImage = {
             if MonochromeEngine.shared.device != nil,
@@ -1550,8 +1550,19 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(Int(cardImg.size.width), 1440)
         XCTAssertEqual(Int(cardImg.size.height), 1920)
 
-        let decodedFromCard = try RecipeShareCodec.decodeFromImage(cardImg)
-        XCTAssertEqual(decodedFromCard, payload, "Embedded QR code on rendered 1440x1920 Recipe Card must decode losslessly")
+        let expectedR2Stock = Ag47R2Codec.stocks.contains(payload.resolvedBaseStock.id) ? payload.resolvedBaseStock.id : "street_400"
+        let decodedCardRes = try XCTUnwrap(RecipeShareCodec.decodeFromImageWithLevel(cardImg))
+        XCTAssertEqual(decodedCardRes.level, .r2OpticalStrip, "1440x1920 R2 card must decode via Level 1 optical strip")
+        XCTAssertEqual(decodedCardRes.payload.v, 2)
+        XCTAssertEqual(decodedCardRes.payload.b, expectedR2Stock)
+        XCTAssertEqual(decodedCardRes.payload.f, payload.f)
+        XCTAssertEqual(decodedCardRes.payload.t, payload.t)
+        XCTAssertEqual(decodedCardRes.payload.c, payload.c)
+        XCTAssertEqual(decodedCardRes.payload.m, payload.m)
+        XCTAssertEqual(decodedCardRes.payload.h, payload.h, accuracy: 0.05)
+        XCTAssertEqual(decodedCardRes.payload.s, payload.s, accuracy: 0.05)
+        XCTAssertEqual(decodedCardRes.payload.g, payload.g, accuracy: 0.05)
+        XCTAssertEqual(decodedCardRes.payload.r, payload.r, accuracy: 0.05)
 
         let compactCard = DarkroomRecipeCardRenderer.renderCard(
             payload: payload,
@@ -1561,12 +1572,17 @@ final class PlataEngineTests: XCTestCase {
         )
         XCTAssertEqual(Int(compactCard.size.width), 720)
         XCTAssertEqual(Int(compactCard.size.height), 960)
-        let decodedFromCompactCard = try RecipeShareCodec.decodeFromImage(compactCard)
-        XCTAssertEqual(
-            decodedFromCompactCard,
-            payload,
-            "Embedded QR code on the 720x960 scaled preview must decode losslessly"
-        )
+        let decodedCompactRes = try XCTUnwrap(RecipeShareCodec.decodeFromImageWithLevel(compactCard))
+        XCTAssertEqual(decodedCompactRes.level, .r2OpticalStrip)
+        XCTAssertEqual(decodedCompactRes.payload.b, expectedR2Stock)
+        XCTAssertEqual(decodedCompactRes.payload.f, payload.f)
+        XCTAssertEqual(decodedCompactRes.payload.h, payload.h, accuracy: 0.05)
+
+        // Legacy R1 QR image MUST remain decodable via Level 3 fallback
+        let legacyQR = try XCTUnwrap(RecipeShareCodec.generateQRCodeImage(for: payload, size: 360))
+        let legacyRes = try XCTUnwrap(RecipeShareCodec.decodeFromImageWithLevel(legacyQR))
+        XCTAssertEqual(legacyRes.level, .r1LegacyQR)
+        XCTAssertEqual(legacyRes.payload, payload)
 
         if let outPath = ProcessInfo.processInfo.environment["PLATA_RECIPE_CARD_OUT"], !outPath.isEmpty {
             if let png = cardImg.pngData() {

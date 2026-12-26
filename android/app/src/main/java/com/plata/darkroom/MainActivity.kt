@@ -635,7 +635,7 @@ private fun PlataAppRoot(
     fun exportCard(payload: PlataRecipePayload, onSaved: ((Boolean) -> Unit)? = null) {
         val sharing = onSaved == null
         val image = currentNegative
-        val signature = "${RecipeShareCodec.encodeShortCode(payload)}|$sourceID:${image?.generationId}"
+        val signature = "${RecipeShareCodec.encodeR2BatchCode(payload)}|${payload.displayTitle()}|$sourceID:${image?.generationId}:${image?.width}x${image?.height}"
         scope.launch {
             val result = cardLock.withLock {
                 if (sharing) {

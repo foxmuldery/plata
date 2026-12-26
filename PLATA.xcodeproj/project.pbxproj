@@ -51,6 +51,7 @@
 		A293486B68F230CB24E76CCB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1F15810032FF7D1461BE7C65 /* Assets.xcassets */; };
 		A3035E145D969024E5CA5F16 /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BE28BC75880E7D4362203CE1 /* StoreKit.framework */; };
 		AA19334097B353075C2DA1A5 /* PlataEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */; };
+		C1A472000000000000000001 /* Ag47R2RecipeCodecTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A472000000000000000002 /* Ag47R2RecipeCodecTests.swift */; };
 		AA60A88BF6BE4C9547D3496F /* Ag47WidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EB5E5E2689E4F2709CA30630 /* Ag47WidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AC4349121B3CFE17167F9135 /* DarkroomPaywallSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 700C0072F451BFC6389E0613 /* DarkroomPaywallSheet.swift */; };
 		B053E4B3CAFC245BBF6E0CB5 /* FilmBoxArtView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE96F663149FD9EFC1EB240D /* FilmBoxArtView.swift */; };
@@ -124,6 +125,7 @@
 		026FCA306162EB0D3B6F7E8E /* PlataL10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlataL10n.swift; sourceTree = "<group>"; };
 		03BFFFA3FCE79565B0789189 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlataEngineTests.swift; sourceTree = "<group>"; };
+		C1A472000000000000000002 /* Ag47R2RecipeCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47R2RecipeCodecTests.swift; sourceTree = "<group>"; };
 		1297CF8E79624009D65D344C /* DiagnosticsAboutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsAboutSheet.swift; sourceTree = "<group>"; };
 		16CB9453627819CFB6958423 /* Plata.storekit */ = {isa = PBXFileReference; path = Plata.storekit; sourceTree = "<group>"; };
 		1BBBB6089100469729250176 /* Ag47EcosystemModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47EcosystemModels.swift; sourceTree = "<group>"; };
@@ -393,6 +395,7 @@
 			isa = PBXGroup;
 			children = (
 				4EBB1F7639F39135CE41991C /* Ag47EcosystemTests.swift */,
+				C1A472000000000000000002 /* Ag47R2RecipeCodecTests.swift */,
 				05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */,
 				6ED172AAA36FE873D79BA081 /* PlataObjCExceptionGuardTests.m */,
 				5B215D30DAA11C4DC9FBA2D0 /* StoreReviewPolicyTests.swift */,
@@ -562,6 +565,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F34590472752AF25F16725A3 /* Ag47EcosystemTests.swift in Sources */,
+				C1A472000000000000000001 /* Ag47R2RecipeCodecTests.swift in Sources */,
 				AA19334097B353075C2DA1A5 /* PlataEngineTests.swift in Sources */,
 				EEE515BA96D8E7F3557F31CA /* PlataObjCExceptionGuardTests.m in Sources */,
 				8BDA71DA341BDE2E4EF09B20 /* StoreReviewPolicyTests.swift in Sources */,
