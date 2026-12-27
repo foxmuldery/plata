@@ -2,6 +2,17 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.52 (Build 95) · 首个官方单轨 `pro` OTA] - 2026-12-28（`a38b138` · Tag `android-v2.9.52-b95` · 官方单轨 OTA + 官网直发）
+
+### 拍立得（即影展片）导出图底栏文字改为贴底对齐，与 App 内预览 1:1 一致，中上部宽白底完整留空供书写
+
+- **拍立得导出底栏贴底留白（`e165d2a`，双端对齐）**
+  - [MonochromeEngine.swift](file:///Users/tusun/Downloads/plata/PLATA/Engine/MonochromeEngine.swift) / [PlataOffscreenExporter.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/gl/PlataOffscreenExporter.kt)：将 `instantPlate` / `INSTANT_PLATE` 离屏导出底栏从原 `0.60 * bottomPad` 改为按实际可见文字行高从底边反推锚定（`bottomMargin = max(20, 0.062 * shortEdge)`，与左/右/上 `0.055` 细白边视觉对称，宽白底中上部约 80%+ 留空供书写留言）；**画廊白卡及其他 6 款装裱样式零改动**。iOS 同步合入 `main` 待下一轮商店发版。
+- **验证门禁与线上产物（首个单轨 `pro` 自动 OTA；`free` 轨已永久停发；商店按 3 天合批节奏本次不发）**
+  - 预发测试：Android 三风味单测 **`516/516 PASS`**（`directDebug` / `directFreeDebug` / `playDebug` 各 `172/172`）、`scripts/test_delivery.py` **`7/7 PASS`**、iOS `build-for-testing` 通过（`TEST BUILD SUCCEEDED`）。
+  - **Android 官方单轨 `v2.9.52 (Build 95)`**（Tag `android-v2.9.52-b95`，GitHub `Latest`，发布耗时 `14m11s`）：`Ag47-Android-v2.9.52-Build95.apk`（`16,536,233 B`，SHA-256 `6e6db44c9b1c7a4675789a745d0d393f34014519bdbd4506487e825b7abeb660`，Manifest `3127708ec6f8` / Sig `5a1d8fdd0048` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b94→b95` = `4,322,473 B`，TOS `HEAD 200` / `Range 206`）。
+  - Fail-Closed 校验：`TOS` 不存在 APK 返回 `HTTP 404`，`CF` 越权路径返回 `HTTP 404`。
+
 ## [Android v2.9.51 (Build 94) · Free 轨落幕自动桥接] - 2026-12-27（`f48e9a5` · Tag `android-v2.9.51-b94` / `android-free-v2.9.51-b94` · 官方 OTA + 官网直发）
 
 ### `directFree` 无缝 1 步自动并入官方 `Pro` 轨（`b95+` 永久停发 `free` 轨），并精简已激活状态下的授权管理页
