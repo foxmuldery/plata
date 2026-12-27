@@ -885,8 +885,28 @@ object PlataOffscreenExporter {
         val hairlineColor = if (isDarkMount) Color.argb(38, 255, 255, 255) else Color.argb(36, 28, 28, 31)
         val crimsonDot = Color.rgb(200, 35, 44)
 
+        val titleSize = maxOf(14f, (shortEdge * 0.018f).roundToInt().toFloat())
+        val metaSize = maxOf(11.5f, (shortEdge * 0.0135f).roundToInt().toFloat())
+        val noteSize = maxOf(15f, (shortEdge * 0.020f).roundToInt().toFloat())
+        val brandSize = maxOf(25f, (shortEdge * 0.037f).roundToInt().toFloat())
+        val showDate = plaque.showFilmInfo && plaque.dateStamp.isNotBlank()
+        val note = plaque.trimmedNote
+        val sh = maxOf(11f, (shortEdge * 0.014f).roundToInt().toFloat())
+
         val plaqueTop = if (isInstantPlate) {
-            photoBottomY + bottomPad * if (plaque.trimmedNote.isEmpty()) 0.60f else 0.44f
+            // Anchor the instant plate footer flush near the bottom edge so the wide upper-middle
+            // chin stays completely open for handwriting/notes (1:1 match with Print Room preview).
+            val bottomMargin = maxOf(20f, shortEdge * 0.062f)
+            var c = titleSize
+            if (plaque.showFilmInfo) c += titleSize * 1.18f
+            var lastB = maxOf(24f, (shortEdge * 0.036f).roundToInt().toFloat())
+            if (showDate || plaque.showTonalSwatches) {
+                lastB = c
+                c += maxOf(metaSize, sh) * 1.45f
+            }
+            if (note.isNotEmpty()) lastB = c
+            if (plaque.showBrandStamp) lastB = maxOf(brandSize, lastB)
+            photoBottomY + maxOf(bottomPad * 0.24f, bottomPad - bottomMargin - lastB)
         } else {
             photoBottomY + bottomPad * 0.24f
         }
@@ -899,9 +919,6 @@ object PlataOffscreenExporter {
             canvas.drawLine(leftX, lineY, rightX, lineY, hairlinePaint)
         }
 
-        val titleSize = maxOf(14f, (shortEdge * 0.018f).roundToInt().toFloat())
-        val metaSize = maxOf(11.5f, (shortEdge * 0.0135f).roundToInt().toFloat())
-        val noteSize = maxOf(15f, (shortEdge * 0.020f).roundToInt().toFloat())
         var cursorY = plaqueTop + titleSize
 
         if (plaque.showFilmInfo) {
@@ -919,11 +936,9 @@ object PlataOffscreenExporter {
 
         var lastBaselineY = plaqueTop + maxOf(24f, (shortEdge * 0.036f).roundToInt().toFloat())
         // Row 2 Left: Clean DateStamp + 7-Step Silver-Gelatin Tonal Swatches paired side-by-side
-        val showDate = plaque.showFilmInfo && plaque.dateStamp.isNotBlank()
         if (showDate || plaque.showTonalSwatches) {
             lastBaselineY = cursorY
             var xCursor = leftX
-            val sh = maxOf(11f, (shortEdge * 0.014f).roundToInt().toFloat())
             val rowTop = cursorY - metaSize * 0.85f
             if (showDate) {
                 val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -955,7 +970,6 @@ object PlataOffscreenExporter {
             cursorY += maxOf(metaSize, sh) * 1.45f
         }
 
-        val note = plaque.trimmedNote
         if (note.isNotEmpty()) {
             val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = inkPrimary
@@ -968,7 +982,6 @@ object PlataOffscreenExporter {
 
         // Right column: Tight Swiss-German geometric sans Ag47 Archival Signature flush-bottom-aligned with balance line!
         if (plaque.showBrandStamp) {
-            val brandSize = maxOf(25f, (shortEdge * 0.037f).roundToInt().toFloat())
             val brandText = "Ag47"
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = inkPrimary

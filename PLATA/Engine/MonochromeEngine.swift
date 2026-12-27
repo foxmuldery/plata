@@ -1881,9 +1881,28 @@ final class MonochromeEngine: @unchecked Sendable {
 
         let leftX = photoRect.minX
         let rightX = photoRect.maxX
-        let plaqueTop = isInstantPlate
-            ? (photoRect.maxY + bottomPad * (plaque.trimmedNote.isEmpty ? 0.60 : 0.44))
-            : (photoRect.maxY + bottomPad * 0.24)
+        let titleFontSize = max(14.0, (shortEdge * 0.018).rounded())
+        let metaFontSize = max(11.5, (shortEdge * 0.0135).rounded())
+        let noteFontSize = max(15.0, (shortEdge * 0.020).rounded())
+        let showDate = plaque.showFilmInfo && !plaque.dateStamp.isEmpty
+        let note = plaque.trimmedNote
+        let rowH = max(metaFontSize * 1.2, max(12.0, (shortEdge * 0.015).rounded()))
+        let brandSize = max(25.0, (shortEdge * 0.037).rounded())
+
+        let plaqueTop: CGFloat = {
+            guard isInstantPlate else {
+                return photoRect.maxY + bottomPad * 0.24
+            }
+            // Anchor the instant plate footer flush near the bottom edge so the wide upper-middle
+            // chin stays completely open for handwriting/notes (1:1 match with Print Room preview).
+            let bottomMargin = max(20.0, shortEdge * 0.062)
+            let titleStep = plaque.showFilmInfo ? (titleFontSize * 1.38) : 0
+            let metaStep = (showDate || plaque.showTonalSwatches) ? rowH : 0
+            let noteGap = (!note.isEmpty && (showDate || plaque.showTonalSwatches)) ? max(8.0, shortEdge * 0.010) : 0
+            let noteStep = !note.isEmpty ? (noteGap + noteFontSize * 1.15) : 0
+            let clusterH = max(titleStep + metaStep + noteStep, plaque.showBrandStamp ? brandSize : 0)
+            return photoRect.maxY + max(bottomPad * 0.24, bottomPad - bottomMargin - clusterH)
+        }()
         let availableW = photoRect.width
 
         // Subtle Swiss gallery hairline divider (omitted on Polaroid instant plate for authentic open chin!)
@@ -1893,10 +1912,6 @@ final class MonochromeEngine: @unchecked Sendable {
             cg.fill(CGRect(x: leftX, y: plaqueTop - max(10, shortEdge * 0.012), width: availableW, height: max(1.0, shortEdge * 0.0009)))
             cg.restoreGState()
         }
-
-        let titleFontSize = max(14.0, (shortEdge * 0.018).rounded())
-        let metaFontSize = max(11.5, (shortEdge * 0.0135).rounded())
-        let noteFontSize = max(15.0, (shortEdge * 0.020).rounded())
 
         let leftColMaxW = availableW * 0.72
         var cursorY = plaqueTop
@@ -1918,10 +1933,8 @@ final class MonochromeEngine: @unchecked Sendable {
         }
 
         // Row 2 Left: Clean DateStamp + 7-Step Silver-Gelatin Tonal Swatch Strip side-by-side
-        let showDate = plaque.showFilmInfo && !plaque.dateStamp.isEmpty
         if showDate || plaque.showTonalSwatches {
             var xCursor = leftX
-            let rowH = max(metaFontSize * 1.2, max(12.0, (shortEdge * 0.015).rounded()))
             if showDate {
                 let dateAttrs: [NSAttributedString.Key: Any] = [
                     .font: UIFont.monospacedSystemFont(ofSize: metaFontSize, weight: .regular),
@@ -1960,7 +1973,6 @@ final class MonochromeEngine: @unchecked Sendable {
             cursorY += rowH + max(8.0, shortEdge * 0.010)
         }
 
-        let note = plaque.trimmedNote
         if !note.isEmpty {
             let noteStyle = NSMutableParagraphStyle()
             noteStyle.lineBreakMode = .byTruncatingTail
@@ -1979,7 +1991,6 @@ final class MonochromeEngine: @unchecked Sendable {
 
         // Right column: Tight Swiss-German geometric sans Ag47 Archival Signature flush-bottom-aligned with balance line!
         if plaque.showBrandStamp {
-            let brandSize = max(25.0, (shortEdge * 0.037).rounded())
             let brandFont = UIFont.systemFont(ofSize: brandSize, weight: .bold)
             let brandText = "Ag47"
             let brandAttrs: [NSAttributedString.Key: Any] = [
