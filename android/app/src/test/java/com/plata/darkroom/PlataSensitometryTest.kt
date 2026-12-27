@@ -484,8 +484,8 @@ class PlataSensitometryTest {
             "direct-free" -> {
                 assertTrue(BuildConfig.ENABLE_LICENSE_CODE)
                 assertTrue(BuildConfig.ENABLE_SELF_UPDATER)
-                assertFalse(BuildConfig.PAYWALL_ENABLED) // Legacy free beta track
-                assertEquals("free", BuildConfig.OTA_TRACK)
+                assertTrue(BuildConfig.PAYWALL_ENABLED) // v2.9.51 (b94) merged into official Pro edition
+                assertEquals("pro", BuildConfig.OTA_TRACK)
             }
             "play" -> {
                 assertFalse(BuildConfig.ENABLE_LICENSE_CODE)

@@ -13,8 +13,8 @@ android {
         applicationId = "com.plata.darkroom"
         minSdk = 26
         targetSdk = 36
-        versionCode = 93
-        versionName = "2.9.50"
+        versionCode = 94
+        versionName = "2.9.51"
 
         val otaPubKeyB64 = (System.getenv("AG47_OTA_PUBKEY_B64") ?: "").replace("\"", "").trim()
         buildConfigField("String", "OTA_MANIFEST_PUBKEY_B64", "\"$otaPubKeyB64\"")
@@ -42,11 +42,13 @@ android {
         }
         create("directFree") {
             dimension = "distribution"
-            buildConfigField("boolean", "PAYWALL_ENABLED", "false")
+            // v2.9.51 (b94) final bridge release: upgrades legacy directFree installs
+            // seamlessly into official Pro behavior (paywall enforced + pro OTA track).
+            buildConfigField("boolean", "PAYWALL_ENABLED", "true")
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")
             buildConfigField("boolean", "ENABLE_LICENSE_CODE", "true")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"direct-free\"")
-            buildConfigField("String", "OTA_TRACK", "\"free\"")
+            buildConfigField("String", "OTA_TRACK", "\"pro\"")
         }
         create("play") {
             dimension = "distribution"

@@ -869,7 +869,7 @@ class Ag47LicenseTest {
                 assertTrue(com.plata.darkroom.BuildConfig.ENABLE_LICENSE_CODE)
             }
             "direct-free" -> {
-                assertFalse(com.plata.darkroom.BuildConfig.PAYWALL_ENABLED)
+                assertTrue(com.plata.darkroom.BuildConfig.PAYWALL_ENABLED)
                 assertTrue(com.plata.darkroom.BuildConfig.ENABLE_LICENSE_CODE)
             }
             "play" -> {

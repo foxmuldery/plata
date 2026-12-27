@@ -99,6 +99,7 @@ fun Ag47LicenseActivationSheet(
     var showContactSupportHint by remember { mutableStateOf(false) }
     var deviceFullState by remember { mutableStateOf<ActivateResult.DeviceFull?>(null) }
     var unbindingFpHash by remember { mutableStateOf<String?>(null) }
+    var showRedeemPanelsWhenLicensed by remember { mutableStateOf(false) }
 
     val offlineParse: OfflineRescueParseResult = remember(rawInput) {
         if (rawInput.isBlank()) OfflineRescueParseResult.NotOfflineToken
@@ -116,6 +117,7 @@ fun Ag47LicenseActivationSheet(
                 val updated = licenseManager.evaluateOffline()
                 snapshot = updated
                 deviceFullState = null
+                showRedeemPanelsWhenLicensed = false
                 errorMessage = null
                 showContactSupportHint = false
                 statusMessage = t("Ag47+ 激活成功")
@@ -202,6 +204,7 @@ fun Ag47LicenseActivationSheet(
         ) {
             // 1. Active Offline License Plaque (if already verified)
             val activePayload = snapshot.payload
+            val showSecondaryPanels = !snapshot.isLicensed || activePayload == null || showRedeemPanelsWhenLicensed || deviceFullState != null
             if (snapshot.isLicensed && activePayload != null) {
                 Column(
                     modifier = Modifier
@@ -260,44 +263,65 @@ fun Ag47LicenseActivationSheet(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        if (!snapshot.canonicalCode.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.width(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(modifier = Modifier.width(2.dp))
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(Color.White.copy(alpha = 0.08f))
-                                    .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
-                                    .clickable(enabled = !isBusy) {
+                                    .border(0.6.dp, LicenseGold.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                    .clickable {
                                         audio.playFilterClick()
-                                        isBusy = true
-                                        errorMessage = null
-                                        statusMessage = t("正在刷新授权状态…")
-                                        scope.launch {
-                                            val ok = licenseManager.silentRenewIfNeeded(force = true)
-                                            val updated = licenseManager.evaluateOffline()
-                                            snapshot = updated
-                                            isBusy = false
-                                            if (ok && updated.isLicensed) {
-                                                statusMessage = t("授权状态已刷新")
-                                                onLicenseChanged(updated, t("授权已刷新"), false)
-                                            } else if (!updated.isLicensed) {
-                                                statusMessage = null
-                                                errorMessage = updated.errorReason ?: t("授权已失效或被封禁，请重新激活")
-                                                onLicenseChanged(updated, null, false)
-                                            } else {
-                                                statusMessage = null
-                                                errorMessage = t("当前网络不可用，现有授权仍可正常使用")
-                                            }
-                                        }
+                                        clipboard.setText(AnnotatedString(deviceCode8))
+                                        statusMessage = t("已复制本机 8 位设备码：$deviceCode8")
                                     }
                                     .padding(horizontal = 9.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = tr("刷新状态"),
-                                    color = Color.White,
+                                    text = tr("复制设备码"),
+                                    color = LicenseGold,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
+                            }
+                            if (!snapshot.canonicalCode.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                                        .clickable(enabled = !isBusy) {
+                                            audio.playFilterClick()
+                                            isBusy = true
+                                            errorMessage = null
+                                            statusMessage = t("正在刷新授权状态…")
+                                            scope.launch {
+                                                val ok = licenseManager.silentRenewIfNeeded(force = true)
+                                                val updated = licenseManager.evaluateOffline()
+                                                snapshot = updated
+                                                isBusy = false
+                                                if (ok && updated.isLicensed) {
+                                                    statusMessage = t("授权状态已刷新")
+                                                    onLicenseChanged(updated, t("授权已刷新"), false)
+                                                } else if (!updated.isLicensed) {
+                                                    statusMessage = null
+                                                    errorMessage = updated.errorReason ?: t("授权已失效或被封禁，请重新激活")
+                                                    onLicenseChanged(updated, null, false)
+                                                } else {
+                                                    statusMessage = null
+                                                    errorMessage = t("当前网络不可用，现有授权仍可正常使用")
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = tr("刷新状态"),
+                                        color = Color.White,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                     }
@@ -328,7 +352,8 @@ fun Ag47LicenseActivationSheet(
                 }
             }
 
-            // 2. Paste / Input Activation Code Box
+            // 2. Paste / Input Activation Code Box (hidden by default when already licensed)
+            if (showSecondaryPanels) {
             ActivationCodePanel {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -626,6 +651,7 @@ fun Ag47LicenseActivationSheet(
                     }
                 }
             }
+            } // end if (showSecondaryPanels) for ActivationCodePanel
 
             // 3. Status / Error / 403 & 429 Support Banner
             if (!statusMessage.isNullOrBlank()) {
@@ -802,7 +828,8 @@ fun Ag47LicenseActivationSheet(
                 }
             }
 
-            // 5. Dedicated 8-Char Device Rescue Code Plaque & Offline Verification Footer
+            // 5. Dedicated 8-Char Device Rescue Code Plaque & Offline Verification Footer (hidden by default when already licensed)
+            if (showSecondaryPanels) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -864,6 +891,27 @@ fun Ag47LicenseActivationSheet(
                     fontSize = 10.2.sp,
                     lineHeight = 15.sp
                 )
+            }
+            } else {
+                // Subtle on-demand toggle to reveal activation/rescue panels for switching or renewing a license
+                val toggleLabel = if (activePayload.expiresAt != null) tr("续费 / 更换激活码") else tr("更换激活码")
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = toggleLabel,
+                        color = PlataColors.TextMuted.copy(alpha = 0.72f),
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = !isBusy) {
+                                audio.playFilterClick()
+                                showRedeemPanelsWhenLicensed = true
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
     }
