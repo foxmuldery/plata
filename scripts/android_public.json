@@ -1,13 +1,13 @@
 {
-  "tag_name": "android-v2.9.50-b93",
+  "tag_name": "android-v2.9.51-b94",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-12-26T16:16:18Z",
+  "published_at": "2026-12-27T00:57:41Z",
   "assets": [
     {
-      "name": "Ag47-Android-v2.9.50-Build93.apk",
-      "size": 16519405,
-      "digest": "sha256:1f6ca8a2374c505682550ec8543fd1acafe604dfefaa514284fd44494714fff3"
+      "name": "Ag47-Android-v2.9.51-Build94.apk",
+      "size": 16536233,
+      "digest": "sha256:99119a1e4a9d2a6304ee40a19f72340ba189abcbc53d95acbb6d5596aaec9229"
     }
   ]
 }

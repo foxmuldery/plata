@@ -2,6 +2,22 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.51 (Build 94) · Free 轨落幕自动桥接] - 2026-12-27（`f48e9a5` · Tag `android-v2.9.51-b94` / `android-free-v2.9.51-b94` · 官方 OTA + 官网直发）
+
+### `directFree` 无缝 1 步自动并入官方 `Pro` 轨（`b95+` 永久停发 `free` 轨），并精简已激活状态下的授权管理页
+
+- **`directFree` → 官方 `Pro` 自动桥接合并（`f48e9a5`）**
+  - [build.gradle.kts](file:///Users/tusun/Downloads/plata/android/app/build.gradle.kts)：`directFree` 风味切换为 `PAYWALL_ENABLED = true`、`OTA_TRACK = "pro"`（同包名 `com.plata.darkroom`、同签名证书 `b2dd4da3...`）。老 `directFree`（`<= b93`）用户通过内置 `latest.json` OTA 一键升级到 `b94` 后自动转为官方正式版（照片、设置与已有授权全保留，后续自动连接 `pro/latest.json`；未激活设备升级后正常弹出官方授权入口）。
+  - 自 `v2.9.52 (b95)` 起每日 `00:00 CST` 自动发版 Cron 永久切换为**单轨 `pro`**，不再构建或发布 `--track free`。
+  - 同步更新 [PlataSensitometryTest.kt](file:///Users/tusun/Downloads/plata/android/app/src/test/java/com/plata/darkroom/PlataSensitometryTest.kt) 与 [Ag47LicenseTest.kt](file:///Users/tusun/Downloads/plata/android/app/src/test/java/com/plata/darkroom/license/Ag47LicenseTest.kt) 中 `direct-free` 断言。
+- **已激活授权页精简（`f48e9a5`，19 语种）**
+  - [Ag47LicenseActivationSheet.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/components/Ag47LicenseActivationSheet.kt)：已激活状态下默认仅展示绿色状态卡（在「刷新状态」旁新增紧凑「复制设备码」按钮），隐藏冗余的输入框卡片与底部设备码大卡片；底部保留低调居中「更换激活码」/「续费 / 更换激活码」按需展开入口（激活成功后自动收起）。双端 `plata_l10n_9lang.json` 同步补齐 19 语种词条。
+- **验证门禁与线上产物（商店按 3 天合批节奏本次不发 Play / App Store）**
+  - 预发测试：Android 三风味单测 **`516/516 PASS`**（`directDebug` / `directFreeDebug` / `playDebug` 各 `172/172`）、`scripts/test_delivery.py` **`7/7 PASS`**、双端 `plata_l10n_9lang.json` 校验通过（iOS `987` / Android `991`）。
+  - **Android 官方正式轨 `v2.9.51 (Build 94)`**（Tag `android-v2.9.51-b94`，GitHub `Latest`）：`Ag47-Android-v2.9.51-Build94.apk`（`16,536,233 B`，SHA-256 `99119a1e4a9d2a6304ee40a19f72340ba189abcbc53d95acbb6d5596aaec9229`，Manifest `50dde77bfcbf` / Sig `d2a88282dd90` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b93→b94` = `4,664,185 B`，TOS `HEAD 200` / `Range 206`）。
+  - **Android Free 落幕桥接轨 `v2.9.51 (Build 94)`**（Tag `android-free-v2.9.51-b94`，`--latest=false`，**最后一版**）：`Ag47-Android-free-v2.9.51-Build94.apk`（`16,536,233 B`，SHA-256 `62c71e95354b73b23f05b6f5f6a953ac1acc60f604da2264095fcdf1d34ef598`，Manifest `57ab648a3ae9` / Sig `16c3841ba9b2` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b93→b94` = `4,664,044 B`，TOS `HEAD 200` / `Range 206`）。
+  - Fail-Closed 校验：`TOS` 不存在 APK 返回 `HTTP 404`，`CF` 越权路径返回 `HTTP 404`。
+
 ## [Android v2.9.50 (Build 93)] - 2026-12-27（`e79db39` · Tag `android-v2.9.50-b93` / `android-free-v2.9.50-b93` · 官方 OTA + 官网直发）
 
 ### 全部机械震动反馈整体增强一档（含 Android 原语强度与降级预设、iOS CoreHaptics 波形同步升档，保留慢门防抖保护）
