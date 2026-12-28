@@ -48,6 +48,8 @@ class PrintExportIdempotencyCache<T> {
         private set
     var savedToGallery: Boolean = false
         private set
+    private var shareOnlySignature: String? = null
+    private var shareOnlyArtifact: T? = null
 
     fun reusableForShare(
         currentSignature: String,
@@ -55,6 +57,15 @@ class PrintExportIdempotencyCache<T> {
     ): T? {
         if (!savedToGallery || signature != currentSignature) return null
         val cached = artifact ?: return null
+        return if (isArtifactValid(cached)) cached else null
+    }
+
+    fun reusableShareOnly(
+        currentSignature: String,
+        isArtifactValid: (T) -> Boolean = { true }
+    ): T? {
+        if (shareOnlySignature != currentSignature) return null
+        val cached = shareOnlyArtifact ?: return null
         return if (isArtifactValid(cached)) cached else null
     }
 
@@ -68,9 +79,16 @@ class PrintExportIdempotencyCache<T> {
         savedToGallery = didSaveToGallery
     }
 
+    fun recordShareOnly(newSignature: String, newArtifact: T) {
+        shareOnlySignature = newSignature
+        shareOnlyArtifact = newArtifact
+    }
+
     fun invalidate() {
         signature = null
         artifact = null
         savedToGallery = false
+        shareOnlySignature = null
+        shareOnlyArtifact = null
     }
 }

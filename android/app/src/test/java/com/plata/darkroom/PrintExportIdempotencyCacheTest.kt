@@ -151,4 +151,23 @@ class PrintExportIdempotencyCacheTest {
         assertNull(cache.reusableForShare(sig))
         assertTrue(cache.shouldSaveToGallery(sig))
     }
+
+    @Test
+    fun optionA_shareOnlyArchive2KReusesWithoutClobberingSavedFullArchive() {
+        val cache = PrintExportIdempotencyCache<String>()
+        val sigFull = "neg-001|ARCHIVE_FULL"
+        val sigShare2k = "neg-001|MOMENTS_2K"
+
+        cache.recordExport(sigFull, "full.jpg", didSaveToGallery = true)
+        cache.recordShareOnly(sigShare2k, "share_2k.jpg")
+
+        assertEquals("share_2k.jpg", cache.reusableShareOnly(sigShare2k))
+        assertEquals("full.jpg", cache.reusableForShare(sigFull))
+        assertNull(cache.reusableShareOnly(sigFull))
+        assertNull(cache.reusableForShare(sigShare2k))
+
+        cache.invalidate()
+        assertNull(cache.reusableShareOnly(sigShare2k))
+        assertNull(cache.reusableForShare(sigFull))
+    }
 }

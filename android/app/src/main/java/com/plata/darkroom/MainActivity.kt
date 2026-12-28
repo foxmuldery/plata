@@ -3385,8 +3385,13 @@ private fun PlataAppRoot(
                     )
 
                     if (isExposing || isPreparingShare) return
-                    val cached = printExportCache.reusableForShare(currentSignature) {
+                    val fileValid: (com.plata.darkroom.gl.PrintExportResult) -> Boolean = {
                         File(File(context.cacheDir, "prints"), it.fileName).length() > 0L
+                    }
+                    val cached = if (autoCompressedShareOnly) {
+                        printExportCache.reusableShareOnly(currentSignature, fileValid)
+                    } else {
+                        printExportCache.reusableForShare(currentSignature, fileValid)
                     }
                     val effectiveDualCard = dualCardExportEnabled && hasProAccess
                     val cardSignature = currentSignature + selectedRecipe.displayNameZh
@@ -3478,7 +3483,11 @@ private fun PlataAppRoot(
                         if (result != null) {
                             val (printRes, cardOk, srcDims) = result
                             val didSavePrint = (printRes.galleryUri != null)
-                            printExportCache.recordExport(currentSignature, printRes, didSaveToGallery = didSavePrint)
+                            if (autoCompressedShareOnly && !didSavePrint) {
+                                printExportCache.recordShareOnly(currentSignature, printRes)
+                            } else {
+                                printExportCache.recordExport(currentSignature, printRes, didSaveToGallery = didSavePrint)
+                            }
                             diagnostics.recordExportTelemetry(
                                 route = if (sharing) "PRINT_SHARE" else "PRINT_SAVE",
                                 preset = snapshotPreset.name,

@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -822,13 +823,13 @@ internal fun PrintRoomScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            SprocketCol(leading = true, stripHeight = photoH, bandWidth = bandSize)
+                            SprocketCol(leading = true, stockCode = params.baseRecipeName, stripHeight = photoH, bandWidth = bandSize)
                             CroppedPhotoViewport(
                                 Modifier
                                     .size(width = photoW, height = photoH)
                                     .border(0.6.dp, Color.White.copy(alpha = 0.10f))
                             )
-                            SprocketCol(leading = false, stripHeight = photoH, bandWidth = bandSize)
+                            SprocketCol(leading = false, stockCode = params.baseRecipeName, stripHeight = photoH, bandWidth = bandSize)
                         }
                     }
                 }
@@ -2322,6 +2323,7 @@ internal fun PrintRoomScreen(
 @Composable
 private fun SprocketCol(
     leading: Boolean,
+    stockCode: String,
     stripHeight: androidx.compose.ui.unit.Dp,
     bandWidth: androidx.compose.ui.unit.Dp = 22.dp
 ) {
@@ -2341,7 +2343,8 @@ private fun SprocketCol(
         val count = maxOf(3, kotlin.math.floor(((usableH - holeH) / pitch).toDouble()).toInt() + 1)
         val spanH = (count - 1) * pitch + holeH
         val startY = (size.height - spanH) * 0.5f
-        val x = (size.width - holeW) * 0.5f
+        val cx = if (leading) size.width * 0.42f else size.width * 0.58f
+        val x = cx - holeW * 0.5f
         val r = (2f * s).dp.toPx()
         for (i in 0 until count) {
             val y = startY + i * pitch
@@ -2359,6 +2362,29 @@ private fun SprocketCol(
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = (0.6f * s).coerceAtLeast(0.4f).dp.toPx())
             )
         }
+        val label = if (leading) "Ag47 $stockCode · 14A ▸" else "13A      14      14A"
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(224, 214, 152, 62)
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.08f
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = (4.8f * s).coerceAtLeast(3.2f).sp.toPx()
+        }
+        val measured = paint.measureText(label)
+        if (measured > usableH && measured > 0f) {
+            paint.textSize *= (usableH / measured)
+        }
+        val native = drawContext.canvas.nativeCanvas
+        native.save()
+        if (leading) {
+            native.translate(size.width - paint.textSize * 0.35f, size.height * 0.5f)
+            native.rotate(-90f)
+        } else {
+            native.translate(paint.textSize * 1.05f, size.height * 0.5f)
+            native.rotate(90f)
+        }
+        native.drawText(label, 0f, 0f, paint)
+        native.restore()
     }
 }
 
