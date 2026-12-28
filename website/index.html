@@ -1717,11 +1717,7 @@
     "operatingSystem": "iOS 17.0+, Android 8.0+",
     "description": "On-device offline 81-band spectral monochrome film camera and standalone mechanical darkroom for iOS and Android. Avoids smartphone over-sharpening with 8 B&W emulsions, 7 optical filters, and Ag47-R2 QR-free optical-bar recipe cards (legacy QR import compatible). One-time buyout, zero subscriptions, zero ads, photos never uploaded.",
     "url": "https://ag47.foxlaoy.com/",
-    "offers": [
-      { "@type": "Offer", "name": "Ag47 Free (3 Emulsions, 4 Filters, Watermark-Free)", "price": "0", "priceCurrency": "USD" },
-      { "@type": "Offer", "name": "Ag47+ Android Direct Early Bird (One-Time Buyout)", "price": "9.99", "priceCurrency": "USD" },
-      { "@type": "Offer", "name": "Ag47+ App Store / Standard (One-Time Buyout)", "price": "14.99", "priceCurrency": "USD" }
-    ],
+    "isAccessibleForFree": true,
     "publisher": { "@type": "Organization", "name": "FOXLAOY LABS", "url": "https://apps.foxlaoy.com/" }
   }
   </script>
@@ -1743,7 +1739,7 @@
         "name": "Is Ag47 a subscription app, and does the free tier add watermarks?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Zero subscriptions. 3 emulsions, 4 optical filters, and full-frame or gallery-border exports are permanently free with zero watermarks, plus 5 free trial prints on advanced stocks. Ag47+ is a one-time buyout ($14.99 / ¥2,200 / ¥68 on App Store; $9.99 early-bird on Android Direct edition)."
+          "text": "Try the camera and darkroom for free. Full-frame exports and the white gallery mat are watermark-free. Ag47+ is a one-time purchase with no subscription. See the store or checkout for the current price."
         }
       },
       {
@@ -2250,7 +2246,7 @@
             </div>
             <div class="pledge-row">
               <div class="pledge-key" data-i18n="r3_k">Ag47+ 买断</div>
-              <p class="pledge-val tnum" data-i18n="r3_v">App Store 标准买断价 $14.99（日本 ¥2,200 / 国区 ¥68）；Android 直装版早鸟 $9.99（常规 $14.99）。一次买断，彻底零订阅，终身解锁全部 8 卷胶片、7 枚滤镜、无限暗房、个人署名与 M1–M3。</p>
+              <p class="pledge-val tnum" data-i18n="r3_v">一次买断，无需订阅。解锁全部胶片和模拟滤镜、无限暗房、个人署名、配方卡分享和全部记忆档。</p>
             </div>
             <div class="pledge-row">
               <div class="pledge-key" data-i18n="r4_k">纯离线承诺</div>
@@ -2314,7 +2310,7 @@
         </div>
         <button id="dlClose" class="modal-close" type="button" data-i18n="close">关闭</button>
       </div>
-      <p class="dl-copy" data-i18n="dl_copy">成像与暗房 100% 离线，照片永不上传；零广告、零订阅。前 3 卷胶片与 4 枚光学滤镜永久免费；Ag47+ 买断：App Store $14.99 / ¥2,200 / ¥68，Android 直装早鸟 $9.99。</p>
+      <p class="dl-copy" data-i18n="dl_copy">免费体验拍摄与暗房。Ag47+ 可一次买断，实际价格以商店或结账页显示为准。</p>
       <div class="dl-list">
         <div class="dl-item">
           <div>
@@ -2346,7 +2342,7 @@
         <div id="buySectionLabel" class="buy-title">Android 直购版 Ag47+ 永久买断</div>
         <p id="buySectionHint" class="buy-hint">一次付款，彻底零订阅。支持最多 2 台 Android 设备并可自助换绑；14 天无理由退款保障。</p>
         <div class="buy-actions">
-          <button id="buyCheckoutBtn" class="buy-btn buy-btn--ink tnum" type="button">Android 直装早鸟 · $9.99</button>
+          <button id="buyCheckoutBtn" class="buy-btn buy-btn--ink tnum" type="button">前往结账 · 买断 Ag47+</button>
         </div>
         <div class="buy-subrow">
           <button id="buyRedeemToggle" class="buy-text-btn" type="button">已付款？订单号 / 邮箱领码</button>
@@ -2624,7 +2620,7 @@
         let nextCopy = localeFiles.get(next);
         if (!nextCopy) {
           try {
-            const response = await fetch(`locales/${next}.json?v=9`);
+            const response = await fetch(`locales/${next}.json?v=10`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             nextCopy = await response.json();
             localeFiles.set(next, nextCopy);
