@@ -30,7 +30,7 @@ struct RecipeShareSheet: View {
     @State private var writingCard: (token: UInt64, signature: String, image: UIImage)?
     @State private var renderingExport: (token: UInt64, signature: String)? = nil
     @State private var exportSequence: UInt64 = 0
-    @State private var exportTask: Task<Void, Never>? = nil
+    @State private var exportTask: (token: UInt64, task: Task<Void, Never>)? = nil
     @State private var cardExportCache = PrintExportIdempotencyCache<UIImage>()
 
     init(
@@ -212,10 +212,12 @@ struct RecipeShareSheet: View {
             }
             .task(id: currentCardSignature) {
                 let signature = currentCardSignature
-                if let active = renderingExport, active.signature != signature {
-                    exportTask?.cancel()
+                let mismatchRendering = renderingExport.map { $0.signature != signature } ?? false
+                let mismatchWriting = writingCard.map { $0.signature != signature } ?? false
+                if mismatchRendering || mismatchWriting {
+                    exportTask?.task.cancel()
                     exportTask = nil
-                    renderingExport = nil
+                    if mismatchRendering { renderingExport = nil }
                 }
                 toastTask?.cancel()
                 toastMessage = nil
@@ -224,7 +226,7 @@ struct RecipeShareSheet: View {
             .onDisappear {
                 toastTask?.cancel()
                 toastTask = nil
-                exportTask?.cancel()
+                exportTask?.task.cancel()
                 exportTask = nil
                 renderingExport = nil
             }
@@ -290,11 +292,13 @@ struct RecipeShareSheet: View {
         exportSequence &+= 1
         let token = exportSequence
         renderingExport = (token, sig)
-        exportTask?.cancel()
-        exportTask = Task { @MainActor in
+        exportTask?.task.cancel()
+        exportTask = (token, Task { @MainActor in
             defer {
                 if renderingExport?.token == token {
                     renderingExport = nil
+                }
+                if exportTask?.token == token {
                     exportTask = nil
                 }
                 if writingCard?.token == token { writingCard = nil }
@@ -306,23 +310,24 @@ struct RecipeShareSheet: View {
             guard !Task.isCancelled, renderingExport?.token == token, currentCardSignature == sig else { return }
 
             renderingExport = nil
-            exportTask = nil
             writingCard = (token, sig, card)
             if sharing { shareItem = ShareableImage(image: card) }
             do {
                 try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
                 cardExportCache.recordExport(signature: sig, artifact: card, savedToGallery: true)
+                guard !Task.isCancelled else { return }
                 if !sharing {
                     HapticEngine.shared.darkroomExposeComplete()
                     SoundEngine.shared.playDarkroomComplete()
                 }
                 showToast(sharing ? l10n.tr("成片已同步保存至相册") : l10n.tr("暗房配方卡已保存至相册（可配成片发双图流）"))
             } catch {
+                if error is CancellationError || Task.isCancelled { return }
                 LaunchDiagnosticsLogger.shared.log(category: "RecipeShare", level: .warning, "Card save failed: \(error.localizedDescription)")
                 showToast(error is MonochromeEngine.PhotoWriteFailure
                     ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("配方卡保存失败，请重试"))
             }
-        }
+        })
     }
 
     private func showToast(_ msg: String) {

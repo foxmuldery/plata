@@ -1360,12 +1360,14 @@ final class MonochromeEngine: @unchecked Sendable {
     }
 
     private func writePrint(_ image: UIImage, metadata: PrintExportMetadata) async throws {
+        try Task.checkCancellation()
         let filename = "Ag47_\(metadata.stockCode.replacingOccurrences(of: " ", with: "_")).jpg"
         let jpegData: Data? = await Task.detached(priority: .utility) { [self] in
             autoreleasepool {
                 self.encodeColorManagedSRGBJPEG(image, quality: metadata.preset.jpegQuality, metadata: metadata)
             }
         }.value
+        try Task.checkCancellation()
         if let jpegData, !jpegData.isEmpty {
             // Save the silver-gelatin sRGB print immediately (avoids PhotoKit PHPhotosErrorDomain 3300
             // rejected paired .alternatePhoto mutations that waste ~650ms on aspect-cropped prints).
