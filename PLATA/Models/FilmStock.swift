@@ -254,6 +254,33 @@ enum EaselFormat: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    /// Selects the closest standard easel aspect ratio to a loaded image's natural dimensions.
+    static func closestToDimensions(width: CGFloat, height: CGFloat) -> EaselFormat {
+        guard width > 0, height > 0 else { return .threeFour }
+        let src = Double(width / height)
+        return Self.allCases.min(by: {
+            abs(log(src / Double($0.ratio))) < abs(log(src / Double($1.ratio)))
+        }) ?? .threeFour
+    }
+
+    /// Aligns portrait/landscape pair (`3:4 <-> 4:3`, `2:3 <-> 3:2`) to match a loaded negative's natural orientation.
+    func orientedForDimensions(width: CGFloat, height: CGFloat) -> EaselFormat {
+        if width > height {
+            switch self {
+            case .threeFour: return .fourThree
+            case .twoThree:  return .threeTwo
+            default:         return self
+            }
+        } else if height > width {
+            switch self {
+            case .fourThree: return .threeFour
+            case .threeTwo:  return .twoThree
+            default:         return self
+            }
+        }
+        return self
+    }
+
     /// Cycles formats cleanly without repeating equivalent landscape labels in landscape UI.
     /// Stores canonical portrait-paired bases (`.threeFour`, `.twoThree`, `.square`, `.cinemaWide`)
     /// so `orientedForLandscape(true)` shows `4:3`/`3:2` in landscape and automatically returns to
@@ -1638,6 +1665,7 @@ final class OpticalPreferences: ObservableObject {
     private let printShowSwatchesKey = "ag47_print_show_swatches_v1"
     private let printShowBrandStampKey = "ag47_print_show_brand_stamp_v1"
     private let printArtistNoteKey = "ag47_print_artist_note_v1"
+    private let printShowArtistNoteKey = "ag47_print_show_artist_note_v1"
     private let cameraFormatKey = "ag47_camera_format_v1"
     private let cameraMeterOverlayKey = "ag47_camera_meter_overlay_v1"
     private let cameraOpticalFilterKey = "ag47_camera_optical_filter_v1"
@@ -1773,6 +1801,12 @@ final class OpticalPreferences: ObservableObject {
         }
     }
 
+    @Published var printShowArtistNote: Bool {
+        didSet {
+            UserDefaults.standard.set(printShowArtistNote, forKey: printShowArtistNoteKey)
+        }
+    }
+
     /// Persistent camera viewfinder aspect format (3:4 / 2:3 / 1:1 / 16:9).
     @Published var cameraFormat: EaselFormat {
         didSet {
@@ -1893,7 +1927,13 @@ final class OpticalPreferences: ObservableObject {
         } else {
             self.printShowBrandStamp = UserDefaults.standard.bool(forKey: printShowBrandStampKey)
         }
-        self.printArtistNote = UserDefaults.standard.string(forKey: printArtistNoteKey) ?? ""
+        let savedArtistNote = UserDefaults.standard.string(forKey: printArtistNoteKey) ?? ""
+        self.printArtistNote = savedArtistNote
+        if UserDefaults.standard.object(forKey: printShowArtistNoteKey) == nil {
+            self.printShowArtistNote = !savedArtistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        } else {
+            self.printShowArtistNote = UserDefaults.standard.bool(forKey: printShowArtistNoteKey)
+        }
         if let rawFmt = UserDefaults.standard.string(forKey: cameraFormatKey),
            let parsedFmt = EaselFormat(rawValue: rawFmt) {
             self.cameraFormat = parsedFmt

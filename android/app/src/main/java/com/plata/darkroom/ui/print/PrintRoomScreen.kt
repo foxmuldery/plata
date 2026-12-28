@@ -140,6 +140,7 @@ internal fun PrintRoomScreen(
     lockedEmulsionSummary: String? = null,
     onSwitchToFreeEmulsion: (() -> Unit)? = null,
     artistNote: String,
+    showArtistNote: Boolean = artistNote.trim().isNotEmpty(),
     isExposing: Boolean,
     isPreparingShare: Boolean,
     exportResult: PrintExportResult?,
@@ -149,6 +150,7 @@ internal fun PrintRoomScreen(
     onCropTransformChange: (PrintCropTransform) -> Unit,
     onToggleFilmAndSwatches: () -> Unit,
     onToggleBrandStamp: () -> Unit,
+    onToggleArtistNote: (Boolean) -> Unit = {},
     onArtistNoteChange: (String) -> Unit,
     onSelectExportPreset: (PrintExportPreset) -> Unit,
     onToggleDualCardExport: () -> Unit,
@@ -236,8 +238,9 @@ internal fun PrintRoomScreen(
         PaperTone.WARM -> Color(0xFF100D0A)
     }
 
+    val displayedArtistNote = if (showArtistNote) artistNote else ""
     val hasAnyPlaque = activeMat.supportsExhibitionPlaque &&
-        (showFilmInfo || showTonalSwatches || showBrandStamp || artistNote.trim().isNotEmpty())
+        (showFilmInfo || showTonalSwatches || showBrandStamp || displayedArtistNote.trim().isNotEmpty())
     val dateStamp = remember { SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date()) }
     val swatches = remember(params.paperTone, params.baseRecipeName) {
         ExhibitionPlaqueSpec.swatchColors(params.paperTone, params.baseRecipeName)
@@ -916,7 +919,7 @@ internal fun PrintRoomScreen(
                                             }
                                         }
                                     }
-                                    val trimmedNote = artistNote.trim()
+                                    val trimmedNote = displayedArtistNote.trim()
                                     if (trimmedNote.isNotEmpty()) {
                                         Text(
                                             text = "“$trimmedNote”",
@@ -981,7 +984,7 @@ internal fun PrintRoomScreen(
                                         .padding(bottom = (14f * s).coerceAtLeast(6f).dp),
                                     verticalArrangement = Arrangement.Bottom
                                 ) {
-                                    val trimmedNote = artistNote.trim()
+                                    val trimmedNote = displayedArtistNote.trim()
                                     if (trimmedNote.isNotEmpty()) {
                                         Text(
                                             text = "“$trimmedNote”",
@@ -1083,7 +1086,7 @@ internal fun PrintRoomScreen(
                     val isObsidian = (activeMat == PrintMatStyle.OBSIDIAN_MAT)
                     val isFiled = (activeMat == PrintMatStyle.FILED_CARRIER)
                     val isSquareish = abs(safeRatio - 1f) < 0.08f
-                    val hasNote = artistNote.trim().isNotEmpty()
+                    val hasNote = displayedArtistNote.trim().isNotEmpty()
 
                     val sideFrac = when (activeMat) {
                         PrintMatStyle.DOUBLE_RULE -> 0.185f
@@ -1218,7 +1221,7 @@ internal fun PrintRoomScreen(
                                                 }
                                             }
                                         }
-                                        val trimmedNote = artistNote.trim()
+                                        val trimmedNote = displayedArtistNote.trim()
                                         if (trimmedNote.isNotEmpty()) {
                                             Text(
                                                 text = "“$trimmedNote”",
@@ -1948,6 +1951,21 @@ internal fun PrintRoomScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
+                            if (artistNote.isNotEmpty()) {
+                                Text(
+                                    text = "✕",
+                                    color = engravedMuted,
+                                    fontSize = 11.5.sp,
+                                    modifier = Modifier
+                                        .clickable {
+                                            audio.playFilterClick()
+                                            onArtistNoteChange("")
+                                            onToggleArtistNote(false)
+                                            showNoteEditor = false
+                                        }
+                                        .padding(horizontal = 4.dp)
+                                )
+                            }
                             Text(
                                 text = tr("完成"),
                                 color = warmIvory,
@@ -1956,6 +1974,7 @@ internal fun PrintRoomScreen(
                                 modifier = Modifier.clickable {
                                     audio.playFilterClick()
                                     showNoteEditor = false
+                                    if (artistNote.trim().isEmpty()) onToggleArtistNote(false)
                                 }
                             )
                         }
@@ -1982,11 +2001,16 @@ internal fun PrintRoomScreen(
                                 )
                             }
                         }
-                        val hasNote = artistNote.trim().isNotEmpty()
                         Box(modifier = Modifier.weight(1f)) {
-                            SpecChip(tr("个人署名"), (showNoteEditor || hasNote) && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.fillMaxWidth()) {
+                            SpecChip(tr("个人署名"), showArtistNote && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.fillMaxWidth()) {
                                 ensureMattedForPlaque()
-                                showNoteEditor = !showNoteEditor
+                                if (showArtistNote) {
+                                    onToggleArtistNote(false)
+                                    showNoteEditor = false
+                                } else {
+                                    onToggleArtistNote(true)
+                                    showNoteEditor = true
+                                }
                             }
                             if (!hasProAccess) {
                                 Ag47ProMicroBadge(

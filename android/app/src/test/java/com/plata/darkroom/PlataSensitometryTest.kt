@@ -407,6 +407,28 @@ class PlataSensitometryTest {
         assertEquals(ScreenOrientationMode.AUTO, ScreenOrientationMode.STANDARD.next())
         assertEquals(ScreenOrientationMode.PORTRAIT, ScreenOrientationMode.AUTO.next())
 
+        // Verify closestToDimensions matches imported horizontal/vertical/square photos cleanly
+        assertEquals(
+            com.plata.darkroom.model.EaselAspectRatio.RATIO_4_3,
+            com.plata.darkroom.model.EaselAspectRatio.closestToDimensions(4032, 3024)
+        )
+        assertEquals(
+            com.plata.darkroom.model.EaselAspectRatio.RATIO_3_4,
+            com.plata.darkroom.model.EaselAspectRatio.closestToDimensions(3024, 4032)
+        )
+        assertEquals(
+            com.plata.darkroom.model.EaselAspectRatio.RATIO_3_2,
+            com.plata.darkroom.model.EaselAspectRatio.closestToDimensions(6000, 4000)
+        )
+        assertEquals(
+            com.plata.darkroom.model.EaselAspectRatio.RATIO_1_1,
+            com.plata.darkroom.model.EaselAspectRatio.closestToDimensions(3000, 3000)
+        )
+        assertEquals(
+            com.plata.darkroom.model.EaselAspectRatio.RATIO_16_9,
+            com.plata.darkroom.model.EaselAspectRatio.closestToDimensions(3840, 2160)
+        )
+
         // Verify portrait icon gravity rotation mapping & shortest-arc interpolation
         assertEquals(0f, com.plata.darkroom.model.iconRotationFromPhysicalDisplayDeg(null), 0.001f)
         assertEquals(0f, com.plata.darkroom.model.iconRotationFromPhysicalDisplayDeg(0), 0.001f)

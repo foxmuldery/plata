@@ -285,6 +285,17 @@ class RecipeRepository(private val context: Context) {
         prefs.edit().putString(KEY_PRINT_ARTIST_NOTE, note.take(42)).apply()
     }
 
+    fun isPrintArtistNoteVisible(): Boolean =
+        if (prefs.contains(KEY_PRINT_SHOW_ARTIST_NOTE)) {
+            prefs.getBoolean(KEY_PRINT_SHOW_ARTIST_NOTE, false)
+        } else {
+            loadPrintArtistNote().trim().isNotEmpty()
+        }
+
+    fun setPrintArtistNoteVisible(visible: Boolean) {
+        prefs.edit().putBoolean(KEY_PRINT_SHOW_ARTIST_NOTE, visible).apply()
+    }
+
     fun loadCameraAspectRatio(): com.plata.darkroom.model.EaselAspectRatio {
         val raw = prefs.getString(KEY_CAMERA_ASPECT_RATIO, null)
         return com.plata.darkroom.model.EaselAspectRatio.entries.firstOrNull { it.name == raw }
@@ -825,6 +836,7 @@ class RecipeRepository(private val context: Context) {
         private const val KEY_PRINT_SHOW_SWATCHES = "ag47_print_show_swatches_v1"
         private const val KEY_PRINT_SHOW_BRAND_STAMP = "ag47_print_show_brand_stamp_v1"
         private const val KEY_PRINT_ARTIST_NOTE = "ag47_print_artist_note_v1"
+        private const val KEY_PRINT_SHOW_ARTIST_NOTE = "ag47_print_show_artist_note_v1"
         private const val KEY_CAMERA_ASPECT_RATIO = "ag47_camera_aspect_ratio_v1"
         private const val KEY_CAMERA_METER_OVERLAY = "ag47_camera_meter_overlay_v1"
         private const val KEY_CAMERA_OPTICAL_FILTER = "ag47_camera_optical_filter_v1"

@@ -273,6 +273,7 @@ private fun PlataAppRoot(
     var showSwatchesOnPrint by remember { mutableStateOf(recipeRepo.isPrintShowSwatchesEnabled()) }
     var showBrandOnPrint by remember { mutableStateOf(recipeRepo.isPrintShowBrandStampEnabled()) }
     var artistExhibitionNote by remember { mutableStateOf(recipeRepo.loadPrintArtistNote()) }
+    var showArtistNoteOnPrint by remember { mutableStateOf(recipeRepo.isPrintArtistNoteVisible()) }
     var hasOpenedPrintRoomOnce by remember { mutableStateOf(false) }
     var enteredPrintRoomFromDarkroom by remember { mutableStateOf(false) }
     var autoUploadDiagnosticsEnabled by remember { mutableStateOf(recipeRepo.isAutoUploadDiagnosticsEnabled()) }
@@ -477,7 +478,7 @@ private fun PlataAppRoot(
         if (!recipeRepo.isMatStyleUnlocked(activeMat, licenseSnapshot.isLicensed)) {
             return Ag47PaywallContext.ProMount(PlataL10n.tr(activeMat.labelZh, appLanguage))
         }
-        val hasCustomNote = artistExhibitionNote.trim().isNotEmpty()
+        val hasCustomNote = showArtistNoteOnPrint && artistExhibitionNote.trim().isNotEmpty()
         if (activeMat != PrintMatStyle.FULL_BLEED && (!showBrandOnPrint || hasCustomNote) && !recipeRepo.canHideBrandStamp(licenseSnapshot.isLicensed)) {
             return Ag47PaywallContext.BrandStamp
         }
@@ -1155,7 +1156,10 @@ private fun PlataAppRoot(
                 activeNegativeIndex = index
                 displayedNegativeFile = files[index]
                 currentNegative = latest
-                params = params.copy(zoom = 1f, panX = 0f, panY = 0f, dodgeBurnPrimitives = emptyList(), showDodgeBurnMask = false)
+                params = params.copy(
+                    aspectRatio = params.aspectRatio.orientedForDimensions(latest.width, latest.height),
+                    zoom = 1f, panX = 0f, panY = 0f, dodgeBurnPrimitives = emptyList(), showDodgeBurnMask = false
+                )
                 printCropTransform = com.plata.darkroom.model.PrintCropTransform()
                 exportResult = null
                 printExportCache.invalidate()
@@ -1497,6 +1501,7 @@ private fun PlataAppRoot(
                     exportResult = null
                     printExportCache.invalidate()
                     params = params.copy(
+                        aspectRatio = com.plata.darkroom.model.EaselAspectRatio.closestToDimensions(imported.width, imported.height),
                         zoom = 1.0f,
                         panX = 0f,
                         panY = 0f,
@@ -2029,7 +2034,7 @@ private fun PlataAppRoot(
                         params = DarkroomParams.fromRecipe(
                             recipe = selectedRecipe,
                             activeFilter = sheetFilter,
-                            aspectRatio = params.aspectRatio,
+                            aspectRatio = params.aspectRatio.orientedForDimensions(bitmap.width, bitmap.height),
                             paperBorder = params.paperBorder,
                             grainSeed = Random.nextFloat() * 900f + 10f,
                             maxAutoGain = maxAutoGain,
@@ -3344,7 +3349,7 @@ private fun PlataAppRoot(
                         showFilmInfo = showFilmInfoOnPrint,
                         showTonalSwatches = showSwatchesOnPrint,
                         showBrandStamp = showBrandOnPrint,
-                        artistNote = artistExhibitionNote,
+                        artistNote = if (showArtistNoteOnPrint) artistExhibitionNote else "",
                         stockCode = cleanParams.baseRecipeName,
                         filterCode = cleanParams.colorFilter.code,
                         toningCode = cleanParams.paperTone.code,
@@ -3569,6 +3574,7 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.tr("已切换至免费胶卷 STREET 400 · 无滤镜", appLanguage))
                     },
                     artistNote = artistExhibitionNote,
+                    showArtistNote = showArtistNoteOnPrint,
                     isExposing = isExposing,
                     isPreparingShare = isPreparingShare,
                     exportResult = exportResult,
@@ -3621,9 +3627,17 @@ private fun PlataAppRoot(
                         showBrandOnPrint = next
                         recipeRepo.setPrintShowBrandStampEnabled(next)
                     },
+                    onToggleArtistNote = { visible ->
+                        showArtistNoteOnPrint = visible
+                        recipeRepo.setPrintArtistNoteVisible(visible)
+                    },
                     onArtistNoteChange = {
                         artistExhibitionNote = it
                         recipeRepo.setPrintArtistNote(it)
+                        if (it.trim().isNotEmpty() && !showArtistNoteOnPrint) {
+                            showArtistNoteOnPrint = true
+                            recipeRepo.setPrintArtistNoteVisible(true)
+                        }
                     },
                     onSelectExportPreset = { preset ->
                         exportPreset = preset

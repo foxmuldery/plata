@@ -1455,6 +1455,18 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(ScreenOrientationMode.standard.interfaceOrientationMask, .portrait)
     }
 
+    func testImportedPhotoAspectMatching() {
+        XCTAssertEqual(EaselFormat.closestToDimensions(width: 4032, height: 3024), .fourThree)
+        XCTAssertEqual(EaselFormat.closestToDimensions(width: 3024, height: 4032), .threeFour)
+        XCTAssertEqual(EaselFormat.closestToDimensions(width: 6000, height: 4000), .threeTwo)
+        XCTAssertEqual(EaselFormat.closestToDimensions(width: 3000, height: 3000), .square)
+        XCTAssertEqual(EaselFormat.closestToDimensions(width: 3840, height: 2160), .cinemaWide)
+        XCTAssertEqual(EaselFormat.threeFour.orientedForDimensions(width: 4032, height: 3024), .fourThree)
+        XCTAssertEqual(EaselFormat.fourThree.orientedForDimensions(width: 3024, height: 4032), .threeFour)
+        XCTAssertEqual(EaselFormat.twoThree.orientedForDimensions(width: 6000, height: 4000), .threeTwo)
+        XCTAssertEqual(EaselFormat.threeTwo.orientedForDimensions(width: 4000, height: 6000), .twoThree)
+    }
+
     private func makeSolidImage(r: CGFloat, g: CGFloat, b: CGFloat, size: CGSize) -> UIImage {
         let fmt = UIGraphicsImageRendererFormat.default()
         fmt.scale = 1.0

@@ -460,6 +460,7 @@ struct DarkroomScreenView: View {
     @State private var showSwatchesOnPrint: Bool = true
     @State private var showBrandOnPrint: Bool = true
     @State private var artistExhibitionNote: String = ""
+    @State private var showArtistNoteOnPrint: Bool = false
     @State private var statusBanner: String?
     @State private var statusTask: Task<Void, Never>?
 
@@ -516,6 +517,7 @@ struct DarkroomScreenView: View {
         _showSwatchesOnPrint = State(initialValue: prefs.printShowSwatches)
         _showBrandOnPrint = State(initialValue: prefs.printShowBrandStamp)
         _artistExhibitionNote = State(initialValue: prefs.printArtistNote)
+        _showArtistNoteOnPrint = State(initialValue: prefs.printShowArtistNote)
         _contactPage = State(initialValue: initialContactPage)
         _activeNegativeID = State(initialValue: initialContactPage?.negative.id ?? initialNegativeID)
         _activeNegativeIndex = State(initialValue: max(0, initialNegativeIndex))
@@ -553,6 +555,7 @@ struct DarkroomScreenView: View {
                         showTonalSwatches: $showSwatchesOnPrint,
                         showBrandStamp: $showBrandOnPrint,
                         artistNote: $artistExhibitionNote,
+                        showArtistNote: $showArtistNoteOnPrint,
                         zoom: zoom,
                         pan: pan,
                         negativeGrainSeed: negativeGrainSeed,
@@ -706,6 +709,14 @@ struct DarkroomScreenView: View {
             if opticalPrefs.printArtistNote != next {
                 opticalPrefs.printArtistNote = next
             }
+            if !next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !showArtistNoteOnPrint {
+                showArtistNoteOnPrint = true
+            }
+        }
+        .onChange(of: showArtistNoteOnPrint) { _, next in
+            if opticalPrefs.printShowArtistNote != next {
+                opticalPrefs.printShowArtistNote = next
+            }
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
@@ -759,8 +770,10 @@ struct DarkroomScreenView: View {
                         showStatus(l10n.tr("底片读取失败或文件超限"))
                         return
                     }
+                    let importedFormat = EaselFormat.closestToDimensions(width: img.size.width, height: img.size.height)
                     sourceID = UUID()
                     sourceImage = img
+                    format = importedFormat
                     negativeGrainSeed = Float.random(in: 1.0...999.0)
                     negativeRevision &+= 1
                     contactPage = nil
@@ -773,11 +786,11 @@ struct DarkroomScreenView: View {
                     printSavedBanner = nil
                     HapticEngine.shared.filmLoadConfirm()
                     SoundEngine.shared.playFilmLoad()
-                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Imported external negative into darkroom (\(Int(img.size.width))x\(Int(img.size.height)))")
+                    LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Imported external negative into darkroom (\(Int(img.size.width))x\(Int(img.size.height)), format=\(importedFormat.rawValue))")
                     showStatus(l10n.tr("已载入新底片"))
                     let snapStockId = baseStock.id
                     let snapFilter = filter
-                    let snapFormat = format
+                    let snapFormat = importedFormat
                     Task {
                         let saved = await negativeVault.saveNegativeAsync(
                             image: img,
@@ -3058,9 +3071,11 @@ struct DarkroomScreenView: View {
         if !remaining.isEmpty {
             let nextIdx = min(max(0, oldIndex), remaining.count - 1)
             let nextNeg = remaining[nextIdx]
+            let nextImg = negativeVault.loadImage(for: nextNeg) ?? PlataStarterPhoto.create()
             activeNegativeIndex = nextIdx
             activeNegativeID = nextNeg.id
-            sourceImage = negativeVault.loadImage(for: nextNeg) ?? PlataStarterPhoto.create()
+            sourceImage = nextImg
+            format = nextNeg.capturedFormat.orientedForDimensions(width: nextImg.size.width, height: nextImg.size.height)
         } else {
             activeNegativeID = nil
             activeNegativeIndex = 0
@@ -3149,6 +3164,7 @@ struct DarkroomScreenView: View {
         sourceID = UUID()
         navigationDirection = step.direction
         sourceImage = loaded
+        format = step.target.capturedFormat.orientedForDimensions(width: loaded.size.width, height: loaded.size.height)
         negativeGrainSeed = Float.random(in: 1.0...999.0)
         negativeRevision &+= 1
         zoom = 1.0
@@ -3346,7 +3362,7 @@ struct DarkroomScreenView: View {
             matStyle: params.effectiveMatStyle,
             showBrandStamp: showBrandOnPrint,
             dualCardExport: opticalPrefs.dualCardExportEnabled,
-            artistNote: artistExhibitionNote
+            artistNote: showArtistNoteOnPrint ? artistExhibitionNote : ""
         )
     }
 
@@ -3383,7 +3399,7 @@ struct DarkroomScreenView: View {
             showFilmInfo: showFilmInfoOnPrint,
             showTonalSwatches: showSwatchesOnPrint,
             showBrandStamp: showBrandOnPrint,
-            artistNote: artistExhibitionNote,
+            artistNote: showArtistNoteOnPrint ? artistExhibitionNote : "",
             stockCode: snapshotStockCode,
             filterCode: snapshotFilter.rawValue,
             toningCode: snapshotParams.toning.rawValue,
@@ -3961,6 +3977,7 @@ private struct PrintRoomScreenView: View {
     @Binding var showTonalSwatches: Bool
     @Binding var showBrandStamp: Bool
     @Binding var artistNote: String
+    @Binding var showArtistNote: Bool
     let zoom: Float
     let pan: SIMD2<Float>
     let negativeGrainSeed: Float
@@ -4049,9 +4066,10 @@ private struct PrintRoomScreenView: View {
         return df.string(from: Date())
     }
 
+    private var displayedArtistNote: String { showArtistNote ? artistNote : "" }
     private var hasAnyPlaqueContent: Bool {
         activeMat.supportsExhibitionPlaque &&
-        (showFilmInfo || showTonalSwatches || showBrandStamp || !artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        (showFilmInfo || showTonalSwatches || showBrandStamp || !displayedArtistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     private var cropSummaryReadout: String {
@@ -4614,7 +4632,7 @@ private struct PrintRoomScreenView: View {
             let isObsidian = (activeMat == .obsidianMat)
             let isFiled = (activeMat == .filedCarrier)
             let isSquareish = abs(safeRatio - 1.0) < 0.08
-            let hasNote = !artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let hasNote = !displayedArtistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
             let sideFrac: CGFloat = {
                 switch activeMat {
@@ -4885,7 +4903,7 @@ private struct PrintRoomScreenView: View {
         let s = max(0.36, min(1.35, scale))
         let inkPrimary = Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0)
         let inkSecondary = Color(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0)
-        let trimmedNote = artistNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNote = displayedArtistNote.trimmingCharacters(in: .whitespacesAndNewlines)
         let inset = max(6.0, 15.0 * s)
 
         return VStack(alignment: .trailing, spacing: 0) {
@@ -4966,7 +4984,7 @@ private struct PrintRoomScreenView: View {
         let s = max(0.36, min(1.35, scale))
         let inkPrimary = Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0)
         let inkSecondary = Color(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0)
-        let trimmedNote = artistNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNote = displayedArtistNote.trimmingCharacters(in: .whitespacesAndNewlines)
 
         return VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: 4 * s)
@@ -5039,7 +5057,7 @@ private struct PrintRoomScreenView: View {
         let inkSecondary = isDarkMount
             ? Color(red: 158.0 / 255.0, green: 154.0 / 255.0, blue: 147.0 / 255.0)
             : Color(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0)
-        let trimmedNote = artistNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNote = displayedArtistNote.trimmingCharacters(in: .whitespacesAndNewlines)
 
         return VStack(spacing: 4.5 * s) {
             if !isInstantPlate {
@@ -5419,7 +5437,7 @@ private struct PrintRoomScreenView: View {
                 matStyle: activeMat,
                 showBrandStamp: showBrandStamp,
                 dualCardExport: opticalPrefs.dualCardExportEnabled,
-                artistNote: artistNote
+                artistNote: displayedArtistNote
             )
         let lockedParts: [String] = {
             var parts: [String] = []
@@ -5958,10 +5976,17 @@ private struct PrintRoomScreenView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(warmIvory)
                         .submitLabel(.done)
-                        .onSubmit { showNoteEditor = false }
+                        .onSubmit {
+                            showNoteEditor = false
+                            if artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                showArtistNote = false
+                            }
+                        }
                     if !artistNote.isEmpty {
                         Button {
                             artistNote = ""
+                            showArtistNote = false
+                            showNoteEditor = false
                             HapticEngine.shared.keyClick()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
@@ -5973,6 +5998,9 @@ private struct PrintRoomScreenView: View {
                     Button {
                         HapticEngine.shared.keyClick()
                         showNoteEditor = false
+                        if artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            showArtistNote = false
+                        }
                     } label: {
                         Text(l10n.tr("完成"))
                             .font(.system(size: 11, weight: .semibold))
@@ -6007,12 +6035,17 @@ private struct PrintRoomScreenView: View {
                             .allowsHitTesting(false)
                     }
                 }
-                let hasNote = !artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ZStack(alignment: .topTrailing) {
-                    specToggleChip(label: l10n.tr("个人署名"), isOn: (showNoteEditor || hasNote) && activeMat.supportsExhibitionPlaque) {
+                    specToggleChip(label: l10n.tr("个人署名"), isOn: showArtistNote && activeMat.supportsExhibitionPlaque) {
                         ensureMattedForPlaque()
                         withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                            showNoteEditor.toggle()
+                            if showArtistNote {
+                                showArtistNote = false
+                                showNoteEditor = false
+                            } else {
+                                showArtistNote = true
+                                showNoteEditor = true
+                            }
                         }
                     }
                     if !storeManager.canHideBrandStamp {

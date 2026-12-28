@@ -310,6 +310,15 @@ enum class EaselAspectRatio(
         else -> this
     }
 
+    companion object {
+        /** Selects the closest standard easel aspect ratio to a loaded image's natural dimensions. */
+        fun closestToDimensions(width: Int, height: Int): EaselAspectRatio {
+            if (width <= 0 || height <= 0) return RATIO_3_4
+            val src = width.toDouble() / height.toDouble()
+            return entries.minBy { kotlin.math.abs(kotlin.math.ln(src / it.ratio.toDouble())) }
+        }
+    }
+
     /**
      * Cycles aspect ratio without repeating already-equivalent landscape labels when in landscape UI.
      * In landscape, stores the canonical portrait-paired base (`3:4`, `2:3`, `1:1`, `16:9`) so
