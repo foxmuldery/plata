@@ -126,6 +126,8 @@ private fun PrintOutputSettings(padding: androidx.compose.ui.unit.Dp, content: @
  * 7 museum-grade mounting styles, interactive crop/rotation/straighten + social media aspect guides,
  * collapsed low-frequency spec drawer, pure zero-recipe Film + 7-step Swatch plaque, and permanent 1-tap Share.
  */
+internal enum class PrintBannerTone { INFO, SUCCESS, ERROR }
+
 @Composable
 internal fun PrintRoomScreen(
     currentNegative: Bitmap?,
@@ -148,10 +150,11 @@ internal fun PrintRoomScreen(
     isPreparingShare: Boolean,
     exportResult: PrintExportResult?,
     statusBanner: String?,
+    statusBannerTone: PrintBannerTone = PrintBannerTone.INFO,
     audio: PlataAudioHaptics,
     onSelectMatStyle: (PrintMatStyle) -> Unit,
     onCropTransformChange: (PrintCropTransform) -> Unit,
-    onToggleFilmAndSwatches: () -> Unit,
+    onToggleFilmAndSwatches: (Boolean) -> Unit,
     onToggleBrandStamp: () -> Unit,
     onToggleArtistNote: (Boolean) -> Unit = {},
     onArtistNoteChange: (String) -> Unit,
@@ -283,9 +286,23 @@ internal fun PrintRoomScreen(
         ExhibitionPlaqueSpec.swatchColors(params.paperTone, params.baseRecipeName)
     }
 
+    val effectiveAspectLabel = run {
+        if (cropTransform.aspect != PrintCropAspect.ORIGINAL) {
+            cropTransform.aspect.code
+        } else {
+            val base = params.aspectRatio.label
+            if (cropTransform.normalizedQuarterTurns % 2 == 1) {
+                val parts = base.split(":")
+                if (parts.size == 2) "${parts[1]}:${parts[0]}" else base
+            } else {
+                base
+            }
+        }
+    }
+
     val cropSummaryReadout = run {
         val ratioLabel = if (cropTransform.aspect == PrintCropAspect.ORIGINAL) {
-            params.aspectRatio.label
+            effectiveAspectLabel
         } else {
             "${cropTransform.aspect.code} ${tr(cropTransform.aspect.socialHint)}"
         }
@@ -1308,10 +1325,13 @@ internal fun PrintRoomScreen(
                 }
             }
 
-            val bannerText = statusBanner ?: exportResult?.let {
-                "${tr("已冲印保存至相册")} · ${it.width}×${it.height}"
-            }
+            val bannerText = statusBanner
             if (!bannerText.isNullOrBlank()) {
+                val (prefix, prefixColor) = when (statusBannerTone) {
+                    PrintBannerTone.SUCCESS -> "✓ " to Color(0xFFF5E8C4)
+                    PrintBannerTone.ERROR -> "! " to PlataColors.MechanicalRed
+                    PrintBannerTone.INFO -> "• " to warmIvory.copy(alpha = 0.68f)
+                }
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -1322,7 +1342,14 @@ internal fun PrintRoomScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "✓ $bannerText",
+                        text = prefix,
+                        color = prefixColor,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = bannerText,
                         color = warmIvory,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1736,7 +1763,7 @@ internal fun PrintRoomScreen(
                                         maxLines = 1
                                     )
                                     Text(
-                                        text = "${tr(params.paperTone.labelZh)} · ${params.aspectRatio.label}",
+                                        text = "${tr(params.paperTone.labelZh)} · $effectiveAspectLabel",
                                         color = engravedMuted,
                                         fontSize = 6.8.sp,
                                         maxLines = 1
@@ -2032,8 +2059,8 @@ internal fun PrintRoomScreen(
                         val filmSwatchOn = (showFilmInfo || showTonalSwatches) && activeMat.supportsExhibitionPlaque
                         SpecChip(tr("胶卷与色卡"), filmSwatchOn, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
                             val wasMatted = ensureMattedForPlaque()
-                            val targetOn = if (wasMatted) !filmSwatchOn else true
-                            if ((showFilmInfo || showTonalSwatches) != targetOn) onToggleFilmAndSwatches()
+                            val targetOn = if (wasMatted) !(showFilmInfo && showTonalSwatches) else true
+                            onToggleFilmAndSwatches(targetOn)
                         }
                         Box(modifier = Modifier.weight(1f)) {
                             SpecChip(tr("Ag47 落款"), showBrandStamp && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.fillMaxWidth()) {

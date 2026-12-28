@@ -184,7 +184,7 @@ struct PLATAApp: App {
                 .negativeLinkAlert($missingNegativeOverSheet)
             }
             .sheet(item: $incomingRecipePayload, onDismiss: { dismissingForRoute = false }) { payload in
-                RecipeImportSheet(initialPayload: payload) { imported in
+                RecipeImportSheet(initialPayload: payload, appliesImmediately: false) { imported in
                     LaunchDiagnosticsLogger.shared.log(category: "Recipe", "Loaded deep-linked recipe: \(imported.code)")
                 }
                 .environmentObject(recipeStore)

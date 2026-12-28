@@ -98,6 +98,7 @@ fun RecipeShareSheet(
     }
 
     LaunchedEffect(payload, previewPrint) {
+        feedbackMsg = null
         // Keep the first render immediate. New keystrokes cancel a pending preview,
         // while save/share below always use the current payload.
         if (cardPreview != null) delay(120)
@@ -110,6 +111,12 @@ fun RecipeShareSheet(
             )
         }
         cardPreview = rendered
+    }
+    LaunchedEffect(feedbackMsg) {
+        if (feedbackMsg != null) {
+            delay(2600)
+            feedbackMsg = null
+        }
     }
 
     Column(

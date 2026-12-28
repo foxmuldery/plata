@@ -596,6 +596,7 @@ private fun PlataAppRoot(
         mutableIntStateOf(uiPrefs.getInt("roll_frame_counter", 14).coerceIn(0, 36))
     }
     var statusBanner by remember { mutableStateOf<String?>(null) }
+    var statusBannerTone by remember { mutableStateOf(com.plata.darkroom.ui.print.PrintBannerTone.INFO) }
     var statusJob by remember { mutableStateOf<Job?>(null) }
     var isExposing by remember { mutableStateOf(false) }
     var exportResult by remember { mutableStateOf<PrintExportResult?>(null) }
@@ -632,8 +633,9 @@ private fun PlataAppRoot(
         }
     }
 
-    fun postBanner(msg: String) {
+    fun postBanner(msg: String, tone: com.plata.darkroom.ui.print.PrintBannerTone = com.plata.darkroom.ui.print.PrintBannerTone.INFO) {
         statusJob?.cancel()
+        statusBannerTone = tone
         statusBanner = msg
         statusJob = scope.launch {
             delay(2000)
@@ -3639,7 +3641,12 @@ private fun PlataAppRoot(
                                             snapshotDualCard && !cardOk ->
                                                 PlataL10n.tr("主成片已存相册，但配方卡保存失败", appLanguage)
                                             else ->
-                                                PlataL10n.tr("已冲印保存至相册", appLanguage)
+                                                "${PlataL10n.tr("已冲印保存至相册", appLanguage)} · ${printRes.width}×${printRes.height}"
+                                        },
+                                        tone = if (snapshotDualCard && !cardOk) {
+                                            com.plata.darkroom.ui.print.PrintBannerTone.ERROR
+                                        } else {
+                                            com.plata.darkroom.ui.print.PrintBannerTone.SUCCESS
                                         }
                                     )
                                 }
@@ -3653,10 +3660,10 @@ private fun PlataAppRoot(
                             }
                         } else {
                             if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
-                                postBanner(PlataL10n.tr("分享渲染失败，请重试", appLanguage))
+                                postBanner(PlataL10n.tr("分享渲染失败，请重试", appLanguage), tone = com.plata.darkroom.ui.print.PrintBannerTone.ERROR)
                             } else {
                                 diagnostics.log("PrintRoom", "Offscreen gallery print export failed", level = "ERROR")
-                                postBanner(PlataL10n.tr("离屏银盐冲印失败，请重试", appLanguage))
+                                postBanner(PlataL10n.tr("离屏银盐冲印失败，请重试", appLanguage), tone = com.plata.darkroom.ui.print.PrintBannerTone.ERROR)
                             }
                         }
                     }
@@ -3714,7 +3721,11 @@ private fun PlataAppRoot(
                             matStyle = params.effectiveMatStyle,
                             showHighlightZebra = params.showHighlightZebra
                         )
-                        postBanner(PlataL10n.tr("已切换至免费胶卷 STREET 400 · 无滤镜", appLanguage))
+                        if (freeStock.id == "street_400" && nextFilter == OpticalColorFilter.OFF) {
+                            postBanner(PlataL10n.tr("已切换至免费胶卷 STREET 400 · 无滤镜", appLanguage))
+                        } else {
+                            postBanner(PlataL10n.trf("已换卷重洗 · %@", appLanguage, "${freeStock.name} · ${if (nextFilter == OpticalColorFilter.OFF) "UV" else nextFilter.code}"))
+                        }
                     },
                     artistNote = artistExhibitionNote,
                     showArtistNote = showArtistNoteOnPrint,
@@ -3722,6 +3733,7 @@ private fun PlataAppRoot(
                     isPreparingShare = isPreparingShare,
                     exportResult = exportResult,
                     statusBanner = statusBanner,
+                    statusBannerTone = statusBannerTone,
                     audio = audio,
                     activeNegativeIndex = activeNegativeIndex,
                     negativeCount = negativeFiles.size,
@@ -3761,12 +3773,11 @@ private fun PlataAppRoot(
                         recipeRepo.setSavedPrintMatStyle(style)
                     },
                     onCropTransformChange = { nextCrop -> printCropTransform = nextCrop },
-                    onToggleFilmAndSwatches = {
-                        val next = !(showFilmInfoOnPrint || showSwatchesOnPrint)
-                        showFilmInfoOnPrint = next
-                        showSwatchesOnPrint = next
-                        recipeRepo.setPrintShowFilmInfoEnabled(next)
-                        recipeRepo.setPrintShowSwatchesEnabled(next)
+                    onToggleFilmAndSwatches = { enabled ->
+                        showFilmInfoOnPrint = enabled
+                        showSwatchesOnPrint = enabled
+                        recipeRepo.setPrintShowFilmInfoEnabled(enabled)
+                        recipeRepo.setPrintShowSwatchesEnabled(enabled)
                     },
                     onToggleBrandStamp = {
                         val next = !showBrandOnPrint

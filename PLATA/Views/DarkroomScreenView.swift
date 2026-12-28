@@ -462,6 +462,7 @@ struct DarkroomScreenView: View {
     @State private var artistExhibitionNote: String = ""
     @State private var showArtistNoteOnPrint: Bool = false
     @State private var statusBanner: String?
+    @State private var statusBannerTone: PrintBannerTone = .info
     @State private var statusTask: Task<Void, Never>?
 
     @State private var pickerItem: PhotosPickerItem?
@@ -563,6 +564,7 @@ struct DarkroomScreenView: View {
                         isPreparingShare: isPreparingShare,
                         developingVeilOpacity: developingVeilOpacity,
                         printSavedBanner: printSavedBanner ?? statusBanner,
+                        printSavedBannerTone: statusBannerTone,
                         isLandscape: isLandscape,
                         negativeIndex: activeNegativeIndex,
                         negativeCount: pageCount,
@@ -622,7 +624,11 @@ struct DarkroomScreenView: View {
                             if !storeManager.isFilterUnlocked(filter) {
                                 filter = .off
                             }
-                            showStatus(l10n.tr("已切换至免费胶卷 STREET 400 · 无滤镜"))
+                            if baseStock.id == "street_400" && filter == .off {
+                                showStatus(l10n.tr("已切换至免费胶卷 STREET 400 · 无滤镜"))
+                            } else {
+                                showStatus(l10n.trf("已换卷重洗 · %@", "\(baseStock.code) · \(filter == .off ? "UV" : filter.rawValue)"))
+                            }
                         }
                     )
                     .environmentObject(storeManager)
@@ -3471,7 +3477,7 @@ struct DarkroomScreenView: View {
                 return true
             } catch {
                 pendingRecipeCard = currentSignature
-                showStatus(l10n.tr("主成片已存相册，但配方卡保存失败"))
+                showStatus(l10n.tr("主成片已存相册，但配方卡保存失败"), tone: .error)
                 return false
             }
         }
@@ -3558,7 +3564,7 @@ struct DarkroomScreenView: View {
 
         guard let printImg else {
             LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom offscreen renderFinalPrint returned nil")
-            showStatus(l10n.tr("导出失败，请重试"))
+            showStatus(l10n.tr("导出失败，请重试"), tone: .error)
             return nil
         }
 
@@ -3586,7 +3592,7 @@ struct DarkroomScreenView: View {
             let suffix = storeManager.hasProAccess
                 ? baseMsg
                 : "\(baseMsg) · PAPER BOX \(storeManager.remainingFreePrints)/\(StoreManager.freeDarkroomTrialLimit)"
-            showStatus(suffix)
+            showStatus(suffix, tone: .success)
             if trigger == .exposeSave {
                 isExposing = false
                 AppReviewPrompter.shared.recordPrintExportedAndMaybePrompt {
@@ -3606,7 +3612,7 @@ struct DarkroomScreenView: View {
             } else {
                 LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom photo library save failed: \(error.localizedDescription)")
                 showStatus(error is MonochromeEngine.PhotoWriteFailure
-                    ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("导出失败，请重试"))
+                    ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("导出失败，请重试"), tone: .error)
                 return nil
             }
         }
@@ -3650,9 +3656,10 @@ struct DarkroomScreenView: View {
         showRecipeShareSheet = true
     }
 
-    private func showStatus(_ msg: String) {
+    private func showStatus(_ msg: String, tone: PrintBannerTone = .info) {
         statusTask?.cancel()
         printSavedBanner = nil
+        statusBannerTone = tone
         withAnimation(PlataMotion.resolve(PlataMotion.toastEnter, reduceMotion: reduceMotion)) {
             statusBanner = msg
         }
@@ -3991,6 +3998,12 @@ private enum PrintStudioTab: String {
     case crop  = "CROP"
 }
 
+private enum PrintBannerTone {
+    case info
+    case success
+    case error
+}
+
 private struct PrintRoomScreenView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var storeManager: StoreManager
@@ -4017,6 +4030,7 @@ private struct PrintRoomScreenView: View {
     let isPreparingShare: Bool
     let developingVeilOpacity: Double
     let printSavedBanner: String?
+    var printSavedBannerTone: PrintBannerTone = .info
     let isLandscape: Bool
     let negativeIndex: Int
     let negativeCount: Int
@@ -4106,10 +4120,22 @@ private struct PrintRoomScreenView: View {
         (showFilmInfo || showTonalSwatches || showBrandStamp || !displayedArtistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
+    private var effectiveAspectLabel: String {
+        if cropTransform.aspect != .original {
+            return cropTransform.aspect.rawValue
+        }
+        let base = format.rawValue
+        if cropTransform.normalizedQuarterTurns % 2 == 1 {
+            let parts = base.split(separator: ":")
+            if parts.count == 2 { return "\(parts[1]):\(parts[0])" }
+        }
+        return base
+    }
+
     private var cropSummaryReadout: String {
         let ratioLabel: String
         if cropTransform.aspect == .original {
-            ratioLabel = format.rawValue
+            ratioLabel = effectiveAspectLabel
         } else {
             ratioLabel = "\(cropTransform.aspect.rawValue) \(cropTransform.aspect.socialHint)"
         }
@@ -4535,9 +4561,20 @@ private struct PrintRoomScreenView: View {
 
                 if let printSavedBanner {
                     HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                        switch printSavedBannerTone {
+                        case .success:
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
+                        case .error:
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(PlataColors.crimsonAccent)
+                        case .info:
+                            Circle()
+                                .fill(warmIvory.opacity(0.68))
+                                .frame(width: 5, height: 5)
+                        }
                         Text(printSavedBanner)
                             .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(warmIvory)
@@ -5287,7 +5324,7 @@ private struct PrintRoomScreenView: View {
                                 .foregroundStyle(warmIvory.opacity(0.82))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
-                            Text("\(params.toning.localizedTitle) · \(format.rawValue)")
+                            Text("\(params.toning.localizedTitle) · \(effectiveAspectLabel)")
                                 .font(.system(size: 7.0, weight: .medium))
                                 .foregroundStyle(engravedMuted)
                                 .lineLimit(1)

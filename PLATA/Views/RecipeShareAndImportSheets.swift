@@ -25,6 +25,7 @@ struct RecipeShareSheet: View {
     @State private var renderedCard: UIImage?
     @State private var hasStartedPreviewRender = false
     @State private var toastMessage: String?
+    @State private var toastTask: Task<Void, Never>? = nil
     @State private var shareItem: ShareableImage?
     @State private var writingCard: (signature: String, image: UIImage)?
     @State private var renderingExportSignature: String?
@@ -209,6 +210,8 @@ struct RecipeShareSheet: View {
             }
             .task(id: currentCardSignature) {
                 let signature = currentCardSignature
+                toastTask?.cancel()
+                toastMessage = nil
                 await rebuildCardPreview(for: signature)
             }
             .sheet(item: $shareItem) { item in
@@ -303,8 +306,16 @@ struct RecipeShareSheet: View {
     }
 
     private func showToast(_ msg: String) {
+        toastTask?.cancel()
         withAnimation(.easeOut(duration: 0.2)) {
             toastMessage = msg
+        }
+        toastTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(2600)) } catch { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                toastMessage = nil
+            }
+            toastTask = nil
         }
     }
 }
@@ -320,6 +331,7 @@ struct RecipeImportSheet: View {
     @ObservedObject private var l10n = PlataL10n.shared
 
     let initialPayload: PlataRecipePayload?
+    var appliesImmediately: Bool = true
     let onImported: (FilmStock) -> Void
 
     @State private var codeInput: String = ""
@@ -428,7 +440,7 @@ struct RecipeImportSheet: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: "checkmark.seal.fill")
-                                Text(l10n.tr("装入自定义胶卷槽并立即启用"))
+                                Text(l10n.tr(appliesImmediately ? "装入自定义胶卷槽并立即启用" : "存入暗房调色卡"))
                                     .font(.system(size: 15, weight: .semibold))
                             }
                             .foregroundStyle(.white)
