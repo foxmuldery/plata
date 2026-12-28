@@ -580,12 +580,12 @@ fun Ag47PaywallSheet(
                 )
                 Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(0.6.dp).background(Color.White.copy(alpha = 0.07f)))
                 TappablePaywallFeatureRow(
-                    badge = "QR",
+                    badge = "R2",
                     title = tr("生成暗房配方分享卡与 7 阶影调色卡"),
                     detail = if (showUnlockedState) {
-                        tr("在暗房导出页开启「配方分享卡」开关，随片生成带二维码的专属调色配方与 7 阶色卡分享给好友")
+                        tr("在暗房导出页开启「配方分享卡」开关，随片生成 Ag47-R2 无二维码光学条配方卡与 7 阶色卡分享给好友")
                     } else {
-                        tr("导出照片时可同步生成带二维码的配方分享卡与色卡，方便分享参数给好友（扫码导入他人配方始终免费）")
+                        tr("导出照片时可同步生成 Ag47-R2 无二维码光学条配方卡与色卡（识别导入他人配方卡始终免费，兼容旧版 QR 卡）")
                     },
                     isUnlocked = showUnlockedState,
                     onClick = {
@@ -963,7 +963,7 @@ private fun Ag47FeatureShowcaseModal(
         Ag47FeatureShowcaseKind.FILMS_AND_FILTERS -> tr("以下均为 Ag47 引擎实时渲染的真实成像效果预览")
         Ag47FeatureShowcaseKind.DARKROOM_AND_MEMORY -> tr("不限次数精细调色、保存暗房专属配方一键复用、3 组快捷键一键切换")
         Ag47FeatureShowcaseKind.GALLERY_MOUNTS -> tr("以下为 5 款 Ag47+ 展陈装裱及无落款展陈的真实成片效果")
-        Ag47FeatureShowcaseKind.RECIPE_CARD -> tr("导出照片时可附带一张带二维码与 7 阶色卡的暗房配方海报")
+        Ag47FeatureShowcaseKind.RECIPE_CARD -> tr("导出照片时可附带一张 Ag47-R2 无二维码光学条与 7 阶色卡配方海报")
     }
 
     Column(
@@ -1245,7 +1245,7 @@ private fun Ag47FeatureShowcaseModal(
                 }
 
                 Ag47FeatureShowcaseKind.RECIPE_CARD -> {
-                    ShowcaseSectionHeader(tr("双图流一键输出：洁净成片 + 可扫码配方分享卡"))
+                    ShowcaseSectionHeader(tr("双图流一键输出：洁净成片 + Ag47-R2 配方分享卡"))
                     val cardBitmap = produceState<Bitmap?>(null, samples) {
                         value = withContext(Dispatchers.Default) {
                             val p = DarkroomParams.fromRecipe(BuiltInFilms.INFRA_400, OpticalColorFilter.OFF)
@@ -1289,11 +1289,11 @@ private fun Ag47FeatureShowcaseModal(
                             } else {
                                 Spacer(modifier = cardFrame)
                             }
-                            Text(tr("图 2 · 可扫码配方分享卡"), color = WarmTitaniumGold, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tr("图 2 · Ag47-R2 配方分享卡"), color = WarmTitaniumGold, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Text(
-                        text = tr("发小红书 / Instagram 划两张图时，首图保持干净无字，第二张附带您本张照片的胶卷、滤镜、暗房参数与二维码；好友打开 Ag47 扫码即可一键复刻同款影调（扫码导入始终免费）。"),
+                        text = tr("发小红书 / Instagram 划两张图时，首图保持干净无字，第二张附带本张照片的胶卷、滤镜、暗房参数与 Ag47-R2 无二维码光学条；好友从相册导入即可一键复刻同款影调（兼容旧版 QR 卡，导入始终免费）。"),
                         color = PlataColors.TextMuted,
                         fontSize = 11.5.sp,
                         lineHeight = 17.sp,

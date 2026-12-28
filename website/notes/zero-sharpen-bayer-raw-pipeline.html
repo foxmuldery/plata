@@ -163,8 +163,8 @@
 <p>Whenever the active lens supports it under good to moderate light (below ISO 1200 in Auto RAW, or explicitly selected in Bayer RAW / ProRAW mode), Ag47 requests untouched RAW DNG bytes directly from the hardware camera output, while keeping thermal and rapid-burst safety guards so the shutter never freezes in your hand.</p>
 
 <div class="spec-box">
-  <div class="spec-box-title">Layer 2: Zero-sharpen linear DNG decode (verified in Ag47's engine)</div>
-  <p>Receiving a RAW file is only half the battle. Standard OS RAW decoders silently re-apply tone mapping, sharpening, and shadow boosts by default. Ag47 explicitly zeroes those overrides during Core Image RAW decoding:</p>
+  <div class="spec-box-title">Layer 2: Zero-sharpen linear DNG decode (iOS engine verified)</div>
+  <p>Receiving a RAW file is only half the battle. Standard OS RAW decoders silently re-apply tone mapping, sharpening, and shadow boosts by default. On compatible iOS devices and lenses, Ag47 explicitly zeroes those overrides during Core Image RAW decoding:</p>
   <ul>
     <li><code>localToneMapAmount = 0.0</code> — stops synthetic HDR shadow lifting and haloing.</li>
     <li><code>sharpnessAmount = 0.0</code> and <code>detailAmount = 0.0</code> — disables digital edge ringing and artificial crunch.</li>
@@ -172,6 +172,7 @@
     <li><code>luminanceNoiseReductionAmount = 0.0</code> below ISO 1200 — keeps authentic sensor micro-texture rather than smearing skin and brick into wax.</li>
     <li>Clamps anomalous ProRAW <code>BaselineExposure</code> spikes above <code>+1.25 EV</code> so bright windows and clouds do not clip harshly.</li>
   </ul>
+  <p><strong>Platform &amp; export note:</strong> On Android, in-app darkroom development uses a JPEG working image, while compatible flagship devices (&gt;6 GB RAM) in Force RAW mode save a companion raw DNG for desktop development. Final prints export as high-quality 8-bit JPEG on both platforms (no 16-bit TIFF or HEIC export).</p>
 </div>
 
 <h2>Layer 3: Bidirectional overshoot clamping for non-RAW lenses and imported photos</h2>

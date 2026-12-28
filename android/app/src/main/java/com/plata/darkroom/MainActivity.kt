@@ -1470,7 +1470,7 @@ private fun PlataAppRoot(
                     audio.playSwitchSnap()
                     postBanner(PlataL10n.trf("已识别配方二维码 · %@", appLanguage, payload.displayTitle()))
                 }.onFailure { err ->
-                    postBanner(err.message ?: PlataL10n.tr("未检测到 Ag47 配方二维码", appLanguage))
+                    postBanner(err.message ?: PlataL10n.tr("未检测到有效的 Ag47 配方卡（光学条或旧版 QR）", appLanguage))
                 }
             }
         }

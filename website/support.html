@@ -4,20 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Ag47 — 技术支持 · Support &amp; FAQ</title>
-  <meta name="description" content="Ag47 技术支持与常见问题：恢复购买、跨端离线二维码调色卡、Android 官方签名 APK 校验与联系方式。" />
+  <meta name="description" content="Ag47 技术支持与常见问题：恢复购买、跨端 Ag47-R2 无二维码光学条调色卡（兼容旧版 QR）、RAW 与导出说明、Android 官方签名 APK 校验与联系方式。" />
   <meta name="theme-color" content="#F4F3EE" />
   <link rel="canonical" href="https://ag47.foxlaoy.com/support.html" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Ag47" />
   <meta property="og:title" content="Ag47 — 技术支持 · Support &amp; FAQ" />
-  <meta property="og:description" content="Ag47 技术支持与常见问题：恢复购买、跨端离线二维码调色卡、Android 官方签名 APK 校验与联系方式。" />
+  <meta property="og:description" content="Ag47 技术支持与常见问题：恢复购买、跨端 Ag47-R2 无二维码光学条调色卡（兼容旧版 QR）、RAW 与导出说明、Android 官方签名 APK 校验与联系方式。" />
   <meta property="og:url" content="https://ag47.foxlaoy.com/support.html" />
   <meta property="og:image" content="https://ag47.foxlaoy.com/assets/craftsman.jpg" />
   <meta property="og:image:width" content="1440" />
   <meta property="og:image:height" content="960" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Ag47 — 技术支持 · Support &amp; FAQ" />
-  <meta name="twitter:description" content="Ag47 技术支持与常见问题：恢复购买、跨端离线二维码调色卡、Android 官方签名 APK 校验与联系方式。" />
+  <meta name="twitter:description" content="Ag47 技术支持与常见问题：恢复购买、跨端 Ag47-R2 无二维码光学条调色卡（兼容旧版 QR）、RAW 与导出说明、Android 官方签名 APK 校验与联系方式。" />
   <meta name="twitter:image" content="https://ag47.foxlaoy.com/assets/craftsman.jpg" />
   <link rel="icon" type="image/png" href="assets/ag47-logo.png" />
   <link rel="apple-touch-icon" href="assets/ag47-logo.png" />
@@ -147,7 +147,12 @@
 
     <details>
       <summary>2. iOS 与 Android 之间如何离线互传暗房调色卡？</summary>
-      <p>在 B 面暗房底栏打开「R 调色卡」索引盒，可直接导出离线二维码分享卡或复制口令；另一台设备（无论 iOS 或 Android）扫码导入即可永久免费使用，并可自由钉选至暗房台面 R1 / R2 / R3 快捷条，全程无需服务器或网络。</p>
+      <p>在 B 面暗房底栏打开「R 调色卡」索引盒，可直接导出 Ag47-R2 无二维码光学条配方卡或复制口令；另一台设备（无论 iOS 或 Android）从相册识别导入即可永久免费使用（向下兼容旧版 QR 配方卡），并可自由钉选至暗房台面 R1 / R2 / R3 快捷条，全程无需服务器或网络。</p>
+    </details>
+
+    <details>
+      <summary>2b. iOS 与 Android 的 RAW 解码、导出格式与离线边界说明</summary>
+      <p>iOS 兼容机型与镜头支持 <code>CIRAWFilter</code> 零锐化 Bayer RAW / ProRAW 线性解码直入 16-bit 浮点暗房管线；Android 端暗房显影使用 JPEG 工作图，兼容旗舰机（&gt;6GB 内存）在强制 RAW 模式下可另存原始 DNG 供电脑显影。两平台成片导出均为高质量 8-bit JPEG（不含 16-bit TIFF / HEIC 导出），拍摄 RAW 时可伴生归档原片 DNG。成像、暗房与导出 100% 离线，照片永不上传；仅在您手动提交诊断报告或使用 Android 直装版授权续租/检查更新时发起必要网络请求。</p>
     </details>
 
     <details>
@@ -175,7 +180,12 @@
 
       <details>
         <summary>2. How do I share darkroom toning cards between iOS and Android offline?</summary>
-        <p>Open the Darkroom Toning Box ([R]) to export an offline QR card or recipe code. Scanning and importing a friend's card—and pinning it to R1 / R2 / R3—is free forever and works 100% offline across iOS and Android.</p>
+        <p>Open the Darkroom Toning Box ([R]) to export an Ag47-R2 QR-free optical-bar recipe card or copy its recipe code. Importing a friend's card from Photos—and pinning it to R1 / R2 / R3—is free forever, works 100% offline across iOS and Android, and remains compatible with legacy QR cards.</p>
+      </details>
+
+      <details>
+        <summary>2b. Platform RAW decoding, export format, and offline boundaries</summary>
+        <p>On compatible iOS devices and lenses, Ag47 decodes Bayer RAW / ProRAW linearly with zero sharpening (<code>CIRAWFilter</code>) into its 16-bit float Metal darkroom pipeline. On Android, in-app darkroom development uses a JPEG working image, while compatible flagship devices (&gt;6 GB RAM) in Force RAW mode archive a companion raw DNG for desktop development. Final prints export as high-quality 8-bit JPEG on both platforms (no 16-bit TIFF or HEIC export). Capture, darkroom editing, recipe import, and export run 100% offline and photos never leave your device; network requests happen only for user-initiated diagnostics or Android Direct license/OTA checks.</p>
       </details>
 
       <details>

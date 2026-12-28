@@ -354,11 +354,11 @@ struct DarkroomPaywallSheet: View {
                             dividerLine.padding(.horizontal, 14)
                             tappableFeatureRow(
                                 kind: .recipeCard,
-                                icon: "qrcode",
+                                icon: "barcode",
                                 title: l10n.tr("生成暗房配方分享卡与 7 阶影调色卡"),
                                 detail: showUnlockedState
-                                    ? l10n.tr("在暗房导出页开启「配方分享卡」开关，随片生成带二维码的专属调色配方与 7 阶色卡分享给好友")
-                                    : l10n.tr("导出照片时可同步生成带二维码的配方分享卡与色卡，方便分享参数给好友（扫码导入他人配方始终免费）")
+                                    ? l10n.tr("在暗房导出页开启「配方分享卡」开关，随片生成 Ag47-R2 无二维码光学条配方卡与 7 阶色卡分享给好友")
+                                    : l10n.tr("导出照片时可同步生成 Ag47-R2 无二维码光学条配方卡与色卡（识别导入他人配方卡始终免费，兼容旧版 QR 卡）")
                             )
                         }
                         .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
@@ -736,7 +736,7 @@ struct Ag47FeatureShowcaseSheet: View {
         case .filmsAndFilters:   return l10n.tr("以下均为 Ag47 引擎实时渲染的真实成像效果预览")
         case .darkroomAndMemory: return l10n.tr("不限次数精细调色、保存暗房专属配方一键复用、3 组快捷键一键切换")
         case .galleryMounts:     return l10n.tr("以下为 5 款 Ag47+ 展陈装裱及无落款展陈的真实成片效果")
-        case .recipeCard:        return l10n.tr("导出照片时可附带一张带二维码与 7 阶色卡的暗房配方海报")
+        case .recipeCard:        return l10n.tr("导出照片时可附带一张 Ag47-R2 无二维码光学条与 7 阶色卡配方海报")
         }
     }
 
@@ -1075,7 +1075,7 @@ struct Ag47FeatureShowcaseSheet: View {
 
     private var recipeCardContent: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionHeader(l10n.tr("双图流一键输出：洁净成片 + 可扫码配方分享卡"))
+            sectionHeader(l10n.tr("双图流一键输出：洁净成片 + Ag47-R2 配方分享卡"))
 
             HStack(spacing: 10) {
                 VStack(spacing: 6) {
@@ -1110,7 +1110,7 @@ struct Ag47FeatureShowcaseSheet: View {
                             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                             .overlay(ProgressView().tint(.white.opacity(0.5)))
                     }
-                    Text(l10n.tr("图 2 · 可扫码配方分享卡"))
+                    Text(l10n.tr("图 2 · Ag47-R2 配方分享卡"))
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(warmTitanium)
                 }
@@ -1119,7 +1119,7 @@ struct Ag47FeatureShowcaseSheet: View {
                 .background(PlataColors.recessedWell, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
 
-            Text(l10n.tr("发小红书 / Instagram 划两张图时，首图保持干净无字，第二张附带您本张照片的胶卷、滤镜、暗房参数与二维码；好友打开 Ag47 扫码即可一键复刻同款影调（扫码导入始终免费）。"))
+            Text(l10n.tr("发小红书 / Instagram 划两张图时，首图保持干净无字，第二张附带本张照片的胶卷、滤镜、暗房参数与 Ag47-R2 无二维码光学条；好友从相册导入即可一键复刻同款影调（兼容旧版 QR 卡，导入始终免费）。"))
                 .font(.system(size: 11.5))
                 .foregroundStyle(PlataColors.dimEngraving)
                 .lineSpacing(2)

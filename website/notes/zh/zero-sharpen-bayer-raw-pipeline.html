@@ -163,8 +163,8 @@
 <p>只要当前镜头和光线条件允许（自动 RAW 模式下 ISO 1200 以下，或手动指定 Bayer RAW / ProRAW），Ag47 会直接向硬件请求未经系统二次美化的原始 RAW DNG 数据，同时保留温控、内存与连拍护稳策略，避免连拍卡死。</p>
 
 <div class="spec-box">
-  <div class="spec-box-title">第二关：零锐化线性 DNG 解码（Ag47 引擎真实参数）</div>
-  <p>拿到 RAW 只走了一半。系统自带的 RAW 解码器默认依然会悄悄叠回局部色调映射、锐化和暗部提亮。Ag47 在 Core Image 线性解码阶段把这些干预项全部显式归零：</p>
+  <div class="spec-box-title">第二关：零锐化线性 DNG 解码（iOS 引擎真实参数）</div>
+  <p>拿到 RAW 只走了一半。系统自带的 RAW 解码器默认依然会悄悄叠回局部色调映射、锐化和暗部提亮。在兼容的 iOS 机型与镜头上，Ag47 在 Core Image 线性解码阶段把这些干预项全部显式归零：</p>
   <ul>
     <li><code>localToneMapAmount = 0.0</code> — 关闭局部 HDR 映射，避免暗部被拉灰、明暗交界起晕。</li>
     <li><code>sharpnessAmount = 0.0</code> 与 <code>detailAmount = 0.0</code> — 彻底关掉数码边缘锐化与人为硬朗感。</li>
@@ -172,6 +172,7 @@
     <li>ISO 1200 以下锁定 <code>luminanceNoiseReductionAmount = 0.0</code> — 留住传感器真实光学质感，不把皮肤和石面抹成蜡像。</li>
     <li>对 ProRAW 偶发的异常 <code>BaselineExposure</code> 高光过曝尖峰做 <code>+1.25 EV</code> 钳制，防止亮窗和云层死白截断。</li>
   </ul>
+  <p><strong>双端与导出说明：</strong>Android 端暗房显影实际使用 JPEG 工作图；兼容旗舰机（&gt;6GB 内存）在强制 RAW 模式下可另存原始 DNG 供电脑显影。两平台成片导出均为高质量 8-bit JPEG（不含 16-bit TIFF / HEIC 导出）。</p>
 </div>
 
 <h2>第三关：非 RAW 镜头与相册导入照片的「线性域双边去白边」</h2>

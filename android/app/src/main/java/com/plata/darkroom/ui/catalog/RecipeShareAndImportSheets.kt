@@ -371,7 +371,7 @@ fun RecipeImportSheet(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(tr("从相册识码导入配方卡 / 截图"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(tr("100% 离线导入 · 支持相册配方卡识码或粘贴口令"), color = PlataColors.TextSecondary, fontSize = 11.sp)
+                    Text(tr("离线导入 · 支持识别光学条配方卡、旧版 QR 卡或粘贴口令"), color = PlataColors.TextSecondary, fontSize = 11.sp)
                 }
             }
 

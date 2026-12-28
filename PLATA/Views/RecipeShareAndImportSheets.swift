@@ -371,7 +371,7 @@ struct RecipeImportSheet: View {
                     // Header note
                     HStack(spacing: 10) {
                         CrimsonPilotDot(size: 7)
-                        Text(l10n.tr("100% 离线导入 · 支持相册配方卡识码或粘贴口令"))
+                        Text(l10n.tr("离线导入 · 支持识别光学条配方卡、旧版 QR 卡或粘贴口令"))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(PlataColors.satinSilverLight)
                         Spacer()
@@ -382,7 +382,7 @@ struct RecipeImportSheet: View {
 
                     // Method 1: Import QR PNG directly from Photos library (solves single-phone Xiaohongshu screenshot!)
                     let scanCardTitle = l10n.tr("从相册识码导入配方卡 / 截图")
-                    let scanCardSub = l10n.tr("100% 离线导入 · 支持相册配方卡识码或粘贴口令")
+                    let scanCardSub = l10n.tr("离线导入 · 支持识别光学条配方卡、旧版 QR 卡或粘贴口令")
                     PhotosPicker(selection: $qrPickerItem, matching: .images) {
                         HStack(spacing: 10) {
                             Image(systemName: "viewfinder")
