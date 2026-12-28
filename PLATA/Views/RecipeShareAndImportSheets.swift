@@ -384,7 +384,10 @@ struct RecipeImportSheet: View {
                             .padding(12)
                             .cncRecessedWell(cornerRadius: 10)
                             .onChange(of: codeInput) { _, next in
-                                if !next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                if next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    decodedPayload = nil
+                                    errorMessage = nil
+                                } else {
                                     parseTextInput(next)
                                 }
                             }

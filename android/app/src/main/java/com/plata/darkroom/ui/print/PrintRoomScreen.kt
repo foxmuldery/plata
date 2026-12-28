@@ -47,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -167,11 +168,21 @@ internal fun PrintRoomScreen(
     preferBackToDarkroom: Boolean = false,
     onStepNegative: (Int) -> Unit = {},
     onToggleStarNegative: () -> Unit = {},
-    onDeleteCurrentNegative: () -> Unit = {},
-    onPickFromGallery: () -> Unit = {}
+    onDeleteCurrentNegative: (String) -> Unit = {},
+    onPickFromGallery: () -> Unit = {},
+    currentNegativeIdentity: String? = null,
+    isBusyLoadingNegative: Boolean = false
 ) {
     var activeTab by remember { mutableStateOf(PrintStudioTab.MOUNT) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteIdentity by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteWasStarred by remember { mutableStateOf(false) }
+    LaunchedEffect(currentNegativeIdentity, isBusyLoadingNegative) {
+        if (pendingDeleteIdentity != null &&
+            (pendingDeleteIdentity != currentNegativeIdentity || isBusyLoadingNegative)
+        ) {
+            pendingDeleteIdentity = null
+        }
+    }
     var isSpecAccordionOpen by remember { mutableStateOf(false) }
     var showNoteEditor by remember { mutableStateOf(false) }
     var isAdjustingCrop by remember { mutableStateOf(false) }
@@ -1427,9 +1438,10 @@ internal fun PrintRoomScreen(
                         Box(
                             modifier = Modifier
                                 .size(width = 28.dp, height = 26.dp)
-                                .clickable(enabled = !isExposing && !isPreparingShare) {
+                                .clickable(enabled = !isExposing && !isPreparingShare && !isBusyLoadingNegative && currentNegativeIdentity != null) {
                                     audio.playDetentTick()
-                                    showDeleteConfirm = true
+                                    pendingDeleteWasStarred = isCurrentNegativeStarred
+                                    pendingDeleteIdentity = currentNegativeIdentity
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1443,9 +1455,10 @@ internal fun PrintRoomScreen(
                     }
                 }
             }
-            if (showDeleteConfirm) {
+            val targetToDelete = pendingDeleteIdentity
+            if (targetToDelete != null) {
                 AlertDialog(
-                    onDismissRequest = { showDeleteConfirm = false },
+                    onDismissRequest = { pendingDeleteIdentity = null },
                     containerColor = Color(0xFF1C1A18),
                     titleContentColor = warmIvory,
                     textContentColor = engravedMuted,
@@ -1459,7 +1472,7 @@ internal fun PrintRoomScreen(
                     text = {
                         Text(
                             text = tr(
-                                if (isCurrentNegativeStarred) "该底片已加星标，移除后仅从 Ag47 底片库移除，不会删除系统相册中的原图。"
+                                if (pendingDeleteWasStarred) "该底片已加星标，移除后仅从 Ag47 底片库移除，不会删除系统相册中的原图。"
                                 else "仅从 Ag47 底片库移除，不会删除系统相册中的原图。"
                             ),
                             fontSize = 12.5.sp,
@@ -1467,15 +1480,17 @@ internal fun PrintRoomScreen(
                         )
                     },
                     dismissButton = {
-                        TextButton(onClick = { showDeleteConfirm = false }) {
+                        TextButton(onClick = { pendingDeleteIdentity = null }) {
                             Text(tr("取消"), color = engravedMuted)
                         }
                     },
                     confirmButton = {
                         TextButton(
                             onClick = {
-                                showDeleteConfirm = false
-                                onDeleteCurrentNegative()
+                                pendingDeleteIdentity = null
+                                if (targetToDelete == currentNegativeIdentity && !isBusyLoadingNegative) {
+                                    onDeleteCurrentNegative(targetToDelete)
+                                }
                             }
                         ) {
                             Text(tr("移除"), color = Color(0xFFD94A4A), fontWeight = FontWeight.SemiBold)

@@ -570,10 +570,11 @@ struct DarkroomScreenView: View {
                         isCurrentNegativeStarred: isCurrentNegativeStarred,
                         canToggleStarNegative: canDeleteCurrentNegative,
                         canDeleteNegative: canDeleteCurrentNegative,
+                        activeNegativeID: activeNegativeID,
                         pickerItem: $pickerItem,
                         onStepNegative: { delta in stepNegative(delta: delta) },
                         onToggleStarNegative: { toggleCurrentNegativeStar() },
-                        onDeleteCurrentNegative: { deleteCurrentNegative() },
+                        onDeleteCurrentNegative: { targetID in deleteCurrentNegative(expectedID: targetID) },
                         onBackToDarkroom: {
                             HapticEngine.shared.keyClick()
                             SoundEngine.shared.playFilterClick()
@@ -3050,13 +3051,15 @@ struct DarkroomScreenView: View {
 
     private var canDeleteCurrentNegative: Bool {
         guard !isExposing, !isPreparingShare,
+              pendingStep == nil, importTask == nil,
               let id = activeNegativeID,
               contactPage?.negative.id != id else { return false }
         return negativeVault.negatives.contains(where: { $0.id == id })
     }
 
-    private func deleteCurrentNegative() {
-        guard canDeleteCurrentNegative, let targetID = activeNegativeID else { return }
+    private func deleteCurrentNegative(expectedID: String) {
+        guard canDeleteCurrentNegative, activeNegativeID == expectedID else { return }
+        let targetID = expectedID
         let oldPages = browsableNegatives
         let oldIndex = DarkroomNegativeSelection.index(of: targetID, in: oldPages) ?? activeNegativeIndex
         pendingStep = nil
@@ -3075,11 +3078,16 @@ struct DarkroomScreenView: View {
         if !remaining.isEmpty {
             let nextIdx = min(max(0, oldIndex), remaining.count - 1)
             let nextNeg = remaining[nextIdx]
-            let nextImg = negativeVault.loadImage(for: nextNeg) ?? PlataStarterPhoto.create()
-            activeNegativeIndex = nextIdx
-            activeNegativeID = nextNeg.id
-            sourceImage = nextImg
-            format = nextNeg.capturedFormat.orientedForDimensions(width: nextImg.size.width, height: nextImg.size.height)
+            if let nextImg = negativeVault.loadImage(for: nextNeg) {
+                activeNegativeIndex = nextIdx
+                activeNegativeID = nextNeg.id
+                sourceImage = nextImg
+                format = nextNeg.capturedFormat.orientedForDimensions(width: nextImg.size.width, height: nextImg.size.height)
+            } else {
+                activeNegativeID = nil
+                activeNegativeIndex = 0
+                sourceImage = PlataStarterPhoto.create()
+            }
         } else {
             activeNegativeID = nil
             activeNegativeIndex = 0
@@ -3996,10 +4004,11 @@ private struct PrintRoomScreenView: View {
     var isCurrentNegativeStarred: Bool = false
     var canToggleStarNegative: Bool = false
     var canDeleteNegative: Bool = false
+    var activeNegativeID: String? = nil
     @Binding var pickerItem: PhotosPickerItem?
     let onStepNegative: (Int) -> Void
     var onToggleStarNegative: () -> Void = {}
-    var onDeleteCurrentNegative: () -> Void = {}
+    var onDeleteCurrentNegative: (String) -> Void = { _ in }
     let onBackToDarkroom: () -> Void
     let onBackToCamera: () -> Void
     let onExposePrint: (OrientedPrintSource?) -> Void
@@ -4014,7 +4023,8 @@ private struct PrintRoomScreenView: View {
     @State private var isSpecAccordionOpen: Bool = false
     #endif
     @State private var showNoteEditor: Bool = false
-    @State private var showDeleteConfirm: Bool = false
+    @State private var pendingDeleteNegativeID: String? = nil
+    @State private var pendingDeleteWasStarred: Bool = false
     @State private var shareImageItem: PrintRoomShareItem?
     @State private var isAdjustingCrop: Bool = false
     @State private var dragStartPan: CGPoint? = nil
@@ -4168,7 +4178,15 @@ private struct PrintRoomScreenView: View {
             refreshOrientedSourceIfNeeded()
             generateMiniGrayThumbIfNeeded()
         }
+        .onChange(of: activeNegativeID) { _, next in
+            if pendingDeleteNegativeID != next {
+                pendingDeleteNegativeID = nil
+            }
+        }
         .onChange(of: negativeRevision) { _, _ in
+            if pendingDeleteNegativeID != activeNegativeID {
+                pendingDeleteNegativeID = nil
+            }
             refreshOrientedSourceIfNeeded()
             generateMiniGrayThumbIfNeeded()
         }
@@ -4176,13 +4194,24 @@ private struct PrintRoomScreenView: View {
             PrintImageShareSheet(image: item.image)
                 .presentationDetents([.medium, .large])
         }
-        .alert(l10n.tr("移除当前底片？"), isPresented: $showDeleteConfirm) {
-            Button(l10n.tr("取消"), role: .cancel) {}
+        .alert(
+            l10n.tr("移除当前底片？"),
+            isPresented: Binding(
+                get: { pendingDeleteNegativeID != nil },
+                set: { if !$0 { pendingDeleteNegativeID = nil } }
+            )
+        ) {
+            Button(l10n.tr("取消"), role: .cancel) {
+                pendingDeleteNegativeID = nil
+            }
             Button(l10n.tr("移除"), role: .destructive) {
-                onDeleteCurrentNegative()
+                if let targetID = pendingDeleteNegativeID, targetID == activeNegativeID {
+                    onDeleteCurrentNegative(targetID)
+                }
+                pendingDeleteNegativeID = nil
             }
         } message: {
-            Text(l10n.tr(isCurrentNegativeStarred
+            Text(l10n.tr(pendingDeleteWasStarred
                 ? "该底片已加星标，移除后仅从 Ag47 底片库移除，不会删除系统相册中的原图。"
                 : "仅从 Ag47 底片库移除，不会删除系统相册中的原图。"))
         }
@@ -4456,9 +4485,10 @@ private struct PrintRoomScreenView: View {
                                 .frame(width: 0.6, height: 12)
 
                             Button {
-                                guard !isExposing, !isPreparingShare else { return }
+                                guard !isExposing, !isPreparingShare, canDeleteNegative, let id = activeNegativeID else { return }
                                 HapticEngine.shared.keyClick()
-                                showDeleteConfirm = true
+                                pendingDeleteWasStarred = isCurrentNegativeStarred
+                                pendingDeleteNegativeID = id
                             } label: {
                                 Image(systemName: "trash")
                                     .font(.system(size: 11, weight: .medium))
@@ -4747,7 +4777,7 @@ private struct PrintRoomScreenView: View {
             }
         }
         .overlay(alignment: leading ? .trailing : .leading) {
-            Text(leading ? "Ag47 · 14A" : "400 · 14A")
+            Text(leading ? "Ag47 \(baseStock.code) · 14A ▸" : "13A      14      14A")
                 .font(.system(size: max(3.6, 5.5 * s), weight: .semibold, design: .monospaced))
                 .tracking(0.6 * s)
                 .foregroundStyle(Color(red: 214.0 / 255.0, green: 152.0 / 255.0, blue: 62.0 / 255.0).opacity(0.88))
